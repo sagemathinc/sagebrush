@@ -156,6 +156,12 @@ only on the host's computer, by its user (the admin endpoint below), never from 
 run in a terminal (`sagebrush-host run`) it prints one there. Whoever gets a link, or reads the host's `state/` folder, can
 reach every conversation: think of `pair` that way when an agent on that computer asks to run it.
 
+**A new browser waits for your yes.** One that comes with a link while another of yours is paired here sees nothing of this
+host (no chats, no files, no terminal) until you say that it's yours: type the twelve characters it shows on another of your
+browsers, or on the host itself after `sagebrush-host browsers yes`. It asks for ten minutes, or until five wrong codes were
+typed; then press Ask again in it. A host's first browser needs no yes, nor does one whose six digits you compared on a
+browser of yours.
+
 **Ending a pairing.** A browser that shouldn't reach this host any more (a computer you no longer have, say) is removed in
 another browser: the host's page, under Details, Paired with. With no other browser left, on the host itself:
 `sagebrush-host browsers` lists them, each with a code, and `sagebrush-host browsers remove CODE` ends that one's pairing.
@@ -221,6 +227,11 @@ old command can't see the new host come up, so it's run with `--no-wait`.)
 It prints the command that deletes the first two for good. Only the host's own entries are in it: if the host's folder
 holds anything else, they're named one by one, and the private folder is left out while another host of yours is
 installed. Claude Code's and Codex's own folders (`~/.claude`, `~/.codex`) aren't the host's.
+
+## Licences
+
+`sagebrush-host licenses` prints the licences of what is in the program besides Sagebrush's own code (the Bun runtime and what it
+links), the commit it was built from, and how to make it again with a Bun of your own.
 
 ## Docker
 

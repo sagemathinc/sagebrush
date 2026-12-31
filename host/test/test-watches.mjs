@@ -359,7 +359,7 @@ await part("the wake budget used up: told which watch used it", async () => {
   b.room("a"); b = mk(); b.room("a"); t += 3_600_000; b.room("a");
   ok(said.length === 2 && b.most("a").n === 27, "…once, also after a restart", said.slice(2));
   use("b", ["w3"], 10); b.room("b"); b.room("a");
-  ok(said.length === 6 && said.slice(2).every((x) => x[2].includes("this host's wake budget is used (40 of 40 in 24 hours)")) && /Of this chat's 10, 10 came from the watch w3/.test(said[2][2]), "the host's: each chat whose wakes wait is told, of its own watch", said.slice(2));
+  ok(said.length === 6 && said.slice(2).every((x) => x[2].includes("the computer's wake budget is used (40 of 40 in 24 hours)")) && /Of this chat's 10, 10 came from the watch w3/.test(said[2][2]), "the host's: each chat whose wakes wait is told, of its own watch", said.slice(2));
   const at = t, l = `b${["w3"]}${t}`; b.record("b", l, t, false, ["w3"]); ok(b.most("b").n === 10 && b.used("b") === 10, "one said again isn't counted twice", [b.most("b"), at]);
   t += 86_400_001; ok(b.room("a") && b.most("a") === null, "a day later there's room");
   use("paid", ["w4"], 40); b.set({ daily: 1000 }); use("paid", ["w4"], 60);
@@ -383,7 +383,7 @@ await part("the wake budget used up: told which watch used it", async () => {
   // (a file from before it was counted by source)
   const f0 = join(home, "used0.json"), old = JSON.parse(readFileSync(file, "utf8")); for (const w of old.data.wakes) delete w.by; delete old.data.said; writeFileSync(f0, JSON.stringify(old)); said.length = 0;
   const o = new WakeBudget({ file: f0, now: () => t, active: () => ["paid"], notice: (c, x) => said.push(x) }); o.set({ daily: 100 });
-  ok(!o.room("paid") && said.length === 1 && /isn't woken by itself for now: this host's wake budget is used \(100 of 100 in 24 hours\)\. Further wakes wait/.test(said[0]), "an older host's count: said without that", said);
+  ok(!o.room("paid") && said.length === 1 && /isn't woken by itself for now: the computer's wake budget is used \(100 of 100 in 24 hours\)\. Further wakes wait/.test(said[0]), "an older host's count: said without that", said);
 });
 await part("batching, the budget, hardening", async () => {
   // ---- batching, the pause, the budget, ending mid-poll, persistence
@@ -919,7 +919,7 @@ await part("the assembled host", async () => {
     await until(() => !H.chats.isRunning(id2));
     // (a wake read from another chat: the host's, never the person's)
     const rd = (await H.tools.call(id2, "chat_read", { conversation: id })).text;
-    ok(/^this host, \d{4}-/m.test(rd) && !/^the person, /m.test(rd), "a wake read from another chat: said to be this host's, not the person's", rd.slice(0, 400));
+    ok(/^this computer, \d{4}-/m.test(rd) && !/^the person, /m.test(rd), "a wake read from another chat: said to be this host's, not the person's", rd.slice(0, 400));
   } finally { H.stop(); }
 });
 // ---- a file watch follows the same reach as the model's own file reading (watches/reach.ts)
@@ -1048,6 +1048,16 @@ await part("a file watch's reach", async () => {
     ok(ws.list("c1")[0].seen.queued.length === 1, "(a line waits for a free wake)");
     who.now = strict; t += 3_700_000; ws.tick(); await settle(); ws.flush();
     ok(!/UNSAID/.test(all(delivered)) && /isn't sent/.test(delivered.at(-1).text) && !readFileSync(join(dir, "watches.json"), "utf8").includes("UNSAID"), "lines that waited: let go, not sent, nor kept on disk", all(delivered).slice(-300));
+    ws.stop();
+  }
+  {
+    // (a line that waits while a turn runs)
+    const f = file("top/r.log"), { ws, who } = setup("reach-archived", open, { deliver: () => "busy" });
+    ws.add("c1", { kind: "file", path: "/top/r.log" });
+    appendFileSync(f, "UNSAID held\n"); ws.tick(); await settle();
+    ok(ws.stops("c1").watches.length === 1 && /1 new line in/.test(ws.stops("c1").wakes.join()), "what archiving its conversation stops: the watch, and what waits", ws.stops("c1"));
+    who.now = strict;
+    ok(!/UNSAID/.test(JSON.stringify(ws.stops("c1"))) && !ws.stops("c1").watches.length, "…but not what its agent may no longer read", ws.stops("c1"));
     ws.stop();
   }
   for (const restart of [false, true]) {

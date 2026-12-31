@@ -22,7 +22,7 @@ const tab = async (lossy) => { const P = await B.tab(); if (lossy) await P.send(
 const clean = (P) => P.ev(`K.forgetHosts().then(() => new Promise((r) => setTimeout(r, 50))).then(() => true)`);
 const PLAIN = ["made", "privateKey", "publicKey"], SEALED = ["box", "iv", "made", "pub", "sealed", "under"];
 const fields = (row) => Object.keys(row ?? {}).sort();
-const LOST = /can't read its key for this host any more: pair it again/;
+const LOST = /can't read its key for that computer any more: pair it again/;
 
 try {
   // ---- a browser that keeps such keys

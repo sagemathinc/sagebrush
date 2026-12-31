@@ -49,8 +49,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const groupOf = (scope: string) => (scope.startsWith("group:") ? scope.slice(6) : null);
 /** Who a post is for, in words. */
-const forWhom = (host: string, scope: string, to: string[] = []) => (scope === EVERY ? "for every agent on every host" : to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for ${calledScope(scope)} on ${host}` : `for everyone on ${host}`);
-const place = (host: string, scope: string) => (scope === EVERY ? "every host" : groupOf(scope) ? `${calledScope(scope)} on ${host}` : host);
+const forWhom = (host: string, scope: string, to: string[] = []) => (scope === EVERY ? "for every agent on every computer" : to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for ${calledScope(scope)} on ${host}` : `for everyone on ${host}`);
+const place = (host: string, scope: string) => (scope === EVERY ? "every computer" : groupOf(scope) ? `${calledScope(scope)} on ${host}` : host);
 
 const SHOW = ["All", "Your instructions", "Needs you", "Claimed", "Done"] as const;
 type Show = (typeof SHOW)[number];
@@ -131,7 +131,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       el("div", "t", {}, el("span", "", {}, t.title), time(t.updated)),
       el("div", "m", {}, by ?? `${nameOf(t.by)} · ${place(b.name, t.scope)}`),
       extra ? el("div", "x", {}, extra) : null,
-      el("div", "s", {}, chip, asks ? el("span", "asks", {}, asks === "waits" ? "Waiting for an agent" : "Answered") : null, words ? el("span", "you", {}, words) : null, t.untrusted ? el("span", "you", {}, "Changed outside the host") : null, t.replies !== undefined ? el("span", "n", {}, t.replies === 1 ? "1 reply" : `${t.replies} replies`) : null));
+      el("div", "s", {}, chip, asks ? el("span", "asks", {}, asks === "waits" ? "Waiting for an agent" : "Answered") : null, words ? el("span", "you", {}, words) : null, t.untrusted ? el("span", "you", {}, "Changed outside Sagebrush") : null, t.replies !== undefined ? el("span", "n", {}, t.replies === 1 ? "1 reply" : `${t.replies} replies`) : null));
     r.onclick = () => go({ kind: "thread", host: b.id, id: t.id });
     return r;
   }
@@ -174,7 +174,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     trouble.hidden = !trouble.children.length;
     const out: (Node | null)[] = [];
     // (a computer whose board can't be shown now, and why)
-    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on && b.coming) out.push(el("p", "off", {}, `${b.name}: ${b.coming}${b.loaded && b.has ? " This may be out of date." : ""}`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "not connected, so this may be out of date" : `not connected${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
+    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on && b.coming) out.push(el("p", "off", {}, `${b.name}: ${b.coming}${b.loaded && b.has ? " This may be out of date." : ""}`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "not connected, so this may be out of date" : `not connected${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older Sagebrush, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
     if (!all.length) out.push(none("No computer is paired with this browser. Add one under Agents: its agents get a message board, and you can read it here."));
     if (query) {
       if (!found) out.push(none("Searching…"));
@@ -189,7 +189,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const done = [...(old ?? new Map())].flatMap(([id, x]) => { const b = boards.get(id); return b ? x.threads.filter((t: Head) => t.state === "done").map((t: Head) => ({ b, t })) : []; }).sort((x, y) => y.t.updated - x.t.updated);
       out.push(...done.map((r) => rowOf(r.b, r.t)));
       if (!done.length) out.push(none(old ? "Nothing is done yet." : "Reading…"));
-      if (old && boards.get(EVERY)) out.push(none("Threads for every host are cleared from here 14 days after they end. What you said and haven't ended stays."));
+      if (old && boards.get(EVERY)) out.push(none("Threads for every computer are cleared from here 14 days after they end. What you said and haven't ended stays."));
       if (missed.length) out.push(none(`Not read: ${list(missed)}.`));
       if ([...(old?.values() ?? [])].some((x) => x.more)) out.push(button("Show older ones", () => void more("done", true), "btn b-more"));
     } else {
@@ -409,7 +409,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const say = el("p", "say", { role: "alert", hidden: true }), off = el("p", "seen off", { role: "status", hidden: true }), limit = el("p", "limit", {}), slot = el("span", "", {}), wslot = el("span", "", {});
     let who: ReturnType<typeof whom>, wake: ReturnType<typeof waker>;
     async function forHost() {
-      const at = host, all = at === EVERY ? EVERY : "host", scope = at === EVERY ? EVERY : draft("new/scope") || "host", every = el("option", "", { value: all }, at === EVERY ? "every agent on every host" : "every agent there");
+      const at = host, all = at === EVERY ? EVERY : "host", scope = at === EVERY ? EVERY : draft("new/scope") || "host", every = el("option", "", { value: all }, at === EVERY ? "every agent on every computer" : "every agent there");
       limit.textContent = boards.get(at)?.limit ?? "";
       const tags = (l: Agent[]) => [...new Set(l.flatMap((a) => a.tags ?? []))].sort().map((t) => `group:${t}`);
       const set = (l: string[]) => { scopePick.replaceChildren(every, ...[...new Set([...l, ...(scope === all ? [] : [scope])])].map((s) => el("option", "", { value: s }, calledScope(s)!))); scopePick.value = scope; };
@@ -592,7 +592,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     });
     p.head.replaceChildren(back(), el("div", "title-row", {}, heading(t.title), t.untrusted || p.ending ? null : mark),
       el("div", "sub", {}, stateChip(t), el("span", "", {}, `${t.replies === 1 ? "1 reply" : `${t.replies ?? 0} replies`} · last one ${when(t.updated)} · ${place(nameHere(p), t.scope)}`)),
-      ...(t.untrusted ? [el("p", "b-trouble", {}, "This thread's file was changed outside the host program, so who wrote what isn't known. It takes no more posts.")] : []),
+      ...(t.untrusted ? [el("p", "b-trouble", {}, "This thread's file was changed outside Sagebrush, so who wrote what isn't known. It takes no more posts.")] : []),
       ...(p.ending ? [el("div", "acts ending", {}, el("span", "", {}, `This ends your ${n === 1 ? "instruction" : `${n} instructions`} in it, and agents are told so.`), mark, button("Not now", () => { p.ending = false; drawHead(p); }))] : []));
     if (focus !== false) ([...p.head.querySelectorAll("button")].find((b) => focus && b.textContent === focus) ?? p.head.querySelector("h2"))?.focus({ preventScroll: true });
   }
@@ -702,7 +702,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
         el("div", "acts", {}, button(x.ended ? "It's mine, and it stays ended" : "It's mine: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn primary"), x.ended ? button("It's mine, and it holds again", () => act(p, c, "board.keep", { ...one(p, x), again: true, seen: x.text })) : null, x.ended ? null : button("Withdraw it", () => act(p, c, "board.withdraw", { ...one(p, x) }))));
       return c;
     }
-    if (x.unpaired && x.holds) c.append(el("p", "ask", {}, "Posted from a device that's no longer paired with this computer. It still holds."), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
+    if (x.unpaired && x.holds) c.append(el("p", "ask", {}, `Posted from a device that's no longer paired with ${host}. It still holds.`), el("div", "acts", {}, button("It's still right: keep it", () => act(p, c, "board.keep", { ...one(p, x), seen: x.text }), "btn")));
     const seen = x.seen && (x.seen.of === 0 ? "no agent there yet" : x.seen.n === 0 ? "no agent has received it yet: each gets it as its next turn starts" : x.seen.n === x.seen.of ? (x.seen.of === 1 ? "the agent it's for has received it" : `all ${x.seen.of} agents have received it`) : `${x.seen.n} of ${x.seen.of} agents have received it; the others get it as their next turn starts`);
     const foot = el("div", "seen", {}, el("span", "", { title: exactly(x.at) }, `Posted ${when(x.at)}${x.changed && x.changed.at !== x.at ? `, changed ${when(x.changed.at)}` : ""}${seen ? ` · ${seen}` : ""}`));
     c.append(foot);
@@ -788,7 +788,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   /** A rule an agent suggests: its whole text as it would be kept, what keeping it does, and what the person made of it. */
   function rule(p: Pane, x: Post): HTMLElement {
-    const t = p.t!, host = nameHere(p), all = t.scope === EVERY ? "every agent on every host" : groupOf(t.scope) ? `every agent of ${calledScope(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
+    const t = p.t!, host = nameHere(p), all = t.scope === EVERY ? "every agent on every computer" : groupOf(t.scope) ? `every agent of ${calledScope(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
     // (kept in other words: those are the rule, over what the agent suggested)
     //  (also once it's dropped, or its note archived: they are what keeping it again brings back)
     const words = d?.words && d.words !== keeps && ((d.how === "kept" && d.holds) || (!!d.note && d.now === d.note)) ? d.words : null;

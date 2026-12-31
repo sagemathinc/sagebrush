@@ -313,6 +313,15 @@ await part("what comes as it goes back", async () => {
   await turn(C, c, "poison two"); slow(); p = C.backTo(c, its(C, c).stopped.turn); await sleep(100); await C.clear(c, true); off();
   ok(await p === true && evs(C, c).findLastIndex((e) => e.method === "chat.cleared") > evs(C, c).findLastIndex((e) => e.method === "chat.back") && C.get(c).meta.places === undefined && C.get(c).meta.back === undefined, "cleared meanwhile: that comes after it", evs(C, c).slice(-3));
   ok(await knows(C, c) === "unknown" && !/^\[From this host/.test(told(C, c).at(-1)), "…and its agent knows nothing from before", words(C, c));
+  // ---- archived as it goes back
+  { const d = make(C, "codex"); await turn(C, d, "remember plum"); await turn(C, d, "poison one"); slow(); p = C.backTo(d, its(C, d).stopped.turn); await sleep(100); say(C, d, "what fruit");
+    const gone = C.archive(d); off(); const did = [await p, await gone]; await sleep(200);
+    const log = C.awayLog(d).after(0, Number.MAX_SAFE_INTEGER), waited = log.findLast((e) => e.method === "chat.message"), fell = log.filter((e) => e.method === "chat.receipt" && e.params.id === waited.params.id).at(-1)?.params;
+    ok(did[0] === true && did[1] === true && !C.busy() && fell?.state === "dropped" && fell.reason === "archived" && log.filter((e) => e.params.event?.type === "turn_started").length === 2, "archived meanwhile: it goes back first, and what waited isn't given", [did, log.slice(-6)]);
+    const out = C.unarchive(d); await turn(C, d, "hello"); ok(out && await knows(C, d) === "plum", "…back out, its agent has what it knew then", words(C, d)); }
+  { const d = make(C, "codex"), runs = () => until(() => C.isRunning(d), 5000); await turn(C, d, "remember plum"); await turn(C, d, "poison one");
+    say(C, d, "do:gate-archived"); await runs(); const s = await C.backTo(d, its(C, d).refused.turn); let why = ""; const gone = await C.archive(d).catch((e) => { why = e.message; }); await sleep(200);
+    ok(s === "soon" && gone === true && !C.busy() && !C.awayLog(d).after(0, Number.MAX_SAFE_INTEGER).some((e) => e.method === "chat.back"), "archived in the turn after which it was to go back: that turn is stopped, and it's archived where it was", [s, gone, why]); }
   // ---- an update that waits for what runs
   await turn(C, c, "remember fig"); await turn(C, c, "poison three"); slow(); p = C.backTo(c, its(C, c).stopped.turn); await sleep(100);
   const n0 = C.busy(); C.paused = "updating"; C.interruptAll(); const n1 = C.busy(); off(); const back = await p; C.paused = null; await sleep(200); await settled(C, c);

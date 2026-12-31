@@ -122,7 +122,7 @@ a.off();
 ok(!act.get("a").on && act.get("a").has === true, "it drops: shown as it was");
 ok("no" in (await act.call("a", "sensor.pause", { paused: true })) && dialed === 1, "something asked of it dials it, and says when it can't");
 hosts = [a.r, b.r]; b.answer = () => ({ error: { code: -32601, message: "no" } }); act.sync(); b.on(); await sleep(20);
-ok(act.get("b").has === false && !act.get("b").failed && /older host program/.test((await act.call("b", "sensor.list")).no), "an older host: said to be one");
+ok(act.get("b").has === false && !act.get("b").failed && /older Sagebrush/.test((await act.call("b", "sensor.list")).no), "an older host: said to be one");
 hosts = [b.r]; act.sync();
 ok(!act.get("a") && !a.link.state.size && !a.link.notify.size && "no" in (await act.call("a", "sensor.list")), "one forgotten: nothing of it is left");
 

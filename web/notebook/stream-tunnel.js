@@ -69,7 +69,7 @@ export function streamTunnel({ socket, jwk, jkt, onClose, timeoutMs = STREAM_TUN
         reject(err);
       } else resolve(tunnel);
     };
-    const timer = timers.setTimeout(() => finish(new PairError("your host didn't answer on its kernel stream", { kind: "timeout", sent })), timeoutMs);
+    const timer = timers.setTimeout(() => finish(new PairError("your computer didn't answer on its kernel stream", { kind: "timeout", sent })), timeoutMs);
     const hello = () => {
       sent = true;
       try {
@@ -79,22 +79,22 @@ export function streamTunnel({ socket, jwk, jkt, onClose, timeoutMs = STREAM_TUN
       }
     };
     socket.onerror = () => {};
-    socket.onclose = (e) => finish(new PairError(`your host closed the kernel stream (${e?.code ?? "?"}${e?.reason ? `: ${String(e.reason).slice(0, 120)}` : ""})`, { kind: "closed", sent }));
+    socket.onclose = (e) => finish(new PairError(`Sagebrush on your computer closed the kernel stream (${e?.code ?? "?"}${e?.reason ? `: ${String(e.reason).slice(0, 120)}` : ""})`, { kind: "closed", sent }));
     socket.onmessage = (e) => {
       let m;
       try {
         if (typeof e.data !== "string" || e.data.length > STREAM_TUNNEL.answerMax) throw new Error();
         m = JSON.parse(e.data);
       } catch {
-        return finish(new PairError("your host's answer wasn't a pairing answer", { kind: "protocol", sent }));
+        return finish(new PairError("your computer's answer wasn't a pairing answer", { kind: "protocol", sent }));
       }
       // (the envelope first: JSON-RPC 2.0, the hello's id, exactly one of result and error, before either is read)
-      if (helloEnvelopeProblem(m) !== null) return finish(new PairError("your host's answer wasn't a pairing answer", { kind: "protocol", sent }));
+      if (helloEnvelopeProblem(m) !== null) return finish(new PairError("your computer's answer wasn't a pairing answer", { kind: "protocol", sent }));
       if ("error" in m) {
-        if (!m.error || typeof m.error !== "object" || typeof m.error.message !== "string") return finish(new PairError("your host's answer wasn't a pairing answer", { kind: "protocol", sent }));
+        if (!m.error || typeof m.error !== "object" || typeof m.error.message !== "string") return finish(new PairError("your computer's answer wasn't a pairing answer", { kind: "protocol", sent }));
         return finish(new PairError(m.error.message.slice(0, 200), { kind: m.error.data?.code === "protocol" ? "protocol" : "refused", sent }));
       }
-      if (streamAnswerProblem(m) !== null) return finish(new PairError("your host's answer wasn't a pairing answer", { kind: "protocol", sent }));
+      if (streamAnswerProblem(m) !== null) return finish(new PairError("your computer's answer wasn't a pairing answer", { kind: "protocol", sent }));
       finish(null, new Tunnel(socket, m.result, { onClose }));
     };
     if (socket.readyState === 1) hello();

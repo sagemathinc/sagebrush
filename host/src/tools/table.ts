@@ -81,7 +81,7 @@ export class ToolTable {
   /** One call, for `chat`: always a result, never a throw. */
   async call(chat: string, name: unknown, args: unknown): Promise<ToolResult> {
     const t = typeof name === "string" ? this.tools.get(name) : undefined;
-    if (!t) return { text: `There is no tool ${typeof name === "string" ? name.slice(0, 64) : "by that name"} on this host.`, isError: true };
+    if (!t) return { text: `There is no tool ${typeof name === "string" ? name.slice(0, 64) : "by that name"} on this computer.`, isError: true };
     // (no arguments at all is an empty object; anything else must be one)
     const a = args === undefined ? {} : args;
     if (!a || typeof a !== "object" || Array.isArray(a)) return { text: `${t.name}: its arguments must be an object.`, isError: true };

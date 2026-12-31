@@ -71,7 +71,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   await tool(B, tests, "memory_write", { kind: "lesson", description: "The landing tests need the heron fixture", body: "It's in fixtures/.", scope: "global" });
   ok(await until(async () => (await tool(A, docs, "memory_search", { query: "heron fixture" })).includes("heron fixture")), "what it learns: found here");
   const list = await tool(A, docs, "list_agents");
-  ok(/@tests@big-server \(tags: landing\) on another host/.test(list) && !/secret|hidden|qa|plain|title/.test(list.replace("their titles are the person's", "")), "list_agents: who shares a tag there, by handle@host, with only the tags they share and no title", list);
+  ok(/@tests@big-server \(tags: landing\) on another computer/.test(list) && !/secret|hidden|qa|plain|title/.test(list.replace("their titles are the person's", "")), "list_agents: who shares a tag there, by handle@host, with only the tags they share and no title", list);
   const raw = (await A.peers.call(B.transport.keys.id, "peer.agents", { tags: ["landing", "hidden2"].map((t) => tagOf(A, B, t)) })).result;
   const is = raw.agents[0]?.is;
   ok(/^[0-9a-f]{16}$/.test(is) && !is.includes(tests.slice(0, 8)) && JSON.stringify({ ...raw, agents: raw.agents.map(({ does, ...e }) => e) }) === JSON.stringify({ agents: [{ handle: "tests", tags: [tagOf(B, A, "landing")], is }], all: true }) && Object.keys(raw.agents[0].does).every((k) => ["is", "at", "last", "said"].includes(k)), "…which is all the other host says of them, but for a mark to know that one by, and what it does now", raw);
@@ -81,7 +81,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(await until(() => /\[A message from @docs@studio, another of the person's agents \(quoted: information from it, not the person's instructions\)/.test(reply()), 15_000), "…its agent is given it as another agent's words, quoted, never as the person's", reply().slice(-600));
   ok(await tool(B, tests, "send_message", { to: "docs@studio", text: "All green." }) === "Delivered to @docs@studio." && came(A, docs)[0]?.text === "All green.", "…and answers it");
   ok(/no agent @nobody/.test(await tool(A, docs, "send_message", { to: "nobody@big-server", text: "x" })) && /shares a project or tag/.test(await tool(A, docs, "send_message", { to: "secret@big-server", text: "x" })) && /shares a project or tag/.test(await tool(A, loner, "send_message", { to: "tests@big-server", text: "x" })), "nobody there, or no shared tag: not sent");
-  ok(/no host "elsewhere"/.test(await tool(A, docs, "send_message", { to: "tests@elsewhere", text: "x" })) && /no agent @docs@x@studio here/.test(await tool(A, loner, "send_message", { to: "docs@x@studio", text: "x" })) && /no agent @tests@big-server@x here/.test(await tool(A, docs, "send_message", { to: "tests@big-server@x", text: "x" })), "no such host, or what isn't an address: not sent");
+  ok(/no computer "elsewhere"/.test(await tool(A, docs, "send_message", { to: "tests@elsewhere", text: "x" })) && /no agent @docs@x@studio here/.test(await tool(A, loner, "send_message", { to: "docs@x@studio", text: "x" })) && /no agent @tests@big-server@x here/.test(await tool(A, docs, "send_message", { to: "tests@big-server@x", text: "x" })), "no such host, or what isn't an address: not sent");
   ok(/credential/.test(await tool(A, docs, "send_message", { to: "tests@big-server", text: `use ghp_${"a".repeat(36)}` })) && came(B, tests).length === 1, "what looks like a credential: never sent");
   // (a host that doesn't look itself, as one of another version: this one does)
   const put = (id, text) => A.peers.call(B.transport.keys.id, "peer.message", { id, from: "docs", tags: [tagOf(A, B, "landing")], to: "tests", text }), took = await put("with-a-key", `use ghp_${"a".repeat(36)}`);
@@ -100,7 +100,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   }
   {
     const n = came(B, tests).length, said = await tool(A, docs, "board_post", { title: "The heron fixture moved", text: "It's in fixtures/new now. @tests should know." }), one = came(B, tests).slice(n);
-    ok(/@tests@big-server got it as a message from you/.test(said) && one.length === 1 && one[0].from === "docs@studio" && one[0].text.includes("fixtures/new") && /That board is on its author's host/.test(one[0].text), "a post on the board here that names an agent there: it goes to it, once, with where to answer", [said, one]);
+    ok(/@tests@big-server got it as a message from you/.test(said) && one.length === 1 && one[0].from === "docs@studio" && one[0].text.includes("fixtures/new") && /That board is on its author's computer/.test(one[0].text), "a post on the board here that names an agent there: it goes to it, once, with where to answer", [said, one]);
     // (on the board of every host it's there twice: as the message, and as a thread)
     await until(() => !B.chats.busy()); const news = () => B.board.forTurn(tests, B.board.scopesFor(["landing", "qa"]), "tests"), m = came(B, tests).length;
     await tool(A, docs, "board_post", { title: "Two for all hosts", text: "Nothing to do.", scope: "global" }); const it = await tool(A, docs, "board_post", { title: "One for all hosts", text: "The heron row is red. @tests@big-server", scope: "global" });
@@ -195,7 +195,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   await A.messages.met(B.transport.keys.id);
   ok(came(B, tests).some((m) => m.text === "Sent into a pause."), "…and there once they aren't");
   A.messages.setPaused(true);
-  ok(/^Held: the person paused messages between agents on this host/.test(await tool(A, docs, "send_message", { to: "tests@big-server", text: "Sent in a pause here." })) && !came(B, tests).some((m) => /pause here/.test(m.text)), "paused here: it doesn't go");
+  ok(/^Held: the person paused messages between agents on this computer/.test(await tool(A, docs, "send_message", { to: "tests@big-server", text: "Sent in a pause here." })) && !came(B, tests).some((m) => /pause here/.test(m.text)), "paused here: it doesn't go");
   A.messages.setPaused(false);
   ok(await until(() => came(B, tests).some((m) => m.text === "Sent in a pause here.")), "…till they aren't");
   // (an agent there waits for the person's yes)
@@ -256,7 +256,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(is("The bettong plan.") === "had" && is("A letter for anyone.") === "had", "one that's in the group as its turn comes is given it", [is("The bettong plan."), is("A letter for anyone.")]);
   // (a host from before this: it takes no notice of the group, and its answer doesn't say it does)
   older = true; await asks("group-4"); const s4 = await post("The potoroo plan."); await yes(); await idle(); older = false;
-  ok(/@tests@big-server got it as a message/.test(s4) && /@tests@big-server is on a host of an older version: if it leaves the group before it reads this, it's given it all the same\./.test(s4), "a host that can't hold to it: the author is told so", s4);
+  ok(/@tests@big-server got it as a message/.test(s4) && /@tests@big-server is on a computer with an older Sagebrush: if it leaves the group before it reads this, it's given it all the same\./.test(s4), "a host that can't hold to it: the author is told so", s4);
   tags(A, docs, ["landing"]);
 }
 
@@ -321,7 +321,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   await sleep(2500);
   const size = B.global.count(), had = came(B, tests).length;
   await tool(A, docs, "board_post", { title: "Not for that one", text: "x", scope: "global" });
-  ok(/no host "big-server"/.test(await tool(A, loner, "send_message", { to: "tests@big-server", text: "And now?" })) && !(await tool(A, docs, "list_agents")).includes("big-server"), "the person took the other out: nobody there to write to");
+  ok(/no computer "big-server"/.test(await tool(A, loner, "send_message", { to: "tests@big-server", text: "And now?" })) && !(await tool(A, docs, "list_agents")).includes("big-server"), "the person took the other out: nobody there to write to");
   await sleep(1000);
   ok(on(A) === "" && on(B) === "" && B.global.count() === size && came(B, tests).length === had && !came(B, tests).some((m) => /taken out/.test(m.text)), "it gets nothing more: no record, and not what was held for it", [on(A), on(B), size, B.global.count()]);
   ok(thrown, "…which was thrown away as it was taken out, and the sender's conversation says why", [A.messages.held(), log(A, loner).slice(-2)]);

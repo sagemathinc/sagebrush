@@ -630,9 +630,9 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     // (this browser's files closed, after a sign-out say: what happened, as for its files that open in an editor of their own)
     const closed = here && filesLocked();
     if (closed) box.append(Object.assign(document.createElement("p"), { className: "file-closed", textContent: whyClosed(name) }));
-    head.say(closed ? "" : !forgotten ? "(that place isn't connected here now)" : before ? "Not saved" : "(its host was forgotten in this browser)");
+    head.say(closed ? "" : !forgotten ? "(that place isn't connected here now)" : before ? "Not saved" : "(its computer was forgotten in this browser)");
     const waiting = () => before !== null;
-    const say = forgotten ? `Your last changes to ${path} aren't saved, and ${before?.place ?? "its host"} was forgotten in this browser. Copy or download them before you close this.` : `Your last changes to ${path} aren't saved: that place isn't connected here now. They're put back once it is.`;
+    const say = forgotten ? `Your last changes to ${path} aren't saved, and ${before?.place ?? "its computer"} was forgotten in this browser. Copy or download them before you close this.` : `Your last changes to ${path} aren't saved: that place isn't connected here now. They're put back once it is.`;
     if (forgotten && before && before.as !== "notebook" && viewOf(a) !== "notebook") {
       const pre = Object.assign(document.createElement("pre"), { className: "code code-view", textContent: before.text, tabIndex: 0 });
       pre.setAttribute("aria-label", `Your unsaved text of ${path}`);

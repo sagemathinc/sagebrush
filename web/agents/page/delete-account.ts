@@ -18,10 +18,10 @@ export const TITLE = "Delete account";
 export const INTRO = (email: string) => `This deletes your Sagebrush account${email ? `, ${email}` : ""}. It can't be undone: nobody can bring the account back, not Sagebrush and not support.`;
 export const GOES = [
   "Everything you published. The links stop working as soon as you confirm.",
-  "What Sagebrush's server keeps for you: synced files and notebooks, My files, and folders your hosts save there. This takes time: for My files more than an hour, and up to a day or two.",
-  "Your hosts' connections through this site, and your relay tokens.",
+  "What Sagebrush's server keeps for you: synced files and notebooks, My files, and folders your computers save there. This takes time: for My files more than an hour, and up to a day or two.",
+  "Your computers' connections through this site, and your relay tokens.",
   "Your sign-in, on every browser, with your name and email address.",
-  "In this browser: your hosts, and its copies of their chats and files and of your notes and board posts. Notes and posts that none of your hosts has yet are lost.",
+  "In this browser: its list of your computers, and its copies of their chats and files and of your notes and board posts. Notes and posts that none of your computers has yet are lost.",
   "In this browser too: your keys for open models, and your answers about training on your prompts.",
 ];
 export const STAYS = [
@@ -35,7 +35,7 @@ export const TYPE = `Type “${PHRASE}” to confirm.`;
 export const SIGN_IN = "Nothing is deleted yet. First confirm that it's you by signing in again (this opens a new tab). Then choose Delete account here again.";
 export const CONFIRM_IT = "Confirm it's you";
 export const EDITS = "Some changes on this page aren't saved, so nothing was deleted.";
-export const KEPT = "Nothing was deleted. Pair a host, or open one that is paired, and your notes and posts are copied to it.";
+export const KEPT = "Nothing was deleted. Pair a computer, or open one that is paired, and your notes and posts are copied to it.";
 export const SIGNED_OUT = "This browser isn't signed in any more. Reload the page. If you can sign in, the account wasn't deleted.";
 export const OTHER = "Another account is signed in to this browser now, so nothing was deleted. Reload the page to see which.";
 export const REFUSED = "The site didn't delete anything. Try again later.";

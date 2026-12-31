@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { readState, type StateFormat } from "../state-file.ts";
-import type { Admit } from "./relay.ts";
+import type { Admit, Admission } from "./relay.ts";
 
 export type TokenList = { tokens: { sha256: string; account: string }[] };
 export const TOKENS: StateFormat<TokenList> = {
@@ -25,21 +25,25 @@ export const TOKENS: StateFormat<TokenList> = {
 };
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export function tokensAdmission(path: string): Admit {
+export function tokensAdmission(path: string): Admission {
   let at = "", map = new Map<string, string>();
   const load = () => {
     const s = statSync(path), m = [s.mtimeMs, s.ctimeMs, s.size, s.ino].join();
     if (m === at) return;
-    map = new Map(readState(path, TOKENS).tokens.map((x) => [x.sha256, x.account]));
+    const now = new Map(readState(path, TOKENS).tokens.map((x) => [x.sha256, x.account]));
+    // (one that's being written, or gone for a moment, says nothing: what's open would end by an empty list)
+    if (statSync(path).ino !== s.ino) throw new Error("the token list is being changed");
+    map = now;
     at = m;
   };
   load(); // (a bad file stops the relay at start, saying why)
-  return ({ token }) => {
+  const admit: Admit = ({ token }) => {
     if (typeof token !== "string" || token.length < 16) return null;
     load(); // (one that can't be read now says nothing of any token: thrown, and whoever comes is told to come again)
     const account = map.get(tokenHash(token));
     return account ? { account } : null;
   };
+  return Object.assign(admit, { key: (token: string | undefined) => tokenHash(token ?? ""), now: () => { load(); return (key: string) => map.get(key) ?? null; } });
 }
 
 export const openAdmission: Admit = () => ({ account: "open" });

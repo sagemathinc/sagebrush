@@ -74,6 +74,8 @@ export type DriveOptions = {
   home?: string;
   log: (s: string) => void;
   changed?: (s: Status) => void;
+  /** everything on this computer is stopped: nothing is saved, looked at or put back till it goes on (goOn) */
+  halted?: () => boolean;
   times?: Partial<Times>;
   /** the most a copy is put back at, bytes a second (default RESTORE_RATE) */
   restoreRate?: number;
@@ -96,6 +98,9 @@ export function siteOrigin(s: unknown): string | null {
   const u = new URL(s);
   return (u.protocol === "https:" || (u.protocol === "http:" && isLocal(u.hostname))) && !u.username && !u.password ? u.origin : null;
 }
+
+/** It ends now, also one that stands still (agents/freeze.ts): that takes nothing in before it's woken. */
+const quit = (c: ChildProcess | null) => { if (c?.kill("SIGTERM")) c.kill("SIGCONT"); };
 
 export class Drive {
   private t: Times;
@@ -161,7 +166,7 @@ export class Drive {
   private folderOf(p: string): string {
     const abs = absOf(p), real = realish(abs);
     if (real === "/") throw new FsError("the whole disk can't be saved: choose a folder");
-    if (this.never().some((n) => under(real, n))) throw new FsError("that's the host's own folder: it's never saved", "denied");
+    if (this.never().some((n) => under(real, n))) throw new FsError("that's Sagebrush's own folder: it's never saved", "denied");
     if (settings(real, this.homes())) throw new FsError("that's among a home folder's settings, where sign-ins and keys are: choose another folder", "denied");
     let dir = false;
     try { dir = statSync(abs).isDirectory(); if (dir) readdirSync(abs); } catch (e) { throw new FsError((e as NodeJS.ErrnoException).code === "ENOENT" ? "no such folder" : "that folder can't be read", (e as NodeJS.ErrnoException).code === "ENOENT" ? "not_found" : "denied"); }
@@ -197,15 +202,17 @@ export class Drive {
   async turnOn(o: Parameters<Drive["on"]>[0]): Promise<Status> {
     this.folderOf(o.folder);
     const mine = ++this.asked, r = await this.credsFrom(o.site, o.grant);
-    if ("refused" in r) throw new FsError(r.refused.code === "ended" ? `${o.site} refused this host: nothing is saved` : `this host can't reach ${o.site}, so nothing is saved`);
+    if ("refused" in r) throw new FsError(r.refused.code === "ended" ? `${o.site} refused: nothing is saved` : `Sagebrush can't reach ${o.site}, so nothing is saved`);
     if (this.asked !== mine) throw new FsError("something else was asked for since, so this wasn't turned on", "conflict");
     return this.on(o);
   }
+  private notNow() { if (this.o.halted?.()) throw new FsError("everything on this computer is stopped: Start again comes first"); }
   /** How much there is to save, before anything is turned on. */
   async look(o: { folder: string; git: boolean; skip: string[] }): Promise<Looked & { folder: string }> {
+    this.notNow();
     const folder = this.folderOf(o.folder);
     // (one at a time, and the last asked for is the one that's wanted)
-    this.looker?.kill("SIGTERM");
+    quit(this.looker);
     let mine: ChildProcess | null = null;
     try {
       const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look, ...(this.kept?.folder === folder && this.stop === "many" && this.full.length ? { stopped: this.full } : {}) } }, { started: (c) => { mine = this.looker = c; } });
@@ -222,7 +229,7 @@ export class Drive {
     this.write({ on: true, paused: false, folder, site: o.site, volume: o.volume, grant: o.grant, password: same ? was.password : randomBytes(32).toString("base64url"), git: o.git, skip: o.skip, rate: o.rate, saved: same ? was.saved : null, ...(same && was.back ? { back: was.back } : {}) });
     // (another folder may well be empty: that's the person's choice, not a lost disk)
     this.emptied = !!was && was.folder !== folder;
-    this.o.log("[drive] on: this host's folder is saved to the person's cloud");
+    this.o.log("[drive] on: Sagebrush's folder is saved to the person's cloud");
     this.now();
     return this.status();
   }
@@ -253,7 +260,7 @@ export class Drive {
    *  number and by the time inside it (an older one that the site gives is no news to it). */
   access(): { site: string; volume: string; password: string; folder: string; home: string; generation: number; at?: number } {
     const k = this.kept;
-    if (!k) throw new FsError("this host's folder isn't saved", "not_found");
+    if (!k) throw new FsError("the folder isn't saved", "not_found");
     return { site: k.site, volume: k.volume, password: k.password, folder: k.folder, home: this.o.home ?? homedir(), generation: k.saved?.generation ?? 0, ...(k.saved?.at === undefined ? {} : { at: k.saved.at }) };
   }
   off(): Status {
@@ -268,10 +275,11 @@ export class Drive {
   /** Put a copy (this host's or another's, as the person's browser gives it) back into a folder here. Nothing that's
    *  there is replaced. */
   restore(o: { folder: string; site: string; volume: string; grant: string; password: string; generation: number; at?: number; rate: number }): Status {
+    this.notNow();
     if (this.putter) throw new FsError("a copy is being put back already: wait for it, or stop it", "conflict");
     const abs = absOf(o.folder), real = realish(abs);
     if (real === "/") throw new FsError("choose a folder");
-    if (this.never().some((n) => under(real, n))) throw new FsError("that's the host's own folder", "denied");
+    if (this.never().some((n) => under(real, n))) throw new FsError("that's Sagebrush's own folder", "denied");
     const homes = this.homes();
     if (settings(real, homes)) throw new FsError("nothing is restored into a home folder's settings: choose another folder", "denied");
     try { if (!statSync(abs).isDirectory()) throw new FsError("not a folder", "not_a_folder"); } catch (e) { if (e instanceof FsError) throw e; if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw new FsError("that folder can't be used", "denied"); }
@@ -305,7 +313,7 @@ export class Drive {
         this.o.log(`[drive] a copy not put back whole: ${r.failed.message}`);
       }
       this.tell();
-    }).catch((e) => this.o.log(`[drive] the host's own folder: ${(e as { code?: string })?.code ?? "it failed"}`));
+    }).catch((e) => this.o.log(`[drive] Sagebrush's own folder: ${(e as { code?: string })?.code ?? "it failed"}`));
     this.o.log("[drive] a saved copy is put back here");
     this.tell();
     return this.status();
@@ -314,7 +322,7 @@ export class Drive {
   restoreStop(): Status {
     const c = this.putter;
     this.putter = null; this.putting = undefined;
-    c?.kill("SIGTERM");
+    quit(c);
     this.tell();
     return this.status();
   }
@@ -325,8 +333,8 @@ export class Drive {
     if (waited && !this.held && this.active) this.now();
     this.tell();
   }
-  close() { this.closed = true; this.asked++; this.putter?.kill("SIGTERM"); this.looker?.kill("SIGTERM"); this.endSave(); this.watch.close(); if (this.timer) clearTimeout(this.timer); if (this.toldSoon) clearTimeout(this.toldSoon); }
-  private need(): Kept { if (!this.kept?.on) throw new FsError("this host's folder isn't saved: turn it on first", "not_found"); return this.kept; }
+  close() { this.closed = true; this.asked++; quit(this.putter); quit(this.looker); this.endSave(); this.watch.close(); if (this.timer) clearTimeout(this.timer); if (this.toldSoon) clearTimeout(this.toldSoon); }
+  private need(): Kept { if (!this.kept?.on) throw new FsError("the folder isn't saved: turn it on first", "not_found"); return this.kept; }
   /** What was kept of another volume (its list, its cache): it's of no use for this one. */
   private forgetLists() {
     // (its own files, by their names: anything else that's there isn't its to remove)
@@ -349,7 +357,7 @@ export class Drive {
   private plan() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (!this.active || this.child || this.closed || this.held) return;
+    if (!this.active || this.child || this.closed || this.held || this.o.halted?.()) return;
     if (this.stop && this.stop !== "error" && !LATER.includes(this.stop)) return;
     const due = this.firstChange ? Math.max(Math.min(this.lastChange + this.t.quiet, this.firstChange + this.t.longest), this.lastEnd + this.t.gap) : this.lastEnd + (this.lookAgain ? this.t.gap : this.watching ? this.t.every : this.t.unwatched);
     // (now() asks for at once: a change at 1, long ago, and no save before it)
@@ -358,11 +366,14 @@ export class Drive {
     this.timer.unref?.();
   }
 
+  /** Everything goes on after a stop: what was to be saved meanwhile is. */
+  goOn() { this.plan(); }
+
   // ---- a save
-  private endSave() { const c = this.child; this.child = null; this.progress = undefined; this.rerun = false; c?.kill("SIGTERM"); }
+  private endSave() { const c = this.child; this.child = null; this.progress = undefined; this.rerun = false; quit(c); }
   private async save(): Promise<void> {
     const k = this.kept!;
-    if (!this.active || this.child || this.held) return;
+    if (!this.active || this.child || this.held || this.o.halted?.()) return;
     const since = Date.now();
     this.firstChange = 0; this.progress = undefined;
     const emptied = this.emptied;
@@ -407,6 +418,7 @@ export class Drive {
 
   /** Run the saving process to its end. */
   private run(order: Order, o: { started?: (c: ChildProcess) => void; creds?: () => ReturnType<Drive["creds"]>; progress?: (p: Status["progress"]) => void } = {}): Promise<{ done: unknown } | { failed: Refusal }> {
+    if (this.o.halted?.()) return Promise.resolve({ failed: { code: "error", message: "everything on this computer is stopped" } });
     return new Promise((resolve) => {
       const s = this.o.saver ?? ownSaver(), e = process.env;
       // (only what a program needs to run: nothing of the host's own environment)
@@ -447,14 +459,14 @@ export class Drive {
     try {
       r = await fetch(`${site}/api/drive/v1/token`, { method: "POST", headers: { authorization: `Bearer ${grant}`, "content-type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(this.t.site) });
       // (the site's own word only: a sign-in page or a proxy in front of it ends nothing)
-      if (r.status === 401 && (await noGrant(r))) return no("ended", "the site ended this host's access");
+      if (r.status === 401 && (await noGrant(r))) return no("ended", "the site ended Sagebrush's access");
       if (!r.ok) { await r.body?.cancel().catch(() => {}); return no("site", `the site answered ${r.status}`, r.status); }
       v = ((await r.json()) ?? {}) as Partial<Creds>;
     } catch { return no("site", "the site can't be reached", 0); }
     const text = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length < 4000 && !/[\u0000-\u0020\u007f]/.test(s);
-    if (![v.accessKeyId, v.secretAccessKey, v.sessionToken ?? "-", v.bucket, v.region].every(text) || !Number.isFinite(v.expires) || !siteOrigin(v.endpoint)) return no("site", "the site's answer isn't one this host understands", 502);
+    if (![v.accessKeyId, v.secretAccessKey, v.sessionToken ?? "-", v.bucket, v.region].every(text) || !Number.isFinite(v.expires) || !siteOrigin(v.endpoint)) return no("site", "the site's answer isn't one Sagebrush understands", 502);
     // (a site elsewhere never has this host send to its own computer's ports)
-    if (isLocal(new URL(v.endpoint!).hostname) && !isLocal(new URL(site).hostname)) return no("site", "the site's answer isn't one this host understands", 502);
+    if (isLocal(new URL(v.endpoint!).hostname) && !isLocal(new URL(site).hostname)) return no("site", "the site's answer isn't one Sagebrush understands", 502);
     return { creds: { accessKeyId: v.accessKeyId!, secretAccessKey: v.secretAccessKey!, ...(v.sessionToken ? { sessionToken: v.sessionToken } : {}), endpoint: v.endpoint!.replace(/\/+$/, ""), bucket: v.bucket!, region: v.region!, expires: v.expires! } };
   }
 }
@@ -463,5 +475,5 @@ async function noGrant(r: Response): Promise<boolean> {
   try { return ((await r.json()) as { error?: unknown } | null)?.error === "no such grant"; } catch { return false; }
 }
 /** The host's own folder couldn't be written, as what a process answers. */
-const wrong = (e: unknown): { failed: Refusal } => { const code = (e as { code?: string })?.code ?? "it failed"; return { failed: { code: ["ENOSPC", "EDQUOT"].includes(code) ? "room" : "error", message: `the host's own folder: ${code}` } }; };
+const wrong = (e: unknown): { failed: Refusal } => { const code = (e as { code?: string })?.code ?? "it failed"; return { failed: { code: ["ENOSPC", "EDQUOT"].includes(code) ? "room" : "error", message: `Sagebrush's own folder: ${code}` } }; };
 const realpathSafe = (p: string) => { try { return realpathSync(p); } catch { return p; } };

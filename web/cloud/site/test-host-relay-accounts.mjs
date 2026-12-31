@@ -3,8 +3,8 @@
 // binds it: the lists, objects and limits of the two sites, read from the config's own text, then the relay itself run in
 // Miniflare with DEV's list, and with one of two accounts, as production's secret has.  A listed account makes a token and its host registers; an account not listed gets
 // nothing: no token, no pipe to a listed account's host by its session, and a token it has from before admits neither a
-// host nor a client.  And the relay bound before migration 0023 is applied refuses plainly: 503 for tokens, 4403 for every
-// socket, and the rest of the site as before.
+// host nor a client.  And the relay bound before its migrations are applied, all of them or only the last, refuses plainly:
+// 503 for tokens, no socket admitted, and the rest of the site as before.
 //   node web/cloud/site/test-host-relay-accounts.mjs
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
@@ -69,7 +69,10 @@ for (const f of ["dev.ts", "prod.ts"]) ok(/^export \{ HostRelay \} from "\.\.\/\
 const script = execFileSync("bun", ["build", join(here, "../hostrelay/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const b64u = (b) => Buffer.from(b).toString("base64url"), B32 = "abcdefghijklmnopqrstuvwxyz234567";
 const idOf = (pub) => { const h = createHash("sha256").update("sb-relay/1 id ").update(pub).digest(); let bits = 0, v = 0, out = ""; for (const x of h) { v = ((v << 8) | x) & 0xffff; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } return out.slice(0, 26); };
-const MIGRATION = "0023_relay_tokens.sql";
+const MIGRATION = "0023_relay_tokens.sql", TOKEN_HOST = "relay_token_host.sql";
+/** A site's database from before the relay had its tables: without the migration that makes them, and without each later
+ *  one that changes them, which can't run there either. */
+const before0023 = (p) => /\brelay_tokens\b/.test(readFileSync(p, "utf8").replace(/--.*$/gm, ""));
 
 async function start(origin, list, { without, admit, secret } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
@@ -80,7 +83,7 @@ async function start(origin, list, { without, admit, secret } = {}) {
   const db = await mf.getD1Database("SHARE_DB");
   const files = migrations().map((m) => m.path);
   ok(files.some((p) => p.endsWith(MIGRATION)), `(the migrations have ${MIGRATION})`);
-  for (const p of files.filter((p) => !without || !p.endsWith(without)))
+  for (const p of files.filter((p) => !without?.(p)))
     for (const s of readFileSync(p, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
   const ask = (path, init = {}) => dispatch(mf, origin + path, { redirect: "manual", ...init });
   const post = (path, body, headers = {}) => ask(path, { method: "POST", headers: { "content-type": "application/json", origin, ...headers }, body: JSON.stringify(body) });
@@ -162,7 +165,7 @@ for (const [secret, admit, status] of [["", undefined, 403], ["*", undefined, 40
 
 // ---- bound, but the site's database doesn't have migration 0023 yet: a refusal, never an error, and the site as before
 {
-  const S = await start("https://dev.sagebrush.space", lists.dev, { without: MIGRATION });
+  const S = await start("https://dev.sagebrush.space", lists.dev, { without: before0023 });
   try {
     ok((await S.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'relay_%'").first()).n === 0, "(the relay's tables aren't there)");
     const cookie = await S.session(SYNTHETIC);
@@ -173,6 +176,24 @@ for (const [secret, admit, status] of [["", undefined, 403], ["*", undefined, 40
     ok((await S.post("/api/relay/v1/tokens", { label: "box" })).status === 401, "…signed out, 401 as ever");
     const h = await S.register("sbr_" + "a".repeat(43)), k = await S.connect({ token: "sbr_" + "a".repeat(43) }), s = await S.connect({}, { cookie, origin: "https://dev.sagebrush.space" });
     ok(h.closed === 4408 && k.closed === 4408 && s.closed === 4404, "…no host registers and no client is admitted, each told to try again (4408), and a signed-in page finds no host (4404)", { h: h.closed ?? h.said, k: k.closed ?? k.said, s: s.closed ?? s.said });
+    ok((await S.ask("/api/share/me", { headers: { cookie } })).status === 200, "…and the rest of the site answers as before");
+  } finally { await S.mf.dispose(); }
+}
+
+// ---- the same for a database that has the relay's tables, without the columns for a token's one host yet
+{
+  ok(migrations().some((m) => m.path.endsWith(TOKEN_HOST)), `(the migrations have ${TOKEN_HOST})`);
+  const S = await start("https://dev.sagebrush.space", lists.dev, { without: (p) => p.endsWith(TOKEN_HOST) });
+  try {
+    const cookie = await S.session(SYNTHETIC), token = "sbr_" + "b".repeat(43), id = "rt" + "b".repeat(16);
+    await S.db.prepare("INSERT INTO relay_tokens (id, hash, account_id, label, created) VALUES (?1, ?2, ?3, 'old', 1)").bind(id, createHash("sha256").update(token).digest("hex"), SYNTHETIC).run();
+    for (const [what, r] of [["list", await S.ask("/api/relay/v1/tokens", { headers: { cookie } })], ["make", await S.post("/api/relay/v1/tokens", { label: "box" }, { cookie })]]) {
+      const body = await r.text();
+      ok(r.status === 503 && body === '{"error":"the relay isn\'t ready on this site yet"}', `without the columns for its host, to ${what} tokens is refused plainly (503)`, { status: r.status, body });
+    }
+    const h = await S.register(token), k = await S.connect({ token });
+    ok(h.closed === 4408 && k.closed === 4408, "…a token from before is told to try again (4408), host and client", { h: h.closed ?? h.said, k: k.closed ?? k.said });
+    ok((await S.post("/api/relay/v1/tokens/revoke", { id }, { cookie })).status === 200 && (await rows(S.db, "SELECT COUNT(*) AS n FROM relay_tokens WHERE id = ?1 AND revoked IS NOT NULL", id)) === 1, "…and it can still be revoked");
     ok((await S.ask("/api/share/me", { headers: { cookie } })).status === 200, "…and the rest of the site answers as before");
   } finally { await S.mf.dispose(); }
 }

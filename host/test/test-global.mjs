@@ -325,7 +325,7 @@ const A = await browser(), B = await browser(), X = await browser();
     const G = open([A.key]), M = reading(G, "kept").memory, cut = M.write({ kind: "fact", description: "ab".repeat(99) + "a b", scope: "global" }, one), half = M.write({ kind: "lesson", description: "x".repeat(199) + "\u{1f600}", scope: "global", triggers: ["y".repeat(59) + " z"] }, one);
     ok(cut.ok && !cut.warn && half.ok && G.count() === 2 && cut.note.description.length === 199 && half.note.description.length === 199 && half.note.triggers[0].length === 59, "a line cut where a space or half a character would end it: a record all the same", [G.count(), cut.warn, half.warn]);
     const words = "\u4e2d".repeat(15_900), l = { kind: "lesson", description: "Words of three bytes", body: words, scope: "global", triggers: Array.from({ length: 10 }, () => "\u4e2d".repeat(60)) }, large = M.write(l, one);
-    ok(large.ok && /stays on this host, the others don't get it: it's too large/.test(large.warn) && G.count() === 2, "one that's too large for a record: kept on the host, and the writer is told it stays there", large.warn);
+    ok(large.ok && /it's kept, but the other computers don't get it: it's too large/.test(large.warn) && G.count() === 2, "one that's too large for a record: kept on the host, and the writer is told it stays there", large.warn);
     const rec = (triggers) => plain(nid(61), { kind: "lesson", description: "x", body: words, triggers }), size = (r) => Buffer.byteLength(JSON.stringify(r));
     const over = rec(l.triggers), under = rec([]);
     ok(size(over) > REC_MAX && JSON.stringify(over).length < REC_MAX && !checkRec(over).ok && size(under) <= REC_MAX && checkRec(under).ok, `a record's size is in bytes: ${size(over)} refused, ${size(under)} taken`);
@@ -414,7 +414,7 @@ try {
     const tries = [["memory.write", { kind: "decision", description: "Written on lite", scope: "global" }], ["memory.write", { kind: "decision", description: "Written on lite", scope: "global", replaces: dec }], ["memory.edit", { id: dec, body: "y" }], ["memory.edit", { id: nid(77), body: "y" }],
       ...[{ confirm: true }, { pinned: true }, { archived: true }, { archived: true, pinned: true }].map((x) => ["memory.change", { id: dec, ...x }]), ["memory.change", { id: brief, approve: true, version: v(brief) }], ["memory.change", { id: nid(77), archived: true }]];
     const said1 = []; for (const [m, p] of tries) said1.push((await c1.call(m, p)).error?.message ?? "");
-    ok(said1.every((x) => /changed in Memory on the page, under Every host, not on one host/.test(x)), `${tries.length} ways to write or change one for every host through lite: each is refused, and says where it's done`, said1);
+    ok(said1.every((x) => /changed in Memory on the page, under Every computer, not on one computer/.test(x)), `${tries.length} ways to write or change one for every host through lite: each is refused, and says where it's done`, said1);
     const c = (await c1.call("memory.confirm", { notes: [{ id: dec, version: v(dec) }, { id: brief, version: v(brief) }] })).result, up = (await c1.call("memory.import", { confirmed: true, notes: [{ kind: "decision", description: "From a file", scope: "global", confirmed: true }] })).result;
     ok(!c.confirmed.length && c.refused.length === 2 && !up.made.length && up.refused.length === 1 && [...c.refused, ...up.refused].every((x) => /in Memory on the page/.test(x.why)), "…many confirmed at once, and a file: each note's refusal says it", [c, up]);
     ok(was() === before && H1.global.count() === n && H1.memory.changes().length === log && !/Ship on lite|Written on lite|From a file/.test(H1.memory.standing(all)), "…nothing of them was kept, and an agent's stays an agent's");
@@ -498,7 +498,7 @@ try {
   const took = (await c1.call("global.take", { ids: big.map(idOf) }, 20_000)).result;
   ok(took.records.length === 120 || took.left > 0, "a take that's too large for one answer says how many are left", [took.records.length, took.left]);
   // removed
-  const devB = newDevice(), dev2 = await pairedClient({ url: `ws://127.0.0.1:${H2.transport.loopbackPort}/sagebrush`, hostId: H2.transport.keys.id, hostKey: H2.transport.keys.noise.raw, device: devB }, { kind: "browser", code: H2.pairingLink().code });
+  const devB = newDevice(), dev2 = await pairedClient({ yes: H2, url: `ws://127.0.0.1:${H2.transport.loopbackPort}/sagebrush`, hostId: H2.transport.keys.id, hostKey: H2.transport.keys.noise.raw, device: devB }, { kind: "browser", code: H2.pairingLink().code });
   H2.transport.sessions.remove(keyOf(devB), keyOf(dev));
   await dev2.client.call("global.give", { records: [await me.sign("note", nid(90), note({ description: "Said after it was removed", confirmed: true }))] });
   ok(H2.memory.get(nid(77)).provenance === "confirmed" && H2.memory.get(nid(90)).claims, "the browser is removed from dev: what it had said stays, what it says after waits for the person");

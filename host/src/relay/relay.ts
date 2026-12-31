@@ -11,7 +11,10 @@
 //                       made for another relay fails here), and its sign-in token for admission ("signs":1 beside
 //                       them: as a client it signs too, below; nothing is asked of that yet). The host's id is
 //                       idOf(pub). One live registration per id: a newer one (proved again) replaces the older,
-//                       which is closed with 4409. Then the relay sends {"t":"open","pipe"} for each client asking.
+//                       which is closed with 4409. But a register may name the run of the host's program ("run":
+//                       wire.ts); if the one that's registered named another, it's asked {"t":"there","q"}, and when it
+//                       says {"t":"here","q"} within thereMs, it stays and the new one is closed with 4410: two
+//                       computers run as one host, as after its folder was copied. Then the relay sends {"t":"open","pipe"} for each client asking.
 //                       (?host=I, the id the host will prove, is what the hosted relay routes by: web/cloud/hostrelay;
 //                       here it's optional, and when given, a registration proving another id is refused, 4401.)
 //   /v1/accept?pipe=P[&host=I]  the host's side of one pipe (host=I as above: when given, it must be the id accepting): its first message {"t":"accept","id","sig"} signs
@@ -32,7 +35,8 @@
 // and buffered per host id; a reader that takes nothing (readers.ts), or, for an end that says what it has read
 // ("reads":1 in its connect or accept: marks.ts), one whose answer doesn't come.
 // Close codes: 4400 a connect that isn't one, 4401 a bad signature, 4403 not admitted, 4404 the host isn't
-// connected, 4408 too slow or idle, 4409 replaced by a newer registration, 4413 too many bytes held or buffered,
+// connected, 4408 too slow or idle, 4409 replaced by a newer registration,
+// 4410 another computer runs as this host, 4413 too many bytes held or buffered,
 // 4429 too many pipes open, 4430 pipes opened too fast; 1009 (the WebSocket's own) a frame over maxFrame. An HTTP 429
 // refuses a socket over a per-IP limit before it opens.
 // It never logs a payload, a token or an address: only host ids, accounts and counts (see host/README.md).
@@ -41,7 +45,7 @@ import type { Server, ServerWebSocket } from "bun";
 import { DEFAULTS } from "../defaults.ts";
 import { answered, ask, dueAt, settled, share, told, windowOf, type Flow } from "./marks.ts";
 import { Readers } from "./readers.ts";
-import { acceptText, ID_RE, idOf, PIPE_RE, reachText, registerText, relayOrigin, unb64u, UNSIGNED_BYTES, UNSIGNED_FRAMES, verifySig } from "./wire.ts";
+import { acceptText, ID_RE, idOf, PIPE_RE, reachText, registerText, relayOrigin, RUN_RE, TWICE, unb64u, UNSIGNED_BYTES, UNSIGNED_FRAMES, verifySig } from "./wire.ts";
 
 export type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number };
 export const DEFAULT_LIMITS: Limits = { ...DEFAULTS.relay };
@@ -49,6 +53,9 @@ export const DEFAULT_LIMITS: Limits = { ...DEFAULTS.relay };
 /** Admission: the account a sign-in token belongs to, or null to refuse it; `role` says whether a host is registering
  *  or a client connecting to host `id`. `ip` is for the hook's own rate limits; the relay never logs it. */
 export type Admit = (a: { role: "host" | "client"; token: string | undefined; id: string; ip: string }) => Promise<{ account: string } | null> | { account: string } | null;
+/** …one whose list can be asked again, so that what a token opened ends when it's taken out: `key` is what's kept of the token,
+ *  `now` gives the account of such a key as the list is now, or throws (it can't be read: nothing ends) */
+export type Admission = Admit & { key?: (token: string | undefined) => string; now?: () => (key: string) => string | null };
 /** One pipe's use, when it closes: for metering, per account. Never anything from the payload. */
 export type MeterEvent = { account: string; id: string; up: number; down: number; openedAt: number; closedAt: number };
 
@@ -57,7 +64,7 @@ export type RelayOptions = {
   origin: string;
   hostname?: string;
   port?: number;
-  admit: Admit;
+  admit: Admission;
   meter?: (e: MeterEvent) => void;
   log?: (line: string) => void;
   limits?: Partial<Limits>;
@@ -65,8 +72,10 @@ export type RelayOptions = {
   ipHeader?: string;
 };
 
-type Reg = { ws: Sock; pub: Uint8Array; account: string };
-type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean; rest?: { code: number; reason: string; to: Sock }; reads: { client: boolean; host: boolean }; flow: { up: Flow; down: Flow } };
+/** a token's key, and the account it let in */
+type Its = { key?: string; account: string };
+type Reg = { ws: Sock; pub: Uint8Array; account: string; key?: string; run?: string; /** what waits for it to say that it's there */ asks: Map<string, (there: boolean) => void> };
+type Pipe = { pipe: string; id: string; account: string; /** what let its client in, and its host as it opened: either ends it */ let: Its[]; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean; rest?: { code: number; reason: string; to: Sock }; reads: { client: boolean; host: boolean }; flow: { up: Flow; down: Flow } };
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
   | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
   | { kind: "accept"; pipe: string; want?: string; p?: Pipe }
@@ -189,8 +198,31 @@ export function startRelay(o: RelayOptions) {
     if (all.reduce((t, x) => t + x.w, 0) > L.bufferedBytesPerId) endPipe(all.reduce((a, b) => (b.w > a.w ? b : a)).q, 4413, SLOW);
   }
 
+  /** What a token opened ends once it's out of the list, or is another account's there */
+  function ended() {
+    let list: ((key: string) => string | null) | undefined;
+    try { list = o.admit.now?.(); } catch { return; }
+    if (!list) return;
+    // (one that isn't known by a key can't be looked up: it ends)
+    const gone = (x: Its) => x.key === undefined || list!(x.key) !== x.account;
+    for (const [id, h] of [...hosts]) if (gone(h)) {
+      hosts.delete(id); log(`host ${id} ended: its token was revoked`);
+      close(h.ws, 4403, "not admitted: the token was revoked");
+    }
+    // (each pipe by its own two: one its host opened with an earlier token goes on when a later one is taken out)
+    for (const p of [...pipes.values()]) { const i = p.let.findIndex(gone); if (i >= 0) endPipe(p, 4403, `not admitted: the ${i ? "host's " : ""}token was revoked`); }
+  }
+  /** Whether a registered host says that it's there, within thereMs */
+  const there = (h: Reg) => new Promise<boolean>((done) => {
+    const q = randomBytes(12).toString("base64url"), t = setTimeout(() => end(false), L.thereMs);
+    const end = (yes: boolean) => { clearTimeout(t); h.asks.delete(q); done(yes); };
+    h.asks.set(q, end);
+    h.ws.send(JSON.stringify({ t: "there", q }));
+  });
+
   const sweep = setInterval(() => {
     const now = Date.now();
+    ended();
     for (const p of [...pipes.values()]) {
       rested(p);
       if (p.host && now - p.last > L.pipeIdleMs) endPipe(p, 4408, "idle");
@@ -200,6 +232,8 @@ export function startRelay(o: RelayOptions) {
     for (const [ip, ts] of regsOf) { const keep = ts.filter((t) => now - t < 60_000); if (keep.length) regsOf.set(ip, keep); else regsOf.delete(ip); }
   }, Math.max(50, Math.min(1000, L.pipeIdleMs / 4, L.stalledMs / 4)));
 
+  const keyOf = (token: unknown) => o.admit.key?.(typeof token === "string" ? token.slice(0, 4096) : undefined);
+
   async function register(ws: Sock, d: Extract<Data, { kind: "host" }>, m: string | Uint8Array) {
     const r = json(m);
     const pub = unb64u(r?.pub, 32);
@@ -207,15 +241,34 @@ export function startRelay(o: RelayOptions) {
     const id = idOf(pub);
     if (d.want && d.want !== id) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: not the id it named"); return; }
     // (a check that fails says nothing about the token: not admitted now, and told to come again)
-    let who: { account: string } | null = null, unsure = false;
-    try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { unsure = true; }
-    if (d.state !== "checking") return; // (the socket closed while admission was asked)
-    if (unsure) { d.state = "closed"; close(ws, 4408, UNSURE); log(`host ${id} not registered: whether it's admitted couldn't be checked`); return; }
-    if (!who || typeof who.account !== "string") { d.state = "closed"; close(ws, 4403, "not admitted: sign in"); log(`refused host ${id}: not admitted`); return; }
+    const admitted = async () => {
+      let who: { account: string } | null = null, unsure = false;
+      try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { unsure = true; }
+      if (d.state !== "checking") return null; // (the socket closed while admission was asked)
+      if (unsure) { d.state = "closed"; close(ws, 4408, UNSURE); log(`host ${id} not registered: whether it's admitted couldn't be checked`); return null; }
+      if (!who || typeof who.account !== "string") { d.state = "closed"; close(ws, 4403, "not admitted: sign in"); log(`refused host ${id}: not admitted`); return null; }
+      return who;
+    };
+    let who = await admitted();
+    if (!who) return;
     clearTimeout(d.timer);
-    d.state = "registered"; d.id = id;
+    // (another run of this host is registered: a restart, whose old line nobody ended yet, or a second computer. If it
+    //  answers it's the second, and the first stays; one that doesn't is over)
+    const run = typeof r.run === "string" && RUN_RE.test(r.run) ? r.run : undefined;
+    let asked: Reg | undefined;
+    for (let h = hosts.get(id); h && h !== asked && run && h.run && h.run !== run; h = hosts.get(id)) {
+      const yes = await there(h);
+      if ((d.state as string) !== "checking") return;
+      if (yes) { d.state = "closed"; close(ws, 4410, TWICE); log(`host ${id} runs on another computer too: that one was kept out`); return; }
+      asked = h;
+      // (its token may have been taken out meanwhile: then it takes nobody's place)
+      if (!(who = await admitted())) return;
+    }
     const old = hosts.get(id);
-    hosts.set(id, { ws, pub, account: who.account });
+    // (one that came while this one waited, and that nobody asks (an older host, or this same run again), is the newest)
+    if (asked && old && old !== asked) { d.state = "closed"; close(ws, 4409, "replaced by a newer registration"); return; }
+    d.state = "registered"; d.id = id;
+    hosts.set(id, { ws, pub, account: who.account, key: keyOf(r.token), run, asks: new Map() });
     if (old) { close(old.ws, 4409, "replaced by a newer registration"); log(`host ${id} registered again (account ${who.account}); the older registration closed`); }
     else log(`host ${id} registered (account ${who.account})`);
     ws.send(JSON.stringify({ t: "ok", id }));
@@ -259,7 +312,7 @@ export function startRelay(o: RelayOptions) {
     clearTimeout(d.timer);
     const pipe = randomBytes(16).toString("base64url");
     const now = Date.now();
-    const p: Pipe = { pipe, id: d.id, account: h.account, client: ws, openedAt: now, last: now, up: 0, down: 0, held: d.pre, heldBytes: d.preBytes, reads: { client: r.reads === 1, host: false }, flow: { up: { read: 0 }, down: { read: 0 } } };
+    const p: Pipe = { pipe, id: d.id, account: h.account, let: [{ key: keyOf(r.token), account: who.account }, { key: h.key, account: h.account }], client: ws, openedAt: now, last: now, up: 0, down: 0, held: d.pre, heldBytes: d.preBytes, reads: { client: r.reads === 1, host: false }, flow: { up: { read: 0 }, down: { read: 0 } } };
     d.pre = []; d.preBytes = 0;
     p.timer = setTimeout(() => { if (!p.host) endPipe(p, 4408, "the host didn't answer"); }, L.acceptMs);
     set.add(pipe); pipesOf.set(d.id, set); pipes.set(pipe, p); d.p = p; d.state = "open";
@@ -313,7 +366,8 @@ export function startRelay(o: RelayOptions) {
         const d = ws.data;
         const m = typeof raw === "string" ? raw : new Uint8Array(raw);
         if (d.kind === "host") {
-          // (nothing else is said on a control socket: one registration per socket)
+          // (one registration per socket; after it, only that it's still there)
+          if (d.state === "registered") { const a = json(m), h = hosts.get(d.id!); if (a?.t === "here" && typeof a.q === "string" && h?.ws === ws) h.asks.get(a.q)?.(true); return; }
           if (d.state !== "new") return;
           d.state = "checking";
           void register(ws, d, m);
@@ -351,7 +405,8 @@ export function startRelay(o: RelayOptions) {
         if (d.kind === "connect") { d.state = "closed"; letGo(ws); }
         if (d.kind === "host") {
           d.state = "closed";
-          if (d.id && hosts.get(d.id)?.ws === ws) { hosts.delete(d.id); log(`host ${d.id} gone`); }
+          const h = d.id ? hosts.get(d.id) : undefined;
+          if (h?.ws === ws) { hosts.delete(d.id!); log(`host ${d.id} gone`); for (const end of [...h.asks.values()]) end(false); }
           return;
         }
         if (d.p) left(d.p, ws, code, String(reason ?? "").slice(0, 120));

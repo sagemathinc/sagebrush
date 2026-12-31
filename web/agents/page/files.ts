@@ -818,7 +818,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     arrange: (place, to) => moveSection(keyOf(place), keyOf(to), inOrder().map((l) => keyOf(l.id))),
     about: (place) => {
       const id = place.startsWith(MACHINE) ? place.slice(MACHINE.length) : "";
-      if (id) return hostAgents && hostRecords().some((r) => r.id === id) ? { hint: "Click for this host's page", open: () => hostAgents!.panel(id) } : null;
+      if (id) return hostAgents && hostRecords().some((r) => r.id === id) ? { hint: "Click for its page", open: () => hostAgents!.panel(id) } : null;
       return place === "browser" && myFilesView() ? { hint: "Click for how it is", open: openMyFiles } : null;
     },
     open: (a, o) => {

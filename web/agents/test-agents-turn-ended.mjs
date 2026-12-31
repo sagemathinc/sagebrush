@@ -5,10 +5,11 @@ import { spawn } from "node:child_process";
 import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
+import { hears } from "../../host/test/told.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname, js = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -137,6 +138,21 @@ await rig("agents-turn-ended", async (K) => {
   ok(await until(() => H1.chats.get(index).after(0, 1000).some((e) => e.method === "chat.back"), 8000) && await seen(`/The agent's context is back to .*: it doesn't know what came after\\. Files are as they were left\\./.test(document.querySelector("#log").innerText) && !document.querySelector("#log .turn-afresh") && ${mark(index)} === ""`), "TE-back-on: pressed: a line says to when it went back, and nothing says stopped any more", await P.ev(`document.querySelector("#log").innerText`));
   await K.shot("te-back-on"); await say(H1, index, "what fruit");
   ok(await seen(`/fern/.test(${last}?.innerText ?? "")`), "…and it knows what was said before", await P.ev(`${last}?.innerText`));
+  // ---- …also while the next message runs already, and another waits
+  {
+    const barn = K.chat(H1, "The barn"), gate = join(dirname(process.env.STUB_LOG), "gate-barn"), ofBarn = () => H1.chats.list().find((c) => c.id === barn), wentBack = () => H1.chats.get(barn).after(0, 100_000).filter((e) => e.method === "chat.back").length;
+    await say(H1, barn, "remember plum"); await say(H1, barn, "poison the barn"); await shown(barn);
+    await seen(`!!${box}?.querySelector("[data-go-back]")`);
+    H1.chats.send(barn, { id: "barn-1", text: "do:gate-barn" }); await until(() => H1.chats.isRunning(barn)); H1.chats.send(barn, { id: "barn-2", text: "what fruit" });
+    const its = `document.querySelector('#log .turn-afresh')`, at = `[...document.querySelectorAll("#log .turn")].indexOf(${its}?.closest(".turn"))`;
+    ok(await seen(`document.querySelectorAll("#log .turn").length === 3 && document.querySelectorAll("#log .turn-afresh").length === 1 && ${at} === 1 && ${its}.querySelector("[data-go-back]")?.textContent === "Go back to before this" && ${its}.querySelectorAll("button").length === 1`), "TE-behind: a turn runs behind the refused one: that one still has the way back, and no other button", await P.ev(`document.querySelector("#log").innerText`));
+    await K.shot("te-behind"); await click(`#log [data-go-back]`);
+    ok(await seen(`!${its}?.querySelector("button") && ${its}?.querySelector(".back-soon")?.textContent === "Goes back when the running turn ends, unless it's answered"`) && ofBarn().running && !wentBack(), "TE-behind-soon: pressed: words in the button's place, and what runs isn't cut off", await P.ev(`${its}?.innerText`));
+    await K.shot("te-behind-soon");
+    for (const w of [390, 223]) { await K.size(w, 844, true); await sleep(300); ok(await P.ev(`(() => { const b = ${its}, r = b?.getBoundingClientRect(); return !!r && r.width > 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth; })()`), `…and it fits ${w} px`); await K.shot(`te-behind-soon-${w}`); }
+    await K.size(1280, 900); writeFileSync(gate, "");
+    ok(await until(() => wentBack() === 1 && !H1.chats.isRunning(barn) && !ofBarn().queued, 15_000) && await seen(`!${its} && /The agent's context is back to /.test(document.querySelector("#log").innerText) && /plum/.test(${last}?.innerText ?? "")`), "TE-behind-on: that turn has ended: the agent went back, once, and then had the message that waited", await P.ev(`document.querySelector("#log").innerText`));
+  }
   // ---- a button or a line of a turn pressed while that turn changes: it's drawn anew once the press is over
   {
     let k = 0;
@@ -177,12 +193,12 @@ await rig("agents-turn-ended", async (K) => {
     }
     // (Retry, which is Go on once its host has said how the turn ended: nothing is sent by it)
     for (const how of ["mouse", "touch", "space"]) {
-      const say0 = H1.transport.notify, id = await fresh(), sel = "#log [data-retry=same]"; let kept = null;
-      H1.transport.notify = function (m, p) { if (m === "chat.list") kept = [m, p]; else return say0.call(this, m, p); };
+      const id = await fresh(), sel = "#log [data-retry=same]", kept = [];
+      const heard = hears(H1.transport, (m, p, send) => { if (m === "chat.list") { kept.push(send); return false; } });
       send(id, "do:network Late line");
       await P.until(`!!document.querySelector(${js(sel)}) && !/Stopped:/.test(${last}.innerText)`);
       const at = await K.at(sel); await DOWN[how](at, sel);
-      H1.transport.notify = say0; say0.call(H1.transport, ...kept);
+      heard(); for (const send of kept) send();
       await seen(`${mark(id)} !== ""`); await sleep(300);
       const still = await P.ev(buttons); await UP[how](at);
       const now = await seen(`${buttons} === "Go on"`, 3000); await sleep(600);
@@ -242,7 +258,8 @@ await rig("agents-turn-ended", async (K) => {
     if (!during) { H1.chats.interrupt(id); await P.until(`${buttons} === "Go on,Retry"`); }
     await H1.chats.clear(id, during);
     await P.until(`document.querySelector("#log").innerText.includes("Context cleared")`);
-    ok(await P.ev(buttons) === "Retry", "TE-cleared: only Retry after " + (during ? "Stop and clear" : "clearing a stopped turn"), await P.ev(buttons));
+    // (the list, which says that no turn runs any more, comes a moment after the line)
+    ok(await seen(`${buttons} === "Retry"`), "TE-cleared: only Retry after " + (during ? "Stop and clear" : "clearing a stopped turn"), await P.ev(buttons));
   }
 
   // ---- one that goes on by itself: said, and nothing to do

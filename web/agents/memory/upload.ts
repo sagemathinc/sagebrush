@@ -38,7 +38,7 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
   const many = (n: number) => n.toLocaleString("en");
   /** Where notes can go: every host at once, or one there is. */
   const places = () => memory.all().filter((h) => h.has !== false);
-  const forWhom = (h: Host) => (h.id === "global" ? "Every agent on every host" : `Every agent on ${h.name}`);
+  const forWhom = (h: Host) => (h.id === "global" ? "Every agent on every computer" : `Every agent on ${h.name}`);
   /** The person chooses a file. */
   function choose(only: string) {
     const f = el("input", "", { type: "file", accept: ".json,application/json" });
@@ -52,7 +52,7 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
     if (mine !== round) return;
     const l = places(), to = l.find((h) => h.id === only) ?? l.find((h) => h.on) ?? l[0];
     if ("no" in r) { up = null; o.say(`${cut(f.name, 80)} wasn't uploaded: ${r.no}.`); }
-    else if (!to) o.say("None of your hosts can keep notes.");
+    else if (!to) o.say("None of your computers can keep notes.");
     else { up = { file: f.name, ...uploads(r.notes), to: to.id, keep: false }; o.say(""); }
     draw();
   }
@@ -82,11 +82,11 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
     const u = up!, h = memory.get(u.to), line = (...k: Kid[]) => el("p", "", {}, ...k), l = goes(u), n = l.length, stay = u.notes.length - n;
     const name = whole([["", cut(u.file, 80)]]);
     if (u.done) {
-      const r = u.done, where = u.to === "global" ? "for every agent on every host" : `on ${h?.name ?? "that host"}`;
+      const r = u.done, where = u.to === "global" ? "for every agent on every computer" : `on ${h?.name ?? "that computer"}`;
       return [
         r.stopped ? line(`The upload stopped: ${r.stopped}${r.made + r.same ? " Upload the same file again to go on: what's there already is skipped." : ""}`) : "",
         !u.undone && r.stopped && !(r.made + r.same) ? "" : line(u.undone ? `Taken back: the ${plural(r.made, "note")} it added ${r.made === 1 ? "is" : "are"} hidden from agents, but for any changed since.` : `Added ${plural(r.made, "note")} ${where}${r.confirmed ? `, ${many(r.confirmed)} confirmed` : ""}.${r.same ? ` ${many(r.same)} ${r.same === 1 ? "was" : "were"} there already.` : ""}`),
-        r.masked && !u.undone ? line(`${many(r.masked)} had a key that host knows: [key] is in its place.`) : "",
+        r.masked && !u.undone ? line(`${many(r.masked)} had a key that computer knows: [key] is in its place.`) : "",
         r.refused.length ? line(`${plural(r.refused.length, "note")} ${r.refused.length === 1 ? "wasn't" : "weren't"} added:`) : "",
         r.refused.length ? el("ul", "mem-refused", { tabIndex: 0, role: "region", "aria-label": "Not added", "data-scroll": "refused" }, ...r.refused.slice(0, 200).map((x) => el("li", "", {}, ...whole([["", cut(String(l[x.at]?.description ?? "A note without words"), 100)], ["mem-why", `: ${x.why}`]]))), r.refused.length > 200 ? el("li", "", {}, `and ${many(r.refused.length - 200)} more`) : "") : "",
         el("div", "mem-acts", {}, button("Done", "upload done", close, "btn primary"), r.entry && !u.undone ? button("Undo", "upload undo", () => undo(u), "btn", { disabled: !!u.undoing }) : ""),
@@ -101,7 +101,7 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
       line(`${plural(n, "note")} to upload from `, ...name, "."),
       u.past ? line(`${many(u.past)} replaced or hidden ${u.past === 1 ? "one is" : "ones are"} left out.`) : "",
       el("label", "mem-field", {}, el("span", "", {}, "For"), pick),
-      stay ? line(`${many(stay)} marked to stay on ${stay === 1 ? "its" : "their"} host ${stay === 1 ? "is" : "are"} left out: choose one host to take ${stay === 1 ? "it" : "them"} along.`) : "",
+      stay ? line(`${many(stay)} marked to stay on ${stay === 1 ? "its" : "their"} computer ${stay === 1 ? "is" : "are"} left out: choose one computer to take ${stay === 1 ? "it" : "them"} along.`) : "",
       groups && u.to === "global" ? line(`${many(groups)} of them ${groups === 1 ? "was" : "were"} for one group of agents only: here every agent gets ${groups === 1 ? "it" : "them"}.`) : "",
       marks ? el("label", "mem-keep", {}, keep, el("span", "", {}, `Keep the confirmed marks (${many(marks)})`)) : "",
       marks ? el("p", "mem-none", {}, u.keep ? "Agents take those as your word at once." : "Without it those wait for you, and one press confirms them all.") : "",

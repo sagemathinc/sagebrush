@@ -37,7 +37,7 @@ for (const kind of ["claude", "codex"]) await part(`${kind}: with its last messa
   ok(await H.chats.clearAndGoOn(c, s.turn, true), "…done"); await ended(H, c, 2);
   const [m] = hosts(H, c), g = told().at(-1);
   ok(HEAD.test(g.text) && g.text.includes("with your last messages, as this chat had become too long for your model") && g.text.includes(`You are @${kind}-full.`) && /Your last turn had begun a step already\. Its commands may have run/.test(g.text), "its agent is told what happened, and who it is", g.text);
-  ok(times(g.text, `do:step,full build the ${word}`) === 1 && /The steps your last turn had begun, as this host saw them:\n> .*\(done\)/.test(g.text) && g.text.includes(`The person had written:\n> do:step,full build the ${word}`), "…with the message, once, and the steps", g.text);
+  ok(times(g.text, `do:step,full build the ${word}`) === 1 && /The steps your last turn had begun, as Sagebrush saw them:\n> .*\(done\)/.test(g.text) && g.text.includes(`The person had written:\n> do:step,full build the ${word}`), "…with the message, once, and the steps", g.text);
   ok(g.id !== before.id, "…in a session of its own", [before.id, g.id]);
   ok(wokenBy(m.text) === "Its agent goes on with an empty context, and was given your last message again" && !m.text.includes(word), "the chat has one line of it", m.text);
   // (the same message fills it again)

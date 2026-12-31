@@ -170,7 +170,7 @@ export function hostStarter({ openKernelSocket, helloMs } = {}) {
       try {
         socket = await (session ? openKernelSocket(target, session) : openKernelSocket(target));
       } catch (e) {
-        throw new PairError(`couldn't open a kernel stream to your host: ${String(e?.message ?? e).slice(0, 120)}`, { kind: "unreachable", sent: false });
+        throw new PairError(`couldn't open a kernel stream to your computer: ${String(e?.message ?? e).slice(0, 120)}`, { kind: "unreachable", sent: false });
       }
       return streamTunnel({ socket, jwk, jkt, onClose, ...(helloMs ? { timeoutMs: helloMs } : {}) });
     },

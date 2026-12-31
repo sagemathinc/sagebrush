@@ -126,8 +126,8 @@ export function followDrive(record: HostRecord): () => void {
 }
 
 const WHY: Record<string, string> = {
-  gone: "the folder isn't there", empty: "the folder is empty now", many: "too many files", "other-host": "another host saves there", password: "its key doesn't open the copy",
-  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", ended: "it was turned off on this site", full: "Cloud is full", room: "the host's disk is full", error: "it didn't work; trying again",
+  gone: "the folder isn't there", empty: "the folder is empty now", many: "too many files", "other-host": "another computer saves there", password: "its key doesn't open the copy",
+  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", ended: "it was turned off on this site", full: "Cloud is full", room: "that computer's disk is full", error: "it didn't work; trying again",
 };
 const WHY_BACK: Record<string, string> = {
   gone: "that folder can't be used", many: "too many files", password: "its key doesn't open the copy", broken: "the copy can't be read", room: "there isn't enough room on the disk",
@@ -282,8 +282,8 @@ export function openDriveDialog(record: HostRecord, path?: string) {
     // (the saved one chosen again: as it's saved)
     pick.onchange = () => { const its = at !== null && pick.value === at; skip = its ? now!.skip ?? [] : []; if (its) git.checked = !!now!.git; void measure(); };
     git.onchange = () => void measure();
-    body.replaceChildren(el("h3", { textContent: "Save a folder in Cloud" }), el("p", { textContent: `Its files then open here when ${record.name} is off too. They're encrypted on the host.` }),
-      el("p", {}, el("label", {}, "Folder ", pick)), el("p", {}, el("label", {}, git, " Include .git folders"), el("br"), el("small", { className: "muted", textContent: "Without them, commits you haven't pushed are only on the host." })), size, fewer, left);
+    body.replaceChildren(el("h3", { textContent: "Save a folder in Cloud" }), el("p", { textContent: `Its files then open here when ${record.name} is off too. They're encrypted there first.` }),
+      el("p", {}, el("label", {}, "Folder ", pick)), el("p", {}, el("label", {}, git, " Include .git folders"), el("br"), el("small", { className: "muted", textContent: `Without them, commits you haven't pushed are only on ${record.name}.` })), size, fewer, left);
     row.replaceChildren(button("Cancel", () => d.close()), " ", save);
     void measure();
     void call<{ entries: { name: string; kind: string; target?: string }[] }>(L, "fs.list", { path: home }).then((r) => { for (const e of r.entries) if (e.kind === "dir" && !e.name.startsWith(".")) add("/" + e.name); }, () => {});
@@ -298,7 +298,7 @@ export function openDriveDialog(record: HostRecord, path?: string) {
     const a = await access.get(id);
     if (!back || closed) return;
     const can = hostRecords().filter((r) => states.has(r.id) && linkOf(r).client);
-    const on = el("select", { ariaLabel: "Host" }), to = el("input", { type: "text", ariaLabel: "Folder", spellcheck: false });
+    const on = el("select", { ariaLabel: "Computer" }), to = el("input", { type: "text", ariaLabel: "Folder", spellcheck: false });
     for (const r of can) on.append(el("option", { value: r.id, textContent: r.name }));
     on.value = can.some((r) => r.id === id) ? id : (can[0]?.id ?? "");
     const homeOf = () => states.get(on.value)?.home ?? "/";
@@ -311,11 +311,11 @@ export function openDriveDialog(record: HostRecord, path?: string) {
       if (!folder.startsWith("/")) throw new Error("Type a folder, such as ~/restored.");
       if (!(await reaches(T))) throw new Error(unreached(host.name, "restore from there"));
       const g = await post("hosts/restore", id) as { volume: string; grant: string };
-      if (g.volume !== a!.volume) throw new Error("This browser can't open that copy: it's from after this browser last met the host.");
+      if (g.volume !== a!.volume) throw new Error("This browser can't open that copy: it's from after this browser last connected to that computer.");
       await heard(T, await call<Status>(T, "drive.restore", { folder, site: location.origin, volume: g.volume, grant: g.grant, password: a!.password, generation: a!.generation, at: a!.at }));
       if (host.id !== id) { d.close(); openDriveDialog(host); } else { back = false; draw(); }
     }), true);
-    const why = !a ? `This browser can't open the copy: it has to connect to ${record.name} once first.` : !can.length ? "No host is connected to restore it to." : "";
+    const why = !a ? `This browser can't open the copy: it has to connect to ${record.name} once first.` : !can.length ? "No computer is connected to restore it to." : "";
     go.disabled = !!why;
     body.replaceChildren(el("h3", { textContent: `Restore the copy of ${record.name}` }), ...(why ? [el("p", { textContent: why })] : [
       el("p", {}, el("label", {}, "To ", on)), el("p", {}, el("label", {}, "Folder ", to)), el("p", { textContent: "Files already there are never replaced." })]));
@@ -392,7 +392,7 @@ onForgot.add((h) => void (async () => {
   const now = await askSite(true), s = now === undefined ? has : now;
   if (copyHidden() || !s?.hosts.some((x) => x.host === h.id)) return;
   const d = el("dialog", { className: "arts-dlg sb-drive-dlg" }), msg = el("p", { className: "sb-hosts-msg", role: "status" });
-  d.append(el("h3", { textContent: "Delete its saved copy too?" }), el("p", { textContent: `The folder of ${h.name} saved in Cloud can't be opened in this browser any more. Another browser paired with the host still can.` }), msg,
+  d.append(el("h3", { textContent: "Delete its saved copy too?" }), el("p", { textContent: `The folder of ${h.name} saved in Cloud can't be opened in this browser any more. Another browser paired with it still can.` }), msg,
     el("div", { className: "row" }, button("Keep it", () => d.close()), " ", button("Delete it", async (b) => { b.disabled = true; try { await post("hosts/delete", h.id); d.close(); } catch (e) { b.disabled = false; msg.textContent = String((e as Error).message ?? e); } })));
   d.addEventListener("close", () => d.remove());
   document.body.append(d);

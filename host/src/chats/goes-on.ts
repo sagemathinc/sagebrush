@@ -65,7 +65,7 @@ export function afreshText(x: { why: Afresh; who?: string; again: boolean; steps
 export const GO_ON_HEAD = "[From this host (Sagebrush): your last turn was cut short";
 /** …and all of it. Steps are the last of `begun`. */
 export function goOnText(x: { kind: EndKind; at: number; says?: string; n: number; of: number; steps: readonly Step[]; begun: number; /** its context was cleared before that */ afresh?: Afresh }): string {
-  return `${GO_ON_HEAD} at ${utc(x.at)}: ${END_ROW[x.kind]}. This host has you go on with it now (try ${x.n} of ${x.of}); the person hasn't written since. Lines that begin with > are quoted.]\n`
+  return `${GO_ON_HEAD} at ${utc(x.at)}: ${END_ROW[x.kind]}. Sagebrush has you go on with it now (try ${x.n} of ${x.of}); the person hasn't written since. Lines that begin with > are quoted.]\n`
     + `${x.says ? `It ended with: ${JSON.stringify(x.says)}. ` : ""}${LOOK} Then go on from where it stopped. If all of it is done already, say so.${x.afresh ? " The person had cleared your context before that turn: what was said here earlier is still in the chat for them, but you don't have it." : ""}`
-    + `\n\n${x.steps.length ? stepLines(x.steps, x.begun, "that turn") : "It had begun no step that this host saw."}`;
+    + `\n\n${x.steps.length ? stepLines(x.steps, x.begun, "that turn") : "It had begun no step that Sagebrush saw."}`;
 }

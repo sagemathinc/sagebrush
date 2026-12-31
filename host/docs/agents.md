@@ -61,7 +61,9 @@ A driver turns the program's output into the page's turn events (`src/agents/tur
 - `turn_started`, `turn_info` (the model);
 - `message_revised` and `text_delta`;
 - `thinking_delta`;
-- `tool_call_started` and `tool_call_finished` (`src/agents/tools.ts` puts a call in words);
+- `tool_call_started` and `tool_call_finished` (`src/agents/tools.ts` puts a call in words). A picture that Codex draws is
+  such a call: its finish has `picture`, the file's path (`Attachments/drawn-….png`) and its size in pixels. The bytes come
+  in Codex's own item, never from a file it names, and are kept with the files attached to the chats (`src/agents/drawn.ts`);
 - `turn_usage` (what the turn used: below);
 - `artifact` (a file the agent wrote in its folder, shown beside the chat: `path` in the host's working folder, or `file`,
   its whole path, in a folder chosen for the conversation that isn't in that one);
@@ -109,6 +111,13 @@ the days and the conversations of a stretch of time, `usage.rows` every row of i
 (`web/agents/usage/`) adds up all of the person's hosts and this browser's own chats, by the same lines
 (`web/workspace/agent-chat/use-sums.ts`), and says what isn't in the sum: a host that's away or too old, and tokens no
 price is known of.
+
+**The weekly limits:** `src/agents/week-book.ts` keeps each number a program said of a sign-in's week with its time, for
+eight days (`week-usage.json`). A sign-in no turn has used lately is asked for (`src/agents/ask-limits.ts`): Codex by its
+app server's `account/rateLimits/read`, Claude Code by `get_usage`, without a turn, every 10 or 30 minutes at most, and
+less often if it doesn't answer. `usage.weeks` gives a page the numbers of the last day; what they come to (what's left, the
+rate, whether it lasts the week) is one function for the page and for the agents' `usage_rate`
+(`web/workspace/agent-chat/week-rate.ts`). A sign-in without a number is unknown: never full, never empty.
 
 `turn_info` says the model and thinking level a turn runs on, as the program itself says, and again when it moves.
 An open model's also says which of the host's models it is (`of`, its id there): two endpoints may serve one of the same

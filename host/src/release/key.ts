@@ -28,7 +28,7 @@ export const isKey = (k: unknown): k is string => typeof k === "string" && KEY_R
 export function releaseKeysProblem(k: { active: string; recovery: string }): string | null {
   if (!k.active || !k.recovery) return "the production release keys aren't set (host/src/release/key.ts PRODUCTION)";
   if (!isKey(k.active) || !isKey(k.recovery)) return "a production release key isn't an Ed25519 public key";
-  if (k.active === PROTOTYPE_KEY || k.recovery === PROTOTYPE_KEY) return "the prototype's key can never be trusted by a released host";
+  if (k.active === PROTOTYPE_KEY || k.recovery === PROTOTYPE_KEY) return "the prototype's key can never be trusted by a released sagebrush-host";
   if (k.active === k.recovery) return "the active and the recovery key must be different keys";
   return null;
 }

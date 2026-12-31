@@ -31,7 +31,7 @@ export async function makeAgentsCli(argv: string[]): Promise<void> {
   const twice = Object.keys(multi).find((k) => multi[k].length > 1), odd = rest.find((r) => r.startsWith("-"));
   if (odd) usage(`there's no option ${odd.split("=")[0]}`);
   if (twice) usage(`${twice} is there twice`);
-  const none = `no host runs on ${dir.replace(homedir(), "~")}, or it doesn't know this command yet: start it, or upgrade it, and try again`;
+  const none = `Sagebrush isn't running on ${dir.replace(homedir(), "~")}, or it doesn't know this command yet: start it, or upgrade it, and try again`;
 
   if (what === "list") {
     if (rest.length || Object.keys(got).some((k) => !["--dir", "--json"].includes(k))) usage("only --json");
@@ -75,7 +75,7 @@ export async function makeAgentsCli(argv: string[]): Promise<void> {
   const said = { made: dry ? "would be made" : "made", finished: dry ? "would be finished" : "finished (it was half made)", there: "there already: left alone", failed: dry ? "can't be made" : "not made, or not all of it" };
   const made = r.agents ?? [];
   for (const m of made) console.log(`@${m.name}  ${said[m.did]}${m.began ? (dry ? ", with its first message" : ", at work on its first message") : ""}${m.why ? `: ${m.why}` : ""}${m.conversation ? `  (${m.conversation})` : ""}`);
-  if (made.some((m) => m.did === "made" || m.did === "finished") && list.some((x) => (x as { folder?: unknown } | null)?.folder)) console.log("An agent works in its folder once it's told to keep to one (its mode, on the Agents page). Until then it works in the host's own folder: name the folder in its first message.");
+  if (made.some((m) => m.did === "made" || m.did === "finished") && list.some((x) => (x as { folder?: unknown } | null)?.folder)) console.log("An agent works in its folder once it's told to keep to one (its mode, on the Agents page). Until then it works in Sagebrush's own folder: name the folder in its first message.");
   if (dry) console.log("Nothing was changed.");
   if (made.some((m) => m.did === "failed")) process.exitCode = 1;
 }

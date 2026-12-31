@@ -205,7 +205,7 @@ try {
   await open();
   await P.ev(`(${D}.querySelector(".sb-relay-tokens").open = true)`);
   const listed = await P.ev(`[...${D}.querySelectorAll(".sb-relay-one > span:first-child")].map((x) => x.textContent)`);
-  ok(JSON.stringify(listed) === JSON.stringify(["<b>Dec 1</b> not used yet", `lab box last used ${await P.ev(`new Date(1766600000000).toLocaleDateString("en-US", { month: "short", day: "numeric" })`)}`]), "the list: live tokens only, by their host's name or their own, and when each was last used", listed);
+  ok(JSON.stringify(listed) === JSON.stringify(["<b>Dec 1</b> not used yet: use it or revoke it", `lab box last used ${await P.ev(`new Date(1766600000000).toLocaleDateString("en-US", { month: "short", day: "numeric" })`)}`]), "the list: live tokens only, by their host's name or their own, when each was last used, and what to do with one that never was", listed);
   await shot("list");
   const h2 = await height(), before = posts.length;
   await press("Revoke");
@@ -260,14 +260,36 @@ try {
   await open();
   const row0 = `${D}.querySelector(".sb-relay-one:last-child")`, old = kept["acct-1"].find((t) => !t.revoked);
   const label0 = await P.ev(`${row0}.querySelector("b").textContent`);
-  await P.ev(`(${row0}.querySelector("button").click(), true)`);
+  await P.ev(`([...${row0}.querySelectorAll("button")].find((b) => b.textContent === "Revoke").click(), true)`);
   old.last_used = 1766600000; old.last_host = HOSTID;
   await press("Make a token");
   await seen(`${row0}.querySelector("b").textContent === "lab box"`);
   const asking = await P.ev(`${row0}.querySelector("small").textContent`);
   await press("Keep");
   const calm = await P.ev(`${row0}.textContent`);
-  ok(label0 !== "lab box" && asking === "Its connections end now." && /^lab box last used [A-Z][a-z]{2} \d+Revoke$/.test(calm), "a token used while the dialog is open: its row says so as the list is read again, and Keep leaves it so", { label0, asking, calm });
+  ok(label0 !== "lab box" && asking === "Its connections end now." && /^lab box last used [A-Z][a-z]{2} \d+ReplaceRevoke$/.test(calm), "a token used while the dialog is open: its row says so as the list is read again, and Keep leaves it so", { label0, asking, calm });
+
+  // (one made before a token was one computer's says so; Replace makes a new one, and the old one works on)
+  old.one_host = null;
+  await open();
+  await P.ev(`(${D}.querySelector(".sb-relay-tokens").open = true)`);
+  const which = await P.ev(`[...${D}.querySelectorAll(".sb-relay-one")].map((x) => [x.querySelector("b").textContent, /works on any computer that has it/.test(x.textContent)])`), n0 = made.length;
+  ok(which.filter((x) => x[1]).map((x) => x[0]).join() === "lab box" && which.length > 1, "a token from before: its row says that it works on any computer that has it, and no other does", which);
+  const can = await P.ev(`[...${D}.querySelectorAll(".sb-relay-one")].map((x) => [...x.querySelectorAll("button")].filter((b) => b.offsetWidth).map((b) => b.textContent).join())`);
+  ok(can.at(-1) === "Replace,Revoke" && can.slice(0, -1).every((x) => x === "Revoke"), "Replace is offered for one that is used, and Revoke for each", can);
+  await shot("from-before");
+  await P.ev(`([...${row0}.querySelectorAll("button")].find((b) => b.textContent === "Replace").click(), true)`);
+  await seen(`!!${D}.querySelector(".sb-relay-row code")`);
+  ok(made.length === n0 + 1 && (await text(".sb-relay-row code")) === made.at(-1) && (await text(".sb-relay-msg")) === "Use it in place of the token “lab box”. That one works until you revoke it below." && old.revoked === null, "Replace: a new token, and what to do with the old one, which isn't revoked", await text(".sb-relay-msg"));
+  await shot("replace");
+  ok(await seen(`${D}.querySelectorAll(".sb-relay-one").length === ${which.length + 1}`), "…and both are in the list");
+
+  // (the new one used by the same host, its last use not written)
+  const fresh = kept["acct-1"].at(-1);
+  Object.assign(fresh, { one_host: 1, bound_host: HOSTID, last_used: null });
+  await open();
+  const both = await P.ev(`[...${D}.querySelectorAll(".sb-relay-one")].filter((x) => x.querySelector("b").textContent.startsWith("lab box")).map((x) => [x.querySelector("b").textContent, x.querySelector("small").textContent, [...x.querySelectorAll("button")].filter((b) => !b.hidden).map((b) => b.textContent).join()])`);
+  ok(both.length === 2 && both[0][0] === `lab box (${fresh.label})` && both[1][0] === `lab box (${old.label})` && both[0][1] === "used" && both[0][2] === "Replace,Revoke", "two tokens of one host: each says which it is, and one with a host can be replaced though its last use isn't known", both);
 
   // (a site that offers no installer: a host that's there already needs a token as well)
   const N = await B.tab();

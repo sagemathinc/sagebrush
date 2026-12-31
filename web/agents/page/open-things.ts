@@ -87,7 +87,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
       ...(ourHosts() ?? []).flatMap((r) => (kernels.get(r.id) ?? []).filter((k) => !known.has(k.id) && !endedHere.has(k.id)).map((k) => thing(`${r.id}/${k.id}`, last(k.path), k.running, r.name, {
         async show() {
           const loc = locations().find((l) => l.id === `machine:${r.id}`), path = loc ? inHome(await homeOf(r.id), k.path) : null;
-          if (!loc || !path) return toast("That notebook can't be opened now: its host isn't connected.", 5000);
+          if (!loc || !path) return toast("That notebook can't be opened now: its computer isn't connected.", 5000);
           await goHome();
           openLocationFile(loc, { path } as Parameters<typeof openLocationFile>[1]);
         },

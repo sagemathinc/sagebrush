@@ -69,19 +69,19 @@ export function relayOffText(p: LinkInfo, dir: string): string {
 export function linkText(p: LinkInfo, o: { dir: string; away: ReturnType<typeof awayFrom>; user: string }): string {
   const out = ["Open this link in the browser you want to pair (it works once, for 5 minutes; never send it to anyone):", `  ${p.link}`];
   // (Chrome asks before a site may connect to 127.0.0.1, and blocks it until the person says yes)
-  const ask = "If the browser asks whether the site may reach apps or services on this device, allow it: that's the host.";
+  const ask = "If the browser asks whether the site may reach apps or services on this device, allow it: that's Sagebrush.";
   if (p.off) return [...out, relayOffText(p, o.dir), ...(p.port ? [ask] : [])].join("\n");
   if (p.relay || !p.port) return out.join("\n");
-  if (!o.away) return [...out, "This host has no relay, so the link works only in a browser on this machine.", ask].join("\n");
+  if (!o.away) return [...out, "Sagebrush has no relay, so the link works only in a browser on this machine.", ask].join("\n");
   return [
     ...out,
-    `The link works only in a browser on THIS computer (the host has no relay)${{ ssh: ", and you're here over ssh", "no display": ", and this computer has no display", container: "" }[o.away]}. To use a browser on another computer, either:`,
-    `- forward the host's port to it. On that computer, with the address you log in to this one with for ADDRESS${o.away === "container" ? " and your name here for YOU" : ""}, run`,
+    `The link works only in a browser on THIS computer (Sagebrush has no relay)${{ ssh: ", and you're here over ssh", "no display": ", and this computer has no display", container: "" }[o.away]}. To use a browser on another computer, either:`,
+    `- forward Sagebrush's port to it. On that computer, with the address you log in to this one with for ADDRESS${o.away === "container" ? " and your name here for YOU" : ""}, run`,
     `  ssh -L ${p.port}:127.0.0.1:${p.port} ${o.away === "container" ? "YOU" : shellWord(o.user)}@ADDRESS`,
-    `and then open the link there. The page reaches the host only while that ssh stays open;`,
+    `and then open the link there. The page reaches Sagebrush only while that ssh stays open;`,
     ...(inContainer()
-      ? ["- or give the host a relay that both computers can reach: run the container again, on the same volume, with --relay and its wss:// address after the image's name."]
-      : ["- or give the host a relay that both computers can reach, with its address for RELAY:", `  ${command(o.dir, "install", "--relay=wss://RELAY")}`]),
+      ? ["- or give Sagebrush a relay that both computers can reach: run the container again, on the same volume, with --relay and its wss:// address after the image's name."]
+      : ["- or give Sagebrush a relay that both computers can reach, with its address for RELAY:", `  ${command(o.dir, "install", "--relay=wss://RELAY")}`]),
     ask,
   ].join("\n");
 }
@@ -98,8 +98,8 @@ export function lingerText(user: string, on: boolean | null): string {
   const cmd = `loginctl enable-linger ${shellWord(user)}`;
   return [
     on === null
-      ? `Couldn't tell whether lingering is on for ${user}. If it's off, the host stops when you log out, and doesn't start at boot. To turn it on:`
-      : `The host will STOP when you log out, and won't start at boot: lingering is off for ${user}. To keep it running:`,
+      ? `Couldn't tell whether lingering is on for ${user}. If it's off, Sagebrush stops when you log out, and doesn't start at boot. To turn it on:`
+      : `Sagebrush will STOP when you log out, and won't start at boot: lingering is off for ${user}. To keep it running:`,
     `  ${cmd}`,
     "If that's refused, from an account with sudo:",
     `  sudo ${cmd}`,
@@ -112,7 +112,7 @@ export function noBusText(user: string, uid: number, then: string[]): string {
   return [
     `This shell has no systemd session for ${user} (usual after su or sudo -u). Log in as ${user} directly (over ssh, say) and run:`,
     ...then.map((c) => `  ${c}`),
-    `Or stay in this shell. Once, from an account with sudo (it also keeps the host running while ${user} is logged out):`,
+    `Or stay in this shell. Once, from an account with sudo (it also keeps Sagebrush running while ${user} is logged out):`,
     // (the second waits until the user's systemd is up: the next lines, pasted at once, find it)
     `  sudo loginctl enable-linger ${shellWord(user)} && sudo systemctl start user@${uid}.service`,
     "and then here:",

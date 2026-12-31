@@ -12,6 +12,7 @@
 //     were these writes that it's over, or taken back, without having its words, as it hears the host say so: while the
 //     second is here, that says nothing, and the message is in doubt.
 // Two tabs that send the same one again do no harm: it has one id, and its host runs it once.
+import type { Stamp } from "./signed-words";
 import { HOST_SENT, inDoubt, notOthers, ownerNow, pairedAt, tabOwner } from "./sign-out";
 
 /** What another page made of one: the person took it back there; its host has it; it's over, its words the person's. */
@@ -22,7 +23,7 @@ export type Fate = "taken" | "there" | "back";
  *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept; and of one whose
  *  words are in the box when it was `sent`, and how those are known there (`len`, `sum`).
  *  `gave`: it went back to the box by itself, so nothing that was sent after it goes without it. */
-export type KeptSent = { /** the account that wrote it ("": none was known) */ of?: string; host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string; sent?: number; len?: number; sum?: number; gave?: true };
+export type KeptSent = { /** its signature, the same whenever it goes (press.ts) */ signed?: Stamp; /** the account that wrote it ("": none was known) */ of?: string; host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string; sent?: number; len?: number; sum?: number; gave?: true };
 /** A message is sent by a page of the account that wrote it alone, asked right before it goes: null, while it isn't known
  *  who is signed in here. */
 export const mayGo = (of: string): boolean | null => {
@@ -65,15 +66,15 @@ function unsettled(l: KeptSent[]): KeptSent[] {
   for (const s of l.filter(second)) {
     const id = s.id.slice(0, -SECOND.length), i = l.findIndex((x) => x.id === id), x = l[i];
     if (x && (x.done === "there" || !(x.done || x.taken))) continue;
-    const now: KeptSent = { ...(s.of === undefined ? {} : { of: s.of }), host: s.host, chat: s.in ?? s.chat, id, text: s.text, at: s.at, doubt: s.asked ?? s.at, ...(s.steer ? { steer: true } : {}), ...(s.turn ? { turn: s.turn } : {}), ...(s.passed ? { passed: true } : {}) };
+    const now: KeptSent = { ...(s.of === undefined ? {} : { of: s.of }), host: s.host, chat: s.in ?? s.chat, id, text: s.text, at: s.at, doubt: s.asked ?? s.at, ...(s.signed ? { signed: s.signed } : {}), ...(s.steer ? { steer: true } : {}), ...(s.turn ? { turn: s.turn } : {}), ...(s.passed ? { passed: true } : {}) };
     if (x) l[i] = now; else l.push(now);
   }
   return l;
 }
 /** One in doubt that its host is asked for now: its words are here till a page knows what became of it. */
-export function keepAsked(m: { of?: string; host: string; chat: string; id: string; text: string; at?: number; steer?: boolean; turn?: string; passed?: boolean }) {
+export function keepAsked(m: { of?: string; host: string; chat: string; id: string; text: string; at?: number; steer?: boolean; turn?: string; passed?: boolean; signed?: Stamp }) {
   const l = readSent(), at = Date.now(), id = m.id + SECOND;
-  if (!l.some((x) => x.id === id)) writeSent([...l, { of: m.of || writer(), host: m.host, chat: undefined as never, in: m.chat, id, text: m.text, at, doubt: at, asked: m.at ?? 0, ...(m.steer ? { steer: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.passed ? { passed: true as const } : {}) }]);
+  if (!l.some((x) => x.id === id)) writeSent([...l, { of: m.of || writer(), host: m.host, chat: undefined as never, in: m.chat, id, text: m.text, at, doubt: at, asked: m.at ?? 0, ...(m.signed ? { signed: m.signed } : {}), ...(m.steer ? { steer: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.passed ? { passed: true as const } : {}) }]);
 }
 /** The kept ones a page loaded now has to know of, those without an answer in the order they were sent, whichever page
  *  wrote them first. */
@@ -149,7 +150,7 @@ export function asKept(mine: (KeptSent & { /** it knows it only as words in the 
 const sumOf = (t: string) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; };
 const marks = (text: string, sent?: number) => (text && sent !== undefined ? { sent, len: text.length, sum: sumOf(text) } : {});
 /** One that didn't go, for certain: its words are in the box, and every page can tell where. */
-export function keepFailed(m: { of?: string; host: string; chat: string; id: string; text: string; sent?: number }) {
+export function keepFailed(m: { of?: string; host: string; chat: string; id: string; text: string; sent?: number; signed?: Stamp }) {
   const l = readSent(), was = l.find((x) => x.id === m.id);
   if (!was?.done && !was?.taken) writeSent([...l.filter((x) => x !== was), { ...m, of: m.of || was?.of || writer(), at: Date.now() }]);
 }

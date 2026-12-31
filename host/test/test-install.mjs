@@ -16,6 +16,7 @@ import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 import { registry } from "./registry.mjs";
+import { hears } from "./told.mjs";
 
 const { ok, done } = check("install");
 const home = tempHome("sbhost-install-"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -91,9 +92,9 @@ for (const total of [4_000_000, 0]) {
   fresh(); R.status = 404; e = await fails(make("p5").install("claude"));
   ok(e?.brief === "the registry answered 404" && R.asked.length === 1, "a registry without the package: said at once", [e?.brief, R.asked.length]);
   e = await fails(make("p6", { pins: { ...R.pins, claude: { version: "2.1.354", platforms: { "test-x": { ...R.pins.claude.platforms["test-x"], tarball: "http://127.0.0.1:9/x" } } } } }).install("claude"));
-  ok(e?.brief === "this host can't reach the download", "a registry that can't be reached", e?.brief);
+  ok(e?.brief === "Sagebrush can't reach the download", "a registry that can't be reached", e?.brief);
   e = await fails(make("p7", { platform: "other-y" }).install("claude"));
-  ok(e?.brief === "there's none for this kind of host (other-y)", "a kind of host it isn't made for", e?.brief);
+  ok(e?.brief === "there's none for this kind of computer (other-y)", "a kind of host it isn't made for", e?.brief);
 
   // (what's on the disk is what's checked, whatever came when)
   fresh(); R.breakAt = 1_000_000; R.then = 503; P = make("p8");
@@ -129,7 +130,7 @@ const partWay = async (H, id) => ok(await until(() => prep(H, id).some((e) => e.
   let H = unasked("h0"), a = H.chats.create("claude"), last = () => prep(H, a.id).at(-1); const n = (w) => times(w);
   H.chats.send(a.id, { id: "a1", text: "the first of all" }); H.chats.send(a.id, { id: "a2", text: "the one behind" });
   await until(() => !H.chats.isRunning(a.id));
-  ok(R.asked.length === 0 && last().state === "failed" && last().code === "not_installed" && last().size === size && last().program === "Claude Code" && last().text === "Claude Code isn't installed on this host. Installing it downloads 4 MB.", "a message to an agent that isn't installed, and nobody asked: nothing is downloaded, and its turn says so, and the size", last());
+  ok(R.asked.length === 0 && last().state === "failed" && last().code === "not_installed" && last().size === size && last().program === "Claude Code" && last().text === "Claude Code isn't installed here. Installing it downloads 4 MB.", "a message to an agent that isn't installed, and nobody asked: nothing is downloaded, and its turn says so, and the size", last());
   H.stop(); H = unasked("h0"); await sleep(200);
   H.chats.wake(a.id, { id: "w1", text: "a wake at night" }); await sleep(100); await until(() => !H.chats.isRunning(a.id));
   H.chats.send(a.id, { id: "a3", text: "and once more" }); await sleep(100); await until(() => !H.chats.isRunning(a.id));
@@ -495,7 +496,7 @@ const failedTurn = async (H, id) => { await until(() => prep(H, id).at(-1)?.stat
   await partWay(H, a.id); await partWay(H, w.id);
   L.append = W.append = LOG_FULL;
   const said = [a, w].map((c) => { try { return H.chats.interrupt(c.id); } catch (e) { return e.message; } });
-  ok(said.every((x) => /^stopped, but this host can't write that down/.test(x)) && await until(() => !H.chats.isRunning(a.id)), "Stop, and the log can't be written: stopped, and said that a restart may run it", said);
+  ok(said.every((x) => /^stopped, but Sagebrush can't write that down/.test(x)) && await until(() => !H.chats.isRunning(a.id)), "Stop, and the log can't be written: stopped, and said that a restart may run it", said);
   delete L.append; delete W.append; H.stop();
   R.limit = Infinity; H = start("i1"); await sleep(300);
   ok(!H.chats.isRunning(a.id) && !H.chats.isRunning(w.id) && turnEvents(H, a.id).at(-1).outcome === "interrupted", "…written once it can be: the next start doesn't take it up");
@@ -926,9 +927,9 @@ for (const how of ["stopped", "killed", "an update now"]) {
 {
   // (a wake, stopped while it waits, the host gone as the Stop is written: it isn't given again)
   fresh(); R.limit = 1_000_000; let H = start("i12"), at = null;
-  const w = H.chats.create("codex"), say = H.transport.notify, n = given().length;
+  const w = H.chats.create("codex"), n = given().length;
   H.chats.wake(w.id, { id: "w1", text: "a wake stopped" }); await partWay(H, w.id);
-  H.transport.notify = (m, p) => { if (!at && p?.event?.method === "chat.stop") { at = join(home, "i12-2"); cpSync(join(home, "i12"), at, { recursive: true }); } return say.call(H.transport, m, p); };
+  hears(H.transport, (m, p) => { if (!at && p?.event?.method === "chat.stop") { at = join(home, "i12-2"); cpSync(join(home, "i12"), at, { recursive: true }); } });
   H.chats.interrupt(w.id); await idle(H, w.id); H.stop();
   fresh(); H = start("i12-2"); await sleep(800); const had = H.chats.had(w.id, "w1"); H.stop();
   H = start("i12-2"); await sleep(300);
@@ -952,9 +953,9 @@ for (const how of ["stopped", "killed", "an update now"]) {
 {
   // (Stop while it waits, and the host gone as soon as what waited behind it is dropped)
   fresh(); R.limit = 1_000_000; let H = start("i11"), at = null;
-  const a = H.chats.create("codex"), say = H.transport.notify, n = given().length;
+  const a = H.chats.create("codex"), n = given().length;
   H.chats.send(a.id, { id: "m1", text: "stopped in time" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m2", text: "behind it" });
-  H.transport.notify = (m, p) => { if (!at && p?.event?.method === "chat.receipt" && p.event.params.state === "dropped") { at = join(home, "i11-2"); cpSync(join(home, "i11"), at, { recursive: true }); } return say.call(H.transport, m, p); };
+  hears(H.transport, (m, p) => { if (!at && p?.event?.method === "chat.receipt" && p.event.params.state === "dropped") { at = join(home, "i11-2"); cpSync(join(home, "i11"), at, { recursive: true }); } });
   H.chats.interrupt(a.id); await idle(H, a.id); H.stop();
   fresh(); H = start("i11-2"); await sleep(1500);
   const last = turnEvents(H, a.id).at(-1);
@@ -964,8 +965,8 @@ for (const how of ["stopped", "killed", "an update now"]) {
 {
   // (an install that ends with nobody waiting for it)
   fresh(); R.limit = 1_000_000; const told = [];
-  const H = start("i10"), a = H.chats.create("codex"), say = H.transport.notify;
-  H.transport.notify = (m, p) => { told.push(m); return say.call(H.transport, m, p); };
+  const H = start("i10"), a = H.chats.create("codex");
+  hears(H.transport, (m) => { told.push(m); });
   H.chats.send(a.id, { id: "m1", text: "stopped early" }); await partWay(H, a.id); H.chats.interrupt(a.id); await idle(H, a.id);
   ok(!told.includes("accounts.changed"), "(nothing said before it's there)");
   R.limit = Infinity; await until(() => told.includes("accounts.changed"));

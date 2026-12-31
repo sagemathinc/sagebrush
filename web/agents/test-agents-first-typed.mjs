@@ -220,7 +220,7 @@ try {
     const ids = async () => (await ev(`[...document.querySelectorAll("#threads .thread[data-thread]")].map((e) => e.dataset.thread)`)).sort().join();
     let answer;
     const start = async () => { who = null; whoHeld = null; await fresh(); await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); who = "acct-1"; whoHeld = new Promise((r) => (answer = r)); };
-    const asked = ["-…", "In this browser", "New project…", "Add a host…"], named = ["On lab box", "In this browser", "New project…", "Import an agent…", "Add a host…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
+    const asked = ["-…", "In this browser", "New project…", "Add a computer…"], named = ["On lab box", "In this browser", "New project…", "Import an agent…", "Add a computer…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
     for (const [id, more] of [["", null], ["-section", "#side-files .sec-h"]]) {
       await start(); const was = await ids(), text = `asked where${id}`;
       await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(text); await (more ? click(more) : key("Enter", 13, 8)); }, wait: 2500 });
@@ -261,7 +261,7 @@ try {
     const n = await ev(`[...document.querySelectorAll("#log .user")].filter((e) => /for nobody/.test(e.textContent)).length`), b = await box();
     ok(`FT-not-sent-${id}`, n === 0 && b === `for nobody ${id}`, `?${path}: not sent, the words in the box`, { n, b, at: await shown(), d: await drafts() });
     if (id === "gone") ok("FT-said", await ev(`/That chat isn.t here any more\\. Your message wasn.t sent/.test(document.body.innerText)`), "…and that's said");
-    if (id === "host") { const t = await ev(`document.querySelector("#toast").checkVisibility() ? document.querySelector("#toast").textContent : ""`); ok("FT-said-host", /on a host this browser isn.t paired with/.test(t) && /Your message wasn.t sent: it.s in the box/.test(t), "…and a host's chat: why it isn't here, and that nothing was sent", t); }
+    if (id === "host") { const t = await ev(`document.querySelector("#toast").checkVisibility() ? document.querySelector("#toast").textContent : ""`); ok("FT-said-host", /on a computer this browser isn.t paired with/.test(t) && /Your message wasn.t sent: it.s in the box/.test(t), "…and a host's chat: why it isn't here, and that nothing was sent", t); }
   }
 
   // ---- the caret

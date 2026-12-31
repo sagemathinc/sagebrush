@@ -270,7 +270,7 @@ export class AccountHosts {
       for (const id of fresh) this.fresh.delete(id);
       return true;
     }
-    throw new Error("the account's other browsers are changing its hosts; tried again later");
+    throw new Error("the account's other browsers are changing its computers; tried again later");
   }
   /** The hosts among `before` that are gone from here: the key each knew this browser by goes, and what was kept of its chats. */
   private async swept(before: Set<string>) {
@@ -374,7 +374,7 @@ export class AccountHosts {
       ...(know.length ? [{ text: `${and(know)} answered that ${know.length === 1 ? "it doesn't" : "they don't"} let it in any more.` }] : []),
       ...(stays.length ? [{ text: `${and(stays)} refused, and still ${stays.length === 1 ? "lets" : "let"} in a browser you removed. On ${stays.length === 1 ? "that computer" : "each of those computers"}, list its browsers and remove that one by its code:`, bad: true as const, run: BROWSERS_RUN }] : []),
       ...(failed.length ? [{ text: `${and(failed)} answered with an error, so ${failed.length === 1 ? "it hasn't" : "they haven't"} been told yet, and may still let it in. That's tried again by itself.`, bad: true as const }] : []),
-      ...(unsure.length ? [{ text: `${and(unsure)} may still know it from before. If it's listed under “Paired with” in ${unsure.length === 1 ? "that host's window" : "those hosts' windows"}, remove it there.` }] : []),
+      ...(unsure.length ? [{ text: `${and(unsure)} may still know it from before. If it's listed under “Paired with” in ${unsure.length === 1 ? "that computer's window" : "those computers' windows"}, remove it there.` }] : []),
       ...(away.length ? [{ text: `${and(away)} ${away.length === 1 ? "isn't" : "aren't"} connected, and still ${away.length === 1 ? "lets" : "let"} it in until one of your browsers reaches ${away.length === 1 ? "it" : "them"}.` }] : []),
       ...(older.length ? [{ text: `${and(older)} ${older.length === 1 ? "needs" : "need"} an update to be told.` }] : []),
     ];
@@ -420,7 +420,7 @@ export class AccountHosts {
   /** …and that in words. */
   async forgetSaid(ids: string[], without: string[] = []): Promise<HostSaid[]> {
     const names = new Map(this.listed.map((h) => [h.id, h.name])), went = await this.forget(ids, without);
-    return [...went].map(([id, how]) => forgotSaid(names.get(id) ?? "a host", how));
+    return [...went].map(([id, how]) => forgotSaid(names.get(id) ?? "a computer", how));
   }
   /** The name of the browser that added a host, for the list; null: this one, or not known. */
   adder(host: string): string | null { const h = this.hosts.find((x) => x.id === host), by = h && this.signerOf(h); return by && by.id !== this.device?.device.id ? by.name : null; }

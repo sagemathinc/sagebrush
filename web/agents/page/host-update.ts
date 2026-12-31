@@ -142,7 +142,7 @@ function follow(link: HostLink) {
       void ask(1);
       return "more" as const;
     }
-    said = r.timeout ? "The host hasn't answered yet." : `${params.cancel ? "Not cancelled" : "Not updated"}: ${plain(a.error ?? r.error?.message) || "the host didn't say why"}.`.replace(/\.\.$/, ".");
+    said = r.timeout ? `${link.record.name} hasn't answered yet.` : `${params.cancel ? "Not cancelled" : "Not updated"}: ${plain(a.error ?? r.error?.message) || "it didn't say why"}.`.replace(/\.\.$/, ".");
     tell();
     // (why it said no may be in how it is now: what was ready isn't any more, say)
     await ask(1);
@@ -172,7 +172,7 @@ function follow(link: HostLink) {
       const c = link.client;
       said = "";
       if (await ask(1, SURE_MS)) return true;
-      if (c && link.client && !kind) { said = "The host didn't answer just now, so nothing was started."; tell(); }
+      if (c && link.client && !kind) { said = `${link.record.name} didn't answer just now, so nothing was started.`; tell(); }
       return false;
     },
     /** an update holds this host's messages back here: it's away, or takes none till it's over */
@@ -187,7 +187,7 @@ function follow(link: HostLink) {
       said = "";
       const r = await c.call("host.check", {});
       if (r.result !== undefined) return took(r.result);
-      said = r.error?.code === UNKNOWN_METHOD ? "This version looks for updates by itself, every hour." : r.closed && !link.client ? "" : "The host didn't answer.";
+      said = r.error?.code === UNKNOWN_METHOD ? "This version looks for updates by itself, every hour." : r.closed && !link.client ? "" : `${link.record.name} didn't answer.`;
       tell();
     },
     /** `to`: the version the person was shown, and `turns` how many running ones "now" was said to stop: the host takes no
@@ -304,7 +304,7 @@ export function versionLine(link: HostLink, d: HTMLDialogElement, brief?: (text:
     if (text.textContent !== m.text) text.textContent = m.text;
     under.textContent = m.detail ?? "";
     under.hidden = !m.detail;
-    under.title = text.title = m.words ? `The host says: ${plain(m.words)}` : "";
+    under.title = text.title = m.words ? `Sagebrush there says: ${plain(m.words)}` : "";
     acts.replaceChildren(...m.acts.flatMap((b, i) => {
       const e = Object.assign(document.createElement("button"), { type: "button", textContent: b.label, className: b.main ? "primary" : "" });
       // (not a double click's second one, which would press the button that came in this one's place)
@@ -322,8 +322,8 @@ export function versionLine(link: HostLink, d: HTMLDialogElement, brief?: (text:
   function byHand(h: Hand): HTMLElement[] {
     const say = (t: string) => Object.assign(document.createElement("p"), { className: "muted small", textContent: t }), run = h.stop === true ? "Stop it where it runs, then run" : "Run";
     const maybe = h.stop === "maybe" ? [say("If it was started by hand there, stop it first. If its folder isn't ~/.sagebrush-host, add --dir and that folder.")] : [], keeps = "It keeps its chats, and this browser stays paired.";
-    if (!RELEASE) return [say(`${run} the host's installer (install.sh) again on that host, from where you got it${h.dir ? `, with --dir ${shellWord(h.dir)}` : ""}. ${keeps}`), ...maybe];
-    return [say(`${run} this in a terminal on that host. ${keeps}`), commandLine(installLine(RELEASE, { dir: h.dir, ...(h.add ? { site: location.origin, relay: link.record.relay } : {}) })), ...maybe];
+    if (!RELEASE) return [say(`${run} Sagebrush's installer (install.sh) again on that computer, from where you got it${h.dir ? `, with --dir ${shellWord(h.dir)}` : ""}. ${keeps}`), ...maybe];
+    return [say(`${run} this in a terminal on that computer. ${keeps}`), commandLine(installLine(RELEASE, { dir: h.dir, ...(h.add ? { site: location.origin, relay: link.record.relay } : {}) })), ...maybe];
   }
   d.addEventListener("close", off);
   if (d.isConnected) { u.told.add(draw); draw(); }

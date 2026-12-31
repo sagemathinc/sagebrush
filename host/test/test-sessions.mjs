@@ -8,6 +8,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DeviceError, fingerprint, Sessions } from "../src/sessions.ts";
 import { b64u } from "../src/relay/wire.ts";
+import { browserCode } from "../../web/workspace/hostlink/device-code.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("sessions");
@@ -15,9 +16,10 @@ const home = tempHome();
 let t = 1_000_000;
 const now = () => t;
 const key = () => b64u(crypto.getRandomValues(new Uint8Array(32)));
+const HOST = { id: "host1", key: key() };
 const events = [];
 let n = 0;
-const S = (o = {}) => new Sessions({ path: join(home, `s${++n}.json`), now, onChange: (e) => events.push(e), ...o });
+const S = (o = {}) => new Sessions({ path: join(home, `s${++n}.json`), now, host: HOST, onChange: (e) => events.push(e), ...o });
 const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; } ok(e instanceof DeviceError && re.test(e.message), what, e?.message); };
 
 // ---- the pairing code
@@ -64,7 +66,7 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   const s = S();
   const a = key(), b = key(), c = key(), stranger = key();
   s.hello(a, { kind: "browser", code: s.newCode().code });
-  throws(() => s.requestAdd(stranger, b), /only a device this host knows/, "a key that isn't a device can't ask to add one");
+  throws(() => s.requestAdd(stranger, b), /only a device that computer knows/, "a key that isn't a device can't ask to add one");
   throws(() => s.confirmAdd(a, b, fingerprint(b)), /no request/, "a confirmation with no request before it: refused (never one step)");
   ok(!s.hello(b, { kind: "browser" }).ok, "…and the new key isn't let in");
   const req = s.requestAdd(a, b, { name: "laptop", kind: "app" });
@@ -92,6 +94,8 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   const a = key(), b = key(), nw = key();
   s.hello(a, { kind: "browser", code: s.newCode().code });
   s.hello(b, { kind: "cli", code: s.newCode().code });
+  throws(() => s.requestAdd(b, key(), { name: "x", kind: "app" }), /only a device that computer knows/, "one let in by the code while another is here can let in nobody, before the person says it's theirs");
+  s.answerHere(b);
   const req = s.requestAdd(a, nw, { name: "phone", kind: "app" });
   throws(() => s.confirmAdd(b, nw, req.fingerprint), /only the device that asked/, "another paired device can't confirm a request it didn't make");
   ok(s.list().waiting.some((w) => w.key === nw), "…and the request stays, for the device that asked");
@@ -110,6 +114,119 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   ok(s.list().waiting.some((x) => x.key === nw2), "once the first request has expired, another device may ask");
 }
 
+// ---- one let in by the code while others are here is nobody's till the person says yes to it
+{
+  const s = S(), a = key(), b = key(), c = key(), d = key(), e = key(), code = (k, o = {}) => s.hello(k, { kind: "browser", code: s.newCode().code, ...o });
+  const first = code(a), second = code(b, { name: `B\u202E\n${"x".repeat(60)}` });
+  ok(first.ok && !first.device.unanswered && s.allowed(a) !== null, "a host's only device needs no yes: there's none that could give it");
+  ok(second.ok && second.device.unanswered && s.allowed(b) === null && s.here(b) !== null && !s.ours(b), "the next one is here, and may do nothing", second);
+  ok(second.device.name.length <= 40 && !/[\u202E\n]/.test(second.device.name), "…and the name it gives itself is short, on one line", second.device.name);
+  ok(s.list().devices.length === 2 && s.list().devices.filter((x) => x.unanswered).length === 1, "…and in the list, so that the person sees it");
+  const shows = (k) => browserCode(HOST.id, new Uint8Array(Buffer.from(k, "base64url"))), yes = (by, k) => s.answer(by, k, shows(k));
+  throws(() => yes(b, b), /only a device that computer knows/, "it can't say yes to itself");
+  throws(() => s.remove(b, a), /only a device that computer knows/, "…nor remove the first");
+  code(c);
+  throws(() => yes(c, b), /only a device that computer knows/, "nor can one that waits itself say yes to it");
+  ok(s.mayAnswer(a, b) && !s.mayAnswer(b, c) && !s.mayAnswer(c, b) && !s.mayAnswer(a, a), "whose yes counts is said of each");
+  events.length = 0;
+  ok(JSON.stringify([yes(a, b), s.allowed(b) !== null, events.map((x) => x.type).join(), s.answer(a, b, "0000-0000-0000")]) === '[{"answered":true},true,"answered",{"answered":true,"already":true}]', "the person's yes on the first: it's in, and that's told once", events);
+  ok(new Sessions({ path: s.o.path, now }).allowed(b) !== null && new Sessions({ path: s.o.path, now }).allowed(c) === null, "a host started again knows both: the one answered for, and the one that waits");
+  ok(s.answerHere(c) === true && s.allowed(c) !== null, "the yes on the host itself");
+  s.confirmAdd(a, d, s.requestAdd(a, d, { name: "phone", kind: "app" }).fingerprint);
+  ok(s.allowed(d) !== null, "one whose digits the person compared on a device of theirs: that was the yes");
+  // (it signs out and comes back, or its key goes: nothing of that is a yes)
+  code(e); s.leave(e);
+  throws(() => yes(a, e), /signed out/, "one that waited and signed out: no yes to it till it's here again");
+  ok(s.hello(e, { kind: "browser" }).ok === false || s.allowed(e) === null, "…and coming back is none");
+  // (the file: those that wait are apart, so a host from before this doesn't take them for the person's)
+  const f = JSON.parse(readFileSync(s.o.path, "utf8")).data, w = key(); code(w); const f2 = JSON.parse(readFileSync(s.o.path, "utf8")).data;
+  ok(!f2.devices.some((x) => x.key === w) && f2.unanswered.some((x) => x.key === w) && f2.devices.length === f.devices.length, "in the file the ones that wait are apart from the person's", f2.unanswered);
+  ok(s.remove(a, w) === true && s.hello(w, { kind: "browser" }).reason === "removed", "the person's No: it's refused from then on");
+  const old = JSON.parse(readFileSync(s.o.path, "utf8")); delete old.data.unanswered; writeFileSync(s.o.path, JSON.stringify(old));
+  ok(new Sessions({ path: s.o.path, now }).list().devices.every((x) => !x.unanswered), "a file from before this: all that are in it are the person's");
+}
+
+// ---- its request: the twelve characters it shows, five wrong ones, ten minutes, over a restart, and asking anew
+{
+  const s = S(), a = key(), b = key(), c = key(), MIN = 60_000, code = (k) => s.hello(k, { kind: "browser", code: s.newCode().code }), J = JSON.stringify, wrong = "0000-0000-0000";
+  const shows = (k, host = HOST.id) => browserCode(host, new Uint8Array(Buffer.from(k, "base64url"))), at = (x, k) => x.asking(x.list().devices.find((d) => d.key === k));
+  code(a); code(b); code(c);
+  ok(at(s, b).ends === t + 10 * MIN && !at(s, b).over, "a new one asks for ten minutes", at(s, b));
+  const w = [s.answer(a, b, wrong), s.answer(a, b, fingerprint(b)), s.answer(a, b, shows(c)), s.answer(a, b, shows(b, "host2"))];
+  ok(w.map((x) => x.left).join() === "4,3,2,1" && w.every((x) => x.answered === false) && s.allowed(b) === null && !at(s, b).over && s.answer(a, c, wrong).left === 4, "a wrong one, its fingerprint, another browser's code, its code at another host: not let in, each counted for the one that was named", w);
+  const s2 = new Sessions({ path: s.o.path, now, host: HOST, onChange: (e) => events.push(e) });
+  events.length = 0;
+  const fifth = s2.answer(a, b, wrong), right = s2.answer(a, b, shows(b));
+  ok(J([fifth, right]) === J([{ answered: false, over: "tries" }, { answered: false, over: "tries" }]) && J(events) === J([{ type: "over", key: b, why: "tries" }]) && s2.allowed(b) === null, "a restart keeps the count: the fifth ends it, told once, and then the right one doesn't count either", [fifth, right, events]);
+  ok(J(s2.answerByCode(shows(b))) === J({ over: "tries" }), "…nor on the host itself");
+  s2.hello(b, { kind: "browser" });
+  ok(at(s2, b).over === "tries", "…and it isn't renewed by coming again");
+  events.length = 0;
+  const anew = s2.askAgain(b), end = anew.ends;
+  t += MIN;
+  ok(end === t + 9 * MIN && J(events) === J([{ type: "asks", key: b, ends: end }]) && J(s2.askAgain(b)) === J({ ends: end }) && events.length === 1, "it asks anew, for ten minutes, and the others hear it; asking again meanwhile gives no more time", [anew, events]);
+  t = end - 1; ok(!at(s2, b).over, "just before its end: it still asks");
+  t = end; ok(J(s2.answer(a, b, shows(b))) === J({ answered: false, over: "time" }) && s2.allowed(b) === null, "after ten minutes, the right code: over");
+  s2.askAgain(b); t -= 11 * MIN;
+  ok(at(s2, b).over === "asked", "a clock set back gives it no more time");
+  t += 11 * MIN;
+  ok(J(s2.answerByCode(wrong)) === J({ left: 4 }) && J(s2.answerByCode(shows(c))) === J({ over: "time" }), "on the host itself: a wrong one counts too, and one whose time is over isn't let in by its own");
+  s2.askAgain(c); s2.answerByCode(wrong);
+  ok(s2.answer(a, b, wrong).left === 2 && s2.answer(a, c, wrong).left === 3, "…for each that asks");
+  ok(s2.answerByCode(shows(b)).device?.key === b && s2.allowed(b) !== null && J(s2.askAgain(b)) === J({ answered: true }), "the right one: in, and it has nothing to ask any more");
+  const f = JSON.parse(readFileSync(s.o.path, "utf8")).data;
+  ok(!f.devices.some((d) => d.asks || d.unanswered) && f.unanswered[0].asks.wrong === 2, "in the file, what is counted goes with the yes", f);
+  s2.answerByCode(shows(c));
+  ok(J(s2.answerByCode(shows(c))) === J({ none: true }), "none waits: said so");
+  throws(() => s2.askAgain(key()), /only a device that computer knows/, "one that isn't here can't ask");
+}
+
+// ---- how often one may ask in a day, how many wait at once, and how many come in a day; what's refused is told, and costs no code
+{
+  const s = S(), a = key(), b = key(), MIN = 60_000, HOUR = 60 * MIN, J = JSON.stringify, code = (k, x = s) => x.hello(k, { kind: "browser", code: x.newCode().code });
+  const shows = (k) => browserCode(HOST.id, new Uint8Array(Buffer.from(k, "base64url"))), at = (x, k) => x.asking(x.list().devices.find((d) => d.key === k)), again = () => new Sessions({ path: s.o.path, now, host: HOST, onChange: (e) => events.push(e) });
+  code(a); code(b); t += 10 * MIN; s.askAgain(b); t += 10 * MIN;
+  ok(at(s, b).over === "time" && s.askAgain(b).ends === t + 10 * MIN, "it comes, and asks twice more in a day");
+  t += 10 * MIN; const x = again();
+  ok(at(x, b).over === "asked" && J(x.askAgain(b)) === J({ over: "asked" }) && J(x.answer(a, b, shows(b))) === J({ answered: false, over: "asked" }), "after the third it asks no more, also over a restart: no code counts for it in another browser", at(x, b));
+  ok(J(x.answerByCode("0000-0000-0000")) === J({ wrong: true }) && x.answerByCode(shows(b)).device?.key === b && x.allowed(b) !== null, "the host's own command lets it in then, by its code");
+  // (a day later it may ask again)
+  const c = key(); code(c, x); for (const _ of [1, 2]) { t += 10 * MIN; x.askAgain(c); } t += 10 * MIN; const then = at(x, c).over; t += 24 * HOUR;
+  ok(then === "asked" && at(x, c).over === "time" && x.askAgain(c).ends > t, "a day after that it may ask again", then);
+  x.remove(a, c); t += 25 * HOUR;
+  // (three wait: the fourth is refused, and its code isn't used up)
+  const w = [key(), key(), key()], d = key(); for (const k of w) code(k, x);
+  events.length = 0; const link = x.newCode().code, no = x.hello(d, { kind: "browser", code: link }), twice = x.hello(d, { kind: "browser", code: link });
+  ok(no.reason === "many" && /yes or no/.test(no.message) && twice.reason === "many" && J(events) === J([{ type: "turned", n: 1 }]) && x.turnedAway() === 1 && again().turnedAway() === 1, "three wait: the next is refused in words, and the others are told, once for each browser", [no, events]);
+  x.remove(a, w[0]);
+  ok(x.hello(d, { kind: "browser", code: link }).ok, "one of them is gone: the same code lets it ask");
+  x.answerHere(w[1]); x.remove(a, w[2]);
+  // (one whose last request is a day old doesn't count; it can ask again only while there's room)
+  t += 25 * HOUR; for (const k of [key(), key(), key()]) ok(code(k, x).ok, "one that asked a day ago takes nobody's place"); let why; try { x.askAgain(d); } catch (e) { why = e; }
+  ok(why?.reason === "many" && x.turnedAway() === 0, "…and it can't ask again while three others wait; what was refused is told for a day", why);
+  // (ten in a day without a yes, whatever became of them)
+  t += 25 * HOUR; for (const y of x.list().devices) if (y.unanswered) x.remove(a, y.key);
+  let n = 0; for (let i = 0; i < 12; i++) { const k = key(), r = code(k, x); if (r.ok) { n++; x.remove(a, k); } }
+  ok(n === 10 && x.turnedAway() === 2, "ten come in a day; the ones after them are refused, though none waits", n);
+  t += 24 * HOUR; let m = 0; for (let i = 0; i < 12; i++) { const k = key(); if (code(k, x).ok) { m++; x.answerHere(k); } }
+  ok(m === 12, "those that get the person's yes don't count", m);
+  // (it may end its own pairing while it waits, and no other's)
+  const e = key(); code(e, x); throws(() => x.remove(e, a), /only a device that computer knows/, "one that waits can't remove another");
+  ok(x.remove(e, e) === true && x.hello(e, { kind: "browser" }).reason === "removed", "…but itself: its key is refused from then on");
+  throws(() => x.askAgain(e), /only a device that computer knows/, "removed: it can't ask");
+  // (a file from before these lists)
+  const f = JSON.parse(readFileSync(s.o.path, "utf8")); delete f.data.asked; delete f.data.turned; writeFileSync(s.o.path, JSON.stringify(f));
+  ok(again().turnedAway() === 0 && again().allowed(a) !== null, "a file without them is read as before");
+}
+
+// ---- one nobody answered for, that comes no more
+{
+  const DAY = 86_400_000; let t = 1_700_000_000_000; const now = () => t, path = join(home, "forgotten.json"), s = new Sessions({ path, now }), [a, b] = [key(), key()];
+  s.hello(a, { kind: "browser", code: s.newCode().code }); s.hello(b, { kind: "browser", code: s.newCode().code }); const was = s.here(b)?.unanswered;
+  t += 6 * DAY; ok(was && s.hello(b, { kind: "browser" }).ok, "a browser nobody answered for comes again within the week: still here, still waiting");
+  t += 6 * DAY; const still = s.list().devices.length; t += 1.1 * DAY;
+  ok(still === 2 && s.list().devices.length === 1 && s.allowed(a) !== null && !new Sessions({ path, now }).list().devices.some((d) => d.key === b), "…a week after it came last it's let go, and the person's own stays", still);
+}
 // ---- device.remove, the idle limit, last use, the cap
 {
   const s = S({ maxDevices: 3 });
@@ -121,7 +238,7 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   ok(s.hello(b, { kind: "browser" }).reason === "removed", "its hello is refused");
   ok(s.hello(b, { kind: "browser", code: s.newCode().code }).reason === "removed", "a removed key can't pair again, even with the code");
   throws(() => s.requestAdd(a, b), /removed/, "…nor be added again");
-  throws(() => s.remove(b, a), /only a device this host knows/, "a removed device can't remove others");
+  throws(() => s.remove(b, a), /only a device that computer knows/, "a removed device can't remove others");
 
   const c = key();
   t += 1000;
@@ -148,7 +265,7 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   // (the cap counts only devices still kept: 40 let go as idle leave room, with no list() before)
   const s = S({ maxDevices: 40 });
   let paired = 0;
-  for (let i = 0; i < 40; i++) if (s.hello(key(), { kind: "browser", code: s.newCode().code }).ok) paired++;
+  for (let i = 0; i < 40; i++) { const k = key(); if (s.hello(k, { kind: "browser", code: s.newCode().code }).ok) { paired++; s.answerHere(k); } }
   ok(paired === 40 && s.hello(key(), { kind: "browser", code: s.newCode().code }).reason === "full", "(40 devices paired: the cap)");
   t += 91 * 86400_000;
   const r = s.hello(key(), { kind: "browser", code: s.newCode().code });
@@ -236,7 +353,7 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   ok(l.length === 1 && l[0].key === p1 && l[0].lastUsed === t - 10 && JSON.parse(readFileSync(proto, "utf8")).v === 1, "the prototype's sessions: only ones paired with the code from a device key carry over (no key, added unchecked or a peer host: pair again)", l);
   writeFileSync(proto, JSON.stringify({ v: 2, data: {} }));
   let e = null; try { new Sessions({ path: proto, now }); } catch (x) { e = x; }
-  ok(e && /newer host/.test(e.message), "a newer host's file: refused");
+  ok(e && /newer Sagebrush/.test(e.message), "a newer host's file: refused");
 }
 // ---- a stored device record is checked field by field: any one bad field and the file is refused, never half-read
 {

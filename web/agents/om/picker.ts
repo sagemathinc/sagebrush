@@ -341,7 +341,7 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     no.focus();
   };
   show();
-  const note = el("p", { className: "om-key-where", textContent: toHost ? `Your key goes to ${toHost} over this page's encrypted connection and is kept there (a file only ${toHost}'s user reads): never shown back, never in a chat, never given to the agent's tools. ${toHost} sends it only to ${where}.` : `Your key stays in this browser: it goes only to ${where}, never into a chat, never to your hosts.` });
+  const note = el("p", { className: "om-key-where", textContent: toHost ? `Your key goes to ${toHost} over this page's encrypted connection and is kept there (a file only ${toHost}'s user reads): never shown back, never in a chat, never given to the agent's tools. ${toHost} sends it only to ${where}.` : `Your key stays in this browser: it goes only to ${where}, never into a chat, never to your computers.` });
   return {
     row: block, note, input: k, anew,
     /** the key a model chosen now uses: the one typed, else the one kept (only while it's shown as kept) */

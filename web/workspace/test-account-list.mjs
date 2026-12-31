@@ -29,12 +29,12 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const bad = [{ id: "x" }, { key: "x" }, { name: "" }, { name: "a\nb" }, { name: "a\u202eb" }, { name: "a\u2028b" }, { name: "a\u2029b" }, { name: "x".repeat(81) }, { relay: "https://x" }, { relay: `wss://${"x".repeat(200)}` }, { relay: undefined }, { port: 0 }, { port: 70000 }, { place: null }, { place: 1e300 }, { at: -1 }, { by: "me" }];
   ok(bad.every((o) => eq(ids(readList(text({ v: 1, hosts: [host(1), host(2, o)] }))), want(1))), "a host that isn't one is left out, and the others stay", bad.filter((o) => !eq(ids(readList(text({ v: 1, hosts: [host(1), host(2, o)] }))), want(1))));
   let e = null; try { writeList(L([host(1, { name: "a\nb" })])); } catch (x) { e = x; }
-  ok(e && /that host/.test(e.message), "and one that isn't is never written: an error for whoever tries");
+  ok(e && /that computer/.test(e.message), "and one that isn't is never written: an error for whoever tries");
   e = null; try { writeList(L([host(1)], { here: 1e15 })); } catch (x) { e = x; }
   ok(e && /that place/.test(e.message) && readList(writeList(L([host(1)], { here: 1e15 - 1 }))).here === 1e15 - 1, "a place past what is read back isn't written either, for the browser's own chats too: never another place in silence", e?.message);
   const odd = readList(text({ v: 1, hosts: [host(1)], pins: [{ host: id(1), chat: "a b", at: 1 }, { host: id(1), chat: "ok", at: 1 }, { host: id(7), chat: "gone", at: 1 }], vouchers: [{ host: id(1), to: E, by: D, at: 1, sig: "short" }, { host: id(7), to: E, by: D, at: 1, sig: "s".repeat(86) }, 5] }));
   ok(eq(odd.pins.map((p) => p.chat), ["ok"]) && odd.vouchers.length === 0, "pins and vouchers likewise, and none of a host that isn't there", odd);
-  ok(listName(" a\nb\u202e ") === "a b" && listName("a\u2028b\u2029") === "a b" && listName("") === "a host" && [...listName("\u{1f600}".repeat(200))].length === 80 && readList(writeList(L([host(1, { name: listName("\u{1f600}".repeat(200)) })]))).hosts.length === 1, "any name can be made one the list takes");
+  ok(listName(" a\nb\u202e ") === "a b" && listName("a\u2028b\u2029") === "a b" && listName("") === "a computer" && [...listName("\u{1f600}".repeat(200))].length === 80 && readList(writeList(L([host(1, { name: listName("\u{1f600}".repeat(200)) })]))).hosts.length === 1, "any name can be made one the list takes");
 }
 // ---- its bounds: the largest there can be still fits
 {

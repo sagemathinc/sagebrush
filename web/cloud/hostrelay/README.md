@@ -17,13 +17,24 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
   - `/api/relay/v1/keys`: the keys of a person's agents outside (those that run where there is no host of theirs; the page and their program come later).
 - `tokens.ts`: token lookups, and who may use the relay.
 - Migration `0023_relay_tokens.sql`: tokens (stored as SHA-256 only) and metering per account and day.
+  `0031_relay_token_host.sql`: which host a token is for.
 
 **Admission:**
-- **A host:** a relay token.
+- **A host:** a relay token. A token is one host's: the first that registers with it, for good. Another host is refused in
+  words (4429, after `{"t":"refused","why":"other-host"}`), and needs a token of its own. A token made before migration 0031
+  (`one_host` NULL) still works for any host of its person's.
+- **Two computers that run as one host** (a copied folder): a registration names the run of the host's program (`run`). When
+  another run is registered, the relay asks it `{"t":"there","q"}`. If it answers `{"t":"here","q"}` within `thereMs` (10 s), it
+  stays and the new one is closed (4410); else the new one takes its place. The one kept out asks again after 2, 5, 10 and
+  30 s, then each minute. A host that names no run is replaced by the newest, as before. So the first one there stays,
+  whichever it is: a copy that's there first keeps the other out. The way back is to revoke the host's relay token and to
+  give the host that should run a new one.
 - **A browser on the site:** its session (same origin, signed in).
 - **A terminal or app client:** a relay token.
 - **A host that reaches another host:** a relay token too. It may name its own key beside it (`key`) and is then asked to
-  sign a nonce of the relay's. The key alone lets nobody in. Hosts don't do this yet, and nothing asks for it.
+  sign a nonce of the relay's. The key alone lets nobody in. A token that has its host admits no other key; and once that
+  host has said in a registration that it signs (`signs`), the token without its signature admits nobody (4403). What it
+  said stays, so a host put back to a version that doesn't sign registers, but reaches no other host until it's updated.
 - **A pipe** only to a host registered by the client's own account; any other gets 4403, and the host isn't told.
 - **Allowed accounts:** the ids in `HOST_RELAY_ACCOUNTS` (in the config) and `HOST_RELAY_ACCOUNTS_PRIVATE` (a secret),
   comma-separated; or every signed-in account, with
@@ -52,7 +63,7 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
   sockets not yet admitted.
 - **Storage:** a socket nobody admitted leaves nothing stored but its deadline (the alarm), since anybody can name any host id. Once no socket is left, an alarm
   deletes what the object stored.
-- **Hosts per token:** 16 (`MAX_TOKEN_HOSTS`), then 4429 with the reason.  A host among the first 16 listed is always let back in; one listed after them (a token from before the limit can have more) waits, as a new one does, for one of those to be gone.
+- **Hosts per token,** for those from before migration 0031: 16 (`MAX_TOKEN_HOSTS`), then 4429 with the reason.  A host among the first 16 listed is always let back in; one listed after them (a token from before the limit can have more) waits, as a new one does, for one of those to be gone.
   When the list is full, the hosts on it are asked, and those with nothing connected leave it.
 
 **A reader that stopped reading.** On a self-hosted site the portable server's socket says how much waits: a pipe ends with
@@ -171,6 +182,9 @@ older code reads, so it can go first by any amount of time (`web/cloud/deploy/d1
 relay would refuse and nothing else would change: tokens answer 503 "the relay isn't ready on this site yet", no host or
 client is admitted (4408, "try again"), and an account's deletion skips the missing tables. Applying the migration then is enough: no
 second deploy.
+`0031_relay_token_host.sql` adds three columns, which no older code reads, and has to be there before the deploy that reads them:
+without them that release makes no token and admits no host by one (4408, "try again"). An older release put back admits every token as before; what the
+columns say is still there for the next one.
 
 **Turning it off:** set the list to `""` (on DEV `HOST_RELAY_ACCOUNTS`, and deploy; on production the secret): nobody makes a token or connects, and a host's
 registration ends at the next pipe asked for. Don't count on rolling back to a version from before the class existed: a
@@ -206,13 +220,13 @@ with 200, fails the run:
 
 On production, where there is no test sign-in (and on DEV without its token), with a person whose account is on the list:
 
-1. Signed in on `https://sagebrush.space`, they make a relay token (`POST /api/relay/v1/tokens` with `{"label": "smoke
-   test"}`, from the site's own page).
-2. They run it with that token in the environment, open the pairing link it prints in a private window (signed in
+1. Signed in on `https://sagebrush.space`, they make two relay tokens (`POST /api/relay/v1/tokens` with `{"label": "smoke
+   test"}`, from the site's own page): one for the check's host, new for each run, and one for its client.
+2. They run it with those tokens in the environment, open the pairing link it prints in a private window (signed in
    there with that account), press Pair, and close the window:
 
-       SMOKE_SITE=https://sagebrush.space SB_RELAY_TOKEN=... bun web/cloud/hostrelay/smoke.mjs --link
+       SMOKE_SITE=https://sagebrush.space SB_RELAY_TOKEN=... SB_CLIENT_TOKEN=... bun web/cloud/hostrelay/smoke.mjs --link
 
    Paired in a usual browser instead, that browser keeps a host that no longer exists: under Hosts on the Agents page,
    press Forget beside "relay smoke test".
-3. They revoke the token (`POST /api/relay/v1/tokens/revoke` with its `id`).
+3. They revoke both tokens (`POST /api/relay/v1/tokens/revoke` with its `id`).

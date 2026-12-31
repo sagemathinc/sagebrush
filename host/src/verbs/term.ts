@@ -19,8 +19,11 @@
 //   term.end {id, run?, device?} → {ended}    (run: that run of it only, not one started since; device: another
 //       browser's, by the fingerprint term.list gives. Neither: also a sign-in of this browser's still being opened,
 //       which then never starts)
-//   term.list {} → {now, terminals: [{id, run, kind, since, attached, mine, device, folder?}]}   (every one that runs here;
-//       folder: a folder's shell's, to the browser it's of)
+//   term.endShell {} → {ended, left}          (while everything is stopped only: the shell ends, with all that was ever started
+//       in it, also what let go of it; how many ended, and how many couldn't be)
+//   term.list {} → {now, terminals: [{id, run, kind, since, attached, mine, device, folder?}], inShell?}   (every one that runs
+//       here; folder: a folder's shell's, to the browser it's of. inShell, while everything is stopped: how many programs there
+//       are that were started in the shell, besides itself; also with the shell gone. Not there: it can't be told)
 // To the pages attached: term.data {id, run, at, data (base64)}, at its end term.exit {id, run, code, why?},
 // and as it changes term.pages {id, run, yours, attached}: is this page the one in use (the only one that may answer what a
 // program asks of its terminal), and how many show it.
@@ -84,5 +87,6 @@ export function registerTermVerbs(verbs: VerbTable, terms: Terms) {
   }, (p, v) => terms.resize(v, p.id, p.size, p.use));
   reg("term.close", ["id"], (p) => ({ id: id(p) }), (p, v) => terms.close(v, p.id));
   reg("term.end", ["id", "run", "device"], (p) => ({ id: id(p), run: p.run === undefined ? undefined : str(p, "run", { max: 40 }), device: p.device === undefined ? undefined : str(p, "device", { max: 40 }) }), (p, v) => ({ ended: terms.endOne(v, p.id, p.device, p.run) }));
-  reg("term.list", [], () => ({}), (_, v) => ({ now: Date.now(), terminals: terms.list(v) }));
+  reg("term.endShell", [], () => ({}), () => terms.endShell());
+  reg("term.list", [], () => ({}), (_, v) => { let inShell: number | undefined; try { inShell = terms.inShell(); } catch {} return { now: Date.now(), terminals: terms.list(v), ...(inShell === undefined ? {} : { inShell }) }; });
 }

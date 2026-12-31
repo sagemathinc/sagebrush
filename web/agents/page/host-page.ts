@@ -77,7 +77,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
-  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), others = together(link), may = agentsMay(link), wakes = wakesOf(link), down = el("p", { className: "muted" }), forget = button("Forget this host", () => h.forget(d));
+  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), others = together(link), may = agentsMay(link), wakes = wakesOf(link), down = el("p", { className: "muted" }), forget = button(`Forget ${r.name}`, () => h.forget(d));
   // (the way it is now, and how far: asked only while Details is open. Two lines are kept for it, whatever it says)
   reached.style.minHeight = "2lh";
   const drawReached = () => {
@@ -90,11 +90,11 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
   const added = (more: boolean) => hooks.hostPanel.filter((b) => !!b.more === more).map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }));
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
-    el("dl", {}, el("dt", { textContent: "Wakes a day" }), wakes.el, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el, el("dt", { textContent: "Its agents" }), may.el), paired.note,
+    el("dl", {}, el("dt", { textContent: "Wakes a day" }), wakes.el, el("dt", { textContent: "Computer id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other computers" }), others.el, el("dt", { textContent: "Its agents" }), may.el), paired.note,
     el("div", { className: "row" }, ...added(true), forget), down);
 
   // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)
-  const lines = (l: string[]) => el("p", {}, ...l.map((textContent) => el("span", { textContent }))), plain = lines(asYou("on this host")), other = lines(NOT_KNOWN), no = el("p", { className: "hp-no" });
+  const lines = (l: string[]) => el("p", {}, ...l.map((textContent) => el("span", { textContent }))), plain = lines(asYou(`on ${r.name}`)), other = lines(NOT_KNOWN), no = el("p", { className: "hp-no" });
 
   views.main = el("section", { className: "hp-main" },
     el("div", { className: "hp-row hp-state" }, dot, state, again),

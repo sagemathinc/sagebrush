@@ -50,7 +50,7 @@ export function openPeers(o: PeersOptions) {
     const l = linkedHosts(global.all(), { keys: trustedKeys(roots, global.all()), left: trustedKeys([...roots, ...left], global.all()), ever: everTheirs(ever, global.all()) });
     own = l.delete(me);
     const all = own ? [...l].sort((a, b) => (a[0] < b[0] ? -1 : 1)) : [];
-    if (all.length > DEFAULTS.linkedHosts) o.log(`[hosts] this host works with ${DEFAULTS.linkedHosts} of the person's ${all.length} others, not more`);
+    if (all.length > DEFAULTS.linkedHosts) o.log(`[hosts] this computer works with ${DEFAULTS.linkedHosts} of the person's ${all.length} others, not more`);
     at = now;
     const was = [...with1.keys()].join();
     with1 = new Map(all.slice(0, DEFAULTS.linkedHosts));
@@ -89,7 +89,7 @@ export function openPeers(o: PeersOptions) {
   }
   async function dial(x: Other) {
     if (x.busy || x.call) return;
-    if (o.device(x.key)) { o.log(`[hosts] the key of ${x.host.name} is one of this host's browsers' too: not connected`); soon(x, T.awayMs); return; }
+    if (o.device(x.key)) { o.log(`[hosts] the key of ${x.host.name} is one of this computer's browsers' too: not connected`); soon(x, T.awayMs); return; }
     x.busy = true; x.again = false; x.last = performance.now();
     // (told more than a host has to say: let go of, as a caller is (transport.ts))
     let told = 0, since = performance.now();
@@ -143,6 +143,10 @@ export function openPeers(o: PeersOptions) {
     look,
     /** Whether a key is that of a host this one works with now. */
     linked: (key: string) => others().has(key),
+    /** Whose signature counts as the person's here, also of a browser that only left; and all that ever were theirs. */
+    whose: () => ({ keys: trustedKeys([...o.signers(), ...o.left()], global.all()), ever: everTheirs(o.ever(), global.all()) }),
+    /** The key of a host's channel, by its id. */
+    keyOf: (id: string) => [...others()].find(([, h]) => h.id === id)?.[0],
     host: (key: string): HostData | undefined => others().get(key),
     secret,
     /** A call to one of them, by its id; closed: it isn't connected. */

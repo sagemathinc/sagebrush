@@ -32,9 +32,9 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const w = wordsOf(input), person = by === "person";
     if (w.ok === false) return w;
     const { kind, description, body, triggers } = w;
-    if (input.scope !== undefined && input.scope !== "global") return no("from the browser page a note is for every agent on every host (scope global): the page has no host of its own");
-    if (kind === "handoff") return no("a handoff is between two agents on one host: use board_post, or a note");
-    for (const k of ["checks", "pr", "private", "to"]) if (input[k] !== undefined) return no(`${k} is for a note on a host: the page can't look things up there`);
+    if (input.scope !== undefined && input.scope !== "global") return no("from the browser page a note is for every agent on every computer (scope global): the page is no computer of its own");
+    if (kind === "handoff") return no("a handoff is between two agents on one computer: use board_post, or a note");
+    for (const k of ["checks", "pr", "private", "to"]) if (input[k] !== undefined) return no(`${k} is for a note on a computer: the page can't look things up there`);
     if (hasCredential(JSON.stringify([description, body, w.name, triggers]))) return no(SECRET);
     const m = all(), cur = [...m.values()].filter((n) => !n.archived && !reader.replaced(n));
     const replaces = typeof input.replaces === "string" && input.replaces ? input.replaces : kind === "brief" ? inTurn(cur.filter((n) => n.kind === "brief" && n.name === w.name), copy.place).at(-1)?.id : undefined, old = replaces ? m.get(replaces) : undefined;

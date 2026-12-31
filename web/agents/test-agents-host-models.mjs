@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 
@@ -137,6 +137,8 @@ try {
     }
     return false;
   };
+  /** the button under turn `t` that tries it again so (the turn may be drawn anew after the button is found: found again) */
+  const tryAgain = async (t, how, id) => { for (let i = 0; i < 20; i++) { if (await ev(`(() => { const b = ${t}?.querySelector('[data-retry="${how}"]'); if (b) b.id = "${id}"; return !!b; })()`) && await mouse("#" + id)) return; await sleep(50); } throw new Error("not pressed: " + how); };
   const key = (k) => `${D}[data-key^="${k}"]`;
   const press = async (k) => (await seen(`!!document.querySelector(${JSON.stringify(key(k))}) && !document.querySelector(${JSON.stringify(key(k))}).disabled`, 5000)) && mouse(key(k));
   const said = (re, ms) => has(D + ".win-said", re, ms), body = () => text(D + ".win-body");
@@ -210,14 +212,14 @@ try {
     const KEY2 = "sk-or-v1-" + "77aa88bb".repeat(8), last = `[...document.querySelectorAll("#log .turn")].at(-1)`, two = H.models.get(om).name; H.models.set(om, { name: "Practice" });
     refuse = KEY; await c1.call("chat.send", { conversation: chat, id: "m-refused-01", text: "are you there" });
     ok("O-refused-key", await seen(`/the key was refused/.test(${last}?.innerText ?? "") && !!${last}.querySelector('[data-retry="key"]')`, 20000), "a key that was refused: Replace key beside Retry", await ev(`${last}.innerText`));
-    await ev(`(${last}.querySelector('[data-retry="key"]').id = "the-new-key", true)`); await mouse("#the-new-key"); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
+    await tryAgain(last, "key", "the-new-key"); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
     ok("O-refused-dialog", await text(".om-dlg h2") === "Another key for Practice on lab box" && await ev(`!document.querySelector(".om-dlg .om-list")`), "...which asks for the key alone", await text(".om-dlg"));
     await typeKey(".om-dlg .om-key", KEY2.slice(0, 30) + " " + KEY2.slice(30)); await pick(".om-dlg .om-use");
     ok("O-key-space", await has(".om-dlg", /There's a space or a line break in that key: copy it again\./) && H.models.get(om).key === KEY, "a space inside it is said, and nothing is sent", await text(".om-dlg"));
     await ev(`(document.querySelector(".om-dlg .om-key").value = "", true)`); await typeKey(".om-dlg .om-key", KEY2); await pick(".om-dlg .om-use"); await until(`!document.querySelector(".om-dlg")`);
     for (let i = 0; i < 60 && H.models.get(om).key !== KEY2; i++) await sleep(50);
     ok("O-new-key", H.models.get(om).key === KEY2 && H.models.get(om).name === "Practice" && models().length === 1 && H.chats.get(chat).meta.model === om, "that model has the new key, and is otherwise as it was", { ...models()[0] });
-    await ev(`(${last}.querySelector('[data-retry="same"]').id = "the-retry", true)`); await mouse("#the-retry");
+    await tryAgain(last, "same", "the-retry");
     ok("O-new-key-goes", await seen(`/Forty-two/.test(${last}?.innerText ?? "")`, 15000) && asked.at(-1).auth === `Bearer ${KEY2}`, "Retry: answered, asked with the new key", await ev(`${last}.innerText`));
     refuse = ""; H.models.add({ provider: "openrouter", model: "tiny/agent-1b", name: two, key: KEY });
   }
@@ -238,7 +240,7 @@ try {
   await pick(box("run")); await pick(box("run"));
   ok("O-run-back", await seen(`!document.querySelector("dialog.host-chat-dlg .hcs-new")`), "ticked and cleared again: nothing to save");
   await pick(box("run")); const closed = await save(); await again0();
-  ok("O-run", closed && models()[0].run === true && await checked("run") && await has(S, /this model's commands run as you and can read this host's keys/), "saved: it may run commands, with the host's warning", await text(S));
+  ok("O-run", closed && models()[0].run === true && await checked("run") && await has(S, /this model's commands run as you and can read Sagebrush's keys/), "saved: it may run commands, with the host's warning", await text(S));
   await pick(box("run"));
   ok("O-run-off-waits", await has(S, /With Save, it may no longer run commands/) && models()[0].run === true, "cleared: said, and still so until Save", await text(S));
   await save(); await again0();
@@ -384,7 +386,7 @@ try {
     await pick("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg select")`, 15000); await seen(`/Its twin/.test(document.querySelector("dialog.host-chat-dlg").textContent)`, 8000); await ev(`([...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === "Cancel").click(), true)`);
     ok("O-two-same", twin !== ep && await seen(`!(${key}) && /Its twin/.test(document.querySelector("#who").textContent)`, 8000), "two endpoints with one model id: no other key is offered while the chat is on the one that didn't refuse", [twin, ep, await text("#who"), await ev(`${last}.innerText`)]);
     await c1.call("chat.set", { conversation: chat, model: ep }); await seen(`!!(${key})`, 8000);
-    await ev(`(${last}.querySelector('[data-retry="key"]').id = "the-ep-key", true)`); await mouse("#the-ep-key"); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
+    await tryAgain(last, "key", "the-ep-key"); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
     const alone = await text(".om-dlg h2") === `Another key for ${NAME} on lab box` && await ev(`!document.querySelector(".om-dlg .om-url") && !document.querySelector(".om-dlg .om-list") && !document.querySelector(".om-dlg .om-tabs")`);
     await typeKey(".om-dlg .om-key", KEY); await pick(".om-dlg .om-use"); await until(`!document.querySelector(".om-dlg")`); for (let i = 0; i < 60 && H.models.get(ep).key !== KEY; i++) await sleep(50);
     ok("O-ep-key", alone && H.models.get(ep).key === KEY && H.models.get(ep).name === NAME && H.models.get(ep).base === base0 && H.models.get(om).key === KEY, "it asks for the key alone, and the endpoint's model is otherwise as it was", [alone, { ...models().find((m) => m.id === ep), key: 0 }]);
@@ -412,8 +414,9 @@ try {
   // (said in the header, and under the turn that needs it, with the way to another one)
   await c1.call("chat.send", { conversation: chat, id: "m-gone-0001", text: "still there?" });
   const lastTurn = `[...document.querySelectorAll("#log .turn")].at(-1)`;
-  ok("O-gone-turn", await seen(`${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /Open model · model removed/), "its turn says so: another one can be chosen there, and the header names no id", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
-  await ev(`(${lastTurn}.querySelector('[data-retry="same"]').id = "the-other", true)`); await mouse("#the-other"); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(other)})`);
+  // (the turn before it says the same: this message's, once the message is there, and its turn after it)
+  ok("O-gone-turn", await seen(`document.querySelector("#log").textContent.split("still there?").at(1)?.includes("Choose another model…") && ${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /Open model · model removed/), "its turn says so: another one can be chosen there, and the header names no id", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
+  await tryAgain(lastTurn, "same", "the-other"); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(other)})`);
   await row("Model", other); await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
   ok("O-gone-other", await seen(`${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Retry"`, 8000) && await has("#who", /other-7b/), "once one is, Retry gives it the message", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
   H.models.remove(other);

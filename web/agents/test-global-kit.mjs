@@ -3,7 +3,7 @@
 // memory and a real signing key, two assembled hosts, and a page's pairing with one.
 import { webcrypto } from "node:crypto";
 import { join } from "node:path";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { openBoard } from "./global/board.ts";
 import { openCarry } from "../../host/src/global/carry.ts";

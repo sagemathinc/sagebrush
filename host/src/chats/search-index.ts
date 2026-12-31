@@ -191,7 +191,7 @@ export class ChatIndex {
       db.run("PRAGMA cache_size = -16000");
       const v = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
       if (v !== INDEX_VERSION) {
-        if (v !== 0 || db.query("SELECT 1 FROM sqlite_master LIMIT 1").get()) throw Object.assign(new Error(`version ${v}`), { code: "SQLITE_SCHEMA" });
+        if (v !== 0 || db.query("SELECT 1 FROM sqlite_master LIMIT 1").get()) throw Object.assign(new Error(`version ${v}`), { code: "SQLITE_SCHEMA", ...(v ? { other: true } : {}) });
         db.transaction(() => {
           db!.run("CREATE TABLE chats (n INTEGER PRIMARY KEY, id TEXT NOT NULL, upto INTEGER NOT NULL, run TEXT NOT NULL, gone INTEGER NOT NULL)");
           db!.run("CREATE TABLE turns (chat INTEGER NOT NULL, turn TEXT NOT NULL, first INTEGER NOT NULL, ended TEXT NOT NULL, cuts TEXT NOT NULL, PRIMARY KEY (chat, turn)) WITHOUT ROWID");
@@ -216,7 +216,7 @@ export class ChatIndex {
     } catch (e) {
       try { db?.close(); } catch {}
       if (again || !damaged(e)) throw e;
-      this.o.log?.(`[search] the index can't be read (${(e as Error).message}): it's made again from the logs`);
+      this.o.log?.((e as { other?: true }).other ? "[search] the index is another version's: it's made again from the logs" : `[search] the index can't be read (${(e as Error).message}): it's made again from the logs`);
       this.wipe();
       this.open(true);
     }
@@ -281,6 +281,8 @@ export class ChatIndex {
     try { this.st("UPDATE chats SET gone = 1 WHERE n = ?").run(c.n); void this.work(); }
     catch (e) { this.trouble(e, "couldn't be written"); }
   }
+  /** A conversation is there again: read from its log. */
+  back() { if (this.db) void this.work(); }
   private known(id: string): Chat {
     let c = this.chats.get(id);
     if (!c) {

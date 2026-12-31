@@ -20,7 +20,7 @@ import { type CallContext, AND_HOSTS, int, obj, str, VerbError, type VerbTable }
 export const GIVE_HOUR = 20_000;
 const refused = (why: string, code: number = ERR.BAD_PARAMS): never => { throw new VerbError(code, why); };
 const only = (raw: unknown, keys: string[]) => { const o = obj(raw); for (const k of Object.keys(o)) if (!keys.includes(k)) refused(`there's no field ${k.slice(0, 40)}`); return o; };
-const deviceOf = (ctx: CallContext | undefined) => { const c = ctx?.conn; if (!c?.paired || !c.key || c.key !== ctx!.peer.id) refused("only a device you paired with this host can do that", ERR.NOT_ALLOWED); return c!.key; };
+const deviceOf = (ctx: CallContext | undefined) => { const c = ctx?.conn; if (!c?.paired || !c.key || c.key !== ctx!.peer.id) refused("only a device you paired here can do that", ERR.NOT_ALLOWED); return c!.key; };
 
 export function registerGlobalVerbs(t: VerbTable, w: { global: Global; sessions: () => Pick<Sessions, "setSigner">; host: () => { id: string; name: string }; /** a device said its signing key: whose word counts has changed */ signer?: () => void; now?: () => number }) {
   const now = w.now ?? Date.now, given = new Map<string, { since: number; n: number }>();
@@ -30,7 +30,7 @@ export function registerGlobalVerbs(t: VerbTable, w: { global: Global; sessions:
     params: (raw) => { const o = only(raw, ["key"]), key = o.key === undefined ? undefined : str(o, "key", { max: 100 }); if (key !== undefined && !KEY.test(key)) refused("key: a browser's signing key"); return { key }; },
     handler: (p, ctx) => {
       const dev = deviceOf(ctx);
-      if (p.key && ctx.peer.kind === "host") refused("a host has no word of the person's to give", ERR.NOT_ALLOWED);
+      if (p.key && ctx.peer.kind === "host") refused("a computer has no word of the person's to give", ERR.NOT_ALLOWED);
       if (p.key && w.sessions().setSigner(dev, p.key)) { w.global.settle(); w.signer?.(); }
       return { host: w.host(), count: w.global.count(), digest: w.global.digest(), words: w.global.words() };
     },
