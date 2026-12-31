@@ -345,7 +345,8 @@ try {
   after["sensor.pending"] = (a) => ({ ...a, result: { proposals: a.result.proposals.map((x) => ({ ...x, slot })) } });
   const near = await propose(docs, { kind: "prompt", title: "Soon", prompt: "Look.", schedule: soon });
   await press(`read ${ID}/${near}`); await has(D + "[data-runs]", /next/);
-  const clock = (at) => new Date(at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  // (on December 31 it's in the next year, which the page says too)
+  const clock = (at) => new Date(at).toLocaleString("en-US", { ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const want = nextAllowed({ kind: "prompt", schedule: soon }, slot, slot), plain = (s) => s.replace(/\s+/g, " ");
   ok("A-runs-slot", want - slot > 80_000_000 && plain((await text(D + "[data-runs]")).split("; next ")[1] ?? "").startsWith(plain(clock(want))), "a new version's next run is said by the computer's rule: not within 5 minutes of the last one", [await text(D + "[data-runs]"), clock(want)]);
   delete after["sensor.pending"];

@@ -416,6 +416,8 @@ try {
   {
     const S = `[...document.querySelectorAll("${D} .use-subscription")].map((x) => x.innerText.replace(/\\s+/g, " ").trim())`, at = Math.floor(Date.now() / 1000);
     ok("US-subs-none", await seen(`${S}.length >= 2 && ${S}.every((x) => /Not known until its first message/.test(x))`), "each subscription of the hosts, with nothing said of it yet: not 0%", await ev(S));
+    // (all the time there was: the real day may be more than a week after the last one of these chats)
+    await press("range all"); await until(`document.querySelectorAll("${D} .use-table.chats tbody tr").length > 5`);
     await clock(at * 1000); // (the host says when these reset by the real clock)
     await sleep(500); const facts0 = askedFacts;
     H.accounts.report("claude", "default", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: at + 14 * 60 + 20 }); H.accounts.report("claude", "default", { status: "rejected", rateLimitType: "seven_day", resetsAt: at + 48 * 3600 });
