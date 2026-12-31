@@ -67,7 +67,8 @@ await rig("agents-agent-filter", async (K) => {
   const behind = await P.ev(open); await P.ev(`(document.querySelector("#over").remove(), true)`); ok(!behind, "AF-over: with a window over the page / opens nothing behind it");
   // (while writing, a / is a /)
   await P.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`); await sleep(200);
-  if (await P.ev(`!!document.activeElement.closest("#editor")`)) { await key("/", "Slash", "/"); ok(await P.ev(`!(${open})`), "AF-writing: a / typed in a message opens nothing"); await key("Escape"); }
+  const writing = await P.ev(`!!document.activeElement.closest("#editor")`); await key("/", "Slash", "/"); const wrote = await P.ev(`(document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText).trim()`);
+  ok(writing && wrote === "/" && await P.ev(`!(${open})`), "AF-writing: a / typed in a message is a / there, and opens nothing", { writing, wrote }); await key("Escape");
   // (its project folded)
   const S = await K.project("Sagebrush"); H1.messages.setAgent(ids[26], { handle: "claude-26", tags: [S] }); await seen(`!!document.querySelector('${K.sec(S)}')`);
   await P.ev(`(document.querySelector('${K.sec(S)} .tcaret').click(), true)`); await sleep(300);

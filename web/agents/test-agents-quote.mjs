@@ -86,11 +86,11 @@ try {
   // ---- where there's none, and what takes it away
   await select(`(m, s) => s.selectAllChildren(document.querySelector("#log .user .bubble"))`); await sleep(400);
   ok(await P.ev(`${Q}.hidden`), "QT-own: none for the person's own message");
-  await select(cases[0][1]); await seen(shown);
+  await select(cases[0][1]); const came = await seen(shown);
   for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  await sleep(300); ok(await P.ev(`${Q}.hidden`), "QT-away: Escape takes it away");
-  await select(cases[0][1]); await seen(shown); await mouse("mousePressed", [700, 5], 1); await mouse("mouseReleased", [700, 5], 0); await sleep(300);
-  ok(await P.ev(`${Q}.hidden`), "…so does a press elsewhere");
+  await sleep(300); ok(came && await P.ev(`${Q}.hidden`), "QT-away: Escape takes it away", came);
+  await select(cases[0][1]); const again = await seen(shown); await mouse("mousePressed", [700, 5], 1); await mouse("mouseReleased", [700, 5], 0); await sleep(300);
+  ok(again && await P.ev(`${Q}.hidden`), "…so does a press elsewhere", again);
 
   // ---- a picture that didn't load isn't asked for again, however often it's selected
   {

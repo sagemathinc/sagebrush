@@ -377,12 +377,12 @@ try {
     const lone = make("Main work", "fox"), both = make("Fox work", "fox-alpha");
     const rows = (id) => ev(`[...document.querySelectorAll('.sb-cs-group[data-chat="${id}"] :is(b, .sb-cs-hit)')].map((e) => e.innerText.replace(/\\s+/g, " ")).join()`), are = async (id, want) => { for (let i = 0; i < 200 && (await rows(id)) !== want; i++) await sleep(50); return rows(id); };
     let go6; const hold6 = new Promise((r) => (go6 = r)); at["chat.search"] = () => hold6.then(() => ({ error: { code: -32601, message: "no method" } }));
-    await until(`document.querySelectorAll("#threads .thread").length > 300`); await typed("fox"); await found("fox", `s.groups.length > 200 && s.groups[0].chat === "${lone}"`);
+    await until(`document.querySelectorAll("#threads .thread").length > 300`); await typed("fox"); const first = await found("fox", `s.groups.length > 200 && s.groups[0].chat === "${lone}" && s.groups[1].chat === "${both}"`), order = (await search()).groups.slice(0, 3).map((g) => g.chat);
     const was = [await are(lone, "@fox,@fox name"), await rows(both)];
     H.messages.setAgent(lone, { handle: "bee" }); H.messages.setAgent(both, { handle: "fox-beta" });
     const now = [await are(lone, ""), await are(both, "@fox-beta,Fox work title")], more = await ev(`document.querySelector('.sb-cs-group[data-chat="${both}"] .sb-cs-ghead button')?.textContent ?? ""`);
     go6(); delete at["chat.search"];
-    ok("HS-called-anew", was[0] === "@fox,@fox name" && was[1].includes("@fox-alpha name") && now[0] === "" && now[1].startsWith("@fox-beta,") && !now[1].includes("alpha"), "agents named anew while more is found than is listed: no old name stays", { was, now, more });
+    ok("HS-called-anew", first && was[0] === "@fox,@fox name" && was[1].includes("@fox-alpha name") && now[0] === "" && now[1].startsWith("@fox-beta,") && !now[1].includes("alpha"), "agents named anew while more is found than is listed: the agent of just that name first, then the one whose name begins so, and no old name stays", { first, order, lone, both, was, now, more });
   }
 
   // ---- forgotten: nothing of it is left in the results
