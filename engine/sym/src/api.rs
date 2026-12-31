@@ -15,7 +15,7 @@
 //!
 //! Calls: "op\x1farg\x1farg..." -> "ok\x1fresult\x1f..." or "err\x1fKind\x1fmessage".
 
-use crate::err::{catch, SymError};
+use crate::err::{catch, SymError, R};
 use crate::expr::*;
 use crate::num::{Num, Q};
 use crate::print::{to_latex, to_string};
@@ -376,10 +376,14 @@ fn kind_name(e: &SymError) -> &'static str {
 }
 
 /// One call: "op\x1fargs..." -> "ok\x1fresults..." or "err\x1fKind\x1fmessage".
+/// An error dispatch returns is a plain reply; one thrown under it unwinds to
+/// here natively, and in WebAssembly traps, which costs the host its instance.
 pub fn call(req: &str) -> String {
     crate::err::install_quiet_hook();
+    // (an earlier call's error, caught here, isn't the one the host reads after a Stop of this call)
+    crate::err::take_last_error();
     let parts: Vec<&str> = req.split(SEP).collect();
-    match catch(|| dispatch(parts[0], &parts[1..])) {
+    match catch(|| dispatch(parts[0], &parts[1..])).and_then(|r| r) {
         Ok(out) => {
             let mut s = String::from("ok");
             for o in out {
@@ -400,10 +404,10 @@ fn int_arg(s: &str) -> i64 {
     s.parse().unwrap_or_else(|_| crate::err::value_error(format!("expected an integer, got {}", s)))
 }
 
-fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
+fn dispatch(op: &str, a: &[&str]) -> R<Vec<String>> {
     let one_ = |e: Expr| vec![encode(&e)];
     let arg = |i: usize| -> &str { a.get(i).copied().unwrap_or_else(|| crate::err::value_error(format!("{}: missing argument", op))) };
-    match op {
+    Ok(match op {
         // constructors
         "sym" => one_(sym(arg(0))),
         "int" => one_(big(parse_int(arg(0)).unwrap_or_else(|| crate::err::value_error("bad integer")))),
@@ -594,6 +598,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             if ne == 1 && vars.len() == 1 {
                 // one equation: each solution x == v, its conditions, and
                 // "@int:n" for each integer parameter (crate::solve::Sol)
+                crate::solve::only_equation(&eqs[0])?;
                 let sols = crate::solve::solve1_full(&eqs[0], &vars[0]);
                 let mut out = vec![sols.len().to_string()];
                 for (rel, cond, params) in sols {
@@ -602,9 +607,9 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
                     out.extend(cond.iter().map(encode));
                     out.extend(params.iter().map(|p| format!("@int:{}", p)));
                 }
-                return out;
+                return Ok(out);
             }
-            let sols = crate::solve::solve(&eqs, &vars);
+            let sols = crate::solve::solve(&eqs, &vars)?;
             let mut out = vec![sols.len().to_string()];
             for s in sols {
                 out.push(s.len().to_string());
@@ -646,11 +651,11 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             let rules: Vec<(Expr, Expr)> = a[1..].chunks(2).map(|p| (d(p[0]), d(p[1]))).collect();
             one_(subs(&e, &rules))
         }
-        "degree" => vec![crate::poly::degree(&d(arg(0)), arg(1)).to_string()],
-        "coefficient" => one_(crate::poly::coefficient(&d(arg(0)), arg(1), int_arg(arg(2)))),
+        "degree" => vec![crate::poly::degree(&d(arg(0)), arg(1))?.to_string()],
+        "coefficient" => one_(crate::poly::coefficient(&d(arg(0)), arg(1), int_arg(arg(2)))?),
         "coefficients" => match crate::poly::coeffs(&d(arg(0)), arg(1)) {
             Some(c) => c.iter().map(encode).collect(),
-            None => crate::err::value_error("not a polynomial"),
+            None => return Err(SymError::Value("not a polynomial".into())),
         },
         "numerator" => one_(crate::infarith::kept(&d(arg(0)), |e| numer_denom(e).0)),
         "denominator" => {
@@ -687,7 +692,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             }]
         }
         _ => crate::err::value_error(format!("unknown operation {}", op)),
-    }
+    })
 }
 
 fn flatten_steps(s: &crate::integrate::Step, depth: usize, out: &mut Vec<String>) {
@@ -838,5 +843,49 @@ mod tests {
         assert_eq!(call(&format!("str\x1f{}", p)), "ok\x1fx^2");
         assert_eq!(call(&format!("diff\x1f{}\x1fx", p)).split('\x1f').nth(1).map(|s| to_string(&decode(s))), Some("2*x".into()));
         assert!(call(&format!("div\x1f{}\x1f{}", xs, encode(&zero()))).starts_with("err\x1fZeroDivisionError"));
+    }
+    fn wire(s: &str) -> String {
+        encode(&crate::parse::parse(s))
+    }
+
+    // the questions the library asks by their errors: dispatch returns the error (an unwinding one, a trap in
+    // WebAssembly, would leave this test), in the words it always had, and what follows is answered as before it
+    #[test]
+    fn questions_answer_without_unwinding() {
+        crate::err::install_quiet_hook();
+        let (s, xy, sum, sq) = (wire("sin(x)"), wire("x*y == 1"), wire("x + y == 1"), wire("x^2 - 4"));
+        let (lt, ab, ax, df, p) = (wire("x < 1"), wire("x + y == a"), wire("a*x + y == 1"), wire("x - y == 3"), wire("3*x^2 + y"));
+        let [s, xy, sum, sq, lt, ab, ax, df, p] = [&s, &xy, &sum, &sq, &lt, &ab, &ax, &df, &p].map(|s| s.as_str());
+        let not_linear = "solve: only linear systems are supported for several equations";
+        let only = "solve: only equations (==) are supported";
+        let after = [vec!["degree", p, "x"], vec!["coefficients", p, "x"], vec!["coefficient", p, "x", "2"], vec!["solve", "1", sq, "x"], vec!["solve", "2", sum, df, "x", "y"], vec!["str", s]];
+        let answers = || after.iter().map(|r| dispatch(r[0], &r[1..])).collect::<Vec<_>>();
+        let before = answers();
+        assert!(before.iter().all(|r| r.is_ok()), "{:?}", before);
+        assert_eq!(before[0], Ok(vec!["2".to_string()]));
+        for (req, msg) in [
+            (vec!["degree", s, "x"], "sin(x) is not a polynomial in x"),
+            (vec!["coefficient", s, "x", "1"], "sin(x) is not a polynomial in x"),
+            (vec!["coefficients", s, "x"], "not a polynomial"),
+            (vec!["solve", "2", xy, sum, "x", "y"], not_linear),
+            (vec!["solve", "1", xy, "x", "y"], not_linear),
+            // (underdetermined, and one with a pivot that may be 0)
+            (vec!["solve", "2", sum, ab, "x", "y"], not_linear),
+            (vec!["solve", "2", ax, sum, "x", "y"], not_linear),
+            (vec!["solve", "1", lt, "x"], only),
+            (vec!["solve", "2", lt, sum, "x", "y"], only),
+        ] {
+            assert_eq!(dispatch(req[0], &req[1..]), Err(SymError::Value(msg.into())), "{:?}", req);
+            assert_eq!(call(&req.join("\x1f")), format!("err\x1fValueError\x1f{}", msg), "{:?}", req);
+            assert_eq!(answers(), before, "after {:?}", req);
+        }
+    }
+
+    // an equation's initial conditions that solve can't settle are its error, not "no solution"
+    #[test]
+    fn ode_passes_solves_error_on() {
+        let p = crate::parse::parse;
+        let e = crate::err::catch(|| crate::ode::desolve(&p("diff(y(x), x, x) + y(x)"), "y", "x", &[p("a"), p("1"), p("2")]));
+        assert!(matches!(&e, Err(SymError::Value(m)) if m.starts_with("solve: only linear systems")), "{:?}", e);
     }
 }

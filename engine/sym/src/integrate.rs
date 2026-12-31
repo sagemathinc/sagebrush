@@ -2170,7 +2170,8 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 return None;
             }
             // (no value there, x log|x| or sin(x)/x at 0: a NaN, an infinity or a division by zero is unknown)
-            let c = crate::err::catch(|| subs(&g, &[(sym(x), root)])).ok()?;
+            // (settled here: it isn't the error the host asks for if this call is then stopped)
+            let c = crate::err::catch(|| subs(&g, &[(sym(x), root)])).map_err(|_| crate::err::take_last_error()).ok()?;
             if depends(&c, x) || no_value(&c) {
                 return None;
             }

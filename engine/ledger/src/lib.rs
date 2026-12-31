@@ -46,6 +46,9 @@ pub use measure::{Measure, MeasureKind, Reading, Row};
 #[cfg(any(test, target_arch = "wasm32", feature = "test-hooks"))]
 pub mod live;
 
+mod not_given;
+pub use not_given::{forget_not_given, not_given};
+
 mod growth;
 pub use growth::{growth_envelope, last_growth_delta, reserve_growth, GrowPermit, Growth, PAGE};
 
