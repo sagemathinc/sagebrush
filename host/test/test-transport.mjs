@@ -21,7 +21,8 @@ let clock = Date.now();
 const lines = [];
 const verbs = new VerbTable();
 verbs.register({ name: "chat.echo", params: (r) => r, handler: (p, ctx) => ({ said: p?.text, kind: ctx.peer.kind, id: ctx.peer.id }) });
-verbs.register({ name: "chat.much", params: (r) => r, handler: (p) => ({ i: p.i, text: "x".repeat(p.size) }) });
+let much = 0, onMuch = () => {};
+verbs.register({ name: "chat.much", params: (r) => r, handler: (p, ctx) => { much++; onMuch(ctx); return { i: p.i, text: "x".repeat(p.size) }; } });
 let gate = null, waiting = 0;
 verbs.register({ name: "chat.waits", params: (r) => r, handler: async () => { waiting++; await gate; return {}; } });
 const hooks = [];
@@ -349,7 +350,12 @@ console.log("stopped " + T.link.state);
   };
   const a = await slow(40, 1e6, 1500);
   ok(a.whole === 40 && a.closed === null && a.other === "beside it", "40 MB for a client that stands still a while: all of it comes once it reads on, and the connection stays", a);
-  const b = await slow(90, 1e6, 3000);
+  // (it stands still till the host has taken all ninety, or has ended its connection before, and no time is said here: between
+  //  two calls the host may send what is ready, so for a client that read on earlier less would wait than is too much)
+  const till = join(home, "taken"), on = () => void Bun.write(till, "");
+  much = 0; onMuch = (ctx) => { if (much === 1) ctx.conn.onClose(on); if (much === 90) setTimeout(on, 0); };
+  const b = await slow(90, 1e6, 0, { till });
+  onMuch = () => {};
   ok(b.whole < 90 && b.closed === 4413 && b.other === "beside it", "90 MB: more than waits for one: its connection is closed, and it's told so", b);
   // (one that removes itself, and reads what it asked for only later: what was said before the end still comes, then the end)
   const r = await slow(1, 12e6, 1200, { leaves: true });
