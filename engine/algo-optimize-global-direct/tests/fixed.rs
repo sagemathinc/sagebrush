@@ -289,6 +289,16 @@ fn limits() {
     assert!(m(MultistartOptions { skip: u64::MAX - 1000, ..o }) == Error::Cancelled && m(MultistartOptions { skip: u64::MAX - 999, ..o }) == Error::TooLarge("skip"));
     let p = |max_evals| piyavskii(&mut |_| 0.0, 0.0, 1.0, 1.0, &PiyavskiiOptions { max_evals, ..Default::default() }, &mut || true).unwrap_err();
     assert!(p(2) == Error::Cancelled && p(1) == Error::BadOption("max_evals") && p(usize::MAX) == Error::Cancelled);
+    // a node of a longer tape is none of this one, also where it is the next that this one will have, and in either place
+    let mut other = Tape::new(1);
+    let next = [other.var(0), other.var(0)][1];
+    for left in [true, false] {
+        let mut t = Tape::new(1);
+        let x = t.var(0);
+        let y = if left { t.sub(next, x) } else { t.sub(x, next) };
+        t.finish(y);
+        assert!(t.check().is_err());
+    }
     // a tape as long as the caller makes it
     let mut t = Tape::new(1);
     let mut x = t.var(0);
@@ -299,6 +309,7 @@ fn limits() {
     assert_eq!((t.check(), t.eval(&[2.0])), (Ok(()), -2.0));
     let l = |step, step_tol| polish(&mut |_| 0.0, &[0.0], &[1.0], &[0.0], &LocalOptions { step, step_tol, max_evals: 9 }, &mut || true).unwrap_err();
     assert!(l(0.5, 1e-14) == Error::Cancelled && l(0.51, 1e-7) == Error::BadOption("step") && l(0.5, 0.9e-14) == Error::BadOption("step_tol"));
+    assert!(l(0.5, 0.5) == Error::Cancelled && l(0.5, 0.51) == Error::BadOption("step_tol"));
 }
 
 #[test]
