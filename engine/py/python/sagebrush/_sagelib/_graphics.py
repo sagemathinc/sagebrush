@@ -4110,14 +4110,17 @@ class Panel:
             skip_x = skip_y = None
         else:
             # Sage: axes cross at the origin when it is in view, else along an edge
-            yv = 0.0 if P.ylo <= 0 <= P.yhi and not P.ylog else (P.ylo if P.ylo > 0 or P.ylog else P.yhi)
-            xv = 0.0 if P.xlo <= 0 <= P.xhi and not P.xlog else (P.xlo if P.xlo > 0 or P.xlog else P.xhi)
+            # (a flipped axis with 0 inside: they cross there too; with 0 at its far end the other axis stays on the left or
+            # at the bottom, its labels outside the picture)
+            flipped, yflipped = P.xhi < 0 < P.xlo, P.yhi < 0 < P.ylo
+            yv = 0.0 if (P.ylo <= 0 <= P.yhi or yflipped) and not P.ylog else (P.ylo if P.ylo > 0 or P.ylog else P.yhi)
+            xv = 0.0 if (P.xlo <= 0 <= P.xhi or flipped) and not P.xlog else (P.xlo if P.xlo > 0 or P.xlog else P.xhi)
             ax_y = P.map(P.xlo, yv, clamp=False)[1]
             ax_x = P.map(xv, P.ylo, clamp=False)[0]
             out.append('<path d="M%s %sH%sM%s %sV%s" stroke="currentColor" stroke-width="0.8"/>' % (
                 _fmt(P.left), _fmt(ax_y), _fmt(P.left + P.w), _fmt(ax_x), _fmt(P.top), _fmt(P.top + P.h)))
-            skip_x = xv if (P.ylo < 0 < P.yhi and xv == 0.0) else None
-            skip_y = yv if (P.xlo < 0 < P.xhi and yv == 0.0) else None
+            skip_x = xv if ((P.ylo < 0 < P.yhi or yflipped) and xv == 0.0) else None
+            skip_y = yv if ((P.xlo < 0 < P.xhi or flipped) and yv == 0.0) else None
         labels, ylabels, ytick = [], [], []
         xw, yw = (o.get(a + "tick_weight") == "bold" for a in "xy")
         xfar, ygap = self._tick_shift("x"), self._ytick_gap()
