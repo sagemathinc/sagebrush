@@ -9881,6 +9881,29 @@ def trace(a, offset=0, axis1=0, axis2=1, dtype=None, out=None):
 
 # ------------------------------------------------------------------ comparisons and helpers
 
+def _signed_infinities(x):
+    """1 where x is infinity, -1 where it's minus infinity, else 0; of an object array too, which may hold Sage's oo"""
+    def sign(v):
+        try:
+            f = float(v)
+        except Exception:
+            return 0
+        if f != inf and f != -inf:
+            return 0
+        try:
+            # (a finite number too large for a float has v - v = 0; an infinity gives NaN or an error)
+            if _builtins.bool(v - v == 0):
+                return 0
+        except Exception:
+            pass
+        return 1 if f > 0 else -1
+    if x.dtype.kind == "f":
+        return (x == inf).astype(int64) - (x == -inf).astype(int64)
+    if x.dtype.kind != "O":
+        return zeros(x.shape, dtype=int64)
+    return array([sign(v) for v in x.flat], dtype=int64).reshape(x.shape)
+
+
 def isclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
     if not _fp_watch and type(rtol) is float and type(atol) is float and -inf < rtol < inf and -inf < atol < inf:
         # (the same answers sooner, where b is finite: two Python floats, or an array beside one or a float)
@@ -9910,10 +9933,17 @@ def isclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
             x, y = asarray(a), asarray(b)
             if "O" in [v.dtype.kind for v in (x, y, asarray(rtol), asarray(atol))]:
                 # (Sage mode: its own numbers, such as pi, are objects here, and compare by their own arithmetic)
-                a, b = x, y
+                # (close to an infinity is that infinity alone: a 0 stands for it in the reckoning)
+                far = _signed_infinities(y)
+                a, b, some = x, y, far.any()
+                if some:
+                    b = y.copy()
+                    b[far != 0] = 0
                 r = logical_or(less_equal(absolute(a - b), atol + rtol * absolute(b)), equal(a, b))
                 if equal_nan:
-                    r = logical_or(r, logical_and(isnan(a), isnan(b)))
+                    r = logical_or(r, logical_and(isnan(a), isnan(y)))
+                if some:
+                    r = where(far != 0, _signed_infinities(x) == far, r)
                 return r[()] if isinstance(r, ndarray) and not r.ndim else r
     return _fp_isclose(a, b, rtol, atol, equal_nan)
 
