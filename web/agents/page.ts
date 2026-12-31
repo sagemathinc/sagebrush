@@ -94,7 +94,7 @@ import { startPageSync } from "../workspace/page-sync";
 import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { loadOlder } from "./page/locked";
 import { openLaunched } from "./page/launched";
-import { fileMode, goHome, leaveFiles, mountHome, placeMoves, shownFile, startPlace, syncPlaceUrl, taskListed } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, openedEarly, placeMoves, shownFile, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountSettings } from "./page/settings";
 import { followTheme } from "../workspace/theme";
@@ -693,9 +693,10 @@ renderHeader();
   // (not in a document that is over: it loads afresh where the address says)
   if (!over && !uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
 }
-setOpenArtifact(lastOpen(current()));
+const opened = openedEarly();
+if (!opened) setOpenArtifact(lastOpen(current()));
 // (the next UI: Home where the address opens on it, and the address following the place from here on)
-startPlace();
+startPlace(opened);
 mountLayout();
 {
   // (drawn already, and read since: left where it is)
