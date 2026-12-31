@@ -1,0 +1,37 @@
+{
+ "engine/bigint/src/dashu_impl.rs :: a_power_past_a_bound_is_refused_in_words :: \"the power is too large: at least 4294967297 bits, and at most 4294967264 can be computed here\"); #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "test of the refusal of a power that no integer here can hold; refuses nothing itself"
+ },
+ "engine/bigint/src/dashu_impl.rs :: a_power_past_a_bound_is_refused_in_words :: assert!(said.starts_with(\"the power is too large: at least \") && said.ends_with(\" can be computed here\"), \"{said}\"); #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "test of the refusal of a power that no integer here can hold; refuses nothing itself"
+ },
+ "engine/bigint/src/dashu_impl.rs :: a_power_past_a_bound_is_refused_in_words :: for e in [0, 1, u32::MAX] { #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "test of the refusal of a power that no integer here can hold; refuses nothing itself"
+ },
+ "engine/bigint/src/dashu_impl.rs :: from_f64 :: const MOST_BITS: u128 = (usize::MAX / WORD_BITS as usize) as u128 * WORD_BITS as u128; #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "the size of the largest integer and of the longest product of the target's word width, used by checked_pow; on a 64-bit target only memory is less"
+ },
+ "engine/bigint/src/dashu_impl.rs :: from_f64 :: const MOST_WORDS: usize = usize::MAX; #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "the size of the largest integer and of the longest product of the target's word width, used by checked_pow; on a 64-bit target only memory is less"
+ },
+ "engine/bigint/src/dashu_impl.rs :: pow_within :: let r = if words == usize::MAX { #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "the size of the largest integer and of the longest product of the target's word width, used by checked_pow; on a 64-bit target only memory is less"
+ },
+ "engine/bigint/src/dashu_impl.rs :: pow_within :: let said = |least: u128, of: &str, most: u128| Err(format!(\"the power is too large: at least {least} bits{of}, and at most {most} can be computed here\")); #0": {
+  "class": "coverage",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a power whose answer no integer of a 32-bit target can hold, or no product there can reach, is refused in words; not a limit on what fits in memory"
+ }
+}
