@@ -101,7 +101,7 @@ A notebook, board or file made on two devices before sync was on is two separate
 
 ## Delete my synced data {#sync-delete}
 
-**Delete my synced data** deletes your synced files and notebooks, with their history, from the server, for all your browsers. It can't be undone. What you share and your keys stay. Every browser's own copy stays too, but one browser may not have everything: what none of your browsers has is lost, so look in the others first. You confirm by typing "delete".
+**Delete my synced data** deletes your synced files and notebooks, with their history, from the server, for all your browsers. It can't be undone. What you share and your keys stay. Every browser's own copy stays too, but one browser may not have everything: what none of your browsers has is lost, so look in the others first. You confirm by typing "delete". It is there also when your account can't sync any more, as long as something is on the server.
 
 ## When sync is off in this browser {#sync-off}
 

@@ -11,7 +11,7 @@
 //   timer and drops any late answer (DB3-STEP5-1).
 // - Delete is offered only where the server enforces the account precondition (its status carries `limit_bytes`,
 //   which the same server change adds): the coordinator's decision, Oct 24.  The confirmation is bound to the
-//   account and generation it was shown for; every outcome is in the table of r2/r3 §1.4, and nothing is ever POSTed
+//   account and generation it was shown for, and it is there for an account that may not sync any more; every outcome is in the table of r2/r3 §1.4, and nothing is ever POSTed
 //   again without a click.
 // - Sync is end-to-end encrypted, always. "Turn on sync…" is one button: for an account with no encryption keys yet it
 //   sets them up (the encryption section's own flow, sync-e2e-panel.ts: this browser's keys, the recovery code) and then
@@ -188,6 +188,8 @@ export type SectionHost = { say(text: string): void; fail(e: unknown): void; usa
 export const SYNC_LINE = "Sync your files and notebooks between your own devices. They're encrypted in this browser before they're sent, so the server can't read them.";
 /** What Delete my synced data deletes. (No amount: the plan's counts what the account shares too, which stays.) */
 const SYNCED = "your synced files and notebooks, with their history, from the server, for all your browsers";
+/** For an account that may not sync now, and synced before. */
+const KEPT_LINE = "Files and notebooks you synced before are still on the server.";
 /** For an account with no keys yet that has something on the server: maybe files synced before they were encrypted, which start
  * over. (True in any browser: what is there may be only what the account shares, and what this one synced another account's.) */
 export const OLDER_BROWSERS = "If you synced files before sync was encrypted, they are in the browsers you used then. To have them everywhere, turn sync on in one of those first.";
@@ -376,11 +378,13 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       sec.append(h("h4", { textContent: "Sync" }), h("p", { className: "note", textContent: st.message ?? sentence(REASON_WORDS.not_on_this_site) }));
       return;
     }
-    // (never synced here: nothing is offered. What the account synced from other browsers is said, and can be deleted)
+    // (never synced here: nothing is offered. What the account synced from other browsers is said, and can be deleted, also
+    // by an account that may not sync any more)
     const why = owner.view().s.reason, offer = offered();
     const blocked = why === OLD_SYNC_REASON || why === UNREADABLE_REASON;
     const running = owner.client !== null || owner.view().s.state !== "off";
-    if (!offer && !blocked && !running && (why !== MY_FILES_REASON || !st.available) && !note && !deleting && (!st.available || st.state === "off")) return;
+    const on = st.state !== "off";
+    if (!offer && !blocked && !running && (why !== MY_FILES_REASON || !st.available) && !note && !deleting && !on) return;
     sec.append(h("h4", { textContent: "Sync" }));
     if (note) sec.append(h("p", { className: "note", textContent: note }));
     // (one short line, and what it means or what to do in the docs: /docs/storage, web/docs/storage.md)
@@ -400,22 +404,26 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       }
       return;
     }
-    if (!st.available && !offer) return;
-    if (!st.available) {
-      const sw = btn("Turn on sync…", () => {});
-      sw.disabled = true;
-      sec.append(sw);
-      line(st.message ?? (st.reason ? sentence(reasonWords(st.reason).text) : "Sync isn't available"), "storage#sync");
-      return;
-    }
     if (deleting || st.state === "deleting") {
       const sw = btn("Deleting your synced data…", () => {});
       sw.disabled = true;
       sec.append(sw);
       return;
     }
+    if (!st.available) {
+      if (offer) {
+        const sw = btn("Turn on sync…", () => {});
+        sw.disabled = true;
+        sec.append(sw);
+        line(st.message ?? (st.reason ? sentence(reasonWords(st.reason).text) : "Sync isn't available"), "storage#sync");
+      }
+      if (on) {
+        line(KEPT_LINE, "storage#sync-delete");
+        offerDelete(st);
+      }
+      return;
+    }
     const v = owner.view();
-    const on = st.state !== "off";
     const here = running;
     if (!on || !here) {
       const elsewhere = "Sync is on for your account, not in this browser.";
@@ -453,19 +461,23 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       sec.append(box);
       void details(renderGen, box);
     }
-    // (delete: only where the server enforces the account precondition (its status carries limit_bytes))
+    if (on) offerDelete(st);
+  }
+
+  /** Delete my synced data, for an account that has some. */
+  function offerDelete(st: Status) {
+    // (only where the server enforces the account precondition (its status carries limit_bytes))
     // (and only from an answer whose account the server named and the session confirmed: never from an old server's)
-    if (on && "limit_bytes" in st && st.generation && last.verified) {
-      const d = btn("Delete my synced data…", () => void del(), "danger");
-      if (Date.now() < retryAt) {
-        d.disabled = true;
-        d.textContent = `Try again in ${Math.ceil((retryAt - Date.now()) / 1000)} s`;
-      }
-      // (apart from what turns sync on, and said for itself: it isn't the way to turn it off)
-      const box = h("div", { className: "sync-delete" }, h("p", { className: "note", textContent: `Deletes ${SYNCED}. Your browsers' own copies stay.` }), d);
-      box.style.marginTop = "1.5em";
-      sec.append(box);
+    if (!("limit_bytes" in st) || !st.generation || !last?.verified) return;
+    const d = btn("Delete my synced data…", () => void del(), "danger");
+    if (Date.now() < retryAt) {
+      d.disabled = true;
+      d.textContent = `Try again in ${Math.ceil((retryAt - Date.now()) / 1000)} s`;
     }
+    // (apart from what turns sync on, and said for itself: it isn't the way to turn it off)
+    const box = h("div", { className: "sync-delete" }, h("p", { className: "note", textContent: `Deletes ${SYNCED}. Your browsers' own copies stay.` }), d);
+    box.style.marginTop = "1.5em";
+    sec.append(box);
   }
 
   /** The details of draw `gen`, into its own container: after each await, nothing is done unless that draw is still
