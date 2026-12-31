@@ -580,7 +580,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       };
       const l = await inIt(), ours = await owned(l ?? []);
       if (l?.length !== files.size) return false;
-      const was = new Map<string, ReturnType<typeof asRead> & { rev: number }>();
+      const was = new Map<string, ReturnType<typeof asRead> & { rev?: number }>();
       for (const e of l) {
         const rel = relOf(e.path), sha = rel === null ? undefined : files.get(rel), r = sha === undefined || e.remote || e.missing || !ours(e) ? null : await still(rel!, e, sha);
         if (!r) return false;
