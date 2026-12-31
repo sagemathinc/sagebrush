@@ -3117,7 +3117,12 @@ newBuiltinModule("_fs", (m) => {
       const fd: number = lent ? p : openHeld(path, flags);
       if (shim && !lent) fs.holdFd(fd);
       let st: any = null;
-      try { st = fs.fstatSync(fd); } catch (e: any) {
+      try {
+        st = fs.fstatSync(fd);
+        // (Windows' C library opens no folder; node does, to update too: as os.open below)
+        if (process.platform === "win32" && !shim && !lent && st.isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -4068 });
+      } catch (e: any) {
+        if (!shim && !lent) try { fs.closeSync(fd); } catch {}
         if (!shim || fd > 2) throw e; // (the page's standard streams have no stat)
       }
       // (a folder's descriptor is no file: the error names what open() was given, and closes nothing)

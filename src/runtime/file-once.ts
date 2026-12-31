@@ -21,7 +21,7 @@
 //
 // The dependency inventory (test/file-once.test.ts checks it against this
 // file's imports and names): the canonical open, by identity only; Node's fs
-// (openSync, writeSync, closeSync) or the web build's shim (onceOpen,
+// (openSync, writeSync, closeSync; on Windows fstatSync) or the web build's shim (onceOpen,
 // onceWrite: a handle on the file, not its path); TextEncoder; the exception types,
 // callObj/markRaised/isinstance/typeName/unbox, to raise and to read a str
 // subclass's text; memoryview, bufferOf and bufferViewOf (is it C-contiguous),
@@ -52,7 +52,19 @@ export interface FileOps {
   close(fd: number): void;
 }
 const nodeOps = (fs: any): FileOps => ({
-  open: (p, append) => fs.openSync(p, fs.constants.O_WRONLY | fs.constants.O_CREAT | (append ? fs.constants.O_APPEND : fs.constants.O_TRUNC), 0o666),
+  open: (p, append) => {
+    const fd = fs.openSync(p, fs.constants.O_WRONLY | fs.constants.O_CREAT | (append ? fs.constants.O_APPEND : fs.constants.O_TRUNC), 0o666);
+    // (Windows' C library opens no folder; node may, as in modules.ts's hold)
+    if (process.platform === "win32") {
+      try {
+        if (fs.fstatSync(fd).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -4068 });
+      } catch (e) {
+        try { fs.closeSync(fd); } catch {}
+        throw e;
+      }
+    }
+    return fd;
+  },
   write: (fd, data, off, len) => fs.writeSync(fd, data, off, len),
   close: (fd) => fs.closeSync(fd),
 });

@@ -230,7 +230,10 @@ if (process.platform !== "win32") {
   for (const k of ["closeSync", "fstatSync"]) { const f = fs[k]; fs[k] = numbered((...a) => f.call(fs, ...a)); }
   // (a descriptor of a name with fstat-EIO in it can't be looked at; C:\\\\closed has a letter for each time it is closed)
   const { openSync, fstatSync, closeSync } = fs, bad = new Set();
-  fs.openSync = (p, ...a) => { const fd = openSync(p, ...a); if (String(p).includes("fstat-EIO")) bad.add(fd); return fd; };
+  // (Windows' own opens a folder that is there also to change or append to it: only a flag that would empty or newly make it refuses)
+  const { O_TRUNC, O_EXCL } = fs.constants;
+  const folderToo = (p, flags) => (typeof p === "string" && (flags === "r+" || (typeof flags === "number" && !(flags & (O_TRUNC | O_EXCL)))) && raw.statSync(real(p), { throwIfNoEntry: false })?.isDirectory() ? "r" : flags);
+  fs.openSync = (p, flags, ...a) => { const fd = openSync(p, folderToo(p, flags), ...a); if (String(p).includes("fstat-EIO")) bad.add(fd); return fd; };
   fs.fstatSync = (fd, ...a) => { if (bad.has(fd)) throw Object.assign(new Error("EIO"), { code: "EIO", errno: UV.EIO }); return fstatSync(fd, ...a); };
   fs.closeSync = (fd) => { closeSync(fd); if (bad.delete(fd)) raw.appendFileSync(top + "/closed", "c"); };
   const { renameSync, realpathSync, linkSync, readlinkSync } = fs;
@@ -283,7 +286,7 @@ print(open(p).read().split())`;
 
 // os, os.path, pathlib, tempfile and shutil in a program on Windows, as Python 3.14's there.  Each row runs on Windows
 // itself and on the stand-in; `base` is a new folder with Temp/, tools/ and work/ in it, "C:\\base" on the stand-in.
-function onWindows(code: string): string[] {
+function onWindows(code: string, python?: string): string[] {
   const d = folder();
   try {
     writeFileSync(path.join(d, "preload.cjs"), DRIVE);
@@ -300,7 +303,7 @@ function onWindows(code: string): string[] {
     // (one variable, whatever the case of its name)
     const outer = Object.fromEntries(Object.entries(process.env).filter(([k]) => !["TMPDIR", "HOME", ...Object.keys(env)].includes(k.toUpperCase())));
     const main = real ? path.join(d, "row.py") : "C:\\row.py";
-    const [exe, first] = started(d);
+    const [exe, first] = python ? [python, []] : started(d);
     const r = spawnSync(exe, [...first, main, base], { cwd: real ? path.join(d, "base", "work") : d, encoding: "utf8", timeout: 180_000, env: { ...outer, ...env } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     // (a temporary file still open when the program ends goes with it)
@@ -675,4 +678,44 @@ test("Windows: os.rename of one to ONE where these are two files (the stand-in a
   assert.deepEqual(onWindows(MOVE + String.raw`move("ONE", there="another's")`), [
     "ONE FileExistsError 17 183 [('ONE', \"another's\", 'rw'), ('one', 'mine', 'r')]",
   ]);
+});
+
+// (each way of opening a folder: what Python itself says there, asked too on Windows, where one is installed)
+const FOLDER = String.raw`import os
+def said(f, *a, **k):
+    try:
+        print("no error", f(*a, **k))
+    except OSError as e:
+        print(type(e).__name__, e.errno, e.winerror, e)
+# (the number the next descriptor gets: the same afterwards, if each of these is closed again)
+def number():
+    fd = os.open("b", os.O_RDWR | os.O_CREAT)
+    os.close(fd)
+    return fd
+first = number()
+os.mkdir("a")
+for mode in ("r", "rb", "r+", "rb+", "w", "wb", "w+", "a", "ab", "a+", "ab+", "x", "x+"):
+    said(open, "a", mode)
+for mode in ("rb", "rb+", "wb", "ab"):
+    said(open, "a", mode, buffering=0)
+for flags in (os.O_RDONLY, os.O_WRONLY, os.O_RDWR, os.O_RDWR | os.O_APPEND, os.O_RDWR | os.O_CREAT, os.O_RDWR | os.O_CREAT | os.O_EXCL):
+    said(os.open, "a", flags)
+said(open, "a", "r+", opener=lambda p, fl: os.open(p, fl))
+for mode in ("w", "a", "wb", "ab"):
+    try:
+        open("a", mode).write(b"x" if "b" in mode else "x")
+        print("no error")
+    except OSError as e:
+        print(type(e).__name__, e.errno, e.winerror, e)
+os.rmdir("a")
+print(number() == first, os.listdir("."))`;
+test("Windows: a folder is opened by no mode of open() or os.open, and none leaves it open", () => {
+  const no = "PermissionError 13 None [Errno 13] Permission denied: 'a'", there = "FileExistsError 17 None [Errno 17] File exists: 'a'";
+  const want = [...Array(11).fill(no), there, there, ...Array(4).fill(no), ...Array(5).fill(no), there, no, ...Array(4).fill(no), "True ['b']"];
+  assert.deepEqual(onWindows(FOLDER), want);
+  if (process.platform !== "win32") return;
+  const py = spawnSync("python", ["-c", "import sys; print(sys.implementation.name, sys.executable)"], { encoding: "utf8" });
+  const exe = /^cpython (.+?)\r?\n/.exec(py.stdout ?? "")?.[1];
+  if (exe) assert.deepEqual(onWindows(FOLDER, exe), want, "CPython's own answers");
+  else assert.ok(!process.env.CI, "no CPython here to compare with");
 });
