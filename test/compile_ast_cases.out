@@ -1,0 +1,283 @@
+5
+function | ((1, 3, (4,), 6, 5, {'z': 7}), 'doc', 'f')
+closure | 2
+class | (2, (2, '<case'), 'about', ['_A__y'])
+loops | [0, 2, 3, 0, 0, 'yes']
+comprehensions | ([[1, 2], [2, 4]], {0, 1}, {0: 0, 1: -1}, ['a', 'b'])
+try | ['division by zero', 'f', ((3,), 'division by zero')]
+with | 14
+match | ['zero', 'zero', 'c', (1, [2, 3]), (4, {'m': 5}), 0.0, 'x', 'none', '?']
+strings | ("   'q'|a='q'|{}3.14", 'x1y', b'a\x00\xff', '\ud800\x00\u2028\'"\\', '\\d', '\xe9\U0001f600')
+generator | [1, 's', 2, 3]
+async | 3
+assignments | ([8, 9, 9], ['y', 'z'], 3, 8, False)
+operators | [3, 2, 0.5, 2, 7, 5, -7, 1180591620717411303424, 2, False, True, False, False, 2, 5, 6, 1, 2.5]
+calls | (((1, 2, 3, 4), {'x': 5, 'y': 6, 'z': 7}), 3)
+imports | ('b', 3, 'sys')
+global | 3
+names | (1, 2)
+docstring | 'about\nthis'
+assert | ('why',)
+exec inside | (3, 2)
+literal '10**40' | 10000000000000000000000000000000000000000
+literal '123456789012345678901234567890' | 123456789012345678901234567890
+literal '9007199254740993' | 9007199254740993
+literal '0xffffffffffffffffffff' | 1208925819614629174706175
+literal '1e400' | inf
+literal '-1e400' | -inf
+literal '0.1' | 0.1
+literal '1e16' | 1e+16
+literal '1.0' | 1.0
+literal '-0.0' | -0.0
+literal '5e-324' | 5e-324
+literal '1e-7' | 1e-07
+literal '2.5j' | 2.5j
+literal '-0j' | (-0-0j)
+literal '1e400j' | infj
+literal "'a\\n\\r\\t\\0\\x7f\\u2028\\ud83d'" | 'a\n\r\t\x00\x7f\u2028\ud83d'
+literal "'${x}`'" | '${x}`'
+literal 'b\'\\x00\\r\\n\\xff"\'' | b'\x00\r\n\xff"'
+literal "'''a\nb'''" | 'a\nb'
+literal '...' | Ellipsis
+literal 'None, True, False' | (None, True, False)
+literal '()' | ()
+literal "''" | ''
+literal "b''" | b''
+value -1 | -1
+value -10000000000000000000000000000000000000000 | -10000000000000000000000000000000000000000
+value 9007199254740993 | 9007199254740993
+value True | True
+value False | False
+value None | None
+value Ellipsis | Ellipsis
+value -0.0 | -0.0
+value 0.0 | 0.0
+value inf | inf
+value -inf | -inf
+value nan | nan
+value -2.5 | -2.5
+value 3.0 | 3.0
+value (1+2j) | (1+2j)
+value (-0-0j) | (-0-0j)
+value -0j | -0j
+value (-0+1j) | (-0+1j)
+value (inf+nanj) | (inf+nanj)
+value () | ()
+value (1,) | (1,)
+value (1, 'a', (2.5, None, b'x'), -0.0) | (1, 'a', (2.5, None, b'x'), -0.0)
+value frozenset({1}) | frozenset({1})
+value frozenset() | frozenset()
+value '\ud800' | '\ud800'
+value '\x00' | '\x00'
+value '\r\n' | '\r\n'
+value '`${1}\\' | '`${1}\\'
+value b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' | b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff'
+types | (<class 'int'>, <class 'int'>, <class 'int'>, <class 'bool'>, <class 'bool'>, <class 'NoneType'>, <class 'ellipsis'>, <class 'float'>, <class 'float'>, <class 'float'>, <class 'float'>, <class 'float'>, <class 'float'>, <class 'float'>, <class 'complex'>, <class 'complex'>, <class 'complex'>, <class 'complex'>, <class 'complex'>, <class 'tuple'>, <class 'tuple'>, <class 'tuple'>, <class 'frozenset'>, <class 'frozenset'>, <class 'str'>, <class 'str'>, <class 'str'>, <class 'str'>, <class 'bytes'>)
+-3 .real | -3
+(-2)**2 | 4
+3 - -2 | 5
+-(-3) | 3
+-(-0.0) | 0.0
+-(1.5-0j) | (-1.5+0j)
+~-1 | 0
+big**2 | 10000000000000000000000000000000000000000
+a[-1] | 'c'
+a[tuple] | 3
+[*tuple] | [1, 2]
+% tuple | "1-'b'"
+in frozenset | True
+not 0 | True
+eval | 3
+3
+'a'
+5
+single | 4
+'shown'
+single docstring | None
+exec Module code
+exec Expression TypeError: expected Module node, got Expression
+exec Interactive TypeError: expected Module node, got Interactive
+exec Name TypeError: expected Module node, got Name
+exec Pass TypeError: expected Module node, got Pass
+eval Module TypeError: expected Expression node, got Module
+eval Expression code
+eval Interactive TypeError: expected Expression node, got Interactive
+eval Name TypeError: expected Expression node, got Name
+eval Pass TypeError: expected Expression node, got Pass
+single Module TypeError: expected Interactive node, got Module
+single Expression TypeError: expected Interactive node, got Expression
+single Interactive code
+single Name TypeError: expected Interactive node, got Name
+single Pass TypeError: expected Interactive node, got Pass
+exec of eval code
+eval of exec code
+None
+ValueError: compile() mode must be 'exec', 'eval' or 'single'
+TypeError: exec() arg 1 must be a string, bytes or code object
+TypeError: eval() arg 1 must be a string, bytes or code object
+ValueError: embedded null character
+ValueError: compile(): unrecognised flags
+ValueError: compile(): invalid optimize value
+TypeError: expected Module node, got AST
+TypeError: compile() arg 1 must be a string, bytes or AST object
+optimize=-1 | ('raised', True, 'its doc', 'about', 'doc')
+optimize=0 | ('raised', True, 'its doc', 'about', 'doc')
+optimize=1 | (1, False, 'its doc', 'about', 'doc')
+optimize=2 | (1, False, None, None, None)
+flags=0x0 dont_inherit=False | 'f'
+flags=0x1000000 dont_inherit=False | {'a': 'int | None', 'b': "'q'", 'c': 'x[1, 2]', 'return': '-1'}
+flags=0x1000000 dont_inherit=True | {'a': 'int | None', 'b': "'q'", 'c': 'x[1, 2]', 'return': '-1'}
+future import | {'x': 'y.z'}
+0x1000000 0x0
+True by.py <module>
+a later change 1
+a later change 1
+changed | 3
+the tree is left as it was Module(body=[Assign(targets=[Name(id='r', ctx=Store())], value=Constant(value=2)), Assign(targets=[Name(id='r', ctx=Store())], value=Constant(value=3))])
+constants | 336
+renamed | (44, False, 3)
+wrapped | 44
+[('4 * 5', 20), ("a + note(4 * 5, '4 * 5')", 23), ('x - 1', 22), ('f(b) * 2', 44)]
+dropped and doubled | [1, 1]
+all of them | 336
+8
+a function | 11
+a loop | 10
+a class | 5
+empty module | None
+types | 7
+a node of a subclass | 8
+one node twice | 16
+names that are keywords | (1, 2, 3, 4)
+f-string | '<[1, 2]>00005'
+f-string empty | ''
+f-string twice | 'abc5de'
+a field alone | '5'
+a field's format a field | '005'
+a field's format a str | '0005'
+a slice alone | slice(1, None, 5)
+a slice in a tuple | (slice(None, None, None),)
+set empty | set()
+dict ** | {0: 'z', 1: 2}
+starred | {1, 2}
+compare | True
+a call | {'x y': 1}
+not simple | False
+match -1 | 'hit'
+match 1+2j | 'hit'
+match key | 3
+match keys twice | compile: SyntaxError mapping pattern checks duplicate key ((1+2j)) 1 case.py None
+a nested target | ('y', 'x')
+lines | run: ZeroDivisionError: division by zero [('<module>', 10), ('f', 4), ('f', 4), ('f', 3)]
+lines in a class | run: ZeroDivisionError: division by zero [('<module>', 10), ('m', 8), ('f', 4), ('f', 3)]
+lines moved | run: ZeroDivisionError: division by zero [('<module>', 1010), ('f', 1004), ('f', 1004), ('f', 1003)]
+a line of its own | run: ZeroDivisionError: division by zero [('<module>', 77)]
+line 0 | run: KeyError:  [('<module>', 0)]
+lines backwards | run: NameError: name 'nope' is not defined [('<module>', 6)]
+42
+a field missing | compile: TypeError required field "value" missing from Assign
+no positions | compile: TypeError required field "lineno" missing from stmt
+no lineno | compile: TypeError required field "lineno" missing from stmt
+a str among the statements | compile: TypeError required field "lineno" missing from stmt
+body no list | compile: TypeError Module field "body" must be a list, not a Pass
+None among the statements | compile: ValueError None disallowed in statement list
+an expression as a statement | compile: TypeError expected some sort of stmt, but got Constant(value=1, kind=None)
+id no str | compile: TypeError AST identifier must be of type str
+Load where it is stored | compile: ValueError expression must have Store context but has Load instead
+Store where it is read | compile: ValueError expression must have Load context but has Store instead
+a list as a constant | compile: TypeError got an invalid type in Constant: list
+a list in a constant | compile: TypeError got an invalid type in Constant: list
+an int's subclass | compile: TypeError got an invalid type in Constant: I
+empty body | compile: ValueError empty body on If
+no targets | compile: ValueError empty targets on Assign
+one value | compile: ValueError BoolOp with less than 2 values
+lengths | compile: ValueError Compare with no comparators
+keys | compile: ValueError Dict doesn't have the same number of keys as values
+a name None | compile: ValueError identifier field can't represent 'None' constant
+defaults | compile: ValueError more positional defaults than args on arguments
+cause | compile: ValueError Raise with cause but no exception
+a target of := | compile: TypeError NamedExpr target must be a Name
+a star pattern | compile: ValueError can't use MatchStar here
+a line that ends before it starts | compile: ValueError AST node line range (3, 2) is not valid
+a line below 0 | compile: ValueError AST node column range (0, 0) for line range (-3, 2) is not valid
+a large line | compile: OverflowError Python int too large to convert to C int
+lineno a str | compile: ValueError invalid integer value: '1'
+a tree in itself: RecursionError
+a clean tree beside one with a dict | '   5'
+a tree with a dict | '   5'
+a clean tree beside one with itself | '   5'
+a tree with itself | '   5'
+a clean tree beside one with its parent | '   5'
+a tree with its parent | '   5'
+a clean tree beside one with _type = 'Zz' | '   5'
+a tree with _type = 'Zz' | '   5'
+a clean tree beside one with odd = True | '   5'
+a tree with odd = True | '   5'
+a clean tree beside one with t = 5 | '   5'
+a tree with t = 5 | '   5'
+a clean tree beside one with alt = [1] | '   5'
+a tree with alt = [1] | '   5'
+a clean tree beside one with sage = True | '   5'
+a tree with sage = True | '   5'
+a clean tree beside one with k = 'Name' | '   5'
+a tree with k = 'Name' | '   5'
+a clean tree beside one with line = 77 | '   5'
+a tree with line = 77 | '   5'
+a clean tree after them | '   5'
+True
+return | compile: SyntaxError 'return' outside function 7 case.py None
+break | compile: SyntaxError 'break' outside loop 7 case.py None
+continue | compile: SyntaxError 'continue' not properly in loop 7 case.py None
+yield | compile: SyntaxError 'yield' outside function 7 case.py None
+await | compile: SyntaxError 'await' outside async function 7 case.py None
+starred | compile: SyntaxError can't use starred expression here 7 case.py None
+starred alone | compile: SyntaxError can't use starred expression here 7 case.py None
+starred target | compile: SyntaxError starred assignment target must be in a list or tuple 7 case.py None
+two starred | compile: SyntaxError multiple starred expressions in assignment 7 case.py None
+for starred | compile: SyntaxError starred assignment target must be in a list or tuple 7 case.py None
+with starred | compile: SyntaxError starred assignment target must be in a list or tuple 7 case.py None
+del starred | compile: SyntaxError can't use starred expression here 7 case.py None
+del starred in a tuple | compile: SyntaxError can't use starred expression here 7 case.py None
+a starred element | compile: SyntaxError can't use starred expression here 7 case.py None
+a starred index | compile: SyntaxError can't use starred expression here 7 case.py None
+a starred body | compile: SyntaxError can't use starred expression here 7 case.py None
+ann starred | compile: SyntaxError starred assignment target must be in a list or tuple 7 case.py None
+except first | compile: SyntaxError default 'except:' must be last 7 case.py None
+a keyword twice | compile: SyntaxError keyword argument repeated: a 7 case.py None
+an argument twice | compile: SyntaxError duplicate argument 'a' in function definition 7 case.py None
+nonlocal | compile: SyntaxError nonlocal declaration not allowed at module level 7 case.py None
+global late | compile: SyntaxError name 'a' is assigned to before global declaration 7 case.py None
+import * in a function | compile: SyntaxError import * only allowed at module level 7 case.py None
+no such future | compile: SyntaxError future feature nope is not defined 7 case.py None
+a wildcard first | compile: SyntaxError wildcard makes remaining patterns unreachable 7 case.py None
+aug tuple | compile: SystemError
+aug starred | compile: SystemError
+ann tuple | compile: SystemError
+ann list | compile: SystemError
+conversion 99 | compile: SystemError
+conversion 0 | compile: SystemError
+conversion 2000000 | compile: SystemError
+conversion -2 | compile: SystemError
+debug = | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug del | compile: SyntaxError cannot delete __debug__ 7 case.py None
+debug attribute | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug del attribute | compile: SyntaxError cannot delete __debug__ 7 case.py None
+debug def | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug class | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug argument | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug *args | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug keyword | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug import | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug import as | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug from | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug except | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug capture | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug rest | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug star | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug class pattern | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug := | compile: SyntaxError cannot assign to __debug__ 7 case.py None
+debug read | True
+future late | compile: SyntaxError from __future__ imports must occur at the beginning of the file 1 case.py None
+900
+many statements | 5000
+a long elif | (89401, 49, None)

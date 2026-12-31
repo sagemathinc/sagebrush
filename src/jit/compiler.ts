@@ -35,6 +35,7 @@ function definition(f: any) {
   // (a name can be defined on the same line of many cells: a person's function knows its script. A library's is looked
   //  for by its namespace)
   for (const info of f.$src ? [f.$src as ScriptInfo] : scripts.values()) {
+    if (info.tree) continue;
     if (!f.$src && (info.stamped || info.globals?.deref() !== f.$globals)) continue;
     let entry = parsed.get(info);
     if (!entry) {

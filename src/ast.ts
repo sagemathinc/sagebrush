@@ -36,7 +36,8 @@ export type Expr =
 export type Constant =
   | { t: "int"; v: bigint }
   | { t: "float"; v: number }
-  | { t: "complex"; v: number }
+  // (re: the real part, which only a tree given to compile() has: a literal's is 0)
+  | { t: "complex"; v: number; re?: number }
   | { t: "str"; v: string }
   | { t: "bytes"; v: number[] }
   | { t: "bool"; v: boolean }

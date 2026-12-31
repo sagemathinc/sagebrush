@@ -712,6 +712,8 @@ export class CodeObject {
   /** compiled under `from __future__ import annotations` by compile()'s flag, or its caller's code */
   /** the __future__ features it is compiled with, their CO_ flags (src/frontend.ts), and co_flags' other compile() flags */
   future = 0;
+  /** the tree compile() was given in place of a source (src/ast-tree.ts codeTree); src is "" then */
+  tree: any = undefined;
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
@@ -744,7 +746,7 @@ function withoutMark(text: string, src: any, filename: string): string {
 }
 
 // (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
-const compiledAs = (src: any, future: number) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future } : { warned: false, future: future || callerFuture() });
+const compiledAs = (src: any, future: number) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future, tree: src.tree } : { warned: false, future: future || callerFuture() });
 export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any, future = 0): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
@@ -809,6 +811,14 @@ function compileFilename(f: any): [string, any] {
   if (text.includes("\0")) raise(T.ValueError, "embedded null character");
   return [text, obj];
 }
+// (compile()'s AST: converted and checked by lib/ast.py as CPython's compile() does it, into nodes of its own, which a
+// later change of the tree given doesn't reach; undefined if src is none)
+function treeGiven(src: any, filename: any, mode: string): any {
+  if (src === null || typeof src !== "object" || src instanceof CodeObject || src instanceof Obj.PyBytes || src instanceof Obj.StrLayout) return undefined;
+  const ast = M.importModule("ast");
+  if (!Obj.isinstance(src, Obj.getattr(ast, "AST"))) return undefined;
+  return M.loader.codeTree(Obj.callObj(Obj.getattr(ast, "_compile_tree"), [src, filename, mode, false, -1, -1, false]), filename, Obj.getattr(ast, "_NODES"));
+}
 function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1, future = 0, how: { topAwait?: boolean; noImpliedDedent?: boolean } = {}): CodeObject {
   const [filename, filenameObj] = compileFilename(rawFilename);
   if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
@@ -817,10 +827,14 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
-  const text = withoutMark(sourceOf(src, "compile", filename)[0], src, filename);
-  const own = M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future, ...how });
+  // (code made of a tree has no source to compile again; CPython takes no code object at all)
+  if (src instanceof CodeObject && src.tree !== undefined) raise(T.TypeError, "compile() arg 1 must be a string, bytes or AST object");
+  const tree = treeGiven(src, filenameObj, mode);
+  const text = tree !== undefined ? "" : withoutMark(sourceOf(src, "compile", filename)[0], src, filename);
+  const own = M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future, tree, ...how });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
+  code.tree = tree;
   code.optimize = src instanceof CodeObject && optimize < 0 ? src.optimize : optimize;
   code.future = own | future | (src instanceof CodeObject ? src.future : 0);
   if (filenameObj !== filename) code.filenameObj = filenameObj;
@@ -948,7 +962,7 @@ B.builtins.__pyjs_run__ = Obj.builtin((src: any, ns: any, sage: any) => {
 // The lines of a file the runtime has executed (for obj??), or None.
 B.builtins.__pyjs_source_lines__ = Obj.builtin((filename: any) => {
   let found: string[] | null = null;
-  for (const info of scripts.values()) if (info.filename === filename) found = info.lines;
+  for (const info of scripts.values()) if (info.filename === filename && !info.tree) found = info.lines;
   return found === null ? null : tuple(found);
 }, "__pyjs_source_lines__");
 B.builtins.__pyjs_help__ = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "inspect_object"), a), "__pyjs_help__");
@@ -1477,6 +1491,8 @@ export function classDef(name: string, qualname: string, module: string, bases: 
 export interface ScriptInfo {
   sage?: boolean;
   filename: string;
+  /** made of a tree that compile() was given: it has no lines */
+  tree?: boolean;
   lines: string[]; // Python source lines
   lineMap: number[]; // JS line (1-based) -> Python line
   // (its compiled code, kept where the engine gives its stacks as text, which doesn't tell where a frame's function
