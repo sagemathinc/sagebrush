@@ -1067,17 +1067,30 @@ def grey_dilation(input, size=None, footprint=None, structure=None, output=None,
                          structure=structure, reverse=True)
 
 
+def _between(a, output):
+    # The types of the array between an opening's or a closing's two steps,
+    # and of the result. SciPy keeps the first step of a boolean image as
+    # bytes, and the second reads those: 1 + 1 is 2 there, not True.
+    if a.dtype.kind == "b":
+        return np.uint8, a.dtype if output is None else output
+    return None, output
+
+
 def grey_opening(input, size=None, footprint=None, structure=None, output=None, mode="reflect",
                  cval=0.0, origin=0, *, axes=None):
     """Grey erosion followed by dilation."""
-    a = grey_erosion(input, size, footprint, structure, None, mode, cval, origin, axes=axes)
+    a = _array(input)
+    step, output = _between(a, output)
+    a = grey_erosion(a, size, footprint, structure, step, mode, cval, origin, axes=axes)
     return grey_dilation(a, size, footprint, structure, output, mode, cval, origin, axes=axes)
 
 
 def grey_closing(input, size=None, footprint=None, structure=None, output=None, mode="reflect",
                  cval=0.0, origin=0, *, axes=None):
     """Grey dilation followed by erosion."""
-    a = grey_dilation(input, size, footprint, structure, None, mode, cval, origin, axes=axes)
+    a = _array(input)
+    step, output = _between(a, output)
+    a = grey_dilation(a, size, footprint, structure, step, mode, cval, origin, axes=axes)
     return grey_erosion(a, size, footprint, structure, output, mode, cval, origin, axes=axes)
 
 

@@ -6,6 +6,8 @@
 //     dependencies of its root crates in engine/ (Cargo metadata, on every
 //     platform), each with its license and the license files of its source;
 //   - derived code and data, from the sections of NOTICE.md;
+//   - for the package whose programs and page load the optional packages, what
+//     two of these carry (scripts/optional-notices.mjs);
 //   - for the packages that carry the notebook page (the sagebrush npm
 //     package, and so the web site, the desktop app and the standalone
 //     executables), the npm packages its bundles contain
@@ -28,6 +30,7 @@ import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
+import { optionalNotices } from "./optional-notices.mjs";
 import { plotlyNotice } from "./plotly-notices.mjs";
 import { AGENTS_NOTICES, agentsOnly } from "./agents-notices.mjs";
 
@@ -51,6 +54,7 @@ const PARTS = {
   scipy: () => ["SciPy", "xsf", "Boost.Math"].map(section).join("\n\n"),
   odepack: () => section("ODEPACK"),
   sklearn: () => section("scikit-learn"),
+  optional: () => optionalNotices(root, section("NumPy")),
   packs: () => section("The packs' kernels"),
   matplotlib: () => section("matplotlib"),
   seaborn: () => section("seaborn"),
@@ -89,7 +93,7 @@ const PACKAGES = [
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
-  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagemathinc/sagebrush-native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "packs", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "colorbrewer", "yorick", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
+  { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagemathinc/sagebrush-native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "optional", "packs", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "colorbrewer", "yorick", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
 const metas = new Map();
