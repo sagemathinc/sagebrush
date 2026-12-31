@@ -425,7 +425,7 @@ export class HostChats {
     const ms = (r.result as { modes?: Record<string, unknown> }).modes;
     this.modes = ms && typeof ms === "object" ? Object.fromEntries(Object.entries(ms).filter(([a, m]) => Object.hasOwn(AGENT_NAMES, a) && isModes(m))) : {};
     const at = r.result as { home?: unknown; work?: unknown; folder?: unknown };
-    this.folder = typeof at.folder === "string" || at.folder === null ? at.folder : undefined;
+    this.folder = typeof at.folder === "string" ? at.folder : at.folder === null ? null : undefined;
     this.home = typeof at.home === "string" ? at.home : "";
     this.work = typeof at.work === "string" ? at.work : at.work === null ? null : "/";
     this.follow();
@@ -1450,7 +1450,7 @@ export class HostChats {
         // (one this browser showed as it was sent: now in its place)
         if (c.sending?.delete(p.id)) t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
         // (one of a part, whose turn isn't here: it began none, or it would name that)
-        const steer = p.steer === true && (!!runningTurn(t) || (!!c.from && e.seq <= c.from && p.turn_id === undefined));
+        const steer = p.steer === true && (!!runningTurn(t, "agent") || (!!c.from && e.seq <= c.from && p.turn_id === undefined));
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };
         if (p.theirs === true) entry.theirs = true;
         if (steer) entry.receipt = "steering";
