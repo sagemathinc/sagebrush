@@ -17,6 +17,7 @@ import { answerProblem, scaleRange, ASK_LIMITS } from "./ask";
 import { answerField, severalLines, typesetAnswer } from "./shown";
 import { explainRefused } from "./refused";
 import { INK, readPalette, type Palette } from "./palette";
+import { TITLE_MATH, plainTitle } from "./title";
 
 /** A page's backdrop (doc.ts BoardPage's slide and background). */
 export interface Backdrop { slide?: { x: number; y: number; w: number; h: number }; color?: string; image?: string }
@@ -25,7 +26,7 @@ export interface Backdrop { slide?: { x: number; y: number; w: number; h: number
 export interface InkStyle { size: number; color: string; opacity?: number }
 
 /** Ink's color, unless a stroke says (palette.ts). */
-export { INK };
+export { INK, plainTitle };
 
 export interface Item {
   id: string;
@@ -2075,9 +2076,6 @@ function showState(el: HTMLElement, state: string) {
   for (const s of STATES) el.classList.toggle("code-" + s, s === state);
 }
 
-// A title: its text, and its math ($...$, \(...\), as in Markdown) as
-// elements KaTeX typesets; built as text and elements, never from markup.
-const TITLE_MATH = /\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\)/g;
 // (each question's controls a radio group's name of their own)
 let askSerial = 0;
 
@@ -2099,6 +2097,8 @@ export function glueMath(root: HTMLElement) {
   }
 }
 
+/** A title: its text, and its math ($...$, \(...\), as in Markdown) as
+ * elements KaTeX typesets; built as text and elements, never from markup. */
 export function titleEl(title: string): HTMLElement {
   const b = document.createElement("b");
   let last = 0;
@@ -2126,10 +2126,6 @@ export function fitText(ctx: CanvasRenderingContext2D, t: string, width: number)
     else hi = mid - 1;
   }
   return lo ? t.slice(0, lo).trimEnd() + "…" : "";
-}
-/** A title as plain text (drawn on a canvas, or as an SVG label): its math as its TeX. */
-export function plainTitle(title: string): string {
-  return title.replace(TITLE_MATH, (_, a, b) => (a ?? b).trim());
 }
 
 // What a note shows far out: its title, or else its text's first line

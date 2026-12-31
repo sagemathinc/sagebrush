@@ -173,7 +173,7 @@ class Natbib {
   // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's. keys: the code items (\sage) of each part,
   //  shown only where a citation prints that part: one the reader never sees is never run)
   natLabel(o, ctx) {
-    const L = this.ayLabel(o), h = (ns) => { const [t, ks] = this.captured(() => this.inline(ns, ctx)); keys.push(ks); return t; }, keys = [];
+    const L = this.ayLabel(o), h = (ns) => { const [t, ks] = this.captured(() => this.inline(ns, ctx), ""); keys.push(ks); return t; }, keys = [];
     // (none in author-year citations: a list the scan didn't find, in a command's argument that is drawn)
     if (!L) { const t = this.nat.ay ? h(o) : ""; return this.nat.ay ? { short: t, long: t, year: "", y: "", keys: { short: keys[0], long: keys[0], year: [] } } : null; }
     const short = h(L.short), long = L.long ? h(L.long) : short, year = h(L.year);

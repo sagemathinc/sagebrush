@@ -52,7 +52,8 @@ const EDGE = 0, SINGLE_DOLLAR = 1, PAIR = 2, ESCAPED_PAIR = 3, PAREN = 4, BRACKE
  * - What starts first is read first: an equation, or a code span, a tag, a link's address, a URL.
  * - `$$...$$` and `\\[...\\]` are displayed, `$...$` and `\\(...\\)` in the line. One ends at the first closing outside
  *   any {...} opened in it, and never crosses a blank line or a code block.
- * Not as JupyterLab: a `$` has no space just inside it and no digit after its closing (prices); `$$...$$` alone on its
+ * Not as JupyterLab: a dollar sign written `&#36;` is text (JupyterLab lets two of them make a formula of "&#36;5 and
+ * &#36;6"); a `$` has no space just inside it and no digit after its closing (prices); `$$...$$` alone on its
  * lines may hold a blank line; the ">" of a quote's lines aren't part of an equation in it; `$...$` stays in its block (an
  * item of a list, a heading, a paragraph), its table row and its cell, so that two prices never join them. No
  * equation leaves its table row and cell. Four dollars or more in a row are text. And `$$...$$` goes on into a later block

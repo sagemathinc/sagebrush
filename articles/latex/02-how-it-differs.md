@@ -120,6 +120,12 @@ both, in a display `\[...\]` too.
   Here that includes the PythonTeX code after it, since both run in one
   document order. Real SageTeX and PythonTeX run separately, so a
   failure in one doesn't stop the other.
+- A `\sage{…}` or `\sageplot{…}` that the preview doesn't show, such as
+  one inside `\index{…}`, or in a `\title` with no `\maketitle`, isn't
+  run, and the items after it are. If LaTeX would print it, the top of the
+  preview says that it isn't shown. A `sagesilent` or `sageblock` that the
+  preview doesn't show, such as one in the preamble, still stops the items
+  after it, which may need what it defines.
 - Results are kept beside the document, in `FILE.tex.results.json`. A
   result stays valid while its item and every item before it are
   unchanged. A changed item keeps its last value, shown faded, until

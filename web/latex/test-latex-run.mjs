@@ -38,6 +38,44 @@ const item = (mode, code, extra = {}) => { const it = real(mode, code, extra); r
   check("runnable: a refused item isn't sent, nor anything after it (it fails, which stops the rest)", JSON.stringify(runnable(its)) === JSON.stringify([{ mode: "silent", code: "x = 1" }]), runnable(its));
   const st = statesOf(its, [{ s: "ok" }], "");
   check("statesOf: a refused item says why, the next one is not run (M4)", st[1].s === "error" && /TeX command/.test(st[1].msg) && st[2].s === "blocked" && st[2].msg === BLOCKED, st);
+  // (an expression the preview doesn't show: not sent, and nothing after it stops; a code block not shown stops the rest,
+  //  as what follows may need what it defines)
+  {
+    const hid = { err: "hidden", skip: "here" }, not = (mode, extra) => ({ ...item(mode, "h", { err: extra.err }), ...(extra.skip ? { skip: extra.skip } : {}) });
+    for (const mode of ["sage", "plot", "py", "magma"]) {
+      const l = [item("silent", "x = 1"), not(mode, hid), item("sage", "x")], s = statesOf(l, [{ s: "ok" }, { s: "ok", latex: "1" }], "");
+      check(`an expression not shown (${mode}) isn't sent, and the items after it run`, runnable(l).map((x) => x.code).join() === "x = 1,x" && s.map((x) => x.s).join() === "ok,skip,ok" && s[2].latex === "1" && s[1].ran === false && /doesn't show/.test(s[1].msg) && tally(s).ran === 2 && tally(s).failed === 0, { sent: runnable(l), s });
+    }
+    const code = [item("silent", "x = 1"), not("silent", { err: "hidden" }), item("sage", "x")], cs = statesOf(code, [{ s: "ok" }], "");
+    check("a code block not shown still stops the rest", runnable(code).length === 1 && cs.map((x) => x.s).join() === "ok,error,blocked", cs);
+    // (one not shown after a failure says that it isn't shown: fixing the failure wouldn't run it; one whose code can't be
+    //  read says the same)
+    const after = statesOf([item("sage", "y"), not("sage", hid), item("sage", "x"), { ...item("sage", "", { err: "cs", name: "foo" }), skip: "never" }], [{ s: "error", msg: "E" }], "");
+    check("not shown, after a failure: says so, not 'an item before this one failed'", after.map((x) => x.s).join() === "error,skip,blocked,skip" && /doesn't show/.test(after[1].msg) && /doesn't show/.test(after[3].msg), after);
+    // (the engine's own items: what LaTeX prints but the preview doesn't, and what LaTeX never prints either)
+    const D = (pre, body) => new Engine({}).update("\\documentclass{article}\n\\usepackage{sagetex}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true });
+    const marks = (pre, body) => D(pre, body).sageItems.map((x) => (x.err === "hidden" ? x.skip ?? "code" : x.err ? x.err + (x.skip ? ":" + x.skip : "") : "ok")).join();
+    const BX = "\\newsavebox{\\bx}\\sbox{\\bx}{\\sage{5}}";
+    const want = [
+      ["\\title{\\sage{5}}\n", "\\sage{1}", "never,ok"], ["\\title{\\sage{5}}\n", "\\maketitle \\sage{1}", "ok,ok"], ["\\title{T}\\author{A\\thanks{\\sage{5}}}\n", "\\sage{1}", "never,ok"],
+      ["", BX + "\\sage{1}", "never,ok"], ["", BX + "\\usebox{\\bx}\\sage{1}", "ok,ok"],
+      // (TeX's own ways to print them, which the preview doesn't have: LaTeX prints these)
+      ["", BX + "\\box\\bx \\sage{1}", "here,ok"], ["", BX + "\\copy\\bx \\sage{1}", "here,ok"], ["\\title{\\sage{5}}\n", "\\makeatletter\\@title\\makeatother \\sage{1}", "here,ok"],
+      ["", "a\\index{\\sage{5}} \\sage{1}", "here,ok"], ["", "a\\marginpar[\\sage{5}]{b} \\sage{1}", "here,ok"], ["", "a\\index{\\sageplot{plot(x)}} \\sage{1}", "here,ok"], ["", "a\\index{\\sage{\\foo}} \\sage{1}", "cs:here,ok"],
+      ["\\sage{5}\n", "\\sage{1}", "here,ok"], ["\\begin{sagesilent}\na = 1\n\\end{sagesilent}\n", "\\sage{1}", "code,ok"],
+    ];
+    for (const [pre, body, w] of want) check(`not shown: ${(pre + body).replace(/\n/g, " ").slice(0, 90)}: ${w}`, marks(pre, body) === w, marks(pre, body));
+    // (the results saved after such a Run: the items after the one not shown keep theirs, not "out of date"; shown later,
+    //  it is not run yet)
+    for (const [pre, body, shownBody] of [["", "a\\index{\\sage{5}} \\sage{1}", "a \\sage{5} \\sage{1}"], ["\\title{\\sage{5}}\n", "\\sage{1}", "\\maketitle \\sage{1}"]]) {
+      const its = D(pre, body).sageItems, l = its.map((x) => ({ mode: x.mode, err: x.err ?? null, skip: x.skip, key: itemKey(x), code: x.err ? undefined : x.code }));
+      const saved = JSON.parse(resultsText(statesOf(l, [{ s: "ok", latex: "1" }], ""))).items;
+      const again = (b) => { const r = new Engine({ sage: { saved } }).update("\\documentclass{article}\n\\usepackage{sagetex}\n" + pre + "\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }); return r.sageItems.map((x, k) => (x.skip ? "skip" : stateOf(r.sageStates, k, x).s)).join(); };
+      check(`not shown, saved and read again (${pre ? "title" : "index"}): the item after it stays ok; once shown, it is not run yet`, again(body) === "skip,ok" && again(shownBody) === "notrun,ok", [again(body), again(shownBody), saved]);
+    }
+    const top = (pre, body) => D(pre, body).chunks[0];
+    check("the top of the preview says how many aren't shown, not as an error; nothing for what LaTeX never prints", /class="sagechip s-notrun">1 Sage code item isn&#39;t shown/.test(top("", "a\\index{\\sage{5}} \\sage{1}")) && !/sagestate"><span class="sagechip s-(notrun|error)">\d/.test(top("\\title{\\sage{5}}\n", "x")) && /s-error">1 Sage code item can&#39;t be run/.test(top("\\begin{sagesilent}\na = 1\n\\end{sagesilent}\n", "x")), top("", "a\\index{\\sage{5}} \\sage{1}"));
+  }
   check("statesOf: every state has its item's key", st.every((s, k) => s.key === its[k].key), st);
   const cut = statesOf([item("silent", "a"), item("sage", "b")], [{ s: "ok" }], "the run was stopped");
   check("statesOf: an item after the session stopped says so", cut[1].s === "error" && cut[1].msg === "not run: the run was stopped", cut);

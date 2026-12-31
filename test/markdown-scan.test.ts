@@ -206,6 +206,17 @@ test("markdown: an equation is read before the Markdown around it and in it, as 
     ["$x$\r\n$$y\r\n+ 1$$", "I(x) D(y + 1)"], ["\\\\$x$ \\$x$", "\\I(x) $x$"],
   ]) assert.equal(shown(render(src)), want, src);
 });
+test("markdown: a dollar sign written as a character reference is text, never the start or end of an equation", () => {
+  // (not as JupyterLab 4.6.7, which reads the finished page for "$" too: there "&#36;5 and &#36;6" is the formula
+  //  "5 and" and a 6)
+  for (const d of ["&#36;", "&#036;", "&#x24;", "&dollar;"]) {
+    for (const s of [`costs ${d}5 and ${d}6 today`, `${d}x^2${d}`, `${d}${d}x^2${d}${d}`, `${d}x^2$ end`, `$x^2${d} end`, `$5 and ${d}6 today`]) {
+      assert.equal(shown(render(s)), s.replaceAll(d, "$"), s);
+    }
+    assert.equal(shown(render(`costs ${d}5, and $x^2$ too`)), "costs $5, and I(x^2) too");
+  }
+});
+
 test("markdown: in a notebook, two backslashes make math of a bracket and one makes it a bracket", () => {
   for (const [src, want] of [
     ["Call f\\(\\).", "Call f()."], ["Use \\[\\] for a list.", "Use [] for a list."], ["\\[a\\] \\[b\\] \\(c\\)", "[a] [b] (c)"],

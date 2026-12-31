@@ -30,7 +30,7 @@ const COLOR = /^(#[0-9a-f]{3,8}|[a-z]+|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]
 const ATTRS = {
   xmlns: (v) => v === "http://www.w3.org/2000/svg", width: NUM, height: NUM, x: NUM, y: NUM, rx: NUM, ry: NUM, "font-size": NUM,
   viewBox: /^-?[\d.]+ -?[\d.]+ [\d.]+ [\d.]+$/, "font-family": /^[A-Za-z ,-]+$/, fill: COLOR, stroke: COLOR, "stroke-opacity": NUM, "fill-opacity": NUM, "stroke-width": NUM,
-  "stroke-dasharray": /^[\d. ]+$/, d: /^[MLQTCAVHZ0-9 .,-]+$/,
+  "stroke-dasharray": /^[\d. ]+$/, d: /^[MLQTCAVHZ0-9 .,-]*$/,   // (empty: MathJax's glyph of no width after \sin)
   // (typeset math: MathJax's own paths, placed and scaled)
   transform: /^((translate|scale|matrix)\([-\d., e]+\) ?)+$/, color: COLOR, overflow: /^visible$/, points: /^[0-9 .,-]+$/, id: /^c\d+$/, "clip-path": /^url\(#c\d+\)$/, "font-weight": /^(bold|600)$/,
   "font-style": /^italic$/, "text-anchor": /^middle$/, "dominant-baseline": /^middle$/, "xml:space": /^preserve$/,
@@ -82,6 +82,30 @@ function inspect(svg) {
   check(texSvg("x".repeat(5000), false, 14) === null && texSvg("  ", false, 14) === null, "a formula too long, or empty: left as its TeX");
   const m = texSvg("x^2", false, 14);
   check(m && m.w > 5 && m.w < 40 && m.h > 8 && m.h < 30 && m.d >= 0, "a formula's size in pixels: " + JSON.stringify(m && { w: m.w, h: m.h, d: m.d }));
+}
+
+// ---- titles: their formulas typeset as on the board (board.ts titleEl), the file's and a group's <title> plain words
+{
+  const T = "$\\sin x$ against \\(x - \\frac{x^3}{6}\\), $5 a piece";
+  const doc = { title: "The curve $y^2 = x^3$", nodes: [{ id: "g", kind: "group", title: "Near $\\pi$", children: [{ id: "a", title: T, text: "a note" }, { id: "b", title: "Costs $3 or $4", text: "no formula" }] }] };
+  const r = boardSvg(doc, { math: texSvg }), { bad, texts } = inspect(r.svg), n = (s) => (s.match(/<svg x=/g) ?? []).length;
+  check(!bad.length && !r.overflow.length, "titles with formulas: only what the renderer writes, nothing overflows: " + JSON.stringify([bad.slice(0, 3), r.overflow]));
+  check(n(r.svg) === 3, "titles: three formulas typeset, the group's too: " + n(r.svg));
+  const said = texts.join(" ").replace(/\s+/g, " ");
+  check(said.includes("against") && said.includes("$5 a piece") && said.includes("Costs $3 or $4") && !/\\sin|\\frac|\$\\/.test(said), "titles: the words and prices as text, no TeX beside them: " + said);
+  check(r.svg.includes("<title>The curve y^2 = x^3</title>") && r.svg.includes("<title>Near \\pi</title>"), "the file's title and the group's: plain words, without dollar signs: " + (r.svg.match(/<title>[^<]*/g) ?? []).join(" "));
+  check(!r.left.includes("math (shown as its TeX)"), "titles typeset: nothing left as TeX: " + r.left.join(", "));
+  // (no renderer, or a formula it refuses: the title as it is written, and said)
+  const none = boardSvg(doc);
+  check(none.left.includes("math (shown as its TeX)") && inspect(none.svg).texts.join("").replace(/\s+/g, "").includes(T.replace(/\s+/g, "")), "no renderer: a title as written, and said: " + inspect(none.svg).texts.join("|"));
+  const broken = boardSvg({ nodes: [{ id: "h", title: "$\\frac{1$ and $\\href{javascript:alert(1)}{x}$" }] }, { math: texSvg });
+  check(!inspect(broken.svg).bad.length && !/href=/.test(broken.svg) && broken.left.includes("math (shown as its TeX)"), "a title with TeX that can't be set: as text; a link's TeX makes none: " + JSON.stringify([broken.left, inspect(broken.svg).bad]));
+  // (a group's title stays one line: cut between words or before a formula, never inside one)
+  for (const title of ["$x^2$ " + "and more ".repeat(40), "long ".repeat(12) + "$\\sum_{k=1}^{n} \\frac{k^2 + k + 1}{k^3 + 1}$ and more", "$" + "a + ".repeat(80) + "a$"]) {
+    const c = boardSvg({ nodes: [{ id: "g", kind: "group", title, children: [{ id: "k", title: "k", w: 200 }] }] }, { math: texSvg }), t = inspect(c.svg);
+    check(!t.bad.length && t.texts.some((x) => x.endsWith("…")) && !t.texts.some((x) => x !== t.texts[0] && /\\(sum|frac)/.test(x)), "a group's long title: cut with …, no formula in pieces: " + t.texts.join("|").slice(0, 200));
+    check((c.svg.match(/font-size="17"/g) ?? []).length === 1 || title.startsWith("$x"), "...on one line: " + (c.svg.match(/font-size="17"/g) ?? []).length);
+  }
 }
 
 // ---- the example boards: every page; the same each time; nothing overflows --

@@ -14,7 +14,7 @@ export function previewResult(r: any, text: string) {
       // (the document's page: paper and margins in mm, text width and font size in pt, engine/page.mjs; null for beamer)
       page: r.page ?? null,
       // (what latex_check reports, check.ts: small, the problems bounded by the renderer)
-      check: { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: (r.problems || []).concat(tooLarge), frames: r.frames || [], sage: (r.sageItems || []).map((it: any, k: number) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(r.sageStates?.[k] ? { s: r.sageStates[k].s, msg: r.sageStates[k].msg } : {}),
+      check: { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: (r.problems || []).concat(tooLarge), frames: r.frames || [], sage: (r.sageItems || []).map((it: any, k: number) => ({ mode: String(it.mode), err: it.err ?? null, ...(it.skip ? { skip: it.skip } : {}), at: typeof it.at === "number" ? it.at : -1, ...(r.sageStates?.[k] ? { s: r.sageStates[k].s, msg: r.sageStates[k].msg } : {}),
         // (and what the editor's Run needs, run-core.mjs: the item's key, its code, a refused one's name; the code
         //  is the document's own, so all of it is at most the text sent)
         key: itemKey(it), ...(typeof it.code === "string" && !it.err ? { code: it.code } : {}), ...(it.name ? { name: String(it.name) } : {}) })) } };

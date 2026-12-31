@@ -18,8 +18,9 @@ export interface EngineCheck {
   outcome: string; beamer: boolean;
   problems: { kind: string; name: string; at: number; file?: string; fline?: number; end?: string; bl?: number }[];
   frames: { n: number; title: string; at: number; steps?: number }[];
-  /** The code items in order: refused (err), and their state if they were run (s: ok, error, blocked; msg). */
-  sage: { mode: string; err?: string | null; at?: number; s?: string; msg?: string }[];
+  /** The code items in order: refused (err), an expression the preview doesn't show (skip: "here", LaTeX may print it;
+   *  "never", LaTeX doesn't either), and their state if they were run (s: ok, error, blocked; msg). */
+  sage: { mode: string; err?: string | null; skip?: "here" | "never"; at?: number; s?: string; msg?: string }[];
 }
 
 /** The line (1-based) of a source offset, or null for none. */
@@ -30,7 +31,7 @@ export function lineOf(text: string, at: number): number | null {
   return n;
 }
 
-import { staleWhy, BLOCKED } from "./engine/sagetex.mjs";
+import { staleWhy, BLOCKED, NOT_SHOWN } from "./engine/sagetex.mjs";
 import { SOURCE_MESSAGES, SOURCE_ERRORS } from "./diags";
 
 const MESSAGES: Record<string, (name: string) => string> = {
@@ -115,15 +116,16 @@ export function checkResult(file: string, text: string, r: EngineCheck, images: 
   if (lastOwn && stillOn.length) lastOwn.message += ` ${stillOn.length > 1 ? stillOn.slice(0, -1).join(", ") + " and " + stillOn[stillOn.length - 1] : stillOn[0]} still run${stillOn.length === 1 ? "s" : ""} Magma.`;
   for (const im of images) if (!im.found) problems.push({ severity: "error", kind: "image", name: im.name, line: lineFind(text, im.name), message: `\\includegraphics{${im.name}}: ${im.why}` });
   // (the code items: one refused or failed is an error at its line; one after a failed one (BLOCKED, board's M4, as
-  //  the editor and the CLI say it), a warning;
+  //  the editor and the CLI say it), a warning; an expression LaTeX may print but the preview doesn't show, a warning;
   //  those not run yet, one warning saying how to run them)
   const last = (m?: string) => String(m ?? "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   const code = r.sage.map((it, k) => ({ n: k + 1, mode: String(it.mode), line: lineOf(text, it.at ?? -1),
-    state: it.err ? `refused: ${it.err}` : it.s === "ok" ? "ok" : it.s === "error" ? `error: ${last(it.msg)}` : it.s === "blocked" ? "blocked" : "not run" }));
+    state: it.skip ? "not shown" : it.err ? `refused: ${it.err}` : it.s === "ok" ? "ok" : it.s === "error" ? `error: ${last(it.msg)}` : it.s === "blocked" ? "blocked" : "not run" }));
   let notRun = 0;
   // (with any PythonTeX or Magma item, "code item": board's rule, as the preview's banner)
   const what = code.some((c) => /^(py|magma)/.test(c.mode)) ? "code item" : "SageTeX item";
   for (const c of code) {
+    if (c.state === "not shown" && r.sage[c.n - 1].skip === "here") problems.push({ severity: "warning", kind: "code", name: String(c.n), line: c.line, message: `${what} ${c.n} (${c.mode}) ${NOT_SHOWN}` });
     if (c.state.startsWith("refused") || c.state.startsWith("error")) problems.push({ severity: "error", kind: "code", name: String(c.n), line: c.line, message: `${what} ${c.n} (${c.mode}) ${c.state.startsWith("refused") ? "can't be run" : "failed"}: ${c.state.replace(/^(refused|error): /, "")}` });
     else if (c.state === "blocked") problems.push({ severity: "warning", kind: "code", name: String(c.n), line: c.line, message: `${what} ${c.n} (${c.mode}): ${BLOCKED}` });
     else if (c.state === "not run") notRun++;

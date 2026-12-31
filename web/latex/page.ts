@@ -904,7 +904,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const c = E.lastCheck();
     if (!c) { say("the preview is behind the source: try again when it has caught up"); return; }
     const items = (Array.isArray(c.sage) ? c.sage : []) as any[];
-    if (!items.length) { say("No SageTeX, PythonTeX or Magma code to run"); return; }
+    // (an expression the preview doesn't show isn't run, nor counted; the preview's top says so)
+    const all = items.filter((x) => !x.skip).length;
+    if (!all) { say("No SageTeX, PythonTeX or Magma code to run"); return; }
     running = true; presenting?.running(true); runBtn.textContent = "Starting Sage…"; runBtn.title = "Stop"; say("");
     const my = ++runGen, run = new AbortController(), stop = () => run.abort(), stopRun = new AbortController();
     // (the last Run's widgets end here, before this one takes the session's turn (the correctness review, the hardening review, #937))
@@ -933,7 +935,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       //  didn't: refused, stopped, or after a failure (run-core.mjs tally))
       const { ran, failed: bad } = rc.tally(r.states);
       const cloud = r.remote ? `; ${r.remote} file${r.remote === 1 ? " the code names is" : "s the code names are"} only in the cloud, not given to Sage` : "";
-      say(`Ran ${ran < items.length ? ran + " of " : ""}${items.length} ${what()}${items.length === 1 ? "" : "s"} in ${(r.ms / 1000).toFixed(1)} s` + (bad ? `; ${bad} failed` : "") + cloud);
+      say(`Ran ${ran < all ? ran + " of " : ""}${all} ${what()}${all === 1 ? "" : "s"} in ${(r.ms / 1000).toFixed(1)} s` + (bad ? `; ${bad} failed` : "") + cloud);
     } catch (err) {
       if (current()) say(errorText(err));
     } finally { life.signal.removeEventListener("abort", stop); if (live()) runIdle(); else running = false; }

@@ -149,7 +149,9 @@ export function itemOf(e) {
   return it;
 }
 // what makes two items the same code (the executor's identity uses the same key)
-export const itemKey = (it) => JSON.stringify([it.mode, it.code === undefined ? null : it.code, it.opts, it.err || null, WRAPPER_VERSION]);
+// (an expression the preview doesn't show is known only once the document is drawn, after the saved results are matched:
+//  its key is the one it had before)
+export const itemKey = (it) => JSON.stringify([it.mode, it.code === undefined ? null : it.code, it.opts, (it.skip && it.err === "hidden" ? null : it.err) || null, WRAPPER_VERSION]);
 
 const only = (it) => "this preview supports only plain " + (it.mode === "py" ? "Python expressions inside \\py{}: " : it.mode === "magma" ? "Magma expressions inside \\magma{}: " : "Sage expressions inside \\sage{}: ");
 const WHY = {
@@ -168,7 +170,11 @@ const WHY = {
   plotopts: (it) => "this preview supports only width= and height= (a length, or a fraction of \\textwidth) in \\sageplot's options, not: " + (it.name.length > 300 ? it.name.slice(0, 300) + "\u2026" : it.name),
   hidden: () => "this code is inside something the preview doesn't show (an unsupported command's argument, the preamble, or a dropped argument), so it can't be run here",
 };
-export const whyRejected = (it) => (WHY[it.err] ? WHY[it.err](it) : "the code can't be read") + ": not run";
+// (an expression the preview doesn't show, its `skip` (render.mjs): never run, whatever else is wrong with it)
+const SKIPPED = "this code is inside something the preview doesn't show (an unsupported command's argument, the preamble, or a dropped argument)";
+export const whyRejected = (it) => (it.skip ? SKIPPED : WHY[it.err] ? WHY[it.err](it) : "the code can't be read") + ": not run";
+/** An item that is one expression, its value printed where it stands (\sage, \sageplot, \py, \magma), not a block of code. */
+export const isExpr = (it) => /^(sage|plot|py|magma)$/.test(it.mode);
 
 // the state the page sent for item n, if it is for this very item (its key); otherwise "not run"
 // a math region's failed or blocked items, shown after the formula (the correctness review S1E01-A1: a boxed "?" alone hides why)
@@ -215,7 +221,9 @@ export function savedStates(items, saved) {
   let k = 0;
   for (; k < items.length && k < saved.length; k++) {
     const x = saved[k];
-    if (!x || typeof x !== "object" || x.key !== itemKey(items[k]) || !["ok", "error", "blocked", "stale"].includes(x.s)) break;
+    if (!x || typeof x !== "object" || x.key !== itemKey(items[k]) || !["ok", "error", "blocked", "stale", "skip"].includes(x.s)) break;
+    // (one that wasn't shown at that Run: no result, so not run yet if it is shown now; those after it keep theirs)
+    if (x.s === "skip") { out.push(undefined); continue; }
     out.push(shown(x, x.s));
   }
   const keys = items.map(itemKey), now = new Set(keys), unused = new Map();
@@ -289,6 +297,8 @@ export function mathPart(st, it) {
 /** \magma's one-line rule (H6b's words) */
 export const ONE_LINE = "\\magma{} shows one line: this value prints on several. Use magmablock.";
 export const BLOCKED = "Not run: an item before this one failed (fix it and run again)";
+/** What check and the CLI's run say of an expression the preview doesn't show and LaTeX may print (skip "here"). */
+export const NOT_SHOWN = "isn't shown in the preview, so it isn't run";
 const LABEL = { pending: "running…", notrun: "not run", error: "error", blocked: BLOCKED };
 export const DATA_SVG = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/;
 // n: the item's number in the document (1-based), named in the chip so a reader can tell which code it is about

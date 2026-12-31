@@ -657,9 +657,25 @@ $\sage{1/0}$ then $\sage{2+2}$.
     && /<div class="title">[\s\S]*1013/.test(tblock) && /<div class="author">[\s\S]*<mn>5<\/mn>/.test(tblock) && /<div class="date">[\s\S]*2026/.test(tblock) && /<div class="thanks">[\s\S]*42/.test(tblock), { code: tr.code, items: tr.json?.items, block: tblock.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 300) });
   writeFileSync(join(dir, "untitled.tex"), TITLED.replace("\\maketitle\n", ""));
   const ut = await run(dir, "check", "untitled.tex", "--json");
-  check("check: a \\title item with no \\maketitle is still hidden (refused, an error at its line)", ut.code === 1 && ut.json.problems.some((x) => x.kind === "code" && x.severity === "error" && x.line === 3 && /can't be run/.test(x.message)), ut.json?.problems);
+  // (LaTeX never prints a title with no \maketitle: not run, no problem, and the rest runs)
+  const ur = await run(dir, "run", "untitled.tex", "--json"), ut2 = await run(dir, "check", "untitled.tex", "--json");
+  check("check: a \\title item with no \\maketitle is not shown, which is no problem", ut.code === 0 && ut.json.code.slice(0, 4).every((x) => x.state === "not shown") && ut.json.code[4].state === "not run" && !ut.json.problems.some((x) => x.kind === "code" && x.severity === "error"), ut.json);
+  check("run: the items of a title never printed aren't run, the body's is, and the run succeeds", ur.code === 0 && ur.json.items.map((x) => x.state).join() === "not shown,not shown,not shown,not shown,ok" && ut2.code === 0 && ut2.json.problems.length === 0, { run: ur.json?.items ?? ur.err, check: ut2.json?.problems });
+  // (an expression LaTeX prints but the preview doesn't: a warning at its line, and the rest runs; code in the preamble
+  //  still stops the rest, as what follows may need it)
+  const DROP = (pre, body) => "\\documentclass{article}\n\\usepackage{sagetex}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n";
+  writeFileSync(join(dir, "dropped.tex"), DROP("", "Word\\index{word $\\sage{2+3}$}.\nBody $\\sage{1+1}$."));
+  const dr = await run(dir, "run", "dropped.tex", "--json"), dt = await run(dir, "run", "dropped.tex"), dc = await run(dir, "check", "dropped.tex", "--json");
+  check("run: an expression the preview doesn't show isn't run and stops nothing", dr.code === 0 && dr.json.items.map((x) => x.state).join() === "not shown,ok" && /ran 1 of 1 SageTeX item /.test(dt.out) && /dropped\.tex:4: warning: SageTeX item 1 \(sage\) isn't shown in the preview, so it isn't run/.test(dt.out), { items: dr.json?.items, out: dt.out });
+  check("check: it is a warning at its line", dc.code === 0 && dc.json.problems.filter((x) => x.kind === "code").map((x) => x.severity + x.line).join() === "warning4" && /isn't shown in the preview/.test(dc.json.problems.find((x) => x.kind === "code").message), dc.json?.problems);
+  writeFileSync(join(dir, "precode.tex"), DROP("\\begin{sagesilent}\na = 5\n\\end{sagesilent}\n", "Body $\\sage{1+1}$."));
+  const pr = await run(dir, "run", "precode.tex", "--json");
+  check("run: a code block not shown (the preamble) still stops the rest", pr.code === 1 && pr.json.items.map((x) => x.state).join() === "error,blocked", pr.json?.items);
+  writeFileSync(join(dir, "onlyhidden.tex"), DROP("\\title{$\\sage{5}$}\n", "x"));
+  const oh = await run(dir, "run", "onlyhidden.tex");
+  check("run: with no code the preview shows, says there is none to run", oh.code === 0 && /no SageTeX or PythonTeX code to run/.test(oh.out) && !existsSync(join(dir, "onlyhidden.tex.results.json")), oh);
   // (the test review E6: \institute on a beamer \titlepage; E7: a \sage in the preamble outside every title field, with
-  //  \maketitle there, is still hidden: refused at its line, S1E01-A3)
+  //  \maketitle there, is still hidden: not run, said at its line, S1E01-A3)
   const INST = "\\documentclass{beamer}\n\\usepackage{sagetex}\n\\title{T}\n\\institute{Inst $\\sage{3*3}$}\n\\begin{document}\n\\frame{\\titlepage}\n\\end{document}\n";
   writeFileSync(join(dir, "inst.tex"), INST);
   const ir = await run(dir, "run", "inst.tex", "--json");
@@ -669,7 +685,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   const PRE = "\\documentclass{article}\n\\usepackage{sagetex}\n\\title{T}\nPreamble text $\\sage{5}$\n\\begin{document}\n\\maketitle\nBody $\\sage{1+1}$.\n\\end{document}\n";
   writeFileSync(join(dir, "pre.tex"), PRE);
   const pc = await run(dir, "check", "pre.tex", "--json");
-  check("check: a \\sage in the preamble outside the title fields is still refused at its line (\\maketitle there)", pc.code === 1 && pc.json.problems.some((x) => x.kind === "code" && x.severity === "error" && x.line === 4 && /can't be run/.test(x.message)), pc.json?.problems);
+  check("check: a \\sage in the preamble outside the title fields isn't shown: a warning at its line (\\maketitle there)", pc.json.problems.some((x) => x.kind === "code" && x.severity === "warning" && x.line === 4 && /isn't shown in the preview/.test(x.message)) && !pc.json.problems.some((x) => x.kind === "code" && x.severity === "error"), pc.json?.problems);
   const none = await run(dir, "run", "clean.tex");
   check("run, no code: says so", none.code === 0 && /no SageTeX or PythonTeX code to run/.test(none.out), none);
 

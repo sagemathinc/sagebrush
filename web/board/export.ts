@@ -21,6 +21,7 @@ import { render as markdown } from "../markdown";
 import { boardFilePolicy, inlineScripts, policyOrigins } from "../csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "../notebook/files-runner.js";
 import { shownIn } from "./shown";
+import { plainTitle } from "./title";
 import { OWN_ENGINE, carriedFiles, checked, embeddedText, fetched, pack, type EngineRef } from "./engine";
 
 /** Where a file exported from the desktop app finds its engine: the public site, by the engine's id.  The app's own
@@ -211,7 +212,7 @@ export function assemble(template: string, p: { doc: string; from?: "parent"; ou
     ...(p.engine ?? []),
     script,
   ].join("\n");
-  const title = p.title.replace(/[<&]/g, (c) => (c === "<" ? "&lt;" : "&amp;"));
+  const title = plainTitle(p.title).replace(/[<&]/g, (c) => (c === "<" ? "&lt;" : "&amp;"));
   return template
     .replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`)
     .replace(/<link rel="canonical"[^>]*>\n?/, "")

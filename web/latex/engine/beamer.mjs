@@ -557,7 +557,7 @@ export function install(proto, CMDS, deps) {
     CMDS[k] = function (nodes, i, ctx, flow) {
       if (this.cls !== "beamer") return core.call(this, nodes, i, ctx, flow);
       const [o, j] = this.opt(nodes, i);
-      if (o) [(this.bshort ??= {})[k], (this.bshortSage ??= {})[k]] = this.captured(() => this.inline(o, ctx));
+      if (o) [(this.bshort ??= {})[k], (this.bshortSage ??= {})[k]] = this.captured(() => this.inline(o, ctx), "");
       else { delete this.bshort?.[k]; delete this.bshortSage?.[k]; }
       return core.call(this, nodes, j, ctx, flow);
     };

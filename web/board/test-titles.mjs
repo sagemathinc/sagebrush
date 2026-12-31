@@ -93,6 +93,19 @@ try {
   check(near && near.text === NEAR.nodes[0].title && near.ws === "nowrap" && near.to === "ellipsis" && near.h <= near.lh, "near, a group's title is one line, cut with … when too long: " + JSON.stringify(near));
   check(near?.cut, "...this one is cut: " + JSON.stringify(near));
 
+  // a title's formula: typeset in a note's, a group's and the board's own title; plain words in the page's name and lists
+  {
+    const M = { title: "About $y^2 = x^3$", pages: [{ title: "Powers $x^2$", nodes: [{ id: "g", kind: "group", title: "Near $\\pi$", children: [{ id: "a", title: "$\\cos x$ and its series", w: 260 }] }] }, { title: "Costs $3 or $4", nodes: [{ id: "z", title: "z" }] }] };
+    await ev(`window.sagebrush.board.load(${JSON.stringify(M)}).then(() => 1)`);
+    await until("!!window.board.item('a') && !!document.querySelector('[data-sbb=title] .katex')", 20000);
+    await ev("(() => { const g = window.board.item('g'); window.board.setCamera({ x: g.x - 20, y: g.y - 20, z: 1 }); window.board.render(); return 1; })()");
+    await sleep(500);
+    const m = await ev(`(() => { const k = (e) => !!e?.querySelector('.katex'), note = window.board.cache.get('a'), group = window.board.cache.get('g');
+      return { top: k(document.querySelector('[data-sbb=title]')), note: k(note), group: k(group?.querySelector(':scope > b')), name: document.title, pages: [...document.querySelectorAll('[data-sbb=pgsel] option')].map((o) => o.textContent) }; })()`);
+    check(m.top && m.note && m.group, "formulas in the board's title, a note's and a group's are typeset: " + JSON.stringify(m));
+    check(m.name.startsWith("About y^2 = x^3 ") && JSON.stringify(m.pages) === JSON.stringify(["1. Powers x^2", "2. Costs $3 or $4"]), "the page's name and the list of pages: plain words, a price as it is: " + JSON.stringify(m));
+  }
+
   // UI-0CC-1: far out, the band too small on screen, a title is never drawn
   // over its group's members: above the group where nothing is, else not
   // at all (zooms 0.3 down to 0.05; the correctness review's group, its child 600 and 2000 wide)

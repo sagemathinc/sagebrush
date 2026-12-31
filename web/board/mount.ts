@@ -796,9 +796,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // the routes it had kept meanwhile, 8: the edit is drawn first)
     work(before.size ? 8 : 40);
     placed = items.map(({ id, kind, x, y, w, h }) => ({ id, kind, x, y, w, h }));
-    host.title?.(d.title ?? "");
+    host.title?.(plainTitle(d.title ?? ""));
     // (not while it is being renamed)
-    if (!$("title").querySelector("input")) $("title").textContent = host.titleOf?.(d) ?? d.title ?? "";
+    if (!$("title").querySelector("input")) showTitle(host.titleOf?.(d) ?? d.title ?? "");
     // (the tour's caption: not over TimeTravel's bar; a notice, until the next edit)
     // (and on a board of pages, always: its arrows go on to the next page, UI-118-2)
     $("tour").hidden = view || (!v.steps?.length && !v.intro && !notice && pageCount(d) < 2);
@@ -978,6 +978,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const esc = (s: string) => s.replace(/[\\`*_[\]<>#!|~$]/g, "\\$&");
   // (a host's words as a sentence: its own full stop, or one added)
   const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : s.trim() + ".");
+  // (the board's own title at the top: its math typeset, as a note's)
+  const showTitle = (t: string) => { const el = $("title"); el.replaceChildren(...titleOf(t).childNodes); typesetIn(el); };
   const typesetIn = (el: HTMLElement) => { if (board.typeset && hasMath(el.textContent ?? "")) board.typeset(el); };
   // (the comment shown typeset under its field, as a question's words are, a moment after typing stops)
   let commentSoon = 0;
@@ -1377,7 +1379,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     $("pages").hidden = n < 2;
     const name = (i: number) => {
       const p = pageOf(d, i);
-      return (p.title ? `${i + 1}. ${p.title}` : `Page ${i + 1}`) + (d.pages?.length && p.template ? " (template)" : "");
+      return (p.title ? `${i + 1}. ${plainTitle(p.title)}` : `Page ${i + 1}`) + (d.pages?.length && p.template ? " (template)" : "");
     };
     sel.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(name(i), String(i))));
     sel.value = String(pageIx);
@@ -1507,7 +1509,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const v = doc && pageView(doc, pageIx);
     if (v?.intro) return v.intro;
     const t = document.createElement("strong");
-    t.textContent = doc?.pages?.length ? pageOf(doc, pageIx).title || `Page ${pageIx + 1}` : doc?.title ?? "";
+    t.append(...titleOf(doc?.pages?.length ? pageOf(doc, pageIx).title || `Page ${pageIx + 1}` : doc?.title ?? "").childNodes);
+    typesetIn(t);
     return t;
   }
 
@@ -1701,7 +1704,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (done) return;
       done = true;
       const t = input.value.trim(), was = doc?.title ?? "";
-      titleEl.textContent = keep ? t : was;
+      showTitle(keep ? t : was);
       if (keep && t !== was) editor.commit((d) => { if (t) d.title = t; else delete d.title; });
     };
     input.onkeydown = (e) => {

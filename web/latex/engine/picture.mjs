@@ -69,7 +69,7 @@ export function tikzRefs(s) {
     //  alias's name, for a loop's variable as the key)
     if (n.as !== undefined) {
       const g = n.al ? n.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => n.kids?.[n.al.indexOf(k)]) : n.kids;
-      n.html = g.map((x) => (x ? this.captured(() => this.inline(x.kids, { st: {} })) : ["(alias?)", []])); n.as = g.length;
+      n.html = g.map((x) => (x ? this.captured(() => this.inline(x.kids, { st: {} }), "") : ["(alias?)", []])); n.as = g.length;
     }
     const t = "\\text{" + this.refTex(n) + "}";
     // (a note can be long, and a \foreach repeats it: the line's limit holds for what is typeset)

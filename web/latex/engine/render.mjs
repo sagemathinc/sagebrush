@@ -25,7 +25,7 @@ import { pageOf } from "./page.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS, JOURNAL_NAMES } from "./symbols.mjs";
 import { symbolCommands } from "./mathsymbols.mjs";
 import { TIKZ_LIMITS, utf8Len } from "./tikz-shared.mjs";
-import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
+import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, STALE_TITLE, isPy, isMagma, isNonSage, isExpr } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
@@ -629,7 +629,7 @@ class Renderer {
   }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   // (natbib's \citetalias{k}: each key's alias, a group after it, typeset; the last one's index)
-  aliases(nodes, i, ctx) { const n = nodes[i]; n.html = []; while (n.html.length < n.as && nodes[i + 1]?.t === "g") { const k = ++i; n.html.push(n.al ? ["", []] : this.captured(() => this.inline(nodes[k].kids, ctx))); } return i; }
+  aliases(nodes, i, ctx) { const n = nodes[i]; n.html = []; while (n.html.length < n.as && nodes[i + 1]?.t === "g") { const k = ++i; n.html.push(n.al ? ["", []] : this.captured(() => this.inline(nodes[k].kids, ctx), "")); } return i; }
   label(key) { if (this.inShort || this.target.none) return; if (!this.labels.has(key)) { this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); this.labelKeys.push(key); } }
   refPh(n) { n.names = this.nm; this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   journal(name, flow, st) {
@@ -2040,14 +2040,22 @@ class Renderer {
   }
   // an item rendered: shown, unless in the preamble; inside a title field (\title, \author, \date, \institute, \thanks),
   // kept with that field instead, and shown only if \maketitle or \titlepage prints it (run)
-  sageSeen(k) { if (this.sageField) this.sageField.push(k); else if (!this.inPreamble) this.sageShown.add(k); }
+  sageSeen(k) { if (this.sageField) { this.sageField.push(k); this.sageHeld.set(k, this.sageKind); } else if (!this.inPreamble) this.sageShown.add(k); }
   // (Magma, a Sagebrush extension: each name used says so once, as real LaTeX has no such command or environment)
   magmaUsed(it, env) { if (!isMagma(it)) return; const nm = env || "magma"; (this.magmaNames ??= new Set()).has(nm) || (this.magmaNames.add(nm), this.problem("sbonly", nm)); }
-  /** fn's result, and the SageTeX items it rendered (a title field's) */
+  /** Whether LaTeX doesn't print item k either: in a title field with no title printed, or in a saved box never used. Not
+   *  said where the document prints them in a way the preview lacks (\@title, \box, \copy; beamer's furniture; a box
+   *  past the budget): then it is only "not shown here" */
+  neverPrinted(k) {
+    const kind = this.sageHeld.get(k), cmd = (re) => this.problems.some((p) => p.kind === "command" && re.test(p.name));
+    return kind === "title" ? !this.titleSeen && this.cls !== "beamer" && !cmd(/^@/) : kind === "box" && !this.boxOver && !cmd(/^(un[hv])?(box|copy)$/);
+  }
+  /** fn's result, and the SageTeX items it rendered (a title field's; kind "box": a saved box's), what each was last held
+   *  for kept in sageHeld (neverPrinted) */
   // a saved box: its HTML and SageTeX items, by the box's name as written (\saved); shown by \usebox, its items then
   // shown too (a box never used is never shown, as in TeX)
   boxName(a) { return this.str(a).trim(); }
-  saveBox(a, fn) { const [h, keys] = this.captured(fn); this.boxes.set(this.boxName(a), { h, keys: [...new Set(keys)] }); }
+  saveBox(a, fn) { const [h, keys] = this.captured(fn, "box"); this.boxes.set(this.boxName(a), { h, keys: [...new Set(keys)] }); }
   // (the text of a box or span the flow wraps in the run's own style (flow.html(..., ctx.st)): its size and colour are that
   //  span's, so not set again inside it (a \mbox or \alert in \large text as large as that text, not 1.2 of it))
   //  A size switch inside it is then relative to that span's size (styleOpen's inh). Its colour is the span's too, unless
@@ -2056,7 +2064,7 @@ class Renderer {
     const eff = ctx.st.size === "=" ? ctx.st.inh : ctx.st.size;
     return Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { size: eff ? "=" : "", inh: eff || undefined }, clear ? { color: "" } : {}) });
   }
-  captured(fn) { const prev = this.sageField; this.sageField = []; try { return [fn(), this.sageField]; } finally { this.sageField = prev; } }
+  captured(fn, kind = "title") { const prev = this.sageField, was = this.sageKind; this.sageField = []; this.sageKind = kind; try { return [fn(), this.sageField]; } finally { this.sageField = prev; this.sageKind = was; } }
   // (acmart's, IEEEtran's, proc's and llncs's \\maketitle print no date, \\date{} given or not; amsart's only one given. Its SageTeX is
   //  still run, as before: a hidden item stops the runners, so hiding it would block the body's items, issue #3594)
   noDate() { return !this.titling() && /^(acmart|IEEEtran|proc|llncs)$/.test(this.cls); }
@@ -2100,7 +2108,7 @@ class Renderer {
   run(events, I) {
     this.I = I;
     this.sageItems = []; this.sageStates = (this.opts.sage && Array.isArray(this.opts.sage.states)) ? this.opts.sage.states : [];
-    this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
+    this.sageShown = new Set(); this.sageHeld = new Map(); this.sageKind = ""; this.mathFails = []; this.mathStale = false; Z?.on();
     const nodes = this.nodes = buildTree(events, this.sageItems);
     if (events.some((e) => e.k === "internals")) this.needInternals = true;
     if (events.some((e) => e.k === "natset")) this.needNatset = this.needNatbib = true;
@@ -2134,7 +2142,9 @@ class Renderer {
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
     // SageTeX S1 (the correctness review S1E01-A3): an item the preview never showed (in an argument the renderer drops, the
-    // preamble, ...) is never run: it becomes an error (so every later item is blocked), said once at the top
+    // preamble, ...) is never run, said once at the top. A code block so is an error, and every later item is blocked, as
+    // they may need what it defines; an expression (\sage, \sageplot, \py, \magma) stops nothing: its `skip` says "here"
+    // if LaTeX may print it, "never" if LaTeX doesn't either (then nothing at the top)
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
     // eslint-disable-next-line no-control-regex
@@ -2160,9 +2170,13 @@ class Renderer {
       .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     // (last: a citation shows a natbib label's items, natbib.mjs; none is left out)
     const hidden = this.sageItems.filter((it, k) => !this.sageShown.has(k));
+    this.sageItems.forEach((it, k) => { if (!this.sageShown.has(k) && isExpr(it)) it.skip = this.neverPrinted(k) ? "never" : "here"; });
     for (const it of hidden) if (!it.err) it.err = "hidden";
-    if (hidden.length) this.chunkPos.unshift(-1);
-    if (hidden.length) chunks.unshift('<div class="sagestate"><span class="sagechip s-error">' + esc(hidden.length + (hidden.some(isNonSage) ? " code item" : " Sage code item") + (hidden.length === 1 ? "" : "s") + " can't be run: " + show.whyRejected({ err: "hidden" })) + "</span></div>");
+    const code = hidden.filter((it) => !it.skip), here = hidden.filter((it) => it.skip === "here"), top = [];
+    const some = (l) => l.length + (l.some(isNonSage) ? " code item" : " Sage code item") + (l.length === 1 ? "" : "s");
+    if (code.length) top.push('<span class="sagechip s-error">' + esc(some(code) + " can't be run: " + show.whyRejected({ err: "hidden" })) + "</span>");
+    if (here.length) top.push('<span class="sagechip s-notrun">' + esc(some(here) + (here.length === 1 ? " isn't" : " aren't") + " shown: " + show.whyRejected({ skip: "here" })) + "</span>");
+    if (top.length) { this.chunkPos.unshift(-1); chunks.unshift('<div class="sagestate">' + top.join(" ") + "</div>"); }
     return chunks;
   }
 }

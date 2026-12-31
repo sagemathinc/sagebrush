@@ -217,10 +217,11 @@ finally:
 }
 
 /** The items the session is given: each one the preview can read ({mode, code}), in order, up to the first refused one
- * (which fails, so nothing after it runs). */
+ * (which fails, so nothing after it runs); an expression the preview doesn't show (`skip`, engine/render.mjs) is left out,
+ * and stops nothing. */
 // (items whose code wasn't read, the chunk that reads it not loaded (engine/sagearg.mjs): nothing runs, and what is saved stays)
 const unread = (items) => items.some((it) => it.err === "unread"), UNREAD = "Not run: the part of the preview that reads the code could not be loaded; reload the page to try again";
-export const runnable = (items) => { const k = items.findIndex((it) => it.err || typeof it.code !== "string"); return (k < 0 ? items : items.slice(0, k)).map((it) => ({ mode: it.mode, code: it.code })); };
+export const runnable = (all) => { const items = all.filter((it) => !it.skip), k = items.findIndex((it) => it.err || typeof it.code !== "string"); return (k < 0 ? items : items.slice(0, k)).map((it) => ({ mode: it.mode, code: it.code })); };
 export { BLOCKED };
 
 /** What the session printed, its result lines parsed (anything else on stdout is not a result: ignored). */
@@ -252,6 +253,8 @@ export function statesOf(items, got, stopped, interactsOf = null) {
   let j = 0, failed = false;
   for (const it of items) {
     const key = it.key;
+    // (one the preview doesn't show: not run, before or after a failure, and it stops nothing)
+    if (it.skip) { states.push({ key, s: "skip", msg: whyRejected(it), ran: false }); continue; }
     // (after a failed item, none runs: each says so; a session that ended keeps its own words)
     if (failed) { states.push({ key, s: "blocked", msg: BLOCKED }); continue; }
     // (ran: false: an item that never ran, refused or after the session ended (tally; not written to the file))

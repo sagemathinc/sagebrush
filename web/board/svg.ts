@@ -29,6 +29,7 @@ import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
 import type { Item } from "./board";
 import { previewLabel, type Preview } from "./preview";
+import { TITLE_MATH, plainTitle } from "./title";
 import { PixelBudget, hasPixels, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
 
 // ---- text: its widths ------------------------------------------------------
@@ -206,7 +207,26 @@ function inline(tokens: Token[] | undefined, style: Omit<Run, "t">, math: string
   }
 }
 
-/** Markdown (a note's text) as lines at most `w` wide; `plain`: text as it is (a title). */
+/** A title as runs: its math typeset, as on the board (board.ts titleEl), each formula a run of its own; one that can't
+ * be, as it is written. */
+function titleRuns(title: string, size: number, style: Omit<Run, "t">): Run[] {
+  const out: Run[] = [];
+  let text = "", last = 0;
+  for (const m of title.matchAll(TITLE_MATH)) {
+    const math = typeset(`$${(m[1] ?? m[2]).trim()}$`, size);
+    text += title.slice(last, m.index) + (math ? "" : m[0]);
+    last = m.index + m[0].length;
+    if (!math) continue;
+    if (text) out.push({ ...style, t: text });
+    text = "";
+    out.push({ ...style, t: m[0], math });
+  }
+  text += title.slice(last);
+  if (text || !out.length) out.push({ ...style, t: text });
+  return out;
+}
+
+/** Markdown (a note's text) as lines at most `w` wide; `plain`: a title, text as it is but for its math. */
 function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<Run, "t">): Line[] {
   const math: string[] = [];
   const src = plain ? md : md.replace(MATH, (m) => `\u0000${math.push(m) - 1}\u0000`);
@@ -330,7 +350,7 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
     }
     if (line.length || first) end();
   };
-  if (plain) flow([{ ...plain, t: md }], w, size, 0, 0);
+  if (plain) flow(titleRuns(md, size, plain), w, size, 0, 0);
   else block(newLexer({ gfm: true }).lex(src), 0);
   return out;
 }
@@ -340,6 +360,19 @@ function ellipsis(r: Run, size: number, w: number): string {
   const cs = [...r.t];
   while (cs.length && width({ ...r, t: cs.join("") + "…" }, size) > w) cs.pop();
   return cs.join("") + "…";
+}
+// runs cut to fit w in one line, with an ellipsis; a formula is shown whole or not at all
+function ellipsisRuns(runs: Run[], size: number, w: number): Run[] {
+  const widths = runs.map((x) => width(x, size)), sum = (k: number) => widths.slice(0, k).reduce((a, x) => a + x, 0);
+  if (sum(runs.length) <= w) return runs;
+  // (the runs from the start that fit whole with "…" after them, then as much of the next one's text as fits)
+  const { math: _, ...style } = runs[0], dots = width({ ...style, t: "…" }, size);
+  let k = 0;
+  while (k < runs.length - 1 && sum(k + 1) + dots <= w) k++;
+  const cut = runs[k], room = w - sum(k);
+  const cs = cut.math ? [] : [...cut.t];
+  while (cs.length && width({ ...style, t: cs.join("") + "…" }, size) > room) cs.pop();
+  return [...runs.slice(0, k), { ...style, t: cs.join("") + "…" }];
 }
 // a run's text cut to fit w at its start, with an ellipsis: its end kept
 function ellipsisStart(r: Run, size: number, w: number): string {
@@ -707,10 +740,10 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
   // groups' titles and text, outer first
   for (const g of items.filter((it) => it.kind === "group").sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0))) {
     // (its title one line, cut with "…", as on the board: the layout keeps one line's band for it, friction 10)
-    const title: Line[] = g.title ? [{ runs: [{ t: ellipsis({ t: g.title.replace(/\n/g, " "), b: true }, 17, Math.max(40, g.w - 48)), b: true }], size: 17, lh: 17 * LH, indent: 0, gap: 0, color: "#24301f" }] : [];
+    const title: Line[] = g.title ? [{ runs: ellipsisRuns(titleRuns(g.title.replace(/\n/g, " "), 17, { b: true }), 17, Math.max(40, g.w - 48)), size: 17, lh: 17 * LH, indent: 0, gap: 0, color: "#24301f" }] : [];
     const ls = [...title, ...(g.text ? lines(g.text, Math.min(g.w - 48, 600)) : [])];
     // (its whole title kept, as the group's <title>, when the line shows it cut: UI-0CC-2)
-    if (ls.length) out.push(g.title ? `<g><title>${xmlEscape(g.title.replace(/\n/g, " "))}</title>${textBlock(ls, g.x + 24, g.y + 14, g.w - 48, false)}</g>` : textBlock(ls, g.x + 24, g.y + 14, g.w - 48, false));
+    if (ls.length) out.push(g.title ? `<g><title>${xmlEscape(plainTitle(g.title.replace(/\n/g, " ")))}</title>${textBlock(ls, g.x + 24, g.y + 14, g.w - 48, false)}</g>` : textBlock(ls, g.x + 24, g.y + 14, g.w - 48, false));
   }
   // notes, inner last; each clipped to its box, as on the board
   const notes = items.filter((it) => it.kind === "note" || it.kind === "shape").sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0));
@@ -757,6 +790,6 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
   if (mathTex) left.add("math (shown as its TeX)");
   const title = v.title ?? d.title;
   const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${n1(W)}" height="${n1(H)}" viewBox="${n1(x0)} ${n1(y0)} ${n1(W)} ${n1(H)}" font-family="DejaVu Sans, Verdana, sans-serif" font-size="${FONT}">` +
-    (title ? `<title>${esc(title)}</title>` : "") + `<defs>${clips.join("")}</defs>` + out.join("") + "</svg>\n";
+    (title ? `<title>${esc(plainTitle(title))}</title>` : "") + `<defs>${clips.join("")}</defs>` + out.join("") + "</svg>\n";
   return { svg, left: [...left], overflow };
 }
