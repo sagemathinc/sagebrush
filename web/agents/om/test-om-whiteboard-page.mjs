@@ -266,14 +266,16 @@ try {
     await work(...[1, 2, 3, 4].map((i) => ({ whiteboard_add: { path: P, kind: "note", text: `Slow ${i}`, x: 1000, y: 200 * i } })));
     await send("Emulation.setCPUThrottlingRate", { rate: 1 });
     ok("W-slow-shown", await B.until(`/Slow 4/.test(JSON.stringify(${S}.doc))`), "changes made on a slow computer are shown");
+    // (before the first of them the board may get a version as it was, if TimeTravel's newest isn't that)
+    const theirs = (l) => /^before the change by “/.test(l[0] ?? "") ? l.slice(1) : l;
     const more = (await bar()).slice(n).map((x) => x.replace(/^.*[AP]M · /, "")); await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = later, 1)`);
-    ok("W-slow-once", more.length === 4 && more.every((x) => /^changed by “/.test(x)) && (await B.ev("heard")) > 0, "…and TimeTravel has each of them once, with the agent's name", more);
+    ok("W-slow-once", theirs(more).length === 4 && theirs(more).every((x) => /^changed by “/.test(x)) && (await B.ev("heard")) > 0, "…and TimeTravel has each of them once, with the agent's name", more);
     // (one note changed again and again: a change the page has just read, with the next one's version there before it is shown)
     await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = (f, ms, ...a) => later(f, ms === 100 ? 0 : ms, ...a), slow = 60_000, 1)`);
     const n2 = n + more.length; await work(...[1, 2, 3, 4, 5].map((i) => ({ whiteboard_change: { path: P, id: "a", text: `Again ${i}` } })));
-    await B.until(`/Again 5/.test(JSON.stringify(${S}.doc))`);
+    const shown = await B.until(`/Again 5/.test(JSON.stringify(${S}.doc))`);
     const again = (await bar()).slice(n2).map((x) => x.replace(/^.*[AP]M · /, "")); await B.ev(`(document.querySelector('[data-sbb="ttclose"]').click(), window.setTimeout = later, 1)`);
-    ok("W-slow-again", again.length === 5 && again.every((x) => /^changed by “/.test(x)), "…also of one note changed again and again: none is made again, nor taken back", again); }
+    ok("W-slow-again", shown && theirs(again).length === 5 && theirs(again).every((x) => /^changed by “/.test(x)), "…also of one note changed again and again: none is made again, nor taken back", again); }
 
   // ---- a whiteboard no page has opened yet: changed; what isn't known stays; its first opening has the versions
   await make("/closed.board.json", { ...START, title: "Closed" });
