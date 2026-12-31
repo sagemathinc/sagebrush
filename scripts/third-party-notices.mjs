@@ -67,6 +67,8 @@ const PARTS = {
   arm: () => section("Arm Optimized Routines"),
   fdlibm: () => section("fdlibm"),
   marimo: () => section("marimo"),
+  // (the notebook page's whiteboards: web/board/)
+  board: () => ["Excalidraw", "perfect-freehand"].map(section).join("\n\n"),
   lapack: () => ["LAPACK", "OpenBLAS: dnrm2", "OpenBLAS: dsymv"].map(section).join("\n\n"),
   smalljac: () => section("smalljac"),
   // the Hilbert modular forms engine (engine/hmf) ports PSAGE code by
@@ -97,6 +99,8 @@ const PACKAGES = [
 ];
 
 const metas = new Map();
+// (what is in the notebook page alone goes with every package that has the page)
+for (const p of PACKAGES) if (p.web) p.parts.push("board");
 function metadata(dir) {
   if (!metas.has(dir)) {
     const meta = JSON.parse(execFileSync("cargo", ["metadata", "--format-version", "1", "--locked"], { cwd: join(root, dir), maxBuffer: 1 << 28 }).toString());
