@@ -4,6 +4,8 @@ numpy.__getattr__ imports this module at the first use of one of them (numpy._on
 (their __module__ is "numpy") and read its names at each call. Those NumPy writes in Python are from its files
 (BSD; NOTICE.md)."""
 import operator
+import sys
+from numbers import Rational
 
 import numpy as np
 
@@ -470,6 +472,11 @@ def asarray_chkfinite(a, dtype=None, order=None):
     a = np.asarray(a, dtype=dtype, order=order)
     if a.dtype.kind in "fc" and not np.isfinite(a).all():
         raise ValueError("array must not contain infs or NaNs")
+    if a.dtype.kind == "O":
+        # (NumPy doesn't look into an array of objects; Sage's oo is an infinity all the same)
+        items = a.ravel().tolist()
+        if _builtins.any(map(_sage_type, items)) and _builtins.any(_infinite(v) for v in items):
+            raise ValueError("array must not contain infs or NaNs")
     return a
 
 
@@ -502,21 +509,90 @@ def require(a, dtype=None, requirements=None, *, like=None):
 
 # ---- questions
 
+_REFUSED = ("numpy.%s of %s is not implemented in Sagebrush: of Sage's own numbers it takes integers, rationals, and real and complex "
+            "floating-point numbers")
+
+
+# (the numbers of Sage mode that are Python's or a fraction as well; the others have a type of their own)
+_PLAIN = (_int, _builtins.float, _builtins.complex, Rational)
+
+
+def _shown(v):
+    s = str(v)
+    return s if len(s) <= 40 else "a " + type(v).__name__
+
+
+def _our_module(name):
+    """whether a class's module is Sage mode's: sage's own names, and the _sage_ modules beside this package (a person's own
+    module may be called _sagehelper or _sage_mine)"""
+    if not isinstance(name, str):
+        return False
+    if name == "sage" or name.startswith("sage."):
+        return True
+    if not name.startswith("_sage_"):
+        return False
+    file = getattr(sys.modules.get(name), "__file__", None)
+    return file is None or file.rpartition("/")[0] == __file__.rpartition("/")[0].rpartition("/")[0]
+
+
+def _sage_type(v):
+    """whether v is of one of Sage mode's own types (its real and imaginary part are methods, or there are none)"""
+    return _builtins.any(_our_module(getattr(c, "__module__", None)) for c in type(v).__mro__)
+
+
+def _infinite(v):
+    """whether v is an infinity, in whatever direction, or no number"""
+    kind = type(v).__name__ if _sage_type(v) else ""
+    if kind == "Expression" and "Infinity" in str(v):
+        return True  # (I*oo has no sign)
+    if isinstance(v, (_builtins.complex, np.complexfloating)):
+        v = _builtins.complex(v)
+        return _infinite(v.real) or _infinite(v.imag)
+    if kind in ("ComplexNumberMP", "ComplexDoubleElement"):
+        return _infinite(v.real()) or _infinite(v.imag())
+    if kind not in ("Expression", "RealNumberMP") and not isinstance(v, (_builtins.float, np.floating)):
+        return False
+    return _builtins.bool(v != v or np._signed_infinities(np.array([v], dtype=object))[0])
+
+
+def _imaginary(v, name):
+    """the imaginary part of an element of an object array, for the question `name`: of Sage mode's numbers only where it's
+    plain, a whole number, a fraction, or a real or complex floating-point number"""
+    if not _sage_type(v):
+        # (NumPy's rule: iscomplex says False of every object)
+        return 0 if name == "iscomplex" else getattr(v, "imag", 0)
+    if isinstance(v, _PLAIN):
+        return _builtins.complex(v).imag if isinstance(v, _builtins.complex) else 0
+    kind = type(v).__name__
+    if kind == "RealNumberMP":
+        return 0
+    if kind in ("ComplexNumberMP", "ComplexDoubleElement"):
+        return v.imag()
+    raise NotImplementedError(_REFUSED % (name, _shown(v)))
+
+
+def _imaginaries(x, name):
+    return np.array([_builtins.bool(_imaginary(v, name) != 0) for v in x.ravel().tolist()], np.bool_).reshape(x.shape)
+
+
 def iscomplex(x):
     ax = np.asanyarray(x)
     if ax.dtype.kind == "c":
         return ax.imag != 0
+    if ax.dtype.kind == "O":
+        return _imaginaries(ax, "iscomplex")[()]
     return np.zeros(ax.shape, _builtins.bool)[()]
 
 
 def isreal(x):
     try:
+        if _sage_type(x):
+            raise AttributeError
         im = x.imag
     except (AttributeError, NotImplementedError):
         x = np.asanyarray(x)
         if x.dtype.kind == "O":
-            real = [getattr(v, "imag", 0) == 0 for v in x.ravel().tolist()]
-            return np.array(real, np.bool_).reshape(x.shape).copy() if x.ndim else real[0]
+            return np.logical_not(_imaginaries(x, "isreal"))[()]
         im = x if x.dtype.kind == "U" else x.imag
     return im == 0
 

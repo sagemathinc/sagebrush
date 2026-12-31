@@ -5,9 +5,20 @@ import numpy as np
 __all__ = ["sqrt", "log", "log2", "logn", "log10", "power", "arccos", "arcsin", "arctanh"]
 
 
+def _array(x):
+    # (Sage mode's numbers that stay objects, pi or a RealField(100) number, have no answer here yet)
+    x = np.asarray(x)
+    if x.dtype.kind == "O":
+        from numpy._more import _PLAIN, _sage_type, _shown
+        for v in x.ravel().tolist():
+            if _sage_type(v) and not isinstance(v, _PLAIN):
+                raise NotImplementedError("numpy.emath's functions of %s are not implemented in Sagebrush" % _shown(v))
+    return x
+
+
 def _complex(x, when):
     # (x as an array, complex where a real element is one of `when`)
-    x = np.asarray(x)
+    x = _array(x)
     if np.any(np.isreal(x) & when(x)):
         return x.astype(np.complex64 if x.dtype.kind in "iu" and x.dtype.itemsize < 4 or x.dtype.name in ("float32", "complex64")
                         else np.complex128)
@@ -46,7 +57,7 @@ def log2(x):
 
 def power(x, p):
     x = _complex(x, _negative)
-    p = np.asarray(p)
+    p = _array(p)
     if np.any(np.isreal(p) & (p < 0)):
         p = p * 1.0
     return np.power(x, p)
