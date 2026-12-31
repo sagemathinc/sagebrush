@@ -70,6 +70,7 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   if (uiNext()) for (const [label, up] of [["Move up", true], ["Move down", false]] as const) if (beside(t.id, up)) item(label, () => { const to = beside(t.id, up); if (to) { place(to.part, to.ids, t.id, to.place); focusRow(t.id); } });
   // With no section headings, the browser's chats have no section menu to undo a manual order.
   if (uiNext() && !host && orderOf("browser") && !$("#threads").querySelector(".thost")) sortItem("browser", item);
+  if (host && hostAgents?.can(t.id, "archive")) item("Archive…", () => void hostAgents?.archive(t.id));
   item("Delete", () => { if (host) hostAgents?.remove(t.id); else void deleteThread(t); }, true);
   const r = at.getBoundingClientRect();
   if (!uiNext()) Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
@@ -162,6 +163,8 @@ function folded(): Folds {
   } catch {}
   return {};
 }
+/** (closed unless this is set, unlike the others) */
+const ARCHIVED = "archived-open";
 function fold(key: string) {
   const f = folded();
   if (f[key]) delete f[key]; else f[key] = true;
@@ -301,7 +304,8 @@ export function renderSidebar() {
   // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
   $("#new-project").hidden = !uiNext() || hosts.length > 0 || hostRecords().length > 0;
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
+  const off = hostAgents?.archived() ?? [];
+  const asks = asksNow(), key = JSON.stringify([off, asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -327,7 +331,7 @@ export function renderSidebar() {
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click for its agents and what it gives them; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => openProjectPage(g.id), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
         body: () => { calm(`project:${g.id}`, g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.t.id === leads.get(g.id) ? g.name : "", x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
-      ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: onlyOn(h) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
+      ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: onlyOn(h) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for its page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
         body: () => { calm(`host:${h.id}`, h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(h.none); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
     ];
@@ -398,6 +402,7 @@ export function renderSidebar() {
       if (!closed) s.body();
     }
   }
+  away();
   if (first && asksDrawn !== asks.map((x) => x.c.id).join()) {
     list.scrollTop = y;
     const now = list.querySelector<HTMLElement>(`.thread[data-thread="${CSS.escape(first.dataset.thread!)}"]`);
@@ -414,6 +419,23 @@ export function renderSidebar() {
     if (to && seen && list.contains(to) && rows().findIndex((r) => r.parentElement!.contains(to)) !== nth) to.scrollIntoView({ block: "nearest" });
   }
   bringUp();
+  /** The archived ones, at the end, closed till they're opened: since when, and the way back out. */
+  function away() {
+    if (!off.length) return;
+    const isOpen = !!folded()[ARCHIVED], head = Object.assign(document.createElement("button"), { type: "button", className: "tarch-h", title: "Agents you archived: they're off till you take them back out" });
+    head.setAttribute("aria-expanded", String(isOpen));
+    head.append(Object.assign(document.createElement("span"), { className: "tcaret", textContent: isOpen ? "▾" : "▸" }), "Archived", Object.assign(document.createElement("span"), { className: "tcount", textContent: String(off.length) }));
+    head.onclick = () => { fold(ARCHIVED); const h = list.querySelector<HTMLElement>(".tarch-h"); h?.focus({ preventScroll: true }); h?.scrollIntoView({ block: "nearest" }); };
+    list.append(head);
+    if (isOpen) for (const c of off) {
+      const title = c.title || "New chat", since = new Date(c.at), row = Object.assign(document.createElement("div"), { className: "tarch", title: `${title}, on ${c.host}\nArchived ${since.toLocaleString()}` });
+      const out = Object.assign(document.createElement("button"), { type: "button", className: "tarch-out", textContent: "Take out", onclick: () => void hostAgents?.unarchive(c.id) });
+      out.dataset.archived = c.id;
+      out.setAttribute("aria-label", `Take ${title} back out`);
+      row.append(Object.assign(document.createElement("span"), { className: "tname", textContent: title }), Object.assign(document.createElement("small"), { textContent: `since ${since.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(since.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) })}` }), out);
+      list.append(row);
+    }
+  }
   /** The agents waiting for the person, on every host, the one waiting longest first: a click shows its chat with its
    *  questions beside it. */
   function inbox() {

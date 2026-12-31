@@ -301,7 +301,7 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   said.length = 0;
   const { got } = worker(h, { took: { id: "nbx", next: 0, release() {} } });
   await until(() => got.some((m) => m.failed), 2000);
-  ok(/older Sagebrush host.*update it/.test(said[0] ?? ""), "taken back from a host that has no notebooks: said as at a first Run, with Run in this browser", [said, got]);
+  ok(/older Sagebrush.*update it/.test(said[0] ?? ""), "taken back from a host that has no notebooks: said as at a first Run, with Run in this browser", [said, got]);
   let freed = false; const answers = [];
   const h2 = fakeHost({ "kernel.attach": () => refused("this kernel isn't running on the host any more: stopped", { reason: "not_running" }) }), g = worker(h2, { took: { id: "nby", next: 0, release() { freed = true; } }, answered: (there) => answers.push([there, g.w.dead]) });
   await until(() => g.got.some((m) => m.failed), 2000);

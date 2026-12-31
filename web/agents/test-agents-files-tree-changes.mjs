@@ -146,7 +146,7 @@ try {
       async list(d) { const now = () => (S.cut && d !== "/" ? kids(d).slice(0, S.cut) : kids(d)).map(ent); if (S.listHook) return S.listHook(d, now); return now(); },
       // (\`cut\`: at most so many are in a folder's list, which says it's cut short; \`part\`: the folders that can't be had whole)
       async listing(d) { const entries = await loc.list(d); return { entries, ...(S.cut && d !== "/" && kids(d).length > S.cut ? { truncated: true } : {}) }; },
-      async listWhole(d, x) { S.wholes = (S.wholes ?? 0) + 1; if (S.part === d) fail("too_large", "it holds more than the host lists"); if (S.saved && x?.live) fail("offline", "Test machine isn't connected"); const now = () => kids(d).map(ent); return { entries: await (!S.cut && S.listHook ? S.listHook(d, now) : now()), left: S.links?.[d] ?? 0 }; },
+      async listWhole(d, x) { S.wholes = (S.wholes ?? 0) + 1; if (S.part === d) fail("too_large", "it holds more than Sagebrush there lists"); if (S.saved && x?.live) fail("offline", "Test machine isn't connected"); const now = () => kids(d).map(ent); return { entries: await (!S.cut && S.listHook ? S.listHook(d, now) : now()), left: S.links?.[d] ?? 0 }; },
       async read(p, x) { if (S.saved) { if (x?.live) fail("offline", "Test machine isn't connected"); const b = enc.encode(S.saved); return { bytes: b, version: "saved", sha256: await sha(b), copied: true }; } if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
       async versions(ps) { if (S.slowAsk) await new Promise((r) => setTimeout(r, S.slowAsk)); return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
       async still(p, id) { if (S.stillHook) await S.stillHook(p); return files.get(p)?.id === id; },
@@ -667,13 +667,13 @@ try {
     });
     await each("SF-move-unsaid-back", "/unsaid-back", async (dir) => {
       try {
-        const t = await goes(dir, 2, 0, CUT, 9000, `{ const s = ${m}, l = s.loc; s.oldTrash = l.trash; l.trash = async (p, x) => { const at = (await s.oldTrash(p, x)).path; setTimeout(() => void l.restore(at), 1500); throw Object.assign(new Error("the host's connection closed"), { code: "offline" }); }; }`);
+        const t = await goes(dir, 2, 0, CUT, 9000, `{ const s = ${m}, l = s.loc; s.oldTrash = l.trash; l.trash = async (p, x) => { const at = (await s.oldTrash(p, x)).path; setTimeout(() => void l.restore(at), 1500); throw Object.assign(new Error("that computer's connection closed"), { code: "offline" }); }; }`);
         ok("SF-move-unsaid-back", /^Not moved: .*is still in Test machine/.test(t) && !/Trash/.test(t) && (await left(dir)) === 2, "no answer to the last step of a move, and the original is in its place: it says so", t);
       } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
     });
     await each("SF-move-unsaid", "/unsaid", async (dir) => {
       try {
-        const t = await goes(dir, 2, 0, CUT, 12_000, `{ const s = ${m}, trash = s.loc.trash; s.oldTrash = trash; s.loc.trash = async (p, x) => { await trash(p, x); throw Object.assign(new Error("the host didn't answer in time"), { code: "offline" }); }; }`);
+        const t = await goes(dir, 2, 0, CUT, 12_000, `{ const s = ${m}, trash = s.loc.trash; s.oldTrash = trash; s.loc.trash = async (p, x) => { await trash(p, x); throw Object.assign(new Error("that computer didn't answer in time"), { code: "offline" }); }; }`);
         ok("SF-move-unsaid", /^Not moved: .*may be in the Trash/.test(t) && !/still in/.test(t) && (await inHere(dir)) === 2, "no answer to the last step of a move: it says where the original may be", t);
       } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
     });

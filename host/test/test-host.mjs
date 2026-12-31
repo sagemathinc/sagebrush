@@ -110,6 +110,21 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(async () => { try { await fetch(`${H.endpoint.url}/tools/list`, { method: "POST" }); return false; } catch { return true; } }, 5000), "stop(): the tool endpoint is closed");
 }
 
+// ================= another computer asks its relay to be this host (a stand-in relay): a page is told, and the status has it
+{
+  let ask = null;
+  const relay = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { ws.send(JSON.stringify({ t: "challenge", nonce: "n" })); }, message(ws, m) { if (JSON.parse(String(m)).t === "register") { ws.send(JSON.stringify({ t: "ok", id: H.transport.keys.id })); ask = () => ws.send(JSON.stringify({ t: "there", q: "q" })); } } } });
+  const H = startHost({ dir: join(home, "two-state"), name: "two", work: join(home, "two-work"), port: 0, relay: { url: `ws://127.0.0.1:${relay.port}` }, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.1.0-dev", keys: { active: "", recovery: "" }, channel: "dev", service: false }, log: () => {} });
+  const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
+  const { client } = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
+  const before = (await client.call("host.status", {})).result;
+  const up = await until(() => H.transport.link.up && ask);
+  ask?.();
+  const told = await until(() => client.notes.some((n) => n.method === "host.status" && n.params.twice === true));
+  ok(before?.version === "0.1.0-dev" && !("twice" in before) && up && told && (await client.call("host.status", {})).result?.twice === true, "another computer asks to run as this host: an open page is told at once, and host.status says so", client.notes.filter((n) => n.method === "host.status"));
+  H.stop(); relay.stop(true);
+}
+
 // ================= review round 1 (the assembled host): history across subscriptions, switching programs, reported
 // limits, account ids, programs below their minimum, the pool's file failing, a failed start
 {
@@ -164,7 +179,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(() => finished(O).length === 1), "(a turn with only an old Claude Code on the PATH)");
   const said = O.after(0, 1e9).find((e) => e.params.event?.type === "model_prep" && e.params.event.state === "failed")?.params.event.text ?? "";
   const runsAfter = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
-  ok(said === "Couldn't install Claude Code: there's none for this kind of host (none-none)" && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the pinned one is needed, and the turn says that there's none for this kind of host", said);
+  ok(said === "Couldn't install Claude Code: there's none for this kind of computer (none-none)" && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the pinned one is needed, and the turn says that there's none for this kind of host", said);
   H2.stop();
   // (a start that fails after the tool endpoint is up: nothing is left listening, and the process can exit)
   const sdir = join(home, "r1-fail");

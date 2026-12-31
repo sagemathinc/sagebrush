@@ -32,7 +32,7 @@ await hostPage("host-way page", { ms: 100 }, async (K) => {
   const far = await way(/^through the relay 127\.0\.0\.1:\d+, encrypted end to end, (2\d\d|3[0-4]\d) ms there and back$/, 15000);
   ok("HW-relay", far.ok, "the host's window says it's reached through the relay, and how long that takes there and back", far);
   await sleep(1500);
-  ok("HW-refused", /doesn't take this page there/.test((await way()).title) && logs.filter((l) => l.includes(`[loopback] a page of ${origin} was refused`)).length === 1 && !(await record(S)).port, "a host that doesn't take this page on its own port: the window says so, the host's log says how to allow it, and the port isn't kept", [far.title, logs.filter((l) => l.includes("[loopback]"))]);
+  ok("HW-refused", /doesn't take this page, and its log/.test((await way()).title) && logs.filter((l) => l.includes(`[loopback] a page of ${origin} was refused`)).length === 1 && !(await record(S)).port, "a host that doesn't take this page on its own port: the window says so, the host's log says how to allow it, and the port isn't kept", [far.title, logs.filter((l) => l.includes("[loopback]"))]);
   ok("HW-one", S.transport.connections() === 1, "one connection to it", S.transport.connections());
   await K.forget();
 

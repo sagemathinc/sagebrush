@@ -26,7 +26,7 @@ export function wakesOf(link: HostLink) {
   paid.setAttribute("aria-label", `Wakes a day on ${host} for each chat with a paid OpenRouter model, at most`);
   const paidRow = el("div", { className: "hp-wakes-paid", hidden: true }, el("div", { className: "hp-wakes-set" }, "At most", paid, setPaid), el("small", { textContent: "for each chat with a paid OpenRouter model, within the number above." }));
   // (asked for on a host that hasn't it: said here, and no other number gets the caret)
-  const noPaid = el("small", { className: "hp-wakes-old", hidden: true, tabIndex: -1, textContent: `${host} runs an older host program, which has no limit for each paid chat. Update it there to set one.` });
+  const noPaid = el("small", { className: "hp-wakes-old", hidden: true, tabIndex: -1, textContent: `${host} runs an older Sagebrush, which has no limit for each paid chat. Update it there to set one.` });
   const set = press("Set", () => void typed(box)), more = press("1,000 more for 24 hours", () => void change({ raise: true })), usual = press("Usual number", () => void change({ daily: null }));
   const used = el("small"), said = el("small", { className: "ha-note" }), pause = el("input", { type: "checkbox", disabled: true });
   said.setAttribute("role", "status");
@@ -73,7 +73,7 @@ export function wakesOf(link: HostLink) {
       // (what was said of a change made here goes once the number is another)
       if (now?.budget.limit !== l.budget!.limit || now.budget.paidDaily !== l.budget!.paidDaily) said.textContent = "";
       now = { budget: l.budget!, paused: l.paused === true }; none = "";
-    } else { now = null; none = r.error?.code === NO_METHOD ? `${host} runs an older host program, which has no such limit. Update it there.` : `Not read from ${host}: ${why(r)}.`; }
+    } else { now = null; none = r.error?.code === NO_METHOD ? `${host} runs an older Sagebrush, which has no such limit. Update it there.` : `Not read from ${host}: ${why(r)}.`; }
     draw();
   }
   /** One change, sent; false: the host doesn't have it, which is said. */

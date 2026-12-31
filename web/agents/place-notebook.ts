@@ -282,10 +282,10 @@ export function mountPlaceNotebook(o: {
   const chrome = notebookChrome({
     art, nbRoot, path: o.path, savedIn: loc.label,
     where: () => (onHost ? `Runs on ${host!.label}` : "Runs in this browser"), runsIn: () => (onHost ? host!.label : "this browser"),
-    whereTitle: () => (onHost ? `Its code runs on ${host!.label}, in its folder there, with that host's files and as you.` : `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`),
+    whereTitle: () => (onHost ? `Its code runs on ${host!.label}, in its folder there, with that computer's files and as you.` : `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`),
     other: host ? () => (onHost
       ? { label: "Run in this browser", title: `Its code runs here from now on, without ${host.label}'s files; its variables there are gone`, run: () => runOn(false) }
-      : { label: `Run on ${host.label}`, title: `Its code runs on ${host.label} from now on, with that host's files; its variables here are gone`, run: () => runOn(true) }) : undefined,
+      : { label: `Run on ${host.label}`, title: `Its code runs on ${host.label} from now on, with that computer's files; its variables here are gone`, run: () => runOn(true) }) : undefined,
     comp: () => comp, mod: () => mod, kernel: () => kernel, stopKernel: () => me.stopKernel(), whole: async () => { if (!alive || !comp || !shownText) throw new Error("the notebook isn't loaded"); return whole(); }, flush: () => me.flush(),
     address: o.address, history: historyOf(loc.id, o.path), pyFiles: true, workspace: o.workspace, toast: o.toast,
     saveCopy: o.loc.writable() ? async (n, bytes) => {

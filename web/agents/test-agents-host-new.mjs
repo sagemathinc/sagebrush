@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { inParts } from "./test-parts.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -597,7 +597,7 @@ try {
       };
       const A = await tab(); await A.has(id); await A.pick(id);
       await A.ev('document.querySelector("#send").click()');
-      const said = await A.seen('/does not support choosing a folder/.test(document.body.innerText)');
+      const said = await A.seen('/is too old for choosing a folder/.test(document.body.innerText)');
       ok("HN-folder", listed && said && await A.shown() === id && await A.box() === "only in my folder" && H.chats.list().length === n,
         "a host without folders: nothing made, the reason given and the message back in its box", [listed, said, await A.box(), H.chats.list().length - n]);
     } finally { VerbTable.prototype.call = call; }

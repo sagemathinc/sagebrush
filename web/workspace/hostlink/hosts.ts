@@ -249,7 +249,7 @@ export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "
   const epoch = linkEpoch(), signedOut = { failed: "signed out" };
   let device: DeviceKey;
   try { device = o.device ?? (await hostKey(r.id, true, o.keys)); } catch (e) { return { failed: (e as Error).message }; }
-  let last = "the host couldn't be reached", skipped = false;
+  let last = "that computer couldn't be reached", skipped = false;
   const fails: Failure[] = [];
   // (a host on this very device is reached at once by its port, without going through the relay and back. Tried first
   //  only where the browser won't ask the person about it, and briefly: on another computer nothing listens there, or
@@ -292,7 +292,7 @@ export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "
     }
     if (h.error) { c.client.close(1000, "failed"); last = h.error.message; fails.push({ way: a.way, code: 4408, reason: last }); continue; }
     // (no answer to hello (the connection closed, or timed out): this way didn't work; the next is tried)
-    if (h.result === undefined) { c.client.close(1000, "no hello"); last = h.closed ? (h.closed.reason || `closed (${h.closed.code})`) : "the host didn't answer"; fails.push({ way: a.way, code: h.closed?.code ?? 4408, reason: last }); continue; }
+    if (h.result === undefined) { c.client.close(1000, "no hello"); last = h.closed ? (h.closed.reason || `closed (${h.closed.code})`) : "that computer didn't answer"; fails.push({ way: a.way, code: h.closed?.code ?? 4408, reason: last }); continue; }
     metAs.set(c.client, { channel: device.publicRaw, said: !!identity });
     return { client: c.client, hello: h, way: a.way };
   }

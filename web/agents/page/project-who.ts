@@ -58,7 +58,7 @@ export async function nowIn(chat: string, project: string): Promise<string> {
   const near = there.filter((a) => a.host.id === me.host.id || its?.has(a.host.id)), off = there.filter((a) => !near.includes(a)), hosts = [...new Set(off.map((a) => a.host.name))].join(" and ");
   if (openModel(chat)) return `${near.length === 1 ? `@${near[0].handle}` : near.length ? `${near.length} agents there` : "None of the others"} can write to it now. An open model can't write to other agents.`;
   // (its host didn't say which others it works with)
-  if (far.length && !its) return `${later} write to the agents of ${P} on ${me.host.name}, and to those on other hosts that work with it.`;
+  if (far.length && !its) return `${later} write to the agents of ${P} on ${me.host.name}, and to those on other computers that work with it.`;
   if (!off.length) return `${later} write to ${near.length === 1 ? `@${near[0].handle}, and @${near[0].handle} to it` : `the ${near.length} agents of ${P}, and they to it`}.`;
   return `${near.length ? `${later} write to ${near.length} of the ${there.length} other agents there` : "It can write to none of the others yet"}: ${me.host.name} doesn't work with ${hosts} now.`;
 }

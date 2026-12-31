@@ -23,7 +23,7 @@ const pick = (type: "radio" | "checkbox", label: string, about: string, checked 
 async function call(h: Host, method: string, params: unknown, ms = PART_MS): Promise<Record<string, any>> {
   const r: Reply = h.link.client ? await h.link.client.call(method, params, ms) : { closed: { code: 1006, reason: h.link.down ?? "not connected" } };
   if (r.result && typeof r.result === "object") return r.result as Record<string, any>;
-  throw Object.assign(new Error(r.error?.code === UNKNOWN_METHOD ? `update the host on ${h.record.name} first` : text(why(r), 300)), r.error ? {} : { reason: "offline" });
+  throw Object.assign(new Error(r.error?.code === UNKNOWN_METHOD ? `update Sagebrush on ${h.record.name} first` : text(why(r), 300)), r.error ? {} : { reason: "offline" });
 }
 const said = (e: unknown) => text((e as Error)?.message ?? String(e), 300);
 
@@ -32,7 +32,7 @@ export function exportIt(d: HTMLDialogElement, stop: AbortController, p: Host, c
   const me = pick("radio", "For me", "The whole chat, and what the agent knows.", true), other = pick("radio", "For someone else", "Only your messages and the agent's answers, and the files you attached.");
   const knows = pick("checkbox", "Also what the agent knows", "That holds things the chat doesn't show, such as what it read in your files.");
   knows.row.classList.add("af-sub");
-  const note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), go = el("button", { type: "button", className: "primary", textContent: "Export" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), body = el("div", {}, el("p", { className: "muted" }, `The agent as a file, to go on with it on another host or give it to someone.`), me.row, other.row, knows.row);
+  const note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), go = el("button", { type: "button", className: "primary", textContent: "Export" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), body = el("div", {}, el("p", { className: "muted" }, `The agent as a file, to go on with it on another computer or give it to someone.`), me.row, other.row, knows.row);
   note.setAttribute("role", "status"); doing.setAttribute("role", "status");
   const ready = () => { knows.box.disabled = !other.box.checked; knows.row.classList.toggle("off", !other.box.checked); };
   me.box.onchange = other.box.onchange = ready; ready();
@@ -64,10 +64,10 @@ export function exportIt(d: HTMLDialogElement, stop: AbortController, p: Host, c
 
 export function importInto(d: HTMLDialogElement, stop: AbortController, A: Filer, toast: (text: string, ms: number) => void, at?: string) {
   const all = A.hosts().filter((h) => h.link.client);
-  if (!all.length) { d.close(); toast("None of your hosts is connected.", 5000); return; }
+  if (!all.length) { d.close(); toast("None of your computers is connected.", 5000); return; }
   d.classList.add("af-dlg");
   const one = at ? all.find((h) => h.record.id === at) : all.length === 1 ? all[0] : undefined;
-  if (at && !one) { d.close(); toast("That host is offline.", 5000); return; }
+  if (at && !one) { d.close(); toast("That computer is offline.", 5000); return; }
   const where = el("select", {}, ...all.map((h) => el("option", { value: h.record.id, textContent: h.record.name })));
   const file = el("input", { type: "file", accept: ".sbagent,.zip,application/zip", hidden: true }), choose = el("button", { type: "button", className: "primary", textContent: "Choose a file…", onclick: () => file.click() });
   const body = el("div"), note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), row = el("div", { className: "row" }, shut, choose);

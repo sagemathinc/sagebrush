@@ -36,7 +36,7 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     // (a host from before removals ended anything: said, for it's the reason to remove one you don't have any more)
     const ends = facts.ends ? "notebooks and terminals only it uses there end, a shared terminal stays open" : `what it runs there goes on, for ${host} is of an older version: update it first to have that end too`;
     const its = stay((facts.devices ?? []).filter((x) => x.code && x.code !== d.code && !x.current && d.letIn?.includes(x.code)));
-    if (!confirm(gone(d) ? `Remove ${which} from ${host}? It can't connect any more as it is. What it said of your other hosts no longer counts on ${host} then.${its}` : `Remove ${which} from ${host}? It's disconnected at once and has to be paired again to come back; ${ends}. Agents' work goes on.${its}`)) return;
+    if (!confirm(gone(d) ? `Remove ${which} from ${host}? It can't connect any more as it is. What it said of your other computers no longer counts on ${host} then.${its}` : `Remove ${which} from ${host}? It's disconnected at once and has to be paired again to come back; ${ends}. Agents' work goes on.${its}`)) return;
     // (the connection as it is after the question: it may have been opened anew meanwhile)
     const c = link.client;
     if (!c) { note.textContent = `Not removed: ${host} isn't connected.`; return; }
@@ -44,7 +44,7 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     const r = await c.call("device.remove", { key: d.key });
     removing = "";
     const said = typeof r.error?.message === "string" ? r.error.message.replace(/\p{C}/gu, " ").trim().slice(0, 300) : "";
-    note.textContent = r.result ? ((r.result as { removed?: unknown }).removed === false ? `Nothing was changed: ${nameOf(d)} isn't in ${host}'s list any more as it was shown here. Look at the list as it is now.` : `Removed ${nameOf(d)}.${stay(letInOf(r.result))}`) : r.error ? `Not removed: ${said || "the host refused"}.` : `${host} didn't answer, so ${nameOf(d)} may not be removed yet: look at the list again once it's connected.`;
+    note.textContent = r.result ? ((r.result as { removed?: unknown }).removed === false ? `Nothing was changed: ${nameOf(d)} isn't in ${host}'s list any more as it was shown here. Look at the list as it is now.` : `Removed ${nameOf(d)}.${stay(letInOf(r.result))}`) : r.error ? `Not removed: ${said || "it refused"}.` : `${host} didn't answer, so ${nameOf(d)} may not be removed yet: look at the list again once it's connected.`;
     draw();
     await facts.changed();
   }

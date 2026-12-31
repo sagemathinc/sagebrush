@@ -23,7 +23,7 @@ export const isEndKind = (x: unknown): x is EndKind => typeof x === "string" && 
 /** For a row of a list, after "Stopped: ". */
 export const END_ROW: Record<EndKind, string> = {
   filter: "flagged by the provider", full: "the chat is too long for its model", limit: "usage limit reached", credit: "out of credit", signin: "not signed in", overloaded: "the provider was overloaded",
-  network: "couldn't reach the provider", program: "its program ended", host: "its host stopped", stopped: "by you", unknown: "an error",
+  network: "couldn't reach the provider", program: "its program ended", host: "Sagebrush stopped", stopped: "by you", unknown: "an error",
 };
 
 /** …beside a name in a narrow list, where the whole is in its tip. */

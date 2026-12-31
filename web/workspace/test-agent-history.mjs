@@ -122,7 +122,7 @@ try {
     const br = await loc.read("/b.board.json");
     let bcode = ""; try { await loc.writeIfUnchanged("/b.board.json", enc.encode(JSON.stringify({ nodes: [] })), br.sha256, by); } catch (e) { bcode = e.code; }
     r.board = { code: bcode, same: (await loc.read("/b.board.json")).sha256 === br.sha256 };
-    r.mimic = T.stepText({ ...author, label: 'X"; an agent on host lab (0123), for Ada; "', person: "Bo" }, "after");
+    r.mimic = T.stepText({ ...author, label: 'X"; an agent on lab (0123), for Ada; "', person: "Bo" }, "after");
     return r;
   })()`);
   check(f.ok && JSON.stringify(f.first) === JSON.stringify([["before", "Qwen Test", "person"], ["after", "Qwen Test", "agent:qwen-test"]]), "a plain file: the state before the agent's write (credited to whoever wrote it) and its result kept as versions, both with its author: " + JSON.stringify(f.first));
@@ -131,8 +131,8 @@ try {
   check(JSON.stringify(f.person) === JSON.stringify([["after", "agent:qwen-test"]]), "a person's write after the agent's: the bytes it replaces are already the latest version (the agent's result), not kept twice: " + JSON.stringify(f.person));
   check(JSON.stringify(f.third) === JSON.stringify([["before", "person"], ["after", "agent:qwen-test"]]), "an agent write after the person's: the person's bytes kept as the state before it, credited to the person: " + JSON.stringify(f.third));
   check(f.text === "before the change by “Qwen Test”, an agent in this browser, for Ada | changed by “Qwen Test”, an agent in this browser, for Ada", "the views' words, the label in quotes: " + f.text);
-  check(f.board.code === "invalid" && f.board.same, "an agent's write to a board (which keeps no agent versions yet) is refused, the board unchanged: " + JSON.stringify(f.board));
-  check(f.mimic === "changed by “X'; an agent on host lab (0123), for Ada; '”, an agent in this browser, for Bo", "a label written to look like the place: quoted, its own quotes made apostrophes: " + f.mimic);
+  check(f.board.code === "storage" && f.board.same, "an agent's write to a board, in a page that keeps no TimeTravel of boards: refused, the board unchanged: " + JSON.stringify(f.board));
+  check(f.mimic === "changed by “X'; an agent on lab (0123), for Ada; '”, an agent in this browser, for Bo", "a label written to look like the place: quoted, its own quotes made apostrophes: " + f.mimic);
   check(f.stale && f.plain === "invalid" && f.badAuthor === "invalid" && f.refusedKept === 0 && f.content === "v5", "refused writes (a stale revision, an author from a plain view, an author that isn't one) keep no version and write nothing: " + JSON.stringify({ stale: f.stale, plain: f.plain, bad: f.badAuthor, kept: f.refusedKept, content: f.content }));
 
   // ---- 2. a notebook (the classic way): its TimeTravel keeps the state before and the result, with the author
@@ -251,7 +251,7 @@ try {
     return r;
   })()`);
   check(old.noAuthor === null && old.badLabel === null && old.extraKey === null && old.badHost === null, "an author that isn't one (none, a bidi override in its label, a key more, a host's fingerprint not hex): no attribution: " + JSON.stringify(old));
-  check(old.host === "changed by “Claude”, an agent on host lite (0123456789ab), for Ada", "a host's agent: the signing note's form: " + old.host);
+  check(old.host === "changed by “Claude”, an agent on lite (0123456789ab), for Ada", "a host's agent: the signing note's form: " + old.host);
   check(old.listed && old.malformedShown === null && old.oldRows, "a version with a malformed author (as one pulled from a server could be) is listed, shown with no attribution; old rows read as before: " + JSON.stringify(old));
 
   // ---- 5. too large to sync with its author: refused, nothing written; the bound under a sealed patch's

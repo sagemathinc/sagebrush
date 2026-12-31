@@ -26,7 +26,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { command, isAlive } from "./advice.ts";
-import { SOCKET_MAX, beforeBoot, clearStaleSockets, makePrivateFolder, nobodyAt, plain, socketFolders, type PairAnswer } from "./ask.ts";
+import { SOCKET_MAX, beforeBoot, clearStaleSockets, makePrivateFolder, nobodyAt, plain, socketFolders, type PairAnswer, type StopSaid } from "./ask.ts";
 import { Drain, RESTART_CODE, VERSION_RE, beginTrial, compareVersions, exeOf, isInstalled, layout, linkVersion, put, readNote, restoreOlder, switchTo, type Updater, type When } from "./upgrade.ts";
 
 /** Set in the host's environment by its service: an upgrade restarts by exiting only under it. */
@@ -47,22 +47,30 @@ export type UpgradeRequest = {
   install?: string;
 };
 /** `more`: refused only because more turns run than the person agreed to stop; so many. */
-export type UpgradeAnswer = { ok: true; to?: string; waiting?: number; notebooks?: number; cancelled?: boolean } | { ok: false; error: string; more?: number };
+export type UpgradeAnswer = { ok: true; to?: string; waiting?: number; notebooks?: number; /** everything there is stopped: it waits for Start again first */ stopped?: true; cancelled?: boolean } | { ok: false; error: string; more?: number };
 export type AdminOptions = {
   dir: string;
   version: string;
   chats: { busy(): number; interruptAll(): void; paused: string | null; /** with `paused`: nothing is taken for after it either */ refuses?: boolean };
+  /** everything on this computer is stopped */
+  halted?: () => boolean;
   /** notebooks here that hold variables a restart would lose (kernels/kernels.ts holding), and how long "idle" waits */
   notebooks?: () => number;
   notebooksMs?: number;
+  /** whether another computer asks to run as this host, and is kept out (link/relaylink.ts twice) */
+  twice?: () => boolean;
   /** how many terminals run (term/terms.ts): a restart ends them */
   terminals?: () => number;
   updater: Updater | null;
   /** a new pairing link (main.ts), or null while the host isn't up */
   pair?: () => Promise<PairAnswer | null>;
   /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
-  browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true }[] | null;
+  browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true; /** nobody has said yet that it's the person's */ unanswered?: true; /** …and it asks no more */ asksNoMore?: true }[] | null;
+  /** …and that one is the person's, by the twelve characters it shows */
+  answer?: (code: string) => { ok: true; name: string; kind: string; code: string } | { ok: false; error: string };
   remove?: (code: string) => { ok: true; /** what it let in, still here */ letIn?: { code: string; name: string; kind: string; lastUsed: number; /** it has no way in any more: signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true }[] } | { ok: false; error: string };
+  /** everything here stops, or goes on (link/stopping.ts) */
+  stop?: (what: "pause" | "resume") => Promise<StopSaid>;
   /** what's chosen for the subscriptions, changed first by what's given (agents/accounts.ts choice) */
   subscriptions?: (c: { move?: boolean; ask?: boolean }) => { move: boolean; ask: boolean };
   /** its loopback port */
@@ -99,7 +107,11 @@ export function startAdmin(o: AdminOptions) {
   const token = randomBytes(24).toString("base64url"), started = Date.now();
   let upgrading: { drain: Drain; to: string; rollback: boolean; pause: () => void } | null = null;
   const notebooks = () => o.notebooks?.() ?? 0;
-  const waits = () => ({ waiting: o.chats.busy(), ...(notebooks() ? { notebooks: notebooks() } : {}) });
+  const waits = () => ({ waiting: o.chats.busy(), ...(notebooks() ? { notebooks: notebooks() } : {}), ...(o.halted?.() ? { stopped: true as const } : {}) });
+
+  /** Everything here is stopped: a restart that isn't asked for "now" waits for Start again. What stands still would end
+   *  with it, and no turn runs that it would wait for. */
+  const halted = () => !!o.halted?.();
 
   const status = () => {
     const n = readNote(o.dir), terminals = o.terminals?.() ?? 0;
@@ -107,8 +119,9 @@ export function startAdmin(o: AdminOptions) {
       version: o.version, dir: o.dir, pid: process.pid, service, installed: isInstalled(o.dir), turns: o.chats.busy(),
       ...(notebooks() ? { notebooks: notebooks() } : {}),
       ...(o.updater ? o.updater.snapshot() : { status: "no updates (not installed from a release)", url: false }),
-      ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy(), paused: !!o.chats.paused } } : {}),
+      ...(upgrading ? { draining: { to: upgrading.to, when: upgrading.drain.when, waiting: o.chats.busy(), paused: !!o.chats.paused, ...(halted() ? { stopped: true } : {}) } } : {}),
       ...(terminals ? { terminals } : {}),
+      ...(o.twice?.() ? { twice: true } : {}),
       // (what's sent while an update waits is kept for after it, and the turns "now" stops go on then)
       ...(upgrading && compareVersions(upgrading.to, o.version) < 0 ? {} : { keeps: true }),
       ...(n && Date.now() - n.at < NOTE_MS ? { note: n } : {}),
@@ -143,8 +156,8 @@ export function startAdmin(o: AdminOptions) {
       if (when === "now") { upgrading.pause(); upgrading.drain.escalate(); }
       return { ok: true, to: upgrading.to, ...waits() };
     }
-    if (!service) return { ok: false, error: `this host isn't running under its service (${command(o.dir, "install")}), so nothing would start it again` };
-    if (!isInstalled(o.dir)) return { ok: false, error: `this host isn't installed in ${o.dir} (${command(o.dir, "install")})` };
+    if (!service) return { ok: false, error: `Sagebrush isn't running under its service (${command(o.dir, "install")}), so nothing would start it again` };
+    if (!isInstalled(o.dir)) return { ok: false, error: `Sagebrush isn't installed in ${o.dir} (${command(o.dir, "install")})` };
     if (r.install !== undefined && !(VERSION_RE.test(r.install) && existsSync(exeOf(o.dir, r.install)))) return { ok: false, error: `there's no version ${String(r.install).slice(0, 40)} in ${layout(o.dir).versions}` };
     const to = r.install ?? (r.rollback ? linkVersion(layout(o.dir).previous) : o.updater?.recheck());
     if (!to) return { ok: false, error: r.rollback ? "there's no previous version to go back to" : `no new version is downloaded yet (${command(o.dir, "upgrade", "--check")} looks for one now)` };
@@ -160,7 +173,7 @@ export function startAdmin(o: AdminOptions) {
       paused = true;
       const older = compareVersions(to, o.version) < 0;
       o.chats.refuses = older;
-      o.chats.paused = `the host is restarting${to === o.version ? "" : ` (${r.rollback ? "rolling back" : "upgrading"} to ${to})`} once its running turns have ended: try again after that`;
+      o.chats.paused = `Sagebrush is restarting${to === o.version ? "" : ` (${r.rollback ? "rolling back" : "upgrading"} to ${to})`} once its running turns have ended: try again after that`;
       log(`[upgrade] ${what}: ${older ? "no new messages" : "new messages wait for it"}; ${o.chats.busy()} turn(s) running`);
       changed();
     };
@@ -169,6 +182,7 @@ export function startAdmin(o: AdminOptions) {
     const until = Date.now() + (o.notebooksMs ?? NOTEBOOKS_MS);
     const held = () => (!hurry && Date.now() < until ? notebooks() : 0);
     const busy = () => {
+      if (!hurry && halted()) return Math.max(1, o.chats.busy());
       const n = held();
       if (!n) { pause(); return o.chats.busy(); }
       if (paused) { paused = false; o.chats.paused = null; log(`[upgrade] ${what}: a notebook has variables again: waiting for it, and turns begin again`); changed(); }
@@ -253,7 +267,15 @@ export function startAdmin(o: AdminOptions) {
       if (path === "/admin/browsers") {
         const l = o.browsers?.();
         // (never a key: the code is enough to name one)
-        return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed, left, idle }) => ({ code: fingerprint, name, kind, added, lastUsed, ...(left && !idle ? { out: left } : {}), ...(idle ? { idle } : {}) })) }) : new Response("not up yet", { status: 503 });
+        return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed, left, idle, unanswered, asksNoMore }) => ({ code: fingerprint, name, kind, added, lastUsed, ...(unanswered ? { unanswered, ...(asksNoMore ? { asksNoMore } : {}) } : {}), ...(left && !idle ? { out: left } : {}), ...(idle ? { idle } : {}) })) }) : new Response("not up yet", { status: 503 });
+      }
+      if (path === "/admin/answer") {
+        if (!o.answer) return new Response("not up yet", { status: 503 });
+        try { return Response.json(o.answer(String(body?.code ?? ""))); } catch (e) { return Response.json({ ok: false, error: `it couldn't be written down, so nothing changed: ${(e as Error)?.message ?? e}` }); }
+      }
+      if (path === "/admin/pause" || path === "/admin/resume") {
+        if (!o.stop) return new Response("not up yet", { status: 503 });
+        try { return Response.json(await o.stop(path === "/admin/pause" ? "pause" : "resume")); } catch (e) { return Response.json({ ok: false, error: `it couldn't be written down, so nothing goes on: ${(e as Error)?.message ?? e}` }); }
       }
       if (path === "/admin/subscriptions") {
         if (!o.subscriptions) return new Response("not up yet", { status: 503 });
@@ -297,7 +319,7 @@ export function startAdmin(o: AdminOptions) {
     if (!makePrivateFolder(folder)) { refused.push(`${folder}: not a folder only this user can enter`); continue; }
     try { server = serve(p); chmodSync(p, 0o600); socket = p; void clearStaleSockets(folder, p); break; } catch (e: any) { refused.push(`${folder}: ${e?.code ?? e?.message ?? e}`); }
   }
-  if (!socket) log(`[upgrade] no place for this host's own socket (${plain(refused.join("; "))}): the pair, upgrade and install commands can't reach it`);
+  if (!socket) log(`[upgrade] no place for Sagebrush's own socket (${plain(refused.join("; "))}): the pair, upgrade and install commands can't reach it`);
   // (another host running on this folder, its admin file there: left alone, so it stays manageable; this one isn't
   //  reachable by `sagebrush-host upgrade`, and says so. A live process with its number isn't enough: after a kill, in a
   //  container started again above all, that's soon some other program. Something must still listen where it did)
@@ -307,8 +329,8 @@ export function startAdmin(o: AdminOptions) {
   let told = false, again: ReturnType<typeof setTimeout> | undefined;
   const claim = () => {
     if (!socket || stopped) return;
-    try { put(file, JSON.stringify({ socket, token, pid: process.pid }) + "\n"); if (told) log("[upgrade] the pair and upgrade commands reach this host now"); told = false; } catch (e: any) {
-      if (!told) log(`[upgrade] couldn't write ${file} (${e?.message ?? e}): the pair, upgrade and install commands can't reach this host until that works. It tries again every minute`);
+    try { put(file, JSON.stringify({ socket, token, pid: process.pid }) + "\n"); if (told) log("[upgrade] the pair and upgrade commands reach Sagebrush now"); told = false; } catch (e: any) {
+      if (!told) log(`[upgrade] couldn't write ${file} (${e?.message ?? e}): the pair, upgrade and install commands can't reach Sagebrush until that works. It tries again every minute`);
       told = true;
       again = setTimeout(begin, o.retryMs ?? 60_000); again.unref?.();
     }
@@ -323,7 +345,7 @@ export function startAdmin(o: AdminOptions) {
     else {
       const { pid, at } = other;
       void nobodyAt(at).then((gone) => {
-        if (!gone) log(`[upgrade] another host (pid ${pid}) is running on ${o.dir}: the pair and upgrade commands reach that one, not this`);
+        if (!gone) log(`[upgrade] another sagebrush-host (pid ${pid}) is running on ${o.dir}: the pair and upgrade commands reach that one, not this`);
         else claim();
       });
     }
@@ -346,6 +368,8 @@ export function startAdmin(o: AdminOptions) {
   return {
     socket,
     status,
+    /** something the status says is another now: tell it (onStatus) */
+    changed,
     /** Look for a new version now: answered at once ("checking"), and what comes of it is told as the status changes. */
     check() { void o.updater?.check(); return status(); },
     upgrade,

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { devtoolsPort } from "../../test-port.mjs";
-import { startHost } from "../../../host/src/main.ts";
+import { startHost } from "../../../host/test/host-yes.mjs";
 import { check } from "../../../host/test/kit.mjs";
 import { PortableDiskBucket } from "../portable/r2-disk.ts";
 import { PortableAssets } from "../portable/assets.ts";
@@ -510,7 +510,7 @@ try {
     await seen(`/offline · read only copy/.test((${place})?.textContent ?? "")`);
   }
 
-  // (the list of hosts can't be read: that isn't a list with none)
+  // (the list of computers can't be read: that isn't a list with none)
   await ev(`(() => { const k = "sb-hosts-v1", v = localStorage.getItem(k); localStorage.setItem(k, "{"); window.dispatchEvent(new Event("sb-hosts-changed")); return new Promise((r) => setTimeout(() => { localStorage.setItem(k, v); window.dispatchEvent(new Event("sb-hosts-changed")); r(true); }, 700)); })()`);
   // (what's in it: an empty one is made by whoever looks)
   const count = () => ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-host-copies-v1"); r.onerror = () => done(-1); r.onsuccess = () => { const db = r.result, end = (n) => { db.close(); done(n); }; if (!db.objectStoreNames.contains("rows")) return end(0); const q = db.transaction("rows").objectStore("rows").count(); q.onsuccess = () => end(q.result); q.onerror = () => end(-1); }; })`);

@@ -509,9 +509,9 @@ function bindMode(s: Session, f: Fleet) {
   clear();
   const site = AUDIENCE[location.hostname];
   const opener = window.opener as Window | null;
-  if (!site || !opener) { app.append(el("p", "Open this from your hosts page in Sagebrush.")); return; }
+  if (!site || !opener) { app.append(el("p", "Open this from your computers page in Sagebrush.")); return; }
   app.append(el("h2", "Let Sagebrush open your machines"));
-  app.append(el("p", "Waiting for your hosts page…"));
+  app.append(el("p", "Waiting for your computers page…"));
   const onMessage = (ev: MessageEvent) => {
     // (B1: exactly the site origin and exactly the window that opened this one; anything else is ignored, unread)
     if (ev.origin !== site || ev.source !== opener) return;
@@ -557,10 +557,10 @@ async function sendBinding(s: Session, f: Fleet, made: { entry: Uint8Array; bind
     held = await chainHolds(f, made.binding);
   }
   if (held === "held") return { taken: true, text: ALLOWED };
-  if (held === "ended") return { taken: true, text: "Allowed, but your fleet has replaced or ended this permission since. Your hosts page shows whether this browser can open your machines. You can close this window." };
+  if (held === "ended") return { taken: true, text: "Allowed, but your fleet has replaced or ended this permission since. Your computers page shows whether this browser can open your machines. You can close this window." };
   // (a 409 counts as a refusal only if both reads were verified and neither had the binding)
   if (refused || (r.status === 409 && first === "absent" && held === "absent")) return { taken: false, text: `Not allowed: the server refused (${r.error ?? r.status}).` };
-  return { taken: false, text: `Not confirmed: Sagebrush didn't say whether it allowed this browser, and your fleet's device list ${held === "absent" ? "doesn't show it so far" : `couldn't be checked (${held.unread})`}. Reload your hosts page in a moment: it shows whether this browser can open your machines.` };
+  return { taken: false, text: `Not confirmed: Sagebrush didn't say whether it allowed this browser, and your fleet's device list ${held === "absent" ? "doesn't show it so far" : `couldn't be checked (${held.unread})`}. Reload your computers page in a moment: it shows whether this browser can open your machines.` };
 }
 
 /** The Allow screen (B3): the site by its origin, the fleet, the key's fingerprint and when the binding ends; a click,
@@ -571,7 +571,7 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
   clear();
   let shown: string;
   try { const raw = c.unb64(key, 32); c.checkPublicKey(raw); c.unb64(request, 32); shown = c.showFingerprint(await c.sha256(raw)); }
-  catch { say("The hosts page sent a key that isn't valid: nothing was bound."); reply({ type: "sagebrush.bind.refused", reason: "bad_key" }); return; }
+  catch { say("The computers page sent a key that isn't valid: nothing was bound."); reply({ type: "sagebrush.bind.refused", reason: "bad_key" }); return; }
   app.append(el("h2", "Let Sagebrush open your machines"));
   app.append(el("p", `${site} asks to open the machines of your fleet from this browser: their notebooks, files and terminals.`));
   app.append(el("p", "Fleet: " + f.fleet));
@@ -584,7 +584,7 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
   const until = el("p", "Until: " + new Date(shownAt + BIND_LIFE_MS).toLocaleString());
   until.dataset.end = String(shownAt + BIND_LIFE_MS);
   app.append(until);
-  app.append(el("p", "Compare the fingerprint with the one your hosts page shows. Allow only if they are the same."));
+  app.append(el("p", "Compare the fingerprint with the one your computers page shows. Allow only if they are the same."));
   // (a fresh sign-in in a tab of its own: this window keeps the request and its opener, and Allow reads the session
   //  again at the click (the Codex review, #1, #2))
   const reauth = el("p", "Allowing needs a recent sign-in. ");

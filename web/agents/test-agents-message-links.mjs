@@ -361,7 +361,7 @@ try {
     await bar(web("nosuch"));
     ok("ML-bar-gone", await seen(`/isn't in its chat any more/.test(document.querySelector("#toast").textContent)`, 5000) && (await look()).chat === "mine", "…one that's gone: its chat, and it's said", await look());
     await bar(web("p1", chatId(99)));
-    ok("ML-bar-no-chat", await seen(`/^The chat this link names isn't on any host/.test(document.querySelector("#toast").textContent)`, 5000), "…a chat none of its hosts has: said once they have answered", await look());
+    ok("ML-bar-no-chat", await seen(`/^The chat this link names isn't on any computer/.test(document.querySelector("#toast").textContent)`, 5000), "…a chat none of its hosts has: said once they have answered", await look());
     await bar(web("u1", "nochathere"));
     ok("ML-bar-no-chat-here", await seen(`/^The chat this link names isn't in this browser/.test(document.querySelector("#toast").textContent)`, 1000), "…one that is no host's: at once", await look());
     await go(`${origin}/agents/?speed=20&chat=mine`);
@@ -413,7 +413,7 @@ try {
   ok("ML-offline", !(await marked("the numbat plan")).never, "its host stopped: a chat that's all here still goes to it");
 
   await send("Page.navigate", { url: `${origin}/agents/?chat=${chatId(99)}&msg=p1` });
-  const away = await seen(`/It may be on a host that isn't connected now: lab box\\.$/.test(document.querySelector("#toast")?.textContent)`, 20000);
+  const away = await seen(`/It may be on a computer that isn't connected now: lab box\\.$/.test(document.querySelector("#toast")?.textContent)`, 20000);
   ok("ML-bar-offline", away, "the address of a chat this browser never had, its host stopped: that it may be there", await look());
   await until(ready);
 

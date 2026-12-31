@@ -134,6 +134,8 @@ A job is a command an agent starts that goes on after its turn: a long build, a 
 - **A restart** ends every job. None is run again by itself: the next start tells its agent that a restart ended it, with its last lines. After a host that was killed, the next start ends what's left of them first (`agents/left.ts`).
 - **The person sees** them where the wake-ups are (`job.list`, `job.changed`): the command, since when, its last line, and End. After Stop, the page says how many go on, with "End them too".
 
+**Claude Code's own background work** isn't a job. When it finishes, Claude Code replies by itself: the host opens a turn for that reply (`chats.ts` `wentOn`), shown as "Went on after its turn had ended", which the person can stop and write into like any other. Nothing is sent to the agent for it, and it isn't counted as a wake. If the person writes just before such a reply begins, it goes into their turn, and the answer to them can come after that turn's end: that has a turn of its own then, too.
+
 ## Kept
 
 - **Files:**

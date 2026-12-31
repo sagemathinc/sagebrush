@@ -117,7 +117,7 @@ function mcp(env) {
   S.stop();
   const bad = mcp({ [ENV_URL]: "http://evil.example:80", [ENV_TOKEN]: tc });
   const br = await bad.req("tools/call", { name: "echo", arguments: {} });
-  ok(br.result?.isError && /isn't connected to a host/.test(br.result.content[0].text), "a host URL that isn't loopback: refused, the token never sent there");
+  ok(br.result?.isError && /isn't connected to Sagebrush/.test(br.result.content[0].text), "a host URL that isn't loopback: refused, the token never sent there");
   bad.stop();
 }
 

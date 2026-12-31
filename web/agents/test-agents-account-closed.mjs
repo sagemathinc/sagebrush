@@ -13,7 +13,8 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
-import { startHost } from "../../host/src/main.ts";
+// (several browsers on one host here: each is let in at once)
+import { startHost } from "../../host/test/host-yes.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 import * as W from "./page/delete-account.ts";

@@ -57,7 +57,7 @@ export const fingerprint = (n: { description: string; body: string }) => createH
 /** Whether a note's words look like a credential. */
 export const hasSecret = (n: Partial<Note>, known: readonly string[] = []) => hasCredential(JSON.stringify([n.description ?? "", n.body ?? "", n.name ?? "", n.triggers ?? [], n.checks ?? [], n.pr ?? null]), known) || hasCredential(`${n.description ?? ""}\n${n.body ?? ""}`, known);
 const SECRET = "it contains what looks like a credential (a key or token); notes never hold secrets";
-const NAMED = "its name, its PR or a check has a key this host knows in it; notes never hold secrets";
+const NAMED = "its name, its PR or a check has a key Sagebrush knows in it; notes never hold secrets";
 /** What a note is called and points at: never masked, so one with a known key in it isn't written. */
 const names = (n: Partial<Note>) => [n.name, n.pr, n.checks];
 /** A note, or what's given for one, with every known key in its free text replaced by [key]; the very same if there's none. */
@@ -220,8 +220,8 @@ export function openMemory(o: MemoryOptions) {
     const id = f.slice(0, -3);
     let n: Note | null = null;
     try { n = dec(readFileSync(join(notesDir, f), "utf8")); } catch {}
-    if (!n || n.id !== id) { log(`[memory] ${f} isn't a note this host can read: left as it is`); continue; }
-    if (!macOk(n)) { n.untrusted = true; log(`[memory] ${f} wasn't written by this host (its MAC doesn't match): shown as such, never as the person's word`); }
+    if (!n || n.id !== id) { log(`[memory] ${f} isn't a note Sagebrush can read: left as it is`); continue; }
+    if (!macOk(n)) { n.untrusted = true; log(`[memory] ${f} wasn't written by Sagebrush (its MAC doesn't match): shown as such, never as the person's word`); }
     notes.set(id, n);
   }
   // (a new version written whose old one wasn't marked (a crash between the two writes): marked now; one the host
@@ -408,8 +408,8 @@ export function openMemory(o: MemoryOptions) {
     if (old && !notes.get(old.id)!.superseded_by) {
       if (here(old) && supersedesAtOnce(old, who)) {
         try { const o2 = supersededBy(old, n.id, t); if (save(o2)) warns.push(`in the note it replaces, ${MASKED}`); tell(o2); }
-        catch (e) { warns.push(`the note it replaces couldn't be marked yet (${(e as Error).message}); it will be at the host's next start`); }
-      } else if (forEvery(old) && here(old)) warns.push(`${old.id} is on this host only, so the person can't confirm there that this replaces it: ask them to hide it in the Memory window`);
+        catch (e) { warns.push(`the note it replaces couldn't be marked yet (${(e as Error).message}); it will be at Sagebrush's next start`); }
+      } else if (forEvery(old) && here(old)) warns.push(`${old.id} is on this computer only, so the person can't confirm there that this replaces it: ask them to hide it in the Memory window`);
       else warns.push(`it replaces ${old.id} only once the person confirms it${supersedesAtOnce(old, who) ? "" : ` (that note is ${old.author.by === "person" ? "the person's" : old.provenance === "confirmed" || old.pinned || old.approved ? "one the person vouched for" : old.edits?.length ? "one the person edited" : "another conversation's"})`}`);
     }
     if (kind === "lesson" && !triggers.length) warns.push("it has no triggers, so it's found by search but not shown at the moment it matters; give triggers (a command, or edit:<part of a path>) with replaces to add them");
@@ -487,7 +487,7 @@ export function openMemory(o: MemoryOptions) {
     if (e.undone) return { ok: false, why: "it was already undone" };
     if (e.undoes) return { ok: false, why: "an undo isn't undone; do the edit again instead" };
     if (e.action === "import") return { ok: false, why: "an upload is undone in parts" };
-    if (e.masked === "name") return { ok: false, why: "a name, a PR or a check in it had a key this host knows, so it wasn't kept: change the note by hand instead" };
+    if (e.masked === "name") return { ok: false, why: "a name, a PR or a check in it had a key Sagebrush knows, so it wasn't kept: change the note by hand instead" };
     for (const c of e.changes) {
       const cur = notes.get(c.id);
       if (c.after && (!cur || cur.version !== c.after.version)) return { ok: false, why: `${c.id} changed since (version ${cur?.version ?? "none"}, not ${c.after.version}); undoing would overwrite that` };
@@ -540,7 +540,7 @@ export function openMemory(o: MemoryOptions) {
       if (!changes.length) return { ok: false, why: stopped ? `it couldn't be saved: ${stopped}` : pages ? EVERY : "every note of it was changed or put away since" };
       const entry: LogEntry = { id: `c-${randomBytes(6).toString("hex")}`, at: now(), action: "undo", summary: `undid: ${e.summary}`, changes, undoes: id };
       try { writeLog([...history.map((x) => (x.id === id && !stopped ? { ...x, undone: now() } : x)), entry]); } catch (err) { log(`[memory] an undo wasn't written to the log: ${(err as Error).message}`); }
-      return stopped ? { ok: false, why: `${changes.length} of its notes are put away, the rest couldn't be saved: ${stopped}. Undo it again to go on` } : { ok: true, entry, ...(pages ? { warn: `${pages} of its notes ${pages === 1 ? "is" : "are"} for every host: hide ${pages === 1 ? "it" : "them"} under Every host` } : {}) };
+      return stopped ? { ok: false, why: `${changes.length} of its notes are put away, the rest couldn't be saved: ${stopped}. Undo it again to go on` } : { ok: true, entry, ...(pages ? { warn: `${pages} of its notes ${pages === 1 ? "is" : "are"} for every computer: hide ${pages === 1 ? "it" : "them"} under Every computer` } : {}) };
     } finally { undoing.delete(id); }
   }
   /** Notes from a file the person chose. What a file says of who confirmed or approved a note is the person's word only
@@ -641,7 +641,7 @@ export function openMemory(o: MemoryOptions) {
       const forMe = isFor(n, who, o.whoseWas) && what.archived === true;
       if (n.provenance === "confirmed" && !forMe) return { ok: false, why: "a note the person confirmed is theirs to change" };
       // (a handoff is the recipient's to archive once it's done: never its writer's, so it can't vanish before delivery)
-      if (n.scope === "global" && (n.pinned || n.approved)) return { ok: false, why: "a note the person pinned or approved for every host is theirs to change" };
+      if (n.scope === "global" && (n.pinned || n.approved)) return { ok: false, why: "a note the person pinned or approved for every computer is theirs to change" };
       if ((n.signed || n.edits?.length) && !forMe) return { ok: false, why: "a note the person changed is theirs to put away" };
       const own = n.kind !== "handoff" && n.author.by === "agent" && n.author.host === o.host && n.source?.conversation === who.conversation;
       if (!own && !forMe) return { ok: false, why: `an agent archives only notes its own conversation wrote; ${n.id} is ${n.author.by === "person" ? "the person's" : "another conversation's"}` };

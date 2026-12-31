@@ -45,14 +45,14 @@ export function openTell(o: {
   /** whether a conversation is still here, and whether it had a turn */
   known: (chat: string) => boolean;
   /** what became of a message in a conversation here (chats.ts) */
-  became: (chat: string, id: string) => "queued" | "starting" | "had" | "unsure" | "stopped" | "late" | "dropped" | null | undefined;
+  became: (chat: string, id: string) => "queued" | "starting" | "had" | "unsure" | "stopped" | "late" | "archived" | "dropped" | null | undefined;
   /** what this host is called in an agent's address, and its id */
   place: string; id: string;
   log?: (s: string) => void; now?: () => number;
 }) {
   const log = o.log ?? (() => {}), now = o.now ?? Date.now, path = join(o.dir, "reads.json");
   let st: State = STATE.initial(), writable = true;
-  try { st = readState(path, STATE); } catch (e) { writable = !/written by a newer host/.test((e as Error).message); log(`[board] ${(e as Error).message}: who read what is counted afresh`); }
+  try { st = readState(path, STATE); } catch (e) { writable = !/written by a newer (?:Sagebrush|host)/.test((e as Error).message); log(`[board] ${(e as Error).message}: who read what is counted afresh`); }
   const last = (l: Record<string, Mark>) => Math.max(0, ...Object.values(l).map((m) => Math.max(m.readAt ?? 0, m.toldAt ?? 0)));
   function save() {
     const posts = Object.entries(st.posts), threads = Object.entries(st.threads);
@@ -75,8 +75,9 @@ export function openTell(o: {
     if (!x.to) return { is: "sent" };
     switch (its) {
       case "queued": case "starting": return { is: "going" };
-      case "unsure": return { is: "no", why: "its host stopped as it was being given to it, and it isn't known whether it had it" };
+      case "unsure": return { is: "no", why: "Sagebrush stopped there as it was being given to it, and it isn't known whether it had it" };
       case "stopped": return { is: "no", why: "the person stopped that agent before it got to it" };
+      case "archived": return { is: "no", why: "that agent was archived by its person before it got to it" };
       case "dropped": return { is: "no", why: !inScope(post, x) ? "it left the group this thread is for before it got to it" : "its turn ended before it got to it" };
       case null: return x.is === "held" ? { is: "no", why: "it was discarded before it went" } : { is: "sent" };
       default: return { is: "sent" };
@@ -104,7 +105,7 @@ export function openTell(o: {
   }
   const hasRead = (chat: string, thread: string, n: number) => { const m = st.threads[thread]?.[chat]; return !!m && (n <= (m.read ?? 0) || !!m.also?.includes(n)); };
   /** What it's told: where the post stands, then its words. */
-  const words = (t: Thread, p: Post, here: boolean, named: boolean) => `[On the message board, thread ${t.id} ${JSON.stringify(t.title)}: this post, ${p.id}, ${named ? "names you" : "is for you"}.${here ? " Reply there (board_reply) with what the others should read too, or to its author alone (send_message)." : " That board is on its author's host: answer its author (send_message)."}]\n\n${p.text}`;
+  const words = (t: Thread, p: Post, here: boolean, named: boolean) => `[On the message board, thread ${t.id} ${JSON.stringify(t.title)}: this post, ${p.id}, ${named ? "names you" : "is for you"}.${here ? " Reply there (board_reply) with what the others should read too, or to its author alone (send_message)." : " That board is on its author's computer: answer its author (send_message)."}]\n\n${p.text}`;
 
   const groupOf = (scope: string) => (scope.startsWith("group:") ? scope.slice(6) : undefined);
   /** The agent a name means to this one; or why it can't be told. (undefined why: nobody has that name) */
@@ -191,7 +192,7 @@ export function openTell(o: {
       const say = (is: Telling["is"]) => how.filter((y) => y.x.is === is), at = (y: { x: Telling; called?: string }) => `@${y.called ?? y.x.name}`, got = how.filter((y) => y.x.is === "sent" || y.x.is === "going");
       return [
         got.length ? ` ${got.map(at).join(", ")} got it as a message from you: don't send it again.` : "",
-        ...got.filter((y) => loose.delete(p.id + y.x.name)).map((y) => ` ${at(y)} is on a host of an older version: if it leaves the group before it reads this, it's given it all the same.`),
+        ...got.filter((y) => loose.delete(p.id + y.x.name)).map((y) => ` ${at(y)} is on a computer with an older Sagebrush: if it leaves the group before it reads this, it's given it all the same.`),
         ...say("held").map((y) => ` For ${at(y)} it's held: ${y.x.why ?? "it goes as soon as it can"}`),
         ...say("no").map((y) => ` ${at(y)} wasn't sent it: ${y.x.why!.replace(/\.$/, "")}.`),
         nobody.length ? ` No agent you can write to is called ${nobody.map((n) => `@${n}`).join(", ")}.` : "",

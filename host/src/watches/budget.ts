@@ -55,7 +55,7 @@ export const BUDGET_STATE: StateFormat<State> = {
   },
 };
 
-export type BudgetOptions = { file: string; now?: () => number; active: () => string[]; costs?: (chat: string) => boolean; /** a line for the person, in the conversation */ notice?: (chat: string, text: string) => void; /** …and one for its agent, now or with its next turn */ tell?: (chat: string, text: string) => void; /** a source of wakes, in words */ called?: (source: string) => string; log?: (s: string) => void };
+export type BudgetOptions = { file: string; /** this computer's name, for the person's lines */ place?: string; now?: () => number; active: () => string[]; costs?: (chat: string) => boolean; /** a line for the person, in the conversation */ notice?: (chat: string, text: string) => void; /** …and one for its agent, now or with its next turn */ tell?: (chat: string, text: string) => void; /** a source of wakes, in words */ called?: (source: string) => string; log?: (s: string) => void };
 
 export class WakeBudget {
   private st: State;
@@ -111,7 +111,7 @@ export class WakeBudget {
     const said = Object.fromEntries(Object.entries(this.st.said ?? {}).filter(([, at]) => t - at < DAY));
     // (noted first: a host that can't write it says nothing, rather than the same at every try)
     try { this.commit({ ...this.st, said: { ...said, [key]: t } }); this.o.notice?.(chat, own
-      ? `This chat reached its limit of ${s.limit} automatic wakes in 24 hours on a paid OpenRouter model.${this.from(chat, "its")} Further wakes will wait. To change the limit, open Activity and choose “Paid OpenRouter wakes per chat” in this host’s ⋯ menu.`
+      ? `This chat reached its limit of ${s.limit} automatic wakes in 24 hours on a paid OpenRouter model.${this.from(chat, "its")} Further wakes will wait. To change the limit, open Activity and choose “Paid OpenRouter wakes per chat” in ${this.o.place ? `${this.o.place}’s` : "the computer’s"} ⋯ menu.`
       : `Its agent isn't woken by itself for now: ${s.why}.${this.from(chat, "this chat's")} Further wakes wait. To allow more, open Activity.`); }
     catch (e) { this.o.log?.(`[budget] couldn't say that a wake limit is reached: ${(e as Error).message}`); return; }
     this.tellAgent(chat, s.why);
@@ -131,7 +131,7 @@ export class WakeBudget {
   spent(chat: string): (Spent & { why: string }) | null {
     const used = this.used(), limit = this.limit(), its = this.used(chat);
     if (this.capped(chat)) return { of: "chat", used: its, limit: this.paidDaily(), why: `this paid OpenRouter chat reached its limit of ${this.paidDaily()} wakes in 24 hours` };
-    if (used >= limit) return { of: "host", used, limit, why: `this host's wake budget is used (${used} of ${limit} in 24 hours)` };
+    if (used >= limit) return { of: "host", used, limit, why: `${this.o.place ?? "the computer"}'s wake budget is used (${used} of ${limit} in 24 hours)` };
     if (this.over(chat)) return { of: "share", used: its, limit, why: `this conversation used ${its} wakes in 24 hours, ${BUDGET.burst}× its share` };
     return null;
   }

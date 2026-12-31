@@ -46,10 +46,28 @@ function builtHere(name: string, root: string): boolean {
   return state === "local" || (state === "unidentified" && pinsState(root) === "pending");
 }
 
+/** The commit it's built from, as `sagebrush-host licenses` says it. None where `root` is no checkout, or has changes: a
+ *  release isn't made then. */
+export function sourceCommit(root = join(here, "..")): string | null {
+  const git = (...a: string[]) => { const r = Bun.spawnSync(["git", "-C", root, ...a], { stdout: "pipe", stderr: "ignore" }); return r.exitCode === 0 ? r.stdout.toString().trim() : null; };
+  const c = git("rev-parse", "HEAD");
+  return c && /^[0-9a-f]{40}$/.test(c) && git("status", "--porcelain", "--untracked-files=no") === "" ? c : null;
+}
+
+/** The licences' text is that of the Bun it's built with: another version's says other sources. */
+export function checkNotices(bun = process.versions.bun, root = join(here, "..")): void {
+  const of = /^Notice: \S+ is made with Bun (\S+) /.exec(readFileSync(join(root, "packages", "sagebrush", "BUN-NOTICES.txt"), "utf8"))?.[1];
+  if (of !== bun) throw new Error(`packages/sagebrush/BUN-NOTICES.txt is for Bun ${of}, and this is Bun ${bun}: make it again (bun scripts/bun-notices.mjs ${bun})`);
+}
+
 export function buildHost(o: { version?: string; out: string; targets: string[]; keys?: { active: string; recovery: string }; /** the program (a test's own) */ entry?: string }): string[] {
   if (o.version !== undefined && !VERSION_RE.test(o.version)) throw new Error(`not a version: ${o.version}`);
   const keys = buildKeys(o.keys);
   if (!o.entry) checkCore(undefined, !!o.keys);
+  // (one of a developer's own, with keys of its own or no version, may be of a changed folder and another Bun)
+  const source = sourceCommit(), release = !!o.version && !o.keys;
+  if (release) checkNotices();
+  if (release && !source) throw new Error("a release is built from a commit: this folder is none, or has changes");
   mkdirSync(o.out, { recursive: true });
   const made: string[] = [];
   for (const t of o.targets) {
@@ -58,6 +76,7 @@ export function buildHost(o: { version?: string; out: string; targets: string[];
     // (it reads no settings from the folder it starts in)
     const args = ["build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", `--target=bun-${t}`, "--minify-syntax", "--minify-whitespace",
       ...(o.version ? ["--define", `SB_BUILD_VERSION=${JSON.stringify(o.version)}`] : []),
+      ...(source ? ["--define", `SB_BUILD_SOURCE=${JSON.stringify(source)}`] : []),
       "--define", `SB_ACTIVE_KEY=${JSON.stringify(keys.active)}`, "--define", `SB_RECOVERY_KEY=${JSON.stringify(keys.recovery)}`,
       o.entry ?? join(here, "src", "cli.ts"), "--outfile", exe];
     const r = Bun.spawnSync([process.execPath, ...args], { stdout: "pipe", stderr: "pipe" });

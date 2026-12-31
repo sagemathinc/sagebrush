@@ -42,9 +42,9 @@ export type ModelView = Omit<ModelEntry, "key" | "run" | "readChats" | "ghReads"
   levels?: string[]; level?: string; context?: number;
   key: string | null; /** the first model here with the same key: two keys are told apart by it, and nothing of a key goes out for that */ keyAs?: string; where: string; label: string; web: boolean; run: boolean; readChats: boolean; ghReads: boolean; readMarks: boolean; warnings: string[] };
 /** Said wherever a switch is on for a model: the person turned it on knowing this. */
-export const RUN_WARNING = "Run is on: on a shared host, this model's commands run as you and can read this host's keys and the stored model keys; text the model reads (web pages, files) could steer it.";
-export const CHATS_WARNING = "Reading chats is on: this model can read and search this host's other conversations (not private ones); what it reads there could steer it.";
-export const GH_WARNING = "GitHub reads are on: this model's tools can read GitHub as this host's sign-in sees it, private repositories included; what it reads there could steer it.";
+export const RUN_WARNING = "Run is on: on a shared computer, this model's commands run as you and can read Sagebrush's keys and the stored model keys; text the model reads (web pages, files) could steer it.";
+export const CHATS_WARNING = "Reading chats is on: this model can read and search the other conversations here (not private ones); what it reads there could steer it.";
+export const GH_WARNING = "GitHub reads are on: this model's tools can read GitHub as the sign-in there sees it, private repositories included; what it reads there could steer it.";
 export const MARKS_WARNING = "Bookmarks are on: this model can search your bookmarks and history, from all your devices; what it finds is sent to where the model runs.";
 /** The switches, by the tag a host tool carries (tools/table.ts `uses`): a tool with a tag none of these name is never
  *  offered to an open model. */
@@ -128,16 +128,16 @@ export class ModelStore {
     if (!MODEL_ID_RE.test(model)) throw new Error("model: a model id (letters, digits, . _ : / @ -)");
     if (isBatchId(model)) throw new Error(BATCH_ONLY);
     const base = p.provider === "openrouter" ? (this.o.openRouterBase ?? OPENROUTER) : baseOf(p.base ?? "");
-    if (!base) throw new Error("base: the endpoint's URL: https:// (http:// only on this computer or your own network), with no user, query or fragment (ending in /v1 as a rule)");
+    if (!base) throw new Error("base: the endpoint's URL: https:// (http:// only for localhost or your own network), with no user, query or fragment (ending in /v1 as a rule)");
     const from = p.keyOf === undefined ? null : this.raw(p.keyOf);
-    if (p.keyOf !== undefined && (p.provider !== "openrouter" || p.key !== undefined || from?.provider !== "openrouter" || !from.key)) throw new Error("keyOf: another OpenRouter model of this host whose key it takes, in place of a key");
+    if (p.keyOf !== undefined && (p.provider !== "openrouter" || p.key !== undefined || from?.provider !== "openrouter" || !from.key)) throw new Error("keyOf: another OpenRouter model here whose key it takes, in place of a key");
     const key = from?.key ?? (p.key ?? "").trim();
     if (!from && /\s/.test(key)) throw new Error("key: it has a space or a line break in it: copy it again");
     if (!from && /[^\x21-\x7e]/.test(key)) throw new Error("key: there's a character in it that no key has: copy it again");
     if (key.length > 400 || (key && key.length < 8)) throw new Error("key: that doesn't look like a key (at least 8 characters, or none for an endpoint that takes none)");
     const was = this.all.find((m) => m.provider === p.provider && m.base === base && m.model === model);
     if (p.provider === "openrouter" && !key && !was?.key) throw new Error("key: OpenRouter needs your key");
-    if (!was && this.all.length >= MAX_MODELS) throw new Error(`at most ${MAX_MODELS} open models on a host`);
+    if (!was && this.all.length >= MAX_MODELS) throw new Error(`at most ${MAX_MODELS} open models on a computer`);
     const name = (p.name?.trim() || model.split("/").pop()!).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60);
     const m: ModelEntry = {
       id: was?.id ?? `om${randomBytes(4).toString("hex")}`, provider: p.provider, base, model, name, key: key || was?.key || "", added: Date.now(),
@@ -155,7 +155,7 @@ export class ModelStore {
   /** Its routing and search choices, changed by the person; all of them or none (a refused change changes nothing). */
   set(id: string, p: { allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; readMarks?: boolean; name?: string }): ModelView {
     const m = this.raw(id);
-    if (!m) throw new Error("no such open model on this host");
+    if (!m) throw new Error("no such open model here");
     const next: ModelEntry = { ...m };
     if (p.allowCollection !== undefined) { if (p.allowCollection) next.allowCollection = true; else delete next.allowCollection; }
     if (p.zdr !== undefined) { if (p.zdr) next.zdr = true; else delete next.zdr; }

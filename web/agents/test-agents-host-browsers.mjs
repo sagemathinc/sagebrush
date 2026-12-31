@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { keyOf, newDevice, pairedClient } from "../../host/test/client.mjs";
 import { check, tempHome } from "../../host/test/kit.mjs";

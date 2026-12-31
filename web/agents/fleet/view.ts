@@ -34,14 +34,14 @@ export type Known<T> = T | "unknown";
 
 export const TEXT = {
   unverified: "Unverified report",
-  notReported: "This host hasn't reported yet",
+  notReported: "It hasn't reported yet",
   unknown: "unknown",
   stale: "stale",
   health: { ok: "ok", degraded: "degraded", failing: "failing" } satisfies Record<Health, string>,
   run: { provisioned: "provisioned", running: "running", paused: "paused", stopped: "stopped", revoked: "revoked", deleted: "deleted" } satisfies Record<Run, string>,
   fence: {
     lease: "waiting for an execution lease (offline more than 10 minutes, or a generation change)",
-    transferred: "moved to another host",
+    transferred: "moved to another computer",
     restore: "restored, waiting for resume",
     backup: "a backup is running",
     expiry: "the grant expired",
@@ -61,8 +61,8 @@ export const TEXT = {
   grant: {
     none: "no grant yet",
     applied: "applied",
-    waiting: "waiting for the host",
-    narrowing: "narrowing: waiting for the host",
+    waiting: "waiting for its computer",
+    narrowing: "narrowing: waiting for its computer",
   },
 } as const;
 
@@ -98,7 +98,7 @@ export type AgentReport = Readonly<{
   restore: Known<Restore> | null;
 }>;
 
-/** A host's report as the page shows it. "none": nothing to show ("This host hasn't reported yet"). */
+/** A host's report as the page shows it. "none": nothing to show ("It hasn't reported yet"). */
 export type HostReport =
   | Readonly<{ kind: "none" }>
   | Readonly<{

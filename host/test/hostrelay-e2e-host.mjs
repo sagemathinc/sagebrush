@@ -2,7 +2,7 @@
 // to the hosted relay at RELAY (its Worker in Miniflare), a client pairing and calling through it, and what crossed.
 // Then the page's own client (web/workspace/hostlink): twenty connections at once, and a relay that starts again.
 // Prints one JSON line of results; the Node suite checks them. Not a suite of its own (no ci header).
-//   RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... bun host/test/hostrelay-e2e-host.mjs
+//   RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... ONE_TOKEN=... bun host/test/hostrelay-e2e-host.mjs
 import { webcrypto } from "node:crypto";
 import { join } from "node:path";
 import { textOf } from "../src/global/records.ts";
@@ -86,7 +86,7 @@ const maxes = [], page = async (device, code, headers = {}) => {
 {
   const k = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), key = Buffer.from(await webcrypto.subtle.exportKey("raw", k.publicKey)).toString("base64url");
   const mk = (name, token) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], relay: { url: relay, token }, site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (l) => lines.push(l) });
-  const Hs = [mk("one", process.env.HOST_TOKEN), mk("two", process.env.CLIENT_TOKEN)], keysOf = (x) => x.transport.keys;
+  const Hs = [mk("one", process.env.ONE_TOKEN), mk("two", process.env.CLIENT_TOKEN)], keysOf = (x) => x.transport.keys;
   await until(() => Hs.every((x) => x.transport.link.up), 15_000);
   const records = [];
   for (const x of Hs) { const r = { v: 2, kind: "host", of: b64u(keysOf(x).noise.raw), after: [], n: 1, by: { key }, data: { id: keysOf(x).id, name: "h", linked: true } }; records.push({ ...r, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(textOf(r)))).toString("base64url") }); }

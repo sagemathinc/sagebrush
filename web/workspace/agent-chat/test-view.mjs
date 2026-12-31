@@ -43,6 +43,18 @@ check(/Code · python/.test(artifactLabel(t.artifacts[1])) && artifactLabel(t.ar
 // ---- a thread kept from before (localStorage), never through apply: the view checks and escapes on its own
 const kept = { kind: "code", id: "k", title: "k", lang: HOSTILE, body: "" };
 check(artifactLabel({ kind: "code", title: "a.txt", path: "/a.txt" }) === "Text" && artifactLabel({ kind: "code", title: "a.txt.py", path: "/a.txt.py" }) === "Code", "a plain text file's card says Text");
+// ---- a picture an agent drew
+{
+  const pic = (o = {}, ev = {}, over = false) => { const th = newThread("c", "x"); let q = 0; const add = (e) => apply(th, { seq: ++q, turn_id: "t", ...e }, 1); add({ type: "turn_started" }); add({ type: "tool_call_started", call: "s", tool: "Ran command", name: "Ran command", summary: "ls" }); add({ type: "tool_call_finished", call: "s", status: "ok", duration_ms: 1, summary: "ls" }); add({ type: "tool_call_started", call: "d", tool: "Drew a picture", name: "Drew a picture", summary: "" }); if (ev) add({ type: "tool_call_finished", call: "d", status: "ok", duration_ms: 1, summary: `a "cat" <b>`, picture: { path: "Attachments/x.png", w: 300, h: 200 }, ...ev }); if (over) add({ type: "turn_finished", outcome: "completed" }); return turnNode(th, th.entries[0], { answer() {}, openArtifact() {}, md: (x) => x, next: true, picture: () => null, ...o }); };
+  const html = (...a) => pic(...a).innerHTML, at = html({ picture: (p) => ({ url: `blob:${p}` }) });
+  check(/data-picture="Attachments\/x\.png"[^>]*--w:300;--h:200[^>]*><img src="blob:Attachments\/x\.png" alt="a &quot;cat&quot; &lt;b[&>]/.test(at) && /2 steps/.test(at), "a picture it drew: shown after its steps, with what it's of", at.slice(0, 600));
+  check(/data-picture=[^>]*--w:300;--h:200[^>]*><span/.test(html()) && !/<img/.test(html()), "...in a box of its size while it isn't at hand");
+  check(!/data-picture/.test(html({ picture: undefined })), "...and none where pictures aren't shown");
+  check(/Drawing a picture/.test(html({}, null)) && !/data-picture/.test(html({}, null)), "while it draws: its step says so");
+  const no = html({}, { status: "error", summary: "not drawn", picture: undefined }, true);
+  check(!/steps/.test(no) && /Picture <code>not drawn/.test(no) && !/Drew/.test(no), "not drawn: its step stands by itself and says why", no.slice(0, 600));
+  for (const p of [{ path: "Attachments/x.png", w: 0, h: 5 }, { path: "Attachments/x.png", w: 9000, h: 5 }, { path: "Attachments/x.png", w: '1;"><script>', h: 5 }, { path: 5, w: 5, h: 5 }, { w: 5, h: 5 }, "x", null]) check(!/data-picture|script/.test(html({}, { picture: p })), "a picture that isn't one as it should be: none", JSON.stringify(p));
+}
 check(!bad(artifactLabel(kept)) && artifactLabel(kept) === "Code", "a kept artifact with a hostile language: its label shows none (as text, never markup)", artifactLabel(kept));
 check(!bad(artifactLabel({ ...kept, lang: "<b>x" })) && artifactLabel({ ...kept, lang: "c++" }) === "Code · c++", "…a language with markup characters isn't a name; c++ is", [artifactLabel({ ...kept, lang: "<b>x" }), artifactLabel({ ...kept, lang: "c++" })]);
 const tool = toolHtml({ call: "x", tool: "terminal", name: "sh", summary: "ls", status: HOSTILE, output: "" });

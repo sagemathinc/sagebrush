@@ -37,6 +37,7 @@ const server = http.createServer(async (req, res) => {
     if (word === "echo") say(arg);
     if (word === "where") say(JSON.stringify({ pid: process.pid, cwd: process.cwd(), folder, what, env: Object.keys(process.env) }));
     if (word === "child") say(String(spawn("sleep", ["300"], { stdio: "ignore" }).pid));
+    if (word === "apart") spawn("bash", ["-c", String(body.code).slice(6)], { stdio: "ignore", detached: true }).unref();
     if (word === "big") say("é".repeat(Number(arg) / 2));
     if (word === "die") { console.error("Error: out of memory"); process.exit(9); }
     if (word === "wait") for (let i = 0; i < Number(arg) && s.stopped < id; i++) await new Promise((r) => setTimeout(r, 20));

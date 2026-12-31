@@ -215,7 +215,7 @@ try {
   check(await ev(`!${ASK} && window.__before === 1 && document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`) && !logouts.length, "…Escape: still signed in, the focus back on the account's button", logouts);
   await ev(`localStorage.setItem("sb-hosts-v1", JSON.stringify([{ id: "a" }, { id: "b" }]))`);
   const two = await askOut();
-  check(/^This browser forgets its 2 hosts, .*Pair them again/.test(two?.says[1] ?? ""), "…with hosts paired: that they're forgotten", two);
+  check(/^This browser forgets your 2 computers, .*Pair them again/.test(two?.says[1] ?? ""), "…with hosts paired: that they're forgotten", two);
   await ev(`${ASK}.querySelector(".sbacct-foot button").click()`);
   await sleep(500);
   check(await ev(`!${ASK} && window.__before === 1 && localStorage.getItem("sb-hosts-v1") !== null`) && !logouts.length, "…Cancel: still signed in, the hosts still there", logouts);

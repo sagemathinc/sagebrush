@@ -53,7 +53,7 @@ export function openFromProgram(o: { chats: Pick<Chats, "get">; messages: Pick<M
       lately.push(...fresh.map(() => at));
       const saved = chats.map((c, i) => o.watches.wakeSaved(c, line, keys[i])), after = waiting();
       const sent = names.map((name, i): Sent => {
-        if (!saved[i]) return { name, is: "failed", why: "this host couldn't write it down" };
+        if (!saved[i]) return { name, is: "failed", why: "Sagebrush couldn't write it down" };
         const h = after.get(chats[i]);
         return h && ["paused", "limit", "failing"].includes(h.reason) ? { name, is: "held", why: h.why } : { name, is: "sent" };
       });

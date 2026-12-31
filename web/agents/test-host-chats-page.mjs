@@ -11,7 +11,7 @@ import { browser } from "./a14-cases.mjs";
 import { pairingUrl } from "../../host/src/link/pair-link.ts";
 import { Beats } from "../../host/src/beat.ts";
 import { chatId, synthChat } from "../../host/test/synth-chats.mjs";
-import { startHost } from "../../host/src/main.ts";
+import { startHost } from "../../host/test/host-yes.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
 
@@ -52,7 +52,7 @@ try {
   ok(await seen(P, `!!document.querySelector(".sb-hosts-list .sb-chats")`, 5000), "H-1: the Hosts list: the paired host, with Chats");
   await click(P, ".sb-hosts-list .sb-chats");
   ok(await seen(P, `!!document.querySelector("dialog.sb-hostchats[open]") && /Chats on lab box/.test(document.querySelector(".sb-hostchats h3").textContent)`), "C-1: the host's chats window opens, named for the host");
-  ok(await seen(P, `/No chats on this host yet/.test(document.querySelector(".hc-list").textContent) && document.querySelector(".hc-state").textContent === ""`), "C-2: connected, no chats yet");
+  ok(await seen(P, `/No chats on lab box yet/.test(document.querySelector(".hc-list").textContent) && document.querySelector(".hc-state").textContent === ""`), "C-2: connected, no chats yet");
 
   await click(P, ".hc-create");
   ok(await seen(P, `document.querySelectorAll(".hc-item").length === 1 && document.querySelector(".hc-item.on") !== null && !document.querySelector(".hc-compose").hidden`), "C-3: New chat: in the list, shown, with a composer");

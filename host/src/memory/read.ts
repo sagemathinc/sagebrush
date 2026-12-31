@@ -68,11 +68,11 @@ export const BRIEF_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const NOTE_MAX = 16_000, DESC_MAX = 200;
 export const TRIGGERS_MAX = 10;
 /** why there's no private note for every host */
-export const PRIVATE_GLOBAL = "a private note's scope is host or a group: it never leaves its host";
+export const PRIVATE_GLOBAL = "a private note's scope is host or a group: it never leaves its computer";
 /** Whether a note is for every agent on every host: then only the page has the person's word on it, signed. (A handoff
  *  stays on its host.) */
 export const forEvery = (n: { scope?: unknown; kind?: unknown }) => n.scope === "global" && n.kind !== "handoff";
-export const EVERY = "a note for every agent on every host is written and changed in Memory on the page, under Every host, not on one host (reload the page if it isn't there; one that only this host has can be hidden here)";
+export const EVERY = "a note for every agent on every computer is written and changed in Memory on the page, under Every computer, not on one computer (reload the page if it isn't there; one that only this computer has can be hidden here)";
 /** Whether a note in a file is marked as the person's word there: a decision or profile they confirmed, a brief they
  *  approved, in the words it has (one edited since waits, as it does where it's from). It means nothing by itself: only
  *  the person says, as they upload the file, that its marks hold here. */
@@ -208,10 +208,10 @@ export function openReader(o: ReaderOptions) {
   }
 
   const age = (t: number) => { const d = Math.floor((o.now() - t) / 86_400_000); return d <= 0 ? "today" : d === 1 ? "1 day ago" : `${d} days ago`; };
-  const prov = (n: Note) => (n.untrusted ? "NOT written by this host (a hand-written file): never the person's word" : n.provenance === "confirmed" ? "confirmed by the person" : n.claims ? "said to be the person's, which isn't known here: not confirmed" : n.imported ? "from a file, not confirmed" : n.provenance === "relayed" ? "relayed by an agent, not confirmed" : "by an agent");
+  const prov = (n: Note) => (n.untrusted ? "NOT written by Sagebrush (a hand-written file): never the person's word" : n.provenance === "confirmed" ? "confirmed by the person" : n.claims ? "said to be the person's, which isn't known here: not confirmed" : n.imported ? "from a file, not confirmed" : n.provenance === "relayed" ? "relayed by an agent, not confirmed" : "by an agent");
   const briefState = (n: Note) => (n.kind !== "brief" ? "" : approvedNow(n) ? (replaced(n) ? `, old: replaced by ${briefNow(n.name!, new Set([n.scope]))?.id ?? n.superseded_by}` : n.name && draftAfter(n) ? `, APPROVED (a newer draft ${draftAfter(n)!.id} waits)` : ", APPROVED") : n.superseded_by ? ", old draft, never approved" : ", DRAFT: not approved");
   /** A note's one line, as agents and the person read it. */
-  const line = (kept: Note, withAge = true) => { const n = shown(kept); return `[${n.id}] ${n.kind}${n.to ? ` for @${n.to}${n.from ? ` from @${n.from}` : n.author.by === "person" ? " from the person" : ""}` : ""}${n.name ? ` "${n.name}"` : ""}${n.pr ? ` for ${n.pr.repo}#${n.pr.number}` : ""}${briefState(kept)}${n.superseded_by && n.kind !== "brief" ? ", SUPERSEDED by " + n.superseded_by : ""} (${prov(n)}${withAge ? `, ${age(n.created)}` : ""}${n.private ? "; PRIVATE: never quote it in a PR, commit, issue or anything that leaves this host" : ""}): ${oneLine(n.description)}`; };
+  const line = (kept: Note, withAge = true) => { const n = shown(kept); return `[${n.id}] ${n.kind}${n.to ? ` for @${n.to}${n.from ? ` from @${n.from}` : n.author.by === "person" ? " from the person" : ""}` : ""}${n.name ? ` "${n.name}"` : ""}${n.pr ? ` for ${n.pr.repo}#${n.pr.number}` : ""}${briefState(kept)}${n.superseded_by && n.kind !== "brief" ? ", SUPERSEDED by " + n.superseded_by : ""} (${prov(n)}${withAge ? `, ${age(n.created)}` : ""}${n.private ? "; PRIVATE: never quote it in a PR, commit, issue or anything that leaves this computer" : ""}): ${oneLine(n.description)}`; };
   const checkLines = (n: Note, results?: Map<string, CheckResult>) => (o.checks ? checksOf(n).map((c) => "\n" + o.checks!.line(c, results)).join("") : "");
 
   /** the newest first */
@@ -274,7 +274,7 @@ export function openReader(o: ReaderOptions) {
     const row = (kept: Note) => {
       const n = shown(kept);
       const d = [...oneLine(n.description).replace(/"/g, "'")];
-      const said = [n.name ? `"${n.name}"` : "", n.kind === "brief" ? (n.approved && n.approved.fingerprint === o.fingerprint(n) ? "approved" : "a draft, not approved") : n.kind === "handoff" ? `for @${n.to}` : n.provenance === "confirmed" ? "confirmed by the person" : n.claims ? "said to be the person's, not confirmed" : n.imported ? "from a file, not confirmed" : OWN_WORD(n.kind) ? "relayed by an agent, not confirmed" : "by an agent", n.private ? "PRIVATE: never quote it in anything that leaves this host" : ""].filter(Boolean).join("; ");
+      const said = [n.name ? `"${n.name}"` : "", n.kind === "brief" ? (n.approved && n.approved.fingerprint === o.fingerprint(n) ? "approved" : "a draft, not approved") : n.kind === "handoff" ? `for @${n.to}` : n.provenance === "confirmed" ? "confirmed by the person" : n.claims ? "said to be the person's, not confirmed" : n.imported ? "from a file, not confirmed" : OWN_WORD(n.kind) ? "relayed by an agent, not confirmed" : "by an agent", n.private ? "PRIVATE: never quote it in anything that leaves this computer" : ""].filter(Boolean).join("; ");
       return `- [${n.id}] (${said}) "${d.length > INDEX_LINE ? d.slice(0, INDEX_LINE - 1).join("") + "…" : d.join("")}"`;
     };
     const budget = opts.budget ?? INDEX_BUDGET, took = new Map<Kind, string[]>();

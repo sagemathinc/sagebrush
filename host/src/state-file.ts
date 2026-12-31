@@ -64,7 +64,7 @@ export function readState<T>(path: string, f: StateFormat<T>): T {
     data = (raw as { data: unknown }).data;
   } else if (f.migrations?.[0]) { v = 0; data = raw; }
   else throw new StateFileError(path, `not a ${f.name} file (no version); left as it is`);
-  if (v > f.version) throw new StateFileError(path, `written by a newer host (${f.name} version ${v}; this host reads up to ${f.version}): upgrade this host, or restore an older copy; left as it is`);
+  if (v > f.version) throw new StateFileError(path, `written by a newer Sagebrush (${f.name} version ${v}; this one reads up to ${f.version}): upgrade Sagebrush, or restore an older copy; left as it is`);
   const from = v;
   for (; v < f.version; v++) {
     const m = f.migrations?.[v];

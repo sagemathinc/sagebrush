@@ -28,7 +28,7 @@ exec ${join(STUBS, "claude")} "$@"
 `, { mode: 0o755 });
 const H = startHost({ dir, name: "si", work: join(root, "work"), home: root, port: 0, origins: [], site: "https://sagebrush.space/", programs: { which: (n) => (n === "claude" ? join(bin, n) : null), platform: "none-none" }, log: () => {} });
 const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
-const pair = async () => (await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
+const pair = async () => (await pairedClient({ yes: H, ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
 const A = await pair(), B = await pair(), S = { cols: 80, rows: 24 };
 const pids = () => { try { return readFileSync(join(root, "pids"), "utf8").trim().split("\n").map(Number); } catch { return []; } };
 const view = async (id) => (await A.call("accounts.list", {})).result.agents.find((a) => a.agent === "claude").accounts.find((a) => a.id === id);

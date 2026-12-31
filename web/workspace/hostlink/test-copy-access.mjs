@@ -79,7 +79,7 @@ await S.keepOnly(new Set(["a"]));
 ok((await S.get("a")) !== null && (await S.get("b")) === null && rows().size === 1, "a host that's gone: what opened its copy is too", [...rows().keys()]);
 kv.set(HOSTS_KEY, "{");
 await S.keepOnly(new Set());
-ok((await S.get("a")) !== null, "the list of hosts can't be read: nothing is forgotten for that");
+ok((await S.get("a")) !== null, "the list of computers can't be read: nothing is forgotten for that");
 paired();
 await S.keepOnly(new Set());
 ok(!dbs.has(HOST_COPIES_DB), "no host left: all of it goes, the key too");

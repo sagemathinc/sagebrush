@@ -89,13 +89,13 @@ export type HostStatus = {
   notebooks?: number;
   /** what's sent while a restart waits is kept for after it, and the turns that "now" stops go on then */
   keeps?: true;
-  ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number; paused?: boolean }; note?: { text: string };
+  ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number; paused?: boolean; stopped?: true }; note?: { text: string };
 };
 /** `off`: the relay the link names, by its address, doesn't bring anyone here now, and why (link/relaylink.ts RelayOff) */
 export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number; off?: { at: string; why: string; token: boolean; down: boolean } };
 /** Text from an answer, or a file, on one line for a terminal: no control characters, and not endless. */
 export const plain = (s: unknown, max = 600) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, max);
-const bad = (what: string): never => { throw new Error(`the host's answer has no usable ${what}`); };
+const bad = (what: string): never => { throw new Error(`Sagebrush's answer has no usable ${what}`); };
 const int = (x: unknown, what: string, min = 0, max = Number.MAX_SAFE_INTEGER) => (Number.isSafeInteger(x) && (x as number) >= min && (x as number) <= max ? (x as number) : bad(what));
 const version = (x: unknown) => (typeof x === "string" && VERSION_RE.test(x) ? x : bad("version"));
 const map = (x: unknown): Record<string, unknown> => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : bad("fields"));
@@ -110,7 +110,7 @@ export function checkStatus(x: unknown): HostStatus {
     ...(w ? { waiting: { why: plain(w.why), ...(w.port === undefined ? {} : { port: portOf(w.port) }) } } : {}),
     ...(a.keeps === true ? { keeps: true as const } : {}),
     ...(a.ready === undefined ? {} : { ready: version(a.ready) }),
-    ...(d ? { draining: { to: version(d.to), when: d.when === "now" ? ("now" as const) : ("idle" as const), waiting: int(d.waiting, "number of turns"), paused: d.paused !== false } } : {}),
+    ...(d ? { draining: { to: version(d.to), when: d.when === "now" ? ("now" as const) : ("idle" as const), waiting: int(d.waiting, "number of turns"), paused: d.paused !== false, ...(d.stopped === true ? { stopped: true as const } : {}) } } : {}),
     ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }),
     ...(a.note === undefined ? {} : { note: { text: plain(map(a.note).text) } }),
   };
@@ -123,19 +123,25 @@ export function checkPair(x: unknown): PairAnswer {
   const off = a.off === undefined ? null : map(a.off);
   return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}), ...(off ? { off: { at: plain(off.at, 200), why: plain(off.why, 200), token: off.token === true, down: off.down === true } } : {}) };
 }
-export type Done = { ok: true; to?: string; waiting?: number; notebooks?: number } | { ok: false; error: string };
+export type Done = { ok: true; to?: string; waiting?: number; notebooks?: number; stopped?: true } | { ok: false; error: string };
 export function checkDone(x: unknown): Done {
   const a = map(x);
   if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
-  return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }), ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }) };
+  return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }), ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }), ...(a.stopped === true ? { stopped: true as const } : {}) };
 }
-export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number; /** signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true };
+export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number; /** signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true; /** nobody has said yet that it's the person's: it can do nothing here */ unanswered?: true; /** …and it asks no more, till it's told to ask again */ asksNoMore?: true };
+export type LetInNow = { ok: true; name: string; kind: string; code: string } | { ok: false; error: string };
+export function checkAnswered(x: unknown): LetInNow {
+  const a = map(x);
+  if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
+  return { ok: true, name: plain(a.name, 80), kind: plain(a.kind, 20), code: typeof a.code === "string" && CODE_RE.test(a.code) ? a.code : bad("code") };
+}
 export const CODE_RE = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/;
 export function checkBrowsers(x: unknown): PairedBrowser[] {
   const l = map(x).browsers;
   return (Array.isArray(l) ? l : bad("browsers")).map((v) => {
     const b = map(v);
-    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) };
+    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.unanswered === true ? { unanswered: true as const } : {}), ...(b.asksNoMore === true ? { asksNoMore: true as const } : {}), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) };
   });
 }
 /** Of an agent's file (agentfile/): what was made, or what it became. This user's own host said it, over its own socket. */
@@ -178,7 +184,16 @@ export function checkSubscriptions(x: unknown): { ok: true; move: boolean; ask: 
   if (a.ok !== true) return { ok: false, error: plain(a.error) || "it couldn't be done" };
   return typeof a.move === "boolean" && typeof a.ask === "boolean" ? { ok: true, move: a.move, ask: a.ask } : bad("choice");
 }
-const CHECKS = { subscriptions: checkSubscriptions, agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+/** Everything on that computer stopped, or going on. `left`: programs that couldn't be stopped; `nothing`: it wasn't stopped;
+ *  `newer`: it was stopped again meanwhile; `site`: the site couldn't be asked whether there's a stop. */
+export type StopSaid = { ok: true; paused: boolean; already?: true; left?: number; nothing?: true; newer?: true; site?: true } | { ok: false; error: string };
+export function checkStop(x: unknown): StopSaid {
+  const a = map(x);
+  if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
+  const is = <K extends string>(k: K) => (a[k] === true ? { [k]: true } as { [P in K]: true } : {});
+  return { ok: true, paused: typeof a.paused === "boolean" ? a.paused : bad("state"), ...is("already"), ...is("nothing"), ...is("newer"), ...is("site"), ...(a.left === undefined ? {} : { left: int(a.left, "number of programs") }) };
+}
+const CHECKS = { pause: checkStop, resume: checkStop, subscriptions: checkSubscriptions, agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, answer: checkAnswered, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */

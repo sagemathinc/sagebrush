@@ -6,6 +6,8 @@
 // - a client by its key: a nonce to sign, once; refused with another key, another host, another nonce, or a key nobody let
 //   in; what's in the table is no token; only to its account's hosts; so many may stand there unproven;
 // - its registration, with no token: how its person's page reaches it once;
+// - a token is one host's: the first that registers with it; another is refused, as a host and as a client; once that host
+//   has said that it signs, the token alone is nobody's way in;
 // - its end: taken away, everything it has open ends at once; also while it's being let in, and where nobody told the
 //   object; its person's sign-out isn't its end, their account's is.
 //   node web/cloud/hostrelay/test-hostrelay-keys.mjs
@@ -225,6 +227,67 @@ const H = await hostOf(ca, "host A"), HB = await hostOf(cb, "host B");
   await post("/api/relay/v1/tokens/revoke", { id: its?.id }, { cookie: ca });
   ok((await d.leg.closedWith()) === 4403 && (await wrong(await both(), 4403)), "the token revoked: what it admitted ends, and it doesn't come in again", d.leg.closed);
   t.leg.close();
+}
+// ---- a token is one host's, the first that registers with it
+{
+  const signs = { mangle: (m) => ({ ...m, signs: 1 }) }, tok = async (label, cookie = ca) => (await newToken(cookie, label)).body;
+  const row = (t) => db.prepare("SELECT one_host, bound_host, signs FROM relay_tokens WHERE id = ?1").bind(t.id).first();
+  const refused = async (r) => { const code = await r.L.closedWith(); return r.okMsg?.t === "refused" && r.okMsg.why === "other-host" && code === 4429; };
+  /** A client with the token, that signs with s, or (s null) has the token alone */
+  const reach = async (token, s, h, headers = {}) => {
+    const d = await dial(`/relay/v1/connect?host=${h.id}`, headers);
+    d.leg.send(JSON.stringify({ t: "connect", token, ...(s ? { key: b64u(s.pub) } : {}) }));
+    if (s) { const ch = await d.leg.json(); d.leg.send(JSON.stringify({ t: "connect", token, key: b64u(s.pub), sig: s.sign(reachText(ORIGIN, h.id, ch?.nonce)) })); }
+    return d;
+  };
+  const through = async (d, h) => { const m = await h.L.json(2000); if (m?.t !== "open") return false; const a = await accept(h.s, h.id, m.pipe); a.leg.send("hi"); return (await d.leg.next()) === "hi"; };
+  const X = newSigner(), t = await tok("one host"), s1 = newSigner();
+  ok((await row(t)).one_host === 1 && (await row(t)).bound_host === null, "a new token is for one host, and hasn't one yet");
+  const c0 = await reach(t.token, null, H);
+  ok(await through(c0, H), "…so far a terminal's token too: it opens a pipe by itself");
+  c0.leg.close();
+  const two = [s1, X], both = await Promise.all(two.map((s) => register(s, t.token, signs))), n = both.findIndex((r) => r.okMsg?.t === "ok"), S = two[n], O = two[1 - n];
+  ok(both.filter((r) => r.okMsg?.t === "ok").length === 1 && (await refused(both[1 - n])) && (await row(t)).bound_host === idOf(S.pub), "two hosts at the same moment with a new token: one gets in, and it's that one's; the other is told why (4429)", both.map((r) => r.okMsg));
+  const h1 = { ...both[n], s: S };
+  ok((await refused(await register(O, t.token, signs))) && h1.L.closed === null, "the other again: refused, and the first stays");
+  h1.L.close(); await sleep(100);
+  await db.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).run();
+  ok(await refused(await register(O, t.token, signs)), "…also with the first gone, and out of the token's list of hosts");
+  const h2 = { ...(await register(S, t.token, signs)), s: S };
+  ok(h2.okMsg?.t === "ok", "the same host after a restart: in", h2.okMsg);
+  // (as a client)
+  const good = await reach(t.token, S, H);
+  ok(await through(good, H), "its host reaches another host of its person's, by its signature");
+  ok((await wrong(await reach(t.token, O, H), 4403)) && (await wrong(await reach(t.token, null, H), 4403)) && (await H.L.json(200)) === null, "another key's signature, or the token alone: 4403, and the host asked for isn't told");
+  // (H's own token, that never said it signs)
+  ok(await through(await reach(H.t.token, null, h2), h2), "…and the other reaches it, with a token of its own whose host never said that it signs");
+  ok(await wrong(await reach(H.t.token, X, h2), 4403), "…that token with another host's signature: 4403");
+  // (put back to a version that doesn't sign, and forward again)
+  h2.L.close(); await sleep(50);
+  const back = { ...(await register(S, t.token)), s: S };
+  ok(back.okMsg?.t === "ok" && (await row(t)).signs !== null && (await wrong(await reach(t.token, null, H), 4403)), "put back to a version that doesn't sign: it registers, and reaches no other host; what it once said stays");
+  back.L.close(); await sleep(50);
+  const again = { ...(await register(S, t.token, signs)), s: S }, g2 = await reach(t.token, S, H);
+  ok(again.okMsg?.t === "ok" && (await through(g2, H)), "…updated again: it reaches them again");
+  // (revoked: both its ways end)
+  await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca });
+  ok((await again.L.closedWith()) === 4403 && (await g2.leg.closedWith()) === 4403 && (await good.leg.closedWith()) === 4403 && (await wrong(await reach(t.token, S, H), 4403)), "revoked: its registration and the pipes it opened end, and it opens no other");
+  const gone = await register(S, t.token, signs);
+  ok(gone.okMsg === null && (await gone.L.closedWith()) === 4403, "…nor does it register: 4403");
+  // (let in by the token alone before its host said that it signs)
+  const u = await tok("later"), U = newSigner(), first = await register(U, u.token), quick = { "x-test-limits": JSON.stringify({ recheckMs: 600 }) }, bare = await reach(u.token, null, H, quick), was = await through(bare, H);
+  first.L.close(); await sleep(50);
+  const now = await register(U, u.token, signs);
+  // (looked at again by the alarm where the site isn't self-hosted)
+  ok(first.okMsg?.t === "ok" && was && now.okMsg?.t === "ok" && (await bare.leg.closedWith(15_000)) === 4403, "a pipe the token alone opened ends once its host has said that it signs", bare.leg.closed);
+  now.L.close();
+  // (a token from before)
+  const o = await tok("from before"); await db.prepare("UPDATE relay_tokens SET one_host = NULL WHERE id = ?1").bind(o.id).run();
+  const P = newSigner(), Q = newSigner(), p = await register(P, o.token, signs), q = await register(Q, o.token, signs), r = await row(o), dd = await reach(o.token, null, H);
+  ok(p.okMsg?.t === "ok" && q.okMsg?.t === "ok" && r.bound_host === null && r.signs === null && (await through(dd, H)) && (await through(await reach(o.token, X, H), H)), "a token from before: any host of its person's, and by itself, as ever", r);
+  dd.leg.close(); p.L.close(); q.L.close();
+  const list = (await (await site("/api/relay/v1/tokens", { headers: { cookie: ca } })).json()).tokens;
+  ok(list.find((x) => x.id === o.id)?.one_host === null && list.find((x) => x.id === u.id)?.one_host === 1 && list.find((x) => x.id === u.id)?.bound_host === idOf(U.pub), "the person's list says which is which");
 }
 // ---- those that stand there and prove nothing
 {

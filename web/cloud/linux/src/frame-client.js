@@ -50,6 +50,8 @@
 //     status     { text, frac, short }   the panel's status line
 //     show       { on }                  show or hide the frame's panel (sign-in, Hide)
 //     event      { turn, draft }         one of a turn's events (the chat's Draft)
+//     drew       { turn, call, bytes }   a picture Codex drew, right before that call's tool_call_finished: the page keeps it
+//                                        and shows it there (an older page refuses it, and shows the step alone)
 //     steerable  { turn, on }            whether a steer can go into the turn now
 //     steered    { turn, n, ok }         a steer with a number: its agent was given it, or won't be. Once for each
 //     steerLost  { turn }                a steer without one (an older page's) not delivered: it arrived after its turn ended, or
@@ -1435,11 +1437,19 @@ const TOOL_WORDS = {
   run_notebook: (a) => ["Ran notebook", short(a.path)], run_file: (a) => ["Ran", short(a.path)], latex_build: (a) => ["Built LaTeX", short(a.path)],
   volumes: () => ["Listed the places", ""], ls: (a) => ["Listed", short(a.path)], read: (a) => ["Read", short(a.path)], open: (a) => ["Showed", short(a.path)],
   write: (a) => ["Wrote", short(a.path)], notebook_check: (a) => ["Checked notebook", short(a.path)],
+  whiteboard_read: (a) => ["Read whiteboard", short(a.path)], whiteboard_add: (a) => ["Added to whiteboard", short(a.path)], whiteboard_change: (a) => ["Changed whiteboard", short(a.path)],
+  whiteboard_delete: (a) => ["Deleted from whiteboard", short(a.path)], whiteboard_run: (a) => ["Ran code of whiteboard", short(a.path)],
   Bash: (a) => ["Ran command", short(a.command)], shell: (a) => ["Ran command", short(a.command)], Read: (a) => ["Read", short(a.file_path)], Write: (a) => ["Wrote", short(a.file_path)],
   Edit: (a) => ["Edited", short(a.file_path)], Grep: (a) => ["Searched files for", short(a.pattern)], Glob: (a) => ["Listed files", short(a.pattern)],
   WebFetch: (a) => ["Fetched", short(a.url)], WebSearch: (a) => ["Searched the web for", short(a.query)], TodoWrite: () => ["Updated its plan", ""],
   // (the page's edit, and Codex's own edits: a change to a file)
   edit: (a) => ["Edited", short(a.path)],
+  // (a picture Codex drew; worded as a host words it: host/src/agents/tools.ts)
+  imageGeneration: () => ["Drew a picture", ""],
+  // (one it looked at, an agent of its own, a pause, a plan; unshown: an item of a kind not known here)
+  imageView: (a) => ["Looked at", short(a.path)], collabAgentToolCall: (a) => ["Used a helper agent", short(a.prompt)],
+  sleep: (a) => ["Waited", typeof a.ms === "number" ? `${Math.round(a.ms / 1000)} s` : ""], plan: (a) => ["Made a plan", short(a.text)],
+  unshown: (a) => ["Codex did something this version can't show:", short(a.kind)],
   web_search: (a) => a.action?.type === "open_page" ? ["Opened", short(a.action.url)] : a.action?.type === "find_in_page" ? ["Looked in", `${short(a.action.url)}${a.action.pattern ? ` for “${short(a.action.pattern)}”` : ""}`] : ["Searched the web for", short(a.action?.query ?? a.query)],
 };
 const HIDDEN_TOOLS = new Set(["ToolSearch"]);
@@ -1503,10 +1513,12 @@ function newTurn(id, code, chat, agent) {
       t.calls.set(cid, { at: Date.now(), tool, on, input: summary });
       emit({ type: "tool_call_started", call: String(cid).slice(0, 200), tool: what, name: what, summary: on.slice(0, 200) });
     },
-    finished(cid, ok, summary) {
+    // (more, a picture's: on, what was asked for; why, in words, there's none)
+    finished(cid, ok, summary, more = {}) {
       const c = t.calls.get(cid);
       if (!c) return;
-      const out = toolOutcome(c.tool, summary, ok);
+      if (more.on !== undefined) { c.on = more.why ? "" : more.on; c.input = more.on; }
+      const out = more.why ?? toolOutcome(c.tool, summary, ok);
       const line = [c.on, out].filter(Boolean).join(" → ") || (ok ? "done" : "failed");
       const input = typeof c.input === "string" ? c.input : JSON.stringify(c.input ?? "");
       const output = String(summary ?? "");
@@ -1811,6 +1823,8 @@ async function ensureCodex(vm, id, t) {
   if (cleared()) { if (codexProcs.get(id) === me) codexProcs.delete(id); me.stale = true; }
   return me;
 }
+/** The most a picture it drew may be, to be shown (web/workspace/drawn.ts, which this script can't import). */
+const DRAWN_MAX = 8_000_000;
 const defaultEffort = (model) => codexModels.find((x) => (model ? x.slug === model : x.isDefault))?.defaultEffort ?? null;
 const codexInput = (text, pictures = []) => [...pictures.flatMap((p, i) => [{ type: "text", text: pictureLabel(p, i, pictures) }, { type: "image", url: `data:${p.mimeType};base64,${p.data}` }]), { type: "text", text }];
 function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures: shown }) {
@@ -1828,14 +1842,43 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if ((im || ie) && !t.ended && s !== told) { told = s; t.emit(e); }
   };
   const label = (it) => it.type === "commandExecution" ? "shell" : it.type === "mcpToolCall" ? `${it.server ?? "mcp"}.${it.tool ?? "tool"}` : it.type === "fileChange" ? "edit" : it.type === "webSearch" ? "web_search" : it.type;
-  const what = (it) => it.type === "commandExecution" ? String(it.command ?? "") : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {}) : it.type === "fileChange" ? JSON.stringify({ path: (it.changes ?? []).map((x) => String(x.path ?? "")).join(", ") }) : it.type === "webSearch" ? JSON.stringify(webArgs(it)) : "";
+  const what = (it) => it.type === "commandExecution" ? String(it.command ?? "") : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {}) : it.type === "fileChange" ? JSON.stringify({ path: (it.changes ?? []).map((x) => String(x.path ?? "")).join(", ") }) : it.type === "webSearch" ? JSON.stringify(webArgs(it))
+    : JSON.stringify({ path: it.path, prompt: it.prompt, text: it.text, ms: it.durationMs });
   function webArgs(it) {
     const ac = it.action ?? {};
     const query = it.query || ac.query || (Array.isArray(ac.queries) ? ac.queries.filter(Boolean).join(" · ") : "");
     const type = { openPage: "open_page", findInPage: "find_in_page", search: "search" }[ac.type] ?? ac.type;
     return { query, action: { ...ac, type, query } };
   }
-  const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch"]);
+  const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch", "imageGeneration", "imageView"]);
+  // (as a host's driver has them: host/src/agents/codex.ts)
+  const ROWS = new Set(["collabAgentToolCall", "sleep", "plan"]), NO_ROW = new Set(["userMessage", "agentMessage", "reasoning", "contextCompaction", "hookPrompt", "functionCallOutput", "subAgentActivity"]);
+  const undrawn = (it) => {
+    const at = it.failure?.resetsAt, until = Number.isFinite(at) && at * 1000 > Date.now() && at < 1e11 ? ` until ${new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
+    return it.failure?.type === "usageLimitExceeded" ? `not drawn: its picture limit is reached${until}` : "not drawn";
+  };
+  /** A picture it drew comes with the item: its bytes to the page, which keeps it, then the step's end. */
+  const drew = (it) => {
+    const on = typeof it.revisedPrompt === "string" ? it.revisedPrompt : "", data = typeof it.result === "string" ? it.result : "";
+    // (its size as bytes: the = at the end of base64 are none)
+    const size = Math.floor((data.length * 3) / 4) - (/=*$/.exec(data.slice(-2))[0].length);
+    const failed = it.status === "failed" || !!it.failure;
+    let why = failed ? undrawn(it) : size > DRAWN_MAX ? `drawn, but too large to show here: ${(size / 1e6).toFixed(1)} MB, over ${DRAWN_MAX / 1e6} MB` : null;
+    if (!why) try { post({ drew: { turn: tid, call: String(it.id).slice(0, 200), bytes: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) } }); } catch { why = "drawn, but it isn't a picture that can be shown here"; }
+    const at = !failed && typeof it.savedPath === "string" ? `\nCodex has it at ${it.savedPath}` : "";
+    if (why) t.finished(it.id, false, why + at, { on, why }); else t.finished(it.id, true, "", { on });
+  };
+  const odd = new Set();
+  const other = (it) => {
+    if (NO_ROW.has(it.type)) return;
+    if (ROWS.has(it.type)) { t.started(it.id, label(it), what(it)); return t.finished(it.id, it.status !== "failed", ""); }
+    const kind = typeof it.type === "string" && /^[A-Za-z_]{1,40}$/.test(it.type) ? it.type : "unnamed";
+    if (odd.has(kind)) return;
+    odd.add(kind);
+    console.warn(`codex: it did something this version can't show: ${kind}`);
+    t.started(it.id, "unshown", JSON.stringify({ kind }));
+    t.finished(it.id, it.status !== "failed", "");
+  };
   const textOf = (x) => Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : y?.text ?? "")).join("\n") : typeof x === "string" ? x : "";
   const finish = (st, err) => {
     if (t.ended) return;
@@ -1861,14 +1904,15 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
         if (it.type === "contextCompaction") untold(id);
         if (it.type === "agentMessage" && it.text) t.text(`codex:${mine?.thread ?? "t"}:${String(it.id).slice(0, 100)}`, it.text);
         else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) t.emit({ type: "thinking_delta", text: r }); }
+        else if (it.type === "imageGeneration") { t.started(it.id, label(it), ""); drew(it); }
         else if (TOOLISH.has(it.type)) {
           t.started(it.id, label(it), what(it));
           const ok = !["failed", "declined"].includes(it.status) && !it.error && (it.exitCode === undefined || it.exitCode === null || it.exitCode === 0);
           const hits = Array.isArray(it.results) ? it.results : null;
           const out = it.type === "commandExecution" ? it.aggregatedOutput : it.type === "mcpToolCall" ? (it.error?.message ?? (it.result?.content ?? []).map((x) => x.text ?? "").join(""))
-            : it.type === "webSearch" ? (hits ? `${hits.length} result${hits.length === 1 ? "" : "s"}\n` + hits.slice(0, 8).map((h) => [h?.title, h?.url].filter(Boolean).join(" ")).filter(Boolean).join("\n") : "") : what(it);
+            : it.type === "webSearch" ? (hits ? `${hits.length} result${hits.length === 1 ? "" : "s"}\n` + hits.slice(0, 8).map((h) => [h?.title, h?.url].filter(Boolean).join(" ")).filter(Boolean).join("\n") : "") : it.type === "imageView" ? "" : what(it);
           t.finished(it.id, ok, out ?? "");
-        }
+        } else other(it);
       } else if (m.method === "error" && pr.error?.message && !pr.willRetry) lastError = pr.error.message;
       else if (m.method === "turn/completed" && pr.turn && pr.turn.id === turnId) { ended = { status: pr.turn.status, err: pr.turn.error?.message }; settle(); }
     },

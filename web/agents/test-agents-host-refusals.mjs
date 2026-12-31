@@ -60,7 +60,7 @@ const told = async (answer, these = [GONE]) => {
 const dev = (identity, current = false) => ({ key: `k${identity[0]}`, kind: "browser", identity, current });
 const warn = console.warn; console.warn = () => {};
 const list = { result: { devices: [dev(ME, true), dev(OTHER)] } }, still = { result: { devices: [dev(ME, true), dev(GONE)] } };
-const no = await told({ "device.refuse": { error: { code: 1, message: "only a device this host knows can do that" } }, "device.list": list });
+const no = await told({ "device.refuse": { error: { code: 1, message: "only a device that computer knows can do that" } }, "device.list": list });
 ok(no.said === "stays", "a host that answers with an error to the removal: it still lets the browser in", no.said);
 const kept = await told({ "device.refuse": { result: { removed: 0 } }, "device.list": still });
 ok(kept.said === "stays", "…and so does one that took it, and lists the browser all the same", kept.said);

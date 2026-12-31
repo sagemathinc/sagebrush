@@ -34,10 +34,10 @@ export function authorOf(a) {
   return { kind: "agent", actor: o.actor, label: o.label, place: typeof o.place === "string" ? o.place : { host: o.place.host, fingerprint: o.place.fingerprint }, person: o.person };
 }
 
-/** How the views say it: "<label>, an agent in this browser, for <person>", or "<label>, an agent on host <host>
+/** How the views say it: "<label>, an agent in this browser, for <person>", or "<label>, an agent on <host>
  * (<fingerprint>), for <person>", or "<label>, connected by a pairing code, for <person>"; no "for" when the person isn't named. The label is the page's or host's name for the agent: never said to be verified. */
 export function authorText(a) {
-  const where = a.place === "this browser" ? "an agent in this browser" : a.place === "paired" ? "connected by a pairing code" : `an agent on host ${a.place.host} (${a.place.fingerprint.slice(0, 12)})`;
+  const where = a.place === "this browser" ? "an agent in this browser" : a.place === "paired" ? "connected by a pairing code" : `an agent on ${a.place.host} (${a.place.fingerprint.slice(0, 12)})`;
   // (the label in quotes, any quotation mark of its own made a plain apostrophe: what follows the closing quote is
   // always the place and the person, never text a label wrote to look like them)
   return `“${a.label.replace(/["“”„‟«»‹›❝❞〝〞〟＂]/g, "'")}”, ${where}${a.person === null ? "" : `, for ${a.person}`}`;

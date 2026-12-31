@@ -81,7 +81,7 @@ ok(!out.includes(MARK) && !out.includes(TOKEN) && !out.includes(CLIENT_TOKEN) &&
 
 // ---- a device paired on loopback works through the relay: the session is its key, not its path
 const B = newDevice();
-const b1 = await pairedClient({ ...viaLoop, device: B }, { code: H.pairing().code, kind: "app" });
+const b1 = await pairedClient({ yes: H, ...viaLoop, device: B }, { code: H.pairing().code, kind: "app" });
 ok(b1.reply?.result?.paired === "new", "a device pairs on loopback (with the code)");
 b1.client.close();
 const b2 = await pairedClient({ ...viaRelay, device: B }, { kind: "app" });

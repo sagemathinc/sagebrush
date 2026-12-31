@@ -175,7 +175,7 @@ function placesSheet(chat: string, closed: () => void) {
       const all = choiceRow<Level>({ name: "all", label: "All places", cls: "use-all", choices: LEVELS.map(pick), set: (l) => { say(setPlace(chat, null, l, known())); } });
       const each = rs.map((r) => ({ r, c: choiceRow<Level>({ name: r.id, label: r.label, sort: r.sort, choices: LEVELS.map((l) => ({ ...pick(l), ...(l === "write" && !r.change ? { disabled: "Agents can't change files there yet" } : {}) })), set: (l) => { say(setPlace(chat, r.id, l, known())); } }) }));
       s.list.replaceChildren(all.el, ...each.map((x) => x.c.el));
-      if (rs.some((r) => !r.change)) s.list.append(el("p", { className: "use-note", textContent: "Cloud and hosts can only be read from here for now." }));
+      if (rs.some((r) => !r.change)) s.list.append(el("p", { className: "use-note", textContent: "Cloud and your computers can only be read from here for now." }));
       shows = [() => { const p = placesOf(chat); all.show(p && "all" in p ? p.all : null); }, ...each.map((x) => () => x.c.show(levelOf(chat, x.r)))];
       if (was) [...s.d.querySelectorAll<HTMLInputElement>("input")].find((i) => i.name === was[0] && i.value === was[1])?.focus();
     }

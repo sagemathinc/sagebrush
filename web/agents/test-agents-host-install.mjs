@@ -72,7 +72,7 @@ try {
 
   // ---- the first message
   await say("hi");
-  ok(await seen(`${card} === "Claude Code isn't installed on this host. Installing it downloads ${mb} MB." && document.querySelector("#log .retry")?.textContent === "Install it (${mb} MB)"`) && R.asked.length === 0 && times("hi") === 0, "HI-asks: sent: nothing is installed by that; what it takes is said, with its size", [await P.ev(log), R.asked]);
+  ok(await seen(`${card} === "Claude Code isn't installed here. Installing it downloads ${mb} MB." && document.querySelector("#log .retry")?.textContent === "Install it (${mb} MB)"`) && R.asked.length === 0 && times("hi") === 0, "HI-asks: sent: nothing is installed by that; what it takes is said, with its size", [await P.ev(log), R.asked]);
   await shot(P, "install-wide-0-asks"); await press("#log .retry");
   ok(await seen(`${card} === "Downloading Claude Code 0% · 0 of ${mb} MB"`), "HI-size: pressed: what's installed, and its size, before any of it came", await P.ev(log));
   ok(await noError() && await P.ev(`document.querySelector("#log .model-prep progress").value === 0`), "HI-no-error: nothing says error, and one line moves", await P.ev(log));
@@ -174,7 +174,7 @@ try {
   L.append("chat.message", { id: "m1", author: "person", text: "hi", turn_id: "told" }); ev({ type: "turn_started" });
   ev({ type: "turn_error", code: "claude", message: "Couldn't start Claude Code: Claude Code isn't installed here (or the one on the PATH is older than 2.1.354): the host is installing its pinned version now; send again in a minute" });
   ev({ type: "turn_finished", outcome: "error" });
-  ok(await seen(`${card} === "Claude Code is being installed on this host. Send your message again in a minute." && !/Working/.test(${log})`) && await noError(), "HI-older: a host that can't wait: said plainly, not as an error", await P.ev(log));
+  ok(await seen(`${card} === "Claude Code is being installed there. Send your message again in a minute." && !/Working/.test(${log})`) && await noError(), "HI-older: a host that can't wait: said plainly, not as an error", await P.ev(log));
   ok(!P.errors.length && !Q.errors.length, "HI-errors: no error in the pages", [P.errors, Q.errors]);
 } catch (e) { ok(false, "stopped early", String(e?.stack ?? e).slice(0, 600)); }
 finally { try { H.stop(); } catch {} R.stop(); server.kill(); await B.close(); }

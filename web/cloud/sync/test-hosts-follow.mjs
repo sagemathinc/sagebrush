@@ -32,8 +32,8 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   await lab.stop();
   let b = await tab(1);
   const r = await approve(a, b);
-  ok(/It gets your files and your hosts: my lab\./.test(r.said), "a: before the digits it says what the other gets", r.said);
-  ok(/It opens your files, and uses your hosts, now/.test(r.end), "a: …and after", r.end);
+  ok(/It gets your files and your computers: my lab\./.test(r.said), "a: before the digits it says what the other gets", r.said);
+  ok(/It opens your files, and uses your computers, now/.test(r.end), "a: …and after", r.end);
   await away(a);
   ok(await seen(b, `${SECTIONS}.includes("On my lab")`), "b: the host is there, without a link", await now(b));
   await lab.start();
@@ -64,7 +64,7 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   await press(a, "Remove");
   await has(a, "Removed “");
   const words = await text(a);
-  ok(/or use your hosts/.test(asks) && /my lab isn't connected, and still lets it in until one of your browsers reaches it/.test(words), "a: removed; it says that the host is off, and what that means", [asks, words]);
+  ok(/or use your computers/.test(asks) && /my lab isn't connected, and still lets it in until one of your browsers reaches it/.test(words), "a: removed; it says that the host is off, and what that means", [asks, words]);
   await press(a, "Close"); await gone(a);
   await lab.start();
   ok((await devices()).length === 2, "(the host started again still knows it)");
@@ -102,9 +102,9 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   // (loaded again before it's said which others stay: asked again, and the hosts are listed then too)
   await load(c, 2);
   await title(c, "Your other browsers"); await has(c, "Keep all"); await press(c, "Keep all");
-  await title(c, "Your hosts");
+  await title(c, "Your computers");
   const listed = await text(c);
-  ok(/Your hosts are listed again: my lab\. The list may be a little old/.test(listed) && /doesn't open them/.test(listed), "c: in by the recovery code: the hosts are listed, and it says that the code doesn't open them", listed);
+  ok(/Your computers are listed again: my lab\. The list may be a little old/.test(listed) && /doesn't open them/.test(listed), "c: in by the recovery code: the hosts are listed, and it says that the code doesn't open them", listed);
   await press(c, "Go on"); await gone(c);
   await sleep(3000);
   ok((await c.ev(SECTIONS)).includes("On my lab") && !(await c.ev(ON)) && (await devices()).length === 2, "c: listed, and not let in", [await now(c), await devices()]);
@@ -112,7 +112,7 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   // (c had asked to be approved first: a stops asking about that by itself)
   await title(a, "Is this browser yours?", 90000);
   const q = await text(a);
-  ok(/came in with the recovery code on /.test(q) && /It can't use your hosts: my lab\./.test(q) && /current pair/.test(q) && !(await a.ev(`!!${DLG}.querySelector("button.primary")`)), "a: says that it came, and how it's paired; no button is highlighted", q);
+  ok(/came in with the recovery code on /.test(q) && /It can't use your computers: my lab\./.test(q) && /current pair/.test(q) && !(await a.ev(`!!${DLG}.querySelector("button.primary")`)), "a: says that it came, and how it's paired; no button is highlighted", q);
   await press(a, "Leave it so"); await gone(a); await look(a); await sleep(4000);
   ok(!(await c.ev(ON)) && (await devices()).length === 2, "…pressed through: the host doesn't let it in", [await now(c), await devices()]);
   ok(await pair(c, lab.host), "c: in by the host's link", await now(c));
@@ -154,7 +154,7 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
     ok(await seen(a, `${SECTIONS}.includes("On own")`), "…kept in the account by a click: it's here too", await now(a));
     const many = Array.from({ length: 38 }, (_, i) => ({ ...rec(i + 1), id: "b".repeat(23) + "abcdefghijklmnopqrstuvwxyz234567"[i % 32] + "ab"[i >> 5] + "a" }));
     await shut(b); await add(b, many); await load(b, 1);
-    const full = `[...${LIST}.querySelectorAll(".sb-host-others")].filter((x) => x.innerText === "Your account keeps 40 hosts. This one stays in this browser only. Forget one to keep it.").length`;
+    const full = `[...${LIST}.querySelectorAll(".sb-host-others")].filter((x) => x.innerText === "Your account keeps 40 computers. This one stays in this browser only. Forget one to keep it.").length`;
     let n = 0;
     for (let t = 0; t < 60 && n !== 1; t++) { await sleep(500); await about(b); n = await b.ev(full); }
     await load(a, 0);
@@ -178,6 +178,6 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   await title(d, "Your other browsers"); await has(d, "Keep all"); await press(d, "Remove the ticked ones");
   await has(d, "until one of your browsers reaches");
   const undone = await text(d);
-  await press(d, "Go on"); await title(d, "Your hosts"); const last = await text(d); await press(d, "Go on"); await gone(d);
+  await press(d, "Go on"); await title(d, "Your computers"); const last = await text(d); await press(d, "Go on"); await gone(d);
   ok(/aren't connected, and still let it in until one of your browsers reaches them\./.test(undone) && /listed again: .*own/.test(last) && (await d.ev(SECTIONS)).includes("On own") && !d.errors.length, "d: in by the recovery code, the others removed: it says which hosts don't know that yet, and has them all", [undone, last, await now(d), d.errors]);
 });

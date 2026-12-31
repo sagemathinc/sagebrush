@@ -24,7 +24,7 @@ export const notFresh = <A extends unknown[]>(f: ((chat: string, ...a: A) => voi
 
 /** What a fresh run is given: that it's one, its instructions, and what woke it (`text`, the host's message: what it
  *  quotes is untrusted, and says so). */
-export const freshPrompt = (f: Fresh, text: string) => `This is a fresh run for the sensor ${quote(f.title, 100)} (${f.sensor}): a short session of its own that this host started, with nothing said before in it. It ends when you finish. You aren't the conversation this sensor belongs to, and that conversation's agent doesn't see this run: if your instructions say to tell it something, use notify_agent, briefly. A question you ask the person is answered to that agent, after this run.
+export const freshPrompt = (f: Fresh, text: string) => `This is a fresh run for the sensor ${quote(f.title, 100)} (${f.sensor}): a short session of its own that Sagebrush started, with nothing said before in it. It ends when you finish. You aren't the conversation this sensor belongs to, and that conversation's agent doesn't see this run: if your instructions say to tell it something, use notify_agent, briefly. A question you ask the person is answered to that agent, after this run.
 
 Your instructions, which the person approved with the sensor:
 

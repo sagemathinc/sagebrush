@@ -15,7 +15,7 @@ await rig("agents-new-where", async (K) => {
   const ROWS = `[...document.querySelectorAll(".new-menu button")].filter((b) => b.querySelector("b").textContent !== "New project…").map((b) => { const s = b.querySelector(".host-state"); return [b.querySelector("b").textContent, s ? s.textContent + "/" + s.querySelector(".conn").className.slice(5) : "", s ? b.lastElementChild.textContent : ""].join("|"); })`;
   const rows = () => P.ev(ROWS), are = (want, ms) => seen(`JSON.stringify(${ROWS}) === ${JSON.stringify(JSON.stringify(want))}`, ms);
   const tops = () => P.ev(`[...document.querySelectorAll(".new-menu button")].map((b) => Math.round(b.getBoundingClientRect().top) + " " + Math.round(b.getBoundingClientRect().height)).join()`);
-  const USE = "Claude Code or Codex", LATER = "Write now, send once it's back", REST = ["In this browser||", "Import an agent…||", "Add a host…||"];
+  const USE = "Claude Code or Codex", LATER = "Write now, send once it's back", REST = ["In this browser||", "Import an agent…||", "Add a computer…||"];
   await K.press("#new");
   ok(await are([`On big-server|online/on|${USE}`, `On lite|online/on|${USE}`, ...REST]), "NW-online: each computer says that it's online, in a word and a dot", await rows());
   await K.shot("a4-online");
@@ -31,7 +31,7 @@ await rig("agents-new-where", async (K) => {
   await P.ev(`(document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
   await P.until(`!document.querySelector(".new-menu")`);
   await K.press("#new");
-  ok(await are([`On lite|online/on|${USE}`, "In this browser||", `On big-server|offline/off|${LATER}`, "Import an agent…||", "Add a host…||"]), "NW-first: opened again: what can be used comes first", await rows());
+  ok(await are([`On lite|online/on|${USE}`, "In this browser||", `On big-server|offline/off|${LATER}`, "Import an agent…||", "Add a computer…||"]), "NW-first: opened again: what can be used comes first", await rows());
   ok(await P.ev(`[...document.querySelectorAll(".new-menu button")].find((b) => b.textContent.startsWith("On big-server")).innerText.includes("offline")`), "NW-said: the word is part of the row's own name, for a screen reader");
   await K.shot("a4-offline"); await K.dark(true); await K.shot("a4-offline-dark"); await K.dark(false);
 
@@ -90,7 +90,7 @@ await rig("agents-new-where", async (K) => {
   await K.size(844, 390); await P.ev(`(() => { const c = document.body.classList; c.remove("nav-open"); const r = document.querySelector("#new").getBoundingClientRect(); if (!r.width || r.right <= 0) c.add("nav-open"); })()`);
   await K.press("#new"); await P.until(`document.querySelectorAll(".new-menu .on-host").length >= 4`);
   const low = await P.ev(`(() => { const m = document.querySelector(".new-menu"), r = m.getBoundingClientRect(), b = [...m.querySelectorAll("button")], whole = b.every((x) => x.scrollHeight <= x.clientHeight + 1); m.scrollTop = 1e6; const l = b.at(-1).getBoundingClientRect(), at = document.elementFromPoint(l.left + l.width / 2, l.top + l.height / 2); return { over: m.scrollHeight > m.clientHeight, inside: r.top >= 0 && r.bottom <= innerHeight, whole, last: b.at(-1).textContent, hit: b.at(-1).contains(at) }; })()`);
-  ok(low.over && low.inside && low.whole && low.last === "Add a host…" && low.hit, "NW-low: in a low window the list is within it and scrolls to its last choice, no row squeezed", low);
+  ok(low.over && low.inside && low.whole && low.last === "Add a computer…" && low.hit, "NW-low: in a low window the list is within it and scrolls to its last choice, no row squeezed", low);
   await K.shot("a4-low");
   for (const H of more) await H.stop();
 });

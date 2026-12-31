@@ -35,7 +35,7 @@ const mode = (p) => statSync(p).mode & 0o777;
   ok(mode(f) === 0o600 && logs.some((l) => /made private/.test(l)), "a copy readable by others is made 0600 again, and that's said");
   writeFileSync(f, JSON.stringify({ v: 2, data: {} }));
   let e = null; try { loadKeys(dir); } catch (x) { e = x; }
-  ok(e && /newer host/.test(e.message), "a newer host's keys file: refused, left as it is", e?.message);
+  ok(e && /newer Sagebrush/.test(e.message), "a newer host's keys file: refused, left as it is", e?.message);
 }
 {
   // (the prototype's file: {sign, noise}, each PKCS #8 DER in base64)

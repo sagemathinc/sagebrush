@@ -122,7 +122,7 @@ try {
     const g = await P.ev(`document.querySelector("li.host .grant").textContent`);
     const chainReads = served.filter((x) => x.startsWith("/api/fleet/v1/chain"));
     // (the service path reads the real clock; the fixtures' grant starts in 2027, so it isn't in force yet: said, and never applied)
-    ok(g === "grant 1 · not yet in force · waiting for the host" && chainReads.join() === "/api/fleet/v1/chain,/api/fleet/v1/chain?after=1,/api/fleet/v1/chain?after=3", "G-3: the service's routes: the chain read in 3 pages (from genesis, then after=1, after=3), the host and its grant verified", { g, chainReads });
+    ok(g === "grant 1 · not yet in force · waiting for its computer" && chainReads.join() === "/api/fleet/v1/chain,/api/fleet/v1/chain?after=1,/api/fleet/v1/chain?after=3", "G-3: the service's routes: the chain read in 3 pages (from genesis, then after=1, after=3), the host and its grant verified", { g, chainReads });
     ok(served.some((x) => x === `/api/fleet/v1/hosts/${HOST}/grants`), "G-3: the grant lineage read newest first (no cursor)", served);
     service = { status: 401, error: "unauthenticated" };
     P = await fresh();
@@ -170,7 +170,7 @@ try {
       await P.ev(`(location.hash = "#host/${HOST}", true)`);
       await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
       const opened = served.slice(at).filter((x) => /\/grants/.test(x));
-      ok(t === "its grants are read when you open this host" && opened.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1d: an expired host's grant, unread in the list, is read and verified when the host is opened", { t, opened });
+      ok(t === "its grants are read when you open it" && opened.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1d: an expired host's grant, unread in the list, is read and verified when the host is opened", { t, opened });
     }
     // (C-1e: an expired host opened while the service refuses its grant read (429, its rate limit) says so, and that
     //  failure isn't kept: opened again once the service answers, its grant is read and shown, with no reload)
@@ -217,11 +217,11 @@ try {
     await open(P, site + "?fixtures=1#hosts", `!!document.querySelector("li.host")`);
     const h = await P.ev(`(() => { const li = document.querySelector("li.host"); return { name: li.querySelector(".name").textContent, fp: li.querySelector(".fp").textContent, grant: li.querySelector(".grant").textContent, host: li.dataset.host }; })()`);
     ok(h.name === "lab-box" && /^[a-z2-7]{4}(-[a-z2-7]{4}){4}$/.test(h.fp) && h.host === HOST, "P-2: Hosts: the verified certificate's name and its fingerprint, recomputed (20 base32 characters in groups of 4)", h);
-    ok(h.grant === "grant 1 · expires in 1 h · waiting for the host", "P-3: the verified grant (gen 1, its lifetime); its ack names gen 3, ahead of the grant, so it is refused: \"waiting for the host\", never applied", h.grant);
+    ok(h.grant === "grant 1 · expires in 1 h · waiting for its computer", "P-3: the verified grant (gen 1, its lifetime); its ack names gen 3, ahead of the grant, so it is refused: \"waiting for its computer\", never applied", h.grant);
     await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent")`);
     const a = await P.ev(`(() => { const li = document.querySelector("li.agent"); const r = li.querySelector(".report"); return { agent: li.dataset.agent, label: r.querySelector(".report-label").textContent, src: r.querySelector(".report-src").textContent, text: r.innerText, grant: document.querySelector(".card .grant").textContent, verifiedMark: !!document.querySelector(".report .verified") }; })()`);
-    ok(a.agent === AGENT && a.label === "Unverified report" && a.src === `from host ${HOST}, received just now` && /run\s+running/.test(a.text) && /lease\s+live, ends about/.test(a.text) && !a.verifiedMark, "P-4: A host: the grant's agent, its report labelled Unverified report, with its source host and age; no verified mark", a);
-    ok(a.grant === "grant 1 · expires in 1 h · waiting for the host", "P-5: a fresh \"ok\" report beside it doesn't promote the grant: still \"waiting for the host\"", a.grant);
+    ok(a.agent === AGENT && a.label === "Unverified report" && a.src === `from ${HOST}, received just now` && /run\s+running/.test(a.text) && /lease\s+live, ends about/.test(a.text) && !a.verifiedMark, "P-4: A host: the grant's agent, its report labelled Unverified report, with its source host and age; no verified mark", a);
+    ok(a.grant === "grant 1 · expires in 1 h · waiting for its computer", "P-5: a fresh \"ok\" report beside it doesn't promote the grant: still \"waiting for its computer\"", a.grant);
     ok(P.errors.length === 0, "no page errors", P.errors);
   }
   {
@@ -234,7 +234,7 @@ try {
     P = await fresh();
     await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent")`);
     const n = await P.ev(`document.querySelector(".report").innerText`);
-    ok(/This host hasn't reported yet/.test(n) && /health\s+unknown/.test(n), "P-7: no report: \"This host hasn't reported yet\", health unknown", n);
+    ok(/It hasn't reported yet/.test(n) && /health\s+unknown/.test(n), "P-7: no report: \"It hasn't reported yet\", health unknown", n);
     P = await fresh();
     fixtures = { ...base(), state: { [HOST]: report({ health: "<img src=x onerror=window.__pwned=1>", health_reasons: ["clone_detected", "x".repeat(300)] }, { run: "<b>ok</b>", fences: ["lease", "zzz"], restore: "validated" }) } };
     await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent")`);
@@ -345,16 +345,16 @@ try {
     const line = async (fx) => { fixtures = fx; const P = (lastP = await fresh()); await open(P, site + "?fixtures=1#hosts", `!!document.querySelector("li.host .grant")`); return P.ev(`document.querySelector("li.host .grant").textContent`); };
     // (L-1: the anchor is grant 1, the newest that verifies on its own; the next one doesn't verify: the walk stops there)
     const g1 = await line({ ...base(), hosts: [hostRow({ grant_gen: 3, ack: null })], grants: { [HOST]: [grant, older.current.bytes.replace(/"gen":2/, '"gen":3')] } });
-    ok(/^grant 1 · expires in 1 h · waiting for the host · a newer grant didn't verify \(\w+\)$/.test(g1), "L-1: a grant after the anchor that doesn't verify: the anchor shown, the refusal after it said, nothing after it verified", g1);
+    ok(/^grant 1 · expires in 1 h · waiting for its computer · a newer grant didn't verify \(\w+\)$/.test(g1), "L-1: a grant after the anchor that doesn't verify: the anchor shown, the refusal after it said, nothing after it verified", g1);
     // (L-2: an earlier grant that doesn't verify any more (as a removed device's): before the anchor, it no longer counts)
     const g2 = await line({ ...base(), hosts: [hostRow({ ack: null })], grants: { [HOST]: [grant.replace(/"at_ms":(\d)/, (m, d) => `"at_ms":${(Number(d) + 1) % 10}`), grant] } });
-    ok(g2 === "grant 1 · expires in 1 h · waiting for the host · checked from grant 1; earlier grants no longer count", "L-2: history before the anchor: \"no longer counts\", said plainly, not as a refusal", g2);
+    ok(g2 === "grant 1 · expires in 1 h · waiting for its computer · checked from grant 1; earlier grants no longer count", "L-2: history before the anchor: \"no longer counts\", said plainly, not as a refusal", g2);
     const g2c = await P0class();
     ok(g2c === false, "L-2: and the host isn't shown in a warning style", g2c);
     const g3 = await line({ ...base(), hosts: [hostRow({ ack: null })], grants: { [HOST]: "not a list" } });
     ok(g3 === "its newest grants couldn't be read: not checked", "L-3: the service names a grant but none can be read: unresolved, not \"no grant yet\"", g3);
     const g4 = await line({ ...base(), hosts: [hostRow({ grant_gen: 5, ack: null })] });
-    ok(g4 === "grant 1 · expires in 1 h · waiting for the host · its newest grants couldn't be read: not checked", "L-4: the service says gen 5 but serves only up to 1: gen 1 verified, the rest unresolved", g4);
+    ok(g4 === "grant 1 · expires in 1 h · waiting for its computer · its newest grants couldn't be read: not checked", "L-4: the service says gen 5 but serves only up to 1: gen 1 verified, the rest unresolved", g4);
     // (the agent's lineage cases: native G1, then browser narrowings G2 and G3 under the native policy, a browser widening
     //  G4 of G3; and an ack of the first grant)
     const L = (n) => F.objects.grants.find((c) => c.name === `a lineage: ${n}`);
@@ -363,9 +363,9 @@ try {
     if (n1 && n2 && w4 && ack1) {
       const G1 = n1.current.bytes, G2 = n1.bytes, G3 = n2.bytes, G4 = w4.bytes;
       const n = await line({ ...base(), hosts: [hostRow({ grant_gen: 3, ack: null })], grants: { [HOST]: [G1, G2, G3] } });
-      ok(/^grant 3 · expires in \d+ (h|min) · narrowing: waiting for the host$/.test(n), "N-1: two browser narrowings in a row under the native policy: anchored at the native G1, G2 and G3 each verified against the one before: G3, a narrowing", n);
+      ok(/^grant 3 · expires in \d+ (h|min) · narrowing: waiting for its computer$/.test(n), "N-1: two browser narrowings in a row under the native policy: anchored at the native G1, G2 and G3 each verified against the one before: G3, a narrowing", n);
       const w = await line({ ...base(), hosts: [hostRow({ grant_gen: 4, ack: null })], grants: { [HOST]: [G1, G2, G3, G4] } });
-      ok(/^grant 3 · expires in \d+ (h|min) · narrowing: waiting for the host · a newer grant, signed by a browser device, can't be checked under your fleet's current rule that widening needs the Sagebrush app$/.test(w), "N-2: a browser widening after them: the walk stops at G3; G4 said, never verified", w);
+      ok(/^grant 3 · expires in \d+ (h|min) · narrowing: waiting for its computer · a newer grant, signed by a browser device, can't be checked under your fleet's current rule that widening needs the Sagebrush app$/.test(w), "N-2: a browser widening after them: the walk stops at G3; G4 said, never verified", w);
       const a = await line({ ...base(), hosts: [hostRow({ ack: ack1 })] });
       ok(a === "grant 1 · expires in 1 h · applied", "N-3: the host's verified ack of the very grant shown: applied", a);
       const lone = await line({ ...base(), hosts: [hostRow({ grant_gen: 3, ack: null })], grants: { [HOST]: [G2, G3] } });
@@ -381,7 +381,7 @@ try {
       const P = await fresh();
       await open(P, site + "?fixtures=1#hosts", `!!document.querySelector("li.host")`);
       const t = await P.ev(`({ t: document.querySelector("li.host").innerText, link: !!document.querySelector("li.host a"), refused: document.querySelector("li.host").classList.contains("refused") })`);
-      ok(/A revocation of this host was given but didn't verify \(\w+\)\. Nothing about this host is shown\./.test(t.t) && !/lab-box/.test(t.t) && !t.link && t.refused, `R-1: a revocation that doesn't verify (${what}): the host refused, nothing about it shown`, t);
+      ok(/A revocation of it was given but didn't verify \(\w+\)\. Nothing else about it is shown\./.test(t.t) && !/lab-box/.test(t.t) && !t.link && t.refused, `R-1: a revocation that doesn't verify (${what}): the host refused, nothing about it shown`, t);
     }
     // (GN: a host the service says is gone, with no signed revocation: a grey label, its reason in the tooltip; never
     //  the signed "revoked" mark, and nothing at all for a live host)
@@ -389,7 +389,7 @@ try {
     for (const [over, label, why, name] of [
       [{ revoked: true, expired_ms: T0 }, "expired", /no signed request for more than 24 hours/, "the liveness expiry"],
       [{ revoked: true, self_revocation: { gen: 1, at_ms: T0 } }, "revoked", /revoked its own pairing when it stopped/, "its own stop"],
-      [{ revoked: true }, "revoked", /The fleet service says this host's pairing is revoked/, "no reason given"],
+      [{ revoked: true }, "revoked", /The fleet service says its pairing is revoked/, "no reason given"],
       [{ revoked: false }, null, null, "a live host"],
     ]) {
       fixtures = { ...base(), hosts: [hostRow({ ack: null, ...over })] };
@@ -416,7 +416,7 @@ try {
     const P = await fresh();
     await open(P, site + "?fixtures=1#hosts", `!!document.querySelector("li.host")`);
     const t = await text(P);
-    ok(/Its certificate didn't verify \(\w+\)\. Nothing about this host is shown\./.test(t) && !/lab-box|xlab-box/.test(t) && !(await P.ev(`!!document.querySelector("li.host a")`)), "P-10: a certificate changed by a byte: refused, and nothing about the host is shown (no name, no link)", t);
+    ok(/Its certificate didn't verify \(\w+\)\. Nothing else about it is shown\./.test(t) && !/lab-box|xlab-box/.test(t) && !(await P.ev(`!!document.querySelector("li.host a")`)), "P-10: a certificate changed by a byte: refused, and nothing about the host is shown (no name, no link)", t);
   }
   {
     // ---- Submit a signed entry: entries made here with test keys, as the desktop app makes them
@@ -537,10 +537,10 @@ try {
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fleetRelease = null; window.__fleetHold = (what) => what === "session" ? new Promise((r) => { window.__fleetRelease = r; }) : Promise.resolve();` });
     await open(P, site + "?fixtures=1#submit", `typeof window.__fleetRelease === "function"`);
     await P.ev(`(location.hash = "#hosts", true)`);
-    await P.until(`/No hosts are paired/.test(document.querySelector("#fleet").innerText)`, 10000);
+    await P.until(`/No computers are paired/.test(document.querySelector("#fleet").innerText)`, 10000);
     await P.ev(`(window.__fleetRelease(), true)`);
     await new Promise((r) => setTimeout(r, 500));
-    ok(await P.ev(`!document.querySelector("#entry-line") && /No hosts are paired/.test(document.querySelector("#fleet").innerText)`), "U-17: a held session answer, released after moving to Hosts, draws nothing");
+    ok(await P.ev(`!document.querySelector("#entry-line") && /No computers are paired/.test(document.querySelector("#fleet").innerText)`), "U-17: a held session answer, released after moving to Hosts, draws nothing");
     for (const [reauth, what] of [[null, "never re-authenticated"], [NOW - 280_000, "re-authenticated 4 min 40 s ago (inside the window, past the margin)"]]) {
       fixtures = { ...fixtures, session: { account: "acct-1", reauth_ms: reauth, now_ms: NOW, fresh_ms: 300_000 } };
       P = await fresh();

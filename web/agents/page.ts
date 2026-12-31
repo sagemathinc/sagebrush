@@ -46,7 +46,7 @@ import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dia
 import { Workspace } from "../workspace/api";
 import { showLossNotice } from "../workspace/notice";
 import { installAgentHistory } from "../workspace/agent-history";
-import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
+import { IdbPatchStore, IdbStore, openBoardHistoryDb, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
@@ -105,9 +105,10 @@ import { mountBookmarksPlace } from "./page/bookmarks";
 import "./page/activity";
 import "./page/usage";
 import "./page/memory";
+import "./page/new-browser";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
-import { hasOpenModel } from "./page/open-models";
+import { hasOpenModel, whiteboardsHere } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
 import "./page/host-term";
@@ -546,12 +547,14 @@ firstDraw();
 // (an agent's write of a notebook here keeps the version before it and its result in the notebook's TimeTravel, with
 // who made it (S6): this page shows no notebook, so the history is one opened for the write, from TimeTravel's own
 // bundle beside this page's)
-let historyDb: Promise<IDBDatabase | null> | null = null;
+let historyDb: Promise<IDBDatabase | null> | null = null, boardDb: typeof historyDb = null;
 installAgentHistory({
   load: () => import(/* @vite-ignore */ new URL("../sagebrush-history.js", import.meta.url).href),
   db: () => (historyDb ??= openHistoryDb({ onVersionChange: () => { historyDb = null; } }).catch(() => null)),
   IdbPatchStore: IdbPatchStore as any,
   IdbStore,
+  // (a whiteboard's as well)
+  boards: { db: () => (boardDb ??= openBoardHistoryDb({ onVersionChange: () => { boardDb = null; } }).catch(() => null)), open: async (mod, store) => (await whiteboardsHere()).boardHistory(mod, store) },
 });
 let retrying = false;
 /** What it does with the files it has open is said by its account hooks (page/my-files.ts). */

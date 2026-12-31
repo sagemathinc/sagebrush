@@ -23,7 +23,7 @@ Object.assign(process.env, { SHELL: "/bin/sh", PS1: "$ ", SB_RELAY_TOKEN: "relay
 const logs = [];
 const H = startHost({ dir: hostDir, name: "Test Box", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (s) => logs.push(s) });
 const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
-const pair = async (device, kind = "browser", o = {}) => (await pairedClient({ ...at, ...o, device }, { kind, code: H.pairingLink().code })).client;
+const pair = async (device, kind = "browser", o = {}) => (await pairedClient({ yes: H, ...at, ...o, device }, { kind, code: H.pairingLink().code })).client;
 const again = async (device, o = {}) => (await pairedClient({ ...at, ...o, device }, { kind: "browser" })).client;
 const D1 = newDevice(), D2 = newDevice();
 const A = await pair(D1), B = await pair(D2);

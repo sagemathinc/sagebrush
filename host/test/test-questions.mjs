@@ -354,7 +354,9 @@ for (const [text, now] of [["quiet", "|"], ["quiet one", "q2|"]]) {
   await ask(k, [{ question: "Which file?" }, { question: "Which folder?" }, { question: "Which name?" }]);
   await verb("chat.dismiss", { conversation: k, question: "q3" });
   C.send(k, { id: "s1", text: "hello again" }); await idle(k);
-  C.send(k, { id: "s2", text }); await sleep(200);
+  C.send(k, { id: "s2", text });
+  // (till Codex has begun on it: an answer given before that waits for the next turn)
+  await until(() => C.running.get(k)?.canSteer?.());
   await verb("chat.answer", { conversation: k, question: "q1", id: "u1", text: "summary.txt" });
   await sleep(50);
   await verb("chat.answer", { conversation: k, question: "q2", id: "u2", text: "docs" });

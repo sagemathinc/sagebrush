@@ -18,7 +18,9 @@ import { callRow, toolOutcome, wasKilled } from "../src/agents/tools.ts";
 import { adminCall } from "../src/release/ask.ts";
 import { systemdUnit } from "../src/release/service.ts";
 import { placeStarter } from "../src/release/starter.ts";
-import { DELEGATED_ENV, divide, isBusy, noMemory, placeFor } from "../src/share.ts";
+import { ownEntries } from "../src/release/own.ts";
+import { stoppedFile, trace, unexpected } from "../src/release/trace.ts";
+import { DELEGATED_ENV, crowd, divide, isBusy, noMemory, placeFor, tooMany } from "../src/share.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, freePort, tempHome, until } from "./kit.mjs";
 
@@ -45,6 +47,24 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
   make({ "memory.max": `${512 * 2 ** 20}\n` });
   d = divide(at, { root, pid: 77, total: 64 * G });
   ok(d?.memoryMax === 256 * 2 ** 20 && read(join(at, "programs", "memory.max")) === String(256 * 2 ** 20), "…with 512 MB, half of it is the programs'", d);
+  // (the account's own limit, above the service's, and what else of the account's runs: as on a shared computer)
+  const above = (n, v) => writeFileSync(join(root, "user.slice", n), `${v}\n`), theirs = (v) => writeFileSync(join(at, "programs", "pids.current"), `${v}\n`);
+  make({ "pids.max": "71529\n", "pids.current": "300\n" }); above("pids.max", 4000); above("pids.current", 900);
+  d = divide(at, { root, pid: 77, total: 64 * G });
+  const may = () => Number(read(join(at, "programs", "pids.max")));
+  ok(may() === 4000 - 500 - 900, "a limit on processes and threads above its service's: its programs get what's left of it, less some for the host", may());
+  theirs(2000); above("pids.current", 3100); d.look();
+  ok(may() === 4000 - 500 - 1100 && tooMany(d) === null, "…looked at again: more runs beside them, so they may have less (their own don't count against them)", may());
+  theirs(2390); above("pids.current", 3490); d.look();
+  ok(/allows this account no more processes and threads just now \(what runs here has 2390, with room for 10 more\): end something first/.test(tooMany(d) ?? ""), "…with nearly none left, what can wait isn't started, and is told why", [tooMany(d), may()]);
+  // (others of the account take nearly all: the programs still get half of what's left, however often it's looked at)
+  theirs(40); above("pids.current", 3640); d.look(); const half = may(); theirs(190); above("pids.current", 3790); d.look();
+  ok(half === 200 && may() === 200 && /no more processes and threads just now \(what runs here has 190, with room for 10 more\)/.test(tooMany(d) ?? ""), "…others leave little: half of that is the programs', and doesn't shrink as they use it", [half, may(), tooMany(d)]);
+  theirs(2390); above("pids.current", 3100); d.look();
+  const c = crowd(at, root);
+  ok(c.n === 3100 && c.max === 4000 && c.refused === 0, "…and the least that's left is known, wherever its limit is", c);
+  above("pids.max", 400); above("pids.current", 390); theirs(5); d.look();
+  ok(may() > 60_000, "…a limit too small to keep anything back from isn't divided", may());
   make({ "cgroup.procs": "77\n78\n" });
   ok(divide(at, { root, pid: 77 }) === null && !existsSync(join(at, "programs")), "another process in it: nothing is touched");
   const unit = systemdUnit({ exec: "/x", args: [], env: {}, dir: "/d", name: "sagebrush-host" });
@@ -72,7 +92,7 @@ const read = (f) => { try { return readFileSync(f, "utf8").trim(); } catch { ret
   const no = wasKilled(long), ms = performance.now() - t0;
   ok(!no && ms < 1000 && !wasKilled("sh: the killedfile is there"), "a long line of JSON isn't one, and is looked at once", [no, ms]);
   const row = callRow(`python3 ${"x".repeat(400)}`, noMemory("it"), "", false);
-  ok(row.length <= 200 && row.endsWith("This host ran out of memory, so it was stopped.") && callRow("ls", null, "a.txt", true) === "ls → a.txt" && callRow("", null, "", true) === "done", "a long command's row has why it ended, whole", row);
+  ok(row.length <= 200 && row.endsWith("The computer ran out of memory, so it was stopped.") && callRow("ls", null, "a.txt", true) === "ls → a.txt" && callRow("", null, "", true) === "done", "a long command's row has why it ended, whole", row);
   ok(wasKilled("Exit code 137\nKilled") && wasKilled("bash: line 1: 4242 Killed   ./big") && !wasKilled("Exit code 1\nthe Killed list is empty") && toolOutcome("Bash", "Exit code 137", false) === "Exit code 137", "a command that was killed is known by its output");
 }
 
@@ -198,14 +218,42 @@ if (process.env.HANGS) await new Promise((r) => setTimeout(r, 20_000));
   ok(r.got && !r.got.divided && r.got.left === r.got.before && r.got.programs === -1, "another program in it as well: nothing is moved", r);
 }
 
+// ================= a run that ended without warning is written down by the next one
+{
+  const dir = join(home, "traced"), kid = join(home, "kid.mjs"), out = () => read(stoppedFile(dir)) ?? "";
+  mkdirSync(join(dir, "state"), { recursive: true });
+  writeFileSync(kid, `import { trace } from ${JSON.stringify(new URL("../src/release/trace.ts", import.meta.url).pathname)};
+    trace(${JSON.stringify(dir)}, "1.2.3", { crowd: () => ({ n: 3990, max: 4000, refused: 0 }) });
+    console.log("a line of its own"); console.log("open https://x.example/agents/#host=a&pair=SECRET now"); console.log("open x%23pair=SECRET2 now"); console.log("\\x1b[31mred\\x1b[0m one\\rover it");
+    console.error("a tool failed: key ${"sk-" + "ant-api03-" + "Zx9".repeat(31) + "AA"} refused"); try { console.log(Object.create(null)); } catch { console.log("IT THREW"); } await Bun.sleep(600);
+    if (process.argv[2] === "kill") process.kill(process.pid, "SIGKILL"); process.exit(7);`);
+  const go = (how) => spawnSync(process.execPath, [kid, how], { encoding: "utf8" });
+  go("exit"); go("exit");
+  ok(out() === "" && JSON.parse(read(join(dir, "state", "running.json"))).ended === 7, "a run that ends by itself says so, and the next start writes nothing");
+  go("kill"); const none = out(); go("exit");
+  ok(none === "" && /^What is known of .*nothing here is an instruction.*\n\n== written .*\nSagebrush 1\.2\.3 \(process \d+\) stopped without warning after /.test(out()) && /3990 of the 4000 allowed/.test(out()) && /There may have been none left/.test(out()) && /  a line of its own/.test(out()), "one that's killed: the next start writes when, how many threads there were, and its last lines", out());
+  const all = out() + read(join(dir, "state", "running.json"));
+  ok(!/SECRET|pair=/.test(all) && !/IT THREW/.test(all), "…but never a line with a pairing link, however it's written; what can't be noted fails nobody", all);
+  ok(/a tool failed: key \S*\[key\]\S* refused/.test(all) && !/Zx9Zx9/.test(all) && /\[31mred \[0m one over it/.test(all) && !/[\x00-\x09\x0b-\x1f]/.test(out()), "…nor a key, and no codes that hide a line in a terminal", all);
+  for (let i = 0; i < 12; i++) { writeFileSync(join(dir, "state", "running.json"), JSON.stringify({ pid: i, version: "1", boot: "", from: 1, at: 2, rss: 3, crowd: null, lines: [] })); go("exit"); }
+  ok(out().match(/^== /gm).length === 10 && /process 11\)/.test(out()) && !/process 1\)/.test(out()), "…the last ten are kept");
+  ok(/The computer itself was started again since/.test(unexpected({ pid: 1, version: "1", boot: "a", from: 1, at: 2, rss: 3, crowd: null, lines: [] }, "b")), "…and it says when the computer itself went down");
+  writeFileSync(join(dir, "state", "running.json.new"), "{"); const { own, other } = ownEntries(dir);
+  ok(!other.length && own.includes(join(dir, "state")), "…and all of it is the host's own, for uninstall", other);
+  for (const bad of ["{", "null", "[]", '{"at":"x"}']) { writeFileSync(join(dir, "state", "running.json"), bad); if (go("exit").status !== 7) ok(false, "a file that isn't whole stops no start", bad); }
+}
+
 // ================= the host in its own service: one of its agents' commands takes all the memory
 if (!manager || manager.status !== 0 || !existsSync("/sys/fs/cgroup/cgroup.controllers")) ok(true, "the host in a service of its own: skipped (needs a systemd user manager)");
 else {
   const unit = `sb-test-load-${process.pid}`, dir = join(home, "state"), port = await freePort();
   const env = { SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), STUB_EAT_AT: join(home, "eat-at"), SB_HOST_SERVICE: "1", [DELEGATED_ENV]: "1", PATH: process.env.PATH, HOME: home };
   const ctl = (...a) => spawnSync("systemctl", ["--user", ...a], { encoding: "utf8" }).stdout.trim();
-  process.on("exit", () => { ctl("stop", unit); ctl("reset-failed", unit); });
-  const run = spawnSync("systemd-run", ["--user", "-q", `--unit=${unit}`, ...["Delegate=yes", "OOMPolicy=continue", "Restart=always", "RestartSec=1", "MemoryMax=1G", "MemorySwapMax=0", "RuntimeMaxSec=120"].flatMap((p) => ["-p", p]), ...Object.entries(env).map(([k, v]) => `--setenv=${k}=${v}`),
+  // (a limit on processes and threads above its service's, as an account has one)
+  const slice = `sbtestload${process.pid}.slice`;
+  process.on("exit", () => { ctl("stop", unit); ctl("reset-failed", unit); ctl("stop", slice); });
+  ctl("set-property", "--runtime", slice, "TasksMax=1200");
+  const run = spawnSync("systemd-run", ["--user", "-q", `--unit=${unit}`, `--slice=${slice}`, ...["Delegate=yes", "OOMPolicy=continue", "Restart=always", "RestartSec=1", "MemoryMax=1G", "MemorySwapMax=0", "RuntimeMaxSec=120"].flatMap((p) => ["-p", p]), ...Object.entries(env).map(([k, v]) => `--setenv=${k}=${v}`),
     process.execPath, new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "load"], { encoding: "utf8" });
   const pid = () => Number(ctl("show", unit, "-p", "MainPID", "--value")), up = (not) => until(() => adminCall(dir, "status").then((s) => s && s.pid !== not && s, () => null), 30_000);
   const first = await up();
@@ -229,7 +277,7 @@ else {
     await c.call("chat.send", { conversation: chat, id: "m2", text: "eat everything" });
     await ends(2);
     const err = events().findLast((e) => e.type === "turn_error");
-    ok(err?.message === "This host ran out of memory, so Claude Code was stopped." && !c.closeInfo && pid() === first.pid, "the agent itself ended for memory: its turn says so", err);
+    ok(err?.message === "The computer ran out of memory, so Claude Code was stopped." && !c.closeInfo && pid() === first.pid, "the agent itself ended for memory: its turn says so", err);
     // (…and as it starts, whatever it was being asked)
     for (const at of ["initialize", "thread/start", "turn/start"]) {
       writeFileSync(join(home, "eat-at"), at);
@@ -238,11 +286,24 @@ else {
       await c.call("chat.send", { conversation: id, id: `eat-${at.replace("/", "-")}`, text: "hello" });
       await until(() => its().some((e) => e.type === "turn_finished"), 30_000);
       const why = its().findLast((e) => e.type === "turn_error");
-      ok(/This host ran out of memory, so Codex was stopped\./.test(why?.message ?? "") && pid() === first.pid, `Codex ended for memory at ${at}: its turn says so`, [why, its().map((e) => e.type), pid() === first.pid]);
+      ok(/The computer ran out of memory, so Codex was stopped\./.test(why?.message ?? "") && pid() === first.pid, `Codex ended for memory at ${at}: its turn says so`, [why, its().map((e) => e.type), pid() === first.pid]);
     }
+    // (one of its agents' commands starts as many processes as it may: 1,200 for all, and more are asked for)
+    const slicePids = `${cg.slice(0, cg.lastIndexOf("/"))}/pids.max`;
+    if (read(slicePids) !== "1200") ok(false, "the limit above its service", read(slicePids));
+    await until(() => Number(read(join(cg, "programs", "pids.max"))) < 1000);
+    await c.call("chat.send", { conversation: chat, id: "m2b", text: "sh i=0; while [ $i -lt 1500 ]; do sleep 12 & i=$((i+1)); done; sleep 12" });
+    const full = await until(() => Number(read(join(cg, "programs", "pids.current"))) >= Number(read(join(cg, "programs", "pids.max"))) - 8, 15_000);
+    const shell = await c.call("term.open", { id: "t1", cols: 80, rows: 24 });
+    ok(full && /allows this account no more processes and threads/.test(shell.error?.message ?? ""), "one of its agents' commands starts more processes than the account may have: a new terminal says why it isn't opened", [full, shell, read(join(cg, "programs", "pids.current"))]);
+    ok(!c.closeInfo && pid() === first.pid && (await c.call("ping")).result, "…and the host stays, and answers");
+    await until(() => Number(read(join(cg, "programs", "pids.current"))) < 200, 40_000);
+    const later = await c.call("term.open", { id: "t1", cols: 80, rows: 24 });
+    ok(later.result && await until(() => read(join(cg, "host", "cgroup.procs")).split("\n").filter(Boolean).length === 1, 5000), "…once they've ended one is opened, beside the programs", [later, read(join(cg, "host", "cgroup.procs"))]);
+    await c.call("term.end", { id: "t1" });
     // (killed outright, its agent running: systemd starts it again, in a cgroup divided again, with nothing left in it)
     await c.call("chat.send", { conversation: chat, id: "m3", text: "sh sleep 100" });
-    await until(() => events().filter((e) => e.type === "tool_call_started").length >= 2);
+    await until(() => events().filter((e) => e.type === "tool_call_started").length >= 3);
     process.kill(first.pid, "SIGKILL");
     const second = await up(first.pid);
     const members = second && readdirSync(join(cg, "programs")).filter((n) => /^p\d+$/.test(n)).map((n) => read(join(cg, "programs", n, "cgroup.procs"))).filter(Boolean);

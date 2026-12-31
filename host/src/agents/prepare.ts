@@ -29,7 +29,7 @@ export function installs(programs: Pick<AgentPrograms, "known" | "findAsync" | "
   return async (say) => {
     if (await programs.findAsync(k)) return;
     const size = programs.size(k);
-    if (!programs.allowed(k)) throw new NotInstalled(`${program} isn't installed on this host.${size ? ` Installing it downloads ${MB(size)} MB.` : ""}`, size);
+    if (!programs.allowed(k)) throw new NotInstalled(`${program} isn't installed here.${size ? ` Installing it downloads ${MB(size)} MB.` : ""}`, size);
     let bytes = -1, last = "", said = 0, at: Progress | null = null, later: ReturnType<typeof setTimeout> | undefined;
     const tell = (edge = false) => {
       clearTimeout(later); later = undefined;
@@ -79,7 +79,7 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     // (from this event on it counts as run, whatever happens: it and what follows are one step. Not kept, its agent is given
     //  nothing: the next start would give it again. Nothing was said of an install, nor had to be: it was here all along)
     if ((told || o.again) && !emit({ type: "model_prep", state: "ready", program, text: `Installed ${program}`, ms: Date.now() - at }) || o.off && !o.off()) {
-      say({ type: "model_prep", state: "failed", program, text: `Couldn't start ${program}: this host can't write to its disk` });
+      say({ type: "model_prep", state: "failed", program, text: `Couldn't start ${program}: Sagebrush can't write to its disk` });
       return end("error");
     }
     // (its agent's own start of the turn isn't said twice: a page takes it to mean that what was queued runs now)
