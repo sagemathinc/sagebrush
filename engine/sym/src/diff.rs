@@ -1,6 +1,7 @@
 //! Differentiation, with the derivatives written the way Sage writes them
 //! (tan' = tan^2 + 1, arcsin' = 1/sqrt(-x^2 + 1), (x^x)' = x^x (log x + 1)).
 
+use crate::err::{throw, SymError, R};
 use crate::expr::*;
 
 /// d e / d x.
@@ -225,39 +226,44 @@ pub fn diff_n(e: &Expr, x: &str, n: u64) -> Expr {
 /// (Sage's TypeError for anything else, its OverflowError past a C int and
 /// past a C long, its ValueError for a negative count).  Never truncated
 /// or defaulted.
-pub fn derivative_count(k: &Expr) -> u64 {
+pub fn derivative_count(k: &Expr) -> R<u64> {
     use num_traits::{Signed, ToPrimitive};
     let Some(n) = k.as_int() else {
-        crate::err::type_error("argument symb must be a symbol");
+        return Err(SymError::Type("argument symb must be a symbol".into()));
     };
     if n.is_negative() {
-        crate::err::value_error("derivative counts must be nonnegative");
+        return Err(SymError::Value("derivative counts must be nonnegative".into()));
     }
     match n.to_i64() {
-        None => crate::err::overflow_error("Python int too large to convert to C long"),
-        Some(c) if c > i32::MAX as i64 => crate::err::overflow_error("value too large to convert to int"),
-        Some(c) => c as u64,
+        None => Err(SymError::Overflow("Python int too large to convert to C long".into())),
+        Some(c) if c > i32::MAX as i64 => Err(SymError::Overflow("value too large to convert to int".into())),
+        Some(c) => Ok(c as u64),
     }
 }
 
 /// Sage's diff(f, *spec): variables, each optionally followed by its count
 /// (diff(f, x, 2, y) is the second derivative in x, then the first in y).
 pub fn diff_spec(f: &Expr, spec: &[Expr]) -> Expr {
+    try_diff_spec(f, spec).unwrap_or_else(|e| throw(e))
+}
+
+/// [`diff_spec`], a spec that isn't one an Err rather than a thrown error.
+pub fn try_diff_spec(f: &Expr, spec: &[Expr]) -> R<Expr> {
     let mut r = f.clone();
     let mut i = 0;
     while i < spec.len() {
         let Some(x) = spec[i].as_sym() else {
-            crate::err::type_error("argument symb must be a symbol");
+            return Err(SymError::Type("argument symb must be a symbol".into()));
         };
         let n = match spec.get(i + 1) {
             Some(k) if k.as_sym().is_none() => {
                 i += 1;
-                derivative_count(k)
+                derivative_count(k)?
             }
             _ => 1,
         };
         r = diff_n(&r, x, n);
         i += 1;
     }
-    r
+    Ok(r)
 }

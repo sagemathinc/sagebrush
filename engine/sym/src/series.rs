@@ -423,14 +423,19 @@ impl Series {
 /// Sage's taylor(f, x, a, n): the Taylor (or Laurent) polynomial of f at
 /// x = a, up to (x - a)^n.
 pub fn taylor(e: &Expr, x: &str, a: &Expr, n: i64) -> Expr {
+    try_taylor(e, x, a, n).unwrap_or_else(|e| crate::err::throw(e))
+}
+
+/// [`taylor`], a polynomial that can't be had an Err rather than a thrown error.
+pub fn try_taylor(e: &Expr, x: &str, a: &Expr, n: i64) -> R<Expr> {
     let xs = sym(x);
     let mut avoid = free_symbols(e);
     avoid.extend(free_symbols(a));
     let tn = fresh("__taylor_t", &avoid);
     let t = sym(&tn);
     let shifted = subs(e, &[(xs.clone(), add2(a, &t))]);
-    let s = series(&shifted, &tn, n + 1).unwrap_or_else(|e| crate::err::throw(e));
+    let s = series(&shifted, &tn, n + 1)?;
     let poly = s.to_expr(&t);
     let base = if a.is_zero() { xs.clone() } else { sub(&xs, a) };
-    subs(&poly, &[(t, base)])
+    Ok(subs(&poly, &[(t, base)]))
 }
