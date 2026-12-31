@@ -1592,14 +1592,14 @@
   @media (min-width: 481px) and (max-width: 900px) { body.ui-next .top { flex-wrap: nowrap; } body.ui-next .top #who { display: block; flex: 0 1 auto; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; } }
   /* (the narrow ones: room for a count of files and of unread turns in the second row; the narrowest have Terminal in the first) */
   @media (max-width: 390px) {
-    body.ui-next main > .top { column-gap: 4px; padding-inline: 8px; } body.ui-next .top button#who { margin-left: -2px; }
+    body.ui-next main > .top { column-gap: 4px; padding-inline: 8px 16px; } body.ui-next .top button#who { margin-left: -2px; }
     body.ui-next .top .rd-toggle button { padding-inline: 5px; } body.ui-next .top #arts-top { padding-inline: 0; }
   }
   @media (max-width: 340px) {
     body.ui-next.chat-on-host .top #who { flex-basis: calc(100% - 172px); } body.ui-next.chat-on-host .top > button.ht-open:not([hidden]) { order: 1; margin-left: 0; }
   }
   @media (max-width: 360px) { body.ui-next .top #in-project { display: none; } }
-  @media (max-width: 280px) { body.ui-next .top .rd-toggle .rd-n { display: none; } body.ui-next .top .rd-toggle button { padding-inline: 3px; } }
+  @media (max-width: 280px) { body.ui-next main > .top { column-gap: 2px; } body.ui-next .top :is(.top-actions, .top-tools) { gap: 2px !important; } body.ui-next .top .rd-toggle .rd-n { display: none; } body.ui-next .top .rd-toggle button { padding-inline: 3px; } }
   /* (a narrow header's buttons: both rows end at the right) */
   @media (max-width: 900px) {
     body.ui-next .top .spacer { display: none; } body.ui-next .top .top-actions, body.ui-next .top .ht-open { margin-left: auto; }
