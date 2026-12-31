@@ -1,0 +1,72 @@
+{
+ "lib/_tracebacks.py :: FrameSummary._position :: raise NotImplementedError(f\"{name} of an entry from extract_tb is not known in Sagebrush: only its line, lineno\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "what a traceback can't tell here (or no traceback at all): refused with NotImplementedError in words, never an empty or a partial answer"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: \"\"\"The entries of (frame, line number) pairs, walk_tb's or walk_stack's: the first `limit`, or the last -limit.\"\"\" #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: def extract(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: frame_gen = collections.deque(frame_gen, maxlen=-limit) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: frame_gen = itertools.islice(frame_gen, limit) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: if limit >= 0: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: if limit is None: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: if limit is not None and limit < 0: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: if limit is not None: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: limit = 0 #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.extract :: limit = getattr(sys, \"tracebacklimit\", None) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: StackSummary.format_frame_summary :: raise NotImplementedError(\"StackSummary.format(colorize=True) is not supported here\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "what a traceback can't tell here (or no traceback at all): refused with NotImplementedError in words, never an empty or a partial answer"
+ },
+ "lib/_tracebacks.py :: _extract :: def _extract(tb, limit): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "lib/_tracebacks.py :: _extract :: return StackSummary.extract(walk_tb(tb), limit=limit) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ }
+}

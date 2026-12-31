@@ -1,8 +1,6 @@
 # traceback's three-argument form with the exception's own traceback, as
 # CPython 3.14's: format_exception(*sys.exc_info()) and
-# format_exception(type(e), e, e.__traceback__), and print_exception's. Here
-# sys.exc_info()[2] and __traceback__ are None, taken as the exception's own
-# traceback (src/runtime/index.ts, target()). Run by
+# format_exception(type(e), e, e.__traceback__), and print_exception's. Run by
 # test/stdlib-string-traceback.test.ts, compared with python3.
 import io
 import sys

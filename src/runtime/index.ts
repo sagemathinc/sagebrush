@@ -400,7 +400,8 @@ export function withExit(m: any): (t: any, v: any, tb: any) => any {
   if (Obj.lookupType(Obj.typeOf(m), "__enter__") === undefined) enterMissing(m);
   const enter = bindHook(m, "__enter__");
   pendingEnter = [m, enter];
-  return (t, v, tb) => f(t, v, tb);
+  // (the traceback, as CPython hands it over: the emitted code passes null)
+  return (t, v, tb) => f(t, v, tb ?? (v === null || v === undefined ? null : Obj.hooks.traceback(v)));
 }
 
 // A bare `raise` outside any except clause of its own function: the
@@ -423,7 +424,7 @@ export function reraise(): any {
     if (inner !== null) {
       const tb: any = {};
       Error.captureStackTrace(tb, reraise);
-      setFrames(e, tb, inner, true, null);
+      setFrames(e, tb, inner, true, null, true);
     }
   }
   return e;
@@ -435,7 +436,9 @@ export function reraise(): any {
 // with the stack itself cut, the record is cut, and format_exc refuses
 // rather than show part of it (HARD-96A-1). A refusal's reason, `why`,
 // when its frames can't be known at all.
-function setFrames(e: any, tb: any, inner: Frame[], drop: boolean, why: string | null): void {
+// (outward: the frames inner are those it had, and the stack's are outside them, Raised's outer; it goes on from the
+// frame dropped, or else from inFrame)
+function setFrames(e: any, tb: any, inner: Frame[], drop: boolean, why: string | null, outward = false, inFrame?: string): void {
   const sites = sitesOf(tb);
   const now = pyFrames(sites);
   let frames = (drop ? now.slice(0, -1) : now).concat(inner);
@@ -447,7 +450,8 @@ function setFrames(e: any, tb: any, inner: Frame[], drop: boolean, why: string |
     cut = true;
   }
   Object.defineProperty(e, "$tb", { value: tb, writable: true, enumerable: false, configurable: true });
-  Object.defineProperty(e, "$reraised", { value: { tb, frames, cut, why }, writable: true, enumerable: false, configurable: true });
+  const more = outward ? { outer: Math.max(0, frames.length - inner.length), inFrame: drop ? now[now.length - 1]?.fn : inFrame, none: inner.length === 0 } : {};
+  Object.defineProperty(e, "$reraised", { value: { tb, frames, cut, why, ...more }, writable: true, enumerable: false, configurable: true });
 }
 
 // A generator resuming, with an exception it is handling (an except clause
@@ -459,7 +463,7 @@ function setFrames(e: any, tb: any, inner: Frame[], drop: boolean, why: string |
 // can't be told, they are refused from now on, never left stale.
 Obj.hooks.excResumed = (e: any) => {
   if (e === null || typeof e !== "object" || e.$tb === undefined) return;
-  const c = e.$caught;
+  const c = e.$caught, state = stateOf(e);
   let inner: Frame[] | null = null;
   let why: string | null = null;
   try {
@@ -469,9 +473,15 @@ Obj.hooks.excResumed = (e: any) => {
   }
   const tb: any = {};
   Error.captureStackTrace(tb);
+  if (c?.from === true) {
+    // (its __traceback__ was assigned since it was caught)
+    setFrames(e, tb, inner ?? [], false, inner === null ? why : null, true, raisedFrames(state).inFrame);
+    e.$caught = { ...c, tb };
+    return;
+  }
   setFrames(e, tb, inner ?? [], false, inner === null ? why : null);
   if (inner !== null && inner.length) Object.defineProperty(e, "$caught", { value: { tb, frame: inner[0] }, writable: true, enumerable: false, configurable: true });
-  else if (c !== undefined) c.tb = tb;
+  else if (c !== undefined) e.$caught = { ...c, tb }; // (a new record: a traceback object may hold the old one)
 };
 // A StopIteration the generator's frame let out (PEP 479 makes it the
 // cause of a RuntimeError): the runtime caught it, as the generator's frame
@@ -1555,12 +1565,107 @@ export function frameLeave(t: LiveCall): void {
 // The frames an exception was raised through, outermost first, and whether
 // the JS stack limit may have cut outer ones off; after a bare re-raise, the
 // frames reraise recorded
-function raisedFrames(e: any): { frames: Frame[]; cut: boolean; why: string | null } {
-  if (e.$tb === undefined) return { frames: [], cut: false, why: null };
+interface Raised {
+  tb: any;
+  frames: Frame[];
+  cut: boolean;
+  why: string | null;
+  outer?: number; // (raised again, or its __traceback__ assigned: the frames outside those it had, which are the rest)
+  inFrame?: string; // (the function it goes on from, whose own frame CPython doesn't add: Frame.fn)
+  none?: boolean; // (it had none: its __traceback__ was assigned None)
+  partial?: string; // (why the frames it had before aren't among these)
+}
+function raisedFrames(e: any): Raised {
+  if (e.$tb === undefined) return { tb: undefined, frames: [], cut: false, why: null };
   const r = e.$reraised;
-  if (r !== undefined && r.tb === e.$tb) return r;
+  if (r !== undefined && r.tb === e.$tb) return r.frames !== undefined ? r : r.assigned !== undefined ? assignedFrames(r) : raisedAgainFrames(r);
   const sites = sitesOf(e.$tb);
-  return { frames: pyFrames(sites), cut: sitesCut(sites), why: null };
+  return { tb: e.$tb, frames: pyFrames(sites), cut: sitesCut(sites), why: null };
+}
+
+// What an exception's traceback is read from, apart from the exception: what it is now stays so in a traceback object
+// however the exception goes on. (object.ts: $tb, $caught, $raised; $reraised here)
+interface TracebackState {
+  $tb: any;
+  $caught: any;
+  $reraised: any;
+  $raised: any;
+}
+const stateOf = (e: any): TracebackState => ({ $tb: e.$tb, $caught: e.$caught, $reraised: e.$reraised, $raised: e.$raised });
+const setHidden = (e: any, name: string, value: any) => Object.defineProperty(e, name, { value, writable: true, enumerable: false, configurable: true });
+
+// `raise e` of an exception raised before. CPython's traceback goes on: the frames from the stack here, then those it
+// had from where it was caught in. They are worked out only when a traceback is read (raisedAgainFrames), so that a
+// raise costs what it did; at most as many raises are kept as a traceback has frames here.
+const raiseHere = (tb: any) => Error.captureStackTrace(tb, Obj.raiseExc);
+Obj.hooks.raisedAgain = (e: any) => {
+  const r = e.$reraised;
+  const times = r !== undefined && r.tb === e.$tb && r.times !== undefined ? r.times + 1 : 1;
+  const before = times > Error.stackTraceLimit ? null : stateOf(e);
+  const tb: any = {};
+  raiseHere(tb);
+  e.$tb = tb;
+  e.$reraised = { tb, before, times: before === null ? 0 : times, frames: undefined };
+};
+const whyUnknown = (x: any): string => String(Obj.toPyExc(x).$f_args?.[0] ?? "").replace(/^which frame caught this exception is unknown: /, "");
+// (an assigned __traceback__: its frames, inside those the exception was raised through outside the one that caught
+// it, which are its traceback's as it goes on outward without another `raise e`, as CPython's)
+function assignedFrames(r: any): Raised {
+  const { before, tb } = r.assigned;
+  const was = raisedFrames(before);
+  let outside: Frame[] = [], inner: Frame[] = [];
+  r.why = null;
+  if (before.$caught !== undefined || before.$raised === true) {
+    try {
+      const at = caughtAt(before, was);
+      outside = was.frames.slice(0, at);
+      r.inFrame = before.$caught?.from === true ? was.inFrame : was.frames[at]?.fn;
+    } catch (x: any) {
+      r.why = whyUnknown(x);
+      outside = was.frames; // (an uncaught exception still shows where it was raised)
+    }
+  }
+  if (tb !== null)
+    try {
+      inner = tb.frames.slice(tb.i);
+    } catch (x: any) {
+      r.why = whyUnknown(x);
+    }
+  r.assigned = undefined;
+  r.cut = was.cut && outside.length > 0;
+  r.outer = outside.length;
+  r.frames = outside.concat(inner);
+  return r;
+}
+function raisedAgainFrames(r: any): Raised {
+  // (the first raise first: no recursion as deep as the raises are many)
+  const todo: any[] = [];
+  for (let x = r; x !== undefined && x.frames === undefined && x.assigned === undefined; x = x.before.$reraised) {
+    todo.push(x);
+    if (x.before === null || x.before.$reraised?.tb !== x.before.$tb) break;
+  }
+  for (const x of todo.reverse()) {
+    const sites = sitesOf(x.tb), now = pyFrames(sites);
+    let inner: Frame[] = [];
+    if (x.before === null) x.partial = `it was raised more than ${Error.stackTraceLimit} times`;
+    else {
+      try {
+        inner = allCaughtFrames(x.before);
+      } catch (why: any) {
+        x.partial = whyUnknown(why);
+      }
+    }
+    if (now.length + inner.length > Error.stackTraceLimit) {
+      inner = [];
+      x.partial = `its traceback is longer than the ${Error.stackTraceLimit} frames kept`;
+    }
+    x.before = undefined;
+    x.cut = sitesCut(sites);
+    x.why = null;
+    x.outer = now.length;
+    x.frames = now.concat(inner);
+  }
+  return r;
 }
 function framesOf(e: any): Frame[] {
   return raisedFrames(e).frames;
@@ -1701,6 +1806,7 @@ interface Capture {
   globals: (Obj.PyDict | undefined)[];
   complete: boolean;
   made: PyFrame[];
+  raised?: boolean; // (a traceback's frames: each at the line the exception went through, not at its line now)
 }
 
 // The call sites of the stack here, read by `read` while the capture's own
@@ -1978,13 +2084,17 @@ function coName(f: Frame): string {
   return f.kind === undefined && f.name === "lambda" ? "<lambda>" : f.name;
 }
 Ty.getset(frameType, "f_code", (fr: PyFrame) => (fr.code ??= new CodeObject("", fr.c.frames[fr.i].file, "frame", false, coName(fr.c.frames[fr.i]))));
-Ty.getset(frameType, "f_lineno", (fr: PyFrame) => fr.c.frames[fr.i].line, () => raise(T.ValueError, "f_lineno can only be set in a trace function"));
+(T as any).frame = frameType;
+const lineNow = (fr: PyFrame): number =>
+  fr.c.raised ? raise(T.NotImplementedError, "f_lineno of a traceback's frame is not supported here (the line a frame is at now isn't tracked): its tb_lineno is the line of the exception") : fr.c.frames[fr.i].line;
+Ty.getset(frameType, "f_lineno", lineNow, () => raise(T.ValueError, "f_lineno can only be set in a trace function"));
 Ty.getset(frameType, "f_globals", (fr: PyFrame) => fr.c.globals[fr.i] ?? raise(T.RuntimeError, `sys._getframe: the globals of this frame (${coName(fr.c.frames[fr.i])}, in ${fr.c.frames[fr.i].file}) are unknown`));
 Ty.getset(frameType, "f_back", (fr: PyFrame) => {
   if (fr.i + 1 < fr.c.frames.length) return frameOf(fr.c, fr.i + 1);
+  if (fr.c.raised && !fr.c.complete) return raise(T.NotImplementedError, "the frames outside this traceback are unknown here: its exception was raised more than once, or its stack was cut");
   return fr.c.complete ? null : incomplete("_getframe", fr.c.frames.length);
 });
-Ty.method(frameType, "__repr__", (fr: PyFrame) => `<frame file ${F.repr(fr.c.frames[fr.i].file)}, line ${fr.c.frames[fr.i].line}, code ${coName(fr.c.frames[fr.i])}>`);
+Ty.method(frameType, "__repr__", (fr: PyFrame) => `<frame file ${F.repr(fr.c.frames[fr.i].file)}, ${fr.c.raised ? "" : `line ${fr.c.frames[fr.i].line}, `}code ${coName(fr.c.frames[fr.i])}>`);
 
 const getframe = Obj.builtin((depth: any = undefined) => frameAt("_getframe", depth) ?? raise(T.ValueError, "call stack is not deep enough"), "_getframe");
 getframe.$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, "sys._getframe() takes no keyword arguments") : getframe(...pos));
@@ -2085,7 +2195,12 @@ M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
 // a finally; one never raised has no frames.)
 function caughtFrames(e: any): Frame[] {
   if (e.$tb === undefined) return [];
-  const { frames, cut } = raisedFrames(e);
+  const r = raisedFrames(e);
+  return r.frames.slice(caughtAt(e, r));
+}
+// (the index of the catching frame among raisedFrames'; past the last for an exception that has no traceback)
+function caughtAt(e: any, r: Raised): number {
+  const { frames, cut, why, outer, inFrame } = r;
   const c = e.$caught;
   const unknown = (why: string) => raise(T.NotImplementedError, `which frame caught this exception is unknown: ${why}`);
   // (not caught by Python code: never raised, as a cause made by
@@ -2094,11 +2209,11 @@ function caughtFrames(e: any): Frame[] {
   // whose catches record nothing: refused, CORR-581-1)
   if (c === undefined) {
     if (e.$raised === true) unknown("it was caught by the runtime (as hasattr, or a default of getattr or next, does), which keeps no record of where");
-    return [];
+    return frames.length;
   }
   if (c.tb !== e.$tb) unknown("it was raised again and not caught since");
-  const { why } = raisedFrames(e);
   if (why !== null) unknown(why);
+  if (c.from === true) return outer!; // (its __traceback__ was assigned since)
   // (the catching frame: from the one JS frame excEnter kept, or, for a
   // generator's exception as it resumed, the generator's own)
   let catcher: Frame | undefined = c.frame;
@@ -2110,35 +2225,155 @@ function caughtFrames(e: any): Frame[] {
   if (cut) unknown(`its traceback is deeper than the ${framesKept()} JavaScript frames kept`);
   const at: number[] = [];
   const fr = catcher!;
-  frames.forEach((f, i) => f.fn === fr.fn && at.push(i));
+  frames.forEach((f, i) => (outer === undefined || i < outer) && f.fn === fr.fn && at.push(i));
+  if (outer !== undefined && inFrame === fr.fn) at.push(outer); // (the frame it goes on from caught it again)
   if (at.length === 0) unknown(`${fr.name} caught it, but is not among the frames it was raised through`);
   if (at.length > 1) unknown(`${fr.name}, which caught it, is ${at.length} of the frames it was raised through (recursion through the handler)`);
-  return frames.slice(at[0]);
+  return at[0];
 }
+// (the same, and refused where frames it had before it was raised again aren't among them: a traceback object is
+// never a part of one that looks whole)
+// (a list, set or dict comprehension is part of the frame it is written in, as in CPython 3.12+)
+function shownFrames(frames: Frame[]): Frame[] {
+  if (!frames.some((f) => f.kind === "listcomp" || f.kind === "setcomp" || f.kind === "dictcomp")) return frames;
+  const out: Frame[] = [];
+  for (const f of frames) {
+    if (out.length && (f.kind === "listcomp" || f.kind === "setcomp" || f.kind === "dictcomp")) out.push({ ...out.pop()!, line: f.line, text: f.text });
+    else out.push(f);
+  }
+  return out;
+}
+function allCaughtFrames(e: any): Frame[] {
+  const frames = caughtFrames(e), { partial } = raisedFrames(e);
+  return partial === undefined ? frames : raise(T.NotImplementedError, `which frame caught this exception is unknown: ${partial}`);
+}
+
+// A traceback object: an exception's frames from the one that caught it, from the i-th on. Which they are is worked out
+// when one of its attributes is read, and refused in words where it can't be told, so that reading __traceback__ (every
+// `with` an exception passes through does) costs next to nothing.
+class PyTraceback {
+  next: PyTraceback | null | undefined;
+  frame: PyFrame | undefined;
+  constructor(
+    public state: TracebackState,
+    public i: number,
+    public known: { frames?: Frame[]; capture?: Capture } = {},
+    public owner: any = null, // (the exception whose __traceback__ it was read from)
+  ) {}
+  get frames(): Frame[] {
+    return (this.known.frames ??= shownFrames(allCaughtFrames(this.state)));
+  }
+}
+const tracebackType = Ty.builtinTypeFor("traceback", PyTraceback, "builtins", () => raise(T.NotImplementedError, "types.TracebackType(...) is not supported here: a traceback is made only by raising an exception"));
+(T as any).traceback = tracebackType;
+Ty.getset(tracebackType, "tb_lineno", (tb: PyTraceback) => tb.frames[tb.i].line);
+Ty.getset(tracebackType, "tb_next", (tb: PyTraceback) => (tb.next ??= tb.i + 1 < tb.frames.length ? new PyTraceback(tb.state, tb.i + 1, tb.known) : null), (_tb: PyTraceback, _v: any) =>
+  raise(T.NotImplementedError, "assigning a traceback's tb_next is not supported here"));
+Ty.getset(tracebackType, "tb_lasti", () => raise(T.NotImplementedError, "tb_lasti is not supported here: there is no bytecode (tb_lineno is the line)"));
+// (its frame: where its code was when the exception was raised; its line now isn't known, src PyFrame's getters)
+Ty.getset(tracebackType, "tb_frame", (tb: PyTraceback) => {
+  if (tb.frame === undefined) {
+    const c = (tb.known.capture ??= tracebackCapture(tb));
+    tb.frame = frameOf(c, tb.frames.length - 1 - tb.i);
+  }
+  return tb.frame;
+});
+Ty.method(tracebackType, "__dir__", () => ["tb_frame", "tb_lasti", "tb_lineno", "tb_next"]);
+// (the frames of a traceback, innermost first, and those outside it where the stack of its raise is whole)
+function tracebackCapture(tb: PyTraceback): Capture {
+  const r = raisedFrames(tb.state), own = tb.frames, caught = allCaughtFrames(tb.state).length;
+  const outside = r.outer === undefined && tb.state.$reraised?.tb !== tb.state.$tb && r.frames.length >= caught ? shownFrames(r.frames.slice(0, r.frames.length - caught)) : null;
+  const frames = (outside ?? []).concat(own).reverse();
+  return {
+    frames,
+    globals: frames.map((f) => {
+      const ns = f.info.globals?.deref();
+      return ns === undefined ? undefined : Ty.globalsOf(ns);
+    }),
+    complete: outside !== null && !r.cut,
+    made: [],
+    raised: true,
+  };
+}
+Obj.hooks.traceback = (e: any) => {
+  if (e === null || typeof e !== "object" || e.$tb === undefined || (e.$caught === undefined && e.$raised !== true)) return null;
+  const k = e.$traceback;
+  if (k !== undefined && k.tb === e.$tb && k.caught === e.$caught) return k.object;
+  const object = new PyTraceback(stateOf(e), 0, {}, e);
+  // (assigned None and not gone on to another frame: still none)
+  if (e.$reraised?.tb === e.$tb && e.$reraised.none === true) {
+    try {
+      if (object.frames.length === 0) return null;
+    } catch {}
+  }
+  e.$traceback = { tb: e.$tb, caught: e.$caught, object };
+  return object;
+};
+Obj.hooks.setTraceback = (e: any, v: any) => {
+  if (v !== null && !(v instanceof PyTraceback)) raise(T.TypeError, "__traceback__ must be a traceback or None");
+  if (v === Obj.hooks.traceback(e)) return;
+  if (v !== null && v.i === 0 && v.owner === e) {
+    // (one it had itself: it goes on from where it was caught then)
+    const s: TracebackState = v.state;
+    for (const k of ["$tb", "$caught", "$reraised"] as const) setHidden(e, k, s[k]);
+    e.$raised = true;
+    setHidden(e, "$traceback", { tb: s.$tb, caught: s.$caught, object: v });
+    return;
+  }
+  raisedFrames(e); // (worked out now: assignments and raises, however many, leave no chain)
+  const before = stateOf(e), tb = {}, caught = { tb, from: true };
+  setHidden(e, "$tb", tb);
+  setHidden(e, "$caught", caught);
+  setHidden(e, "$reraised", { tb, frames: undefined, assigned: { before, tb: v }, none: v === null });
+  e.$raised = true;
+  setHidden(e, "$traceback", { tb, caught, object: v });
+};
 
 // (limit, as traceback's: the first `limit` frames, or with a negative one
 // the last -limit; null: all). The items CPython's format_exception lists:
 // the header, one per frame, the exception's line)
 function formatOne(e: any, caught = false, limit: number | null = null): string[] {
   const out: string[] = [];
-  let frames = caught ? caughtFrames(e) : framesOf(e);
+  let frames = shownFrames(caught ? caughtFrames(e) : framesOf(e));
   if (limit !== null) frames = limit >= 0 ? frames.slice(0, limit) : frames.slice(Math.max(0, frames.length + limit));
   if (frames.length) {
     out.push("Traceback (most recent call last):\n");
     // (never a traceback that seems to start in the middle of the program)
     if (limit === null && firefoxStacks && raisedFrames(e).cut) out.push(`  [the outermost calls are missing: Firefox keeps only the last ${framesKept()} JavaScript calls]\n`);
-    out.push(...entryLines(frames));
+    out.push(...foldedLines(frames));
   }
   out.push(...exceptionOnly(e));
   return out;
 }
 // (a traceback's entries, each `  File "name", line N, in func` and its line)
-const entryLines = (frames: Frame[]) => frames.map((f) => `  File "${f.file}", line ${f.line}, in ${f.name}\n` + (f.text ? `    ${f.text}\n` : ""));
+const entryLines = (frames: Frame[]) => frames.map((f) => `  File "${f.file}", line ${f.line}, in ${coName(f)}\n` + (f.text ? `    ${f.text}\n` : ""));
+
+// (the same, an entry repeated more than 3 times in a row said once, with how often, as CPython's StackSummary.format)
+function foldedLines(frames: Frame[]): string[] {
+  const out: string[] = [];
+  const CUTOFF = 3;
+  let last: Frame | null = null,
+    count = 0;
+  const repeated = () => {
+    const n = count - CUTOFF;
+    if (n > 0) out.push(`  [Previous line repeated ${n} more time${n > 1 ? "s" : ""}]\n`);
+  };
+  for (const f of frames) {
+    if (last === null || last.file !== f.file || last.line !== f.line || last.name !== f.name) {
+      repeated();
+      last = f;
+      count = 0;
+    }
+    if (++count <= CUTOFF) out.push(...entryLines([f]));
+  }
+  repeated();
+  return out;
+}
 
 // The entries of a handled exception's traceback alone, as format_exception lists them between its header and the
 // exception's lines, with no str() of the exception (atexit's report, lib/_atexit.py, writes the frames as
 // PyTraceBack_Print does, then str()s the exception once, as CPython's write_unraisable_exc_file)
-M.sysExtras._sagebrush_tb_entries = Obj.builtin((e: any) => entryLines(Obj.isinstance(e, T.BaseException) ? caughtFrames(e) : []), "_sagebrush_tb_entries");
+M.sysExtras._sagebrush_tb_entries = Obj.builtin((e: any) => entryLines(Obj.isinstance(e, T.BaseException) ? shownFrames(caughtFrames(e)) : []), "_sagebrush_tb_entries");
 
 // The exception's own lines, as traceback.format_exception_only: its type and
 // message; a SyntaxError's with where it was found above (syntaxErrorLines).
@@ -2631,22 +2866,26 @@ M.newBuiltinModule("traceback", (m) => {
   };
   const chainOf = (g: Record<string, any>) => (Object.hasOwn(g, "chain") ? O.truth(g.chain) : true);
   // (the exception: value if given, else exc; both or neither of value and
-  // tb. This runtime has no traceback objects: sys.exc_info()[2] and
-  // __traceback__ are None. So tb=None is taken as the exception's own
-  // traceback, and it is formatted with its frames: that is what both common
-  // idioms mean, format_exception(*sys.exc_info()) and
-  // format_exception(type(e), e, e.__traceback__), and with them the output
-  // is CPython's. The deviation: a literal None for a raised exception also
-  // prints its frames, where CPython prints only the exception's lines
-  // (the coordinator's ruling A, narrowing the correctness review's CORR-484-2). Any other tb
-  // can't be honored and is refused.)
-  const target = (g: Record<string, any>) => {
+  // tb. A tb of None is taken as the exception's own traceback, whose frames
+  // are then formatted, where CPython prints only the exception's lines (the
+  // coordinator's ruling A, narrowing the correctness review's CORR-484-2).
+  // Another traceback than the exception's own is formatted as the
+  // exception's for this call.)
+  const withTarget = (g: Record<string, any>, f: (e: any) => any) => {
     const hasV = Object.hasOwn(g, "value"), hasT = Object.hasOwn(g, "tb");
     if (hasV !== hasT) raise(T.ValueError, "Both or neither of value and tb must be given");
     const e = hasV ? g.value : g.exc;
-    if (hasT && g.tb !== null)
-      raise(T.NotImplementedError, "traceback objects are not supported here (sys.exc_info()[2] and __traceback__ are None): pass the exception alone, format_exception(e)");
-    return e;
+    if (!hasT || g.tb === null) return f(e);
+    if (!(g.tb instanceof PyTraceback)) raise(T.NotImplementedError, `tb must be a traceback or None, not ${Obj.typeName(g.tb)}`);
+    if (e === null || !Obj.isinstance(e, T.BaseException) || g.tb === Obj.hooks.traceback(e)) return f(e);
+    const was = stateOf(e);
+    Obj.hooks.setTraceback(e, g.tb);
+    try {
+      return f(e);
+    } finally {
+      for (const k of ["$tb", "$caught", "$reraised"] as const) setHidden(e, k, was[k]);
+      e.$raised = was.$raised;
+    }
   };
   const text = (e: any, limit: number | null, chain: boolean) => (e === null || e === undefined ? ["NoneType: None\n"] : formatExceptionItems(e, true, limit, chain));
   // (to file, else the current sys.stderr; None: nothing; per item, a write
@@ -2669,8 +2908,7 @@ M.newBuiltinModule("traceback", (m) => {
     m[name].$kwPos = true;
   };
   withKw("format_exception", ["exc", "value", "tb", "limit", "chain"], 1, (g) => {
-    const e = target(g);
-    return text(e, limitOf(g.limit), chainOf(g));
+    return withTarget(g, (e) => text(e, limitOf(g.limit), chainOf(g)));
   }, true);
   fn("format_exception_only", (a: any, b: any = undefined) => {
     const e = exc(a, b);
@@ -2686,8 +2924,7 @@ M.newBuiltinModule("traceback", (m) => {
     return [`${typeName(e)}${s ? ": " + s : ""}\n`];
   });
   withKw("print_exception", ["exc", "value", "tb", "limit", "file", "chain"], 1, (g) => {
-    const e = target(g);
-    return emit(text(e, limitOf(g.limit), chainOf(g)), g.file);
+    return emit(withTarget(g, (e) => text(e, limitOf(g.limit), chainOf(g))), g.file);
   }, true);
   // (the exception being handled, as sys.exc_info() has it; None's line
   // outside any; limit as format_exception's, checked even then, as CPython)
@@ -2702,15 +2939,39 @@ M.newBuiltinModule("traceback", (m) => {
   m.format_exc.$kwPos = true;
   // (print_exc prints what format_exc returns, a write per item)
   withKw("print_exc", ["limit", "file", "chain"], 0, (g) => emit(formatExc(g.limit ?? null, Object.hasOwn(g, "chain") ? g.chain : true), g.file));
-  fn("format_tb", (..._a: any[]) => []);
-  fn("extract_tb", (..._a: any[]) => []);
-  fn("extract_stack", (..._a: any[]) => []);
+  // (CPython's classes and the functions over them, Python: lib/_tracebacks.py, read on first use)
+  for (const name of ["FrameSummary", "StackSummary", "walk_tb", "walk_stack", "format_list", "print_list"])
+    Object.defineProperty(m, name, {
+      enumerable: true,
+      configurable: true,
+      get: () => {
+        const value = Obj.getattr(M.importModule("_tracebacks"), name);
+        Object.defineProperty(m, name, { value, writable: true, enumerable: true, configurable: true });
+        return value;
+      },
+      set: (value: any) => Object.defineProperty(m, name, { value, writable: true, enumerable: true, configurable: true }),
+    });
+  const summary = (frames: Frame[]) => Obj.callObj(Obj.getattr(M.importModule("_tracebacks"), "_summary"), [frames.map((f) => tuple([f.file, f.line, coName(f), f.text]))]);
+  // extract_tb(tb, limit=None), format_tb and print_tb(tb, limit=None, file=None): a traceback's frames, the
+  // outermost first; another object with tb_frame, tb_lineno and tb_next is walked as CPython walks it
+  const extractTb = (name: string, g: Record<string, any>): any => {
+    if (!Object.hasOwn(g, "tb")) raise(T.TypeError, `${name}() missing 1 required positional argument: 'tb'`);
+    if (g.tb !== null && !(g.tb instanceof PyTraceback)) return Obj.callObj(Obj.getattr(M.importModule("_tracebacks"), "_extract"), [g.tb, g.limit ?? null]);
+    const lim = limitOf(g.limit);
+    if (g.tb === null || lim === 0) return summary([]);
+    const frames = g.tb.frames.slice(g.tb.i);
+    return summary(lim === null ? frames : lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim)));
+  };
+  const lines = (s: any): string[] => O.toArray(Obj.callObj(Obj.getattr(s, "format"), []));
+  withKw("extract_tb", ["tb", "limit"], 0, (g) => extractTb("extract_tb", g));
+  withKw("format_tb", ["tb", "limit"], 0, (g) => Obj.callObj(Obj.getattr(extractTb("format_tb", g), "format"), []));
+  withKw("print_tb", ["tb", "limit", "file"], 0, (g) => emit(lines(extractTb("print_tb", g)), g.file));
   // format_stack(f=None, limit=None) and print_stack(f=None, limit=None, file=None), as CPython 3.14's: the frames
   // from the outermost to f (by default the caller's), each `  File "name", line N, in func` and its line, a frame
   // repeated more than 3 times in a row as "[Previous line repeated N more times]"; limit as extract_stack's (the
   // innermost `limit`, or with a negative one the outermost -limit), sys.tracebacklimit when None (logging's
   // stack_info and its handleError's call stack print with these)
-  const stackItems = (fn: string, f: any, limit: any): string[] => {
+  const stackFrames = (fn: string, f: any, limit: any): Frame[] => {
     // (a limit of 0 walks no frame at all, as CPython's islice(walk_stack(f), 0): nothing is read, on any engine)
     const lim = limitOf(limit);
     if (lim === 0) return [];
@@ -2719,7 +2980,10 @@ M.newBuiltinModule("traceback", (m) => {
       const c = capture("print_stack");
       if (c.frames.length === 0) return [];
       fr = frameOf(c, 0);
-    } else if (f instanceof PyFrame) fr = f;
+    } else if (f instanceof PyFrame) {
+      fr = f;
+      if (fr.c.raised) raise(T.NotImplementedError, `traceback.${fn}(f): a traceback's frame (tb_frame) is not supported here (its current line is not tracked)`);
+    }
     else {
       // (CPython's walk_stack reads f.f_lineno, then f.f_back: anything else is refused, not walked)
       Obj.getattr(f, "f_lineno");
@@ -2737,28 +3001,10 @@ M.newBuiltinModule("traceback", (m) => {
     // from the same line, can't be told by its function or lines), and it is refused, not given a wrong line)
     if (f !== undefined && f !== null) frames = runningFrames(fn, fr);
     if (lim !== null) frames = lim >= 0 ? frames.slice(0, lim) : frames.slice(Math.max(0, frames.length + lim));
-    frames = frames.reverse();
-    const out: string[] = [];
-    const CUTOFF = 3;
-    let last: Frame | null = null,
-      count = 0;
-    const repeated = () => {
-      const n = count - CUTOFF;
-      out.push(`  [Previous line repeated ${n} more time${n > 1 ? "s" : ""}]\n`);
-    };
-    for (const s of frames) {
-      if (last === null || last.file !== s.file || last.line !== s.line || last.name !== s.name) {
-        if (count > CUTOFF) repeated();
-        last = s;
-        count = 0;
-      }
-      count++;
-      if (count > CUTOFF) continue;
-      out.push(`  File "${s.file}", line ${s.line}, in ${coName(s)}\n` + (s.text ? `    ${s.text}\n` : ""));
-    }
-    if (count > CUTOFF) repeated();
-    return out;
+    return frames.reverse();
   };
+  const stackItems = (fn: string, f: any, limit: any): string[] => foldedLines(stackFrames(fn, f, limit));
+  withKw("extract_stack", ["f", "limit"], 0, (g) => summary(stackFrames("extract_stack", g.f, g.limit ?? null)));
   withKw("format_stack", ["f", "limit"], 0, (g) => stackItems("format_stack", g.f, g.limit ?? null));
   withKw("print_stack", ["f", "limit", "file"], 0, (g) => emit(stackItems("print_stack", g.f, g.limit ?? null), g.file));
 });
@@ -2780,10 +3026,11 @@ function runningFrames(fn: string, fr: PyFrame): Frame[] {
   return now.frames.slice(j);
 }
 
-// The frame that caught a handled exception, as CPython's e.__traceback__.tb_frame (this runtime has no traceback
-// objects): a live frame of the stack, whose f_back is its caller (logging's Handler.handleError walks from it to
+// The frame that caught a handled exception, as CPython's e.__traceback__.tb_frame (whose own frame
+// is as it was at the raise): a live frame of the stack, whose f_back is its caller (logging's Handler.handleError walks from it to
 // print the call stack).  An exception never raised has none, an AttributeError as None's tb_frame; one whose
 // catching frame can't be told is refused (caughtFrames)
+M.sysExtras._sagebrush_frame_line = Obj.builtin((f: any, line: any) => (f instanceof PyFrame && O.isPyInt(line) ? Ty.stripChars(f.c.frames[f.i].info.lines[Number(line) - 1] ?? "", null, true, true) : null), "_sagebrush_frame_line");
 M.sysExtras._sagebrush_caught_frame = Obj.builtin((e: any) => {
   if (!Obj.isinstance(e, T.BaseException)) raise(T.TypeError, "_sagebrush_caught_frame() takes an exception");
   const tb = e.$tb === undefined ? [] : caughtFrames(e);

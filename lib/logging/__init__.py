@@ -1099,9 +1099,8 @@ class Handler(Filterer):
                 sys.stderr.write('Call stack:\n')
                 # Walk the stack frame up until we're out of logging,
                 # so as to print the calling context.
-                # (Sagebrush: no traceback objects, exc.__traceback__ is None: the frame that caught exc, which is
-                # its traceback's tb_frame, from sys._sagebrush_caught_frame)
-                frame = exc.__traceback__.tb_frame if exc.__traceback__ is not None else sys._sagebrush_caught_frame(exc)
+                # (Sagebrush: the frame that caught exc, its traceback's tb_frame, as it is now, still running)
+                frame = sys._sagebrush_caught_frame(exc)
                 while (frame and os.path.dirname(frame.f_code.co_filename) ==
                        __path__[0]):
                     frame = frame.f_back

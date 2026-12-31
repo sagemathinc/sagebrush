@@ -1,4 +1,9 @@
 {
+ "src/runtime/index.ts :: allCaughtFrames :: return partial === undefined ? frames : raise(T.NotImplementedError, `which frame caught this exception is unknown: ${partial}`); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
  "src/runtime/index.ts :: callerFrame :: const saved = frameState.captureLimit; #0": {
   "class": "none",
   "owner": "python",
@@ -49,6 +54,16 @@
   "owner": "python",
   "reason": "a refusal in words of something not supported yet (eval or exec by another name in a function or class body; a frame's co_flags), no size limit"
  },
+ "src/runtime/index.ts :: extractTb :: const lim = limitOf(g.limit); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: extractTb :: if (g.tb !== null && !(g.tb instanceof PyTraceback)) return Obj.callObj(Obj.getattr(M.importModule(\"_tracebacks\"), \"_extract\"), [g.tb, g.limit ?? null]); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
  "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
   "class": "none",
   "owner": "the display formatters (agents UI)",
@@ -58,6 +73,21 @@
   "class": "none",
   "owner": "python",
   "reason": "Firefox's own limit: it keeps the innermost 128 JavaScript frames of a stack whatever Error.stackTraceLimit says. No limit of ours; a traceback that misses frames says so"
+ },
+ "src/runtime/index.ts :: frames :: Ty.getset(tracebackType, \"tb_lasti\", () => raise(T.NotImplementedError, \"tb_lasti is not supported here: there is no bytecode (tb_lineno is the line)\")); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "what a traceback can't tell here (or no traceback at all): refused with NotImplementedError in words, never an empty or a partial answer"
+ },
+ "src/runtime/index.ts :: frames :: const tracebackType = Ty.builtinTypeFor(\"traceback\", PyTraceback, \"builtins\", () => raise(T.NotImplementedError, \"types.TracebackType(...) is not supported here: a traceback is made only by raising an exception\")); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: frames :: raise(T.NotImplementedError, \"assigning a traceback's tb_next is not supported here\")); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "what a traceback can't tell here (or no traceback at all): refused with NotImplementedError in words, never an empty or a partial answer"
  },
  "src/runtime/index.ts :: framesKept :: const framesKept = (): number => (stacksAreText() && firefoxStacks ? Math.min(FIREFOX_FRAMES, Error.stackTraceLimit) : Error.stackTraceLimit); #0": {
   "class": "none",
@@ -89,10 +119,55 @@
   "owner": "Python runtime",
   "reason": "builtins.__build_class__ called directly (not by a class statement) is refused: a Sagebrush gap in a rarely used entry point, not a size or resource limit"
  },
+ "src/runtime/index.ts :: lineNow :: fr.c.raised ? raise(T.NotImplementedError, \"f_lineno of a traceback's frame is not supported here (the line a frame is at now isn't tracked): its tb_lineno is the line of the exception\") : fr.c.frames[fr.i].line; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: lineNow :: if (fr.c.raised && !fr.c.complete) return raise(T.NotImplementedError, \"the frames outside this traceback are unknown here: its exception was raised more than once, or its stack was cut\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: lines :: withKw(\"extract_tb\", [\"tb\", \"limit\"], 0, (g) => extractTb(\"extract_tb\", g)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: lines :: withKw(\"format_tb\", [\"tb\", \"limit\"], 0, (g) => Obj.callObj(Obj.getattr(extractTb(\"format_tb\", g), \"format\"), [])); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: lines :: withKw(\"print_tb\", [\"tb\", \"limit\", \"file\"], 0, (g) => emit(lines(extractTb(\"print_tb\", g)), g.file)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
  "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
   "class": "none",
   "owner": "python",
   "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
+ "src/runtime/index.ts :: raiseHere :: const before = times > Error.stackTraceLimit ? null : stateOf(e); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: raisedAgainFrames :: if (now.length + inner.length > Error.stackTraceLimit) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: raisedAgainFrames :: if (x.before === null) x.partial = `it was raised more than ${Error.stackTraceLimit} times`; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: raisedAgainFrames :: x.partial = `its traceback is longer than the ${Error.stackTraceLimit} frames kept`; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
  },
  "src/runtime/index.ts :: refuse :: if (i < 0) raise(T.NotImplementedError, `the frame that caught this exception (${tb[0].name}) has returned: its frame object is gone here`); #0": {
   "class": "coverage",
@@ -104,35 +179,60 @@
   "owner": "python",
   "reason": "an unsupported case refused rather than answered differently: a frame given to the stack functions not proved still running by identity with a call on the stack, whose current line is unknown here (frames are snapshots)"
  },
- "src/runtime/index.ts :: repeated :: withKw(\"format_stack\", [\"f\", \"limit\"], 0, (g) => stackItems(\"format_stack\", g.f, g.limit ?? null)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
- },
- "src/runtime/index.ts :: repeated :: withKw(\"print_stack\", [\"f\", \"limit\", \"file\"], 0, (g) => emit(stackItems(\"print_stack\", g.f, g.limit ?? null), g.file)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
- },
  "src/runtime/index.ts :: sourceOf :: if (src instanceof CodeObject && src.mode === \"frame\") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`); #0": {
   "class": "coverage",
   "owner": "python",
   "reason": "exec/eval of a frame's f_code: sys._getframe's frames are snapshots of compiled JavaScript with no bytecode to run, an unsupported feature, not a cap."
  },
- "src/runtime/index.ts :: stackItems :: const lim = limitOf(limit); #0": {
+ "src/runtime/index.ts :: stackFrames :: const lim = limitOf(limit); #0": {
   "class": "none",
   "owner": "python",
-  "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
  },
- "src/runtime/index.ts :: stackItems :: const stackItems = (fn: string, f: any, limit: any): string[] => { #0": {
+ "src/runtime/index.ts :: stackFrames :: const stackFrames = (fn: string, f: any, limit: any): Frame[] => { #0": {
   "class": "none",
   "owner": "python",
-  "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
  },
- "src/runtime/index.ts :: stackItems :: return raise(T.NotImplementedError, `traceback's stack functions take a frame object (sys._getframe's), not ${Obj.typeName(f)}`); #0": {
+ "src/runtime/index.ts :: stackFrames :: if (fr.c.raised) raise(T.NotImplementedError, `traceback.${fn}(f): a traceback's frame (tb_frame) is not supported here (its current line is not tracked)`); #0": {
   "class": "coverage",
   "owner": "python",
-  "reason": "an unsupported case refused rather than answered differently: a frame-like object that is not a frame given to the stack functions, or a caught exception whose catching frame has returned (this runtime has no traceback objects)"
+  "reason": "what a traceback can't tell here (or no traceback at all): refused with NotImplementedError in words, never an empty or a partial answer"
+ },
+ "src/runtime/index.ts :: stackFrames :: return raise(T.NotImplementedError, `traceback's stack functions take a frame object (sys._getframe's), not ${Obj.typeName(f)}`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "what a traceback can't tell here (or no traceback at all): refused with NotImplementedError in words, never an empty or a partial answer"
+ },
+ "src/runtime/index.ts :: stackItems :: const stackItems = (fn: string, f: any, limit: any): string[] => foldedLines(stackFrames(fn, f, limit)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: stackItems :: withKw(\"extract_stack\", [\"f\", \"limit\"], 0, (g) => summary(stackFrames(\"extract_stack\", g.f, g.limit ?? null))); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: stackItems :: withKw(\"format_stack\", [\"f\", \"limit\"], 0, (g) => stackItems(\"format_stack\", g.f, g.limit ?? null)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: stackItems :: withKw(\"print_stack\", [\"f\", \"limit\", \"file\"], 0, (g) => emit(stackItems(\"print_stack\", g.f, g.limit ?? null), g.file)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: withKw :: return emit(withTarget(g, (e) => text(e, limitOf(g.limit), chainOf(g))), g.file); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
+ },
+ "src/runtime/index.ts :: withKw :: return withTarget(g, (e) => text(e, limitOf(g.limit), chainOf(g))); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's own limit argument, as CPython's, and the frames the engine keeps of a stack: past them the traceback is refused in words; no limit on a computation"
  },
  "src/runtime/index.ts :: withSites :: Error.stackTraceLimit = frameState.captureLimit; #0": {
   "class": "none",
@@ -148,5 +248,10 @@
   "class": "none",
   "owner": "python",
   "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
+ "src/runtime/index.ts :: withTarget :: if (!(g.tb instanceof PyTraceback)) raise(T.NotImplementedError, `tb must be a traceback or None, not ${Obj.typeName(g.tb)}`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "what a traceback can't tell here (or no traceback at all): refused with NotImplementedError in words, never an empty or a partial answer"
  }
 }

@@ -21,14 +21,13 @@ for (const name of ["string_module_cases.py", "_string_cases.py", "traceback_kwa
     for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
   });
 
-// What this runtime cannot do faithfully is refused, not guessed: it has no
-// traceback objects (sys.exc_info()[2] and __traceback__ are None), so a tb
-// other than None cannot be honored; nor colorize=True. tb=None is taken as
+// What this runtime cannot do faithfully is refused, not guessed: a tb that
+// is no traceback object, and colorize=True. tb=None is taken as
 // the exception's own traceback (the coordinator's ruling A, narrowing the correctness review's
 // CORR-484-2): format_exception(*sys.exc_info()) and
 // format_exception(type(e), e, e.__traceback__) are CPython's
 // (traceback_tb_none_cases.py, above).
-test("traceback: a tb object, and colorize=True, are refused (NotImplementedError)", () => {
+test("traceback: a tb that is no traceback, and colorize=True, are refused (NotImplementedError)", () => {
   const code = [
     "import sys, traceback, io",
     "try:",
@@ -51,7 +50,7 @@ test("traceback: a tb object, and colorize=True, are refused (NotImplementedErro
 
 // The deviation that ruling A accepts: a literal tb=None for a raised
 // exception prints its frames too, where CPython prints only the exception's
-// line (here None can't be told from e.__traceback__).
+// line.
 test("traceback: a literal tb=None for a raised exception formats its frames (the documented deviation)", () => {
   const code = ["import traceback", "try:", "    raise ValueError('example')", "except ValueError as e:", "    print(''.join(traceback.format_exception(type(e), e, None)), end='')"].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
