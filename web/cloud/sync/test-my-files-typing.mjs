@@ -251,6 +251,17 @@ try {
   await a.ev(`(${FRAME}.querySelector(".tex-conflict button").click(), true)`);
   await a.until(`!${ASKS}`, 15000).catch(() => {});
   ok((await a.ev(`${SRC}.value`)) === theirs && (await has(b, "/paper (mine).tex", mine)), "…Use theirs: the person's text is a copy beside it, on both browsers", { now: await a.ev(`${SRC}.value`), names: await names(a) });
+  // (asked again, and Keep mine: theirs is one of the file's versions, and no file beside it)
+  const theirs2 = theirs.replace("From b.", "From b again.");
+  await a.until(`/^saved/.test((${PLACE})?.line ?? "")`, 40000);
+  await put(b, "/paper.tex", theirs2);
+  await a.ev(`(() => { const t = ${SRC}; t.focus(); const k = t.value.indexOf("Hello.") + 6; t.setSelectionRange(k, k); return true; })()`);
+  for (let i = 0; i < 200 && !(await a.ev(ASKS)); i++) { await a.ev(`${FRAME}.execCommand("insertText", false, " y")`); await sleep(60); }
+  const mine2 = await a.ev(`${SRC}.value`), MINE = `[...${FRAME}.querySelectorAll(".tex-conflict button")].find((x) => /^Keep mine/.test(x.textContent))`, label = await a.ev(`${MINE}?.textContent`);
+  await a.ev(`(${MINE}.click(), true)`);
+  await a.until(`/theirs is in TimeTravel/.test(${FRAME}?.body.innerText ?? "")`, 15000).catch(() => {});
+  const past = (P) => P.ev(`(async () => { const w = ${W}, h = await w.history("/paper.tex"); for (let i = 0; i < h.length; i++) if (new TextDecoder().decode(await w.version("/paper.tex", i).catch(() => new Uint8Array())) === ${J(theirs2)}) return true; return false; })()`);
+  ok(label === "Keep mine (theirs stays in TimeTravel)" && (await has(b, "/paper.tex", mine2)) && (await past(a)) && (await past(b)) && !(await names(a)).some((n) => /\(theirs/.test(n)), "…and Keep mine: mine in the file, theirs in TimeTravel, on both browsers", { label, mine2, here: await past(a), there: await past(b), names: await names(a) });
 
   // ---- 7. changed on both while one was offline; the files in this browser only
   await a.until(`/^saved/.test((${PLACE})?.line ?? "")`, 40000);

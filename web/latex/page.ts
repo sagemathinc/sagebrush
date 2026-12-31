@@ -479,6 +479,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const bar = el("div", "tex-conflict"); bar.hidden = true; bar.setAttribute("role", "alert");
   const barText = el("span", "tex-conflict-t");
   const useTheirs = el("button", "tex-theirs", "Use theirs (keep mine as a copy)"), keepMine = el("button", "tex-mine", "Keep mine (theirs stays in TimeTravel)");
+  // (theirs is kept as a file beside it (place-ws.ts))
+  const keepTheirs = (host.ws as { keepTheirs?: (p: string, rev: number) => Promise<string> }).keepTheirs;
+  if (keepTheirs) keepMine.textContent = "Keep mine (keep theirs as a copy)";
   bar.append(barText, useTheirs, keepMine);
   // (the agent's bar, when one is connected: its row under the head and its strip, over the notebook page's;
   //  workspace/agent-ui.ts)
@@ -1296,16 +1299,23 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   const barBusy = (b = true) => { keepMine.disabled = useTheirs.disabled = b; if (b) acting = new Promise((r) => (acted = r)); };
   const barDone = () => { acting = null; if (live()) { barBusy(false); if (again) void check(); } acted(); };
-  // Keep mine: this text, written over exactly the revision the bar shows (its fid and rev, taken at the click);
+  // Keep mine: this text, written over exactly the revision the bar shows (its fid and rev, taken at the click), and
+  // where theirs is kept as a file beside it (place-ws.ts) only once that file is there;
   // a later change makes it a conflict again, nothing written, the bar shown for that one
   keepMine.onclick = async () => {
     const c = conflict;
     if (!c || acting || saving || !saveable) return;
     const t = src.value, g = saver?.gen, snap = cm?.snapshot(), bytes = encodeText(t, eol);
-    barBusy(); say("saving…");
+    let copy = "";
+    barBusy(); say(keepTheirs ? "keeping their text as a copy…" : "saving…");
     try {
       const at = await host.ws.pathOfFile(c.fid);
       if (!at.ok) { if (live()) say("Not saved: this file isn't here any more"); return; }
+      if (keepTheirs) {
+        try { copy = nameOf(await keepTheirs(at.path, c.rev)); }
+        catch (err) { if ((err as any)?.code === "conflict") throw err; if (live()) say("Not saved: their text couldn't be kept as a copy: " + errorText(err)); return; }
+        if (live()) say("saving…");
+      }
       // (the test build only: the page test can hold this write; elsewhere this folds away)
       if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexKeepWrite?.();
       const w = await host.ws.write(at.path, bytes, { fid: c.fid, base: c.rev });
@@ -1313,11 +1323,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       savedText = t; docRev = w.rev; void cm?.saved(snap);
       if (conflict === c) { conflict = null; bar.hidden = true; }
       saver?.settled(g);
-      say("Saved: yours kept, theirs is in TimeTravel");
+      say(`Saved: yours kept, theirs is in ${copy || "TimeTravel"}`);
     } catch (err) {
       if (!live()) return;
-      if ((err as any)?.code === "conflict") { say("Not saved: it was changed again; choose again"); again = true; }
-      else say("Not saved: " + errorText(err));
+      // (theirs as it was then may be there as a copy already)
+      const is = copy ? `; their text up to then is in ${copy}` : "";
+      if ((err as any)?.code === "conflict") { say(`Not saved: it was changed again; choose again${is}`); again = true; }
+      else say(`Not saved: ${errorText(err)}${is}`);
     } finally { barDone(); }
   };
   // Use theirs: this text first kept as a new file beside it, "name (mine).tex" (else "(mine 2)", … "(mine 20)",
