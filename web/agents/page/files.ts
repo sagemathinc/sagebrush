@@ -4,6 +4,8 @@ import { tabOwner } from "../../workspace/hostlink/sign-out";
 import { followChoice, paneTab, pickTab, tabKey, trashing } from "./pane-tab";
 import { BlockEditor } from "../../board/blocks";
 import { blockLang } from "../code-color";
+import { drawPicture } from "../../workspace/picture";
+import { svgPreviewWhy } from "../../workspace/svg-budget";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
@@ -792,8 +794,15 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const previewIn = (box: HTMLElement, name: string, bytes: Uint8Array) => {
     const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
     if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
-    const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
-    if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
+    const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" } as Record<string, string>)[ext];
+    // (an SVG past what a preview draws: as its text)
+    if (pic && !(ext === "svg" && svgPreviewWhy(bytes))) {
+      const img = Object.assign(document.createElement("img"), { alt: name });
+      img.style.maxWidth = "100%";
+      box.append(img);
+      drawPicture(img, pic, bytes, (w) => Object.assign(document.createElement("p"), { className: "muted", textContent: `This picture can't be drawn here (${w}).` }));
+      return;
+    }
     box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
   };
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };

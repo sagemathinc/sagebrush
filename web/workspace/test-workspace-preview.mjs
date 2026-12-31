@@ -154,6 +154,15 @@ try {
     await w.create("/bomb.svg", { content: bomb + '</defs><use xlink:href="#l7"/></svg>' });
     await w.create("/budget.svg", { content: H + '><defs><path id="m" d="M0 0 L4 4 L0 4 Z"/></defs>' + '<use href="#m"/>'.repeat(14998) + "</svg>" });
     await w.create("/pic.png", { content: new Uint8Array(${JSON.stringify(png(80, 40))}) });
+    // (SVGs without a size a page can use, small ones, a WebP of 28 bytes, 60 x 30 and all transparent, and SVGs no browser draws)
+    const N = '<svg xmlns="http://www.w3.org/2000/svg" ', R = '><script>window.__svgRan = 1</script><image href="' + location.origin + '/svg-probe-size.png" width="9" height="9"/><rect width="100%" height="100%" fill="#4a6b49"/></svg>';
+    await w.create("/s-viewbox.svg", { content: N + 'viewBox="0 0 200 100"' + R });
+    await w.create("/s-icon.svg", { content: '<?xml version="1.0"?>\\n<!-- a > b -->\\n' + N + 'width="100%" height="100%" viewBox="0 0 24 24"' + R });
+    await w.create("/s-window.svg", { content: N + 'width="50vw" height="20vh"' + R });
+    await w.create("/s-tiny.svg", { content: N + 'width="0.5" height="0.5"' + R });
+    await w.create("/s-28bytes.webp", { content: new Uint8Array([82, 73, 70, 70, 20, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 76, 8, 0, 0, 0, 47, 59, 64, 7, 0, 136, 136, 8]) });
+    await w.create("/s-noname.svg", { content: '<svg width="80" height="40"/>' });
+    await w.create("/s-broken.svg", { content: N + 'width="80" height="40"><g xlink:href="#a"/></svg>' });
     await w.create("/huge.png", { content: new Uint8Array(${JSON.stringify(png(10000, 10000, false))}) });
     await w.create("/blob.bin", { content: new Uint8Array([0, 1, 2, 0, 255]) });
     await w.create("/raw.txt", { content: new Uint8Array([104, 105, 0, 1, 2]) });
@@ -235,6 +244,25 @@ try {
   check(await until(`/isn't previewed here \\(it is too complex to preview\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG of nested <use> (2.7 KB, minutes to draw): too complex to preview, Download is offered", await ev(`${P}?.textContent`));
   check(await ev(`window.__urls.made === 3`), "…and no URL is made for either", await ev(`window.__urls`));
   await closePanel();
+  // shown at a size a person can see, drawn (its middle's colour, from the screen; the WebP has none), whatever size it says
+  for (const [name, w, h, rgb] of [["s-viewbox.svg", 300, 150, [74, 107, 73]], ["s-icon.svg", 150, 150, [74, 107, 73]], ["s-window.svg", 300, 150, [74, 107, 73]], ["s-tiny.svg", 16, 16, [74, 107, 73]], ["s-28bytes.webp", 60, 30, null]]) {
+    await openRow("/" + name);
+    const shown = await until(`${P}?.querySelector("img")?.complete`);
+    const r = shown ? await ev(`(() => { const q = ${P}.querySelector("img").getBoundingClientRect(); return [q.x, q.y, q.width, q.height]; })()`) : null;
+    let mid = null;
+    if (r) {
+      const s = await send("Page.captureScreenshot", { format: "png", clip: { x: r[0] + r[2] / 2 - 2, y: r[1] + r[3] / 2 - 2, width: 4, height: 4, scale: 1 } });
+      mid = await ev(`(async () => { const b = await createImageBitmap(new Blob([Uint8Array.from(atob("${s.data}"), (c) => c.charCodeAt(0))])); const c = new OffscreenCanvas(4, 4).getContext("2d"); c.drawImage(b, 0, 0); return [...c.getImageData(1, 1, 1, 1).data].slice(0, 3); })()`);
+    }
+    check(r && Math.abs(r[2] - w) < 1 && Math.abs(r[3] - h) < 1 && (!rgb || mid.every((v, i) => Math.abs(v - rgb[i]) <= 3)), `${name}: drawn at ${w} × ${h}`, { r, mid });
+    await closePanel();
+  }
+  check(await ev(`window.__svgRan === undefined`) && !requests.some((u) => /svg-probe-/.test(u)), "…and none of their scripts ran, nor is anything loaded from elsewhere");
+  for (const [name, re] of [["s-noname.svg", "its <svg> has no xmlns="], ["s-broken.svg", "it isn't a well-formed SVG"]]) {
+    await openRow("/" + name);
+    check(await until(`(${P}?.textContent ?? "").includes(${JSON.stringify("can't be drawn here (" + re)}) && !${P}.querySelector("img")`), `${name}: said in words`, await ev(`${P}?.textContent`));
+    await closePanel();
+  }
   // at the preview's budget: previewed, and drawn in well under a second (from its URL to two frames after it is in
   // the page, measured in the page)
   await openRow("/budget.svg");
@@ -270,7 +298,7 @@ try {
   await until(`${P}.querySelectorAll("dt").length >= 4`);
   const st = await ev(`Object.fromEntries([...${P}.querySelectorAll("dt")].map((d) => [d.textContent, d.nextElementSibling.textContent]))`);
   const docs = await ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => (e.kind === "notebook" || e.kind === "board") && !e.path.startsWith("/Trash")).length)`);
-  check(st["Notebooks and boards"] === String(docs) && docs >= 2 && /^10 · /.test(st["Data files"]) && /^2 · 4 B/.test(st["Old versions"]) && /^1 item · 5 B of files/.test(st["Trash"]), "…what this browser holds: " + JSON.stringify(st));
+  check(st["Notebooks and boards"] === String(docs) && docs >= 2 && /^17 · /.test(st["Data files"]) && /^2 · 4 B/.test(st["Old versions"]) && /^1 item · 5 B of files/.test(st["Trash"]), "…what this browser holds: " + JSON.stringify(st));
   check(await ev(`!!${P}.querySelector(".keep")`), "…and whether the browser keeps it");
   // (one short line each, the explanations in the docs: no list and no long note in the panel, and its link into /docs/storage)
   check(await ev(`!${P}.querySelector("ul") && [...${P}.querySelectorAll("p.note")].every((p) => p.textContent.length <= 90)`), "…no wall of text: every note one short line: " + JSON.stringify(await ev(`[...${P}.querySelectorAll("p.note")].map((p) => p.textContent)`)));

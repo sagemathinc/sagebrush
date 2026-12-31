@@ -22,6 +22,10 @@ const gif = (w, h, fw = w, fh = h) => b64([...Buffer.from("GIF89a"), ...le16(w),
 
 const sizes = { png: imageSize("image/png", png(8192, 8192)), jpeg: imageSize("image/jpeg", jpeg(300, 200)), webp: imageSize("image/webp", webp(5000, 9000)), gif: imageSize("image/gif", gif(640, 480)) };
 check(JSON.stringify(sizes) === '{"png":{"w":8192,"h":8192},"jpeg":{"w":300,"h":200},"webp":{"w":5000,"h":9000},"gif":{"w":640,"h":480}}', "sizes from each header: " + JSON.stringify(sizes));
+// (the shortest WebP, a lossless picture, all transparent, written by RFC 9649: 28 bytes; one cut short isn't read)
+const vp8l = (w, h) => { const v = (w - 1) + (h - 1) * 2 ** 14; return [...Buffer.from("RIFF"), 20, 0, 0, 0, ...Buffer.from("WEBPVP8L"), 8, 0, 0, 0, 0x2f, v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255, 0x88, 0x88, 0x08]; };
+check(vp8l(60, 30).length === 28 && JSON.stringify([[1, 1], [2, 2], [60, 30], [300, 5000]].map(([w, h]) => imageSize("image/webp", b64(vp8l(w, h))))) === '[{"w":1,"h":1},{"w":2,"h":2},{"w":60,"h":30},{"w":300,"h":5000}]', "a WebP of 28 bytes: its size read");
+check(imageSize("image/webp", b64(vp8l(60, 30).slice(0, 24))) === null && imageSize("image/webp", b64(Buffer.from(webp(9, 9), "base64").subarray(0, 29))) === null, "a WebP cut within its header: no size");
 // a GIF whose frame is larger than its screen: the frame's size (SEC-89C-1); a GIF with no frame: none
 check(JSON.stringify(imageSize("image/gif", gif(1, 1, 9000, 5000))) === '{"w":9000,"h":5000}' && imageSize("image/gif", b64([...Buffer.from("GIF89a"), 1, 0, 1, 0, 0, 0, 0, 0x3b])) === null, "a GIF's frames count, not only its screen");
 check(imageSize("image/png", "AAAA") === null && imageSize("image/gif", "R0lG") === null && imageSize("image/bmp", png(1, 1)) === null && imageSize("image/png", "!!") === null, "unreadable, or another type: no size");
