@@ -275,7 +275,9 @@ def _finite(x):
 
 def _rational(x):
     """x as an element of QQ when x is a rational number of a number field,
-    of AA or QQbar, or of the symbolic ring, else None."""
+    of AA or QQbar, or of the symbolic ring, else None (for SR(0.1) too)."""
+    if type(x).__name__ == "Expression" and x._s[:1] in "fdghmw":
+        return None
     if _is_a(x, _NUMBER_FIELD) or _is_a(x, _ALGEBRAIC) or getattr(parent_of(x), "_symbolic_ring", False):
         try:
             return _parent_QQ()(x._rational_())

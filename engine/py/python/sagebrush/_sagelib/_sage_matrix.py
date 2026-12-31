@@ -8961,6 +8961,16 @@ class ComplexField_(_ParentMethods):
             # (one number: its own parts, a -0.0 imaginary part too; a plain
             # complex, not the argument itself when it is an element of CDF)
             z = complex(a.real, a.imag)
+            s = getattr(re, "_s", "")
+            p, q = abs(z.real), abs(z.imag)
+            if s and s[0] in "AMPF" and (p - p or q - q or p < _MIN_NORMAL and (p or "z" in s or not z)
+                                         or q < _MIN_NORMAL and (q or "z" in s or not z)):
+                # (a constant with a part past the doubles: CC(log(-2^1024)) is 709.78... + pi*I, CC(exp(-1000)*I) not 0)
+                import _sage_cc
+                try:
+                    return _sage_cc.convert(_sage_real.ComplexField(80)(re), None)
+                except (ValueError, TypeError, ArithmeticError, NotImplementedError):
+                    pass
         else:
             z = complex(a.real - b.imag if b.imag else a.real, a.imag + b.real if a.imag else b.real)
         return ComplexNumber(z)

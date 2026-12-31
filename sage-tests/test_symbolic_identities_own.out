@@ -1,0 +1,31 @@
+sin(arccot(x)), cos(arccot(x)), sec(arccot(x)), csc(arccot(x)) -> (sin(arccot(x)), cos(arccot(x)), sec(arccot(x)), csc(arccot(x)))
+sin(arcsec(x)), tan(arcsec(x)), cot(arcsec(x)), csc(arcsec(x)) -> (sqrt(-1/x^2 + 1), x*sqrt(-1/x^2 + 1), 1/(x*sqrt(-1/x^2 + 1)), 1/sqrt(-1/x^2 + 1))
+cos(arccsc(x)), tan(arccsc(x)), cot(arccsc(x)), sec(arccsc(x)) -> (sqrt(-1/x^2 + 1), 1/(x*sqrt(-1/x^2 + 1)), x*sqrt(-1/x^2 + 1), 1/sqrt(-1/x^2 + 1))
+sin(arcsec(-2)), tan(arcsec(-2)), cos(arccsc(-2)), tan(arccsc(-2)) -> (1/2*sqrt(3), -sqrt(3), 1/2*sqrt(3), -1/3*sqrt(3))
+csch(arcsinh(x)), csch(arcsinh(2)) -> (1/x, 1/2)
+tanh(arctanh(1/2)), sinh(arctanh(1/3)), cosh(arctanh(1/3)), coth(arctanh(1/3)), tanh(arctanh(2)), cosh(arccosh(-2)) -> (1/2, 1/4*sqrt(2), 3/4*sqrt(2), 3, 2, -2)
+coth(arctanh(x)), sech(arctanh(x)), csch(arctanh(x)), csch(arccosh(x)) -> (1/x, sqrt(-x^2 + 1), sqrt(-x^2 + 1)/x, 1/(sqrt(x + 1)*sqrt(x - 1)))
+sin(arccos(-3/5)), tan(arcsin(-3/5)), sin(arccos(2)), cos(arcsin(2)), sinh(arccosh(1/2)), cos(arctan(I/2)) -> (4/5, -3/4, I*sqrt(3), I*sqrt(3), I*sqrt(3/2)*sqrt(1/2), 2/3*sqrt(3))
+arctan2(1-pi,3-pi), cot(2*pi+1), coth(-I), heaviside(x).subs(x=sqrt(2)-2) -> (-pi + arctan((pi - 1)/(pi - 3)), cot(1), I*cot(1), 0)
+assume(n,'integer') ;; exp(2*pi*I*n+x) -> e^x
+assume(n,'even') ;; sin(pi*n+x), cos(pi*n) -> (sin(x), 1)
+assume(n,'odd') ;; cos(pi*n), tan(pi*n+x) -> (-1, tan(x))
+assume(abs(x)<2) ;; bool(x^2<5), bool(cos(abs(x))<=1) -> (True, True)
+assume(abs(x)<=0) ;; bool(x==0), bool(x<=0), bool(x>=0) -> (True, True, True)
+assume(abs(x)<1,abs(y)<1) ;; bool(x*y<1), bool(x+y<2) -> (True, True)
+assume(abs(x)-1<0) ;; bool(x<1), bool(x>-1) -> (True, True)
+assume(-abs(x)>-1) ;; bool(x<1), bool(x>-1) -> (True, True)
+assume(abs(x)>2,x>0) ;; bool(x>2), bool(x>1) -> (True, True)
+assume(abs(x)<1) ;; limit(x^n,n=oo), limit(x^n+3,n=oo), limit(n*x^n,n=oo) -> (0, 3, 0)
+assume(a>-1,a<1) ;; limit(a^n,n=oo) -> 0
+assume(a>0,a<1) ;; limit((1-a^n)/(1-a),n=oo) -> 1/(-a + 1)
+gamma(-1+1/10^8).n(), gamma(-2+1/3^20).n(), gamma(-1-1/10^10).n(), zeta(1+1/10^6).n() -> (-1.00000000422784e8, 1.74339220096139e9, 9.99999999957722e9, 1.00000057721574e6)
+gamma(-1+1/10^20).n(), gamma(-1+1/10^20).n(100), RR(gamma(-1+1/10^20)), RDF(gamma(-1+1/10^20)), factorial(-2+1/10^20).n() -> (-1.00000000000000e20, -1.0000000000000000000042278434e20, -1.00000000000000e20, -1e+20, -1.00000000000000e20)
+gamma(-1+1/(2^53+3)).n(), gamma(-3+1/10^30).n(), zeta(1+1/10^20).n(), zeta(1+1/10^20).n(60), zeta(1-1/10^20).n(60) -> (-9.00719925474100e15, -1.66666666666667e29, 1.00000000000000e20, 1.0000000000000000e20, -1.0000000000000000e20)
+QQ((x^2-1)/(x-1)-x), QQ((x+1)^2-x^2-2*x), QQ(log(1/8)/log(2)) -> (1, 1, -3)
+bool(limit(x,x=oo)==RR(oo)) -> True
+len(solve(x*(exp(x)-1)==0,x)), solve(x*(exp(x)-1)==0,x)[0], [bool((x*(exp(x)-1)).subs(s)==0) for s in solve(x*(exp(x)-1)==0,x)[:1]] -> (2, x == 0, [True])
+len(solve(x*(exp(x)-1)*(x-3)==0,x)), solve(x*(exp(x)-1)*(x-3)==0,x)[:2] -> (3, [x == 0, x == 3])
+solve(x*(exp(x)+x)==0,x) -> [x == 0, 0 == x + e^x]
+solve((x-1)*(exp(x)+x-3)==0,x) -> [0 == x + e^x - 3, x == 1]
+solve(abs(I*x)==2,x) -> [0 == abs(x) - 2]

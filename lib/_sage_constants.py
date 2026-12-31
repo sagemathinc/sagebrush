@@ -136,9 +136,10 @@ def _from_double(x, strict=False):
     its argument; an integer by its form, at any size; a constant with a float
     in it, next to an integer.  Nothing else is one without a proof.  strict
     (Integer(x), where int(x) has to answer) refuses what rounding can have
-    changed: a floor so close to a jump, and a constant with a float."""
+    changed: a floor so close to a jump, and a constant with a float; and the
+    floor of a part without a closed form, as Sage."""
     inexact, n, reader = _has_inexact(x._s), None, _DoubleReader()
-    if strict and inexact:
+    if strict and (inexact or x._op()[0] in ("fun:floor", "fun:ceil") and ("F9:real_part" in x._s or "F9:imag_part" in x._s)):
         return None
     if not inexact and any(t in x._s for t in ("floor", "ceil", "sgn", "sign", "heaviside")):
         n = _exact_integer(x, reader)
@@ -1525,6 +1526,9 @@ def _with_error(e, memo):
         exact = isinstance(q, (int, Fraction)) and Fraction(z.real) == q
         real = q is None or isinstance(q, (int, Fraction, float))
         r = z, 0.0 if exact else _UNIT * abs(z.real) + _LEAST, 0.0 if real and not z.imag else _UNIT * abs(z.imag) + _LEAST
+        if q is None and e._s[:1] == "z":
+            # (1 + I/10^10: each part by itself)
+            r = z, *(0.0 if Fraction(t) == _py_number(p._s) else _UNIT * abs(t) + _LEAST for t, p in ((z.real, e.real()), (z.imag, e.imag())))
     elif tag == "add":
         z = sum(p[0] for p in parts)
         u = len(parts) * _UNIT

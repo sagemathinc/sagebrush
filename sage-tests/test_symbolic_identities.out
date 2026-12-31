@@ -1,0 +1,470 @@
+assume(abs(x)<1) ;; bool(abs(x)<=1) -> True
+assume(abs(x)<1) ;; bool(x<1) -> True
+assume(abs(x)<1) ;; bool(x>-1) -> True
+assume(abs(x)<1) ;; bool(x^2<1) -> True
+assume(abs(x)<=1) ;; bool(x<=1) -> True
+assume(abs(x)<=1) ;; bool(x>=-1) -> True
+assume(abs(x)<=1) ;; bool(x^2<=1) -> True
+assume(abs(x)<=1) ;; bool(x<2) -> True
+assume(abs(x)<2) ;; bool(x<2) -> True
+assume(abs(x)<2) ;; bool(x<3) -> True
+assume(abs(x)<2) ;; bool(x>-2) -> True
+assume(abs(x)<2) ;; bool(x^2<4) -> True
+assume(abs(x)<2) ;; bool(x+1<3) -> True
+assume(abs(x-1)<2) ;; bool(x<3) -> True
+assume(abs(x-1)<2) ;; bool(x>-1) -> True
+assume(abs(x-1)<2) ;; bool(x>-2) -> True
+assume(abs(x-1)<2) ;; bool(x<4) -> True
+assume(abs(x)>1) ;; bool(abs(x)>0) -> True
+assume(abs(x)<1); assume(x>1) ;; assumptions() -> ValueError
+assume(abs(x)<1); assume(x>2) ;; assumptions() -> ValueError
+assume(abs(x)<1); assume(x<-1) ;; assumptions() -> ValueError
+assume(abs(x)<1); assume(x==1) ;; assumptions() -> ValueError
+assume(abs(x)<0) ;; bool(abs(x)<0) -> ValueError
+assume(abs(x)<-1) ;; assumptions() -> ValueError
+assume(x^2<0) ;; assumptions() -> ValueError
+assume(exp(x)<0) ;; assumptions() -> ValueError
+assume(x^2+1<0) ;; assumptions() -> ValueError
+assume(abs(x)<0) ;; assumptions() -> ValueError
+assume(abs(x)+1<0) ;; assumptions() -> ValueError
+assume(abs(x)<1,abs(x)>2) ;; assumptions() -> ValueError
+assume(abs(x-1)<1) ;; bool(x>0) -> True
+assume(abs(x-1)<1) ;; bool(x<2) -> True
+abs(x).subs(x=I*pi) -> pi
+assume(x+y>y) ;; solve(x==-I,x) -> []
+solve(sin(x)==0,x,explicit_solutions=True,multiplicities=True) -> ([x == 0], [1])
+solve(exp(x)==1,x,explicit_solutions=True,multiplicities=True) -> ([x == 0], [1])
+solve(cos(x)==0,x,explicit_solutions=True,multiplicities=True) -> ([x == 1/2*pi], [1])
+solve(x^2*(exp(x)-1)==0,x,explicit_solutions=True,multiplicities=True) -> ([x == 0], [3])
+solve(x*(exp(x)-1)==0,x,multiplicities=True,explicit_solutions=True) -> ([x == 0], [2])
+solve(sin(arcsin(x))==1/2,x) -> [x == (1/2)]
+solve(tan(arctan(x))==3,x) -> [x == 3]
+solve(cos(arcsin(x))==1/2,x) -> [x == -1/2*sqrt(3), x == 1/2*sqrt(3)]
+bool(RR(oo)==oo) -> True
+bool(float('inf')==oo) -> True
+bool(RDF(oo)==oo) -> True
+bool(oo==RR(oo)) -> True
+bool(RR(-oo)==-oo) -> True
+bool(RR(oo)<=oo) -> True
+bool(RR(oo)>=oo) -> True
+oo==float('inf') -> True
+float('inf')==oo -> True
+oo!=float('inf') -> False
+oo==RR(oo) -> True
+type(oo==RR(oo)) -> <class 'bool'>
+type(RR(oo)==oo) -> <class 'bool'>
+RR(oo)==oo -> True
+RR(oo)!=oo -> False
+RR(oo)>oo -> False
+oo<=float('inf') -> True
+float('-inf')==-oo -> True
+float('inf')==-oo -> False
+float('nan')==oo -> False
+[1,float('inf')].index(oo) -> 1
+oo in [RR(oo)] -> True
+RR(oo) in [oo] -> True
+RealField(100)(oo)==oo -> True
+np_inf=__import__('numpy').inf ;; bool(np_inf==oo) -> True
+np_inf=__import__('numpy').inf ;; bool(oo==np_inf) -> True
+assume(n,'integer') ;; sum(cos(2*pi*n)/2^k,k,0,oo) -> 2
+CC(log(-2^1024)).real() -> 709.782712893384
+CC(log(-2^1024)) -> 709.782712893384 + 3.14159265358979*I
+CC(log(-10^400)) -> 921.034037197618 + 3.14159265358979*I
+CC(log(-10^400/7)) -> 919.088127048563 + 3.14159265358979*I
+CC(log(I*2^1024)) -> 709.782712893384 + 1.57079632679490*I
+CC(log(2^1024+2^1024*I)) -> 710.129286483664 + 0.785398163397448*I
+CC(log(-2^(-1100))) -> -762.461898615940 + 3.14159265358979*I
+SR(1.0) in ZZ -> True
+SR(0.5) in QQ -> True
+SR(0.1) in QQ -> True
+SR(2.0) in QQ -> True
+SR(RDF(1)) in ZZ -> True
+SR(float(2)) in ZZ -> True
+SR(1e300) in ZZ -> True
+log(4)/log(2) in QQ -> True
+log(8)/log(4) in QQ -> True
+QQ(log(8)/log(4)) -> 3/2
+log(CDF(0),2).imag() -> 0.0
+log(CDF(0),2) -> -infinity
+QQ((5*x+5)/(x+1)) -> 5
+CC(log(-2^1024)*2) -> 1419.56542578677 + 6.28318530717959*I
+CC(log(-2^1024)+1) -> 710.782712893384 + 3.14159265358979*I
+CC(log(2^2000*x).subs(x=-1)) -> 1386.29436111989 + 3.14159265358979*I
+CC(log(1+10^400*I)) -> 921.034037197618 + 1.57079632679490*I
+CC(log(-1/10^400)) -> -921.034037197618 + 3.14159265358979*I
+CC(log(-1/10^400+I/10^400)) -> -920.687463607338 + 2.35619449019234*I
+factorial(x)(x=1.0*I) -> 0.498015668118356 - 0.154949828301811*I
+(5*x+5)/(x+1) in QQ -> True
+(5*x+5)/(x+1) in ZZ -> True
+QQ(SR(0.5)) -> 1/2
+QQ(SR(0.1)) -> 1/10
+QQ(SR(RDF(0.5))) -> 1/2
+QQ(SR(1.0)) -> 1
+QQ(SR(1e20)) -> 100000000000000000000
+QQ(log(4)/log(2)) -> 2
+QQ(log(9)/log(27)) -> 2/3
+CC(pi*10^400) -> 3.14159265358979e400
+CC(exp(1000)*I) -> 1.97007111401705e434*I
+log(CDF(0),10) -> -infinity
+log(CDF(0),e) -> -infinity
+log(CDF(0),3.0) -> -infinity
+CC(exp(-1000)*I) -> 5.07595889754946e-435*I
+taylor(sqrt(x^2+1),x,-oo,1) -> -x - 1/2/x
+taylor(sqrt(x^2+1),x,oo,1) -> x + 1/2/x
+taylor(sqrt(x^2+1),x,oo,3) -> x + 1/2/x - 1/8/x^3
+taylor(sqrt(x^2+1),x,-oo,3) -> -x - 1/2/x + 1/8/x^3
+assume(x>0,x<1) ;; limit(x^n,n=oo) -> 0
+assume(a>1) ;; limit(a^n,n=oo) -> +Infinity
+assume(a>1) ;; limit(a^(-n),n=oo) -> 0
+assume(a>1) ;; limit(1/a^n,n=oo) -> 0
+assume(a>1) ;; limit(n/a^n,n=oo) -> 0
+assume(a>0,a<1) ;; limit(a^n,n=oo) -> 0
+assume(a>0,a<1) ;; limit(a^(-n),n=oo) -> +Infinity
+assume(a>0,a<1) ;; limit(n*a^n,n=oo) -> 0
+assume(a>0,a<1) ;; limit(1-a^n,n=oo) -> 1
+assume(a>0) ;; limit(exp(-a*n),n=oo) -> 0
+assume(a<0) ;; limit(exp(a*n),n=oo) -> 0
+assume(a<0) ;; limit(exp(a*x)*x,x=oo) -> 0
+taylor(sqrt(x^2+x),x,oo,2) -> x - 1/8/x + 1/16/x^2 + 1/2
+taylor(sqrt(x+1),x,oo,2) -> sqrt(x) + 1/2/sqrt(x) - 1/8/x^(3/2)
+taylor((x^3+1)^(1/3),x,oo,3) -> x + 1/3/x^2
+taylor(sqrt(4*x^2+1),x,oo,2) -> 2*x + 1/4/x
+taylor(sqrt(4*x^2+1),x,-oo,2) -> -2*x - 1/4/x
+taylor(1/sqrt(x^2+1),x,oo,4) -> 1/x - 1/2/x^3
+taylor(1/sqrt(x^2+1),x,-oo,4) -> -1/x + 1/2/x^3
+taylor(sqrt(x^2+1)-x,x,oo,3) -> 1/2/x - 1/8/x^3
+taylor(sqrt(x^2+1)-x,x,-oo,3) -> -2*x - 1/2/x + 1/8/x^3
+taylor(sqrt(x),x,oo,2) -> sqrt(x)
+tan(arctan(2)) -> 2
+sin(arcsin(1/3)) -> 1/3
+cos(arccos(1/3)) -> 1/3
+cot(arccot(2)) -> 2
+sec(arcsec(2)) -> 2
+csc(arccsc(2)) -> 2
+tan(arctan(x)) -> x
+sin(arcsin(x)) -> x
+cos(arccos(x)) -> x
+cot(arccot(x)) -> x
+sec(arcsec(x)) -> x
+csc(arccsc(x)) -> x
+sinh(arcsinh(x)) -> x
+cosh(arccosh(x)) -> x
+tanh(arctanh(x)) -> x
+sinh(arcsinh(2)) -> 2
+cosh(arccosh(2)) -> 2
+sin(arccos(1/3)) -> 2/3*sqrt(2)
+cos(arcsin(1/3)) -> 2/3*sqrt(2)
+sin(arctan(2)) -> 2/5*sqrt(5)
+cos(arctan(2)) -> 1/5*sqrt(5)
+tan(arcsin(1/3)) -> 1/4*sqrt(2)
+tan(arccos(1/3)) -> 2*sqrt(2)
+sin(arccos(x)) -> sqrt(-x^2 + 1)
+cos(arcsin(x)) -> sqrt(-x^2 + 1)
+sin(arctan(x)) -> x/sqrt(x^2 + 1)
+cos(arctan(x)) -> 1/sqrt(x^2 + 1)
+tan(arcsin(x)) -> x/sqrt(-x^2 + 1)
+tan(arccos(x)) -> sqrt(-x^2 + 1)/x
+cosh(arcsinh(x)) -> sqrt(x^2 + 1)
+sinh(arccosh(x)) -> sqrt(x + 1)*sqrt(x - 1)
+tanh(arcsinh(x)) -> x/sqrt(x^2 + 1)
+bool(tan(arctan(2))==2) -> True
+bool(sin(arcsin(1/3))==1/3) -> True
+bool(tan(arctan(x))==x) -> True
+arctan2(sqrt(2),sqrt(2)) -> 1/4*pi
+arctan2(2,3) -> arctan(2/3)
+arctan2(-1,2) -> -arctan(1/2)
+arctan2(1,sqrt(3)) -> 1/6*pi
+arctan2(sqrt(3),1) -> 1/3*pi
+arctan2(sqrt(3),-1) -> 2/3*pi
+arctan2(pi,pi) -> 1/4*pi
+arctan2(1,-2) -> pi - arctan(1/2)
+arctan2(-1,-2) -> -pi + arctan(1/2)
+bool(arctan2(sqrt(2),sqrt(2))==pi/4) -> True
+bool(arctan2(1,2)==arctan(1/2)) -> True
+bool(arctan2(pi,pi)==pi/4) -> True
+bool(arcsec(2)>0) -> True
+bool(arccsc(2)>0) -> True
+bool(arcsec(-2)>0) -> True
+bool(arccsc(-2)<0) -> True
+bool(arcsec(2)<2) -> True
+bool(arccos(-2)+arccos(2)==pi) -> True
+bool(arccos(-1/3)+arccos(1/3)==pi) -> True
+bool(arccos(-x)+arccos(x)==pi) -> True
+sin(x).subs(x=arcsin(1/3)) -> 1/3
+tan(x).subs(x=arctan(y)) -> y
+cos(x).subs(x=arcsin(y)) -> sqrt(-y^2 + 1)
+integrate(cos(arcsin(x)),x) -> 1/2*sqrt(-x^2 + 1)*x + 1/2*arcsin(x)
+diff(sin(arccos(x)),x) -> -x/sqrt(-x^2 + 1)
+sin(arcsin(2)) -> 2
+sin(arctan(x^2)) -> x^2/sqrt(x^4 + 1)
+sec(arctan(x)) -> sqrt(x^2 + 1)
+cos(arcsec(x)) -> 1/x
+sin(arccsc(x)) -> 1/x
+cot(arctan(x)) -> 1/x
+tan(arccot(x)) -> 1/x
+csc(arcsin(x)) -> 1/x
+sec(arccos(x)) -> 1/x
+sinh(arctanh(x)) -> x/sqrt(-x^2 + 1)
+cosh(arctanh(x)) -> 1/sqrt(-x^2 + 1)
+tanh(arccosh(x)) -> sqrt(x + 1)*sqrt(x - 1)/x
+sin(arctan(3/4)) -> 3/5
+cos(arctan(3/4)) -> 4/5
+sin(arctan(sqrt(2))) -> 1/3*sqrt(3)*sqrt(2)
+bool(arctan(-x)==-arctan(x)) -> True
+bool(arcsin(-x)==-arcsin(x)) -> True
+bool(arcsinh(-x)==-arcsinh(x)) -> True
+bool(arctanh(-x)==-arctanh(x)) -> True
+cot(arcsin(x)) -> sqrt(-x^2 + 1)/x
+cot(arccos(x)) -> x/sqrt(-x^2 + 1)
+sec(arcsin(x)) -> 1/sqrt(-x^2 + 1)
+csc(arccos(x)) -> 1/sqrt(-x^2 + 1)
+csc(arctan(x)) -> sqrt(x^2 + 1)/x
+coth(arcsinh(x)) -> sqrt(x^2 + 1)/x
+sech(arcsinh(x)) -> 1/sqrt(x^2 + 1)
+coth(arccosh(x)) -> x/(sqrt(x + 1)*sqrt(x - 1))
+sech(arccosh(x)) -> 1/x
+sin(arccot(-2)) -> -1/5*sqrt(5)
+cos(arccot(-2)) -> 2/5*sqrt(5)
+cos(arcsec(-2)) -> -1/2
+sec(arccot(-2)) -> 1/2*sqrt(5)
+csc(arccot(-2)) -> -sqrt(5)
+arctan2(sqrt(2),sqrt(3)) -> arctan(1/3*sqrt(3)*sqrt(2))
+arctan2(-sqrt(2),-sqrt(3)) -> -pi + arctan(1/3*sqrt(3)*sqrt(2))
+arctan2(sqrt(2),-1) -> pi - arctan(sqrt(2))
+arctan2(1/2,1/3) -> arctan(3/2)
+arctan2(-3,4) -> -arctan(3/4)
+arctan2(3,-4) -> pi - arctan(3/4)
+arctan2(-3,-4) -> -pi + arctan(3/4)
+arctan2(x,y).subs(x=1,y=2) -> arctan(1/2)
+arctan2(x,1).subs(x=sqrt(3)) -> 1/3*pi
+assume(x>0) ;; sin(arccot(x)) -> 1/sqrt(x^2 + 1)
+assume(x>0) ;; cos(arccot(x)) -> x/sqrt(x^2 + 1)
+assume(x>0) ;; tan(arcsec(x)) -> sqrt(x^2 - 1)
+bool(arctan2(sqrt(2),-1)==pi-arctan(sqrt(2))) -> True
+arctan2(-sqrt(2),-1) -> -pi + arctan(sqrt(2))
+arctan2(-sqrt(2),1) -> -arctan(sqrt(2))
+f=sin(x)*cos(arcsin(y)) ;; f.subs(x=arcsin(1/3)) -> 1/3*sqrt(-y^2 + 1)
+f=sin(x)*cos(arcsin(y)) ;; f(x=arctan(2),y=3/5) -> 8/25*sqrt(5)
+bool(sin(arcsin(x))==x) -> True
+bool(arccos(-x)==pi-arccos(x)) -> True
+bool(arcsec(x)==arccos(1/x)) -> True
+integrate(sin(arctan(x)),x) -> sqrt(x^2 + 1)
+diff(cos(arctan(x)),x) -> -x/(x^2 + 1)^(3/2)
+matrix([[sin(arcsin(x)),1],[2,cos(2*pi+x)]]).det() -> x*cos(x) - 2
+[sin(arcsin(k/5)) for k in range(4)] -> [0, 1/5, 2/5, 3/5]
+vector([cos(arccos(x)),abs(I*x)]) -> (x, abs(x))
+bool(arcsec(-3)>arcsec(3)) -> True
+bool(arccsc(3)<1/2) -> True
+sin(arctan(x)).simplify_full() -> x/sqrt(x^2 + 1)
+sin(arctan(x)).simplify_trig() -> x/sqrt(x^2 + 1)
+(sin(arccos(x))^2+x^2).simplify_full() -> 1
+sin(2*arctan(x)).trig_expand() -> 2*x/(x^2 + 1)
+tan(2*arctan(x)).trig_expand() -> -2*x/(x^2 - 1)
+sin(arcsin(x)+arcsin(y)).trig_expand() -> sqrt(-y^2 + 1)*x + sqrt(-x^2 + 1)*y
+cos(2*arccos(x)).trig_expand() -> 2*x^2 - 1
+cos(x+arcsin(y)).expand_trig() -> -y*sin(x) + sqrt(-y^2 + 1)*cos(x)
+bool(arccsc(x)==arcsin(1/x)) -> True
+sin(arcsin(x)+0) -> x
+sin(arccos(x)).subs(x=1/3) -> 2/3*sqrt(2)
+diff(sin(arcsin(x)),x) -> 1
+latex(sin(arccos(x))) -> \sqrt{-x^{2} + 1}
+log(exp(pi)) -> pi
+assume(n,'integer') ;; sin(2*pi*n+1) -> sin(1)
+assume(n,'integer') ;; cos(2*pi*n+1) -> cos(1)
+assume(n,'integer') ;; tan(pi*n+1) -> tan(1)
+assume(n,'integer') ;; sin(2*pi*n+x) -> sin(x)
+assume(n,'integer') ;; cos(2*pi*n+x) -> cos(x)
+assume(n,'integer') ;; exp(2*pi*I*n) -> 1
+assume(n,'integer') ;; bool(sin(2*pi*n+1)==sin(1)) -> True
+assume(n,'integer') ;; bool(cos(2*pi*n+1)==cos(1)) -> True
+assume(n,'integer') ;; bool(tan(pi*n+1)==tan(1)) -> True
+assume(n,'integer') ;; bool(sin(pi*n+1)==(-1)^n*sin(1)) -> True
+assume(n,'integer') ;; bool(exp(2*pi*I*n)==1) -> True
+assume(n,'integer') ;; bool(sin(2*pi*n+x)==sin(x)) -> True
+assume(n,'integer') ;; bool(cos(2*pi*n+x)==cos(x)) -> True
+assume(n,'integer') ;; bool(tan(pi*n+x)==tan(x)) -> True
+assume(n,'integer') ;; bool(cot(pi*n+x)==cot(x)) -> True
+assume(n,'integer') ;; cos(2*pi*n) -> 1
+assume(n,'integer') ;; cos(pi*(2*n+1)) -> -1
+sin(x+2*pi) -> sin(x)
+cos(x+2*pi) -> cos(x)
+tan(x+pi) -> tan(x)
+sin(1+2*pi) -> sin(1)
+tan(2+pi) -> tan(2)
+sin(1+4*pi) -> sin(1)
+sec(x+2*pi) -> sec(x)
+heaviside(x).subs(x=-pi) -> 0
+abs(I*pi) -> pi
+sgn(x).subs(x=1-pi) -> -1
+sin(x-2*pi) -> sin(x)
+cos(x-2*pi) -> cos(x)
+tan(x-3*pi) -> tan(x)
+sin(1-2*pi) -> sin(1)
+csc(x+2*pi) -> csc(x)
+sin(2*x+2*pi) -> sin(2*x)
+sin(2*(x+pi)) -> sin(2*x)
+sin(10*pi+x) -> sin(x)
+sin(x+2*pi+2*pi*y) -> sin(2*pi*y + x)
+assume(n,'integer') ;; csc(2*pi*n+x) -> csc(x)
+assume(n,'integer') ;; sec(2*pi*n+x) -> sec(x)
+assume(n,'integer') ;; sin(2*pi*(n+1)+x) -> sin(x)
+assume(n,'integer') ;; sin(4*pi*n+x) -> sin(x)
+assume(n,'integer') ;; tan(2*pi*n+x) -> tan(x)
+assume(n,'integer') ;; sin(x-2*pi*n) -> sin(x)
+assume(n,'integer') ;; cos(4*pi*n) -> 1
+assume(n,'integer') ;; cos(2*pi*n^2) -> 1
+assume(n,'integer') ;; tan(x+pi*n^2) -> tan(x)
+assume(n,'integer') ;; exp(4*pi*I*n) -> 1
+assume(n,'integer') ;; exp(-2*pi*I*n) -> 1
+tan(I*pi) -> I*tanh(pi)
+abs(-I*pi) -> pi
+abs(pi*x) -> pi*abs(x)
+abs(pi*I+0) -> pi
+log(exp(sqrt(2)+pi)) -> pi + sqrt(2)
+log(exp(x)).subs(x=pi) -> pi
+cos(2*pi+1) -> cos(1)
+sin(2*pi+1.5) -> 0.997494986604054
+sin(2*pi+sqrt(2)) -> sin(sqrt(2))
+sec(2*pi+1) -> sec(1)
+csc(-2*pi+1) -> csc(1)
+sin(100*pi+x) -> sin(x)
+sin(2*pi*x+2*pi) -> sin(2*pi*x)
+cos(2*pi*(x+1)) -> cos(2*pi*x)
+sin(pi*(2+x)) -> sin(pi*x)
+exp(2*pi*I*(x+1)) -> e^(2*I*pi*x)
+sin(x+2*pi).diff(x) -> cos(x)
+sin(x+y).subs(y=2*pi) -> sin(x)
+cos(x+y).subs(y=4*pi) -> cos(x)
+assume(n,'integer') ;; sin(x*pi*n).subs(x=2) -> 0
+assume(n,'integer') ;; cos(x*pi*n).subs(x=2) -> 1
+assume(n,'integer') ;; sin(2*pi*n+y).subs(y=1) -> sin(1)
+assume(n,'integer') ;; exp(2*pi*I*n*x).subs(x=3) -> 1
+assume(n,'integer') ;; cos(6*pi*n) -> 1
+assume(n,'integer') ;; sin(2*pi*n+pi/2) -> 1
+assume(n,'integer') ;; cos(2*pi*n+pi/3) -> 1/2
+assume(n,'integer') ;; tan(pi*n+pi/4) -> 1
+assume(n,'integer') ;; sin(2*pi*n*(n+1)+x) -> sin(x)
+assume(n,'integer') ;; diff(cos(2*pi*n*x),x).subs(x=1) -> 0
+sin(sin(x)+2*pi) -> sin(sin(x))
+sin(x).subs(x=y+2*pi) -> sin(y)
+sin(x)+sin(x+2*pi) -> 2*sin(x)
+sin(x+2*pi)-sin(x) -> 0
+abs(2*pi*I*(x+1)) -> 2*pi*abs(x + 1)
+sin(2*pi+0.5*x) -> sin(0.500000000000000*x)
+sin(pi,hold=True).unhold() -> 0
+diff(abs(pi*x),x) -> 1/2*pi*(x + conjugate(x))/abs(x)
+fast_callable(sin(x+2*pi),vars=[x])(0.5) -> 0.479425538604203
+latex(abs(pi*x)) -> \pi {\left| x \right|}
+tan(-I) -> -I*tanh(1)
+sec(-I) -> sech(1)
+cot(-I) -> I*coth(1)
+csc(-I) -> I*csch(1)
+sin(-I) -> -I*sinh(1)
+cos(-I) -> cosh(1)
+tanh(-I) -> -I*tan(1)
+bool(tan(-I)==-tan(I)) -> True
+bool(sec(-I)==sec(I)) -> True
+bool(tan(-1-I)==-tan(1+I)) -> True
+sin(I) -> I*sinh(1)
+cos(I) -> cosh(1)
+tan(I) -> I*tanh(1)
+sec(I) -> sech(1)
+cot(I) -> -I*coth(1)
+csc(I) -> -I*csch(1)
+sinh(I) -> I*sin(1)
+cosh(I) -> cos(1)
+tanh(I) -> I*tan(1)
+coth(I) -> -I*cot(1)
+sech(I) -> sec(1)
+csch(I) -> -I*csc(1)
+sin(2*I) -> I*sinh(2)
+tan(-2*I) -> -I*tanh(2)
+sin(I*x) -> I*sinh(x)
+sin(-I*x) -> I*sinh(-x)
+sinh(-I) -> -I*sin(1)
+sech(-I) -> sec(1)
+csch(-I) -> I*csc(1)
+sin(-3/2*I) -> -I*sinh(3/2)
+cos(-3/2*I) -> cosh(3/2)
+abs(I*x) -> abs(x)
+abs(2*I*sqrt(3)) -> 2*sqrt(3)
+abs((1+I)*x) -> sqrt(2)*abs(x)
+abs(e^2*I) -> e^2
+abs(sqrt(2)*I) -> sqrt(2)
+abs(I*x*y) -> abs(x*y)
+abs(e^x*I) -> abs(e^x)
+diff(abs(I*x),x) -> 1/2*(x + conjugate(x))/abs(x)
+latex(tan(-I)) -> -i \, \tanh\left(1\right)
+assume(abs(2*x)<1) ;; bool(x<1) -> True
+assume(abs(2*x)<1) ;; bool(2*x<1) -> True
+assume(abs(2*x)<1) ;; bool(x>-1) -> True
+psi(x,hold=True) -> psi(x)
+psi(2,x,hold=True) -> psi(2, x)
+ZZ((5*x+5)/(x+1)) -> 5
+log(exp(sqrt(2))) -> sqrt(2)
+coth(0) -> Infinity
+csch(0) -> Infinity
+log(2,hold=True) -> log(2)
+log(x,hold=True) -> log(x)
+log(4,2,hold=True) -> 2
+log(8,2,hold=True) -> 3
+sin(x).unhold() -> sin(x)
+sgn(x).subs(x=sqrt(2)) -> 1
+ZZ((2*x+2)/(x+1)) -> 2
+log(RDF(0),2) -> -infinity
+bool(erf(-x)==-erf(x)) -> True
+log(exp(e)) -> e
+log(exp(sin(1))) -> sin(1)
+assume(x,'real') ;; log(exp(x)) -> x
+assume(x,'real') ;; log(exp(2*x)) -> 2*x
+assume(x,'real') ;; log(exp(x+1)) -> x + 1
+assume(x>0) ;; log(exp(x)) -> x
+f=sin(x)*cos(arcsin(y)) ;; f.subs(y=1/3) -> 2/3*sqrt(2)*sin(x)
+f(x)=sin(arcsin(x)) ;; f -> x |--> x
+f(x)=sin(arcsin(x)) ;; f(2) -> 2
+f(x)=sin(arcsin(x)) ;; f(x+1) -> x + 1
+f(x)=sin(arcsin(x)) ;; diff(f,x) -> x |--> 1
+abs(sqrt(2)*x*y) -> sqrt(2)*abs(x*y)
+abs(-sqrt(2)*x) -> sqrt(2)*abs(x)
+z=I*x ;; sin(z).diff(x) -> I*cosh(x)
+z=I*x ;; sin(z).imag() -> cos(imag_part(x))*sinh(real_part(x))
+z=I*x ;; sin(z).real() -> -cosh(real_part(x))*sin(imag_part(x))
+z=I*x ;; cosh(z).simplify_full() -> cos(x)
+sin(-AA(2).sqrt(),hold=True).unhold() -> -sin(1.414213562373095?)
+(x+cos(AA(3).sqrt()*0,hold=True)).unhold() -> x + 1
+erf(r).n() -> 0.954499736103642
+arcsin(w).n() -> 1.14621583478059*I
+zeta(r).n() -> 3.02073767948603
+(x+erf(r))(x=1).n() -> 1.95449973610364
+erf(w).n() -> 3.77312251159902*I
+erf(r).n() -> 0.954499736103642
+zeta(r).n() -> 3.02073767948603
+bool(tan(-i)==-tan(i)), bool(sec(-i)==sec(i)) -> (True, True)
+bool(sin(-i)==-sin(i)), bool(cos(-i)==cos(i)), bool(cot(-i)==-cot(i)), bool(csc(-i)==-csc(i)), bool(tanh(-i)==-tanh(i)) -> (True, True, True, True, True)
+bool(arccos(-AA(2))+arccos(AA(2))==pi) -> True
+bool(heaviside(x).subs(x=-r)), bool(sgn(x).subs(x=r)==1) -> (False, True)
+heaviside(-r), heaviside(r), sgn(r), sgn(-r), heaviside(x).subs(x=-r), sgn(x).subs(x=r), sgn(x).subs(x=-r) -> (0, 1, 1, -1, 0, 1, -1)
+bool(abs(x).subs(x=w)==abs(w)) -> True
+abs(x).subs(x=w), abs(w), abs(x).subs(x=r), abs(x).subs(x=-r) -> (1.414213562373095?, 1.414213562373095?, 1.414213562373095?, 1.414213562373095?)
+bool(tan(arctan(r))==r), bool(log(exp(r))==r), bool(cosh(arccosh(r))==r) -> (True, True, True)
+tan(arctan(r)), log(exp(r)), cosh(arccosh(r)), sin(arcsin(r/2)), exp(log(r)), cos(arccos(r/2)) -> (1.414213562373095?, 1.414213562373095?, 1.414213562373095?, 0.7071067811865475?, 1.414213562373095?, 0.7071067811865475?)
+bool(psi(-r)>0), bool(gamma(-r)>0), bool(arccsc(r)>0) -> (True, True, True)
+bool(psi(r)>0), bool(gamma(r)>0), bool(arcsec(r)>0), bool(arccot(r)>0), bool(sin(r)>0), bool(sin(r)<0) -> (False, True, True, True, True, False)
+bool(arctan2(r,r)==pi/4) -> True
+arctan2(r,r), arctan2(r,-r), arctan2(-r,r), arctan2(r,1) -> (1/4*pi, 3/4*pi, -1/4*pi, arctan(1.414213562373095?))
+bool(arctan2(r,-r)==3*pi/4), bool(arctan2(AA(1),AA(1))==pi/4) -> (True, True)
+assume(x,'integer') ;; bool(tan(pi*x+r)==tan(r)) -> True
+assume(x,'integer') ;; bool(sin(2*pi*x+r)==sin(r)), bool(cos(2*pi*x+r)==cos(r)), bool(tan(pi*x+sqrt(2))==tan(sqrt(2))), bool(tan(pi*x+1)==tan(1)) -> (True, True, True, True)
+coth(AA(0)), csch(AA(0)) -> (Infinity, Infinity)
+coth(0), csch(0), cot(0), csc(0) -> (Infinity, Infinity, Infinity, Infinity)
+log(r,hold=True) -> log(1.414213562373095?)
+log(2,hold=True), log(4,2,hold=True) -> (log(2), 2)
+sin(-r,hold=True).unhold() -> -sin(1.414213562373095?)
+sin(pi,hold=True).unhold() -> 0
+erf(r).n() -> 0.954499736103642
+arcsin(w).n() -> 1.14621583478059*I
+f=factorial(x) ;; f(x=CC(0,1)).n() -> 0.498015668118356 - 0.154949828301811*I
+f=factorial(x) ;; f(x=CC(0,1)) -> 0.498015668118356 - 0.154949828301811*I
+((x-y)/(y-x)).simplify_rational(), ((x-1)/(1-x)).simplify_full(), ((x-pi)/(pi-x)).factor() -> (-1, -1, -1)
+QQ(real(gamma(1+I))) -> TypeError
+ZZ(ceil(real(gamma(1+I))*10)) -> TypeError

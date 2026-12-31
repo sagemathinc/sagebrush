@@ -2,7 +2,7 @@
 
 parts(e) is the pair (real part, imaginary part) of a constant, by the usual formulas for sums, products, powers and
 the elementary functions of a + b*I; constant_part(e, k) is one of them where it serves as well as a double does, and
-else the double.
+else stays real_part(e) or imag_part(e).
 """
 
 import re as _re
@@ -179,18 +179,20 @@ def symbolic_parts(e):
 
 
 def constant_part(e, k):
-    """The real (k = 0) or the imaginary (k = 1) part of the constant e: a closed form that passes _as_good, else a
-    double (rounded from a certified enclosure where there is one).
+    """The real (k = 0) or the imaginary (k = 1) part of the constant e: a closed form that passes _as_good, else
+    real_part(e) or imag_part(e), a double if e has one in it.
 
     EXAMPLES::
 
         sage: from _sage_parts import constant_part  # sagebrush only
         sage: constant_part(log(1 + I*sqrt(2)), 0), constant_part(gamma(1 + I), 0)  # sagebrush only
-        (log(sqrt(3)), 0.498015668118356)
+        (log(sqrt(3)), real_part(gamma(I + 1)))
         sage: constant_part(exp(I*10^20*Ei(SR(2))), 0)  # sagebrush only
         cos(100000000000000000000*Ei(2))
     """
-    from _sage_expr import _deeper, _expr
+    from _sage_expr import _deeper, _expr, _has_float, _one, _product_of
+    if e._op()[0] in ("fun:real_part", "fun:imag_part"):
+        return _expr(0) if k else e
     if hasattr(e._s, "atoms"):
         # (an algebraic number as a radical, where it is one: sqrt(2), not a decimal)
         try:
@@ -227,6 +229,10 @@ def constant_part(e, k):
     # (e itself where its closed form fails: 10^16*arctanh(1/10^16) is better than its logarithm)
     # (a deep one isn't searched for a closed form: that evaluates every level)
     own = lambda: e if k == 0 and _real(e) else None
+    if box is None:
+        from _sage_expr_const import _real as real_by_form
+        if real_by_form(e, 0):
+            return e if k == 0 else _expr(0)
     for form in (own,) if deep else (lambda: _parts(e, k)[k], own):
         try:
             p = form()
@@ -239,7 +245,31 @@ def constant_part(e, k):
     if about is None:
         c = complex(e)   # (its error)
         about = c.imag if k else c.real
-    return _expr(about)
+    ts = e.operands()
+    if box is None and e._s[:1] == "M" and not _has_float(e):
+        # (the real factors, and a + b*I times the rest)
+        reals = [t for t in ts if real_by_form(t, 0)]
+        c = next((t for t in ts if t._s[:1] == "z"), None)
+        if reals or c is not None:
+            r = _product_of([t for t in ts if t is not c and not any(t is q for q in reals)])
+            p = constant_part(r, k)
+            if c is not None:
+                other = constant_part(r, 1 - k)
+                p = c.real_part() * p + (c.imag_part() if k else -c.imag_part()) * other
+            return _product_of(reals) * p
+    if not about and box is None and not _has_float(e):
+        # (a part below the doubles: imag(gamma(1 + I/10^400)))
+        from _sage_expr_const import proved
+        try:
+            about = proved(_one("fun", ("real_part", "imag_part")[k], e._s), 53) or 0.0
+        except NotImplementedError:
+            pass
+    if _has_float(e) or not about or box is not None and abs(about) < 1e-12:
+        return _expr(about)
+    # (as Sage's: a double would lose the other digits)
+    if e._s[:1] == "A":
+        return sum((constant_part(t, k) for t in ts), _expr(0))
+    return _one("fun", ("real_part", "imag_part")[k], e._s)
 
 
 def _turns_often(e):
