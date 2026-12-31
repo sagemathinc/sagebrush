@@ -124,13 +124,42 @@ for f in (np.isreal, np.iscomplex):
   ]);
 });
 
-test("np.isreal and np.iscomplex of an array of objects without dimensions: a bool of NumPy's", () => {
+test("np.isreal and np.iscomplex of one object, alone and in an array without dimensions: NumPy's answers, and their types", () => {
+  // (recorded from NumPy 2.5.1: isreal gives what the object's own comparison gives, so a bool of Python's or of NumPy's)
+  const PY = "bool True", NP = "np True", numpy: Record<string, [string, string, string, string]> = {
+    "None": [PY, PY, "np False", "np False"], "1": [PY, PY, "np False", "np False"], "True": [PY, PY, "np False", "np False"], "1.5": [PY, PY, "np False", "np False"],
+    "1j": ["bool False", "bool False", "np True", "np False"], "complex(1, 0)": [PY, PY, "np False", "np False"], "'a'": ["np False", PY, "np False", "np False"],
+    "2**100": [PY, PY, "np False", "np False"], "Fraction(1, 2)": [PY, PY, "np False", "np False"], "Decimal(1)": [PY, PY, "np False", "np False"], "{1: 2}": [PY, PY, "np False", "np False"],
+    "{1}": [PY, PY, "np False", "np False"], "len": [PY, PY, "np False", "np False"], "M()": [PY, PY, "np False", "np False"], "int": ["bool False", "bool False", "np False", "np False"],
+    "np.int8(1)": [NP, NP, "np False", "np False"], "np.float64(1.5)": [NP, NP, "np False", "np False"], "np.bool_(True)": [NP, NP, "np False", "np False"],
+    "np.complex64(1j)": ["np False", "np False", "np True", "np False"], "np.complex128(1)": [NP, NP, "np False", "np False"],
+  };
   const out = run(`
 import numpy as np
-for v in (np.int8(1), np.float64(1), np.complex64(1j), 1, None):
-    print([(type(r) is np.bool_, r.item()) for r in (f(np.array(v, dtype=object)) for f in (np.isreal, np.iscomplex))])
+from fractions import Fraction
+from decimal import Decimal
+class M: pass
+def boxed(v):
+    a = np.empty(tuple(), dtype=object)
+    a[()] = v
+    return a
+def say(r): return ("np " if type(r) is np.bool_ else type(r).__name__ + " ") + str(r)
+for v in [${Object.keys(numpy).join(", ")}]:
+    print(say(np.isreal(v)), say(np.isreal(boxed(v))), say(np.iscomplex(v)), say(np.iscomplex(boxed(v))), sep=" | ")
 `);
-  assert.deepEqual(out, [...Array(2).fill("[(True, True), (True, False)]"), "[(True, False), (True, False)]", ...Array(2).fill("[(True, True), (True, False)]")]);
+  assert.deepEqual(out, Object.values(numpy).map((l) => l.join(" | ")));
+});
+
+test("np.isreal and np.iscomplex of an array inside an array of objects without dimensions: isreal answers for each of its elements, as NumPy does", () => {
+  assert.deepEqual(run(`
+import numpy as np
+for v in [np.array([1, 2j]), np.array([1, 2]), np.array([[0.5, 1j]]), np.array([]), np.array([True, False]), np.array(3), [1, 2j], (1,)]:
+    a = np.empty((), dtype=object)
+    a[()] = v
+    r, c = np.isreal(a), np.iscomplex(a)
+    print(type(r).__name__, r.tolist() if isinstance(r, np.ndarray) else r, type(c) is np.bool_, c)
+`), ["ndarray [True, False] True False", "ndarray [True, True] True False", "ndarray [[True, False]] True False", "ndarray [] True False", "ndarray [True, True] True False",
+    "bool True True False", "bool True True False", "bool True True False"]);
 });
 
 test("np.isreal and np.iscomplex: a person's own classes, whatever their module is called, aren't taken for Sage's", () => {

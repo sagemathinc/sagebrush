@@ -592,7 +592,10 @@ def isreal(x):
     except (AttributeError, NotImplementedError):
         x = np.asanyarray(x)
         if x.dtype.kind == "O":
-            return np.logical_not(_imaginaries(x, "isreal"))[()]
+            if not x.ndim:
+                # (NumPy's rule: what the one object's own comparison gives, a bool of Python's or of NumPy's)
+                return _imaginary(x.ravel().tolist()[0], "isreal") == 0
+            return np.logical_not(_imaginaries(x, "isreal"))
         im = x if x.dtype.kind == "U" else x.imag
     return im == 0
 
