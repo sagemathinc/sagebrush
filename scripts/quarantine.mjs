@@ -83,6 +83,7 @@ const WEB_SUITE = /^(web(\/[A-Za-z0-9._-]+)*\/|scripts\/)test-[A-Za-z0-9._-]+\.m
 export const UNWIRED = {
   "dist/test/native-select.test.js": "scripts/native-ci.sh",
   "dist/test/local-gateway.test.js": "scripts/native-ci.sh",
+  "dist/test/second-kernel.test.js": "scripts/native-ci.sh",
   "dist/test/doctest.test.js": "scripts/native-ci.sh",
   "dist/test/notebook-run.test.js": ".github/workflows/delegate-confine.yml",
 };
