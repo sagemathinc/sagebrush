@@ -1,0 +1,32 @@
+{
+ "engine/algo-descent-curve-fit/tests/odr_by_hand.rs :: entries_of_a_matrix :: assert_eq!([m.entry(2, 0), m.entry(3, 1), m.entry(0, 3), m.entry(2, 3), m.entry(usize::MAX, 1), m.entry(0, usize::MAX)], [None; 6]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/odr_by_hand.rs :: one_iteration_of_an_implicit_fit_is_one :: assert_eq!((one.iterations, one.status), (1, Status::IterationLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/odr_by_hand.rs :: one_iteration_of_an_implicit_fit_is_one :: let fit = |max_iter| fit_odr(&m, OdrData { x: &x, k: 2, sx: None, y: None, sy: None }, &[1.0], &OdrOptions { max_iter, ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/odr_by_hand.rs :: rounding_level_in_any_units_of_the_errors :: let o = OdrOptions { max_iter: 1, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/odr_by_hand.rs :: the_gradient_in_the_parameters :: assert!(f.status == Status::IterationLimit && want > 0.5, \"{want} {f:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/odr_by_hand.rs :: the_gradient_in_the_parameters :: let f = fit_odr(&m, d, &[2.5], &OdrOptions { max_iter: 1, ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -364,6 +364,8 @@ try {
   await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 0, runs: null } }), true)`); await sleep(200);
   mm = await memNow();
   ok("LF-mem", mm.there && JSON.stringify(mm.offers) === JSON.stringify(["Right for this device", "512 MB", "1,024 MB", "2,048 MB"]) && mm.on === "0" && mm.says === "" && mm.left === mm.bar && mm.bar < 40, "one that does: the sizes, the device's own chosen, in a low line under the terminal", mm);
+  const made = await ev(`(() => { const a = document.querySelector('.lp-mem a'); return a && { to: a.getAttribute('href'), text: a.textContent, there: a.checkVisibility(), target: a.target, same: getComputedStyle(a).color === getComputedStyle(a.parentElement).color }; })()`);
+  ok("LF-licenses", made?.to === "/docs/linux-in-a-tab-licenses" && made.text === "Licenses and source" && made.there && made.target === "_blank" && made.same, "...and at its end, the page of what that Linux is made of", made);
   await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 0, runs: 2048 } }), true)`); await sleep(200);
   // (the select has a colour and a background of its own, in both looks: Safari draws a native one white, whatever is behind it)
   const inLook = () => ev(`(() => { const c = getComputedStyle(document.querySelector('.lp-mem select')), lum = (x) => { const [r, g, b, a = 1] = x.match(/[\\d.]+/g).map(Number); const f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return [0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b), a]; }, [ink] = lum(c.color), [back, a] = lum(c.backgroundColor); return { a, ratio: (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05) }; })()`);

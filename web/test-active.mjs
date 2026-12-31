@@ -988,9 +988,9 @@ const CONTROLS = [
 const TREE = [
   ["K-20", { file: "zz-k20-measure.ts", create: 'export const sendAgain = () => fetch("/api/active", { method: "POST" });\n' }, false, ["C-2"]],
   ["K-34", { file: "board/board.ts", prepend: 'import "../active.ts";\n' }, true, ["C-2", "C-8.static"]],
-  // (K-33, the origin check removed: C-8.origin loads the production dist, so the edit is made in the tree and the site
+  // (K-33, the origin check removed: C-8.origin and C-0.agents.origin, the same for the Agents page, load the production dist, so the edit is made in the tree and the site
   // rebuilt (the test review 6f728d4a B3); the harness bundle, built from the same tree, is served on a listed origin only)
-  ["K-33", { file: "active.ts", sub: ["  if (!MEASURE_ORIGINS.includes(location.origin)) return;\n", ""] }, true, ["C-8.origin"]],
+  ["K-33", { file: "active.ts", sub: ["  if (!MEASURE_ORIGINS.includes(location.origin)) return;\n", ""] }, true, ["C-0.agents.origin", "C-8.origin"]],
 ];
 // ---- the pin controls: [name, deliberately wrong pins, the closed FAIL set] (the test review 69f2f06c: a wrong pin must fail
 // only with "precondition:").  Each pinned case gets a pin that breaks its precondition:
