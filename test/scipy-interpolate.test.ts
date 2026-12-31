@@ -558,6 +558,93 @@ print(p(at).tolist() == q(at).tolist(), p.integrate(0, 2) == q.integrate(0, 2), 
   assert.equal(out, "2.0 2.0 [[2.0, 2.0]]\nTrue True True\n");
 });
 
+test("scipy.interpolate: PPoly.extend, BPoly.extend and PPoly.from_bernstein_basis", () => {
+  // (the values are those of the polynomials, reckoned by hand)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import BPoly, CubicSpline, PPoly
+p = PPoly([[1., 2.], [3., 4.]], [0., 1., 3.])   # x + 3, then 2(x - 1) + 4
+p.extend([[5]], [4])                             # 5 on [3, 4]: a lower order
+print(p.c.tolist(), p.x.tolist(), p([.5, 2., 3.5]).tolist())
+p.extend([[1.], [0.], [2.]], [-1.])              # (x + 1)^2 + 2 on [-1, 0]: a higher one, before
+print(p.c.tolist(), p.x.tolist(), p([-.5, .5, 2., 3.5]).tolist())
+q = PPoly([[1.], [0.]], [1., 0.])                # decreasing breakpoints
+q.extend([[2.], [-1.]], [-1.])
+q.extend([[1j]], [2.])
+print(q.x.tolist(), q([-.5, .5, 1.5]).tolist())
+b = BPoly([[1.], [3.]], [0., 1.])                # 1 + 2x
+b.extend([[4]], [2.])
+print(b.c.tolist(), b([.5, 1.5]).tolist())
+b.extend([[0.], [0.], [1.]], [3.])               # (x - 2)^2
+print(b.c.tolist(), b([.5, 1.5, 2.5]).tolist())
+b = BPoly([[1., 0.], [2., 0.], [3., 4.]], [0., 1., 3.])
+print(PPoly.from_bernstein_basis(b).c.tolist(), PPoly.from_bernstein_basis(b, False).extrapolate)
+y = np.array([[1., -2., 0., 3., 1.], [0., 1., 5., 2., 2.]])
+s = CubicSpline([0., 1., 1.5, 4., 5.], y, axis=1)
+r = PPoly.from_bernstein_basis(BPoly.from_power_basis(s))
+at = np.linspace(-1, 6, 29)
+print(r.axis, r(at).shape, bool(abs(r(at) - s(at)).max() < 1e-11))
+c = p.c.copy()
+for f in (lambda: p.extend([[1.]], [2.]), lambda: p.extend([[1., 1.]], [6., 5.]), lambda: p.extend([[1.]], [5., 6.]),
+          lambda: p.extend([1.], [5.]), lambda: p.extend([[[1.]]], [5.]), lambda: p.extend([[1.]], [np.nan]),
+          lambda: b.extend([[1.]] * 5, [2.]), lambda: PPoly.from_bernstein_basis(p)):
+    try:
+        f()
+        print("no error")
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__)
+p.extend(np.empty((2, 0)), [])
+print(p.c.tolist() == c.tolist(), b.c.shape)
+`);
+  assert.equal(out, [
+    "[[1.0, 2.0, 0.0], [3.0, 4.0, 5.0]] [0.0, 1.0, 3.0, 4.0] [3.5, 6.0, 5.0]",
+    "[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 2.0, 0.0], [2.0, 3.0, 4.0, 5.0]] [-1.0, 0.0, 1.0, 3.0, 4.0] [2.25, 3.5, 6.0, 5.0]",
+    "[2.0, 1.0, 0.0, -1.0] [(-2+0j), (-0.5+0j), 1j]",
+    "[[1.0, 4.0], [3.0, 4.0]] [2.0, 4.0]",
+    "[[1.0, 4.0, 0.0], [2.0, 4.0, 0.0], [3.0, 4.0, 1.0]] [2.0, 4.0, 0.25]",
+    "[[0.0, 1.0], [2.0, 0.0], [1.0, 0.0]] False",
+    "1 (2, 29) True",
+    ...Array(7).fill("ValueError"), "TypeError",
+    "True (3, 2)",
+    "",
+  ].join("\n"));
+});
+
+test("scipy.interpolate: an Akima interpolant isn't extended, and PPoly.from_bernstein_basis at degree 70", () => {
+  // (beside the exact coefficients, each to a rounding error of the terms it is the sum of)
+  const out = py(`
+from fractions import Fraction
+from math import comb
+from scipy.interpolate import Akima1DInterpolator, BPoly, PchipInterpolator, PPoly
+a = Akima1DInterpolator([0., 1., 2., 3.], [0., 1., 4., 2.])
+try:
+    a.extend([[1.]], [4.])
+except NotImplementedError as e:
+    print(e)
+print(a.c.shape, a.x.tolist())
+p = PchipInterpolator([0., 1., 2.], [0., 1., 4.])
+p.extend([[1.]], [4.])
+print(p.c.shape, p.x.tolist(), float(p(3)))
+k = 70
+b = [[(7*i) % 5 - 2, (3*i) % 7 + 1] for i in range(k + 1)]
+x = [0, 1, Fraction(3, 2)]
+c = PPoly.from_bernstein_basis(BPoly([[float(v) for v in r] for r in b], [float(v) for v in x])).c.tolist()
+worst = 0
+for j in range(2):
+    for s in range(k + 1):
+        terms = [(-1)**(i + s) * comb(k, i) * comb(k - i, s - i) * b[i][j] / Fraction(x[j + 1] - x[j])**s for i in range(s + 1)]
+        worst = max(worst, abs(Fraction(c[k - s][j]) - sum(terms)) / sum(map(abs, terms)))
+print(comb(k, 35) > 2**63, worst < Fraction(1, 10**13))
+`);
+  assert.equal(out, [
+    "Extending a 1-D Akima interpolator is not yet implemented",
+    "(4, 3) [0.0, 1.0, 2.0, 3.0]",
+    "(4, 3) [0.0, 1.0, 2.0, 4.0] 1.0",
+    "True True",
+    "",
+  ].join("\n"));
+});
+
 test("make_interp_spline with a NaN in x and check_finite=False: coefficients that are NaN", () => {
   // (SciPy 1.18.1 writes outside its matrix here, so scipy-tests/test_splines.py doesn't compare it)
   const code = `

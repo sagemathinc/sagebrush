@@ -240,6 +240,22 @@ Pinned by `test/packs/interpolate_scipy_splines.py`, in its rows after "ours". T
 
 Ruling: under the general rule of December 21, 2026.
 
+## `PPoly.extend` with pieces of another order in front
+
+`PPoly.extend(c, x)` adds pieces after those there or, where `x` lies before `self.x`, in front of them. The number of coefficients of the new pieces may differ from that of the old ones. In SciPy 1.18.1 that works behind, but in front it raises an error about the shapes of its own arrays. Sagebrush adds the pieces at both ends.
+
+With `p = PPoly([[1., 2.], [3., 4.]], [0., 1., 3.])`:
+
+| Call | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `p.extend([[1.], [0.], [2.]], [-1.])` | `ValueError: could not broadcast input array` ... | $(x + 1)^2 + 2$ on $[-1, 0]$, the rest as before |
+
+Proof. A piece of lower order is the same polynomial with zeros as its highest coefficients. With those zeros written out in `c` or in `self.c`, SciPy adds the pieces in front too. `BPoly.extend`, which raises the degree first, works at both ends in both.
+
+Pinned by `test/scipy-interpolate.test.ts` ("PPoly.extend, BPoly.extend and PPoly.from_bernstein_basis").
+
+Ruling: under the general rule of December 21, 2026.
+
 ## `RBFInterpolator` with a kernel that is flat
 
 With the kernels `gaussian`, `multiquadric`, `inverse_multiquadric` and `inverse_quadratic` and a small `epsilon`, the rows of the system hardly differ. SciPy 1.18.1 returns what its solver leaves; that can miss the data it was given. Sagebrush raises a `LinAlgError` where rounding may change the interpolant at the data points by more than $10^{-6}$ of the largest value, and says what helps: a larger `epsilon`, some `smoothing`, `neighbors` or another kernel.

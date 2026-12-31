@@ -847,6 +847,42 @@ class PPoly:
         c = self.c if c is None else c
         return c.reshape((c.shape[0], c.shape[1], -1))
 
+    def extend(self, c, x):
+        """Add pieces at one end, in place: x, sorted as self.x is, holds the new breakpoints, all of them beyond that end, and
+        c, of shape (k, len(x), ...), the coefficients of the pieces they add."""
+        c, x = np.asarray(c), np.asarray(x)
+        if c.ndim < 2:
+            raise ValueError("c must have at least 2 dimensions")
+        if x.ndim != 1:
+            raise ValueError("x must be 1-dimensional")
+        if x.shape[0] != c.shape[1]:
+            raise ValueError(f"x has {x.shape[0]} breakpoints and c has {c.shape[1]} pieces: as many are needed")
+        if c.shape[2:] != self.c.shape[2:]:
+            raise ValueError(f"c.shape[2:] is {c.shape[2:]}, and must be {self.c.shape[2:]}, as that of the coefficients there")
+        if c.size == 0:
+            return
+        if np.iscomplexobj(x):
+            raise ValueError("x must be real")
+        x = x.astype(np.float64)
+        # (compared turned round where self.x decreases)
+        turn = 1. if self.x[-1] >= self.x[0] else -1.
+        old, more = turn * self.x, turn * x
+        if not np.all(more[1:] >= more[:-1]):
+            raise ValueError("x must be sorted, in the direction of the breakpoints there")
+        if more[0] >= old[-1]:
+            after = True
+        elif more[-1] <= old[0]:
+            after = False
+        else:
+            raise ValueError("x must be wholly on one side of the breakpoints there")
+        k, m, n = max(len(c), len(self.c)), self.c.shape[1], len(x)
+        both = np.zeros((k, m + n) + self.c.shape[2:], dtype=self._get_dtype(c.dtype))
+        # (the constant terms are last: a lower order has zeros above)
+        both[k - len(self.c):, slice(0, m) if after else slice(n, None)] = self.c
+        both[k - len(c):, slice(m, None) if after else slice(0, n)] = c
+        x = np.concatenate((self.x, x) if after else (x, self.x))
+        self.c, self.x = both, x  # (last, so that an error or a Stop before leaves self whole)
+
     def __call__(self, x, nu=0, extrapolate=None):
         if extrapolate is None:
             extrapolate = self.extrapolate
@@ -980,6 +1016,23 @@ class PPoly:
             values[k-m] = splev(t[:-1], (t, c, k), der=m) / _math.factorial(m)
         return cls.construct_fast(values, t, extrapolate)
 
+    @classmethod
+    def from_bernstein_basis(cls, bp, extrapolate=None):
+        """The BPoly bp in the power basis."""
+        if not isinstance(bp, BPoly):
+            raise TypeError(f".from_bernstein_basis only accepts BPoly instances. Got {type(bp)} instead.")
+        dx = np.diff(bp.x)[(slice(None),) + (None,) * (bp.c.ndim - 2)]
+        k = bp.c.shape[0] - 1
+        c = np.zeros_like(bp.c)
+        for a in range(k + 1):
+            # (floats: from degree 67 on, the binomials can be too large for int64)
+            factor = float((-1)**a * _math.comb(k, a)) * bp.c[a]
+            for s in range(a, k + 1):
+                c[k - s] += factor * float(_math.comb(k - a, s - a) * (-1)**s) / dx**s
+        if extrapolate is None:
+            extrapolate = bp.extrapolate
+        return cls.construct_fast(c, bp.x, extrapolate, bp.axis)
+
 
 def _local_roots(c, y):
     # _ppoly.pyx croots_poly1. Preserve the order of the two quadratic
@@ -1093,6 +1146,22 @@ class BPoly:
     __init__ = PPoly.__init__
     _get_dtype = PPoly._get_dtype
     _c3 = PPoly._c3
+
+    def extend(self, c, x):
+        """Add pieces at one end, in place, as PPoly.extend does; the lower degree is raised to the higher."""
+        c = np.asarray(c)
+        if c.ndim >= 2 and len(c):
+            # (at one degree first; self.c only once the rest is found right)
+            k = max(len(c), len(self.c))
+            old, c = self.c, self._raise_degree(c * 1., k - len(c))
+            self.c = self._raise_degree(old, k - len(old))
+            try:
+                PPoly.extend(self, c, x)
+            except BaseException:
+                self.c = old
+                raise
+        else:
+            PPoly.extend(self, c, x)
 
     @classmethod
     def construct_fast(cls, c, x, extrapolate=None, axis=0):
@@ -1511,6 +1580,9 @@ class Akima1DInterpolator(CubicHermiteSpline):
                 t[mask] = a + (f2[mask] / f12[mask]) * (b - a)
         super().__init__(x, y, t, axis=0, extrapolate=extrapolate)
         self.axis = axis
+
+    def extend(self, c, x, right=True):
+        raise NotImplementedError("Extending a 1-D Akima interpolator is not yet implemented")
 
     @classmethod
     def from_spline(cls, tck, extrapolate=None):
