@@ -118,8 +118,8 @@ export const STEP_REVIEWED = {
     ".github/actions/wasm-modules, fetch the modules: node scripts/wasm-fetch.mjs (REVIEWED), --release added by [ and echo in $( ) when RELEASE is true",
   "ae039083bcb79e22740be026f9375d1f6a26955be096d34012e26e05d2c6b8f5":
     "release.yml release, require green full CI: gh api and [ only",
-  "94a02dc26588be5cfba93a82a6a887f075194bf568d4b4f27a45875e602ceec9":
-    "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, bun web/build.ts, node web/test-cli-assets.mjs (REVIEWED), the executables just built (build/), and mkdir, cp, zip, unzip, grep, xz, sha256sum, ls",
+  "89671f90aef3375ccf79526c79ef1dd0e41fdb7859d3d901f78a1ad4a164fa81":
+    "release.yml release, build the executables: node scripts/build-cli.mjs --deno (REVIEWED), the executables just built (build/), and mkdir, cp, zip, unzip, grep, xz, sha256sum, ls",
   "60dfcae7164f42f426d04927085e2c700464235fd12b56c260f322655ca7a73e":
     "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run; scripts/install.sh and scripts/remote.sh copied up as text",
   "1a2b4d72e63fb611d79ef7174731851d74b9c3f573aea713259f5153e5a2b8da":
