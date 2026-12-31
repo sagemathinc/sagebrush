@@ -1,4 +1,9 @@
 {
+ "lib/_sage_matrix.py ::  :: _RANDOM_OPTIONS = (\"density\", \"x\", \"y\", \"num_bound\", \"den_bound\", \"distribution\", \"min\", \"max\", \"rank\", \"num_pivots\", \"upper_bound\", \"max_tries\", #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the help text's example of a refusal, or the names of random_matrix()'s options; not a cap"
+ },
  "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -474,6 +479,16 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _refuse_random_options :: raise NotImplementedError(\"random_matrix(..., %s=...) over %r%s is not available in sagebrush yet\" % ( #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an option or algorithm of random_matrix() that Sagebrush does not carry out yet, refused by its name; not a cap"
+ },
+ "lib/_sage_matrix.py :: _refuse_random_options :: raise NotImplementedError(\"random_matrix(..., algorithm=%r) over %r is not available in sagebrush yet\" % (algorithm, base)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an option or algorithm of random_matrix() that Sagebrush does not carry out yet, refused by its name; not a cap"
+ },
  "lib/_sage_matrix.py :: _strict_scalar_ring :: raise TypeError(\"unsupported operand parent(s): '%s' and '%s'\" % (base, P)) #0": {
   "class": "none",
   "owner": "Sage-mode vectors (operands that are no vectors)",
@@ -498,5 +513,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
+ },
+ "lib/_sage_matrix.py :: random_matrix :: NotImplementedError: random_matrix(..., algorithm='echelonizable') over Rational Field is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "the help text's example of a refusal, or the names of random_matrix()'s options; not a cap"
  }
 }

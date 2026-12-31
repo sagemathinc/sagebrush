@@ -151,6 +151,14 @@ pub fn from_num(x: &num_bigint::BigInt) -> BigInt {
 #[cfg(not(feature = "num-backend"))]
 pub use dashu_impl::{from_num, to_num};
 
+/// x^e, or an error in words where no integer here can hold it.
+#[cfg(not(feature = "num-backend"))]
+pub use dashu_impl::checked_pow;
+#[cfg(feature = "num-backend")]
+pub fn checked_pow(x: &BigInt, e: u32) -> Result<BigInt, String> {
+    Ok(x.pow(e))
+}
+
 /// x mod m in [0, m) (m > 0), without allocating.
 #[cfg(not(feature = "num-backend"))]
 pub fn rem_u64(x: &BigInt, m: u64) -> u64 {

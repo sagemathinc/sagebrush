@@ -36,7 +36,8 @@ def _mp(op, *args):
         parts.append(a)
     r = _mp_raw(b"".join(parts))
     if r[:2] != b"ok":
-        raise ValueError(bytes(r[2:]).decode())
+        said = bytes(r[2:]).decode()
+        raise (MemoryError if said.startswith("the power is too large") else ValueError)(said)
     k = int.from_bytes(r[2:6], "little")
     out, i = [], 6
     for _ in range(k):

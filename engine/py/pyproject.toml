@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "sagebrush"
-version = "0.10.12"
+version = "0.10.13"
 description = "Exact mathematics for Python and AI agents, one pip install, no other software: factor integers, class groups and units, elliptic curves, modular forms, exact matrices and Smith forms, polynomial systems, permutation groups, calculus. Runs Sage programs without a Sage installation (sagebrush FILE.sage) and is an MCP server (sagebrush-mcp)."
 readme = "README.md"
 authors = [{ name = "SageMath, Inc.", email = "wstein@sagemath.com" }]

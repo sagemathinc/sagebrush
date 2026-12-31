@@ -1,4 +1,29 @@
 {
+ "engine/mpoly/src/lib.rs :: a_result_too_long_for_the_frame_is_refused_in_words :: assert_eq!(length(0xfffffffe, u32::MAX, \"bytes\"), Ok([0xfe, 0xff, 0xff, 0xff])); #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test of the refusal of an answer whose length its frame can't hold; refuses nothing itself"
+ },
+ "engine/mpoly/src/lib.rs :: a_result_too_long_for_the_frame_is_refused_in_words :: assert_eq!(length(n, u32::MAX, \"bytes\"), Err(said)); #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test of the refusal of an answer whose length its frame can't hold; refuses nothing itself"
+ },
+ "engine/mpoly/src/lib.rs :: a_result_too_long_for_the_frame_is_refused_in_words :: assert_eq!(length(u32::MAX as usize, u32::MAX, \"bytes\"), Ok([0xff; 4])); #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test of the refusal of an answer whose length its frame can't hold; refuses nothing itself"
+ },
+ "engine/mpoly/src/lib.rs :: a_result_too_long_for_the_frame_is_refused_in_words :: format!(\"the answer is too large to be given back: {longest} bytes in one piece, and at most {} can be\", longest - 1)); #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test of the refusal of an answer whose length its frame can't hold; refuses nothing itself"
+ },
+ "engine/mpoly/src/lib.rs :: a_result_too_long_for_the_frame_is_refused_in_words :: let said = format!(\"the answer is too large to be given back: {n} bytes in one piece, and at most 4294967295 can be\"); #0": {
+  "class": "none",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "test of the refusal of an answer whose length its frame can't hold; refuses nothing itself"
+ },
  "engine/mpoly/src/lib.rs :: exact_prime_cofactor :: let bits = bits_for(max_exp(&[f, g])) + 1; #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -29,10 +54,20 @@
   "owner": "Sage multivariate polynomials (engine/mpoly)",
   "reason": "test input: a malformed frame or record declaring a count past the bytes it holds (u32::MAX, u64::MAX), refused by the decoder; refuses nothing itself"
  },
+ "engine/mpoly/src/lib.rs :: length :: _ => Err(format!(\"the answer is too large to be given back: {n} {of} in one piece, and at most {most} can be\")), #0": {
+  "class": "coverage",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "the reply's frame counts the bytes of a piece in 4 bytes: an answer it can't hold is refused in words; no limit on the computation"
+ },
  "engine/mpoly/src/lib.rs :: malformed_frames_never_panic :: let v = [0u32, 1, 2, 0x7fff_ffff, u32::MAX][next(5)].to_le_bytes(); #0": {
   "class": "none",
   "owner": "Sage multivariate polynomials (engine/mpoly)",
   "reason": "test input: a malformed frame or record declaring a count past the bytes it holds (u32::MAX, u64::MAX), refused by the decoder; refuses nothing itself"
+ },
+ "engine/mpoly/src/lib.rs :: parse :: res.and_then(|parts| framed(parts, u32::MAX)).unwrap_or_else(|e| [b\"er\", e.as_bytes()].concat()) #0": {
+  "class": "coverage",
+  "owner": "Sage multivariate polynomials (engine/mpoly)",
+  "reason": "the reply's frame counts the bytes of a piece in 4 bytes: an answer it can't hold is refused in words; no limit on the computation"
  },
  "engine/mpoly/src/lib.rs :: prime_gcd :: || e == \"exponents too large to pack\" => { #0": {
   "class": "none",

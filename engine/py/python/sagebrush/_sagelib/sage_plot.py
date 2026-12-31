@@ -371,6 +371,8 @@ class Graphics(_InlineFigure):
         # (matrix_plot's: the first row at the top, and integer ticks)
         if o.get("flip_y"):
             p["yinvert"] = True
+        if o.get("flip_x"):
+            p["xinvert"] = True
         if o.get("ticks_integer") and not o.get("ticks"):
             from sage_plot_fields import _int_ticks
             bb = Panel(self._primitives).data_bbox()
