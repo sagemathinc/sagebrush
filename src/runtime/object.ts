@@ -2039,7 +2039,7 @@ export function toPyExc(e: any): any {
   // (JavaScriptCore sizes a result before it computes or allocates it, so
   // nothing is spent first) It says which limit: the JavaScript engine's own,
   // a hard limit and no cap of ours, or memory the computer couldn't give.
-  if (e instanceof RangeError && /^Failed to allocate memory|Invalid string length|Invalid array length|Array buffer allocation failed|Invalid typed array length|Maximum BigInt size exceeded|BigInt generated from this operation is too big|(Map|Set) maximum size exceeded|WebAssembly\.Memory\.grow|failed to grow memory|WebAssembly\.\w+\(\): Out of memory|^Out of memory$|^WebAssembly kernel workspace: /.test(e.message)) {
+  if (e instanceof RangeError && /^Failed to allocate memory|Invalid string length|Invalid array length|Array length must be a positive integer|Array buffer allocation failed|Invalid typed array length|Maximum BigInt size exceeded|BigInt generated from this operation is too big|(Map|Set) maximum size exceeded|WebAssembly\.Memory\.grow|failed to grow memory|WebAssembly\.\w+\(\): Out of memory|^Out of memory$|^WebAssembly kernel workspace: /.test(e.message)) {
     // (a WebAssembly kernel's workspace, src/runtime/wasm_room.ts: its own words, with the bytes it needed)
     const why = /^WebAssembly kernel workspace: /.test(e.message) ? e.message : engineLimit(e.message);
     const r = why === undefined ? T.MemoryError() : T.MemoryError(why);
@@ -2097,6 +2097,7 @@ export function toPyExc(e: any): any {
 // own), for its MemoryError; none for one it doesn't name.
 const ENGINE_LIMITS: [RegExp, string][] = [
   [/Invalid array length/, "a list, tuple or other array past the JavaScript engine's largest (about 2**27 = 134,217,728 items in V8: Chrome, Edge, the app, the CLI on Node)"],
+  [/Array length must be a positive integer/, "a list, tuple or other array past the JavaScript engine's largest (2**32 - 1 = 4,294,967,295 items in JavaScriptCore: Safari, Bun)"],
   [/(Map|Set) maximum size exceeded/, "a dict or set past the JavaScript engine's largest (2**24 = 16,777,216 entries in V8: Chrome, Edge, the app, the CLI on Node)"],
   [/Invalid string length/, "a string past the JavaScript engine's largest (2**29 - 24 = 536,870,888 characters in V8: Chrome, Edge, the app, the CLI on Node)"],
   [/Maximum BigInt size exceeded/, "an int past the JavaScript engine's largest (2**30 bits in V8: Chrome, Edge, the app, the CLI on Node)"],

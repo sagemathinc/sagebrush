@@ -2703,7 +2703,18 @@ newBuiltinModule("gc", (m) => {
 // resolve against.
 let virtualCwd: string | null = null;
 const cwd = (): string => virtualCwd ?? process.cwd();
-const atCwd = (p: any): any => (virtualCwd !== null && typeof p === "string" && !p.startsWith("/") ? (p === "." || p === "" ? virtualCwd : virtualCwd.replace(/\/$/, "") + "/" + p) : p);
+/** `p` as seen from the folder `base`, as text only (what the system does with "..", links and a last "/" stays the
+ * system's). On Windows a path with a drive (C:\a, C:/a) or a share (\\server\a) is whole as it is; one that begins
+ * with a single separator is on base's drive; "C:a" is in that drive's own current folder, which the system knows. */
+export function fromFolder(base: string, p: string, windows: boolean = process.platform === "win32"): string {
+  if (windows) {
+    if (/^(?:[A-Za-z]:|[\\/]{2})/.test(p)) return p;
+    if (/^[\\/]/.test(p)) return (/^[A-Za-z]:|^[\\/]{2}(?:\?[\\/]UNC[\\/])?[^\\/]+[\\/]+[^\\/]+/i.exec(base)?.[0] ?? "") + p;
+    return base.replace(/[\\/]$/, "") + "/" + p;
+  }
+  return p.startsWith("/") ? p : base.replace(/\/$/, "") + "/" + p;
+}
+const atCwd = (p: any): any => (virtualCwd !== null && typeof p === "string" ? (p === "." || p === "" ? virtualCwd : fromFolder(virtualCwd, p)) : p);
 const pathAt = (p: any): any => (confineRoots === null ? atCwd(p) : confined(atCwd(p)));
 // (a name that isn't UTF-8, its odd bytes as os.fsdecode's surrogates: the bytes themselves, which node would write as
 // U+FFFD, one file for all such names. A browser's names are strings)
@@ -3007,7 +3018,7 @@ newBuiltinModule("_fs", (m) => {
       if (!st.isFile()) return null;
       const { size, mtimeMs: ms } = st, ago = Date.now() - ms;
       const recent = size <= 1 << 20 && ago > -20 && ago < 20;
-      return tuple([path.startsWith("/") ? path : cwd() + "/" + path, `${st.dev}:${st.ino}`, size, recent ? null : `${size}:${ms}`, born(st)]);
+      return tuple([fromFolder(cwd(), path), `${st.dev}:${st.ino}`, size, recent ? null : `${size}:${ms}`, born(st)]);
     } catch {
       return null;
     }
@@ -3055,7 +3066,7 @@ newBuiltinModule("_fs", (m) => {
       const p = at(lent ? Number(O.index(file)) : file), B = (globalThis as any).Buffer;
       // (the path as the program wrote it, from the current folder: "link/../f" is the system's to follow, and "f/" to
       // refuse. A browser's has no links)
-      const path = lent ? null : typeof p !== "string" ? (p[0] === 47 ? p : B.concat([B.from(cwd() + "/"), p])) : p.startsWith("/") || p === "" ? p : cwd() + "/" + p;
+      const path = lent ? null : typeof p !== "string" ? (p[0] === 47 ? p : B.concat([B.from(cwd() + "/"), p])) : p === "" ? p : fromFolder(cwd(), p);
       if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
       // (opening to append or to update changes nothing yet, so a browser's file the document may not change is refused
       // here, as CPython's open is, not at a write that a dropped file never makes)

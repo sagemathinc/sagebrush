@@ -170,6 +170,85 @@ if done[0] == 0: os.kill(pid, signal.SIGKILL)
   row("ended from outside, nothing of it goes on", gone() && (!windows || JSON.stringify(said.slice(held)) === JSON.stringify([{ gone: pid }])), [pid, l.p.exitCode, l.p.signalCode, said]);
   h?.stdin.end();
 }
+if (windows) {
+  // (a program's output closes when nothing of it is left; its own time is bounded. `lasts`: how long that takes)
+  const code = "import time\nprint('on', flush=True)\nend = time.time() + 40\nwhile time.time() < end: pass";
+  const lasts = (start) => new Promise((ok) => {
+    const t = Date.now(), p = start();
+    let out = "", err = "";
+    p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d));
+    p.on("close", (code, signal) => ok({ code, signal, killed: p.killed, out: out.trim().split(/\s*\n/).sort().join(", "), err, ms: Date.now() - t }));
+  });
+  const stdio = ["ignore", "pipe", "pipe"];
+  // (started as the program starts itself, by a process that ends after `ms`, or that says a later time for its own)
+  file("starter.py", `import ctypes, os, subprocess, sys, time
+from ctypes import wintypes as w
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.GetCurrentProcess.restype = w.HANDLE
+k.GetProcessTimes.argtypes = [w.HANDLE] + [ctypes.POINTER(w.FILETIME)] * 4
+t = [w.FILETIME() for _ in range(4)]
+if not k.GetProcessTimes(k.GetCurrentProcess(), *map(ctypes.byref, t)): raise ctypes.WinError(ctypes.get_last_error())
+exe, code, ms, more = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+began = (t[0].dwHighDateTime << 32 | t[0].dwLowDateTime) + more
+c = subprocess.Popen([exe, "-c", code], stdout=sys.stdout, stderr=sys.stderr, env={**os.environ, "BUN_JSC_useTailCalls": "0", "SAGEBRUSH_OUTER_PROCESS": f"{os.getpid()}:{began}"})
+if more:
+    try:
+        c.wait(timeout=ms / 1000)
+        print("it ended", flush=True)
+    except subprocess.TimeoutExpired:
+        print("it went on", flush=True)
+        c.kill()
+else:
+    time.sleep(ms / 1000)
+    print("left it running" if c.poll() is None else "it had ended", flush=True)
+os._exit(0)
+`);
+  const by = (ms, more = 0) => lasts(() => spawn("python", ["starter.py", exe, code, String(ms), String(more)], { cwd: dir, env: base, stdio }));
+  for (const ms of [0, 100]) {
+    const r = await by(ms);
+    row(`its starter over after ${ms} ms: it ends`, r.code === 0 && r.out.split(", ").includes("left it running") && r.err === "" && r.ms < 10000, r);
+  }
+  const [there, other] = await Promise.all([by(6000), by(5000, 1)]);
+  row("its starter there for six seconds: it runs until then", there.code === 0 && there.out === "left it running, on" && there.err === "" && there.ms < 16000, there);
+  row("a process of that number that began at another time isn't its starter: it ends at once", other.code === 0 && other.out === "it ended" && other.err === "", other);
+  // (and the program itself, ended from outside as early)
+  for (const ms of [0, 100]) {
+    const r = await lasts(() => { const p = spawn(exe, ["-c", code], { cwd: dir, env: base, stdio }); setTimeout(() => p.kill("SIGKILL"), ms); return p; });
+    row(`ended from outside after ${ms} ms, nothing of it goes on`, r.killed && r.signal === "SIGKILL" && r.err === "" && r.ms < 10000, r);
+  }
+}
+
+{
+  const p = JSON.stringify(join(dir, "whole path.txt"));
+  const r = run(["-c", `with open(${p}, "w") as f: f.write("one ")\nwith open(${p}, "a") as f: f.write("two")\nprint(open(${p}).read())`]);
+  row("a file is written, added to and read by its whole path", r.code === 0 && r.out === "one two\n", r);
+}
+// (written before the program ends, as Node does, however late it is read)
+{
+  const n = 3000000, late = async (a) => {
+    const p = spawn(exe, a, { cwd: dir, env: base, stdio: ["ignore", "pipe", "pipe"] }), end = new Promise((ok) => p.on("close", ok));
+    await new Promise((ok) => setTimeout(ok, 3000));
+    let out = "", err = "";
+    p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d));
+    return { code: await end, out, err };
+  };
+  file("long.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "T", nodes: [{ id: "a", x: 0, y: 0, w: 300, code: `print("x" * ${n})` }] }));
+  const [b, p] = await Promise.all([late(["board", "run", "--json", "long.board.json"]), late(["-c", `print("x" * ${n})`])]);
+  let had = -1;
+  try { had = JSON.parse(b.out).items[0].stdout.length; } catch {}
+  row("a command's 3 MB of output arrive whole at a reader that comes late", b.code === 0 && had === n + 1, [b.code, had, b.out.length, b.err.slice(0, 300)]);
+  row("...and a program's", p.code === 0 && p.out.length === n + 1, [p.code, p.out.length, p.err.slice(0, 300)]);
+}
+
+// (started with none of the three: what it prints goes nowhere, and into no file it opens)
+{
+  const code = `import sys\nf = open("without.txt", "w")\nprint("out", flush=True)\nprint("err", file=sys.stderr, flush=True)\nf.write("whole")\nf.close()\nsys.exit(7)`;
+  const r = windows
+    ? spawnSync("python", ["-c", "import subprocess, sys\ns = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESTDHANDLES)\nsys.exit(subprocess.Popen(sys.argv[1:], startupinfo=s).wait(50))", exe, "-c", code], { cwd: dir, env: base, encoding: "utf8", timeout: 60000 })
+    : spawnSync("/bin/sh", ["-c", 'exec "$0" "$@" <&- >&- 2>&-', exe, "-c", code], { cwd: dir, env: base, encoding: "utf8", timeout: 60000 });
+  const got = existsSync(join(dir, "without.txt")) ? readFileSync(join(dir, "without.txt"), "utf8") : null;
+  row("started without input, output and errors: it runs to its end", r.status === 7 && got === "whole", [r.status, r.stdout, r.stderr, got]);
+}
 
 // ---- its parts
 // (Bun can't end a thread inside a match that has no end: the command ends all the same)

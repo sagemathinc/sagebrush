@@ -140,12 +140,15 @@ else:
         raise OSError("a process can't be held on this system, so none is ended")
 
     def start(parent):
+        watched = []
         for pid in listed(parent):
             try:
                 kq.control([select.kevent(pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD | select.KQ_EV_ONESHOT, select.KQ_NOTE_EXIT)], 0)
+                watched.append(pid)
             except ProcessLookupError:
                 continue
-        return {pid: pid for pid in listed(parent)}
+        now = listed(parent)
+        return {pid: pid for pid in watched if pid in now}
 
 
 def main():

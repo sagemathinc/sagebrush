@@ -561,10 +561,10 @@ def num2hex_(x):
     nb = 4 if cls == "single" else 8
     blob = np.ascontiguousarray(flat, dtype=np.float32 if cls == "single" else np.float64).tobytes()
     raw = struct.unpack("<%d%s" % (len(blob) // nb, "I" if nb == 4 else "Q"), blob)
-    neg = [bool(b) for b in np.signbit(flat)]
+    neg = [bool(w >> (8 * nb - 1)) for w in raw]
     # (MATLAB's NaN has its sign bit set: num2hex(NaN) is fff8000000000000 and num2hex(-NaN) 7ff8000000000000, observed
     # MATLAB R2026b, 2026-11-21, the reverse of this runtime's, so a NaN's sign bit is the reverse of its sign here;
-    # the sign is read from the array, which keeps it, not from the Python float)
+    # the sign is read from the bits as stored: a float read from the array may have lost it)
     def bits(v, sign, fmt):
         if v != v and _m._nan_payload(v, fmt == ">f"):
             # (a NaN with a payload, read from a file or made by typecast: its bits as they are, sign included)

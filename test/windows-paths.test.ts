@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { pathJoin } from "../src/compile";
 import { libOnDisk } from "../src/notebook-run";
+import { fromFolder } from "../src/runtime/modules";
 
 // Windows: the runtime's virtual paths ("/$pyjs/lib/...", the embedded library and the packages' mounts) are POSIX
 // paths everywhere, and only a real file's path is joined by the system's path.join, path.win32's there.  Joined by
@@ -148,4 +149,62 @@ test("notebook run --confine where the platform is win32: refused before anythin
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.match(r.stderr, UNSUPPORTED);
   assert.equal(r.stdout, "");
+});
+
+test("a path seen from a folder: on Windows a drive's or a share's is whole, elsewhere one that begins with /", () => {
+  const w = (base: string, p: string) => fromFolder(base, p, true), other = (base: string, p: string) => fromFolder(base, p, false);
+  for (const p of ["C:\\a\\b.txt", "c:/a/b.txt", "D:\\", "\\\\server\\share\\b.txt", "//server/share/b.txt", "\\\\.\\NUL", "\\\\?\\C:\\a", "C:b.txt"]) assert.equal(w("D:\\work", p), p);
+  assert.equal(w("D:\\work", "b.txt"), "D:\\work/b.txt");
+  assert.equal(w("D:\\work", "a\\..\\b.txt"), "D:\\work/a\\..\\b.txt");
+  assert.equal(w("D:\\", "b.txt"), "D:/b.txt");
+  assert.equal(w("D:\\work", "\\a\\b.txt"), "D:\\a\\b.txt");
+  assert.equal(w("D:\\work", "/a/b.txt"), "D:/a/b.txt");
+  assert.equal(w("\\\\server\\share\\work", "\\b.txt"), "\\\\server\\share\\b.txt");
+  assert.equal(w("\\\\?\\UNC\\server\\share\\work", "\\b.txt"), "\\\\?\\UNC\\server\\share\\b.txt");
+  assert.equal(w("\\\\?\\C:\\work", "\\b.txt"), "\\\\?\\C:\\b.txt");
+  assert.equal(other("/work", "/a/b.txt"), "/a/b.txt");
+  assert.equal(other("/", "b.txt"), "/b.txt");
+  assert.equal(other("/work", "link/../b.txt/"), "/work/link/../b.txt/");
+  // (letters of a name there)
+  assert.equal(other("/work", "C:\\a"), "/work/C:\\a");
+  assert.equal(other("/work", "\\a"), "/work/\\a");
+});
+
+// (Windows' file system as a program meets it, on any host: "C:\..." is the folder SB_DRIVE, and a path with a drive in its
+// middle is no path. On Windows itself the system's own)
+const DRIVE = `
+if (process.platform !== "win32") {
+  const fs = require("fs"), top = process.env.SB_DRIVE;
+  const real = (p) => {
+    if (typeof p !== "string") return p;
+    if (/^C:[\\\\/]/.test(p)) return top + "/" + p.slice(3).replace(/\\\\/g, "/");
+    if (/[\\\\/][A-Za-z]:[\\\\/]/.test(p)) throw Object.assign(new Error("ENOENT: no such file or directory, '" + p + "'"), { code: "ENOENT", errno: -2 });
+    return p;
+  };
+  for (const k of ["openSync", "statSync", "lstatSync", "readFileSync", "writeFileSync", "existsSync", "readdirSync", "accessSync"]) { const f = fs[k]; fs[k] = (p, ...a) => f.call(fs, real(p), ...a); }
+  Object.defineProperty(process, "platform", { value: "win32" });
+}
+`;
+test("Windows: a file is written, changed, added to and read by its whole path", () => {
+  const d = folder();
+  try {
+    writeFileSync(path.join(d, "preload.cjs"), DRIVE);
+    const at = process.platform === "win32" ? path.join(d, "said.txt") : "C:\\said.txt";
+    const code = `p = ${JSON.stringify(at)}
+with open(p, "w") as f:
+    f.write("one\\n")
+with open(p, "a") as f:
+    f.write("two\\n")
+with open(p, "r+b") as f:
+    f.write(b"O")
+open(p, "a").write("three\\n")
+f = open(p, "a")
+f.write("four\\n")
+print(open(p).read().split())`;
+    const r = run(d, ["-c", code], { SB_DRIVE: d });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), "['One', 'two', 'three', 'four']");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
 });

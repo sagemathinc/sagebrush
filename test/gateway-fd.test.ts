@@ -14,6 +14,8 @@ import { SYNTHETIC_BASE } from "../src/local-gateway";
 // UNREVIEWED (tech debt, tracked in #3404): `sagebrush --gateway-fd 3` (src/gateway-fd.ts), driven as the agent host
 // drives it: one process, JSON lines on fd 3, the hello, then the gateway's DPoP-bound frames.
 const DIST = __dirname + "/..";
+// (SAGEBRUSH_PROGRAM: a built program started itself, not through Node, which passes no descriptor past 2 on: scripts/by-program.mjs)
+const [EXE, ...CLI] = process.env.SAGEBRUSH_PROGRAM ? [process.env.SAGEBRUSH_PROGRAM] : [process.execPath, join(DIST, "src", "cli.js")];
 const b64u = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
 function keyPair() {
@@ -31,7 +33,7 @@ const ROUTES: Record<string, { method: string; path: (r: any) => string }> = {
 
 function start() {
   // (as the host spawns it: the protocol on fd 3, stdout and stderr only logs)
-  const p = spawn(process.execPath, [join(DIST, "src", "cli.js"), "--gateway-fd", "3", "--dir", mkdtempSync(join(tmpdir(), "sb-gw-fd-"))], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  const p = spawn(EXE, [...CLI, "--gateway-fd", "3", "--dir", mkdtempSync(join(tmpdir(), "sb-gw-fd-"))], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
   const io = p.stdio[3] as unknown as Duplex;
   const seen: any[] = [];
   const waiters: { pred: (m: any) => boolean; res: (m: any) => void }[] = [];
@@ -184,7 +186,7 @@ test("the frame bound counts a line's bytes as sent: a leading BOM can't take 3 
 test("any inherited fd from 3 up: fd 4000 is served (its EOF closes 1000, exit 0); 10000 is parsed; a closed fd is said in words", async () => {
   // (4000: past 1024; under the usual hard limit on open files, which a child needs above the fd it inherits)
   const stdio: any[] = ["ignore", "pipe", "pipe", ...Array(4000 - 3).fill("ignore"), "pipe"];
-  const p = spawn(process.execPath, [join(DIST, "src", "cli.js"), "--gateway-fd", "4000", "--dir", mkdtempSync(join(tmpdir(), "sb-gw-fd-"))], { stdio });
+  const p = spawn(EXE, [...CLI, "--gateway-fd", "4000", "--dir", mkdtempSync(join(tmpdir(), "sb-gw-fd-"))], { stdio });
   const io = (p.stdio as any[])[4000] as Duplex;
   let got = "";
   io.setEncoding("utf8");
@@ -196,7 +198,7 @@ test("any inherited fd from 3 up: fd 4000 is served (its EOF closes 1000, exit 0
   assert.deepEqual(JSON.parse(got.trim().split("\n").pop()!), { close: 1000, reason: "the host ended the stream" });
   // (an fd that isn't open, as under npx, whose child keeps only 0-2; 10000 is an fd, not an unknown argument)
   for (const fd of ["9", "10000"]) {
-    const q = spawn(process.execPath, [join(DIST, "src", "cli.js"), "--gateway-fd", fd], { stdio: ["ignore", "pipe", "pipe"] });
+    const q = spawn(EXE, [...CLI, "--gateway-fd", fd], { stdio: ["ignore", "pipe", "pipe"] });
     let err = "";
     q.stderr!.setEncoding("utf8");
     q.stderr!.on("data", (s: string) => (err += s));

@@ -197,7 +197,8 @@ export async function runGatewayFd(args: string[]): Promise<number> {
   let sock: Socket;
   try {
     fstatSync(fd);
-    sock = new Socket({ fd, readable: true, writable: true });
+    // (Bun takes a descriptor as something to connect to, and gives a closed socket for the constructor's)
+    sock = process.versions.bun ? new Socket().connect({ fd } as any) : new Socket({ fd, readable: true, writable: true });
   } catch (e: any) {
     throw new Error(`sagebrush --gateway-fd: fd ${fd} is not an open stream (${e?.code ?? e?.message}); run the installed sagebrush itself, not npx, whose child keeps only fds 0-2`);
   }

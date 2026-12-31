@@ -80,6 +80,12 @@ jobs:
           node scripts/build-cli.mjs
           node scripts/build-cli.mjs --bun --target=x86_64-pc-windows-msvc --addon=x86_64-pc-windows-msvc=native/win32-x64/sagebrush.node
           mkdir out && cp build/cli/pyjs-bun-x86_64-pc-windows-msvc.exe out/sagebrush.exe
+          # (the same, without what ends it with its starter, and without the null device in a missing output's place)
+          cp scripts/bun-entry.cjs entry.kept
+          sed -i 's/^  if (process.platform === "win32" && outer) endWith(outer);$//; s/^  const none = holdThree();$/  const none = [];/' scripts/bun-entry.cjs
+          test "$(diff entry.kept scripts/bun-entry.cjs | grep -c '^<')" = 2
+          node scripts/build-cli.mjs --bun --target=x86_64-pc-windows-msvc --addon=x86_64-pc-windows-msvc=native/win32-x64/sagebrush.node
+          cp build/cli/pyjs-bun-x86_64-pc-windows-msvc.exe out/without.exe && mv entry.kept scripts/bun-entry.cjs
           (cd packages/sagebrush && npm pack --ignore-scripts --pack-destination ../../out)
           tar -czf out/page.tgz -C web dist
           ls -l out
@@ -134,6 +140,9 @@ jobs:
       - name: its own suite
         if: always()
         run: node scripts/test-bun-exe.mjs out/sagebrush.exe --native
+      - name: the rows about its starter are red in a program without that
+        if: always()
+        run: node scripts/windows-without.mjs out/without.exe
       - name: each way of starting it, a notebook among them
         if: always()
         run: SAGEBRUSH_PROGRAM="$(cygpath -w "$PWD/out/sagebrush.exe")" node --test --test-reporter=tap dist/test/ways-in.test.js
@@ -144,6 +153,22 @@ jobs:
           export SAGEBRUSH_ADDON="$(cygpath -w "$PWD/native/win32-x64/sagebrush.node")"
           export SAGEBRUSH_ADDON_SHA256=$(cut -d' ' -f1 native/SHA256SUMS.win32-x64)
           node --test --test-reporter=tap dist/test/native-sessions.test.js
+      - name: notebooks and kernels in the one-file program
+        if: always()
+        run: SAGEBRUSH_PROGRAM="$(cygpath -w "$PWD/out/sagebrush.exe")" node --test --test-reporter=tap dist/test/native-sessions.test.js
+      - name: files by their whole paths
+        if: always()
+        run: |
+          export SAGEBRUSH_ADDON="$(cygpath -w "$PWD/native/win32-x64/sagebrush.node")"
+          export SAGEBRUSH_ADDON_SHA256=$(cut -d' ' -f1 native/SHA256SUMS.win32-x64)
+          node --test --test-reporter=tap dist/test/windows-paths.test.js
+      - name: "0.10.12 as npm gives it: notebooks and kernels (for the record)"
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir published && cd published && npm init -y >/dev/null && npm install --no-audit --no-fund sagebrush@0.10.12 && cd ..
+          export SAGEBRUSH_ENGINE=wasm SAGEBRUSH_CLI="$(cygpath -w "$PWD/published/node_modules/sagebrush/bin/sagebrush.cjs")"
+          node --test --test-reporter=tap --test-name-pattern='two notebooks at once|whole paths|started again after a Stop' dist/test/native-sessions.test.js
       - name: the loader's own rows
         if: always()
         run: node --test --test-reporter=tap dist/test/native-load.test.js

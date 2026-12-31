@@ -464,7 +464,7 @@
     ],
     "differs": [
       "Complex input and integer classes are refused.",
-      "The sign of a negated NaN is not always kept by this runtime, so num2hex(-NaN) can show fff8000000000000 where MATLAB shows 7ff8000000000000."
+      "A NaN's sign and payload are not always kept: num2hex(-NaN) can show fff8000000000000 where MATLAB shows 7ff8000000000000, as it does in the one-file program and in Safari, and there a NaN with other bits, read from a file or made by typecast, can lose them."
     ],
     "status": "partial",
     "see_also": [
