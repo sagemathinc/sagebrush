@@ -2197,10 +2197,13 @@ test("L41w the production Worker: local-gateway.ts constructs it as notebook.ts 
   const gw = readFileSync(join(REPO, "src/local-gateway.ts"), "utf8");
   const nb = readFileSync(join(REPO, "src/notebook.ts"), "utf8");
   const np = readFileSync(join(REPO, "src/notebook-pair.ts"), "utf8");
-  for (const [name, t] of [["local-gateway.ts", gw], ["notebook.ts", nb]]) {
-    assert.ok(t.includes(CANON_ENTRY), `${name}: the CLI's own entry`);
-    assert.match(t, /new Worker\(entry, \{ workerData: \{ sagebrushNotebook: \{ dir/, `${name}: the same workerData key`);
-  }
+  for (const [name, t] of [["local-gateway.ts", gw], ["notebook.ts", nb]]) assert.ok(t.includes(CANON_ENTRY), `${name}: the CLI's own entry`);
+  // (one place starts the CLI's Workers, threadPort; a notebook's is workerPort's, with the same workerData key for both)
+  assert.match(gw, /return threadPort\(\{ sagebrushNotebook: \{ dir \} \}, entry, observe\);/, "the notebook's workerData key");
+  assert.equal(gw.match(/new Worker\(/g)?.length, 1, "local-gateway.ts constructs a Worker in one place");
+  assert.match(gw, /new Worker\(entry, \{ workerData: \{ \.\.\.data, sagebrushLimits: sessionLimits\(\) \}/, "with the session's limits");
+  assert.doesNotMatch(nb, /new Worker\(/, "notebook.ts constructs none of its own");
+  assert.match(nb, /nativeSessions\(\) \? processPort\(nbDir, entry\) : workerPort\(nbDir, entry\)/, "a process per open notebook for native sessions, as the gateway's");
   assert.match(gw, /this\.port = opts\.port \?\? \(nativeSessions\(\) \? processPort\(opts\.dir \?\? process\.cwd\(\)\) : workerPort\(opts\.dir \?\? process\.cwd\(\)\)\);/, "the default port (a process per Worker for native sessions): no entry, no observer");
   // (a native session's process runs the same Worker: its host starts workerPort's with no entry or observer)
   assert.match(gw, /h = workerPort\(dir\)\.start\(/, "the session host's Worker: workerPort's, no entry, no observer");

@@ -7,7 +7,7 @@
 //! implicit ones (an equation) for separable and exact equations.
 
 use crate::diff::{depends, diff};
-use crate::err::{not_implemented, value_error};
+use crate::err::{not_implemented, throw, value_error};
 use crate::expand::expand;
 use crate::expr::*;
 use crate::integrate::integrate;
@@ -482,7 +482,8 @@ fn undetermined(a: &Expr, b: &Expr, c: &Expr, r: &Expr, x: &str) -> Option<Expr>
                 }
             }
         }
-        let sol = crate::solve::solve(&eqs, &names);
+        // (an error of solve's goes on: it isn't "no solution")
+        let sol = crate::solve::solve(&eqs, &names).unwrap_or_else(|e| throw(e));
         let sol = sol.first()?;
         let mut rules = vec![];
         for rel in sol {
@@ -559,7 +560,8 @@ fn apply_ics(sol: &Expr, x: &str, ics: &[Expr], order: usize) -> Expr {
     let (x0, y0, dy0) = (&ics[0], &ics[1], &ics[2]);
     let e1 = sub(&subs(sol, &[(xs.clone(), x0.clone())]), y0);
     let e2 = sub(&subs(&diff(sol, x), &[(xs.clone(), x0.clone())]), dy0);
-    let sols = crate::solve::solve(&[relation(Rel::Eq, &e1, &zero()), relation(Rel::Eq, &e2, &zero())], &["_K1".to_string(), "_K2".to_string()]);
+    let sols = crate::solve::solve(&[relation(Rel::Eq, &e1, &zero()), relation(Rel::Eq, &e2, &zero())], &["_K1".to_string(), "_K2".to_string()])
+        .unwrap_or_else(|e| throw(e));
     let Some(s) = sols.first() else { value_error("desolve: the initial conditions cannot be met") };
     let mut rules = vec![];
     for r in s {

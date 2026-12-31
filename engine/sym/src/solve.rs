@@ -4,20 +4,28 @@
 //! as Sage gives them), and systems of linear equations.
 
 use crate::diff::depends;
-use crate::err::value_error;
+use crate::err::{throw, SymError, R};
 use crate::expr::*;
 use crate::poly::coeffs;
 use crate::simplify::{simplify_rational, together};
 use crate::num::Q;
 use num_traits::{One, Zero};
 
-/// The expression lhs - rhs of an equation (or e itself).
-fn as_zero(e: &Expr) -> Expr {
+/// A relation that isn't an equation is an error, returned as a value.
+pub fn only_equation(e: &Expr) -> R<()> {
     match &e.kind {
-        Kind::Rel(Rel::Eq, a, b) => sub(a, b),
-        Kind::Rel(..) => value_error("solve: only equations (==) are supported"),
-        _ => e.clone(),
+        Kind::Rel(rel, ..) if *rel != Rel::Eq => Err(SymError::Value("solve: only equations (==) are supported".into())),
+        _ => Ok(()),
     }
+}
+
+/// The expression lhs - rhs of an equation (or e itself).
+fn as_zero(e: &Expr) -> R<Expr> {
+    only_equation(e)?;
+    Ok(match &e.kind {
+        Kind::Rel(_, a, b) => sub(a, b),
+        _ => e.clone(),
+    })
 }
 
 fn eq(x: &Expr, v: &Expr) -> Expr {
@@ -39,7 +47,7 @@ fn unsolved(f: &Expr) {
 /// gives x == r1 with a new symbol r1.
 pub fn solve1(e: &Expr, x: &str) -> Vec<Expr> {
     let xs = sym(x);
-    let z = as_zero(e);
+    let z = as_zero(e).unwrap_or_else(|e| throw(e));
     let (n, _d) = together(&z);
     let n = crate::expand::expand(&n);
     if n.is_zero() || crate::simplify::simplify_full(&n).is_zero() {
@@ -417,39 +425,38 @@ fn invert(e: &Expr, x: &str) -> Vec<Expr> {
 }
 
 /// Sage's solve for one equation, or a list of linear equations in several
-/// variables: (list of solutions, each a list of x == value).
-pub fn solve(eqs: &[Expr], vars: &[String]) -> Vec<Vec<Expr>> {
+/// variables: (list of solutions, each a list of x == value).  A system that
+/// is not linear is an error, returned as a value: the library asks first
+/// here, and goes on to its general solver.
+pub fn solve(eqs: &[Expr], vars: &[String]) -> R<Vec<Vec<Expr>>> {
     if eqs.len() == 1 && vars.len() == 1 {
-        return solve1(&eqs[0], &vars[0]).into_iter().map(|r| vec![r]).collect();
+        return Ok(solve1(&eqs[0], &vars[0]).into_iter().map(|r| vec![r]).collect());
     }
-    match linear_system(eqs, vars) {
+    match linear_system(eqs, vars)? {
         // an inconsistent system has no solutions (not one empty solution)
-        Some(sol) if sol.is_empty() => vec![],
-        Some(sol) => vec![sol],
-        None => value_error("solve: only linear systems are supported for several equations"),
+        Some(sol) if sol.is_empty() => Ok(vec![]),
+        Some(sol) => Ok(vec![sol]),
+        None => Err(SymError::Value("solve: only linear systems are supported for several equations".into())),
     }
 }
 
-/// Gaussian elimination on a linear system with symbolic coefficients.
-fn linear_system(eqs: &[Expr], vars: &[String]) -> Option<Vec<Expr>> {
+/// Gaussian elimination on a linear system with symbolic coefficients; None if it is not one this solves.
+fn linear_system(eqs: &[Expr], vars: &[String]) -> R<Option<Vec<Expr>>> {
     let n = vars.len();
     let mut rows: Vec<Vec<Expr>> = vec![];
     for e in eqs {
-        let z = crate::expand::expand(&as_zero(e));
+        let z = crate::expand::expand(&as_zero(e)?);
         let mut row = vec![];
         let mut rest = z.clone();
         for v in vars {
-            let c = crate::poly::coeffs(&z, v)?;
-            if c.len() > 2 {
-                return None;
-            }
+            let Some(c) = crate::poly::coeffs(&z, v).filter(|c| c.len() <= 2) else { return Ok(None) };
             let a = c.get(1).cloned().unwrap_or_else(zero);
             rest = sub(&rest, &mul2(&a, &sym(v)));
             row.push(a);
         }
         let rest = crate::expand::expand(&rest);
         if vars.iter().any(|v| depends(&rest, v)) {
-            return None;
+            return Ok(None);
         }
         row.push(neg(&rest));
         rows.push(row);
@@ -463,7 +470,7 @@ fn linear_system(eqs: &[Expr], vars: &[String]) -> Option<Vec<Expr>> {
         // solver, which splits the cases (a == 0 or not)
         let Some(p) = (r..rows.len()).find(|&i| !simplify_rational(&rows[i][col]).is_zero() && !maybe_zero(&rows[i][col])) else {
             if (r..rows.len()).any(|i| !simplify_rational(&rows[i][col]).is_zero()) {
-                return None;
+                return Ok(None);
             }
             continue;
         };
@@ -487,15 +494,15 @@ fn linear_system(eqs: &[Expr], vars: &[String]) -> Option<Vec<Expr>> {
     for row in &rows[r..] {
         if !row[n].is_zero() {
             if maybe_zero(&row[n]) {
-                return None;
+                return Ok(None);
             }
-            return Some(vec![]);
+            return Ok(Some(vec![]));
         }
     }
     if piv.len() < n {
-        return None; // underdetermined: not supported yet
+        return Ok(None); // underdetermined: not supported yet
     }
-    Some((0..n).map(|i| eq(&sym(&vars[i]), &rows[i][n])).collect())
+    Ok(Some((0..n).map(|i| eq(&sym(&vars[i]), &rows[i][n])).collect()))
 }
 
 // ---------------------------------------------------------------------------
@@ -2064,7 +2071,7 @@ fn merge_families(out: &mut Vec<(Expr, Vec<Expr>, Vec<String>)>, x: &str) {
 /// that value): the public solve.
 pub fn solve1_full(e: &Expr, x: &str) -> Vec<(Expr, Vec<Expr>, Vec<String>)> {
     let xs = sym(x);
-    let z = as_zero(e);
+    let z = as_zero(e).unwrap_or_else(|e| throw(e));
     let mut used = free_symbols(&z);
     used.push(x.to_string());
     USED.with(|u| *u.borrow_mut() = used);

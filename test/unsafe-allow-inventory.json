@@ -1320,13 +1320,13 @@
   {
    "file": "engine/ledger/src/live.rs",
    "item": "impl GlobalAlloc for LiveAllocator",
-   "hash": "5e01b5f5c513ebf9a3310121391536334f6dd1870096d4e0c2d00a306f640a01",
+   "hash": "fe582b5c2191401a3eb83f2b334fe4962f705a9562944c8b0efe7853d77c3475",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Forwards the original arguments to System and updates only its byte counters. In unit tests a one-shot atomic flag can substitute null for a realloc call, leaving the original block untouched. No locks, callbacks or ledger objects."
   },
   {
    "file": "engine/ledger/src/live.rs",
    "item": "fn failed_realloc_keeps_the_original_block_counted",
-   "hash": "da099b65ea344c904b973ee22e2af73e342dbd264cb29ef507f4f7510f77e13f",
+   "hash": "0bde3e32b4af4850822004cb5c7d5368fdcb49f43b5e98cb727f181b41d8ecbc",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The native unit test allocates a private block, requests one failed reallocation and frees the unchanged block with its original layout. It accesses only the test lock and allocator state."
   },
   {
@@ -1805,6 +1805,12 @@
   },
   {
    "file": "engine/web/src/lib.rs",
+   "item": "fn sb_refused_bytes",
+   "hash": "a69a2a560cbd8bf93d7e278e12663f9ded53bfc37f1cca25d245f84578451cd5",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle. It loads NOT_GIVEN, a number the host reads after a trap."
+  },
+  {
+   "file": "engine/web/src/lib.rs",
    "item": "fn sb_panic_ptr",
    "hash": "06fb44e3793b912e48bd55d57ba2a62475c6f38337a10568889786050fd5138a",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle. It returns the address of the PANIC static (AtomicU8, u8's layout), which the host reads (sb_panic_len bytes) after a trap."
@@ -1824,8 +1830,8 @@
   {
    "file": "engine/web/src/lib.rs",
    "item": "fn sb_alloc",
-   "hash": "05d00e630e752ac42d2623b976550cff01d03a96bfee67567f9820e1cf39a2f5",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only create or free the host's byte blocks."
+   "hash": "830075de5f8a7430ca19d08ff5edd1ab21593c73a6183f63d53d1a26538d75ae",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only create or free the host's byte blocks. (It first sets the NOT_GIVEN atomic to 0, a safe store.)"
   },
   {
    "file": "engine/web/src/lib.rs",

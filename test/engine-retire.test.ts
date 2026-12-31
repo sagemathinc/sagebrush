@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -397,6 +398,56 @@ test("phase refunds: a compile failure is refunded; a throwing import getter (no
   assert.equal(s.pending.length, 1);
   assert.equal(s.pending[0].debt, true);
   assert.equal(s.fault, true);
+});
+
+test("the engine is fetched, checked and compiled once for a session: the instances after a trap are made from the kept module", () => {
+  // (a process of its own, whose engine comes by the browser's way: a fetch and its sum)
+  const script = `
+    const { readFileSync } = require("node:fs"), { createHash } = require("node:crypto");
+    const b = new Uint8Array(readFileSync(${JSON.stringify(join(__dirname, "../../wasm/sagebrush-engine.wasm"))}));
+    const sum = (x) => createHash("sha256").update(x).digest("hex");
+    // (another version's engine: these bytes and a custom section of 2 more)
+    const next = new Uint8Array([...b, 0, 2, 1, 120]);
+    let served = b, fetched = 0;
+    const compiled = [];
+    globalThis.__SAGEBRUSH_ENGINE_URL__ = "engine.wasm";
+    globalThis.__SAGEBRUSH_ENGINE_SHA256__ = sum(b);
+    globalThis.__SAGEBRUSH_FETCH_SYNC__ = () => (fetched++, served);
+    WebAssembly.Module = new Proxy(WebAssembly.Module, { construct: (t, a) => ((a[0] === b || a[0] === next) && compiled.push(sum(a[0])), new t(...a)) });
+    const E = require(${JSON.stringify(join(__dirname, "../src/runtime/engine"))}), H = E.retireTest;
+    H.setTotal([2 ** 32, 0, 0]);
+    const ids = [], said = [];
+    for (let i = 0; i < 4; i++) {
+      said.push(E.symCall("int\\x1f" + i));
+      ids.push(H.state().liveId);
+      H.retire();
+    }
+    const once = [fetched, compiled.length], retired = H.state().pending.length;
+    // another sum: the kept module isn't used, and these bytes, not that build's, are refused
+    globalThis.__SAGEBRUSH_ENGINE_SHA256__ = "0".repeat(64);
+    let other = "";
+    try { E.symCall("int\\x1f5"); } catch (e) { other = e.message; }
+    const refused = compiled.length;
+    // that version's own bytes: compiled and used, never the module kept before; and the first ones again
+    for (const x of [next, next, b]) {
+      served = x;
+      globalThis.__SAGEBRUSH_ENGINE_SHA256__ = sum(x);
+      said.push(E.symCall("int\\x1f7"));
+      H.retire();
+    }
+    console.log(JSON.stringify({ once, instances: new Set(ids).size, said, retired, other, refused, compiled, sums: [sum(b), sum(next)] }));
+  `;
+  const r = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_ENGINE: "wasm" } });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout);
+  assert.deepEqual(got.said, [0, 1, 2, 3, 7, 7, 7].map((i) => `ok\x1fn${i}/1;`));
+  assert.deepEqual([got.instances, got.retired], [4, 4], "four instances, and each is counted when it is retired");
+  assert.deepEqual(got.once, [1, 1], "fetched, compiled");
+  assert.match(got.other, /^the engine fetched is not the one this page was built with$/);
+  assert.equal(got.refused, 1);
+  const [old, next] = got.sums;
+  assert.notEqual(old, next);
+  assert.deepEqual(got.compiled, [old, next, old], "each version is compiled from its own bytes, once while it is the page's");
 });
 
 test("an overflow of R_ret fails closed: creation refused, the fault pushed", () => {
