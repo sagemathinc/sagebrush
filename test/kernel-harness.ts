@@ -84,7 +84,7 @@ function dealer(port: number, wait: number, type = "DEALER"): Promise<Dealer> {
 }
 
 /** A kernel started with args after its connection file: exec(code, silent, storeHistory) sends an execute_request on the shell socket
- * and gives its execute_reply's content; interrupt() sends an interrupt_request on the control socket; exited is
+ * and gives its execute_reply's content; interrupt() sends an interrupt_request on the control socket, shutdown() a shutdown_request; exited is
  * its exit status; stop() ends it.
  *
  * The five ports are free when chosen, but the kernel binds them only later, and a test running beside this one can
@@ -170,6 +170,7 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
     }
   };
   const interrupt = () => request(control!, "interrupt_request", {});
+  const shutdown = () => request(control!, "shutdown_request", { restart: false });
   // (a complete_request's reply: {matches, cursor_start, cursor_end, status})
   const complete = async (code: string, cursor = code.length): Promise<any> => {
     request(shell!, "complete_request", { code, cursor_pos: cursor });
@@ -219,5 +220,5 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
     while (!idle() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
     return published.filter((x) => x.parent === id && x.type !== "status").map((x) => ({ msg_type: x.type, content: x.content }));
   };
-  return { started: shell !== null, exec, outputs, complete, isComplete, interrupt, exited, stop, out, close: () => (shell?.close(), control?.close(), iopub?.close()) };
+  return { started: shell !== null, exec, outputs, complete, isComplete, interrupt, shutdown, exited, stop, out, close: () => (shell?.close(), control?.close(), iopub?.close()) };
 }

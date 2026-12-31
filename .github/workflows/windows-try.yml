@@ -81,6 +81,7 @@ jobs:
           node scripts/build-cli.mjs --bun --target=x86_64-pc-windows-msvc --addon=x86_64-pc-windows-msvc=native/win32-x64/sagebrush.node
           mkdir out && cp build/cli/pyjs-bun-x86_64-pc-windows-msvc.exe out/sagebrush.exe
           (cd packages/sagebrush && npm pack --ignore-scripts --pack-destination ../../out)
+          tar -czf out/page.tgz -C web dist
           ls -l out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -113,6 +114,10 @@ jobs:
         with:
           name: try-program
           path: out
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: try-addon
+          path: native
       - name: the one-file program, for a person whose folder has a space and other letters in its name
         run: |
           h="$(cygpath -u "$RUNNER_TEMP")/Zoë Müller ∞"; mkdir -p "$h/AppData/Local/Temp" "$h/my files"; cp out/sagebrush.exe "$h/my files/"
@@ -132,6 +137,13 @@ jobs:
       - name: each way of starting it, a notebook among them
         if: always()
         run: SAGEBRUSH_PROGRAM="$(cygpath -w "$PWD/out/sagebrush.exe")" node --test --test-reporter=tap dist/test/ways-in.test.js
+      - name: notebooks and kernels, each in a process of its own
+        if: always()
+        run: |
+          tar -xzf out/page.tgz -C web
+          export SAGEBRUSH_ADDON="$(cygpath -w "$PWD/native/win32-x64/sagebrush.node")"
+          export SAGEBRUSH_ADDON_SHA256=$(cut -d' ' -f1 native/SHA256SUMS.win32-x64)
+          node --test --test-reporter=tap dist/test/native-sessions.test.js
       - name: the loader's own rows
         if: always()
         run: node --test --test-reporter=tap dist/test/native-load.test.js

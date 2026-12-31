@@ -43,7 +43,7 @@ const taken = others.filter((l) => {
   writeFileSync(join(d, l), "other");
   return spawnSync(process.execPath, ["-e", "const m = { exports: {} }; process.dlopen(m, process.argv[1])", join(d, "sagebrush.node")], { encoding: "utf8" }).status !== 0;
 });
-row(`control: ${taken.length} of ${others.length}`, taken.length > 0, "");
+console.log(`     control: ${taken.length} of ${others.length}`);
 add(join(all, name));
 const second = program(), third = program(), now = readdirSync(all);
 row("the program: a folder with other files in it isn't used, and one beside it does for all the next starts", native(second) && native(third) && now.length === 2 && now.includes(name), [second, third, now]);

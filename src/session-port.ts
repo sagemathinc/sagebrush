@@ -80,7 +80,10 @@ export function threadPort(data: WorkerStart, o: PortOptions = {}, observe?: (w:
         // (bit 0 set, and a time.sleep waiting on the word woken: requestCtrlC)
         interrupt: (upTo) => { if (intr) { if (upTo !== undefined) Atomics.store(intr, 1, upTo); requestCtrlC(intr); } },
         clearInterrupt: () => { if (intr) Atomics.and(intr, 0, ~INTR_CTRL_C); },
-        terminate: () => { gone = true; leaves(worker.terminate()); },
+        // (and a Stop: a thread inside a native call ends only when that returns, and this process with it. After the
+        //  end was asked for, so that nothing of the program runs when the Stop wakes it: an `except` that writes a
+        //  file would be cut off in it)
+        terminate: () => { gone = true; const over = worker.terminate(); if (intr) requestCtrlC(intr); leaves(over); },
       };
     },
   };
@@ -159,7 +162,9 @@ export function sessionHost(): void {
     else if (m && typeof m === "object" && m.$clear === true) h.clearInterrupt();
     else h.post(m);
   });
-  process.on("disconnect", () => process.exit(0));
+  // (at once, whatever its Worker does: process.exit would wait for a native call to return, for hours perhaps, with
+  //  nobody left to stop it)
+  process.on("disconnect", () => process.kill(process.pid, "SIGKILL"));
 }
 
 /** Whether this process's sessions run on the native engine, and so each in a process of its own: always, unless

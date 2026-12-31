@@ -6,6 +6,8 @@ import * as http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startKernel } from "./kernel-harness";
+import { threadPort } from "../src/session-port";
+import { INTR_CTRL_C } from "../src/runtime/interrupt";
 
 // Every session has the engine in force (src/session-port.ts): notebooks open at once, one restarted, and a Jupyter kernel
 // started again after a Stop that nothing answered. On the native engine, whose process is one session's, each has a
@@ -17,15 +19,42 @@ const CLI = join(ROOT, "dist", "src", "cli.js");
 const NATIVE = process.env.SAGEBRUSH_ENGINE !== "wasm";
 const ENGINE = NATIVE ? "native" : "wasm";
 const WHICH = "import sagebrush\nprint(sagebrush.nf.factor_integer(2**67-1), sagebrush.engine_info()['backend'])";
+const LINUX = process.platform === "linux", WINDOWS = process.platform === "win32", MAC = process.platform === "darwin";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const until = async <T>(f: () => T, what: string, ms = 60_000): Promise<NonNullable<T>> => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) { const v = f(); if (v) return v; }
   throw new Error(`timed out waiting: ${what}`);
 };
-const alive = (pid: number) => { try { process.kill(pid, 0); return !/^State:\s*Z/m.test(procText(pid, "status")); } catch { return false; } };
-const procText = (pid: number | string, name: string) => { try { return readFileSync(`/proc/${pid}/${name}`, "utf8"); } catch { return ""; } };
-/** the processes whose parent is `pid` (Linux) */
-const children = (pid: number) => readdirSync("/proc").filter((p) => /^\d+$/.test(p) && new RegExp(`^PPid:\\s*${pid}$`, "m").test(procText(p, "status"))).map(Number);
+const procText = (pid: number | string, name: string) => readFileSync(`/proc/${pid}/${name}`, "utf8");
+/** The processes that `parent` has begun, held by test/hold-children.py: which there are, when one has ended, and one ended by
+ *  its handle. What it can't find out is an error, not an end. (`MAC`: there none can be held, and so none is ended.) */
+async function hold(parent: number) {
+  const p = spawn(WINDOWS ? "python" : "python3", [join(ROOT, "test", "hold-children.py"), String(parent)], { stdio: ["pipe", "pipe", "inherit"] });
+  const gone = new Set<number>();
+  let pids: number[] | null = null, wrong = "", rest = "", closing = false;
+  p.on("error", (e) => (wrong = String(e)));
+  p.on("exit", () => { if (!closing) wrong ||= "hold-children.py ended"; });
+  p.stdin.on("error", () => {});
+  p.stdout.on("data", (b) => {
+    const lines = (rest + b).split("\n");
+    rest = lines.pop()!;
+    for (const m of lines.map((l) => JSON.parse(l))) if (m.error) wrong = m.error; else if (m.gone) gone.add(m.gone); else pids = m.held;
+  });
+  const ok = <T>(v: T): T => { if (wrong) throw new Error(wrong); return v; };
+  await until(() => ok(pids), "the processes held", 20_000);
+  return {
+    pids: pids as unknown as number[],
+    gone: (pid: number) => { assert.ok(pids!.includes(pid), "one that is held"); return ok(gone.has(pid)); },
+    end: (pid: number, sig = "SIGKILL") => { ok(0); p.stdin.write(`end ${pid} ${sig}\n`); },
+    close: () => { closing = true; p.stdin.end(); },
+  };
+}
+/** the one process that `parent` has begun, held, and there */
+async function holdOne(parent: number) {
+  const h = await hold(parent), [pid] = h.pids;
+  try { assert.equal(h.pids.length, 1, "one process, its own"); assert.ok(!h.gone(pid), "and it is there"); } catch (e) { h.close(); throw e; }
+  return { pid, gone: () => h.gone(pid), end: (sig?: string) => h.end(pid, sig), close: h.close };
+}
 
 async function server(env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "native-sessions-"));
@@ -64,15 +93,25 @@ async function server(env: Record<string, string> = {}) {
   return { p, open, post, stop, port: Number(port), token };
 }
 const PAGE = existsSync(join(ROOT, "web", "dist", "index.html")) ? false : "needs the built page (bun web/build.ts)";
-const LOOP = "print('on', flush=True)\nwhile True:\n    pass\n";
+// (it ends by itself after two minutes, whatever becomes of its test)
+const LOOP = "import time\nend = time.time() + 120\nprint('on', flush=True)\nwhile time.time() < end:\n    pass\nprint('over')\n";
+// (one call of the engine that takes minutes; `begun`: it is in it, a second after it said so)
+const CALL = "import sagebrush\nprint('on', flush=True)\nsagebrush.nf.factor_integer((2**127-1)*(10**39+3))\nprint('over')\n";
+const begun = async (a: { text(id: number): string }, id: number) => { await until(() => a.text(id).includes("on"), "the call begun"); await sleep(1000); assert.ok(!a.text(id).includes("over"), "a call that is still going"); };
+
+test("the built page is there on Windows, where its rows are run", { skip: !WINDOWS && "elsewhere a run without it leaves them out" }, () => {
+  assert.equal(PAGE, false);
+});
 
 test("two notebooks at once, and one restarted: each on the engine in force, and Stop in one leaves the other running", { skip: PAGE, timeout: 300_000 }, async () => {
-  const v = await server();
+  const v = await server(), held: ({ close(): void } | null)[] = [];
   try {
     const [a, b] = await Promise.all([v.open("a"), v.open("b")]);
     const said = `[(193707721, 1), (761838257287, 1)] ${ENGINE}`;
     assert.deepEqual(await Promise.all([a.run(1, WHICH), b.run(1, WHICH)]), [said, said]);
-    if (NATIVE && process.platform === "linux") assert.equal(children(v.p.pid!).length, 2, "a process each");
+    const both = NATIVE ? await hold(v.p.pid!) : null;
+    held.push(both);
+    if (both) assert.equal(both.pids.length, 2, "a process each");
     await Promise.all([a.start(2, LOOP), b.start(2, LOOP)]);
     await v.post("a", "interrupt", { upTo: 2 });
     await a.done(2, 10_000);
@@ -83,32 +122,37 @@ test("two notebooks at once, and one restarted: each on the engine in force, and
     await b.done(2, 10_000);
     assert.equal(await a.run(3, "print(6*7)"), "42", "and the stopped one runs again");
     // (restarted: the page ends its session, and opens another)
-    const before = NATIVE && process.platform === "linux" ? children(v.p.pid!) : [];
+    if (both) assert.deepEqual(both.pids.filter(both.gone), [], "both there until then");
     assert.equal(await v.post("a", "stop", {}), 200);
     const c = await v.open("c");
     assert.equal(await c.run(1, WHICH), said, "the one after a restart");
-    if (NATIVE && process.platform === "linux") {
-      await until(() => before.filter(alive).length === 1, "the restarted one's process gone", 10_000);
-      assert.equal(children(v.p.pid!).length, 2);
+    if (both) {
+      await until(() => both.pids.filter(both.gone).length === 1, "the restarted one's process gone", 10_000);
+      const now = await hold(v.p.pid!);
+      held.push(now);
+      assert.equal(now.pids.length, 2);
+      assert.equal(both.pids.filter(both.gone).length, 1, "and the other's still there");
     }
-  } finally { await v.stop(); }
+  } finally { for (const h of held) h?.close(); await v.stop(); }
 });
 
-test("a notebook whose Python ends by itself says so, once, and isn't begun again; the other goes on", { skip: PAGE || (!NATIVE && "a native session's process") || (process.platform !== "linux" && "reads /proc"), timeout: 300_000 }, async () => {
+test("a notebook whose Python ends by itself says so, once, and isn't begun again; the other goes on", { skip: PAGE || (!NATIVE && "a native session's process") || (!LINUX && "reads /proc"), timeout: 300_000 }, async () => {
   const v = await server();
+  let held: { close(): void } | null = null;
   try {
     const a = await v.open("a");
     assert.equal(await a.run(1, "x = 5\nprint(x)"), "5");
-    const [pid] = children(v.p.pid!);
+    const h = (held = await holdOne(v.p.pid!));
     const b = await v.open("b");
     assert.equal(await b.run(1, "print(1)"), "1");
+    const { pid } = h;
     // (it has nothing of the server's: neither its token nor its socket)
     assert.ok(!["environ", "cmdline"].some((f) => procText(pid, f).includes(v.token)), "the server's token isn't given to it");
     const listening = procText(v.p.pid!, "net/tcp").split("\n").map((l) => l.trim().split(/\s+/)).find((l) => l[3] === "0A" && l[1].endsWith(":" + v.port.toString(16).toUpperCase().padStart(4, "0")))![9];
     const open = (p: number) => readdirSync(`/proc/${p}/fd`).map((f) => { try { return readlinkSync(`/proc/${p}/fd/${f}`); } catch { return ""; } });
     assert.ok(open(v.p.pid!).includes(`socket:[${listening}]`));
     assert.ok(!open(pid).includes(`socket:[${listening}]`), "nor its listening socket");
-    process.kill(pid, "SIGSEGV");
+    h.end("SIGSEGV");
     await until(() => a.s.closed, "its page's stream ended", 10_000);
     const why = "Python ended (exit SIGSEGV): its variables are gone.";
     assert.equal(a.msgs.at(-1).ended, why);
@@ -117,7 +161,7 @@ test("a notebook whose Python ends by itself says so, once, and isn't begun agai
     await until(() => again.s.closed, "asked for again, its stream ended too", 10_000);
     assert.deepEqual(again.msgs, [{ ended: why }], "the same session isn't begun again with nothing in it");
     assert.equal(await b.run(2, "print(2)"), "2");
-  } finally { await v.stop(); }
+  } finally { held?.close(); await v.stop(); }
 });
 
 test("a page away for longer than its session waits is told so, and isn't given an empty one in silence; one back in time has its variables", { skip: PAGE, timeout: 300_000 }, async () => {
@@ -142,17 +186,75 @@ test("a page away for longer than its session waits is told so, and isn't given 
   } finally { await v.stop(); }
 });
 
-for (const sig of ["SIGINT", "SIGTERM", "SIGKILL"] as const) {
-  test(`no notebook's process outlives its server, ended by ${sig}, also while it runs`, { skip: PAGE || (!NATIVE && "a native session's process") || (process.platform !== "linux" && "reads /proc"), timeout: 300_000 }, async () => {
+test("Stop ends a notebook's long native call within a second, and it runs on, natively, with its variables", { skip: PAGE || (!NATIVE && "a native call"), timeout: 300_000 }, async () => {
+  const v = await server();
+  try {
+    const a = await v.open("a");
+    assert.equal(await a.run(1, "x = 5\nprint(x)"), "5");
+    await a.start(2, CALL);
+    await begun(a, 2);
+    await v.post("a", "interrupt", { upTo: 2 });
+    await a.done(2, 1000);
+    assert.match(a.text(2), /KeyboardInterrupt/);
+    assert.ok(!a.text(2).includes("over"));
+    assert.equal(await a.run(3, "print(x)\n" + WHICH), `5\n[(193707721, 1), (761838257287, 1)] ${ENGINE}`);
+  } finally { await v.stop(); }
+});
+
+test("a notebook restarted in the middle of a long native call: its process is gone within a second, and the other keeps its variables", { skip: PAGE || (!NATIVE && "a native session's process"), timeout: 300_000 }, async () => {
+  const v = await server();
+  let held: { close(): void } | null = null;
+  try {
+    const a = await v.open("a");
+    assert.equal(await a.run(1, "print(1)"), "1");
+    const h = (held = await holdOne(v.p.pid!));
+    const b = await v.open("b");
+    assert.equal(await b.run(1, "x = 5\nprint(x)"), "5");
+    await a.start(2, CALL);
+    await begun(a, 2);
+    assert.equal(await v.post("a", "stop", {}), 200);
+    await until(h.gone, "its process gone", 1000);
+    assert.equal(await (await v.open("c")).run(1, WHICH), `[(193707721, 1), (761838257287, 1)] ${ENGINE}`);
+    assert.equal(await b.run(2, "print(x)"), "5");
+  } finally { held?.close(); await v.stop(); }
+});
+
+test("a notebook's process that ends takes nothing of another's: not what it printed while its page was away, nor the cell it is in", { skip: PAGE || (!NATIVE && "a native session's process") || (MAC && "a process can't be held there to be ended"), timeout: 300_000 }, async () => {
+  const v = await server();
+  let held: { close(): void } | null = null;
+  try {
+    const a = await v.open("a");
+    assert.equal(await a.run(1, "print(1)"), "1");
+    const h = (held = await holdOne(v.p.pid!));
+    const b = await v.open("b");
+    await b.start(1, "import time\nfor i in range(40):\n    print('line', i, flush=True)\n    time.sleep(0.1)\n");
+    await until(() => b.text(1).includes("line 3\n"), "its first lines");
+    b.leave();
+    await sleep(500);
+    h.end();
+    await until(() => h.gone() && a.s.closed, "the other's end, and said", 10_000);
+    await sleep(500);
+    const again = await v.open("b");
+    await again.done(1, 30_000);
+    // (what the first page read, then what waited for the second: every line once)
+    assert.equal(b.text(1) + again.text(1), Array.from({ length: 40 }, (_, i) => `line ${i}\n`).join(""));
+    assert.ok(b.text(1).length > 0 && !b.text(1).includes("line 39"), "the page was away for some of them");
+  } finally { held?.close(); await v.stop(); }
+});
+
+for (const sig of ["SIGINT", "SIGTERM", "SIGKILL"] as const) for (const [what, code] of [["it runs", LOOP], ["it is in a long native call", CALL]]) {
+  test(`no notebook's process outlives its server, ended by ${sig}, also while ${what}`, { skip: PAGE || (!NATIVE && "a native session's process"), timeout: 300_000 }, async () => {
     const v = await server();
+    let h: Awaited<ReturnType<typeof holdOne>> | null = null;
     try {
       const a = await v.open("a");
-      await a.start(1, LOOP);
-      const had = children(v.p.pid!);
-      assert.equal(had.length, 1);
+      await a.start(1, code);
+      await begun(a, 1);
+      h = await holdOne(v.p.pid!);
       v.p.kill(sig);
-      await until(() => !had.some(alive), "its process gone", 10_000);
-    } finally { await v.stop(); }
+      try { await until(h.gone, "its process gone", code === CALL ? 1000 : 10_000); }
+      catch (e) { if (!MAC) h.end(); throw e; } // (by its handle; without one it ends by itself)
+    } finally { h?.close(); await v.stop(); }
   });
 }
 
@@ -175,4 +277,62 @@ test("a Jupyter kernel started again after a Stop that nothing answered: the eng
     assert.equal((await loop).ename, "KeyboardInterrupt");
     assert.equal(await which(), said);
   } finally { k.close(); await k.stop(); }
+});
+
+// (a program's line that writes a word to a file, whole once `said` reads it)
+const says = (file: string, word: string) => `with open(${JSON.stringify(file)}, "w") as f:\n    f.write("${word}")\n`;
+const said = (file: string) => { try { return readFileSync(file, "utf8"); } catch { return ""; } };
+
+test("a Jupyter kernel shut down in the middle of a long native call is gone within two seconds", { skip: !NATIVE && "a native call", timeout: 300_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "native-shutdown-")), file = join(dir, "said.txt");
+  const k = await startKernel([]);
+  try {
+    let over = false;
+    void k.exec(says(file, "on") + CALL).then(() => (over = true));
+    await until(() => said(file) === "on", "the call begun");
+    await sleep(1000);
+    assert.ok(!over, "a call that is still going");
+    k.shutdown();
+    assert.equal(await Promise.race([k.exited, sleep(2000).then(() => "still there")]), 0);
+  } finally { k.close(); await k.stop(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a Worker is told to end before the Stop that wakes it from a native call", { timeout: 60_000 }, async () => {
+  // (the other way round its program's `except` or `finally` can begin, and is cut off)
+  const said: string[] = [], dir = mkdtempSync(join(tmpdir(), "native-order-"));
+  let words: Int32Array | null = null;
+  try {
+    await new Promise<void>((ready) => {
+      const h = threadPort({ sagebrushNotebook: { dir } }, { entry: CLI }, (w) => {
+        w.on("message", (m: any) => { if (m?.$intr) words = new Int32Array(m.$intr); });
+        const end = w.terminate.bind(w);
+        w.terminate = () => { said.push(Atomics.load(words!, 0) & INTR_CTRL_C ? "end, after the Stop" : "end"); return end(); };
+      }).start((m) => { if (m.ready) { h.terminate(); ready(); } }, () => {});
+    });
+    assert.deepEqual(said, ["end"]);
+    assert.ok(Atomics.load(words!, 0) & INTR_CTRL_C, "and a Stop then");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a kernel shut down in a native call runs nothing more of its program: a handler of the Stop doesn't begin", { skip: !NATIVE && "a native call", timeout: 300_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "native-handler-")), file = join(dir, "said.txt");
+  const code = `try:\n${(says(file, "on") + CALL).trimEnd().replace(/^/gm, "    ")}\nexcept KeyboardInterrupt:\n${says(file, "handled").trimEnd().replace(/^/gm, "    ")}\n`;
+  const k = await startKernel([]);
+  try {
+    // (after a Stop alone it does begin, and changes the file)
+    const first = k.exec(code);
+    await until(() => said(file) === "on", "the first call begun");
+    await sleep(1000);
+    k.interrupt();
+    await first;
+    assert.equal(said(file), "handled");
+    let over = false;
+    void k.exec(code).then(() => (over = true));
+    await until(() => said(file) === "on", "the second call begun");
+    await sleep(1000);
+    assert.ok(!over, "a call that is still going");
+    k.shutdown();
+    assert.equal(await Promise.race([k.exited, sleep(2000).then(() => "still there")]), 0);
+    assert.equal(said(file), "on");
+  } finally { k.close(); await k.stop(); rmSync(dir, { recursive: true, force: true }); }
 });

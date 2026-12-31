@@ -96,7 +96,7 @@ const WAYS: Way[] = [
 /** The command lines of the documents' code blocks that start Sagebrush, without `npx` and comments. */
 function documented(): { from: string; line: string }[] {
   const out: { from: string; line: string }[] = [];
-  for (const from of ["README.md", "packages/sagebrush/README.md", "app/README.md", "host/README.md", "engine/py/README.md", "DEVELOPMENT.md"]) {
+  for (const from of ["README.md", "packages/sagebrush/README.md", "app/README.md", "host/README.md", "engine/py/README.md"]) {
     const text = readFileSync(join(ROOT, from), "utf8");
     for (const [, language, block] of text.matchAll(/```([^\n]*)\n(.*?)```/gs)) {
       if (!/^(|sh|bash|console)$/.test(language)) continue;

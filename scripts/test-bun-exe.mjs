@@ -144,6 +144,33 @@ if done[0] == 0: os.kill(pid, signal.SIGKILL)
   row("in a terminal: the prompt, an answer, Ctrl-C, another answer, Ctrl-D", tt.stdout === "prompt True\nanswer True True\nctrl-c True True\nafter True True\nended True\n", [tt.stdout, tt.stderr]);
 }
 
+{
+  // (on Windows the program is a child of the process that was started: test/hold-children.py holds it, and says when it has
+  //  ended. The program's own time is bounded, so nothing here ends it by its number)
+  const l = live(["-c", "import os, time; print(os.getpid(), flush=True)\nend = time.time() + 40\nwhile time.time() < end: pass"]);
+  await l.has("\n");
+  const pid = /^\d+\r?\n$/.test(l.out) ? +l.out : 0, said = [];
+  let h = null;
+  if (windows) {
+    h = spawn("python", [fileURLToPath(new URL("../test/hold-children.py", import.meta.url)), String(l.p.pid)], { stdio: ["pipe", "pipe", "inherit"] });
+    h.on("error", (e) => said.push({ error: String(e) }));
+    h.stdin.on("error", () => {});
+    let rest = "";
+    h.stdout.on("data", (b) => { const lines = (rest + b).split("\n"); rest = lines.pop(); said.push(...lines.map((x) => JSON.parse(x))); });
+    for (const t = Date.now(); !said.length && Date.now() - t < 20000; ) await new Promise((ok) => setTimeout(ok, 20));
+    row("the program works in a process of its own", pid > 0 && pid !== l.p.pid && JSON.stringify(said) === JSON.stringify([{ held: [pid] }]), [pid, l.p.pid, said]);
+  } else row("the program is the process that was started", pid === l.p.pid, [pid, l.p.pid]);
+  const held = said.length;
+  // (both are left alone for a while first: it goes on as long as the first is there)
+  await new Promise((ok) => setTimeout(ok, 3000));
+  row("it goes on while the process that was started is there", pid > 0 && l.p.exitCode === null && l.p.signalCode === null && said.length === held, [pid, l.p.exitCode, l.p.signalCode, said]);
+  l.p.kill("SIGKILL");
+  const gone = () => l.p.signalCode !== null && (!windows || said.length > held);
+  for (const t = Date.now(); !gone() && Date.now() - t < 5000; ) await new Promise((ok) => setTimeout(ok, 50));
+  row("ended from outside, nothing of it goes on", gone() && (!windows || JSON.stringify(said.slice(held)) === JSON.stringify([{ gone: pid }])), [pid, l.p.exitCode, l.p.signalCode, said]);
+  h?.stdin.end();
+}
+
 // ---- its parts
 // (Bun can't end a thread inside a match that has no end: the command ends all the same)
 file("stuck.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "T", nodes: [{ id: "a", x: 0, y: 0, w: 300, code: "import re\nre.match('a*a*a*a*a*a*a*b', 'a' * 400)" }] }));

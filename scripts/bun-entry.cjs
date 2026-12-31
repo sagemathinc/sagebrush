@@ -6,7 +6,7 @@
 // from the environment, as the process starts: so this one starts itself again in place (same process id, terminal,
 // descriptors), before anything else of the program is loaded. Its workers have the setting from it.
 const { isMainThread } = require("node:worker_threads");
-const KEY = "BUN_JSC_useTailCalls";
+const KEY = "BUN_JSC_useTailCalls", OUTER = "SAGEBRUSH_OUTER_PROCESS";
 /** The restart where this process was given descriptors past the first three (a host's socket, a pipe of a shell's): Bun closes
  *  those as it starts a program in its place, so the system is asked itself. Returns where there are none, or it can't. */
 function keepDescriptors(args, env) {
@@ -30,6 +30,27 @@ function keepDescriptors(args, env) {
     c.execve(text(args[0]), list(args), list(Object.entries(env).map(([k, v]) => `${k}=${v}`)));
   } catch {}
 }
+/** Windows: end this process once process `outer` has ended. The system is asked itself, by a handle on that process: signalled
+ *  only when it is over. Where it can't be asked, this one goes on. */
+function endWith(outer) {
+  let k, handle = null;
+  const look = setInterval(() => {
+    try {
+      if (!k) {
+        // (after the first half second: a short program does without)
+        k = require("bun:ffi").dlopen("kernel32.dll", {
+          OpenProcess: { args: ["u32", "i32", "u32"], returns: "ptr" }, WaitForSingleObject: { args: ["ptr", "u32"], returns: "u32" },
+        }).symbols;
+        handle = k.OpenProcess(0x100000 /* SYNCHRONIZE */, 0, outer);
+        if (!handle) return clearInterval(look);
+      }
+      const said = k.WaitForSingleObject(handle, 0);
+      if (said === 0 /* WAIT_OBJECT_0 */) process.kill(process.pid, "SIGKILL");
+      if (said !== 0x102 /* WAIT_TIMEOUT */) clearInterval(look);
+    } catch { clearInterval(look); }
+  }, 500);
+  look.unref();
+}
 if (isMainThread) {
   if (process.env[KEY] !== "0") {
     const env = { ...process.env, [KEY]: "0" }, args = process.argv.slice(2);
@@ -39,11 +60,15 @@ if (isMainThread) {
     }
     // (Windows has no such call: the program runs as a child, with this one's terminal, and this one ends as it does)
     process.on("SIGINT", () => {});
-    const r = require("node:child_process").spawnSync(process.execPath, args, { env, stdio: "inherit" });
+    const r = require("node:child_process").spawnSync(process.execPath, args, { env: { ...env, [OUTER]: String(process.pid) }, stdio: "inherit" });
     process.exit(r.status ?? 1);
   }
   // (not for what the program starts)
   delete process.env[KEY];
+  // (the child of the start above ends with it: Windows takes no child along when a program is ended from outside)
+  const outer = +(process.env[OUTER] ?? 0);
+  delete process.env[OUTER];
+  if (process.platform === "win32" && outer > 0 && outer === process.ppid) endWith(outer);
 }
 //PARTS
 require("./sagebrush.cjs");
