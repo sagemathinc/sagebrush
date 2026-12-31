@@ -24,7 +24,7 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), $ = (s) => document.querySelector(s);
   // (the new page, or the old one: chats-early.js, put into the page before this one, has decided it as page/ui-flag.ts does)
   const raw = get(KEY), next = window.__sbNext === true;
-  const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
+  const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, who: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
 
   // The new notebook's temporary field, whether made here or in page/early-words.ts. Plain Enter and Tab
   // indent as in a code cell. Don't replace a selection with spaces or let Tab move the next words elsewhere.
@@ -277,6 +277,9 @@
   //  then on is that chat's)
   document.addEventListener("click", (e) => {
     if (F.over || !(e.target instanceof Element)) return;
+    // (the header's name: of the chat clicked before it, if one was; anything clicked after it is instead of it)
+    F.who = !!e.target.closest("#who");
+    if (F.who) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
     const b = row ? null : e.target.closest("#new, #new-top, #home-new, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");

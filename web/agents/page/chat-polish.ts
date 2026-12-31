@@ -114,7 +114,12 @@ export function retryableOf(t: Thread, turn: Turn, again = false): ReturnType<No
 export async function retryTurn(t: Thread, turn: Turn, other: boolean, again = false, drawn: Drawn = {}) {
   if (hostAgents?.has(t.id) && kept(turn)) return other || drawn.none ? hostAgents.settings(t.id) : hostAgents.retry(t.id, turn, !!drawn.install, drawn.to);
   const had = messageOf(t, turn);
-  if (!had || !retryableOf(t, turn, again)) return;
+  if (!had || !retryableOf(t, turn, again)) {
+    // (pressed as something came after it: what its button offered is there still, or why it isn't done is said)
+    if (hostAgents?.has(t.id) && hostAgents.modelGone(t.id)) return hostAgents.settings(t.id);
+    if (had && t.entries.slice(t.entries.indexOf(turn) + 1).some((e) => e.kind === "turn" || asksIt(e))) toast("Not sent again: this chat has gone on since.", 5000);
+    return;
+  }
   // (the chat has another by now, chosen as the button was pressed: that one gets nothing unasked)
   if (hostAgents?.has(t.id) && drawn.to && !sameOne(drawn.to, hostAgents.whose(t.id))) { renderAll(); return void toast("Not sent: this chat has another model now. Press again to send it there.", 6000); }
   if (hostAgents?.has(t.id)) return hostAgents.modelGone(t.id) ? hostAgents.settings(t.id) : hostAgents.resend(t.id, had.text);

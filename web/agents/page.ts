@@ -540,6 +540,14 @@ renderHeader();
 // (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
 let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
 mountReadPlaces();
+// (what a press on each of these does, before the first drawing shows them: the browser's files, waited for below, can take long)
+$("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
+// Outside production, ask for a link back to this site (#1604).
+{ const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
+
+$("#all-arts-chat").onclick = () => artifactBrowser();
+$("#copychat").onclick = () => { const c = current(); void copyText(async () => { const t = await allOf(c); return threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }); }, "Copied the chat", partHere(c)); };
+const whoReady = mountWhoPopover();
 firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
@@ -666,14 +674,7 @@ $("#ws-retry").onclick = async () => {
     if (there && (document.activeElement === b || document.activeElement === document.body)) ["#connect", "#who", "#new", '[data-home="chat"]'].map((q) => document.querySelector<HTMLElement>(q)).find((e) => e?.checkVisibility({ visibilityProperty: true }))?.focus();
   }
 };
-$("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
-// Outside production, ask for a link back to this site (#1604).
-{ const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
-
-$("#all-arts-chat").onclick = () => artifactBrowser();
-$("#copychat").onclick = () => { const c = current(); void copyText(async () => { const t = await allOf(c); return threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }); }, "Copied the chat", partHere(c)); };
-
-mountWhoPopover();
+whoReady();
 renderHeader();
 // (from the Files page's Agents section: ?chat=<id> shows that chat, ?new a new one; the address then made plain)
 {
