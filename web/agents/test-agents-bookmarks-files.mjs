@@ -161,7 +161,7 @@ await rig("agents-bookmarks-files", async (K) => {
     // (at an address that names a file of the chat)
     await K.press(K.row(sums)); await P.until(`!!document.querySelector("#log .turn")`, 20_000); await open("/fourier.ipynb"); await P.until(`/fourier/.test(document.querySelector("#artifacts .tab.on")?.innerText)`, 15_000); await sleep(500);
     const at = await P.ev(`"/agents/?speed=20&chat=" + encodeURIComponent(${js(sums)}) + "&file=" + encodeURIComponent(document.querySelector("#artifacts .tab.on [data-tab], #artifacts .tab.on").closest("[data-tab]").dataset.tab)`);
-    const go = async () => { await P.navigate(new URL(at, await P.ev("location.origin")).href); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000); };
+    const go = async () => { await P.navigate(new URL(at, await P.ev("location.origin")).href); await P.until(`document.querySelectorAll("#threads .conn.on").length > 0`, 20_000); }; // (one of the computers is off by now)
     await go(); await started(); ok(await P.ev(`/fourier/.test(document.querySelector("#artifacts .tab.on")?.innerText)`), "(an address that names a chat's file opens it)", [at, await shown()]);
     await go(); const h2 = await held(); await to(); const there2 = await here(25), still2 = await held(); await started();
     ok(h2 && there2 && still2 && await stays(), "…nor the file that the address names", [h2, there2, still2, await shown()]);
