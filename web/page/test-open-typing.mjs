@@ -29,7 +29,7 @@
 //     reopen doesn't wait for an open that was overtaken, nor for its own read once overtaken; it leaves the
 //     notebook shown on the page, typed in meanwhile, and a notebook asked for before the journal was on, and
 //     shown after, is saved through it;
-//  6. a notebook opened while the switch holds the notebook can be typed in, its title, language and settings too.
+//  6. a notebook opened while the switch holds the notebook can be typed in; its title, language and settings wait till the switch ends.
 // And 7, with both: the Figures choice taken back in another tab is taken back here, and an edit doesn't bring it back;
 // 8: a title stored just after its notebook was opened again isn't replaced by the older one that opening had read;
 // 9: a refusal that lands after the notebook was told of another save doesn't stand until the next edit;
@@ -742,13 +742,15 @@ try {
       await ev(`document.querySelector('[data-figures="png"]').onclick()`);
       return ev(`({ title: document.querySelector("#nbname").value.includes("TITLE"), name: String(${NB}.meta.name).includes("TITLE"), figures: ${NB}.figures() === "png", mode: !document.querySelector("#mode").disabled, repro: !document.querySelector("#ttrepro").disabled })`);
     };
-    const all = J({ title: true, name: true, figures: true, mode: true, repro: true });
+    const all = J({ title: true, name: true, figures: true, mode: true, repro: true }), none = J({ title: false, name: false, figures: false, mode: false, repro: false });
     const before = await meta();
     await ev(`${S}.open(${J(b)}).then(() => 1)`);
     const took = (await ev(editable)) && (await type(" + 19")), during = await meta();
     await ev("window.__own?.()");
+    const after = await meta();
     check(took && (await ev(editable)) && (await has(() => stored(b), "x = 0 + 19")), "opened while the switch holds the notebook: it takes typing, and keeps it", { took, stored: await stored(b) });
-    check(J(before) === all && J(during) === all, "…and so do its title, its language and its settings, and those of the one shown before it", { before, during });
+    check(J(before) === none && J(during) === none, "…its title, its language and its settings wait till the switch ends, and so do those of the one shown before it", { before, during });
+    check(J(after) === all && (await has(async () => (await ev(`${NB}.saved().then(() => ${NB}.unsaved.length === 0 && String(${NB}.meta.name).includes("TITLE"))`)) ? "kept" : "", "kept")), "…and are taken then, and kept", after);
   }
   check(!errors.length, "no page error", errors);
 } catch (e) {

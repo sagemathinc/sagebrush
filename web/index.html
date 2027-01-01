@@ -964,7 +964,7 @@ const session = pageSession({
   get writerBarTimer() { return writerBarTimer; }, set writerBarTimer(v) { writerBarTimer = v; },
   get replaying() { return replaying; }, set replaying(v) { replaying = v; },
   get replayEnded() { return replayEnded; }, set replayEnded(v) { replayEnded = v; },
-  get docSwitch() { return docSwitch; }, set docSwitch(v) { docSwitch = v; },
+  get docSwitch() { return docSwitch; }, set docSwitch(v) { docSwitch = v; showMay(); },
   get docSyncNeedsReload() { return docSyncNeedsReload; }, set docSyncNeedsReload(v) { docSyncNeedsReload = v; },
 });
 // The first visit's notebook, Welcome or Sage, from the corpus in examples/notebook/ (as literals in the bundle:
@@ -4737,7 +4737,7 @@ const figureItems = [
   b.dataset.figures = f;
   b.textContent = label;
   b.title = b.dataset.title = title;
-  b.onclick = () => { if (!b.disabled && !nb.readOnly) { nb.setFigures(f); syncFigures(); } };
+  b.onclick = () => { if (!b.disabled && !nb.readOnly && !docSwitch) { nb.setFigures(f); syncFigures(); } };
   return b;
 });
 figuresGroup.box.append(...figureItems);
@@ -6389,9 +6389,10 @@ function showWriter(store, id) {
 }
 // (the page's own controls of the notebook: the name (and with it the workspace file's), the language, its settings, and
 // TimeTravel's changes (Revert and Clear history): as its store allows, and none while anything holds the notebook
-// read-only or another is opening)
+// read-only, another is opening, or sync's switch holds it (its cells can be typed in then, and that is kept if another
+// tab comes to write it, web/page/cells-kept.ts; these aren't))
 function showMay() {
-  const c = pageMay(), runOnly = !!nb.store?.runOnly, held = nb.readOnly || !!nameHold;
+  const c = pageMay(), runOnly = !!nb.store?.runOnly, held = nb.readOnly || !!nameHold || !!docSwitch;
   nbName.readOnly = held || !c.name || runOnly;
   modeEl.disabled = held || !c.mode || runOnly;
   $("#ttrepro").disabled = held || !c.repro;
