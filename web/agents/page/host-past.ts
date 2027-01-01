@@ -443,7 +443,7 @@ export function hostPast(g: PastGlue) {
         if (hits.length < Math.min(a.hits.length, 2000)) return null;
         const l = hits.map((h): FarHit => ({ beforeWakes: a.wakePieces !== true, seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n }));
         found = { chat: v.chat, rows: new Map(l.map((h) => [h.seq, h])) };
-        return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
+        return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true), reading: !!a.reading };
       },
       async go(seq: number) {
         elseNow();

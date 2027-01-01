@@ -334,6 +334,12 @@ try {
   ok("HP-find-far", (await seen(`window.__sbFind.state().current?.entry === "t1100"`, 5000)) && (await find()).label === "1 of 1", "words that aren't in what's loaded: gone to where they are", await find());
   await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "zebra crossing"; i.dispatchEvent(new Event("input")); return true; })()`);
   ok("HP-find-none", await seen(`document.querySelector(".sb-find-count").textContent === "No results"`, 5000), "…nowhere: it says so", await find());
+  // (its host ended the search early, or is still reading the chats in: that it's nowhere isn't known)
+  const looks = (w) => ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = ${JSON.stringify(w)}; i.dispatchEvent(new Event("input")); return true; })()`), counts = (w) => seen(`document.querySelector(".sb-find-count").textContent === ${JSON.stringify(w)}`, 5000);
+  at["chat.search"] = () => ({ result: { hits: [], more: true, cut: [] } }); await looks("zebra crossings");
+  ok("HP-find-cut", await counts("None so far"), "…none found, and not all was searched: not said to be nowhere", await find());
+  at["chat.search"] = () => ({ result: { hits: [], more: true, cut: [], reading: { done: 1, total: 2 } } }); await looks("Answer 800:"); const early = await counts("Loading…"); delete at["chat.search"];
+  ok("HP-find-reading", early && (await seen(`window.__sbFind.state().current?.entry === "t800"`, 8000)) && (await counts("1 of 1")), "…its host still reads the chat in: asked again by itself, and gone to once it's found", [early, await find()]);
 
   // ---- its host stopped while far back
   await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "Answer 600:"; i.dispatchEvent(new Event("input")); return true; })()`);
