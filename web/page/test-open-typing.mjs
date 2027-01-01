@@ -741,9 +741,9 @@ try {
       await ev(`(() => { const t = document.querySelector("#nbname"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
       await send("Input.insertText", { text: "TITLE" });
       await ev(`document.querySelector('[data-figures="png"]').onclick()`);
-      return ev(`({ title: document.querySelector("#nbname").value.includes("TITLE"), name: String(${NB}.meta.name).includes("TITLE"), figures: ${NB}.figures() === "png", mode: !document.querySelector("#mode").disabled, repro: !document.querySelector("#ttrepro").disabled })`);
+      return ev(`({ title: document.querySelector("#nbname").value.includes("TITLE"), name: String(${NB}.meta.name).includes("TITLE"), figures: ${NB}.figures() === "png", mode: !document.querySelector("#mode").disabled, repro: !document.querySelector("#ttrepro").disabled, cell: !document.querySelector("#addmd").disabled })`);
     };
-    const none = J({ title: false, name: false, figures: false, mode: false, repro: false }), all = none.replaceAll("false", "true");
+    const none = J({ title: false, name: false, figures: false, mode: false, repro: false, cell: false }), all = none.replaceAll("false", "true");
     const before = await meta(), typedBefore = await type(" + 18"), why = [await said()];
     await ev(`${S}.open(${J(b)}).then(() => 1)`);
     const locked = !(await ev(editable)), took = await type(" + 19"), during = await meta();

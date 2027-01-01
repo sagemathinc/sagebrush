@@ -2642,8 +2642,8 @@ function showReactiveBar() {
 }
 nb.on("status", () => { cancelAnimationFrame(staleShown); staleShown = requestAnimationFrame(showReactiveBar); });
 nb.on("budget", showReactiveBar);
-$("#add").onclick = () => nb.addCell("", null, true);
-$("#addmd").onclick = () => nb.addCell("", null, true, "markdown");
+$("#add").onclick = () => { if (!nb.readOnly) nb.addCell("", null, true); };
+$("#addmd").onclick = () => { if (!nb.readOnly) nb.addCell("", null, true, "markdown"); };
 $("#keysbtn").onclick = () => nb.showKeys();
 $("#stop").onclick = () => nb.interrupt();
 $("#restart").onclick = () => nb.restart();
@@ -5802,6 +5802,7 @@ $("#docinsert").onclick = () => {
   const code = docOpen ? entryExamples(docOpen) : "";
   docDlg.close();
   if (!code || docOpen.lang !== nb.mode || nb.runOnly) return;
+  if (nb.readOnly) { statusEl.textContent = "not inserted: this notebook can't be changed just now"; return; }
   const cell = nb.addCell(code, null, true);
   cell.el.scrollIntoView({ block: "center" });
   announce(`Inserted the examples of ${docOpen.name} into a new cell`);
@@ -6398,7 +6399,6 @@ function showWriter(store, id) {
   //  too, its cells still running as ever (Run, input(), the prompts), so nothing is offered and then refused, #6276)
   const runOnly = !!store?.runOnly;
   nb.setRunOnly(runOnly);
-  for (const b of [$("#add"), $("#addmd")]) b.disabled = runOnly;
   showMay();
   if (c.readOnly && store.onTakeover) store.onTakeover(() => takeOver(store, id));
 }
@@ -6409,6 +6409,7 @@ function showMay() {
   const c = pageMay(), runOnly = !!nb.store?.runOnly, held = nb.readOnly || !!nameHold;
   nbName.readOnly = held || !c.name || runOnly;
   modeEl.disabled = held || !c.mode || runOnly;
+  for (const b of [$("#add"), $("#addmd")]) b.disabled = held || runOnly;
   $("#ttrepro").disabled = held || !c.repro;
   autorunEl.disabled = held;
   $("#ttclear").disabled = held || !c.history;

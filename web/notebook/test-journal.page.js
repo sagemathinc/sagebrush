@@ -1919,6 +1919,8 @@ async function switchFunctions(deps) {
   if (!("trashTest" in deps)) deps.trashTest = {};
   // (the notebook that goes on in the journal's store (notebook.js moveTo): here, as the test's open does)
   if (deps.nb && !deps.nb.moveTo) deps.nb.moveTo = async (s) => { await deps.open(s); };
+  // (the hold while the switch has the notebook (notebook.js lockEdits): with real keys in web/page/test-switch-keys.mjs)
+  if (deps.nb && !deps.nb.lockEdits) deps.nb.lockEdits = () => {};
   for (const [k, f] of Object.entries({ showWriter() {}, journalPage: pageHelpers(), kernels: new Map(), ttEl: { hidden: true }, ttRefresh() {}, historyDbReady: Promise.resolve(null), ttUnavailable: "", nbHistory: null, historyQueue: [] })) if (!(k in deps)) deps[k] = f;
   const { reopenJournaled, shownReadOnly, docSyncReload, ownNotebook, recreating } = G.pageSession(deps);
   return { reopenJournaled, shownReadOnly, docSyncReload, ownNotebook, recreating };

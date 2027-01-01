@@ -237,11 +237,10 @@ export function pageSession(p: PageContext) {
   // that is said; what is typed then is saved as before, or goes with the notebook (notebook.js moveTo))
   async function ownNotebook() {
     while (p.replaying || p.docSwitch) await (p.replaying ? p.replayEnded : p.docSwitch);
-    let end: any;
-    p.docSwitch = new Promise((r) => { end = r; });
-    let held = true;
+    let end: any, held = true;
     const letGo = () => { if (held) { held = false; p.nb.lockEdits(false); } };
     p.nb.lockEdits(true);
+    p.docSwitch = new Promise((r) => { end = r; });
     const late = setTimeout(() => { letGo(); p.switchLate?.(); }, SWITCH_HOLD_MS);
     return () => { clearTimeout(late); p.docSwitch = null; letGo(); end(); };
   }
