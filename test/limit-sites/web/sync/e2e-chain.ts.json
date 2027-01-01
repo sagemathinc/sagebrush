@@ -7,6 +7,22 @@
   "owner": "the E2E key chain and its volume-key store on the sync server (the auth lane)",
   "reason": "E2E volume-key store host bound on the account's sync object: the volumes an account keeps wrapped keys for. Never membership."
  },
+ "web/sync/e2e-chain.ts :: codeAsked :: const r = this.sql.exec(\"SELECT id, at FROM e2e_code_asks ORDER BY id DESC LIMIT 1\").toArray()[0] as Row | undefined; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and enrollment mailbox on the sync server",
+  "reason": "When the recovery key's wrapper was asked for, on the account's sync object: the newest row, one by its key. Never membership."
+ },
+ "web/sync/e2e-chain.ts :: codeAsked :: if (this.sessions(now) >= E2E.sessions) throw new SyncError(\"limit\", \"too many enrollments at once\", { max: E2E.sessions }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and enrollment mailbox on the sync server",
+  "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
+ },
  "web/sync/e2e-chain.ts :: hasKey :: return this.hasTable(\"e2e_volume_wraps\") && this.sql.exec(\"SELECT 1 AS x FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ? LIMIT 1\", vid, number).toArray().length > 0; #0": {
   "class": "1",
   "disposition": {
@@ -80,14 +96,6 @@
   "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
  },
  "web/sync/e2e-chain.ts :: stale :: const r = this.sql.exec(\"SELECT bytes, seq, epoch FROM e2e_wrappers WHERE kind = ? AND rid = ? AND epoch = ? ORDER BY seq DESC LIMIT 1\", kind, id, h.epoch).toArray()[0] as Row | undefined; #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the E2E key chain and enrollment mailbox on the sync server",
-  "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
- },
- "web/sync/e2e-chain.ts :: stale :: if (this.sessions(now) >= E2E.sessions) throw new SyncError(\"limit\", \"too many enrollments at once\", { max: E2E.sessions }); #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
