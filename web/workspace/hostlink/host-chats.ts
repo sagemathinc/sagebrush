@@ -64,7 +64,7 @@ export type ChatSummary = {
   model?: string; effort?: string; /** an open model's, where the person chose them: its temperature, and the most steps of a turn (0: no limit) */ temperature?: number; maxSteps?: number; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
   mode?: string; folder?: string; approvals?: ShortApproval[];
-  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number; /** nothing is in it, though something was: all of it was taken back (a host from before doesn't say) */ empty?: true;
+  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; /** …of those, how many begin no turn */ idles?: number; last?: number; /** nothing is in it, though something was: all of it was taken back (a host from before doesn't say) */ empty?: true;
   /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
   cut?: { turn: string; by: string; why?: string };
   /** how that turn ended, if not well, nor by the person's Stop (host/docs/chats.md; a host from before says nothing).

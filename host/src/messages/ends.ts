@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { END_ROW, type EndKind, isEndKind, sentence } from "../../../web/workspace/agent-chat/turn-end.ts";
 import type { AgentState } from "../chats/chats.ts";
+import { wakeOf, wakeWords } from "../chats/wake-cost.ts";
 import type { End, Fate } from "../chats/fates.ts";
 import type { Coordinator } from "../global/projects.ts";
 import { PROJECT_ID } from "../global/records.ts";
@@ -138,7 +139,7 @@ export function stateWords(s: AgentNow, who: (x: { name: string; host?: string }
     : `${s.is === "person" ? "waiting for the person" : s.is} ${since}${s.last ? ` (${s.last === "well" ? "its last turn ended well" : "the person stopped its last turn"})` : ""}`;
   const owes = new Map<string, number[]>();
   for (const x of s.owes ?? []) owes.set(who(x), [...(owes.get(who(x)) ?? []), x.at]);
-  return [is, ...(s.queued ? [`${n(s.queued, "message")} ${s.queued === 1 ? "waits" : "wait"} there`] : []), ...(owes.size ? [`hasn't answered ${[...owes].map(([w, l]) => `@${w} (${l.length > 1 ? `${l.length} messages, the first of ` : ""}${utc(Math.min(...l))})`).join(", ")}`] : []), ...(s.said ? [`wrote last: ${q(s.said)}`] : [])].join("; ");
+  return [is, ...(s.is !== "working" && wakeWords(s.wake) ? [`waking it costs ${wakeWords(s.wake)}`] : []), ...(s.queued ? [`${n(s.queued, "message")} ${s.queued === 1 ? "waits" : "wait"} there`] : []), ...(owes.size ? [`hasn't answered ${[...owes].map(([w, l]) => `@${w} (${l.length > 1 ? `${l.length} messages, the first of ` : ""}${utc(Math.min(...l))})`).join(", ")}`] : []), ...(s.said ? [`wrote last: ${q(s.said)}`] : [])].join("; ");
 }
 /** …as another host (`id`) said it: only what this one knows how to say; or none. */
 export function stateOf(x: any, id: string): AgentNow | undefined {
@@ -146,7 +147,7 @@ export function stateOf(x: any, id: string): AgentNow | undefined {
   if (!obj(x) || !time(x.at)) return undefined;
   const said = S(x.said) ? sentence(x.said, 180) : "";
   const more = {
-    ...(Number.isSafeInteger(x.queued) && x.queued > 0 ? { queued: x.queued as number } : {}), ...(said ? { said } : {}),
+    ...(Number.isSafeInteger(x.queued) && x.queued > 0 ? { queued: x.queued as number } : {}), ...(wakeOf(x.wake) ? { wake: wakeOf(x.wake) } : {}), ...(said ? { said } : {}),
     ...(Array.isArray(x.owes) ? { owes: x.owes.filter((y: any) => obj(y) && S(y.name) && HANDLE_RE.test(y.name) && time(y.at) && Array.isArray(y.tags)).slice(0, OWES).map((y: any) => ({ name: y.name as string, host: id, at: y.at as number, tags: y.tags.filter(S).slice(0, 20) as string[] })) } : {}),
   };
   if (x.is === "ended") return isEndKind(x.kind) ? { is: "ended", at: x.at, kind: x.kind, ...(x.stuck === true ? { stuck: true } : {}), ...(time(x.again) ? { again: x.again } : {}), ...more } : undefined;
@@ -155,7 +156,7 @@ export function stateOf(x: any, id: string): AgentNow | undefined {
 
 /** What a sender wants to be told besides: `expects`: that a turn ended well, and without an answer; `after`: that nothing has
  *  begun after so many minutes. */
-export type Wants = { expects?: unknown; after?: unknown; /** how soon it wants it read (chats.ts Priority): nothing that ends.ts looks at */ priority?: unknown };
+export type Wants = { expects?: unknown; after?: unknown; /** how soon it wants it read (chats.ts Priority): nothing that ends.ts looks at */ priority?: unknown; /** marked low: the time (ISO, with its zone) at which it begins a turn all the same */ by?: unknown; /** the number of the task it's for */ task?: unknown };
 export type EndsOptions = {
   dir: string;
   chats: { fateOf(chat: string, id: string): Fate | null; stateOf(chat: string): AgentState | null; /** its provider's filter stopped it, and the person hasn't seen to that */ /** …or its agent goes back to before that by itself in a moment */ backSoon?(chat: string): boolean; /** it did, from that turn: who had sent what it was given */ wentBack?(chat: string, turn: string): string[] | null; heldBy?(chat: string): { turn: string; at: number; waits: number; from: string[] } | null; refusedBefore?(chat: string): { turn: string; at: number } | null; wroteLast(chat: string): string; /** "starting": its turn has begun, and its agent hasn't */ became?(chat: string, id: string): string | null | undefined; endsOf(chat: string): (End & { soon?: true; notice?: true })[]; ids(): string[] };
@@ -537,7 +538,7 @@ export function openEnds(o: EndsOptions) {
     let why = o.held(e.id);
     if (why === undefined) {
       const there = "the turn that runs there hasn't come to it";
-      if (e.host === undefined) { const f = o.chats.fateOf(e.to!, e.id); why = f?.is === "queued" && !f.soon ? there : f?.is === "ended" && f.end.waits ? `it waits there: ${WHY[f.end.kind!]}` : f?.is === "runs" && o.chats.became?.(e.to!, e.id) === "starting" ? "its program isn't ready there yet" : ""; }
+      if (e.host === undefined) { const f = o.chats.fateOf(e.to!, e.id); why = f?.is === "queued" && !f.soon ? (o.chats.stateOf(e.to!)?.is === "working" ? there : "it waits there for a turn that something else begins") : f?.is === "ended" && f.end.waits ? `it waits there: ${WHY[f.end.kind!]}` : f?.is === "runs" && o.chats.became?.(e.to!, e.id) === "starting" ? "its program isn't ready there yet" : ""; }
       else {
         const l = (await o.others?.call(e.host, "peer.became", { messages: [{ id: e.id, to: (e.is && o.nameAway?.(e.host, e.is)) || e.name }] }, 30_000))?.result?.states, is = Array.isArray(l) ? (l[0]?.unread === true ? "queued" : l[0]?.state) : undefined;
         why = Array.isArray(l) ? (is === "queued" || is === "starting" ? there : "") : `it's on ${place(e.host)}, which can't be asked now whether it has begun`;

@@ -503,7 +503,7 @@ export class CodexDriver {
     const used = (over = false) => {
       if (!mine) return;
       usedAt = Date.now();
-      const e = usageEvent(over ? mine.meter.sum.take() : mine.meter.sum.list(), { duration_ms: usedAt - at, paid: mine.paid });
+      const e = usageEvent(over ? mine.meter.sum.take() : mine.meter.sum.list(), { duration_ms: usedAt - at, paid: mine.paid, context: mine.meter.context });
       if (e) emit(e);
     };
 

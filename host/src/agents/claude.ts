@@ -448,7 +448,7 @@ export class ClaudeDriver {
   }
   /** What the turn used, so far or (`over`) in all. */
   private used(me: Proc, t: TurnState, over = false) {
-    const list = over ? me.meter.end(me.model, me.effort) : me.meter.soFar(me.model, me.effort), e = usageEvent(list, { duration_ms: Date.now() - t.at, paid: me.paid });
+    const list = over ? me.meter.end(me.model, me.effort) : me.meter.soFar(me.model, me.effort), e = usageEvent(list, { duration_ms: Date.now() - t.at, paid: me.paid, context: me.meter.context });
     t.usedAt = Date.now();
     if (e) t.emit(e);
   }
@@ -467,7 +467,7 @@ export class ClaudeDriver {
     }
     // (each names all there are now, so none has to be counted up or down. ambient: Claude Code's own, or a watch)
     if (m.type === "system" && m.subtype === "background_tasks_changed") { me.behind = Array.isArray(m.tasks) ? m.tasks.filter((t: any) => t?.ambient !== true).length : 0; return; }
-    if (m.type === "system" && m.subtype === "compact_boundary") { safely(() => this.o.onCompact?.(chat)); return; }
+    if (m.type === "system" && m.subtype === "compact_boundary") { me.meter.context = null; safely(() => this.o.onCompact?.(chat)); return; }
     if (m.type === "system" && m.subtype === "init") {
       if (typeof m.model === "string") { me.model = m.model.slice(0, 64); this.runsOn(me, me.owner); }
       // (a key of the person's pays for each request; none: their subscription, unless this host is set to go elsewhere)

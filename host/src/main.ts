@@ -207,6 +207,8 @@ export type HostOptions = {
   goesOn?: Partial<import("./chats/goes-on.ts").GoesOnTimes>;
   /** (tests) other times till what isn't urgent is given to an agent */
   soon?: Partial<typeof import("./chats/chats.ts").SOON>;
+  /** …and how much is kept of those marked low (tests) */
+  room?: Partial<typeof import("./chats/chats.ts").ROOM>;
   /** (tests) false: no agent goes back by itself */
   goesBack?: boolean;
   /** (tests) when it looks at who waits for whom, and how long another host is away before that is said */
@@ -480,7 +482,7 @@ export function startHost(o: HostOptions) {
         },
       },
       account: (meta) => accounts.account(meta, chats?.stopHeld(meta.id)),
-      limitReset: (meta) => accounts.limitReset(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn, goesBack: o.goesBack, soon: o.soon,
+      limitReset: (meta) => accounts.limitReset(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn, goesBack: o.goesBack, soon: o.soon, room: o.room, onUntimed: (chat, its, why) => messages?.untimed(chat, its, why),
       endOf: (id, out) => xchat?.digest(id, 12, out) ?? "",
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
@@ -573,7 +575,7 @@ export function startHost(o: HostOptions) {
       dir: join(o.dir, "messages"), chats, wake: (chat, line, key) => watches?.wakeSaved(chat, line, key, undefined, undefined, true) ?? false, told: (chat, key) => !!watches?.hasWake(chat, key), given: (key) => !!watches?.given(key), paused: () => !!watches?.isPaused(), host: globalKeys.id, coordinator: (p) => coordinatorOf(projectsOf(global.all()), p), called: naming.told, handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], nameAway: (h, is) => messages?.nameAway(h, is), held: (id) => messages?.heldFor(id),
       mayRead: (reader) => mayRead(reader) && !!xchat?.settings().agents, mayTell: () => !!xchat?.settings().agents, others: { list: () => peers.list().hosts, call: peers.call }, place: (h) => messages?.placeOf(h), known: knownSecrets, log, times: o.ends,
     });
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, ends, halted, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: tellList, word: (link, from, to) => word.look(link, [from, to]),
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, ends, tells: (chat, text) => chats!.tellAgent(chat, text), halted, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: tellList, word: (link, from, to) => word.look(link, [from, to]),
       pass: (link, from) => { let raw: Raw | undefined; const w = word.look(link, [from], (r) => { raw = r; }); return passOn(w, raw); },
       // (an agent that may not read other chats here isn't given them from another host either)
       passed: (id, x, to) => !xchat?.settings().agents ? { link: "a message", no: "the person hasn't let agents on this computer read other chats" } : !mayRead(to) ? { link: "a message", no: "the person hasn't let this agent's model read chats" } : takeIn(x, { id, key: peers.keyOf(id) ?? "", name: peers.list().hosts.find((h) => h.id === id)?.name ?? id }, peers.whose(), (s) => scrubCredentials(visible(s), knownSecrets())),

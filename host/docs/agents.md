@@ -118,6 +118,7 @@ minute, so a host killed outright loses little of it; the last one counts, never
   tokens come to through the provider's API, and `prices` the date of the price table that says so
   (`web/workspace/agent-chat/prices.ts`: each price from the provider's own page, with its address and date; a model that
   isn't in it has no cost);
+- `context`: how many tokens the conversation had after its own last request, and that request's model (Claude, Codex);
 - `duration_ms`;
 - `paid`: `plan` (a subscription), `extra` (beyond what it includes) or `key` (an API key).
 
@@ -187,9 +188,24 @@ the others wait for its end.
 
 **When another agent's message is given** goes by its `priority` (`SOON` in `src/chats/chats.ts`). `urgent`: at once, also into a
 running turn. `normal`, or none: as the turn that runs ends; after 15 minutes it goes into that turn, with all else that waits, as
-one, under a line that says when they were sent and that none is urgent. `low`: with the next message, or into a running turn
-after 30 minutes; it wakes an agent that does nothing only after 2 hours. The person's words, wakes and what goes on by itself
-never wait for one of these. What a host before 0.1.39 sends has no `priority`, and is `normal`.
+one, under a line that says when they were sent and that none is urgent. `low`: with the next turn, whatever begins that: in a wake's
+turn after the wake's words; where a turn's first words are a command's, or have cut-off work go on, into that turn as soon as it
+takes words, or with the next. One sent while a turn runs goes into it after 30 minutes. Archiving the chat ends it, and its sender is told.
+`low` ones have a room of their own (`ROOM`), which takes none of the others': 256 KB from one agent, 512 KB from the agents of one
+other computer, and 1 MB in all; by number 500, 1,000 and 2,000. Past that one isn't taken, and its sender hears so at once. One turn takes 64 KB of them along, the
+oldest first and always one, also a turn that runs; the agent is told how many wait on. The person's Stop and a cleared context leave
+them waiting, but take away the time of one that had any: it goes with the next turn and begins none, also over a restart. Its
+sender is told, in a word that begins no turn either. `within_minutes` doesn't go with `low`, nor with copies.
+A `task` that came from another computer (its message has a `host`) is a task there, never one of the same number here. It begins no turn itself, however long it waits, also over a restart; only if its sender
+gave a time (`by`: `wake_at` in the log) does it begin one then. A copy (`copy_to`) is a `low` one of its own, whose first line
+says whose the message is. The person's words, wakes and what goes on by itself never wait for one of these. What a host before
+0.1.39 sends has no `priority`, and is `normal`; to one before 0.1.40 a `low` one still goes, and begins a turn there after 2
+hours, or, with a time, at once: its sender is told. `task`, a number, is in the log beside them: what the turn costs is that task's.
+
+**What waking an agent is likely to cost** (`src/chats/wake-cost.ts`) is in `list_agents`, and in what `send_message` says where it
+woke one: the price of reading the whole conversation once more, from the cache or, once the provider has let go of it (an hour
+after Claude Code's last request, 30 minutes after Codex's), without. Its size is `context` in the last `turn_usage`. It's said,
+and nothing is refused for it; where the size or the model's price isn't known, nothing is said.
 
 **One that goes into a turn**: its agent has it at its next step (Claude
 Code, Codex, open models), quoted as ever and said to be that agent's, not the person's words. It's written down as on its
