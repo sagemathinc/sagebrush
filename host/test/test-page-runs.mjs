@@ -15,12 +15,19 @@ import { check, tempHome, until } from "./kit.mjs";
 const { ok, done } = check("page-runs");
 const page = (...p) => { const f = join(...p); mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, "<p>hello</p>"); return f; };
 let n = 0;
+/** Until a file written now bears a time that isn't before the list's: many systems stamp files by a clock that goes in steps of
+ *  some milliseconds, and a page written just after the list began would look older than it. (Not for a list begun far ahead.) */
+const stamped = (file, probe) => {
+  let since; try { since = JSON.parse(readFileSync(file, "utf8")).data.since; } catch { return; }
+  if (!(since < Date.now() + 1000)) return;
+  for (const end = Date.now() + 5000; ;) { writeFileSync(probe, "x"); if (statSync(probe).ctimeMs >= since) return; if (Date.now() > end) throw new Error("the files' clock stays behind the list's"); }
+};
 /** A home of its own; `all`: what conversations there are. */
 const made = (all = [], more = {}) => {
   const home = join(realpathSync(tempHome("sbruns-")), `h${++n}`), dir = join(home, ".host"), work = join(home, "work"), temp = join(home, "temp"), logs = [];
   for (const d of [join(dir, "state"), work, temp, join(home, "p")]) mkdirSync(d, { recursive: true });
   const place = new Place({ home, dir }), chats = [...all];
-  const open = () => openPageRuns({ dir, place, work, attachments: join(home, "Attachments"), folder: (f) => realpathSync(f ?? work), all: () => chats, temps: () => [temp], log: (s) => logs.push(s), ...more });
+  const open = () => { const r = openPageRuns({ dir, place, work, attachments: join(home, "Attachments"), folder: (f) => realpathSync(f ?? work), all: () => chats, temps: () => [temp], log: (s) => logs.push(s), ...more }); stamped(join(dir, "state", "page-writers.json"), join(home, "..", "stamp")); return r; };
   return { home, dir, work, temp, chats, logs, open, file: join(dir, "state", "page-writers.json"), held: (folder, mode = "workspace-write/never", agent = "codex") => ({ agent, mode, folder: join(home, folder) }) };
 };
 const is = (r, run, why = /^/) => r.run === run && /^[0-9a-f]{64}$/.test(r.etag) && (run === "at once" ? r.why === undefined : why.test(r.why));
