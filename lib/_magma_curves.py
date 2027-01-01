@@ -1175,6 +1175,8 @@ def _is_id(name, args):
         x = args[0]
         if isinstance(x, _m._ECPointQ):
             return not x
+        if isinstance(x, _m._AbElt):
+            return not any(x.v)
         if name == "IsIdentity":
             raise MagmaError("IsIdentity of a %s is not supported yet" % _m._type_of(x), "'IsIdentity'")
     raise _bad_types(name, args)

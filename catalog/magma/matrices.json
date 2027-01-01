@@ -1018,7 +1018,7 @@
       }
     ],
     "differs": [
-      "Only matrix blocks over the same coefficient ring are supported."
+      "Matrices over the same coefficient ring are supported, and abelian groups without the embeddings."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",

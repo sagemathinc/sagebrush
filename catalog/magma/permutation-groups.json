@@ -529,7 +529,7 @@
       }
     ],
     "differs": [
-      "Printing its generators is refused, as Center's."
+      "Printing its generators is refused, as Center's, when it has more than two elements and isn't the whole group."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",

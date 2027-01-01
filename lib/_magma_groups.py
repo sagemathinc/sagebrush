@@ -228,6 +228,7 @@ class MPermGroup:
     _lazy_magma_type = "GrpPerm"
     _lazy_ext_type = "GrpPerm"
     _own_intrinsics = _MSymGroup._own_intrinsics
+    factors = None  # (of a direct product, whose order is the product of theirs)
     plain = False  # (True: one that Magma goes on calling a permutation group when it is all of Sym(n))
 
     def __init__(self, n, gens, order=None, kind="Permutation group", up=None, computed=False):
@@ -266,6 +267,8 @@ class MPermGroup:
         return hash("GrpPerm")  # (not by its degree, which a quotient's isn't known to be)
 
     def _order_value(self):
+        if self._order is None and self.factors:
+            self._order = order(self.factors[0]) * order(self.factors[1])
         if self._order is None:
             self._order = int(_call(["order"], self._n, self.gens)["order"])
         return self._order
@@ -639,15 +642,16 @@ def construct(n, gens, pos=None):
     return _m._multi([MPermGroup(n, ims, computed=any(_private(g) for g in gens)), _MapNotModelled("PermutationGroup")])
 
 
-def sub(G, gens, pos=None):
+def sub(G, gens, pos=None, kind="sub"):
     """sub< G | gens >: the subgroup of G they generate, each coerced into
     G (an element not in G is Magma's Illegal coercion)."""
+    where = kind + "< ... >"
     if not is_group(G):
-        raise MagmaError("sub< ... > of this structure is not supported yet", "sub< ... >", True, pos)
+        raise MagmaError("sub< ... > of this structure is not supported yet", where, True, pos)
     if len(gens) == 1 and isinstance(gens[0], MSeq) and (not gens[0] or isinstance(gens[0][0], _MPerm)):
         gens = gens[0]
     _admit_points((len(gens) + 1) * G._n)
-    ims = _generators(G, gens, "sub< ... >", pos)
+    ims = _generators(G, gens, where, pos)
     H = MPermGroup(G._n, ims, up=G, computed=any(_private(g) for g in gens))
     return _m._multi([H, _m._MNaturalMap(H, G, rule=lambda x: _MPerm(G, x.images))])
 
@@ -656,79 +660,173 @@ def _product(x, y):
     return tuple(y[i - 1] for i in x)
 
 
+def ncl(G, gens, pos):
+    """ncl< G | gens >: the least normal subgroup of G that holds them, and its inclusion."""
+    import _magma_groups_more
+    H = G if len(gens) == 1 and gens[0] is G else _m._first(sub(G, gens, pos, "ncl"))
+    if H is not G and any(g != G._identity().images for g in gens_of(H)):
+        H = _magma_groups_more.normal_closure(G, H)
+    return _m._multi([H, _m._MNaturalMap(H, G, rule=lambda x: _MPerm(G, x.images))])
+
+
 def _images(G, B, images, pos):
-    """Follow the generators from the identity. Revisiting a point by a
-    different word must give the same image, including at the identity."""
+    """G's generators and their images, on G's points and after them B's."""
     gens = gens_of(G)
     if len(gens) != len(images):
         return _m._unsupported("hom", pos)
-    n = G._n + B._n
-    _admit_points((len(gens) + 1) * n)
-    todo = [G._identity().images]
-    table = {todo[0]: B._identity().images}
-    for x in todo:
-        for g, h in zip(gens, images):
-            y = _product(x, g)
-            z = _product(table[x], h)
-            if y not in table:
-                _admit_points((len(todo) + 1) * n)
-                todo.append(y)
-                table[y] = z
-            elif table[y] != z:
-                raise MagmaError("The images do not define a homomorphism", "hom< ... >", True, pos)
-    return table
+    _admit_points((len(gens) + 1) * (G._n + B._n))
+    return [tuple(g) + tuple(G._n + y for y in h) for g, h in zip(gens, images)]
+
+
+class _Graph:
+    """The homomorphism G -> B with these images of G's generators g: the group of the pairs (g, image) acts on the points of G
+    and, after them, those of B.  Its order is G's exactly when no pair (1, y) but (1, 1) is in it, which is when the images
+    define a homomorphism."""
+
+    def __init__(self, G, B, images, pos):
+        self.G, self.B, self.n = G, B, G._n
+        self.gens = _images(G, B, images, pos)
+        if int(_call(["order"], G._n + B._n, self.gens)["order"]) != _quiet_order(G):
+            raise MagmaError("The images do not define a homomorphism", "hom< ... >", True, pos)
+        self.levels = None
+
+    def _chain(self):
+        """For each point of G in turn, pairs that take it to the points of its orbit and fix the points before it."""
+        n, N, gens, self.levels = self.n, self.n + self.B._n, self.gens, []
+        for b in range(1, n + 1):
+            if all(g[b - 1] == b for g in gens):
+                continue
+            reps, orbit = {b: tuple(range(1, N + 1))}, [b]
+            for a in orbit:
+                for g in gens:
+                    if g[a - 1] not in reps:
+                        _admit_points((len(orbit) + 1) * N)
+                        reps[g[a - 1]] = _product(reps[a], g)
+                        orbit.append(g[a - 1])
+            self.levels.append((b, reps))
+            gens = [tuple(y + 1 for y in g) for g in _call(["stabilizer"], N, gens, point=b - 1)["stabilizer"]["gens"]]
+
+    def image(self, x):
+        """The y with (x, y) in the group: x = u_k ... u_2 u_1, a pair of each level."""
+        if self.levels is None:
+            self._chain()
+        n, left, used = self.n, x.images, []
+        for b, reps in self.levels:
+            u = reps[left[b - 1]]
+            used.append(u)
+            back = [0] * n
+            for i in range(n):
+                back[u[i] - 1] = i + 1
+            left = tuple(back[i - 1] for i in left)
+        y = tuple(range(n + 1, n + self.B._n + 1))
+        for u in reversed(used):
+            y = tuple(u[i - 1] for i in y)
+        return _MPerm(self.B, tuple(i - n for i in y))
+
+    def kernel(self):
+        """The pairs that fix every point of B."""
+        n, N, gens = self.n, self.n + self.B._n, self.gens
+        for b in range(n + 1, N + 1):
+            if any(g[b - 1] != b for g in gens):
+                gens = [tuple(y + 1 for y in g) for g in _call(["stabilizer"], N, gens, point=b - 1)["stabilizer"]["gens"]]
+        gens = [g[:n] for g in gens]
+        size = int(_call(["order"], n, gens)["order"]) if gens else 1
+        if size == order(self.G):
+            _used(self.G)
+            return self.G
+        for g in list(gens) if len(gens) <= 10 else ():
+            rest = [h for h in gens if h is not g]
+            if rest and int(_call(["order"], n, rest)["order"]) == size:
+                gens = rest
+        return _subgroup(self.G, gens, size)
+
+    def range(self):
+        gens = [tuple(y - self.n for y in g[self.n:]) for g in self.gens]
+        one = self.B._identity().images
+        gens = [g for g in dict.fromkeys(gens) if g != one]
+        H = MPermGroup(self.B._n, gens, int(_call(["order"], self.B._n, gens)["order"]) if gens else 1, up=self.B)
+        H.plain = True
+        return H
+
+
+def _quiet_order(G):
+    """The order of G, which Magma doesn't print from then on."""
+    import _magma_groups_more
+    return _magma_groups_more._order(G)
+
+
+def _subgroup(G, gens, size):
+    """The subgroup of G with these generators, a choice made here."""
+    H = MPermGroup(G._n, gens if size > 1 else [], size, up=G, computed=_private(G))
+    H.plain = True
+    return _m._own_gens(H)
 
 
 def hom(G, B, images, pos):
     _refuse_private(G)
     _admit_points((len(images) + 1) * (G._n + B._n))
     images = [B._magma_coerce(x) for x in images]
-    table = _images(G, B, [x.images for x in images], pos)
-    return _Hom(G, B, images, lambda x: _MPerm(B, table[x.images]))
+    f = _Graph(G, B, [x.images for x in images], pos)
+    h = _Hom(G, B, images, f.image)
+    h.ends = f.kernel, f.range
+    return h
 
 
 def quotient(G, gens, pos):
-    """The regular action on right cosets. The kernel must be the given
-    subgroup: refuse a non-normal subgroup instead of returning its core."""
-    H = gens[0] if len(gens) == 1 and is_group(gens[0]) else sub(G, gens, pos)[0]
+    """The regular action on the cosets of the least normal subgroup that holds the generators given."""
+    import _magma_groups_more
+    H = gens[0] if len(gens) == 1 and is_group(gens[0]) else _m._first(sub(G, gens, pos, "quo"))
     same_points(G, H)
     if H._n != G._n or not contains_all(G, H):
         return _m._unsupported("quo", pos)
     _admit_points(G._n)
-    gs, hs = gens_of(G), gens_of(H)
-    # Bound the points in the coset table and in the quotient generators
-    # before enumerating either. Each element occurs in exactly one coset.
-    size = order(G)
-    index = size // order(H)
-    _admit_points((size + len(hs)) * G._n + (len(gs) + 1) * index)
-    reps, coset = [], {}
-
-    def add(r):
-        if r in coset:
-            return
-        reps.append(r)
-        todo = [r]
-        coset[r] = len(reps)
-        for x in todo:
-            for h in hs:
-                y = _product(h, x)
-                if y not in coset:
-                    coset[y] = len(reps)
-                    todo.append(y)
-
-    add(G._identity().images)
-    for r in reps:
-        for g in gs:
-            add(_product(r, g))
-
-    def action(x):
-        return tuple(coset[_product(r, x)] for r in reps)
-
-    if any(coset[_product(r, h)] != i for i, r in enumerate(reps, 1) for h in hs):
-        return _m._unsupported("quo", pos)
-    Q = MPermGroup(index, [action(g) for g in gs], index, computed=_private(G))
+    if H is not G and not _magma_groups_more.is_normal(G, H):
+        H = _magma_groups_more.normal_closure(G, H)
+    c = _magma_groups_more._Cosets(G, H)
+    Q = MPermGroup(c.index, [tuple(i + 1 for i in row) for row in c.moves], c.index, computed=_private(G))
     Q.quotient = Q
-    return _m._multi([Q, _m._MNaturalMap(G, Q, rule=lambda x: _MPerm(Q, action(x.images)))])
+    f = _m._MNaturalMap(G, Q, rule=lambda x: _MPerm(Q, tuple(c.number(_product(r, x.images)) + 1 for r in c.reps)))
+    f.ends = lambda: H, lambda: Q
+    return _m._multi([Q, f])
+
+
+def by_normal(G, H, pos):
+    """G / H."""
+    text = None
+    if G._n != H._n:
+        text = "The two groups act on different numbers of points"
+    else:
+        import _magma_groups_more
+        same_points(G, H)
+        if not contains_all(G, H):
+            text = "The second group is not inside the first"
+        elif H is not G and not _magma_groups_more.is_normal(G, H):
+            text = "The second group is not normal in the first"
+    if text:
+        raise MagmaError(text, "'/'", True, pos)
+    return _m._first(quotient(G, [H], pos))
+
+
+def conjugate(H, x):
+    """H^x = x^-1*H*x, by the conjugates of H's generators."""
+    G = x.G
+    if H._n != G._n:
+        raise MagmaError("Cannot apply permutation to this object", "'^'", True)
+    same_points(H, G)
+    gens = gens_of(H)
+    _admit_points((len(gens) + 1) * H._n)
+    out = []
+    for g in gens:
+        y = [0] * H._n
+        for i in range(H._n):
+            y[x.images[i] - 1] = x.images[g[i] - 1]
+        out.append(tuple(y))
+    one = tuple(range(1, H._n + 1))
+    out = [y for y in dict.fromkeys(out) if y != one]
+    size = H._order if isinstance(H, MPermGroup) else order(H)
+    K = MPermGroup(H._n, out, size, up=G if H is G or above(G, H) else quotient_above(H), computed=_private(H))
+    K.plain = True
+    return _m._own_gens(K) if getattr(H, "own_gens", False) else K
 
 
 def alt(n):
@@ -829,7 +927,9 @@ def stabilizer(G, x, name="Stabilizer"):
     _named(G)
     _used(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
-    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
+    if int(r["order"]) == order(G):
+        return G  # (all of it: the group itself, as Magma's)
+    return _m._own_gens(MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G))
 
 
 def index(G, H):
@@ -854,7 +954,9 @@ def derived_subgroup(G):
     _named(G)
     _used(G)
     r = _engine_group(G, "derived_subgroup")
-    return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G, computed=_private(G))
+    if int(r["order"]) == order(G):
+        return G
+    return _m._own_gens(MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G, computed=_private(G)))
 
 
 def is_even(G):
@@ -891,7 +993,11 @@ def direct_product(G, H):
     left, right = tuple(range(1, G.n + 1)), tuple(range(G.n + 1, n + 1))
     gens = [g + right for g in a]
     gens.extend(left + tuple(G.n + i for i in h) for h in b)
-    return MPermGroup(n, gens, order(G) * order(H), computed=computed)
+    # (its order known when theirs are)
+    sizes = [X._order if isinstance(X, MPermGroup) else order(X) for X in (G, H)]
+    D = MPermGroup(n, gens, None if None in sizes else sizes[0] * sizes[1], computed=computed)
+    D.factors = G, H
+    return D
 
 
 def _prime_count(m):

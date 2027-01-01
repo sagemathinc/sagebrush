@@ -188,7 +188,31 @@ def Exponent(*args):
     out, full = 1, _g.order(G)
     if is_abelian(G):
         return _math.lcm(*(_MPerm(G, x)._order() for x in gens_of(G)))
+    parts = [_restricted(G, sorted(o)) for o in _all_orbits(G) if len(o) > 1]
+    # (a direct product of what it is on its orbits has the least common multiple of their exponents)
+    for H in parts if _math.prod(map(_g.order, parts)) == full else [G]:
+        out = _math.lcm(out, _exponent(H))
+    return out
+
+
+def _restricted(G, points):
+    """What G is on these points, an orbit or some."""
+    at = {x: i for i, x in enumerate(points, 1)}
+    return MPermGroup(len(points), list(dict.fromkeys(tuple(at[g[x - 1]] for x in points) for g in gens_of(G))))
+
+
+def _exponent(G):
+    """All permutations of m points, or all even ones: the prime powers up to m, for the even ones a power of 2 only with room
+    for a 2-cycle beside it.  Else from the elements' orders."""
+    full, kind = _g.order(G), _natural(G)
+    if kind:
+        m = sum(any(g[i] != i + 1 for g in gens_of(G)) for i in range(G._n))
+        out = _math.lcm(*range(1, m + 1))
+        if kind == 2 and (out & -out) + 2 > m:
+            out //= 2
+        return out
     _g._admit_points(full)
+    out = 1
     for x in elements(G):
         out = _math.lcm(out, _MPerm(G, x)._order())
         if out == full:
@@ -360,12 +384,12 @@ def _stabilizer(name, args):
             raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
         H = G
         for y in x:
-            H = _m._own_gens(_g.stabilizer(H, y, name))
+            H = _g.stabilizer(H, y, name)
         H.up = G if H is not G else getattr(G, "up", None)
         return H
     if isinstance(x, MSet):
         raise MagmaError("%s of a set is not supported yet" % name, "'%s'" % name, True, _m._call_pos(name))
-    return _m._own_gens(_g.stabilizer(G, x, name))
+    return _g.stabilizer(G, x, name)
 
 
 def Stabilizer(*args):
@@ -504,8 +528,21 @@ def IsNormal(*args):
     _covered("IsNormal", G, H)
     _known(G)
     _known(H)
+    return is_normal(G, H)
+
+
+def is_normal(G, H):
+    """Whether H, a subgroup of G, is normal in it."""
     gens = gens_of(H)
     return all(_g._has(H, _product(_product(_inv(g), h), g)) for g in gens_of(G) for h in gens)
+
+
+def normal_closure(G, H):
+    if H is G:
+        N = MPermGroup(G._n, gens_of(G), _g.order(G), up=G, computed=_private(G))
+        N.plain = True
+        return _m._own_gens(N) if getattr(G, "own_gens", False) else N
+    return _made(G, _closure(G, gens_of(H)), H)
 
 
 def NormalClosure(*args):
@@ -514,14 +551,14 @@ def NormalClosure(*args):
     _covered("NormalClosure", G, H)
     _known(G)
     _known(H)
-    return _made(G, _closure(G, gens_of(H)), H)
+    return normal_closure(G, H)
 
 
 def CommutatorSubgroup(*args):
     """[H, K], the normal closure in < H, K > of the commutators of the generators of the two."""
     _want("CommutatorSubgroup", args, "G", "GG", "GGG")
     if len(args) == 1:
-        return _m._own_gens(_g.derived_subgroup(args[0]))
+        return _g.derived_subgroup(args[0])
     H, K = args[-2:]
     if len(args) == 3:
         for X in (H, K):
@@ -900,7 +937,73 @@ def AlternatingGroup(*args):
 
 def Centre(*args):
     _want("Centre", args, "G")
-    return _m.Center(args[0])
+    return center(args[0])
+
+
+def _centralizing(gens, orbit, fixed):
+    """The permutations of an orbit that commute with gens, as dictionaries: one is known by the image of the first point, a
+    point that the stabilizer of the first one fixes (Dixon and Mortimer, section 4.2)."""
+    b = orbit[0]
+    for c in orbit:
+        if c not in fixed:
+            continue
+        z, todo = {b: c}, [b]
+        ok = True
+        while todo and ok:
+            a = todo.pop()
+            for g in gens:
+                x, y = g[a - 1], g[z[a] - 1]
+                if x not in z:
+                    z[x] = y
+                    todo.append(x)
+                elif z[x] != y:
+                    ok = False
+                    break
+        if ok:
+            yield z
+
+
+def center(G):
+    """On every orbit an element of the centre commutes with G.  Orbit by orbit, the permutations of the points so far that
+    do, each of them kept when it is what some element of G does there."""
+    _known(G)
+    _used(G)
+    n, gens = G._n, gens_of(G)
+    if is_abelian(G):
+        return G
+    found, points = [{}], []
+    for o in _all_orbits(G):
+        if len(o) == 1:
+            continue
+        o = list(o)
+        _g._admit_points(len(o) ** 2)
+        stab = _g._call(["stabilizer"], n, gens, point=o[0] - 1)["stabilizer"]["gens"]
+        here = list(_centralizing(gens, o, {c for c in o if all(g[c - 1] == c - 1 for g in stab)}))
+        if len(found) * len(here) > _CENTRE_TRIES:
+            return _g._SmallGroup(G).center()
+        points += o
+        at = {x: i for i, x in enumerate(points)}
+        small = list(dict.fromkeys(tuple(at[g[x - 1]] for x in points) for g in gens))
+        out = []
+        for z in found:
+            for w in here:
+                u = {**z, **w}
+                if all(x == y for x, y in u.items()) or _g._call(["contains"], len(points), [tuple(i + 1 for i in g) for g in small],
+                                                                 g=[at[u[x]] for x in points])["contains"]:
+                    out.append(u)
+        found = out
+    elements = [tuple(z.get(x, x) for x in range(1, n + 1)) for z in found]
+    chosen, inside = [], {G._identity().images}
+    for x in sorted(elements, key=lambda x: -_MPerm(G, x)._order()):
+        if x not in inside:
+            chosen.append(x)
+            power, more = x, set(inside)
+            while power not in inside:
+                more.update(_product(y, power) for y in inside)
+                power = _product(power, x)
+            inside = more
+    # (the generator of a centre of order 2 is no choice; those of a larger one aren't shown, as a Sylow subgroup's)
+    return MPermGroup(n, chosen, len(elements), up=G, computed=len(elements) > 2 or _private(G))
 
 
 def WreathProduct(*args):
@@ -924,6 +1027,9 @@ def WreathProduct(*args):
     W = MPermGroup(n * m, gens, None if None in known else known[0] ** m * known[1], computed=_private(G) or _private(H))
     W.plain = True
     return _m._own_gens(W) if getattr(G, "own_gens", False) or getattr(H, "own_gens", False) else W
+
+
+_CENTRE_TRIES = 4096  # (of a centre: how many elements one orbit may have to be tried for)
 
 
 def _all_orbits(G):

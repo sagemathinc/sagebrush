@@ -66,12 +66,11 @@ test("generator images, field embeddings and nonsymmetric element coordinates", 
 
 test("unmodelled quotients and images are refused in words", () => {
   const out = session([
-    "G := Sym(3); Q := quo<G|G.2>;",
     "F := GF(5); R := quo<F|1>;",
     "P<x> := PolynomialRing(Rationals()); p := hom<P->P|x,x>;",
     "A := AbelianGroup([4,6]); h := hom<A->A|A.2,A.1>;",
   ]);
-  assert.equal(out.match(/is not supported yet/g)?.length, 4, out);
+  assert.equal(out.match(/is not supported yet/g)?.length, 3, out);
   assert.doesNotMatch(out, /TypeError|AttributeError|ValueError/);
 });
 
