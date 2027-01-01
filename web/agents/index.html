@@ -1592,7 +1592,7 @@
   /* (between a phone and a wide window: one row, and the name gives way, not the ✕) */
   @media (min-width: 481px) and (max-width: 900px) { body.ui-next .top { flex-wrap: nowrap; } body.ui-next .top #who { display: block; flex: 0 1 auto; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; } }
   /* (…the narrowest of these as near each other as on a phone: with the most in it and a wide font the ✕ was past the edge) */
-  @media (min-width: 481px) and (max-width: 560px) { body.ui-next main > .top { column-gap: 4px; padding-inline: 8px 16px; } }
+  @media (min-width: 481px) and (max-width: 560px) { body.ui-next main > .top { column-gap: 4px; padding-inline: 8px 16px; } body.ui-next .top button#who { margin-left: -4px; } }
   /* (the narrow ones: room for a count of files and of unread turns in the second row; the narrowest have Terminal in the first) */
   @media (max-width: 390px) {
     body.ui-next main > .top { column-gap: 4px; padding-inline: 8px 16px; } body.ui-next .top button#who { margin-left: -2px; }
