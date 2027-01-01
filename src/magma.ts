@@ -1947,17 +1947,18 @@ class Parser {
     const vals: string[] = [], list = this.listStart(vals);
     do vals.push(this.expr(list));
     while (this.eat(","));
-    // print x: Magma level; print x: Maximal etc. are ignored; a name that isn't a level is Magma's error at it
+    // print x: Maximal; and the like: the level goes to _print_values; a name that isn't a level is Magma's error at it
+    let level = "";
     if (this.eat(":")) {
       const t = this.peek();
       if (t.t === "id" && RESERVED_NAMES.has(t.v)) this.fail(`'${t.v}' is reserved, not a print level`, t);
-      const level = this.ident();
+      level = this.ident();
       // (once the statement is read: print 1: Bogus +; is bad syntax at the +)
       if (!PRINT_LEVELS.has(level) && this.at(";")) throw new MagmaSyntaxError(`Bad print level "${level}"`, t.line, t.col, true, true);
     }
     this.expect(";");
     // (each value's all, as for a, b; at a statement)
-    this.emit(`_m._print_values([${vals.map((v) => this.all(v)).join(", ")}]${kind === "print" && this.atTop() ? ", _mhistory" : ""})`);
+    this.emit(`_m._print_values([${vals.map((v) => this.all(v)).join(", ")}]${kind === "print" && this.atTop() ? ", _mhistory" : ""}${level ? `, level=${JSON.stringify(level)}` : ""})`);
   }
 
   printStmt() {
