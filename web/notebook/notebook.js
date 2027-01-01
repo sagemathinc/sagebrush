@@ -6180,6 +6180,7 @@ export function createNotebook(root, opts = {}) {
       timer = null;
       // (a save refused since the record went over to `s`: what it had is here, and is saved there)
       failed.delete(shown); busy.delete(shown); shown.busyError = null;
+      leftSettled(shown); // (and not waited for once another showing takes its place)
       unsubscribe?.();
       unsubscribe = null;
       // (what was typed here and isn't saved: kept by the page (page/cells-kept.ts), and put back once this tab writes)

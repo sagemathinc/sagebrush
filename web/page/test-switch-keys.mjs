@@ -281,6 +281,8 @@ try {
     check(early && told === true && follows === "a,b,c,d,e,f" && r.cells.map((c) => c.id + ":" + c.code).join() === want && /^a:a0xy,new:mine,b:/.test(want), "changed after the hold was let go of, the other tab writing: all of it there once this tab writes, and what the other changed", [early, follows, want, r.cells]);
     check(/attachment:/.test(pic?.code) && Object.keys(pic.attachments ?? {}).length === 1 && await A.until(`Object.keys(T.nb.cells().find((c) => c.id === "e").attachments ?? {}).length === 1`), "...the picture too, in both tabs", [pic, await A.ev("T.nb.snapshot().cells.find((c) => c.id === 'e')")]);
     check((await B.ev("T.back")) === 1 && (await B.ev("T.nb.cells().length")) === 6, "...and nothing twice", await B.state());
+    await B.ev("T.saved()"); await sleep(50);
+    check((await B.ev("T.nb.leftOutstanding")) === 0 && (await B.ev(ASIDE)) === false, "...and once it is saved, no notebook is waited for", [await B.ev("T.nb.leftOutstanding"), await B.ev("T.said.slice(-4)")]);
   }
   // ---- both tabs changed and computed the same cell: both texts, and both results if they differ, one if they don't
   for (const [way, theirs] of [["differ", "41"], ["are the same", "42"]]) {
