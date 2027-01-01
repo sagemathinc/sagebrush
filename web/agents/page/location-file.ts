@@ -471,6 +471,9 @@ function guardLeave() {
 }
 
 /** Whether text of the person's in a location's file isn't written there, in a tab here or left waiting with its chat. */
+/** The names of the computers' whiteboards here with something typed in an open note or code item, which isn't in their files yet. */
+export const notesTyped = (): string[] => [...unsavedDocs].flatMap(([f, k]) => { const [place, path] = JSON.parse(k.slice(KEPT.length)); return inNote.get(f)?.() && place.startsWith("machine:") ? [path.split("/").pop()] : []; });
+const inNote = new WeakMap<() => boolean, () => boolean>();
 export const locationsUnsaved = () => [...unsavedDocs.keys()].some((f) => f());
 /** The bar's clicks, per tab: one not settled yet, and from when the question shown takes answers. */
 type Clicks = { clicked: boolean; from: number };
@@ -936,6 +939,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   // (while it closes too: until the close has written or copied it, the text is only here)
   const isUnsaved = () => (!gone && !inDoc()) || !!bd?.writing() || !!bd?.kept() || doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
   unsavedDocs.set(isUnsaved, key);
+  if (bd) inNote.set(isUnsaved, () => bd.noteChanged());
   // (the place registered again under its id (a machine back, Cloud loaded again): the doc on the old one is let go, never
   //  written through again, and another goes on from it on the new one, under the same editor: what's typed meanwhile is in
   //  it, and the caret stays. The place gone, not only for this moment: the tab says so)

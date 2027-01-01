@@ -46,10 +46,11 @@ try {
     // (the sign-out, from another tab's menu)
     await Q.send("Page.navigate", { url: `${origin}/board/?new=python` }); await Q.until(signedIn, 60_000); await Q.send("Page.bringToFront");
     await Q.ev(`(document.querySelector('${SLOT} .sbacct-btn').click(), [...document.querySelectorAll('${SLOT} .sbacct-menu button')].find((b) => b.textContent === "Sign out").click(), 1)`);
-    // (its question, whichever it is: its last button signs out)
-    const LAST = `[...document.querySelectorAll("dialog[open] button")].at(-1)`;
-    await Q.until(`!!${LAST}`, 15_000); await Q.ev(`(${LAST}.click(), 1)`);
-    for (const end = Date.now() + 15_000; outs === before && Date.now() < end; ) await sleep(50);
+    // (each of its questions, as it comes: the last button goes on signing out)
+    const asked = [], NEXT = `(() => { const d = [...document.querySelectorAll("dialog[open]")].at(-1), b = d && [...d.querySelectorAll("button")].at(-1); if (!b || d.dataset.answered) return ""; const t = d.innerText; d.dataset.answered = "1"; b.click(); return t; })()`;
+    // (15 s for each question from the press before it, and for the sign-out from the last answer)
+    for (let end = Date.now() + 15_000; outs === before && Date.now() < end; await sleep(50)) { const t = await Q.ev(NEXT).catch(() => ""); if (t) { asked.push(t); end = Date.now() + 15_000; } }
+    ok(/"Untitled board" is still open/.test(asked[1]), "its second question names the whiteboard with the open note", asked);
     ok(outs === before + 1 && await seen(Q, `document.readyState === "complete" && !(${signedIn})`), "signed out from another tab", outs);
   };
 
