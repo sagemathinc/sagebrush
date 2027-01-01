@@ -14,8 +14,10 @@ import { newDevice, pairedClient } from "../client.mjs";
 import { check, until } from "../kit.mjs";
 
 const { ok: row, done } = check("docker"), began = Date.now();
+/** What's printed: of a link, nothing after its "#". */
+const plain = (t) => t.replace(/#[^\s"]+/g, "#…");
 /** A row. What a red one saw is printed at length, as nobody can look again afterwards. */
-const ok = (good, what, seen) => { if (!row(good, what) && seen !== undefined) console.log((typeof seen === "string" ? seen : JSON.stringify(seen, null, 1)).replace(/#pair=[^\s"]+/g, "#…").slice(0, 4000).replace(/^/gm, "     | ")); return !!good; };
+const ok = (good, what, seen) => { if (!row(good, what) && seen !== undefined) console.log(plain(typeof seen === "string" ? seen : JSON.stringify(seen, null, 1)).slice(0, 4000).replace(/^/gm, "     | ")); return !!good; };
 /** A part of the run: what stops it is a red row, and the next part goes on. None begins when the job's time is nearly over. */
 const part = async (what, f) => {
   if (Date.now() - began > 19 * 60_000) { ok(false, `${what}: no time was left for it`); return; }
@@ -36,10 +38,11 @@ copyFileSync(process.execPath, join(proj, "bun")); copyFileSync(join(here, "prob
 cpSync(join(here, "../stubs/claude"), join(proj, "claude.mjs"));
 writeFileSync(join(proj, "claude"), `#!/bin/sh\nexec '${join(proj, "bun")}' '${join(proj, "claude.mjs")}' "$@"\n`, { mode: 0o755 });
 const whose = () => [proj, ...["bun", "probe.py", "claude.mjs", "claude"].map((f) => join(proj, f))].map((f) => { const s = statSync(f); return `${f} ${s.uid}:${s.gid} ${s.mode.toString(8)}`; }).join("\n"), whoseFirst = whose();
-const say = (what) => () => new Response(what);
+// (in a process of their own: this one waits for its commands, and can't answer meanwhile)
+const services = spawn(process.execPath, ["-e", `const say = (what) => () => new Response(what);
 Bun.serve({ hostname: "0.0.0.0", port: 18080, fetch: say("COMPUTER-ALL") });
 Bun.serve({ hostname: "127.0.0.1", port: 18081, fetch: say("COMPUTER-LOOPBACK") });
-Bun.serve({ hostname: "::", port: 18082, ipv6Only: true, fetch: say("COMPUTER-SIX") });
+Bun.serve({ hostname: "::", port: 18082, ipv6Only: true, fetch: say("COMPUTER-SIX") });`], { stdio: "inherit" });
 const gateway = must("docker", "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}");
 const lan = Object.entries(networkInterfaces()).filter(([n]) => !/^(lo|docker|br-|veth)/.test(n)).flatMap(([, l]) => l).find((x) => x.family === "IPv4").address;
 // (the cloud's address for passes, as this computer would have it; and "the internet")
@@ -47,13 +50,14 @@ for (const l of ["ip link add sbmeta type dummy", "ip addr add 169.254.169.254/3
   "ip netns add sbnet", "ip link add sbv0 type veth peer name sbv1 netns sbnet", "ip addr add 203.0.113.1/24 dev sbv0", "ip link set sbv0 up",
   "ip -n sbnet addr add 203.0.113.2/24 dev sbv1", "ip -n sbnet link set sbv1 up", "ip -n sbnet link set lo up", "ip -n sbnet route add default via 203.0.113.1"]) must("sudo", ...l.split(" "));
 const inNet = (...a) => spawn("sudo", ["ip", "netns", "exec", "sbnet", process.execPath, ...a], { stdio: "inherit", cwd: root });
-const procs = [inNet("-e", `Bun.serve({ hostname: "0.0.0.0", port: 18080, fetch: () => new Response("INTERNET") })`),
+const procs = [services, inNet("-e", `Bun.serve({ hostname: "0.0.0.0", port: 18080, fetch: () => new Response("INTERNET") })`),
   inNet("host/src/relay/main.ts", "--origin", "ws://203.0.113.2:41970", "--open", "--hostname", "0.0.0.0", "--port", "41970")];
 const SIX = "2001:db8:5b::";
 must("docker", "network", "create", "--ipv6", "--subnet", `${SIX}/64`, "sbsix");
 must("docker", "run", "-d", "--name", "neighbour", "--entrypoint", "python3", IMAGE, "-m", "http.server", "18080");
 const neighbour = must("docker", "inspect", "neighbour", "-f", "{{.NetworkSettings.IPAddress}}");
 if (!(await until(() => sh("curl", "-sf", "-m", "2", "http://203.0.113.2:18080/").out === "INTERNET", 20_000))) throw new Error("the stand-in for the internet didn't come up");
+if (!(await until(() => [["127.0.0.1:18080", "COMPUTER-ALL"], ["127.0.0.1:18081", "COMPUTER-LOOPBACK"], ["[::1]:18082", "COMPUTER-SIX"]].every(([at, what]) => sh("curl", "-sf", "-m", "2", `http://${at}/`).out === what), 20_000))) throw new Error("the computer's own services didn't come up");
 
 // ---- the line
 const RELAY = "ws://203.0.113.2:41970";
@@ -104,8 +108,8 @@ await part("from the line to a turn", async () => {
 r = docker(...line("sb", { docker: ["--add-host", "host.docker.internal:host-gateway"] }));
 ok(r.code === 0, "the line starts a container", r.out);
 b = await browser("sb");
-ok(b.reply?.result?.paired === "new", "a browser pairs by the link, through the relay", { out: b.p.out.replace(/#\S+/g, "#…"), reply: b.reply, log: docker("logs", "sb").out.slice(-800) });
-if (!b.client) console.log(JSON.stringify(b.failed ?? b.reply ?? null), docker("logs", "sb").out);
+ok(b.reply?.result?.paired === "new", "a browser pairs by the link, through the relay", { out: b.p.out, reply: b.reply, log: docker("logs", "sb").out.slice(-800) });
+if (!b.client) console.log(plain(`${JSON.stringify(b.failed ?? b.reply ?? null)} ${docker("logs", "sb").out}`));
 const hello = await turn(b.client, "hello from the test");
 ok(hello?.includes("stub reply to: hello from the test"), "an agent finishes a turn in it", hello?.slice(-500));
 console.log(`(from the line to the end of the first turn: ${((Date.now() - t0) / 1000).toFixed(1)} s, the image there already)`);
@@ -155,7 +159,7 @@ let left = existsSync(join(proj, "trap.txt")) ? readFileSync(join(proj, "trap.tx
 ok(left.includes(`${process.getuid()}\n`) && !/^0$/m.test(left) && /CapBnd:\s*0+$/m.test(left) && !/Cap\w+:\s*0*[1-9a-f]/m.test(left), "docker exec ... sagebrush-host: what lies in the volumes runs with no more rights than an agent's", left);
 r = docker("exec", "-u", "0", "sb", "/usr/local/bin/sagebrush-host", "container");
 ok(r.code === 0 && r.out.includes(`Agents reach these folders of this computer: ${proj}.`), "…and what's open is said by the image's own program, whatever lies in the agents' folder", r);
-docker("exec", "sb", "sh", "-c", "cd /var/lib/sagebrush/host/bin && mv -T kept current && rm -rf /home/agent/.local/bin /home/agent/.profile");
+docker("exec", "sb", "sh", "-c", "cd /var/lib/sagebrush/host/bin && mv -T kept current; cd /home/agent && rm -f .profile; cd .local/bin && rm -f id env setpriv cat sleep sh jq sagebrush-host");
 });
 
 // ---- stopped, started again, killed
@@ -174,7 +178,7 @@ for (const [what, ...cmd] of [["after a stop and a start", "start", "sb"], ["aft
 
 // ---- changed later, as the container itself says: put aside, the same line with the change, on the same volumes, for the same
 // browser; here with a second folder, to be read only, which stays so
-const papers = join(home, "papers"); mkdirSync(papers); writeFileSync(join(papers, "one.txt"), "one");
+const papers = join(home, "papers"); mkdirSync(papers); writeFileSync(join(papers, "one.txt"), "one\n");
 for (const to of ["open", "closed"]) await part(`changed to ${to}`, async () => {
   const said = docker("exec", "sb", "sagebrush-host", "container").out, aside = /^ +(docker stop ([0-9a-f]{12}) && docker rename \2 sagebrush-before)$/m.exec(said);
   ok(aside && said.includes(`${to === "open" ? "with" : "without"} -e SB_NETWORK=open`) && said.includes(proj) && !/docker run /.test(said), `it says what is open now, and how to change the network to ${to}, without a line that could open more`, said);
@@ -203,7 +207,7 @@ ok(r.code === 0 && r.out.includes(`${proj} -> ${proj} (may write: true)`) && r.o
 
 // ---- where the person chose to have it open, the same questions: each way is seen open, so the rows above say something
 const six = docker("network", "inspect", "sbsix", "-f", "{{range .IPAM.Config}}{{.Gateway}} {{end}}").out.split(" ").find((x) => x.includes(":"))?.replace(/\/.*/, "") ?? `${SIX}1`;
-const sixAsk = { tcp: { ...ask.tcp, "the computer over IPv6": [six, 18082] } };
+const sixAsk = { names: ask.names, tcp: { ...ask.tcp, "the computer over IPv6": [six, 18082] } };
 await part("with the network open", async () => {
 docker(...line("sbopen", { env: { SB_NETWORK: "open" }, docker: ["--network", "sbsix", "--add-host", "host.docker.internal:host-gateway"] }));
 docker("network", "connect", "bridge", "sbopen");
@@ -311,7 +315,10 @@ r = await refusal();
 ok(/couldn't write in .*roots/.test(r) && !/chown|chmod|sudo/.test(r), "refused: a folder of root's, named, and no command that would change its owner", r);
 });
 await part("the computer afterwards", async () => {
-ok(sh("curl", "-sf", "-m", "3", "http://127.0.0.1:18080/").out === "COMPUTER-ALL" && !/table inet sagebrush/.test(must("sudo", "nft", "list", "ruleset")), "the computer's own network has none of its rules");
+r = sh("curl", "-sS", "-f", "-m", "3", "http://127.0.0.1:18080/");
+ok(r.out === "COMPUTER-ALL", "the computer's own services answer as before", r);
+const ruleset = must("sudo", "nft", "list", "ruleset");
+ok(!/table inet sagebrush/.test(ruleset), "the computer's own network has none of its rules", ruleset);
 ok(whose() === whoseFirst, "after all of this, what lay in the chosen folder has the owner and the rights it had", { before: whoseFirst, after: whose() });
 console.log(docker("history", "--format", "{{.Size}}\t{{.CreatedBy}}", IMAGE).out.split("\n").filter((l) => !/^0B/.test(l)).map((l) => l.slice(0, 150)).join("\n"));
 console.log(`(files left in the chosen folder: ${readdirSync(proj).join(", ")})`);
