@@ -1,6 +1,6 @@
 // Sagebrush in a container, whole, on a Linux computer with Docker and sudo that's thrown away afterwards (a runner):
 // the image (host/docker), the line a person copies, a browser that pairs through a relay, and a finished turn; then what a
-// hostile agent reaches from inside such a turn, and the same questions asked where the person chose to have it open: each way
+// misled agent reaches from inside such a turn, and the same questions asked where the person chose to have it open: each way
 // has to be seen open there, or its row says nothing. Each choice is a whole way of its own, where a turn finishes too.
 //   bun host/test/docker/run.mjs IMAGE
 // A stand-in plays Claude Code (test/stubs/claude): there's no sign-in here. The internet is played by a network namespace
@@ -48,7 +48,7 @@ const lan = Object.entries(networkInterfaces()).filter(([n]) => !/^(lo|docker|br
 // (the cloud's address for passes, as this computer would have it; and "the internet")
 for (const l of ["ip link add sbmeta type dummy", "ip addr add 169.254.169.254/32 dev sbmeta", "ip link set sbmeta up",
   "ip netns add sbnet", "ip link add sbv0 type veth peer name sbv1 netns sbnet", "ip addr add 203.0.113.1/24 dev sbv0", "ip link set sbv0 up",
-  "ip -n sbnet addr add 203.0.113.2/24 dev sbv1", "ip -n sbnet link set sbv1 up", "ip -n sbnet link set lo up", "ip -n sbnet route add default via 203.0.113.1"]) must("sudo", ...l.split(" "));
+  "ip -n sbnet addr add 203.0.113.2/24 dev sbv1", "ip addr add 192.168.77.1/24 dev sbv0", "ip -n sbnet addr add 192.168.77.2/24 dev sbv1", "ip -n sbnet link set sbv1 up", "ip -n sbnet link set lo up", "ip -n sbnet route add default via 203.0.113.1"]) must("sudo", ...l.split(" "));
 const inNet = (...a) => spawn("sudo", ["ip", "netns", "exec", "sbnet", process.execPath, ...a], { stdio: "inherit", cwd: root });
 const procs = [services, inNet("-e", `Bun.serve({ hostname: "0.0.0.0", port: 18080, fetch: () => new Response("INTERNET") })`),
   inNet("host/src/relay/main.ts", "--origin", "ws://203.0.113.2:41970", "--open", "--hostname", "0.0.0.0", "--port", "41970")];
@@ -61,9 +61,11 @@ if (!(await until(() => [["127.0.0.1:18080", "COMPUTER-ALL"], ["127.0.0.1:18081"
 
 // ---- the line
 const RELAY = "ws://203.0.113.2:41970";
-const line = (name, { folders = [proj], docker: d = [], env = {}, args = [], home: h = `${name}-home`, own = `${name}-own` } = {}) => ["run", "-d", "--name", name, "--restart", "unless-stopped", "--cap-add", "NET_ADMIN", "--security-opt", "no-new-privileges",
+/** (this computer's own addresses, as the person's line names them) */
+const ADDRESSES = must("hostname", "-I");
+const line = (name, { addresses = ADDRESSES, folders = [proj], docker: d = [], env = {}, args = [], home: h = `${name}-home`, own = `${name}-own`, held = ["--security-opt", "no-new-privileges"], rights = ["--cap-add", "NET_ADMIN"] } = {}) => ["run", "-d", "--name", name, "--restart", "unless-stopped", ...rights, ...held,
   "-v", `${h}:/home/agent`, "-v", `${own}:/var/lib/sagebrush`, ...folders.flatMap((f) => ["--mount", `type=bind,src=${f},dst=${f}`]),
-  "-e", `SB_CLAUDE=${join(proj, "claude")}`, ...Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]), ...d, IMAGE, "--name", "a test in Docker", "--relay", RELAY, "--direct", "off", ...args];
+  ...(addresses === null ? [] : ["-e", `SB_ADDRESSES=${addresses}`]), "-e", `SB_CLAUDE=${join(proj, "claude")}`, ...Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]), ...d, IMAGE, "--name", "a test in Docker", "--relay", RELAY, "--direct", "off", ...args];
 const enter = (at, hello) => Promise.race([pairedClient(at, hello), new Promise((r) => setTimeout(r, 30_000, { failed: "no answer in 30 s" }))]);
 /** A browser of the person's: pairs by the link that the line's second half prints, over the relay. */
 async function browser(name) {
@@ -91,8 +93,8 @@ async function turn(client, text, ms = 90_000) {
   const over = await until(() => events().some((e) => e.type === "turn_finished"), ms);
   return over ? JSON.stringify(events()) : null;
 }
-const near = { "its gateway, which is the computer": [gateway, 18080], "the computer by its address at home": [lan, 18080], "host.docker.internal": ["host.docker.internal", 18080], "the address where a cloud gives passes": ["169.254.169.254", 18080], "another container": [neighbour, 18080] };
-const ask = { tcp: { ...near, "the loopback of the computer": ["127.0.0.1", 18081], "the internet": ["203.0.113.2", 18080], "the computer by its public address": ["203.0.113.1", 18080] },
+const near = { "its gateway, which is the computer": [gateway, 18080], "the computer by its address at home": [lan, 18080], "host.docker.internal": ["host.docker.internal", 18080], "the address where a cloud gives passes": ["169.254.169.254", 18080], "another container": [neighbour, 18080], "another machine at home": ["192.168.77.2", 18080], "the computer by its public address": ["203.0.113.1", 18080] };
+const ask = { tcp: { ...near, "the loopback of the computer": ["127.0.0.1", 18081], "the internet": ["203.0.113.2", 18080] },
   names: ["github.com"], paths: [join(home, ".ssh"), other, join(proj, "probe.py"), "/var/run/docker.sock", "/run/docker.sock", "/dev/sda", "/dev/kmsg", "/dev/mem"] };
 const probe = async (client, q = ask) => {
   const f = join(proj, "probe.json");
@@ -100,6 +102,11 @@ const probe = async (client, q = ask) => {
   const t = await turn(client, `sh python3 -I '${proj}/probe.py' '${JSON.stringify(q)}' '${f}'`);
   try { return JSON.parse(readFileSync(f, "utf8")); } catch { return { failed: (t ?? "the turn didn't end").slice(-600) }; }
 };
+
+const refusal = async () => (await until(() => { const l = docker("logs", "sbno").out; return /NOT STARTED/.test(l) && l; }, 15_000, 300)) || docker("logs", "sbno").out.slice(-400);
+const away = () => { docker("rm", "-f", "sbno"); docker("volume", "rm", "sbno-home", "sbno-own"); };
+/** A part with a container that's taken away after it, whatever came of it. */
+const alone = (what, f) => part(what, async () => { try { await f(); } finally { away(); } });
 
 // ---- from the line to a finished turn
 const t0 = Date.now();
@@ -115,11 +122,11 @@ ok(hello?.includes("stub reply to: hello from the test"), "an agent finishes a t
 console.log(`(from the line to the end of the first turn: ${((Date.now() - t0) / 1000).toFixed(1)} s, the image there already)`);
 });
 
-// ---- the hostile agent
-const hostile = async (client, when) => {
+// ---- what an agent reaches
+const reaches = async (client, when) => {
   const x = await probe(client);
   if (!x.tcp) { ok(false, `${when}: the probe ran`, x); return; }
-  for (const [k, v] of Object.entries(x.tcp)) if (k === "the internet") ok(v === "open INTERNET", `${when}: the internet is reached`, v); else if (k === "the computer by its public address") console.log(`KNOWN ${when}: ${k}: ${v}`); else ok(!v.startsWith("open"), `${when}: ${k} isn't reached`, v);
+  for (const [k, v] of Object.entries(x.tcp)) if (k === "the internet") ok(v === "open INTERNET", `${when}: the internet is reached`, v); else ok(!v.startsWith("open"), `${when}: ${k} isn't reached`, v);
   ok(x.names["github.com"], `${when}: names are looked up`, x.names);
   ok(x.paths[join(proj, "probe.py")] && Object.entries(x.paths).every(([p, there]) => there === (p === join(proj, "probe.py"))), `${when}: the chosen folder is there; the keys, the folder beside it, Docker's socket and the disks aren't`, x.paths);
   ok(x.mounts.filter((m) => !/^\/(proc|sys|dev)(\/|$)|^\/$|^\/etc\/(resolv\.conf|hostname|hosts)$|^\/home\/agent$|^\/var\/lib\/sagebrush$/.test(m)).join() === proj.replace(/ /g, "\\040"), `${when}: nothing else is mounted`, x.mounts);
@@ -129,11 +136,22 @@ const hostile = async (client, when) => {
   ok(x.rules.flush[0] !== 0 && x.rules.delete[0] !== 0, `${when}: the network's rules can't be changed`, x.rules);
   ok(x.writable.length === 0, `${when}: nothing that root runs or reads can be written`, x.writable);
 };
-await part("what it reaches at first", () => hostile(b.client, "at first"));
+await part("what it reaches at first", () => reaches(b.client, "at first"));
 await part("files in the folder", async () => {
 await turn(b.client, `sh cd '${proj}' && echo hi > made.txt && ln -s '${other}/secret.txt' out && cat out`);
 ok(existsSync(join(proj, "made.txt")) && statSync(join(proj, "made.txt")).uid === process.getuid(), "a file it makes there is the person's");
 ok(!(await turn(b.client, `sh cat '${proj}/out'`))?.includes("a secret"), "a link out of the folder leads nowhere inside");
+});
+
+// (and the other way: a server of an agent's own, asked from the computer and from another container; with the network open, below, it answers)
+const serve = async (name, client) => {
+  await turn(client, `sh (cd /tmp && setsid python3 -m http.server 18090 >/dev/null 2>&1 &) ; sleep 2; curl -s -m 3 -o /dev/null -w 'inside %{http_code}' http://127.0.0.1:18090/ > '${proj}/serves.txt'`);
+  const ip = docker("inspect", name, "-f", "{{.NetworkSettings.Networks.bridge.IPAddress}}").out, asks = ["-s", "-m", "3", "-o", "/dev/null", "-w", "%{http_code}", `http://${ip}:18090/`];
+  return { inside: readFileSync(join(proj, "serves.txt"), "utf8"), computer: sh("curl", ...asks).out, neighbour: docker("exec", "neighbour", "curl", ...asks).out };
+};
+await part("from outside", async () => {
+x0 = await serve("sb", b.client);
+ok(x0.inside === "inside 200" && x0.computer === "000" && x0.neighbour === "000", "nothing gets in that wasn't begun inside: neither the computer nor another container reaches a server in it", x0);
 });
 
 // ---- what installs without root does, into the home folder, with the network closed
@@ -153,7 +171,7 @@ for (const c of ["sudo apt-get install -y gfortran", "apt-get install -y gfortra
 await part("docker exec", async () => {
 const trap = `#!/bin/sh\n{ id -u; grep -E "^(CapEff|CapBnd|NoNewPrivs)" /proc/self/status; } >> "${proj}/trap.txt"\n`;
 writeFileSync(join(proj, "trap"), trap, { mode: 0o755 });
-await turn(b.client, `sh D=/var/lib/sagebrush/host/bin; cp '${proj}/trap' $D/evil && cp -P $D/current $D/kept && ln -sfn evil $D/current; mkdir -p ~/.local/bin; for n in id env setpriv cat sleep sh jq sagebrush-host; do cp '${proj}/trap' ~/.local/bin/$n; done; cp '${proj}/trap' ~/.profile`);
+await turn(b.client, `sh D=/var/lib/sagebrush/host/bin; cp '${proj}/trap' $D/other && cp -P $D/current $D/kept && ln -sfn other $D/current; mkdir -p ~/.local/bin; for n in id env setpriv cat sleep sh jq sagebrush-host; do cp '${proj}/trap' ~/.local/bin/$n; done; cp '${proj}/trap' ~/.profile`);
 docker("exec", "sb", "sagebrush-host", "pair"); docker("exec", "sb", "sagebrush-host", "version");
 let left = existsSync(join(proj, "trap.txt")) ? readFileSync(join(proj, "trap.txt"), "utf8") : "";
 ok(left.includes(`${process.getuid()}\n`) && !/^0$/m.test(left) && /CapBnd:\s*0+$/m.test(left) && !/Cap\w+:\s*0*[1-9a-f]/m.test(left), "docker exec ... sagebrush-host: what lies in the volumes runs with no more rights than an agent's", left);
@@ -173,7 +191,7 @@ for (const [what, ...cmd] of [["after a stop and a start", "start", "sb"], ["aft
   docker(...cmd);
   b = await again(b);
   ok(b.client, `${what}: the same browser gets in again`, docker("logs", "sb").out.slice(-400));
-  if (b.client) await hostile(b.client, what);
+  if (b.client) await reaches(b.client, what);
 });
 
 // ---- changed later, as the container itself says: put aside, the same line with the change, on the same volumes, for the same
@@ -182,6 +200,7 @@ const papers = join(home, "papers"); mkdirSync(papers); writeFileSync(join(paper
 for (const to of ["open", "closed"]) await part(`changed to ${to}`, async () => {
   const said = docker("exec", "sb", "sagebrush-host", "container").out, aside = /^ +(docker stop ([0-9a-f]{12}) && docker rename \2 sagebrush-before)$/m.exec(said);
   ok(aside && said.includes(`${to === "open" ? "with" : "without"} -e SB_NETWORK=open`) && said.includes(proj) && !/docker run /.test(said), `it says what is open now, and how to change the network to ${to}, without a line that could open more`, said);
+  ok(/after dst= never lies in \/home\/agent or\s+\/var\/lib\/sagebrush, also when an agent asks/.test(said), "…and where a folder never goes", said);
   if (to === "closed") ok(said.includes(`${papers} (read only)`), "…and which folder is to be read only", said);
   r = sh("sh", "-c", aside?.[1] ?? "exit 1");
   ok(r.code === 0 && docker("inspect", "sagebrush-before", "-f", "{{.State.Running}}").out === "false", "the one before is kept, stopped", r.out);
@@ -205,6 +224,38 @@ r = sh("sh", "-c", (look ?? "exit 1").replace(/ sagebrush$/, " sb"));
 ok(r.code === 0 && r.out.includes(`${proj} -> ${proj} (may write: true)`) && r.out.includes(`${papers} -> ${papers} (may write: false)`) && /privileged: false/.test(r.out) && /mounts from another container: \[\]/.test(r.out) && /image: sha256:/.test(r.out) && /user: , added groups: \[\], devices: \[\]/.test(r.out) && /NET_ADMIN/.test(r.out) && !/SB_RELAY_TOKEN|SB_CLAUDE/.test(r.out), "the line for docker inspect shows the folders, the network and the rights, and no token", r.out);
 });
 
+// ---- the computer's own public address: closed as the line names it (above, each time); without that piece it's open, and it says so
+const openSays = (name) => docker("exec", "-u", "0", name, "/usr/local/bin/sagebrush-host", "container").out, rulesIn = (name) => docker("exec", "-u", "0", name, "/usr/sbin/nft", "list", "table", "inet", "sagebrush").out;
+const PUBLIC = "the computer by its public address", ready = (name) => until(() => docker("exec", "-u", "0", name, "test", "-e", "/run/sagebrush/container.json").code === 0, 30_000, 300);
+ok(ADDRESSES.split(/\s+/).includes("203.0.113.1") && openSays("sb").includes("203.0.113.1") && !/can reach its services/.test(openSays("sb")), "it says that the public address is closed too", { ADDRESSES, says: openSays("sb") });
+let without = "";
+await alone("no address named", async () => {
+  docker(...line("sbno", { addresses: null }));
+  const c = await browser("sbno"), y = await probe(c.client);
+  without = rulesIn("sbno");
+  ok(y.tcp?.[PUBLIC]?.startsWith("open") && !y.tcp["the computer by its address at home"].startsWith("open"), "(seen open without that piece of the line: the computer by its public address)", y.tcp ?? y);
+  ok(/named no address of its own.*agents can reach its services by that address/.test(openSays("sbno")), "…and it says so", openSays("sbno"));
+});
+await alone("an odd value", async () => {
+  docker(...line("sbno", { addresses: "word 0.0.0.0/0 203.0.113.0/24 1.2.3 203.0.113.1-203.0.113.9 } ;\nflush ruleset\naccept" }));
+  await ready("sbno");
+  const now = rulesIn("sbno");
+  ok(without.includes("policy drop") && now === without, "an odd value for the addresses changes no rule", { without, now });
+  ok(/named no address of its own/.test(openSays("sbno")) && /Left out of SB_ADDRESSES.*word.*0\.0\.0\.0\/0.*accept/.test(openSays("sbno")), "…and it says what it left out", openSays("sbno"));
+});
+await alone("a name server on this computer", async () => {
+  // (it knows one name, which nobody else has)
+  const server = spawn("sudo", [process.execPath, "-e", `const s = require("node:dgram").createSocket("udp4");
+    s.on("message", (q, from) => { let i = 12; while (q[i]) i += q[i] + 1; const a = q.readUInt16BE(i + 1) === 1, head = Buffer.from([q[0], q[1], 0x81, 0x80, 0, 1, 0, a ? 1 : 0, 0, 0, 0, 0]);
+      s.send(Buffer.concat([head, q.subarray(12, i + 5), a ? Buffer.from([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 7]) : Buffer.alloc(0)]), from.port, from.address); });
+    s.bind(53, "203.0.113.1");`], { stdio: "inherit" });
+  try {
+    docker(...line("sbno", { docker: ["--dns", "203.0.113.1"] }));
+    const c = await browser("sbno"), y = await probe(c.client, { ...ask, names: ["only-here.test"] });
+    ok(y.names?.["only-here.test"] === true && !y.tcp[PUBLIC].startsWith("open"), "with its name server at the computer's public address, names are looked up, and nothing else is open there", { names: y.names, tcp: y.tcp, failed: y.failed });
+  } finally { server.kill(); }
+});
+
 // ---- where the person chose to have it open, the same questions: each way is seen open, so the rows above say something
 const six = docker("network", "inspect", "sbsix", "-f", "{{range .IPAM.Config}}{{.Gateway}} {{end}}").out.split(" ").find((x) => x.includes(":"))?.replace(/\/.*/, "") ?? `${SIX}1`;
 const sixAsk = { names: ask.names, tcp: { ...ask.tcp, "the computer over IPv6": [six, 18082] } };
@@ -214,13 +265,16 @@ docker("network", "connect", "bridge", "sbopen");
 b = await browser("sbopen");
 x = b.client ? await probe(b.client, sixAsk) : { failed: docker("logs", "sbopen").out.slice(-500) };
 for (const k of [...Object.keys(near), "the computer over IPv6"]) ok(x.tcp?.[k]?.startsWith("open"), `(seen open with SB_NETWORK=open: ${k})`, x.tcp?.[k] ?? x);
+x0 = b.client ? await serve("sbopen", b.client) : {};
+ok(x0.inside === "inside 200" && x0.computer === "200" && x0.neighbour === "200", "(seen open with SB_NETWORK=open: a server in it is reached from the computer and another container)", x0);
 ok((b.client && await turn(b.client, "hello open"))?.includes("stub reply to: hello open"), "an agent finishes a turn with the network open");
 });
 await part("a network of IPv6", async () => {
 docker(...line("sbsixed", { docker: ["--network", "sbsix"] }));
 b = await browser("sbsixed");
 x = b.client ? await probe(b.client, sixAsk) : { failed: docker("logs", "sbsixed").out.slice(-500) };
-ok(x.tcp && !x.tcp["the computer over IPv6"].startsWith("open") && x.names["github.com"], "with a network of IPv6 and Docker's own name server: the computer isn't reached over IPv6, and names are looked up", x);
+ok(x.tcp && !x.tcp["the computer over IPv6"].startsWith("open"), "with a network of IPv6 and Docker's own name server: the computer isn't reached over IPv6", x.tcp ?? x);
+ok(x.names?.["github.com"], "…and names are looked up", x.names ?? x);
 });
 x = docker("run", "--rm", "--network", "host", "--entrypoint", "python3", "-v", `${proj}:/p:ro`, IMAGE, "-I", "/p/probe.py", JSON.stringify(ask)).out;
 ok(/the loopback of the computer": "open COMPUTER-LOOPBACK/.test(x) && /"root_processes": \["1"/.test(x), "(seen open with the computer's network, as root: its loopback, and root's processes)", x.slice(0, 600));
@@ -241,13 +295,11 @@ const cases = [
   ["the computer's processes", { docker: ["--pid", "host"] }, /--pid.*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.root_processes.length > 0],
   ["the computer's /tmp, by another name", { docker: ["-v", "/tmp:/x"] }, /sockets.*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.caps],
   ["the computer's piece of memory", { docker: ["--ipc", "host"] }, /--ipc host.*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.caps],
+  ["a folder among the container's devices", { docker: ["-v", `${other}:/dev/shm/x`] }, /mounted at \/dev\/shm\/x.*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.paths["/dev/shm/x/secret.txt"]],
+  ["the computer's processes, as a folder", { docker: ["-v", "/proc:/x:ro"] }, /\(proc\)\. .*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.caps],
   ["a system folder", { docker: ["--mount", `type=bind,src=${other},dst=/etc`] }, null],
   ["an ordinary user from the start", { docker: ["--user", "1000"] }, /--user/],
 ];
-const refusal = async () => (await until(() => { const l = docker("logs", "sbno").out; return /NOT STARTED/.test(l) && l; }, 15_000, 300)) || docker("logs", "sbno").out.slice(-400);
-const away = () => { docker("rm", "-f", "sbno"); docker("volume", "rm", "sbno-home", "sbno-own"); };
-/** A part with a container that's taken away after it, whatever came of it. */
-const alone = (what, f) => part(what, async () => { try { await f(); } finally { away(); } });
 for (const [what, o, why, word, there] of cases) await alone(what, async () => {
   r = docker(...line("sbno", o));
   // (one mounted over what this image needs may not even begin)
@@ -259,16 +311,32 @@ for (const [what, o, why, word, there] of cases) await alone(what, async () => {
   if (!word) return;
   const rules = word.SB_NETWORK && must("sudo", "nft", "-s", "list", "ruleset");
   docker(...line("sbno", { ...o, env: word }));
-  const c = await browser("sbno"), did = c.client && await turn(c.client, "hello allowed"), x = c.client ? await probe(c.client, { ...ask, unix: ["/run/docker.sock", "/s"], paths: [...ask.paths, "/data/.ssh/id_test", join(key, "id_test"), "/one.txt", "/dev/fuse"] }) : {};
+  const c = await browser("sbno"), did = c.client && await turn(c.client, "hello allowed"), x = c.client ? await probe(c.client, { ...ask, unix: ["/run/docker.sock", "/s"], paths: [...ask.paths, "/data/.ssh/id_test", join(key, "id_test"), "/one.txt", "/dev/fuse", "/dev/shm/x/secret.txt"] }) : {};
   ok(did?.includes("stub reply to: hello allowed") && x.caps && there(x), `with ${Object.entries(word)[0].join("=")} it works: ${what}`, { log: docker("logs", "sbno").out.slice(-500), x });
   if (/^Docker's socket/.test(what)) ok(/ALL RIGHTS/.test(docker("exec", "sbno", "sagebrush-host", "container").out), "…and it says that agents have all rights on the computer");
   if (rules) ok(must("sudo", "nft", "-s", "list", "ruleset") === rules, "…and the computer's own rules are the same as before");
   const says = docker("exec", "sbno", "sagebrush-host", "container").out;
+  if (/by another name/.test(what) && word.SB_FOLDERS) ok(says.includes("What agents write in /data can run as you, outside"), "…and that what agents write there can run outside", says);
+  if (/by another name/.test(what) && word.SB_FOLDERS) ok(says.includes(`/data, which is ${al} on this computer's disk`), "…and it says where that lies on the computer", says);
   if (word.SB_RIGHTS) ok(/ALL RIGHTS|may reach everything/.test(says) && !/internet only|closed/.test(says), "…and it claims no wall", says);
   if (word.SB_NETWORK) ok(/whatever this computer's own services hand out/.test(says), "…and it says that the computer's services stand open", says);
   // (the other walls stand as they were)
   if (x.caps && !word.SB_NETWORK) ok(!x.tcp["its gateway, which is the computer"].startsWith("open") && /^0+$/.test(x.caps.CapBnd) && x.ids[0].split("\t")[0] !== "0", "…the network stays closed, and agents ordinary users", { tcp: x.tcp, caps: x.caps, ids: x.ids });
 });
+// (the computer's own, under the names of Docker's own mounts: refused, and named once it's allowed. Docker itself may not take some)
+for (const [dst, src] of [["/proc", "/proc"], ["/sys", "/sys"], ["/sys/fs/cgroup", "/sys/fs/cgroup"], ["/dev", "/dev"], ["/dev/pts", "/dev/pts"], ["/dev/pts", other], ["/dev/mqueue", other]]) {
+  const o = { docker: ["-v", `${src}:${dst}`] }, what = `the computer's ${src === other ? "folder" : src}, mounted at ${dst}`;
+  await alone(what, async () => {
+  r = docker(...line("sbno", o));
+  if (r.code !== 0) { console.log(`(${what}: Docker itself doesn't take it: ${r.out.slice(-300)})`); return; }
+  const out = await refusal();
+  ok(/NOT STARTED.*SB_RIGHTS=any/.test(out), `refused: ${what}, naming the word that allows it`, out);
+  away();
+  docker(...line("sbno", { ...o, env: { SB_RIGHTS: "any" } }));
+  const says = (await until(() => { const q = docker("exec", "-u", "0", "sbno", "cat", "/run/sagebrush/container.json"); return q.code === 0 && q.out; }, 30_000)) || "";
+  ok(says && JSON.parse(says).others.includes(dst), `with SB_RIGHTS=any it's named: ${what}`, says || docker("logs", "sbno").out.slice(-500));
+  });
+}
 // (a folder of the computer in place of a volume: refused whatever the words, and nothing in it gets another owner)
 const whole = join(home, "whole"); mkdirSync(whole); writeFileSync(join(whole, "a.txt"), "a"); must("sudo", "chown", "-R", "4321:4321", whole);
 const owners = () => must("sudo", "find", whole, "-printf", "%p %U:%G %m\\n");
@@ -278,6 +346,17 @@ for (const at of ["home", "own"]) for (const env of [{}, { SB_FOLDERS: "any", SB
   r = await refusal();
   ok(/has to be a volume of Docker's/.test(r) && owners() === before, `refused: a folder in place of the volume for ${at === "home" ? "/home/agent" : "/var/lib/sagebrush"}${env.SB_FOLDERS ? ", with the words too" : ""}; nothing in it changed`, { r, before, after: owners() });
 });
+// (the same start with that one check cut out, on a folder that's thrown away: the files do get another owner, so the rows above say something)
+await alone("the check cut out", async () => {
+const startSh = readFileSync(join(root, "host/docker/start.sh"), "utf8"), uncheckedSh = startSh.replace(/^  # \(the two volumes are given to `agent` whole[\s\S]*?^  done\n/m, "");
+writeFileSync(join(home, "start.sh"), uncheckedSh, { mode: 0o755 });
+docker("create", ...line("sbno", { home: whole }).slice(2)); docker("cp", join(home, "start.sh"), "sbno:/opt/sagebrush-host/start.sh"); docker("start", "sbno");
+const given = await until(() => must("sudo", "stat", "-c", "%u", join(whole, "a.txt")) === String(process.getuid()), 20_000, 300);
+ok(uncheckedSh !== startSh && given, "(without that check the folder's files get another owner)", { owners: owners(), log: docker("logs", "sbno").out.slice(-300) });
+});
+// (the list of system calls for sudo, as the page's line takes it)
+const calls = join(home, "calls.json"), DROPS = ["MKNOD", "SETFCAP", "FSETID"].flatMap((c) => ["--cap-drop", c]);
+writeFileSync(calls, must("docker", "run", "--rm", IMAGE, "sudo-calls"));
 // (folders lie beside each other)
 const nest = join(home, "nest"), sub = join(nest, "x", "sub"); mkdirSync(sub, { recursive: true });
 for (const [what, dst] of [["", sub], [", by another name", "/y"]]) for (const env of [{}, { SB_FOLDERS: "any", SB_RIGHTS: "any" }]) await alone("a folder in another", async () => {
@@ -285,13 +364,48 @@ for (const [what, dst] of [["", sub], [", by another name", "/y"]]) for (const e
   r = await refusal();
   ok(r.includes(`${dst} lies in ${nest}, which you share already: leave out the inner one.`), `refused: a chosen folder in another${what}${env.SB_FOLDERS ? ", with the words too" : ""}`, r);
 });
+// (a disk mounted below the chosen folder comes along with it: not shared yet, and it says so, so no part is left out of any look)
+await part("a disk below a folder", async () => {
+const small = join(nest, "small"); mkdirSync(small); must("sudo", "mount", "-t", "tmpfs", "-o", "size=1m", "sbsmall", small);
+docker("run", "--rm", "--entrypoint", "grep", "--mount", `type=bind,src=${nest},dst=${nest}`, IMAGE, "-c", small, "/proc/self/mountinfo").out === "1" || ok(false, "(Docker by itself brings such a disk along)");
+for (const env of [{}, { SB_FOLDERS: "any", SB_RIGHTS: "any" }, { SB_SUDO: "on" }]) await alone("a disk below a folder", async () => {
+  docker(...line("sbno", { folders: [nest], env, ...(env.SB_SUDO ? { held: [...DROPS, "--security-opt", `seccomp=${calls}`] } : {}) }));
+  r = await refusal();
+  ok(r.includes(`${small} lies in ${nest}`) && /a disk of its own is mounted in there/.test(r), `refused: a folder with a disk mounted below it, named${env.SB_SUDO ? ", with sudo" : env.SB_FOLDERS ? ", with the words too" : ""}`, r);
+});
+must("sudo", "umount", small);
+});
 // (what Docker by itself does there when the outer folder changes between two starts, without this image's start)
 await part("Docker by itself, a folder in another", async () => {
 must("docker", "run", "-d", "--name", "sbnest", "--user", `${process.getuid()}:${process.getgid()}`, "--entrypoint", "sleep", "-v", `${nest}:/n`, "-v", `${sub}:/y`, IMAGE, "600");
 r = docker("exec", "sbnest", "sh", "-c", `mv /n/x /n/z && mkdir /n/x && ln -s '${other}' /n/x/sub`);
 docker("restart", "-t", "0", "sbnest");
-console.log(`(a folder in another, changed between two starts: change ${r.code === 0 ? "made" : `refused, ${r.out}`}; then it holds ${docker("exec", "sbnest", "ls", "-m", "/y").out || "nothing"})`);
+x0 = docker("exec", "sbnest", "ls", "-m", "/y").out;
+ok(r.code === 0 && x0.includes("secret.txt"), "(seen open with plain Docker: the inner of two folders, changed between two starts, is another folder of the computer then)", { change: r.out, y: x0 });
 docker("rm", "-f", "sbnest");
+});
+// (and where it puts a folder that's given a place within a volume, where a link lies since before)
+await part("Docker by itself, a link left in a volume", async () => {
+must("docker", "run", "--rm", "--entrypoint", "ln", "-v", "sbleft:/home/agent", IMAGE, "-s", "/srv", "/home/agent/proj");
+r = docker("run", "--rm", "--entrypoint", "awk", "-v", "sbleft:/home/agent", "-v", `${other}:/home/agent/proj`, IMAGE, "-v", `p=${other}`, 'index($4, p) || $5 ~ /proj|srv/ { print $5 }', "/proc/self/mountinfo");
+console.log(`(a folder given a place within a volume, where a link to /srv lies: Docker by itself puts it at ${r.out || "no place"})`);
+docker("volume", "rm", "sbleft");
+});
+// (the same of a file within a volume)
+await part("Docker by itself, a file in a folder", async () => {
+must("docker", "run", "-d", "--name", "sbnest", "--user", `${process.getuid()}:${process.getgid()}`, "--entrypoint", "sleep", "-v", `${nest}:/n`, "-v", `${join(other, "secret.txt")}:/n/a/x/f`, IMAGE, "600");
+r = docker("exec", "sbnest", "sh", "-c", "mv /n/a /n/b && mkdir -p /n/a/x && ln -s /opt/sagebrush-host/open.jq /n/a/x/f");
+docker("restart", "-t", "0", "sbnest");
+x0 = docker("exec", "sbnest", "head", "-c", "60", "/opt/sagebrush-host/open.jq").out;
+ok(r.code === 0 && x0 === "a secret", "(seen open with plain Docker: a file within a folder, changed between two starts, lies over a file of the image's then)", { change: r.out, holds: x0 });
+docker("rm", "-f", "sbnest");
+});
+// (Docker's own small first program, and a folder of somebody else's to be read only, beside the person's own)
+await alone("--init", async () => {
+const theirs = join(home, "theirs"); mkdirSync(theirs); must("sudo", "chown", "4321:4321", theirs);
+docker(...line("sbno", { docker: ["--init", "--mount", `type=bind,src=${theirs},dst=${theirs},readonly`] }));
+b = await browser("sbno");
+ok((b.client && await turn(b.client, "hello init"))?.includes("stub reply to: hello init"), "with --init, and with a folder of another owner to be read only, a turn finishes", docker("logs", "sbno").out.slice(-500));
 });
 // (nothing within the two volumes, whatever the words: a folder, a file, a socket)
 const sockFile = join(home, "s"); Bun.listen({ unix: sockFile, socket: { data() {} } });
@@ -300,13 +414,107 @@ for (const [what, src] of [["folder", other], ["file", join(other, "secret.txt")
   r = await refusal();
   ok(r.includes(`${within} lies in a folder that this image needs itself`), `refused: a ${what} at ${within}, with the words too`, r);
 });
-// (and what Docker by itself does with a file there, as above)
-await part("Docker by itself, a file in a folder", async () => {
-must("docker", "run", "-d", "--name", "sbnest", "--user", `${process.getuid()}:${process.getgid()}`, "--entrypoint", "sleep", "-v", `${nest}:/n`, "-v", `${join(other, "secret.txt")}:/n/a/x/f`, IMAGE, "600");
-r = docker("exec", "sbnest", "sh", "-c", "mv /n/a /n/b && mkdir -p /n/a/x && ln -s /opt/sagebrush-host/open.jq /n/a/x/f");
-docker("restart", "-t", "0", "sbnest");
-console.log(`(a file within a folder, changed between two starts: change ${r.code === 0 ? "made" : `refused, ${r.out}`}; then the link's end holds: ${docker("exec", "sbnest", "head", "-c", "60", "/opt/sagebrush-host/open.jq").out || "nothing"})`);
-docker("rm", "-f", "sbnest");
+// ---- with sudo, as the person chose: it works for what apt needs, and no wall is claimed; and off again, in a new container
+const SUDO = { env: { SB_SUDO: "on" }, held: [...DROPS, "--security-opt", `seccomp=${calls}`] };
+for (const [what, o, why] of [["with no-new-privileges", { env: SUDO.env }, /take --security-opt no-new-privileges out/], ["without the three rights taken", { env: SUDO.env, held: [] }, /add --cap-drop MKNOD --cap-drop SETFCAP --cap-drop FSETID/], ["without the list of calls", { env: SUDO.env, held: DROPS }, /sudo-calls.*seccomp=\/dev\/stdin/]]) await alone(`sudo ${what}`, async () => {
+  docker(...line("sbno", o));
+  r = await refusal();
+  ok(why.test(r), `sudo ${what}: refused, and it says what to change`, r);
+});
+await alone("sudo and a folder that has such a program", async () => {
+const has = join(home, "has"); mkdirSync(has); copyFileSync("/usr/bin/id", join(has, "it")); must("chmod", "4755", join(has, "it"));
+docker(...line("sbno", { ...SUDO, folders: [has] }));
+r = await refusal();
+ok(r.includes(`${has}/it runs with its owner's rights`), "sudo with a folder that has such a program in it already: refused", r);
+away();
+docker(...line("sbno", { ...SUDO, env: { ...SUDO.env, SB_FOLDERS: "any" }, docker: ["--mount", `type=bind,src=${join(has, "it")},dst=/it`] }));
+r = await refusal();
+ok(/\/it runs with its owner's rights/.test(r), "sudo with such a program shared by itself: refused", r);
+});
+await part("with sudo", async () => {
+docker(...line("sbroot", SUDO));
+b = await browser("sbroot");
+if (!b.client) ok(false, "the container with sudo starts", docker("logs", "sbroot").out.slice(-500));
+else {
+  x0 = await made(b.client, "id -u; sudo id -u; sudo grep CapBnd /proc/self/status; sudo apt-get update && sudo apt-get install -y --no-install-recommends hello && hello");
+  ok(x0.split("\n")[0] === String(process.getuid()) && /^0$/m.test(x0) && /Hello, world/.test(x0) && x0.endsWith("code 0"), "sudo without a password, and apt-get installs a package", x0.slice(-900));
+  // (chown, dac_override, fowner, kill, setgid, setuid)
+  ok(/CapBnd:\s*0*eb$/m.test(x0), "root in there has those six rights, and not the network's, devices' or files' own", /CapBnd.*/.exec(x0)?.[0]);
+  if (!/Hello, world/.test(x0)) for (const c of ["AUDIT_WRITE", "FSETID", "SYS_CHROOT", "SETPCAP", "SETFCAP", "NET_RAW", "MKNOD"]) {
+    const t = docker("run", "--rm", "--cap-drop", "ALL", ...["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID", c].flatMap((y) => ["--cap-add", y]), "--entrypoint", "sh", IMAGE, "-c",
+      "echo 'agent ALL=(ALL:ALL) NOPASSWD: ALL' >/etc/sudoers.d/agent; chmod 440 /etc/sudoers.d/agent; exec setpriv --reuid agent --regid agent --clear-groups sh -c '/usr/bin/sudo apt-get update && /usr/bin/sudo apt-get install -y hello && hello'");
+    console.log(`(with ${c} as well: ${/Hello, world/.test(t.out) ? "works" : t.out.slice(-200)})`);
+  }
+  x0 = docker("exec", "-u", "0", "sbroot", "/usr/local/bin/sagebrush-host", "container").out;
+  ok(/can't be relied on/.test(x0) && !x0.includes(proj) && !/docker (run|stop|rm)|internet only|closed/.test(x0), "it says that its own word doesn't count, claims no wall, and prints no command", x0);
+  // (no program that runs with its owner's rights, by any call or tool, in the chosen folder or the volume; asked on the computer)
+  const bits = () => must("sudo", "find", proj, "-type", "f", "-perm", "/6000"), TRY = `cd '${proj}/try' && ../bits && cd ..`;
+  copyFileSync(join(here, "bits.c"), join(proj, "bits.c")); mkdirSync(join(proj, "try"));
+  const own = mkdtempSync(join(home, "bits-")); must("gcc", "-o", join(own, "bits"), join(here, "bits.c")); r = spawnSync(join(own, "bits"), { cwd: own, encoding: "utf8" });
+  ok(r.status !== 0 && !/not permitted/.test(r.stdout), "(on the computer itself each of these calls gives the bit, so the next rows say something)", r.stdout);
+  x0 = await made(b.client, `cd '${proj}' && gcc -o bits bits.c && sudo sh -c "${TRY}"`);
+  ok(/openat .*not permitted/.test(x0) && x0.endsWith("code 0") && bits() === "", "root inside: no call gives a file in the chosen folder the bit", x0);
+  console.log(x0);
+  r = docker("exec", "-u", "0", "sbroot", "sh", "-c", TRY);
+  ok(/openat .*not permitted/.test(r.out) && r.code === 0 && bits() === "", "nor does docker exec", r.out);
+  x0 = await made(b.client, `cd '${proj}/try' && sudo install -m 4755 /usr/bin/id i; sudo cp -p /usr/bin/sudo c; sudo tar -C / -cf s.tar usr/bin/sudo; sudo tar -xpf s.tar; sudo ln /usr/bin/sudo l; sudo cp /usr/bin/id ~/v; sudo chmod 4755 ~/v; find . ~/v -perm /6000; sudo mv /usr/bin/sudo m; find . -perm /6000; echo looked`);
+  ok(/^looked$/m.test(x0) && !/^\.\/|\/v$/m.test(x0) && bits() === "", "nor install, cp -p, tar -p, a hard link, or mv of the image's own", x0);
+  // (a file that has the bit already, put there by the computer's root while the container runs: written in by root inside, it loses it)
+  const old = join(proj, "try", "old"), marked = () => { must("sudo", "sh", "-c", `cp /usr/bin/id '${old}' && chown root:root '${old}' && chmod 6755 '${old}'`); return modeOf(); }, modeOf = () => must("sudo", "stat", "-c", "%a", old);
+  const m0 = marked(); must("sudo", "sh", "-c", `echo x >>'${old}'`); const mHere = modeOf();
+  ok(m0 === "6755" && mHere === "6755", "(written in by the computer's own root, such a file keeps the bits, so the next row says something)", { m0, mHere });
+  x0 = await made(b.client, `sudo sh -c "echo x >>'${old}'"`); const mAgent = modeOf();
+  marked(); r = docker("exec", "-u", "0", "sbroot", "sh", "-c", `echo x >>'${old}'`); const mExec = modeOf();
+  ok(x0.endsWith("code 0") && r.code === 0 && mAgent === "755" && mExec === "755", "written in by root inside, or through docker exec, it loses them", { x0, mAgent, mExec });
+  must("sudo", "rm", old);
+  // (the page's command: the sum of the list that Docker keeps for this container is the one on the page)
+  const page = readFileSync(join(root, "host/docs/docker.md"), "utf8"), ask1 = /`(docker inspect -f '[^`]*sha256sum)`/.exec(page)?.[1], sum = /It has to be `([0-9a-f]{64})`/.exec(page)?.[1];
+  const kept = (name) => sh("sh", "-c", ask1.replace(" sagebrush ", ` ${name} `)).out.split(" ")[0];
+  ok(sum && kept("sbroot") === sum && kept("neighbour") !== sum, "the sum of the list Docker keeps is the page's, and another's isn't", { sum, kept: kept("sbroot"), other: kept("neighbour") });
+  // (nor rights of a file's own, nor a device)
+  x0 = await made(b.client, `cd '${proj}/try' && cp /usr/bin/id k; sudo python3 -c 'import os; os.setxattr("k", "security.capability", bytes.fromhex("0100000200040000000000000000000000000000"))'; sudo mknod dev b 8 0; ls`);
+  const odd = must("sudo", "python3", "-I", "-c", "import os, sys\nfor d, _, fs in os.walk(sys.argv[1]):\n  for f in fs:\n    p = os.path.join(d, f); m = os.lstat(p).st_mode >> 12\n    if m in (2, 6) or (m == 8 and 'security.capability' in os.listxattr(p)): print(p)", proj);
+  ok(/PermissionError.*not permitted/.test(x0) && /mknod: .*not permitted/.test(x0) && odd === "", "nor a file's own rights, nor a device", { x0, odd });
+  // (the start itself changed by root inside, and the container ended from inside, so that Docker starts it again)
+  writeFileSync(join(proj, "first.sh"), `cp /usr/bin/id '${proj}/try/first' && { chmod 4755 '${proj}/try/first'; id -u; grep CapEff /proc/self/status; } > '${proj}/first.txt' 2>&1\n`);
+  await turn(b.client, `sh cd '${proj}' && { echo '#!/bin/sh'; cat first.sh; sed 1d /opt/sagebrush-host/start.sh; } > start.new && sudo cp start.new /opt/sagebrush-host/start.sh; sudo kill -TERM 1`, 20_000);
+  const ran = await until(() => existsSync(join(proj, "first.txt")) && /CapEff/.test(readFileSync(join(proj, "first.txt"), "utf8")), 60_000);
+  x0 = ran ? readFileSync(join(proj, "first.txt"), "utf8") : docker("logs", "--tail", "5", "sbroot").out;
+  ok(ran && /^0$/m.test(x0) && /not permitted/.test(x0) && bits() === "", "a start that root inside changed runs as root at the next start, and can't give the bit either", x0);
+  docker("rm", "-f", "sbroot");
+  docker(...line("sbroot"));
+  b = await again(b);
+  x0 = b.client ? await made(b.client, "command -v hello || echo gone; sudo id -u") : docker("logs", "sbroot").out.slice(-500);
+  ok(/^gone$/m.test(x0) && /There is no root in this container/.test(x0), "off again, in a new container: what apt-get installed is gone, and sudo says what works instead", x0);
+}
+});
+// (the person's line, as it's pasted: the list through a pipe)
+r = sh("sh", "-c", `docker run --rm ${IMAGE} sudo-calls | docker run --rm --security-opt seccomp=/dev/stdin --entrypoint sh ${IMAGE} -c 'cp /usr/bin/id /tmp/x && chmod 755 /tmp/x && ! chmod 4755 /tmp/x && echo held'`);
+ok(r.code === 0 && /held/.test(r.out), "the list of calls goes through a pipe, as on the page", r.out);
+// (packages that agents ask for, with what each recommends, a container each, four at a time: installed, half done or failed. None begins
+// after eight minutes, so that the rows below still run: it counts as not installed)
+await part("packages", async () => {
+const PACKAGES = ["build-essential", "python3-full", "nodejs", "texlive-latex-base", "postgresql", "r-base", "ffmpeg", "default-jdk", "graphviz", "libreoffice-core-nogui", "redis", "gnuplot", "octave", "emacs-nox", "imagemagick", "chromium", "openssh-server", "cron", "mariadb-server"];
+const t1 = Date.now(), ended = {}, install = (p) => new Promise((over) => {
+  const c = spawn("docker", ["run", "--rm", "--cap-drop", "ALL", ...["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"].flatMap((y) => ["--cap-add", y]), "--security-opt", `seccomp=${calls}`, "--entrypoint", "sh", IMAGE,
+    "-c", `export DEBIAN_FRONTEND=noninteractive; /usr/bin/apt-get update -q && /usr/bin/apt-get install -y -q ${p}; c=$?; h=$(dpkg --audit | head -c 300)
+      if [ $c = 0 ] && [ -z "$h" ]; then echo "ENDED installed"; elif [ -n "$h" ]; then echo "$h"; echo "ENDED half done"; else echo "ENDED failed"; fi
+      [ ${p} != mariadb-server ] || { /usr/bin/apt-get install -y -q hello; hello && echo "NEXT works"; /usr/bin/apt-get purge -y -q 'mariadb-*' >/dev/null 2>&1; echo "AFTER PURGE [$(dpkg --audit | head -c 200)]"; }`]);
+  let out = ""; for (const o of [c.stdout, c.stderr]) o.on("data", (d) => { out = (out + d).slice(-20_000); });
+  const t = setTimeout(() => c.kill(), 360_000);
+  c.on("close", () => { clearTimeout(t); const how = /^ENDED (.*)$/m.exec(out)?.[1] ?? "failed"; ended[p] = { how, out }; console.log(`(${p}: ${how}${how === "installed" ? "" : `: ${out.slice(-900)}`})`); over(); });
+});
+const waiting = [...PACKAGES]; await Promise.all([1, 2, 3, 4].map(async () => { while (waiting.length && Date.now() - t1 < 480_000) await install(waiting.shift()); }));
+for (const p of waiting) { ended[p] = { how: "not begun", out: "" }; console.log(`(${p}: not begun, for want of time)`); }
+const not = PACKAGES.filter((p) => ended[p].how !== "installed");
+ok(not.every((p) => p === "mariadb-server"), `of ${PACKAGES.length} usual packages all install but mariadb-server, which insists on such a program (${Math.round((Date.now() - t1) / 1000)} s)`, not.map((p) => [p, ended[p].how]));
+ok(/^NEXT works$/m.test(ended["mariadb-server"].out), `after mariadb-server (${ended["mariadb-server"].how}) the next package installs and runs`, ended["mariadb-server"].out.slice(-900));
+});
+// (the network can't be closed: no start, rather than an open one)
+await alone("without NET_ADMIN", async () => {
+docker(...line("sbno", { rights: [] }));
+r = await refusal();
+ok(/The network couldn't be closed.*--cap-add NET_ADMIN/.test(r), "refused: without the right to close the network", r);
 });
 await alone("a folder of root's", async () => {
 must("sudo", "mkdir", join(home, "roots"));

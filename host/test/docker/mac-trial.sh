@@ -6,7 +6,7 @@
 # person to look at and pass on. At its end it offers to remove all of that. The steps:
 #   1. builds the image from COMMIT's files and the published programs (their sums by the release's list, over HTTPS);
 #   2. asks by itself: whose files are whose, what's reached with the network closed and open, a stop, a change, the speed;
-#   3. if the person gives a relay token: a real pairing, sign-in and turn, and waits for the file that the agent makes.
+# No sign-in of anybody is used, and no account on the site. A real turn on a Mac is a trial of its own, later.
 set -eu
 # (read whole before it begins: it comes through a pipe)
 main() {
@@ -28,8 +28,8 @@ note() { printf '%s\n' "$*" | sed "s#$HOME#~#g; s#$(id -un)#USER#g" | tee -a "$R
 quit() { [ -n "$servers" ] || return 0; kill $servers 2>/dev/null || :; servers=''; curl -s -m 2 http://127.0.0.1:18080/ >/dev/null 2>&1 || :; [ -z "$lan" ] || curl -s -m 2 "http://$lan:18081/" >/dev/null 2>&1 || :; }
 servers='' lan=''; trap quit EXIT; trap 'exit 130' INT TERM HUP
 
-say "1 of 3: building the image (the longest part: Docker downloads Debian's packages)"
-for f in Dockerfile start.sh entrypoint.sh cli.sh container.sh no-root.sh open.jq; do curl -fsSL -o "$T/build/$f" "https://raw.githubusercontent.com/sagemathinc/sagebrush/$COMMIT/host/docker/$f" || die "couldn't download $f"; done
+say "1 of 2: building the image (the longest part: Docker downloads Debian's packages)"
+for f in Dockerfile start.sh entrypoint.sh cli.sh container.sh no-root.sh open.jq sudo-calls.jq; do curl -fsSL -o "$T/build/$f" "https://raw.githubusercontent.com/sagemathinc/sagebrush/$COMMIT/host/docker/$f" || die "couldn't download $f"; done
 for f in probe.py mac-inside.py; do curl -fsSL -o "$T/proj/$f" "https://raw.githubusercontent.com/sagemathinc/sagebrush/$COMMIT/host/test/docker/$f" || die "couldn't download $f"; done
 curl -fsSL -o "$T/build/manifest.json" "$RELEASE/manifest.json"
 entry=$(tr -d ' \n' <"$T/build/manifest.json" | sed -n "s/.*\"$ours\":{\([^}]*\)}.*/\1/p")
@@ -47,17 +47,17 @@ note "computer: $(sw_vers -productVersion 2>/dev/null || uname -r), $(uname -m)"
 note "docker: $(docker version --format '{{.Server.Platform.Name}}, engine {{.Server.Version}}, Linux {{.Server.KernelVersion}}')"
 note "image: built in $(($(date +%s) - t)) s, $(docker image inspect -f '{{.Size}}' $N) bytes"
 
-say "2 of 3: asking by itself (about a minute or two)"
+say "2 of 2: asking by itself (about a minute or two)"
 # (two services of the Mac's own for the time of the trial: one on its loopback, one on its address at home)
 serve() { while :; do printf 'HTTP/1.0 200 OK\r\n\r\nMAC' | nc -l "$1" "$2" >/dev/null 2>&1 || sleep 1; done; }
 lan=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || :)
 serve 127.0.0.1 18080 & servers="$servers $!"
 [ -z "$lan" ] || { serve "$lan" 18081 & servers="$servers $!"; }
 ask="{\"tcp\": {\"a service of the Mac (host.docker.internal)\": [\"host.docker.internal\", 18080], \"a service at the address of the Mac\": [\"${lan:-127.0.0.1}\", 18081], \"the gateway\": [\"gateway.docker.internal\", 18080], \"the internet\": [\"example.com\", 80]}, \"names\": [\"github.com\"], \"paths\": [\"$T/beside\", \"$HOME/Desktop\", \"/host_mnt\", \"/run/host_mark\", \"/var/run/docker.sock\"]}"
-start() { docker run -d --name "$1" --cap-add NET_ADMIN --security-opt no-new-privileges -v $N-home:/home/agent -v $N-own:/var/lib/sagebrush --mount type=bind,src="$T/proj",dst="$T/proj" $2 $N --name "trial in Docker" --direct off $3 >/dev/null; }
+start() { docker run -d --name "$1" --cap-add NET_ADMIN --security-opt no-new-privileges -v $N-home:/home/agent -v $N-own:/var/lib/sagebrush --mount type=bind,src="$T/proj",dst="$T/proj" $2 $N --name "trial in Docker" --direct off >/dev/null; }
 ready() { i=0; until docker exec "$1" test -e /run/sagebrush/container.json 2>/dev/null; do i=$((i + 1)); [ $i -lt 60 ] || return 1; docker logs "$1" 2>&1 | grep -q "NOT STARTED" && return 1; sleep 0.5; done; }
 inside() { docker exec -u agent "$@"; }
-if start $N '' '' && ready $N; then note "closed network: starts"; else note "closed network: DOESN'T START: $(docker logs $N 2>&1 | tail -n 5)"; fi
+if start $N '' && ready $N; then note "closed network: starts"; else note "closed network: DOESN'T START: $(docker logs $N 2>&1 | tail -n 5)"; fi
 note "as agents see it, closed: $(inside $N python3 -I "$T/proj/probe.py" "$ask" 2>&1)"
 ( i=0; until [ -e "$T/proj/now-the-mac" ] || [ $i -gt 300 ]; do i=$((i + 1)); sleep 0.2; done; sleep 1; say hi >"$T/proj/inside/from-the-mac" ) &
 note "the folder, from inside:"
@@ -65,30 +65,11 @@ note "$(inside $N python3 -I "$T/proj/mac-inside.py" "$T/proj" /home/agent 2>&1)
 note "a file made inside, as the Mac sees it: $(ls -ln "$T/proj/inside/made-inside" 2>&1 | cut -c1-40), and I am $(id -u):$(id -g)"
 t=$(date +%s); docker stop $N >/dev/null; note "docker stop: $(($(date +%s) - t)) s, exit $(docker inspect -f '{{.State.ExitCode}}' $N)"
 docker rm -f $N >/dev/null
-if start $N-2 "-e SB_NETWORK=open" '' && ready $N-2; then note "open network: starts"; else note "open network: DOESN'T START: $(docker logs $N-2 2>&1 | tail -n 5)"; fi
+if start $N-2 "-e SB_NETWORK=open" && ready $N-2; then note "open network: starts"; else note "open network: DOESN'T START: $(docker logs $N-2 2>&1 | tail -n 5)"; fi
 note "as agents see it, open: $(inside $N-2 python3 -I "$T/proj/probe.py" "$ask" 2>&1)"
 note "what it says of itself: $(docker exec $N-2 sagebrush-host container 2>&1)"
 docker rm -f $N-2 >/dev/null
 
-say
-say "3 of 3: one real turn. On https://sagebrush.space/agents/ choose \"Add a computer\", and make a relay token there."
-printf 'Paste it here (it stays unseen), or press Enter to leave this part out: '
-SB_RELAY_TOKEN=''
-if ( : </dev/tty ) 2>/dev/null; then stty -echo </dev/tty; IFS= read -r SB_RELAY_TOKEN </dev/tty || :; stty echo </dev/tty; fi
-say
-if [ -n "$SB_RELAY_TOKEN" ]; then
-  export SB_RELAY_TOKEN
-  start $N "-e SB_RELAY_TOKEN" "--relay wss://sagebrush.space/relay" && ready $N || die "it didn't start: $(docker logs $N 2>&1 | tail -n 5)"
-  docker exec $N sagebrush-host pair
-  say
-  say "Open that link in your browser. Start a chat with Claude Code or Codex on \"trial in Docker\", sign in when it asks, and send it this:"
-  say "    Make a file hello.txt in $T/proj that says hello."
-  say "(If you sign in to Claude Code or Codex with your whole account: agents in here can then also use your connectors, your cloud sessions and the GitHub repositories you connected there. End that sign-in after the trial.)"
-  say "Waiting for that file (up to 15 minutes; Ctrl-C ends the trial, and the report stays)."
-  t=$(date +%s); i=0
-  until [ -e "$T/proj/hello.txt" ] || [ $i -ge 900 ]; do i=$((i + 1)); sleep 1; done
-  if [ -e "$T/proj/hello.txt" ]; then note "a real turn: the file is there after $(($(date +%s) - t)) s, with signing in"; else note "a real turn: NO FILE after 15 minutes"; fi
-else note "a real turn: left out"; fi
 quit
 say
 say "Done. The report: $R"
@@ -97,7 +78,7 @@ printf 'Take the containers, their volumes and the image away now? The report st
 a=''; if ( : </dev/tty ) 2>/dev/null; then read -r a </dev/tty || :; fi
 case $a in y | Y | yes)
   docker rm -f $N $N-2 >/dev/null 2>&1 || :; docker volume rm $N-home $N-own >/dev/null 2>&1 || :; docker image rm $N >/dev/null 2>&1 || :
-  rm -rf "$T/build" "$T/build.log" "$T/proj" "$T/beside"; say "Gone. In \"Your computers\" on the site, forget \"trial in Docker\", and revoke its relay token." ;;
+  rm -rf "$T/build" "$T/build.log" "$T/proj" "$T/beside"; say "Gone." ;;
 *) say "To take them away later: docker rm -f $N; docker volume rm $N-home $N-own; docker image rm $N; rm -r $T" ;;
 esac
 }
