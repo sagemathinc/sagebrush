@@ -11,6 +11,7 @@
 import { hasCredential } from "../../../host/src/secrets";
 import { inShort } from "../../workspace/hostlink/host-chats";
 import { HOSTS_FORGOTTEN, linkEpoch, NOTICES_KEY, NOTICES_OFFERED, NOTICES_TOLD } from "../../workspace/hostlink/sign-out";
+import { over } from "./left";
 
 export type Waits = { /** the same in every tab, and for good */ key: string; chat: string; who: string; kind: "ask" | "may" | "turn"; text: string; /** since when */ at: number; /** the question's id */ q?: string };
 export interface Source {
@@ -191,9 +192,10 @@ function tellSeen() {
   if (chat && chat !== seenSaid) channel?.postMessage({ seen: chat });
   seenSaid = chat;
 }
-/** On, or off, as it is chosen now: the channel, and the wait for the lock. */
+/** On, or off, as it is chosen now: the channel, and the wait for the lock. Not in a document that the browser kept and shows
+ *  again (page/left.ts): that one waits for the site and loads afresh, tells nothing and writes nothing meanwhile. */
 function apply() {
-  if (!S) return;
+  if (!S || over) return;
   if (!isOn()) {
     stop();
     // (turned off: nothing of it is kept. At a sign-out the tab that spoke may have written it once more)
@@ -331,5 +333,4 @@ export function mountNotices(s: Source) {
   document.addEventListener("visibilitychange", () => { if (isOn() !== !!channel) changed(); noticed(); });
   // (it goes with its tab: another shows it again, if there is one)
   window.addEventListener("pagehide", () => { if (channel) stop(); });
-  window.addEventListener("pageshow", (e) => { if (e.persisted) apply(); });
 }
