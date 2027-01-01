@@ -52,6 +52,8 @@ export type ChatMeta = {
   cleared?: number;
   /** …and what that event says of the turn its agent goes on with, for a host killed before it was written (Chats.clearAndGoOn) */
   goes?: { goes: string; why: "filter" | "full"; again?: true; /** what the person gives it to begin with, till that's a message in the log: never in the event */ note?: Note };
+  /** …and which messages went on waiting through that (Chats.clear), for the same */
+  stays?: string[];
   /** where its agents' context was at the end of its last turns that ended well, the oldest first (Chats.goBack) */
   places?: Place[];
   /** its agent's context was put back to the end of an earlier turn, and its agent hasn't done anything since that it was told
@@ -117,12 +119,13 @@ export const isSpot = (x: any): x is Spot => !!x && typeof x === "object" && [x.
 const isOf = (x: unknown) => x === undefined || typeof x === "string" && THREAD_RE.test(x);
 /** What's kept for going back to an earlier turn, and going on afresh. An agent's program makes some of these ids: one that's odd is
  *  left out, and the conversation opens without it. */
-const BACK_KEYS: { [k in "places" | "back" | "from" | "put" | "goes"]: (x: any) => boolean } = {
+const BACK_KEYS: { [k in "places" | "back" | "from" | "put" | "goes" | "stays"]: (x: any) => boolean } = {
   places: (x) => Array.isArray(x) && x.length > 0,
   back: (x) => !!x && Number.isSafeInteger(x.at) && x.at > 0 && CHAT_AGENTS.includes(x.agent) && (x.person === undefined || x.person === true),
   from: (x) => isSpot(x) && isOf((x as Spot).of),
   put: (x) => typeof x === "string" && THREAD_RE.test(x),
   goes: (x) => !!x && typeof x.goes === "string" && (x.why === "filter" || x.why === "full") && (x.again === undefined || x.again === true) && (x.note === undefined || !!x.note && typeof x.note.text === "string"),
+  stays: (x) => Array.isArray(x) && x.every((id) => typeof id === "string"),
 };
 const isPlace = (p: any): p is Place => isSpot(p) && isOf((p as Place).of) && typeof (p as Place).turn === "string" && Number.isSafeInteger((p as Place).at) && CHAT_AGENTS.includes((p as Place).agent);
 const withoutOdd = (d: any) => {

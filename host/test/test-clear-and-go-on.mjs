@@ -221,4 +221,76 @@ await part("a host killed as it was cleared with a note", async () => {
     ok(got.length === 1 && times(got[0].text, "Paint the hayloft") === 1 && m.length === 1 && m[0].params.author === "person", `killed ${k}: the agent has the person's words after the start, once`, [got, log(D, c).slice(-8)]); D.stop();
   }
 });
+/** The note can't be written for as long as `shut` is set; the host's own next try isn't due while the test runs. */
+const noteShut = async (dir, text) => {
+  const H = start(dir), c = agent(H, dir), l = H.chats.get(c), append = l.append, S = { H, c, l, shut: true, row: () => H.chats.list().find((x) => x.id === c) };
+  H.chats.times.blocked = 600_000;
+  person(H, c, "do:full mend the roof"); await ended(H, c, 1); S.t = stopped(H, c).turn;
+  l.append = (...a) => { if (S.shut && a[0] === "chat.message") throw new Error("no space"); return append.apply(l, a); };
+  S.cleared = await H.chats.clearAndGoOn(c, S.t, false, { text });
+  S.notes = (X = H) => log(X, c).filter((e) => e.params.id === `note-${S.t}`).map((e) => (e.method === "chat.message" ? `${e.params.author}: ${e.params.text}` : e.params.state));
+  return S;
+};
+await part("another message comes before such a note could be written", async () => {
+  const S = await noteShut("nbefore", "Sand the red bench."), { H, c } = S; let said = "";
+  ok(S.cleared && S.row().noteWaits === true, "the note waits", S.row());
+  try { person(H, c, "and paint the red chair"); } catch (e) { said = e.message; }
+  ok(/wasn't taken: what you wrote for the empty context comes first/.test(said) && !H.chats.isRunning(c) && H.chats.goesOnAt(c)?.turn === S.t && S.row().noteWaits === true, "nothing can be written yet: that message isn't taken, and the note goes on waiting", [said, H.chats.goesOnAt(c)]);
+  S.shut = false; person(H, c, "and paint the red chair");
+  await until(() => of("paint the red chair").length && !H.chats.isRunning(c), 15_000); await sleep(300);
+  const all = told().map((x) => x.text).join("\n@@\n");
+  ok(of("Sand the red bench").length === 1 && of("paint the red chair").length === 1 && times(all, "Sand the red bench") === 1 && times(all, "paint the red chair") === 1 && all.indexOf("Sand the red bench") < all.indexOf("paint the red chair"), "its agent is given both, each once, the note first", all.slice(-1500));
+  ok(/the person cleared your context/.test(of("Sand the red bench")[0].text) && !S.row().noteWaits && !H.chats.get(c).meta.goes?.note, "…told that its context was cleared, and nothing waits any more", S.row());
+  H.stop(); const D = start("nbefore"); await sleep(600);
+  ok(of("Sand the red bench").length === 1 && of("paint the red chair").length === 1 && S.notes(D).filter((x) => x.startsWith("person")).length === 1, "nothing is given again after a restart", S.notes(D)); D.stop();
+});
+await part("another agent's message that waited is due before such a note could be written", async () => {
+  const S = await noteShut("ndue", "Oil the blue gate."), { H, c } = S;
+  H.chats.queued.set(c, [{ id: "am-due", text: "the blue paint is here", at: Date.now(), agent: "@bob", by: "bob" }]); H.chats.startQueued(c);
+  ok(!H.chats.isRunning(c) && H.chats.queued.get(c)?.length === 1 && H.chats.goesOnAt(c)?.turn === S.t, "it waits behind the note", H.chats.goesOnAt(c));
+  S.shut = false; H.chats.startQueued(c); await until(() => of("blue paint is here").length && !H.chats.isRunning(c), 15_000);
+  ok(of("Oil the blue gate").length === 1 && of("blue paint is here").length === 1 && !S.row().noteWaits, "both are given, each once", told().slice(-2)); H.stop();
+});
+for (const [what, note] of [["with a note", "Mend the grey fence."], ["without one", undefined]]) await part(`others' messages wait, and the log can't be written as it's to go on, ${what}`, async () => {
+  for (const [i, how] of ["nothing more comes", "a restart", "Stop"].entries()) {
+    const dir = `nq${note ? 1 : 0}${i}`, other = `the ${dir} oak is here`, H = start(dir), c = agent(H, dir), l = H.chats.get(c), append = l.append, mine = note?.replace("grey", `grey ${dir}`); let shut = false, tried = 0;
+    H.chats.times.blocked = 150; person(H, c, "do:filter one"); await ended(H, c, 1); const t = stopped(H, c).turn;
+    H.chats.send(c, { id: "am-other", text: other, from: "bob" });
+    ok(H.chats.stopHeld(c) && H.chats.waitingIds(c).join() === "am-other", `${how}: held, and another agent's message waits`, H.chats.waitingIds(c));
+    l.append = (...a) => { if (shut && a[0] === "chat.message") { tried++; throw new Error("no space"); } return append.apply(l, a); };
+    shut = true; ok(await H.chats.clearAndGoOn(c, t, false, mine ? { text: mine } : undefined), "cleared"); await until(() => tried > 3, 10_000);
+    ok(tried > 3 && !H.chats.isRunning(c) && H.chats.waitingIds(c).join() === "am-other", "it's tried again and again, and what waits stays", tried);
+    let X = H;
+    if (how === "Stop") H.chats.interrupt(c);
+    if (how === "a restart") { H.stop(); X = start(dir); } else shut = false;
+    const both = () => of(other).length && (!mine || of(mine).length) && !X.chats.isRunning(c);
+    if (how === "Stop") { await sleep(600); person(X, c, `and now the ${dir} door`); await until(() => of(`${dir} door`).length && !X.chats.isRunning(c), 10_000); ok(!of(other).length && (!mine || !of(mine).length && log(X, c).filter((e) => e.params.id === `note-${t}`).map((e) => e.params.state ?? "said").join() === "said,dropped"), "neither is given after it: the note stands in the chat as not sent", log(X, c).slice(-8)); }
+    else { await until(both, 10_000); await sleep(300); const all = told().map((x) => x.text).join("\n"); ok(times(all, other) === 1 && (!mine || times(all, mine) === 1 && of(mine)[0].text === of(other)[0].text) && !X.chats.waitingIds(c).length && !X.chats.goesOnAt(c), "all is given, each once and in one turn, with no further word from anybody", told().slice(-3)); }
+    X.stop();
+  }
+});
+await part("such a note, and the person stops, or clears once more", async () => {
+  for (const [dir, how] of [["nstop", (H, c) => H.chats.interrupt(c)], ["nclear", (H, c) => H.chats.clear(c)]]) {
+    const S = await noteShut(dir, `Wash the ${dir} windows.`), { H, c } = S;
+    S.shut = false; await how(H, c); await sleep(300);
+    ok(S.notes().join() === `person: Wash the ${dir} windows.,dropped` && !S.row().noteWaits && !H.chats.get(c).meta.goes?.note && !of(`Wash the ${dir} windows`).length, `${dir}: it's in the chat as not sent, and its agent isn't given it`, S.notes());
+    H.stop(); const D = start(dir); await sleep(500);
+    ok(S.notes(D).filter((x) => x.startsWith("person")).length === 1 && !of(`Wash the ${dir} windows`).length, "…nor after a restart", S.notes(D)); D.stop();
+  }
+});
+await part("what others sent while its provider's filter held it waits on through a cleared context and a restart", async () => {
+  for (const kill of [false, true]) {
+    const dir = `nlow${kill ? "-killed" : ""}`, word = `check the ${dir} pump`, H = start(dir), c = agent(H, dir), l = H.chats.get(c), save = l.saveMeta;
+    person(H, c, "do:filter one"); await ended(H, c, 1);
+    H.chats.send(c, { id: "am-low", text: word, from: "bob", priority: "low" });
+    ok(H.chats.stopHeld(c) && H.chats.waitingIds(c).includes("am-low"), "held, and it waits", H.chats.waitingIds(c));
+    if (kill) l.saveMeta = (m) => { save.call(l, m); if (m?.cleared) { cpSync(join(home, dir), join(home, `${dir}-copy`), { recursive: true }); l.saveMeta = save; } };
+    await H.chats.clear(c); const before = H.chats.waitingIds(c).join(); H.stop();
+    const D = start(kill ? `${dir}-copy` : dir); await sleep(400);
+    ok(before === "am-low" && D.chats.waitingIds(c).join() === "am-low" && !of(word).length, kill ? "killed before the log said that it was cleared: it still waits" : "it still waits after a restart", [before, D.chats.waitingIds(c), log(D, c).slice(-4)]);
+    person(D, c, `go on with ${dir}`); await until(() => of(word).length && !D.chats.isRunning(c), 15_000); D.stop();
+    const E = start(kill ? `${dir}-copy` : dir); await sleep(400);
+    ok(times(told().map((x) => x.text).join("\n"), word) === 1 && !E.chats.waitingIds(c).length, "the next message takes it along, once, also after another restart", told().slice(-2)); E.stop();
+  }
+});
 await done();
