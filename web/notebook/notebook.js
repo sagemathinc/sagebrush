@@ -6218,6 +6218,8 @@ export function createNotebook(root, opts = {}) {
     /** The document shown now, as a key (a new one each time a document is shown): the `left` of what saved() rejects
      * with, when it names a notebook left. */
     get docKey() { return shown; },
+    /** Why nothing may change the document just now (lockEdits' `why`), or null. */
+    get heldWhy() { return heldWhy; },
     /** Whether the document shown was opened with what this page had of it as another tab came to write it (loadAside). */
     get broughtBack() { return !!shown.back; },
     /** The cells of the document shown as its store has them, as far as is known here: id, type and text; null: not known. */

@@ -51,6 +51,8 @@ export type HandoverPage = {
    * "lost", nothing changed. */
   shownDoc?(): any;
   replaceDoc?(doc: any): void;
+  /** why the notebook can't be changed just now, by anyone; null: it can */
+  heldWhy?(): string | null;
   takeBack?(was: any, wrote: any): void;
 };
 
@@ -409,6 +411,8 @@ export function writerHandover(page: HandoverPage) {
     const now = w.blank ? await st.loadRecord().catch(() => null) : w.rec;
     // (right before the change, with no wait in between: still this tab's to write, and nothing typed since `ready`)
     if (!holds(st)) return end(req, w, { t: "lost", req });
+    const held = page.heldWhy?.();
+    if (held) return end(req, w, { t: "failed", req, why: held });
     // (the whole document shown still the record it got ready on: an output, a count, metadata changed since is a change)
     const shown = page.shownDoc!();
     if (shown == null) return end(req, w, { t: "lost", req });
