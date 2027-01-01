@@ -4,7 +4,7 @@ Only what a good agent wouldn't expect. **If something isn't in this file and no
 
 ## Code
 
-1. **Never open the source of Sage, R, Octave, Magma, or any other copyleft or closed system**, not even a line in a traceback or a "[source]" link in a manual. Run them, and read their manuals and published papers.
+1. **Never open the source of Sage, R, Octave, Magma, or any other copyleft or closed system**, not even a line in a traceback or a "[source]" link in a manual. Run them, and read their public manuals and published papers freely: which functions there are, what goes in and comes out, which conventions they follow. Then write our own code, words, examples and tests, copy none of theirs, and name the pages you used.
 2. If you have **opened** such source, say so, and don't write our code on that subject. If you only remember some from training, write a dated note of what you remember before you begin, then work from a book, a paper or permissively licensed code that you name and have opened.
 3. **A wrong answer is worse than no answer.** If we can't get it right, refuse in words. Where the original system is wrong, give the right answer and record the difference.
 4. **A trade-off that is the person's own (money, privacy, speed, how long a computation runs) is their switch, with a sane default and plain facts.** It is never a condition of ours. Only their Stop button and real lack of memory end a computation. We set a limit only where it guards other people or a key, and we say which harm it prevents.
