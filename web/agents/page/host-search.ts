@@ -6,12 +6,13 @@
 // after it closes. A host is asked one search at a time: of those typed meanwhile, only the latest. What it answers is
 // checked: nothing but results, of a bounded number and size, gets into the list. A chat's name is looked for in the page's
 // own list of the host's chats, so one is found by it with the host away, or too old to be asked.
-import { fieldsOf, type SearchField, type SearchOptions } from "../../workspace/agent-chat/search";
+import { fieldsOf, matcher, type SearchField, type SearchOptions } from "../../workspace/agent-chat/search";
 import { madeTitles, titlesFrom } from "../../workspace/agent-chat/title";
 import type { Thread } from "../../workspace/agent-chat/events";
 import type { chatCache } from "../../workspace/hostlink/chat-cache";
 import type { Reply } from "../../workspace/hostlink/host-client";
-import { searchFields, titleField, type ChatHit, type SearchPlace } from "../chat-search-ui";
+import { byRank, nameBeside, nameNews, nameUsed } from "../../workspace/agent-name";
+import { nameField, searchFields, titleField, type ChatHit, type SearchPlace } from "../chat-search-ui";
 
 export const BODY_MAX = 4_000, KEEP_MAX = 60_000_000;
 const LET_GO_MS = 120_000;
@@ -21,7 +22,7 @@ export type HostToSearch = {
   id: string;
   name: string;
   /** its chats, the latest first; a new one the person has named, and not written in, too */
-  chats: { id: string; title: string; updated: number }[];
+  chats: { id: string; title: string; updated: number; handle?: string; tags?: readonly string[] }[];
   /** a chat open here, with something in it */
   open(chat: string): Thread | undefined;
   /** it couldn't be reached when last tried */
@@ -96,15 +97,30 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
 
   /** A host's chats by name. One made of what was said in it only repeats a message: it's left out where that's known, from
    *  the messages here or those its host found (tell). */
-  const byName = (h: HostToSearch, c: HostToSearch["chats"][number]) => {
+  const byName = (h: HostToSearch, c: HostToSearch["chats"][number], found: (name: string) => boolean) => {
+    // (its agent's name, which is found, says the same)
+    if (used(c) && !nameBeside(c.title, c.handle!) && found(c.handle!)) return [];
     const t = h.open(c.id), k = key(h.id, c.id), made = t ? madeTitles(t) : kept.get(k)?.made;
     return c.title && !made?.includes(c.title) && !(!t && told.get(k)?.has(c.title)) ? [titleField(c.title)] : [];
   };
-  const names = (h: HostToSearch, query: string, o: SearchOptions) => searchFields(h.chats.map((c) => ({ id: c.id, title: c.title, fields: byName(h, c) })), query, o);
+  /** whether its agent's name for messages is one that somebody may use: all of those are searched, */
+  const used = (c: HostToSearch["chats"][number]) => nameUsed(c.title, c.handle ?? "", !!c.tags?.length);
+  /** …and those that aren't just the title are shown beside it, as in the list */
+  const nameIn = (c: HostToSearch["chats"][number]) => (c.handle && nameNews(c.title, c.handle, !!c.tags?.length) ? c.handle : "");
+  const finds = (query: string, o: SearchOptions) => { const m = matcher(query, o); return (name: string) => { let is = false; m?.(`@${name}`, () => { is = true; return false; }); return is; }; };
+  /** The chats found by those names, the nearest first, and all of them before anything else: what's listed ends somewhere. */
+  const called = (chats: HostToSearch["chats"], query: string, found: (name: string) => boolean) => {
+    const nearer = byRank(query);
+    return chats.filter((c) => used(c) && found(c.handle!)).sort((a, b) => nearer(a.handle!, b.handle!)).map((c) => ({ id: c.id, title: c.title || "New chat", fields: [nameField(c.handle!)] }));
+  };
+  const names = (h: HostToSearch, query: string, o: SearchOptions, only?: Set<string>) => {
+    const chats = only ? h.chats.filter((c) => only.has(c.id)) : h.chats, found = finds(query, o);
+    return searchFields([...called(chats, query, found), ...chats.map((c) => ({ id: c.id, title: c.title, fields: byName(h, c, found) }))], query, o, only ? Infinity : undefined);
+  };
   /** Of the chats found both by name and by the person's messages, and not here: whether one of those gave it its name. Only
    *  the message itself is read, once. */
   async function tell(h: HostToSearch, named: ChatHit[], hits: ChatHit[]) {
-    const mine = turn, titles = new Set(named.map((x) => x.chat)), first = new Map<string, ChatHit[]>();
+    const mine = turn, titles = new Set(named.filter((x) => x.field === "title").map((x) => x.chat)), first = new Map<string, ChatHit[]>();
     for (const x of hits) if (x.kind === "user" && x.field === "text" && titles.has(x.chat) && !h.open(x.chat) && !kept.has(key(h.id, x.chat))) first.set(x.chat, [...(first.get(x.chat) ?? []), x]);
     await Promise.all([...first].flatMap(([chat, l]) => l.sort((a, b) => a.seq! - b.seq!).slice(0, TOLD_MAX).map(async ({ seq }) => {
       const k = key(h.id, chat), at = `${k}\n${seq}`;
@@ -125,12 +141,15 @@ export function hostSearch(cache: Pick<ReturnType<typeof chatCache>, "list" | "g
         id: h.id,
         name: h.name,
         here: (query, o) => searchFields((function* () {
+          const found = finds(query, o);
+          yield* called(now(h).chats, query, found);
           for (const c of [...now(h).chats].sort((a, b) => b.updated - a.updated)) {
             const t = h.open(c.id);
-            yield { id: c.id, title: c.title || "New chat", fields: (function* () { yield* t ? fieldsOf(t) : kept.get(key(h.id, c.id))?.fields ?? []; yield* byName(h, c); })() };
+            yield { id: c.id, title: c.title || "New chat", fields: (function* () { yield* t ? fieldsOf(t) : kept.get(key(h.id, c.id))?.fields ?? []; yield* byName(h, c, found); })() };
           }
         })(), query, o),
-        names: (query, o) => names(now(h), query, o),
+        names: (query, o, only) => names(now(h), query, o, only),
+        called: () => new Map(now(h).chats.flatMap((c) => (nameIn(c) ? [[c.id, `@${nameIn(c)}`] as const] : []))),
         titles: () => new Map(now(h).chats.map((c) => [c.id, c.title || "New chat"])),
         ready() {
           if (read) return null;

@@ -257,12 +257,13 @@ try {
   const hostText = `[...document.querySelectorAll('#host-term .ht-body:not([hidden]) .xterm-rows > div')].map((r) => r.textContent.trimEnd()).join("\\n")`;
   await until(`/\\$/.test(${hostText})`);
   const both = await ev(`[...${D}.querySelectorAll('.ht-tab:not([hidden])')].map((b) => [b.textContent, b.getAttribute('aria-selected')])`);
-  // (in a narrow window, where the tabs don't fit)
+  // (in a narrow window, where the tabs have a line of their own: that much taller is the head, that much less the shell's room)
   await size(420, 900); await sleep(300);
   await press(tab("Terminal on lab box")); await sleep(100);
+  await shot("narrow");
   const heads = await ev(`[${D}.querySelector('.ht-head').offsetHeight, ${OWN}.offsetHeight, (() => { const t = ${tab("Terminal on lab box")}.getBoundingClientRect(), s = ${D}.querySelector('.ht-tabs').getBoundingClientRect(); return t.right <= s.right + 1 && t.left >= s.left - 1; })(), ${D}.querySelector('.ht-tabs').scrollWidth > ${D}.querySelector('.ht-tabs').clientWidth]`);
   await size(1500, 900); await sleep(300);
-  ok("TT-head", heads[0] === head0[0] && heads[1] === head0[1] && heads[2] && heads[3], "…its head no taller for it, the tab shown in sight", { heads, head0 });
+  ok("TT-head", heads[0] > head0[0] && heads[0] <= 2 * head0[0] && heads[0] + heads[1] === head0[0] + head0[1] && heads[2] && !heads[3], "…its tabs whole on one line of their own in a narrow window, the tab shown in sight", { heads, head0 });
   ok("TT-tabs", JSON.stringify(both.map((x) => x[1])) === '["false","true"]' && both[0][0] === "Linux in this tab" && near(await rect(), kept), "a host's shell opens in the same panel, a tab beside it", both);
   const hostLook = await ev(`({ page: getComputedStyle(${D}).backgroundColor, ink: getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).color, font: getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).fontSize + getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).fontFamily })`);
   const ownFont = await fe(`getComputedStyle(document.querySelector('.xterm-rows')).fontSize + getComputedStyle(document.querySelector('.xterm-rows')).fontFamily`);

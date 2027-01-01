@@ -613,6 +613,35 @@ try {
   const copyWake = threadMarkdown(tw, { agent: "Claude" });
   ok(/before[^]*Came in while it worked:[^]*after/.test(copyWake) && copyWake.split("Came in while it worked:").length === 2 && [...fieldsOf(tw)].map((f) => f.text).join() === "before,after", "a wake in a running turn stays in place once, outside the search of messages", copyWake);
 
+  // ---- another agent's message: a line that says who wrote and what, once; before the turn it began, or where it came in one
+  {
+    const id = "defghijklmnopqrs", l = [], w = (method, params) => l.push({ seq: l.length + 1, t: l.length + 1, method, params: { conversation: id, ...params } });
+    const said = (turn_id, m, text) => { w("turn.event", { turn_id, event: { type: "message_revised", message: m, revision: 1 } }); w("turn.event", { turn_id, event: { type: "text_delta", message: m, revision: 1, text } }); };
+    w("chat.message", { id: "a1", author: "agent", from: "lite-docs", text: "The relay\nis ready. " + "x".repeat(300), turn_id: "t1" });
+    w("turn.event", { turn_id: "t1", messages: ["a1"], event: { type: "turn_started" } }); said("t1", "m1", "before");
+    w("chat.message", { id: "a1", author: "agent", from: "lite-docs", text: "again" });
+    w("chat.message", { id: "a2", author: "agent", from: "relay@studio", text: "Done." }); w("chat.receipt", { id: "a2", state: "delivered", turn_id: "t1" }); said("t1", "m2", "after");
+    w("turn.event", { turn_id: "t1", event: { type: "turn_finished", outcome: "completed" } });
+    w("chat.message", { id: "a3", author: "agent", from: "relay@studio", text: "Never mind." }); w("chat.receipt", { id: "a3", state: "dropped", reason: "withdrawn" });
+    const t = await new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: l.filter((x) => x.seq > p.after), last: l.length } } : { result: { chats: [] } }) }).open(id);
+    const says = t.entries.filter((e) => e.kind === "user"), copy = threadMarkdown(t, { agent: "Claude" });
+    ok(says.length === 2 && says.every((e) => e.marker === "woken" && e.mode === "note" && !e.receipt) && t.entries[0] === says[0] && /^Message from @lite-docs: “The relay is ready\. x{219}…”$/.test(says[0].text) && says[1].text === "Message from @relay@studio: “Done.”", "another agent's message is a line in the chat it came to: who wrote, and what; one taken back isn't", says);
+    ok(/before[^]*Message from @relay@studio: “Done\.”[^]*after/.test(copy) && copy.split("“Done.”").length === 2, "…one that came into a running turn: once, where it came", copy);
+  }
+  {
+    // (one its running turn didn't take: it waits, and starts the next; and one cut where a character has two halves)
+    const id = "defghijklmnopqrs", l = [], w = (method, params) => l.push({ seq: l.length + 1, t: l.length + 1, method, params: { conversation: id, ...params } });
+    const turn = (turn_id, text, messages) => { w("turn.event", { turn_id, ...(messages ? { messages } : {}), event: { type: "turn_started" } }); w("turn.event", { turn_id, event: { type: "message_revised", message: turn_id, revision: 1 } }); w("turn.event", { turn_id, event: { type: "text_delta", message: turn_id, revision: 1, text } }); }, end = (turn_id) => w("turn.event", { turn_id, event: { type: "turn_finished", outcome: "completed" } });
+    turn("t1", "first");
+    w("chat.message", { id: "a1", author: "agent", from: "lite-docs", text: "x".repeat(238) + "\u{1F600}" + "y".repeat(20) });
+    w("chat.receipt", { id: "a1", state: "delivered", turn_id: "t1" }); w("chat.receipt", { id: "a1", state: "unread", turn_id: "t1" }); w("chat.receipt", { id: "a1", state: "queued" });
+    end("t1"); turn("t2", "second", ["a1"]); end("t2");
+    const t = await new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: l.filter((x) => x.seq > p.after), last: l.length } } : { result: { chats: [] } }) }).open(id);
+    const says = t.entries.filter((e) => e.kind === "user"), copy = threadMarkdown(t, { agent: "Claude" });
+    ok(says.length === 1 && says[0].marker === "woken" && copy.split("Message from @lite-docs").length === 2 && /first[^]*second/.test(copy), "…one that its running turn didn't take, and that started the next: one line, once in the copy", { says, copy });
+    ok(says[0]?.text === `Message from @lite-docs: “${"x".repeat(238)}…”`, "…and a long one isn't cut inside a character", says[0]?.text);
+  }
+
   // ---- a wake that a new session answers, not the chat's agent
   {
     const id = "defghijklmnopqrs", fresh = { sensor: "s0123abcd", title: "disk", instructions: "Tidy." }, log = [];

@@ -138,7 +138,7 @@ function picturesOf(message: string): Promise<MessagePictures> | null {
     if (bytes.length > PAGE_READ_MAX) throw new Error("too large");
     return bytes;
   }, modelPicture);
-  void got?.then(({ left }) => { if (left.length) toast(`${left.length === 1 ? "A picture" : `${left.length} pictures`} in your message couldn't be shown to the agent: ${left[0].why}.`, 8000); });
+  void got?.then(({ left }) => { if (left.length) toast(`${left.length === 1 ? "A picture" : `${left.length} pictures`} in your message couldn't be shown to the agent: ${left[0].why}${/[.?!]$/.test(left[0].why) ? "" : "."}`, 8000); });
   return got;
 }
 

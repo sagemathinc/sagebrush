@@ -1,18 +1,25 @@
-// The composer's @ files menu (the prototype's, page landing N6b; spec r1: "@ is how anyone points at a file"): typing @
+// The composer's @ menu: the person's agents, then files (the prototype's, page landing N6b; spec r1: "@ is how anyone points at a file"): typing @
 // in the composer opens a list of files over the registered places: what's open beside the chat and what was opened
 // lately first, then the files whose path matches what's typed (fuzzy: its letters in order, the file's name first),
 // across every live place. ↑↓ move, Enter or Tab chooses, Escape closes the menu (and only the menu: never the turn
 // running); a click chooses too. A file chosen is its canonical address (place:/path) in the text, which the composer
-// and the chat show as a chip; the message sent has that plain text (in `backticks` where it needs them). Never
-// "@name". The list is made of DOM nodes and textContent; nothing in it is markup.
-import { CLOUD_PLACE, type Address } from "../workspace/address";
+// and the chat show as a chip; the message sent has that plain text (in `backticks` where it needs them). An
+// agent chosen is its name for messages in the text, @name, or @name@host for one on another host than the chat's:
+// nothing is sent to it, the chat's own agent reads the name and may write to it. The list is made of DOM nodes and textContent; nothing in it is markup.
+import { CLOUD_PLACE, placeOf, type Address } from "../workspace/address";
 import { written } from "../workspace/address-text";
+import { byRank, nameBeside } from "../workspace/agent-name";
 import { fileIcon, icon } from "../workspace/icons";
 import { insertText } from "../workspace/agent-chat/insert";
 
 /** A file the menu may offer: its address (parsed, and its text as shown and inserted) and whether it's a folder. */
 export type AtFile = { addr: Address; text: string; dir: boolean; why?: "open" | "recent" };
+/** An agent the menu may offer: its name for messages, its chat's title, its host's name, and `text`, how it's written to
+ *  from this chat: @name, or @name@host. `at`: when it was last at work. */
+export type AtAgent = { name: string; title: string; host: string; text: string; at: number };
 export interface AtHooks {
+  /** the agents on the hosts connected now, working or not, but for the chat's own */
+  agents?(): AtAgent[];
   /** what's open beside the chat, then the files opened lately, newest first (deduplicated by the menu) */
   first(): AtFile[];
   /** every file the places list (the Files tree's index of them); asked again at most every few seconds */
@@ -111,9 +118,28 @@ export function rankFiles(q: string, first: AtFile[], all: AtFile[]): AtFile[] {
   return out.slice(0, MAX).map((x) => x.f);
 }
 
+/** What the host `own` calls each other host in an agent's name, @name@host (host/src/messages/away.ts places()): the
+ *  shortest that can mean no other. By id; without its own. */
+export function hostsAs(own: string | undefined, hosts: readonly { id: string; name: string }[]): Map<string, string> {
+  const names = (h: { id: string; name: string }) => { const n = placeOf(h.name); return [n, `${n}-${h.id.slice(0, 4)}`]; };
+  const mine = hosts.find((h) => h.id === own), here = mine && placeOf(mine.name), l = hosts.filter((h) => h.id !== own);
+  return new Map(l.map((h) => [h.id, names(h).find((n) => n !== here && !l.some((x) => x.id !== h.id && (x.id === n || names(x).includes(n)))) ?? h.id]));
+}
+const AGENTS = 8, AGENTS_FIRST = 4;
+/** The menu's agents for what's typed: those whose name has it, the nearest first (as Search chats has them), then those
+ *  whose title has it; nothing typed: the few last at work. */
+export function rankAgents(q: string, all: AtAgent[]): AtAgent[] {
+  const ql = q.toLowerCase(), late = [...all].sort((a, b) => b.at - a.at), nearer = byRank(q);
+  if (!q) return late.slice(0, AGENTS_FIRST);
+  const named = late.filter((a) => a.name.includes(ql)).sort((a, b) => nearer(a.name, b.name));
+  return [...named, ...late.filter((a) => !a.name.includes(ql) && a.title.toLowerCase().includes(ql))].slice(0, AGENTS);
+}
+type Item = AtFile | AtAgent;
+const isAgent = (x: Item): x is AtAgent => "name" in x;
+
 /** The menu on the composer `box` (its fields are the textareas inside it, or an editor's own). */
 export function mountAtMenu(box: HTMLElement, h: AtHooks) {
-  let menu: HTMLDivElement | null = null, items: AtFile[] = [], on = 0, ta: AtField | null = null, chosen = false;
+  let menu: HTMLDivElement | null = null, items: Item[] = [], on = 0, ta: AtField | null = null, chosen = false;
   // (the places' files, kept a little; asked again after)
   //  (`turn`: counts the changes to files told, so a list asked for before one is asked for again)
   let index: { at: number; list: AtFile[] } | null = null, asking: Promise<void> | null = null, turn = 0;
@@ -132,10 +158,10 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   const follow = () => {
     if (menu && ta && at && (ta.text() !== at.text || ta.caret() !== at.caret)) { on = 0; chosen = false; draw(); }
   };
-  /** The file in the @word's place, the whole word's, wherever in it the caret is. */
-  const pick = (f: AtFile) => {
+  /** The file or agent in the @word's place, the whole word's, wherever in it the caret is. */
+  const pick = (f: Item) => {
     if (!ta || !at) return shut();
-    const { start, after } = at, end = ta.text().length - after, text = `${written(f.text)} `;
+    const { start, after } = at, end = ta.text().length - after, text = `${isAgent(f) ? f.text : written(f.text)} `;
     shut();
     ta.put(start, end, text);
   };
@@ -156,25 +182,34 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
     fetchAll();
     const was = keep && chosen ? items[on]?.text : undefined;
     if (keep) on = 0;
-    items = rankFiles(w.q, h.first(), index?.list ?? []);
+    const agents = rankAgents(w.q, h.agents?.() ?? []), files = rankFiles(w.q, h.first(), index?.list ?? []);
+    items = [...agents, ...files];
     if (was !== undefined) on = Math.max(0, items.findIndex((f) => f.text === was));
     on = Math.min(on, Math.max(0, items.length - 1));
     // (a press on the menu leaves the field its focus)
     menu ??= Object.assign(document.createElement("div"), { className: "at-menu", onmousedown: (ev: Event) => ev.preventDefault() });
     menu.setAttribute("role", "listbox");
-    menu.setAttribute("aria-label", "Files");
-    const rows: HTMLElement[] = [div("at-sec", "Files")];
+    menu.setAttribute("aria-label", agents.length ? "Agents and files" : "Files");
+    // (without a file, the agents are answer enough)
+    const rows: HTMLElement[] = [div("at-sec", agents.length ? "Agents" : "Files")], names = agents.map((a) => a.name);
     items.forEach((f, i) => {
-      const b = Object.assign(document.createElement("button"), { type: "button", className: `at-file${i === on ? " on" : ""}` });
+      if (agents.length && i === agents.length) rows.push(div("at-sec", "Files"));
+      const b = Object.assign(document.createElement("button"), { type: "button", className: `${isAgent(f) ? "at-agent" : "at-file"}${i === on ? " on" : ""}` });
       b.setAttribute("role", "option");
       b.setAttribute("aria-selected", String(i === on));
       b.dataset.addr = f.text;
-      const name = f.addr.path.split("/").pop() || "/", named = document.createElement("b");
-      named.append(icon(f.dir ? "folder" : f.addr.place === CLOUD_PLACE ? "mine" : fileIcon(name)), ` ${name}`);
-      b.append(
-        named,
-        Object.assign(document.createElement("span"), { textContent: `${h.label(f.addr.place)} · ${h.folder(f.addr)}${f.why ? ` · ${f.why}` : ""}` }),
-      );
+      const named = document.createElement("b"), under = document.createElement("span");
+      if (isAgent(f)) {
+        // (its host where the name alone doesn't say which one it is, here or in what's written)
+        const where = f.text !== `@${f.name}` || names.indexOf(f.name) !== names.lastIndexOf(f.name);
+        named.append(icon("chat"), ` @${f.name}`);
+        under.textContent = [nameBeside(f.title, f.name) || !where ? f.title : "", where ? f.host : ""].filter(Boolean).join(" · ");
+      } else {
+        const name = f.addr.path.split("/").pop() || "/";
+        named.append(icon(f.dir ? "folder" : f.addr.place === CLOUD_PLACE ? "mine" : fileIcon(name)), ` ${name}`);
+        under.textContent = `${h.label(f.addr.place)} · ${h.folder(f.addr)}${f.why ? ` · ${f.why}` : ""}`;
+      }
+      b.append(named, under);
       // (by a click: a swipe that scrolls the list, or a right click, chooses nothing)
       b.onclick = () => { follow(); if (items.includes(f)) pick(f); };
       rows.push(b);

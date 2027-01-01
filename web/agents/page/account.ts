@@ -11,6 +11,7 @@ import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
 import { save, state } from "./session";
 import { sideRead, watchSignedOut } from "./signed-out";
 import { openSettings, settingsInMenu } from "./settings";
+import { openAbout } from "./about";
 import { workspace } from "./state";
 
 /** The notebook page (web/build.ts SITE_MOVED: /notebook where this page is the first one). */
@@ -28,7 +29,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
-    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, settings: (b) => openSettings(() => b), deleteAccount: (o) => void openDeleteAccount(o, { threads: () => state.threads, models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save }), older: () => (workspace && olderSync(workspace) ? () => void window.open(NOTEBOOK_PAGE(), "_blank", "noopener") : null) }));
+    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, settings: (b) => openSettings(() => b), about: (b) => openAbout(() => b), deleteAccount: (o) => void openDeleteAccount(o, { threads: () => state.threads, models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save }), older: () => (workspace && olderSync(workspace) ? () => void window.open(NOTEBOOK_PAGE(), "_blank", "noopener") : null) }));
     m.look(browsersLook());
     void m.ready.then((a) => {
       if (now !== m) return;

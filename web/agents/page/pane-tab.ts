@@ -1,3 +1,4 @@
+import { moveOpened } from "./art-times";
 import type { Artifact } from "../../workspace/agent-chat/events";
 import type { TreeAddr } from "../../workspace/files-tree";
 import { hooks } from "./hooks";
@@ -81,6 +82,7 @@ export function openedPane(chat: string, id: string) {
 hooks.fileOpened.push((t) => forget(t.id));
 /** The host gave this chat its id, or the chat was deleted. */
 export function movePane(chat: string, to?: string) {
+  moveOpened(chat, to);
   if (to !== undefined && paneShut(chat)) shutPane(to);
   const id = paneTab(chat);
   if (id !== undefined) {

@@ -160,6 +160,8 @@ export type HostAgents = {
   clearable(id: string): boolean;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
+  /** the agents that may be named in a chat: all on the hosts connected now but its own, as they're written to from it */
+  agentsFor(id: string): import("../at-menu").AtAgent[];
   /** the hosts to search with Search chats (host-search.ts), and that its box closed */
   places(): import("../chat-search-ui").SearchPlace[];
   searched(): void;

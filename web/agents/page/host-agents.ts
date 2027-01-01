@@ -80,6 +80,7 @@ import { coordinatorAfter, newProject } from "./projects";
 import { calledTag } from "../project-names";
 import { hostState, stateMark, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
+import { hostsAs } from "../at-menu";
 import { hostPast } from "./host-past";
 
 /** The pinned chats. "new": pinned here since the account's list was looked at (hostlink/account-local.ts). */
@@ -2175,6 +2176,18 @@ const hostAgents: import("./state").HostAgents = {
           return ((await loc?.list("/")) ?? []).filter((e) => e.kind === "folder").map((e) => e.path.split("/").pop()!).filter((n) => !n.startsWith(".")).sort();
         },
       } }),
+    });
+  },
+  agentsFor(id) {
+    const own = drafts.get(id)?.host ?? hostOf(id)?.record.id, mine = drafts.get(id)?.made ?? id;
+    const all = [...live.values()], as = hostsAs(own, all.map((l) => l.record));
+    return all.filter((l) => l.link.client).flatMap((l) => {
+      const place = as.get(l.record.id), { name: host } = l.record, alike = all.some((x) => x !== l && x.record.name === host);
+      return l.chats.chats.flatMap((c) => {
+        const name = calledOf(c);
+        // (two hosts of one name: each as it's written)
+        return !name || c.id === mine ? [] : [{ name, title: titleOf(c), host: (alike && place) || host, text: place ? `@${name}@${place}` : `@${name}`, at: c.updated }];
+      });
     });
   },
   places: () => searcher.places(toSearch),

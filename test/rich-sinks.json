@@ -190,7 +190,15 @@
   }
  },
  "sinks": {
+  "web/agents/first-paint.js :: hostOf :: if (here && num(S.arts, 1, 1e5)) { $(\"#arts-top\").innerHTML = `☰<span class=\"arts-w\"> Artifacts</span> (${Math.round(S.arts)})`; $(\"#arts-top\").hidden = false; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/agents/om/settings.ts :: span :: const gear = span(\"om-l-gear\", \"\"); gear.innerHTML = GEAR; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/home.ts :: artsTop :: if (b.textContent !== text) b.innerHTML = `☰<span class=\"arts-w\"> Artifacts</span> (${n})`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1015,15 +1023,27 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/reader.ts :: mountReader :: bar.innerHTML = `<button type=\"button\" class=\"rb-back\" title=\"Back to the list (Esc)\">← Turns</button><button type=\"button\" class=\"rb-prev\" title=\"The previous turn (↑ or k)\" aria-label=\"Previous turn\">↑</button><button type=\"button\" class=\"rb-next\" title=\"The next turn (↓ or j)\" aria-label=\"Next turn\">↓</button><span class=\"rb-pos\"></span><span class=\"rb-state\"></span><span class=\"grow\"></span><button type=\"button\" class=\"rb-unreadn\" hidden title=\"The next unread turn (u)\"></button><button type=\"button\" class=\"rb-star\" title=\"Star it (s)\">☆ Star</button><button type=\"button\" class=\"rb-mark\" title=\"Mark it unread and go back to the list (m)\">Mark unread</button>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/workspace/agent-chat/reader.ts :: mountReader :: list.innerHTML = `<div class=\"rl-head\"><span class=\"rl-count\"></span><button type=\"button\" class=\"rl-unread\" title=\"Go to the first unread turn (u)\"></button><span class=\"grow\"></span><button type=\"button\" class=\"rl-allread\">Mark all read</button><label class=\"rl-high\" title=\"Only the turns the agent marked high, and those that need you\"><input type=\"checkbox\" class=\"rl-hi\"> High only</label><label title=\"In this browser, open every chat you haven't set either way in the Turns view\"><input type=\"checkbox\" class=\"rl-dflt\"> Open chats in Turns</label></div><div class=\"rl-before\" hidden><span role=\"status\"></span> <button type=\"button\" class=\"rl-more\">Load more</button> <button type=\"button\" class=\"rl-all\">Load all</button></div><div class=\"rl-body\"></div><div class=\"rl-none\" hidden>No high-priority turns. <button type=\"button\" class=\"rl-showall\">Show all</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
+  "web/workspace/agent-chat/reader.ts :: mountReader :: bar.innerHTML = `<button type=\"button\" class=\"rb-back\" title=\"Back to the list (Esc)\">←<span class=\"rb-w\"> Turns</span></button><button type=\"button\" class=\"rb-prev\" title=\"The previous turn (↑ or k)\" aria-label=\"Previous turn\">↑</button><button type=\"button\" class=\"rb-next\" title=\"The next turn (↓ or j)\" aria-label=\"Next turn\">↓</button><span class=\"rb-pos\"></span><span class=\"rb-state\"></span><span class=\"grow\"></span><button type=\"button\" class=\"rb-unreadn\" hidden title=\"The next unread turn (u)\"></button><button type=\"button\" class=\"rb-star\" title=\"Star it (s)\"><span class=\"rb-s\">☆</span><span class=\"rb-w\"> Star</span></button><button type=\"button\" class=\"rb-mark\" title=\"Mark it unread and go back to the list (m)\"><span class=\"rb-i\" aria-hidden=\"true\"><svg viewBox=\"0 0 16 16\" width=\"15\" height=\"13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linejoin=\"round\" style=\"vertical-align: -2px\"><path d=\"M1.8 3.5h12.4v9H1.8zM1.8 4l6.2 5 6.2-5\"/></svg></span><span class=\"rb-w\">Mark unread</span></button>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/workspace/agent-chat/reader.ts :: drawBar :: (bar.querySelector(\".rb-state\") as HTMLElement).innerHTML = chip(it, true); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/reader.ts :: drawBar :: (bar.querySelector(\".rb-pos\") as HTMLElement).innerHTML = `<span class=\"rb-t\">Turn </span>${k + 1} of ${cur && d.before?.(cur.t) ? \"the latest \" : \"\"}${vis.length}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/reader.ts :: drawBar :: star.innerHTML = `<span class=\"rb-s\">${on ? \"★\" : \"☆\"}</span><span class=\"rb-w\"> ${on ? \"Starred\" : \"Star\"}</span>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/reader.ts :: drawBar :: un.innerHTML = `${others.length}<span class=\"rb-w\">${unreadWords(others.length, oh).slice(String(others.length).length)}</span>`; #0": {
    "kind": "host",
    "owner": "host"
   },

@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { test, assert, CLI, WALL } from "./_shared";
 
-function session(rows: string[], heap = 2048, timeout = 5000) {
+function session(rows: string[], heap: number, timeout: number) {
   const input = ["R<x> := PolynomialRing(Integers());", ...rows, '"continued";', ""].join("\n");
   const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"],
     { input, encoding: "utf8", timeout: WALL(timeout) });
@@ -12,21 +12,43 @@ function session(rows: string[], heap = 2048, timeout = 5000) {
   return out;
 }
 
+// Four quick parts share one session, its start included in their 5 s: starting one is most of its time. Each part starts with the ring R<x> and ends
+// with "continued", as a session of its own does.
+const parts = {
+  degrees: ["x^(2^23);", "x^(2^30);", "f := x+1;", "f ^:= 2^40;", "print f;"],
+  dense: ["(x+1)^(2^14);", "Q<y> := PolynomialRing(Rationals());", "(y+1)^(2^14);"],
+  zero: ["e := GF(7)!0; e ^:= -1;", "b := GF(4)!0; b ^:= -2;", "f := R!0; f ^:= -1;", "e := GF(7)!3; e ^:= -1; e;"],
+  roots: [
+    "G<u> := PolynomialRing(GF(101)); b, s := IsSquare((60*u - 2)^2); b; s^2 eq (60*u - 2)^2; Sqrt(4*u^2)^2 eq 4*u^2;",
+    "b, s := IsSquare(2*u^2); b; assigned s;",
+    "H<h> := FunctionField(GF(7)); IsSquare(h);",
+  ],
+};
+let outputs: string[] | undefined;
+function part(name: keyof typeof parts) {
+  const names = Object.keys(parts) as (keyof typeof parts)[];
+  outputs ??= session(names.flatMap((n, i) => i ? ['"continued";', "R<x> := PolynomialRing(Integers());", ...parts[n]] : parts[n]), 2048, 5000)
+    .split(/(?<= continued) /);
+  assert.equal(outputs.length, names.length, outputs.join("\n"));
+  return outputs[names.indexOf(name)];
+}
+
 test("polynomial powers over the integers check the degree before squaring, including ^:=", () => {
-  const out = session(["x^(2^23);", "x^(2^30);", "f := x+1;", "f ^:= 2^40;", "print f;"]);
+  const out = part("degrees");
   assert.equal(out.match(/Not enough memory for this computation\. A polynomial of degree more than \d+ needs about/g)?.length, 3, out);
   assert.ok(out.endsWith(" x + 1 continued"), out);
 });
 
 test("dense polynomial powers check the coefficient sizes before squaring", () => {
-  const out = session(["(x+1)^(2^14);", "Q<y> := PolynomialRing(Rationals());", "(y+1)^(2^14);"]);
+  const out = part("dense");
   const words = "Not enough memory for this computation. A polynomial power of degree 16384 needs about 3.3 GB";
   assert.equal(out.split(words).length - 1, 2, out);
 });
 
 test("rational polynomial power admission counts the common denominator and preserves the assignment target", () => {
-  // The bound uses 1 numerator bit plus 16 bits for 251*257. Counting only the larger denominator (9 bits) would admit this.
-  const out = session(["Q<y> := PolynomialRing(Rationals());", "g := y/251 + 1/257;", "g ^:= 4000;", "print g;"], 1024);
+  // The bound uses 1 numerator bit plus 16 bits for 251*257. Counting only the larger denominator (9 bits) would admit
+  // this: the power needs 1.3 GB, more than this heap of 1 GB.
+  const out = session(["Q<y> := PolynomialRing(Rationals());", "g := y/251 + 1/257;", "g ^:= 4000;", "print g;"], 1024, 5000);
   assert.match(out, /A polynomial power of degree 4000 needs about 1\.3 GB/);
   assert.match(out, /1\/251\*y \+ 1\/257 continued$/);
 });
@@ -66,17 +88,13 @@ test("ordinary polynomial powers keep their degree, coefficients and ring", () =
 });
 
 test("a finite field's zero has no inverse for x ^:= -1 either (Magma 2.18-5 leaves 0 there, though its x^-1 is this error)", () => {
-  const out = session(["e := GF(7)!0; e ^:= -1;", "b := GF(4)!0; b ^:= -2;", "f := R!0; f ^:= -1;", "e := GF(7)!3; e ^:= -1; e;"]);
+  const out = part("zero");
   assert.equal(out.split("Runtime error in '^:=': Illegal negative power of zero element").length - 1, 2, out);
   assert.ok(out.endsWith("Runtime error in '^:=': Argument 1 is not invertible 5 continued"), out);
 });
 
 test("IsSquare and Sqrt over GF(p), p = 1 mod 4: a root in the ring, whichever of the two (Magma's choice there is its own)", () => {
-  const out = session([
-    "G<u> := PolynomialRing(GF(101)); b, s := IsSquare((60*u - 2)^2); b; s^2 eq (60*u - 2)^2; Sqrt(4*u^2)^2 eq 4*u^2;",
-    "b, s := IsSquare(2*u^2); b; assigned s;",
-    "H<h> := FunctionField(GF(7)); IsSquare(h);",
-  ]);
+  const out = part("roots");
   assert.equal(out, "true true true false false false continued");
 });
 

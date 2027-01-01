@@ -974,6 +974,33 @@ try {
       await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
     }
   }
+  // ---- the pane ends at the window's right edge, however many files are open in it and however long their lines are
+  {
+    const J = JSON.stringify, wide = "1234567890 + ".repeat(60) + "1";
+    const FILES = {
+      "/a notebook about the primes.ipynb": J({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "code", id: "a", metadata: {}, outputs: [], execution_count: null, source: wide }] }),
+      "/a paper about the primes.tex": "\\documentclass{article}\n\\begin{document}\nHello $x^2$\n\\end{document}\n",
+      "/a picture of the curve.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="2600" height="400"><rect width="2600" height="400" fill="teal"/></svg>',
+      "/a program for the curve.py": wide + "\n",
+    };
+    for (const [place, query] of [["home", "&ui=next&home"], ["chat", "&ui=next&chat"]]) for (const width of [1280, 1500]) {
+      await fresh(width, { query });
+      await until(`!!window.__pageFiles?.w`);
+      const at = [];
+      for (const [f, text] of Object.entries(FILES)) {
+        const row = `document.querySelector('#side-files-body [data-path=${J(f)}]')`, tab = `document.querySelector("#artifacts .tab.on")`;
+        await ev(`window.__pageFiles.w.stat(${J(f)}).catch(() => null).then((there) => there ?? window.__pageFiles.w.putFile(${J(f)}, new TextEncoder().encode(${J(text)}))).then(() => true)`);
+        await until(`!!${row}`);
+        await ev(`(${row}.click(), true)`);
+        await until(`${tab}?.dataset.tab.endsWith(${J(f)})`);
+        await ev(`(${tab}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`); // (its tab kept beside the next one's)
+        await until(`(document.querySelector("#artifacts .pane-host:not([hidden]) .file-body")?.childElementCount ?? 0) > 0`);
+        await sleep(300);
+        at.push(await ev(`(() => { const b = document.querySelector("#artifacts").getBoundingClientRect(); return { tabs: document.querySelectorAll("#artifacts .tab").length, left: Math.round(b.left), right: Math.round(b.right), page: document.documentElement.scrollWidth }; })()`));
+      }
+      ok(`L2-in-window-${place}-${width}`, at.every((m, i) => m.tabs > i && m.left < width - 300 && near(m.right, width) && m.page <= width), `${place === "home" ? "with no chat beside it" : "beside a chat"}, at ${width} px: a notebook, a .tex, a picture and a program with a long line opened one after another, the pane ends at the window's right edge after each`, at);
+    }
+  }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } finally {

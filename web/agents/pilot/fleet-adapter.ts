@@ -326,7 +326,8 @@ export class FleetBackend {
   allArtifacts(): ArtRef[] {
     const out: ArtRef[] = [];
     for (const a of this.F.agents) for (const x of this.thread(a.id).artifacts) { const vs = this.versionsOf(a.id, x.id); out.push({ agent: a.id, agentName: this.nameOf(a.id), a: x, versions: vs, updated: vs.at(-1)?.at ?? 0 }); }
-    return out.sort((x, y) => y.updated - x.updated);
+    // (of one time: the one added last first, as in a chat's own list)
+    return out.reverse().sort((x, y) => y.updated - x.updated);
   }
   artifactsOf(agent: string) { return this.allArtifacts().filter((r) => r.agent === agent); }
   /** an artifact event into the agent's thread (and a new version), without moving the fleet's event numbering */

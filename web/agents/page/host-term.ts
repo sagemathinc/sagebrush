@@ -600,7 +600,7 @@ class Session {
 
 // ---- the dock: the terminals open in this page, one shown
 const CSS = `
-#host-term { --t-bg: #0e1116; --t-head: #1b212b; --t-ink: #e6edf3; --t-muted: #9aa7b4; --t-line: #303a47; position: fixed; z-index: 40; display: flex; flex-direction: column; box-sizing: border-box; background: var(--t-bg); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: 0 12px 40px #00000059; overflow: hidden; }
+#host-term { container: terminal / size; --t-bg: #0e1116; --t-head: #1b212b; --t-ink: #e6edf3; --t-muted: #9aa7b4; --t-line: #303a47; position: fixed; z-index: 40; display: flex; flex-direction: column; box-sizing: border-box; background: var(--t-bg); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: 0 12px 40px #00000059; overflow: hidden; }
 #host-term.light { --t-bg: #fbfbf8; --t-head: #eceee9; --t-ink: #1f2328; --t-muted: #57606a; --t-line: #cfd4cb; }
 #host-term[hidden] { display: none; }
 #host-term.keeps[hidden] { display: flex; visibility: hidden; }
@@ -634,7 +634,10 @@ const CSS = `
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
 #host-term .ht-menu button { text-align: left; }
-@media (max-width: 640px) { #host-term .ht-go { flex: 1 0 100%; } #host-term .ht-head { flex-wrap: wrap; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 1; flex: 1 0 100%; white-space: normal; padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }`;
+/* (a narrow terminal, in a wide window too: what it says has a line of its own under the tabs, whole, and scrolls if it's
+   long, so the shell keeps its room) */
+@container terminal (max-width: 640px) { #host-term .ht-go { flex: 1 0 100%; } #host-term .ht-head { flex-wrap: wrap; justify-content: flex-end; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 2; flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; overflow: auto; max-height: min(7em, 25cqh); padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }
+@container terminal (max-width: 460px) { #host-term .ht-tabs { order: 1; flex-basis: 100%; } #host-term .ht-tab:only-child { overflow: hidden; text-overflow: ellipsis; } }`;
 /** The buttons that open it, there before it is. */
 const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;

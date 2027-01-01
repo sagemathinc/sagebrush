@@ -308,7 +308,10 @@
   .clq { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; overflow-wrap: anywhere; } .clq p { margin: 0 0 4px; } .clq .clq-ask { font-weight: 600; } .clq .clq-why { white-space: pre-line; max-height: 6em; overflow-y: auto; } .clq .clq-facts, .clq summary, .clq dt, .clq-tick small { color: var(--muted); font-size: 13px; }
   .af-dlg .af-sub { margin-left: 24px; } .af-dlg .off { opacity: .5; } .af-dlg .af-title { font-weight: 600; margin: 8px 0; } .af-dlg .af-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0 0 10px; font-size: 14px; } .af-dlg dt { color: var(--muted); } .af-dlg dd { margin: 0; overflow-wrap: anywhere; } .af-dlg .af-doing { min-height: 1.4em; margin: 6px 0; } .af-dlg details { margin: 0 0 10px; font-size: 13px; } .af-dlg ul { margin: 4px 0; padding-left: 20px; }
   .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-tick small, .clq .clq-facts, .clq dd { white-space: pre-wrap; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
-  .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
+  .clq summary { cursor: pointer; width: fit-content; } .clq summary { margin-top: 2px; }
+  #host-clones:has(.clq-many) { max-height: 70vh; } .clq-many { display: flex; flex-direction: column; box-sizing: border-box; max-height: calc(70vh - 10px); } .clq-many > * { flex: none; } .clq-many > .clq-scroll { flex: 0 1 auto; min-height: 60px; overflow-y: auto; }
+  .clq-one { display: flex; align-items: baseline; gap: 6px; font-size: 13px; line-height: 1.35; } .clq-one label { flex: 1 1 auto; min-width: 0; display: flex; gap: 8px; align-items: baseline; padding: 3px 0; } .clq-one b { font-weight: 600; } .clq-one bdi { color: var(--muted); }
+  .clq-one .clq-out { flex: none; font: inherit; font-size: 16px; line-height: 1; border: 0; background: none; color: var(--muted); padding: 4px 8px; cursor: pointer; } .clq-one .clq-out:hover { color: var(--bad); } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
   .clq-row button:disabled { opacity: .5; } .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: light-dark(#fff, #10140f); }
   .thread .tend { display: flex; flex: none; width: 7px; margin-left: auto; } .thread .tplace + .tend { margin-left: 0; }
   /* (how one's last turn ended, if not well: on its row, and how many so in a closed section) */
@@ -580,8 +583,8 @@
   .use-box dt { min-width: 0; overflow-wrap: anywhere; } .use-box dd { margin: 0; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
   .use-box p { margin: 7px 0 0; padding-top: 7px; border-top: 1px solid var(--line); color: var(--ink); } .use-box p + p { border: 0; padding-top: 0; margin-top: 3px; color: var(--muted); }
   .use-box .use-all { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-  .turn-error { color: var(--bad); font-size: 14px; }
-  .spinner { width: 12px; height: 12px; border: 2px solid light-dark(#d8d4c8, #414542); border-top-color: var(--accent); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; flex: none; }
+  .turn-error { color: var(--bad); font-size: 14px; } .turn-error.past { color: var(--muted); }
+  .spinner { width: 12px; height: 12px; border: 2px solid light-dark(#d8d4c8, #414542); border-top-color: var(--ok); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; flex: none; }
   .turn.lost .spinner { animation: none; border-top-color: light-dark(#d8d4c8, #414542); }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pulse { 50% { opacity: .35; } }
@@ -778,7 +781,7 @@
   .nb-agent-mark { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); margin: 0 0 2px var(--gutter, 44px); }
   /* (a dot over the icon's corner: a tab is as wide and as high while its notebook runs as before and after) */
   .tab { position: relative; } .tab-ic { position: relative; display: inline-block; }
-  .tab-ic.runs::after, .tab-ic.new::after { content: ""; position: absolute; right: -4px; top: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--card); }
+  .tab-ic.runs::after, .tab-ic.new::after { content: ""; position: absolute; right: -4px; top: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 1.5px var(--card); }
   .tab-ic.runs::after { animation: pulse 1.4s ease-in-out infinite; } .tab-ic.new::after { background: #4a6b49; }
   @media (prefers-reduced-motion: reduce) { .tab-ic.runs::after { animation: none; } }
   #close-running { border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; }
@@ -1279,6 +1282,9 @@
   .at-menu button b, .at-menu button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .at-menu .at-sec { font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 6px 12px 2px; }
   .at-menu .at-hint { font-size: 12.5px; color: var(--muted); padding: 4px 12px 8px; }
+  /* (Quote beside text selected in an answer: quote.ts) */
+  #quote-sel { position: fixed; z-index: 40; padding: 3px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg, #fff); color: var(--ink); font: inherit; font-size: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.12); cursor: pointer; } #quote-sel[hidden] { display: none; }
+  @media (pointer: coarse) { #quote-sel { min-height: 44px; min-width: 64px; font-size: 15px; } }
   /* ==== end of the next UI's file addresses ==== */
 </style>
 <style id="file-views">
@@ -1394,7 +1400,8 @@
   #usage-btn { flex: none; display: inline-grid; place-items: center; width: 30px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
   #usage-btn[hidden] { display: none; } #usage-btn:hover { background: light-dark(#e8e5db, #2c302d); color: var(--ink); }
   #activity-btn:hover { background: light-dark(#e8e5db, #2c302d); color: var(--ink); }
-  #activity-btn.on { color: var(--accent); }
+  /* (something runs: a green dot over the icon, so nothing moves) */
+  #activity-btn.on::after { content: ""; position: absolute; right: 3px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 1.5px var(--side); }
   #activity-btn .bcount { position: absolute; top: -3px; right: -2px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: #b45309; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
   #activity-btn .bcount[hidden] { display: none; }
   .composer .row #chat-activity { width: auto; min-width: 34px; padding: 0 8px; gap: 4px; border-radius: 17px; font-size: 13px; }
@@ -1506,6 +1513,14 @@
   body.first #first-note.failed { animation: none; visibility: visible; color: var(--ink); padding: 8px 14px; border-radius: 10px; } #first-note button { margin-left: 6px; font: inherit; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 10px; cursor: pointer; }
   /* (a narrow header has two rows once its buttons are there: the first one where it stays, its last button not before) */
   @media (max-width: 900px) { #first-note { left: 50%; } body:is(.first, .first-head) .top { align-content: flex-start; } body.first .top #chat-close, body.first-head .top:has(#who:empty) #chat-close { visibility: hidden; } }
+  /* (a narrow header names the chat first, then what it runs on in what is left of the line: one line, as tall before
+     either is known. The dot has its own place, before the name) */
+  @media (max-width: 900px) {
+    body.ui-next:not(.host-opening) .top #who[data-chat] { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
+    body.ui-next:not(.host-opening) .top #who[data-chat]::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; margin-right: 8px; font-weight: 600; color: var(--ink); }
+    body.ui-next:not(.host-opening) .top #who[data-chat] .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
+    body.ui-next:not(.host-opening) .top #who[data-choose]::before { display: inline-block; vertical-align: bottom; max-width: calc(100% - 9.5em); overflow: hidden; text-overflow: ellipsis; }
+  }
   /* (a section's heading is as tall before its buttons are there; "Use your own Claude" is the classic page's) */
   body.ui-next nav.side .sec-hrow { min-height: 28px; } body:not(.ui-classic) #howto { display: none; }
   /* ==== the next UI under a finger: what is pressed is as large as a finger needs, and nothing is only a pointer's or a
@@ -1534,7 +1549,7 @@
     body.ui-next nav.side .sec-hrow > button:not(.sec-h, [hidden]) { min-width: 38px; min-height: 36px; justify-content: center; }
     body.ui-next nav.side .sec-hrow > .sec-h { min-height: 36px; }
     body.ui-next #threads .trow .thread { min-height: 40px; } body.ui-next #threads .trow .thread-more { min-width: 40px; min-height: 40px; }
-    body.ui-next #threads .thost { padding-top: 4px; padding-bottom: 0; } body.ui-next #threads .thost .thost-name { min-height: 38px; } body.ui-next #threads .tcaret { align-self: stretch; width: 28px; margin: 0 -1px 0 -10px; }
+    body.ui-next #threads .thost { padding-top: 4px; padding-bottom: 0; } body.ui-next #threads .thost .thost-name { min-height: 38px; } body.ui-next #threads .tcaret { align-self: stretch; width: 28px; margin: 0 -1px 0 -10px; text-align: center; }
     body.ui-next #threads .thost .tnew-host { width: 40px; height: 38px; }
     body.ui-next :is(#side-board, #side-memory, #side-marks, #side-settings, #side-help):not([hidden]) { min-height: 40px; }
     .mark-b:not(.mark-msg) { width: 36px; height: 36px; }
@@ -1542,6 +1557,7 @@
   }
   @media (pointer: coarse) {
     .ft-menu button { padding-top: 10px; padding-bottom: 10px; font-size: 15px; } .ft-menu kbd, #send-menu kbd { display: none; }
+    body.ui-next:not(.host-opening) .top #who[data-chat] { min-height: max(36px, calc(1lh + 8px)); align-content: center; }
     body.ui-next .top button { min-height: 36px; } body.ui-next .top :is(#chat-close, .icon, .sb-find-btn) { min-width: 36px; } body.ui-next .top .sb-find-btn { justify-content: center; }
     .composer .row #send-mode { min-width: 36px; min-height: 36px; }
     .tab { min-height: 36px; } .tab-x { min-width: 32px; min-height: 34px; margin-left: -8px; } .pane-head .icon { min-width: 36px; min-height: 36px; }
@@ -1551,18 +1567,45 @@
   }
   /* (in a very narrow window the open file's tab needs the room) */
   @media (max-width: 340px) { .pane-head { gap: 0; padding-inline: 4px; } .pane-head .mark-b { width: 28px; } }
+  /* (the header is one line, whatever is in it: "Artifacts" goes from beside its number first, then the project and the
+     second name, then what the chat runs on is cut. Where Connect Claude or Review changes is there too they go under each
+     other as before) */
+  body.ui-next .top #arts-top { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  @media (min-width: 481px) {
+    body.ui-next .top { flex-wrap: nowrap; container: sb-top / inline-size; } body.ui-next .top #who { flex: 0 1 auto; }
+    /* (so much that the other gives not even a part of a pixel, which would cut its last word) */ body.ui-next .top #in-project { flex: 0 1000000 auto; }
+    body.ui-next .top .top-actions:not(:has(> :is(#howto, #review, #connect):not([hidden]))) { flex: none; flex-wrap: nowrap; }
+    @container sb-top (max-width: 1000px) { #arts-top .arts-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+    @container sb-top (max-width: 800px) { body.ui-next .top #in-project { display: none; } }
+    /* (the narrowest of them: the buttons nearer each other, as on a phone, so that a wide font pushes none past the edge) */
+    @container sb-top (max-width: 560px) { body.ui-next .top .top-actions, body.ui-next .top .top-tools { gap: 4px !important; } body.ui-next .top .mark-chat { width: 24px; } body.ui-next .top #arts-top { padding-inline: 0; } body.ui-next .top .rd-toggle button { padding-inline: 6px; } }
+  }
   /* (a phone's header: what the chat runs on with its ✕ on one row, the buttons on the next, whatever the name's length) */
   @media (max-width: 480px) {
     body.ui-next .top #who { order: 1; flex: 1 1 calc(100% - 156px); } body.ui-next:not(.has-artifact) .top :is(#new-top, #chat-close) { order: 2; } body.ui-next:not(.has-artifact) .top #chat-close { margin-left: 0; }
     /* (a name longer than its row ends before the arrow, not under it) */
     body.ui-next .top #who { display: block; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; }
-    body.ui-next .top > :not(#menu, #who, #who-info, #new-top, #chat-close, .vh, .wordmark, .spacer) { order: 3; }
+    body.ui-next .top > :not(#menu, #who, #who-info, #new-top, #chat-close, .vh, .wordmark, .spacer, .ht-open) { order: 3; } body.ui-next .top > .ht-open { order: 3; }
     body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px; } body.ui-next .top .top-tools { gap: 4px !important; } body.ui-next .top .mark-chat { width: 24px; }
+    /* (two rows, never three: the second name has what the buttons leave of the second) */
+    body.ui-next .top #in-project { flex: 1 1 0; width: 0; text-align: left; } #arts-top .arts-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
   /* (the header's buttons keep their room, never over each other: the name gives way) */
   @media (min-width: 481px) { body.ui-next .top .top-actions { min-width: min-content; } body.ui-next .top :is(.top-tools, .ht-open) { flex: none; } }
   /* (between a phone and a wide window: one row, and the name gives way, not the ✕) */
   @media (min-width: 481px) and (max-width: 900px) { body.ui-next .top { flex-wrap: nowrap; } body.ui-next .top #who { display: block; flex: 0 1 auto; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; } }
+  /* (…the narrowest of these as near each other as on a phone: with the most in it and a wide font the ✕ was past the edge) */
+  @media (min-width: 481px) and (max-width: 560px) { body.ui-next main > .top { column-gap: 4px; padding-inline: 8px 16px; } body.ui-next .top button#who { margin-left: -4px; } }
+  /* (the narrow ones: room for a count of files and of unread turns in the second row; the narrowest have Terminal in the first) */
+  @media (max-width: 390px) {
+    body.ui-next main > .top { column-gap: 4px; padding-inline: 8px 16px; } body.ui-next .top button#who { margin-left: -2px; }
+    body.ui-next .top .rd-toggle button { padding-inline: 5px; } body.ui-next .top #arts-top { padding-inline: 0; }
+  }
+  @media (max-width: 340px) {
+    body.ui-next.chat-on-host .top #who { flex-basis: calc(100% - 172px); } body.ui-next.chat-on-host .top > button.ht-open:not([hidden]) { order: 1; margin-left: 0; }
+  }
+  @media (max-width: 360px) { body.ui-next .top #in-project { display: none; } }
+  @media (max-width: 280px) { body.ui-next main > .top { column-gap: 2px; } body.ui-next .top :is(.top-actions, .top-tools) { gap: 2px !important; } body.ui-next .top .rd-toggle .rd-n { display: none; } body.ui-next .top .rd-toggle button { padding-inline: 3px; } }
   /* (a narrow header's buttons: both rows end at the right) */
   @media (max-width: 900px) {
     body.ui-next .top .spacer { display: none; } body.ui-next .top .top-actions, body.ui-next .top .ht-open { margin-left: auto; }
@@ -1583,7 +1626,7 @@
     /* (the room of a sign, there or not: one that comes doesn't break a long name elsewhere) */
     #threads .thread:has(.tas) .twait { margin-left: -23px; }
     /* (it asks, and its last turn didn't end well: the ? alone, the end is in words under it) */
-    #threads .thread:has(.tas):has(.twait:not(.tstop)) .tstop { display: none; }
+    #threads .thread:has(.tas):has(.twait:not(.tstop)):has(.tstopped) .tstop { display: none; }
     body.ui-next #threads .thread:has(.tas) .tas { display: block; flex: 1 1 0; max-width: none; padding-right: 23px; white-space: normal; overflow-wrap: anywhere; color: inherit; font-size: 15px; font-weight: 500; }
     #threads .thread:has(.tas) .tname { order: 4; min-width: 0; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 16px; }
     #threads .thread:not(:has(.tas)) .tname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 19px; }

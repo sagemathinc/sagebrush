@@ -2,6 +2,7 @@
 // (Ctrl/Cmd+Shift+F, or the Agents heading's search icon) and the chat's Turns view (the header's Turns | Chat), from
 // chat-search-ui.ts and agent-chat/reader.ts. It registers itself through page/hooks.ts; in the classic UI nothing here
 // runs.
+import { agentsFound } from "./sidebar";
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import type { Thread } from "../../workspace/agent-chat/events";
@@ -70,15 +71,16 @@ async function openHit(hit: OpenHit, closeSearch: () => void) {
   const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
   const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that computer any more.", 4000), was = state.current;
   if (!(await there())) { lost(); return; }
-  // (0: found in what this browser keeps of the chat; its name is no place in it)
-  const at = h.source !== "browser" && (h.seq !== undefined || h.field !== "title") ? await hostAgents!.past.open(h.chat, h.seq ?? 0, h.field === "title" ? undefined : { entry: h.entry, field: h.field, key: h.key ?? "" }) : null;
+  // (0: found in what this browser keeps of the chat; its name, or its agent's, is no place in it)
+  const named = h.field === "title" || h.field === "name";
+  const at = h.source !== "browser" && (h.seq !== undefined || !named) ? await hostAgents!.past.open(h.chat, h.seq ?? 0, h.field === "title" || h.field === "name" ? undefined : { entry: h.entry, field: h.field, key: h.key ?? "" }) : null;
   // (nor once the person has gone to another chat meanwhile)
   if (mine !== pressed || state.current !== was) return;
   if (!(await there())) { lost(); return; }
   if (typeof at === "string") { toast(`Couldn't open it: ${at}`, 5000); return; }
   if (!(await showChatAt(h.chat, there, at))) return;
   closeSearch();
-  if (h.field === "title") { findBar?.close(); return; }
+  if (h.field === "title" || h.field === "name") { findBar?.close(); return; }
   // (a host's result says which side of a steer it's on, but for the first)
   const exact = h.source !== "browser" && h.seq !== undefined;
   findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), beforeWakes: h.beforeWakes, field: h.field, key: h.key, exact } });
@@ -129,6 +131,8 @@ function start({ headerTools }: PageSlots) {
     closed: () => hostAgents?.searched(),
     show: showChats,
     open: openHit,
+    agents: agentsFound,
+    openAgent: async (id) => showChatAt(id, async () => state.threads.some((x) => x.id === id) || !!(hostAgents?.hosts() ?? []).some((h) => h.chats.some((c) => c.id === id)), null),
   });
   mountLeftOut();
   setStays(() => reader!.turns(current()));

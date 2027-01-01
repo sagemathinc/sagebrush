@@ -17,7 +17,11 @@ export function nameFrom(title: string): string {
 export const nameBeside = (title: string, name: string) => !!name && wordsOf(title).join("-") !== name;
 /** Whether its name is news to a person who sees the title. `written`: others can write to it (it's in a project, or has a
  *  tag). Without that, one its host made of the title, or for want of one, isn't: nobody uses it yet, and it still changes. */
-export const nameNews = (title: string, name: string, written: boolean) => nameBeside(title, name) && (written || (nameFrom(title) !== name && !/^agent-\d+$/.test(name)));
+export const nameNews = (title: string, name: string, written: boolean) => nameBeside(title, name) && nameUsed(title, name, written);
+export const nameUsed = (title: string, name: string, written: boolean) => !!name && (written || (nameFrom(title) !== name && !/^agent-\d+$/.test(name)));
+/** How near a name is to what was typed, with an @ or without: 3 just that, 2 begins so, 1 has it. */
+export const nameRank = (name: string, query: string) => { const q = query.trim().replace(/^@/, "").toLowerCase(), n = name.toLowerCase(); return n === q ? 3 : n.startsWith(q) ? 2 : 1; };
+export const byRank = (query: string) => (a: string, b: string) => nameRank(b, query) - nameRank(a, query) || a.localeCompare(b, "en", { numeric: true });
 /** `base`, or with the first number that makes it free: relay-tests, relay-tests-2. Without a base: agent-1. */
 export function freeName(base: string, free: (name: string) => boolean): string {
   if (base && free(base)) return base;

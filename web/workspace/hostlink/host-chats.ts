@@ -1444,6 +1444,8 @@ export class HostChats {
         if (typeof p.id !== "string" || typeof p.text !== "string") break;
         // (the host's own, a wake: a line across the chat, never a message of the person's)
         if (p.author === "host" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wokenBy(p.text, !!p.fresh, p.steer === true), mode: "note", time: e.t, marker: "woken", ...(p.fresh ? { fresh: true as const } : {}) });
+        // (another agent's: the same, with who wrote it, by the host's word)
+        if (p.author === "agent" && typeof p.from === "string" && !user(p.id)) t.entries.push({ kind: "user", id: p.id, text: wroteTo(p.from, p.text), mode: "note", time: e.t, marker: "woken" });
         if (p.author !== "person") break;
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
@@ -1613,6 +1615,8 @@ export function wokenBy(text: string, fresh = false, into = false): string {
   said.push(...news);
   return !said.length ? (into ? "Its computer told it something while it worked" : "Woken by its computer") : `${into ? "Came in while it worked:" : fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
+/** What another agent wrote to this chat's, in a line. */
+const wroteTo = (from: string, text: string): string => { const s = text.replace(/\s+/g, " ").trim(); return `Message from @${from.slice(0, 100)}: “${s.length > 240 ? `${s.slice(0, 239).replace(/[\uD800-\uDBFF]$/, "")}…` : s}”`; };
 const begunIn = (events: readonly LogEvent[]) => new Set(events.map((e) => (e.method === "turn.event" && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started" ? e.params.turn_id : "")));
 /** Words whose message began before what's here, too long ago to be among what that's about: it begins with them, and says so. */
 function cutOff(t: Thread, e: LogEvent): LogEvent[] {
