@@ -193,21 +193,32 @@ export function openReader(o: ReaderOptions) {
     const pool = inTurn(o.all(), o.place, true).reverse().filter((n) => visible(n, scopes) && mayView(n, opts.viewer) && (!opts.kinds || opts.kinds.includes(n.kind)));
     const head = (kept: Note) => { const n = shown(kept); return words(`${n.description} ${n.name ?? ""} ${(n.triggers ?? []).join(" ")}${n.pr ? ` ${n.pr.repo} #${n.pr.number}` : ""}`); };
     const df = new Map<string, number>();
-    for (const n of pool) for (const w of new Set([...head(n), ...words(shown(n).body)])) df.set(w, (df.get(w) ?? 0) + 1);
+    // (each note's words counted once, in its head and in its text; and which of all the words begin with one asked for)
+    const count = (l: string[]) => { const m = new Map<string, number>(); for (const w of l) m.set(w, (m.get(w) ?? 0) + 1); return m; };
+    const counted = pool.map((n) => ({ d: count(head(n)), b: count(words(shown(n).body)) }));
+    for (const { d, b } of counted) for (const w of new Set([...d.keys(), ...b.keys()])) df.set(w, (df.get(w) ?? 0) + 1);
+    const all = [...df.keys()].sort(), begin = new Map(q.filter((w) => w.length >= 3).map((w) => {
+      let lo = 0, hi = all.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (all[mid] < w) lo = mid + 1; else hi = mid; }
+      let end = lo;
+      while (end < all.length && all[end].startsWith(w)) end++;
+      return [w, all.slice(lo, end)] as const;
+    }));
+    const sum = (m: Map<string, number>, l: string[]) => { let k = 0; for (const x of l) k += m.get(x) ?? 0; return k; };
     const N = pool.length || 1;
-    const scored = pool.map((n) => {
-      const d = head(n), b = words(shown(n).body), why: string[] = [], exact: string[] = [];
+    const scored = pool.map((n, at) => {
+      const { d, b } = counted[at], why: string[] = [], exact: string[] = [];
       let s = 0;
       for (const w of q) {
-        let tf = d.filter((x) => x === w).length * 3 + b.filter((x) => x === w).length;
+        let tf = (d.get(w) ?? 0) * 3 + (b.get(w) ?? 0);
         if (tf) exact.push(w);
         let idf = Math.log(1 + N / (df.get(w) ?? 1));
-        if (!tf && w.length >= 3) { tf = (d.filter((x) => x.startsWith(w)).length * 3 + b.filter((x) => x.startsWith(w)).length) / 2; idf = Math.log(1 + N); }
+        if (!tf && begin.get(w)?.length) { tf = (sum(d, begin.get(w)!) * 3 + sum(b, begin.get(w)!)) / 2; idf = Math.log(1 + N); }
         if (tf) { s += Math.log(1 + tf) * idf; why.push(w); }
       }
       if (replaced(n)) s *= 0.2;
       if (n.kind === "decision" && n.provenance === "confirmed" && !n.untrusted) s *= 1.3;
-      const inHead = why.filter((w) => d.some((x) => x === w || (w.length >= 3 && x.startsWith(w))));
+      const inHead = why.filter((w) => d.has(w) || (begin.get(w) ?? []).some((x) => d.has(x)));
       // (rare: a word matched exactly that few notes have; a prefix match is never rare)
       return { n, s, why, inHead, rare: exact.filter((w) => w.length >= 5 && (df.get(w) ?? 0) <= Math.max(1, N / 4)) };
     }).filter((x) => x.s > 0 || !q.length).sort((a, b) => b.why.length - a.why.length || b.s - a.s);
