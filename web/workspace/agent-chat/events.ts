@@ -39,7 +39,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; body_left?: number; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string; /** the agent opened it for the person: shown, though it was there before */ open?: boolean }
-  | { type: "turn_usage"; subscription?: Turn["subscription"]; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number }
+  | { type: "turn_usage"; subscription?: Turn["subscription"]; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number; /** the companies whose computers answered, where OpenRouter says (an open model's turn) */ served?: string[] }
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)

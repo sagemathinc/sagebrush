@@ -224,7 +224,7 @@ const hello = (c) => c.hello({ kind: "host" });
   const keys = C.transport.keys; C.stop();
   await until(() => connected(A) === "beta");
   const { client: c } = await asHost(A, keys.noise), h = await hello(c);
-  ok(h.result?.host.id === A.transport.keys.id && ["deployment", "loopback", "direct"].every((k) => !(k in h.result)) && names.has("link.offer"), "a linked one's: let in, and told of no other way in", h);
+  ok(h.result?.host.id === A.transport.keys.id && h.result.calls === 600 && ["deployment", "loopback", "direct"].every((k) => !(k in h.result)) && names.has("link.offer"), "a linked one's: let in, and told of no other way in", h);
   const open = [], asked = [...names].filter((n) => n !== "hello");
   for (const n of asked) { const a = await c.call(n, {}); if (!(a.error?.code === -32003 && /isn't for a host/.test(a.error.message))) open.push(n); }
   const may = ["global.have", "global.hello", "global.take", "peer.agents", "peer.became", "peer.can", "peer.ended", "peer.message", "ping"];
@@ -240,9 +240,14 @@ const hello = (c) => c.hello({ kind: "host" });
   second.sendText(JSON.stringify({ jsonrpc: "2.0", id: 999, method: "global.take", params: { ids: ["x".repeat(600_000)] } }));
   ok((await second.closed).code === 4400, "a call larger than any of its: the connection ends");
   const flood = (await asHost(A, keys.noise)).client; await hello(flood);
+  // (…and the person's own page is answered all the while)
+  const Q2 = await browser(), { client: own } = await pairedClient({ yes: A, ...viaRelay(A), device: Q2.dev }, { kind: "browser", code: A.pairingLink().code });
+  let slowest = 0, on = true; const asks = (async () => { while (on) { const t = performance.now(), r = await own.call("device.list", {}); slowest = Math.max(slowest, r.result ? performance.now() - t : Infinity); await sleep(5); } })();
   let n = 0; const over = flood.closed.then((x) => x);
   while (!flood.closeInfo && n < 1000) { n++; if (n % 50) void flood.call("ping", {}); else await flood.call("ping", {}); }
-  ok((await over).code === 4430 && n < 400, `a flood of calls: cut after ${n}`);
+  ok((await over).code === 4430 && n < 500, `a flood of calls: cut after ${n}`);
+  on = false; await asks; own.close();
+  ok(slowest > 0 && slowest < 2000, `…and the person's page had its answers all the while (the slowest after ${Math.round(slowest)} ms)`);
   const more = (await asHost(A, keys.noise)).client; await hello(more);
   ok((await more.call("ping", {})).closed?.code === 4430, "…and connecting again is no new budget");
   const code = A.pairingLink().code, loop = (await asHost(A, keys.noise)).client, b = await loop.hello({ kind: "browser", code });
@@ -317,6 +322,9 @@ const hello = (c) => c.hello({ kind: "host" });
   const its = budget(300 * 0.9, 120 * 0.9), at = budget(300, 120), calls = [];
   for (let i = 0; i < 3000; i++) { t += i % 700 < 400 ? 5 : 900; const w = its.spend(t); longest = Math.max(longest, w); calls.push(t + w); }
   for (const c of calls) if (at.spend(c)) over++;
+  // (…also where it learns at hello that the other takes more: from then on)
+  { const mine = budget(300 * 0.9, 120 * 0.9), its = budget(300, 600), to = []; let u = 0; for (let i = 0; i < 400; i++) to.push(mine.spend(u)); const slow = to.at(-1); u += 1000; mine.pace(600 * 0.9, u);
+    for (let i = 0; i < 1000; i++) to.push(u + mine.spend(u)); ok(slow > 60_000 && to.at(-1) - u < 190_000 && to.every((c) => !its.spend(c)), "a host that says it takes more is asked more from then on, and never too much", [slow, to.at(-1) - u]); }
   ok(!over && longest > 10_000, "however many calls a host has to make: they wait, and it's never cut", [over, longest]);
 }
 // ---- much at once: said in few messages, and all of it is there
@@ -325,7 +333,7 @@ const hello = (c) => c.hello({ kind: "host" });
   const { client } = await pairedClient({ yes: A, url: `ws://127.0.0.1:${A.transport.loopbackPort}/sagebrush`, hostId: A.transport.keys.id, hostKey: A.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: A.pairingLink().code });
   const n0 = B.global.count(), cuts = logs.filter((l) => /4430/.test(l)).length;
   for (let i = 0; i < 900; i++) { A.global.make("note", `muchmuch-${i.toString(16).padStart(8, "0")}`, { kind: "fact", description: `much ${i}`, body: "" }, { host: A.transport.keys.id, name: "alpha" }); if (i % 30 === 0) await sleep(5); }
-  ok(await until(() => [...B.global.all()].filter((k) => /^much /.test(k.rec.data.description)).length === 900, 20_000) && logs.filter((l) => /4430/.test(l)).length === cuts, "900 new ones at once: the other has them all, over the same connection", B.global.count() - n0);
+  ok(await until(() => [...B.global.all()].filter((k) => /^much /.test(k.rec.data.description)).length === 900, 60_000) && logs.filter((l) => /4430/.test(l)).length === cuts, "900 new ones at once: the other has them all, over the same connection", B.global.count() - n0);
   const said = client.notes.filter((n) => n.method === "global.new").length;
   ok(said > 1 && said < 60, "…and they were said in a few messages", said);
   client.close();

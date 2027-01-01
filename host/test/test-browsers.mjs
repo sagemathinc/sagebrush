@@ -11,10 +11,10 @@ import { openKernels } from "../src/kernels/kernels.ts";
 import { Place } from "../src/files/place.ts";
 import { channelText } from "../src/link/vouch.ts";
 import { startHost } from "../src/main.ts";
-import { adminCall } from "../src/release/ask.ts";
+import { adminCall, checkChain } from "../src/release/ask.ts";
 import { ERR } from "../src/protocol.ts";
 import { b64u, signer } from "../src/relay/wire.ts";
-import { listText, meant } from "../src/release/browsers.ts";
+import { browsersCli, heardText, listText, meant } from "../src/release/browsers.ts";
 import { browserCode } from "../../web/workspace/hostlink/device-code.ts";
 import { keyOf, newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -113,10 +113,19 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
   ok(l.code === 0 && /^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/.test(code ?? "") && /Chrome on Linux/.test(l.out) && l.out.includes("browsers remove CODE") && !l.out.includes(key), "sagebrush-host browsers: each with its code, its name and when it was used last, and how to remove one", l);
   const no = await cli("remove", "ZZZZ-ZZZZ-ZZZZ-ZZZZ"), some = await cli("remove", code, "ZZZZZZZZ"), none = await cli("remove"), odd = await cli("forget", code);
   ok([no, some, none, odd].every((r) => r.code === 1) && H.transport.sessions.list().devices.length === 2 && /nothing was removed/.test(no.out) && /which one/.test(none.out), "a code that no browser has, none given, or another word: said, and nothing is removed", { no, some, none, odd });
-  const r = await cli("remove", code.toLowerCase().replaceAll("-", "").slice(0, 9));
+  const r = await cli("remove", "--yes", code.toLowerCase().replaceAll("-", "").slice(0, 9));
   ok(r.code === 0 && /^Removed Safari on a phone \(/.test(r.out) && (await within(L.c.closed)).code === 4403 && !!(await until(() => !alive(pid), 3000)) && H.kernels.count() === 0, "browsers remove CODE (or how it begins): its connections and its notebooks end, with no other browser asked", { r, n: H.kernels.count() });
+  // (asked first: which one, and nothing goes but on a yes)
+  const N = await pair("Newer one"), said = [], log = console.log, nc = H.transport.sessions.list().devices.find((d) => d.name === "Newer one").fingerprint, names = () => H.transport.sessions.list().devices.map((d) => d.name).sort().join();
+  const asked = async (a, ...codes) => { let q; console.log = (x) => said.push(x); try { await browsersCli(["remove", ...codes, "--dir", dir], async (x) => { q = x; return a; }); } finally { console.log = log; } return q; };
+  const l2 = (await cli()).out, noone = await cli("remove", nc), q1 = await asked("", nc), q2 = await asked("no", nc);
+  ok(/Newer one, paired \w+ \d+, \d{4} at \d+:\d\d [AP]M by a link made here \(the newest\), last used/.test(l2) && l2.split("(the newest)").length === 2, "the list says when each was paired, and which is the newest", l2);
+  ok(noone.code === 1 && /nothing was removed: this asks first/.test(noone.out) && noone.out.includes(`remove ${nc} --yes`) && names().includes("Newer one"), "remove, with no terminal to ask in: it says so, and nothing is removed", noone);
+  ok(q1.includes("Newer one, paired ") && q1.includes("(the newest)") && /last used .*\nRemove this one\? Type y for yes: $/.test(q1) && q2 === q1 && said.every((x) => x === "Nothing was removed.") && names().includes("Newer one"), "in one, it shows which it is and asks; any other answer than yes: nothing is removed", [q1, said]);
+  await asked("y", nc);
+  ok(!names().includes("Newer one") && (await within(N.c.closed)).code === 4403, "…yes: it goes", said);
   ok((await again(L.device)).reply?.error?.data?.reason === "removed" && !/Safari/.test((await cli()).out), "…it isn't let in again, nor listed");
-  for (const d of H.transport.sessions.list().devices) await cli("remove", d.fingerprint);
+  for (const d of H.transport.sessions.list().devices) await cli("remove", "--yes", d.fingerprint);
   ok(/^No browser is paired with this computer/.test((await cli()).out), "the last one removed: it says none is paired, and how to pair one");
   // (a second one, let in by the code: it sees nothing, over its own connection, till the person says yes on another one or here)
   {
@@ -148,18 +157,18 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
   // (one that let in others: they stay, and it says so, with the command for them)
   {
     const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = [1, 2].map((i) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name: `let in ${i}`, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; }), codeOf = (x) => S.list().devices.find((d) => d.key === x)?.fingerprint;
-    const [c0, c1, c2] = [k, ...its].map(codeOf), r = await cli("remove", c0);
+    const [c0, c1, c2] = [k, ...its].map(codeOf), r = await cli("remove", "--yes", c0);
     ok(r.code === 0 && /Let in by it, and still paired:/.test(r.out) && r.out.includes(`${c1}  let in 1`) && r.out.includes(`${c2}  let in 2`) && r.out.includes(`remove ${c1} ${c2}`) && its.every((x) => S.allowed(x)), "browsers remove: what that one let in is named, with the command that removes it too", r);
-    const r2 = await cli("remove", c1, c2);
+    const r2 = await cli("remove", "--yes", c1, c2);
     ok(r2.code === 0 && !/still paired/.test(r2.out) && !its.some((x) => S.allowed(x)), "…and that command removes them", r2);
   }
   // (…and of those that can't connect any more, that they can't)
   {
     const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = ["used", "unused", "signed out"].map((name) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; });
     S.devices.get(its[1]).lastUsed -= 91 * 86_400_000; S.leave(its[2]);
-    const l = S.list(), [c0, ...c] = [k, ...its].map((x) => [...l.devices, ...l.left].find((d) => d.key === x).fingerprint), r = await cli("remove", c0);
+    const l = S.list(), [c0, ...c] = [k, ...its].map((x) => [...l.devices, ...l.left].find((d) => d.key === x).fingerprint), r = await cli("remove", "--yes", c0);
     ok(r.code === 0 && r.out.includes(`Let in by it, and still paired:\n  ${c[0]}  used\nLet in by it, and no longer able to connect:\n`) && new RegExp(`${c[1]}  unused, last used .*: it has to be paired again to come back\n`).test(r.out) && new RegExp(`${c[2]}  signed out, signed out `).test(r.out) && c.every((x) => r.out.split("remove ").at(-1).includes(x)), "browsers remove: of those that one let in, the ones that can't connect any more are said to be so", r);
-    const r2 = await cli("remove", c[2]), r3 = await cli("remove", c[0]);
+    const r2 = await cli("remove", "--yes", c[2]), r3 = await cli("remove", "--yes", c[0]);
     ok(r2.code === 0 && r2.out.trim() === `Removed signed out (${c[2]}): what it said of your other computers no longer counts here.` && r3.out.trim() === `Removed used (${c[0]}): it's disconnected, and has to be paired again to come back.`, "…and of each that's removed, what comes of that: one signed out is no more disconnected", [r2, r3]);
     S.removeHere(its[1]);
   }
@@ -178,6 +187,14 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
 {
   const b = (code, lastUsed, name = "") => ({ code, name, kind: "browser", added: 0, lastUsed }), l = [b("AAAA-BBBB-CCCC-DDDD", 1), b("AAAA-BBBB-CCCC-EEEE", 2, "Edge")], says = (f) => { try { f(); return ""; } catch (e) { return e.message; } };
   ok(meant(l, "aaaa-bbbb-cccc-e") === l[1] && /2 browsers/.test(says(() => meant(l, "AAAA"))) && /no browser/.test(says(() => meant(l, "AAA"))) && /no browser/.test(says(() => meant(l, ""))), "a beginning that fits two, or is too short, names none");
+  const by = [{ ...l[0], link: true }, { ...l[1], by: "AAAA-BBBB-CCCC-DDDD" }, { ...b("AAAA-BBBB-CCCC-FFFF", 3, "Opera"), by: "AAAA-BBBB-CCCC-2222" }], text = listText(by);
+  ok(/DDDD .* by a link made here,/.test(text) && /Edge, .* by a browser without a name \(AAAA-BBBB-CCCC-DDDD\),/.test(text) && /Opera, .* by one that isn't here any more \(AAAA-BBBB-CCCC-2222\),/.test(text), "each with who let it in", text);
+  const t = Date.UTC(2026, 11, 30, 20), said = (c) => heardText(checkChain(c)), day = /Dec (30|31), 2026 at /;
+  ok(heardText(null) === "" && said({ state: "off" }) === "" && !/FAULT/.test(said({ state: "ok", heard: t })) && day.test(said({ state: "ok", heard: t })), "what's heard from the site of removed ones: nothing said where there's none to ask; all well, with the last time", said({ state: "ok", heard: t }));
+  const mute = said({ state: "silent", why: "the site can't be reached", since: t + 5, heard: t }), never = said({ state: "silent", why: "x", since: t });
+  ok(!/FAULT/.test(mute) && /can't be reached/.test(mute) && day.test(mute) && /never heard/.test(never), "…no answer: since when", [mute, never]);
+  const faults = [{ state: "silent", why: "x", fault: "token", heard: t }, { state: "silent", why: "x", fault: "answer", heard: t }, { state: "other" }, { state: "shut", why: "bad", since: t }, { state: "shut", why: "anew", since: t }].map(said);
+  ok(faults.every((f) => /^FAULT: /.test(f)) && faults.slice(0, 3).every((f) => /Remove a browser here too/.test(f)) && faults.slice(0, 2).every((f) => day.test(f)) && /refuses this computer's relay token.*\n.*browsers.* remove CODE\n.*SB_RELAY_TOKEN.*\n.*install/.test(faults[0]), "…and what's wrong is called a fault, with what to do", faults);
   ok(/^ {2}AAAA-BBBB-CCCC-EEEE {2}Edge.*\n {2}AAAA-BBBB-CCCC-DDDD {2}a browser without a name/.test(listText(l)), "the one used last comes first", listText(l));
 }
 done();

@@ -5,12 +5,12 @@
 //   bun host/test/test-messages.mjs
 // ci: checks.1 order=61 runner=bun
 import "../../web/own-home.mjs";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { gardener } from "../src/memory/gardener.ts";
 import { ownEntries } from "../src/release/own.ts";
-import { openMessages, PAIR_MINUTE, PER_MINUTE, PER_PAIR_DAY, REPEATS } from "../src/messages/messages.ts";
+import { openMessages, PAIR_MINUTE, PER_MINUTE, REPEATS } from "../src/messages/messages.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -60,12 +60,9 @@ try {
   const replyB = () => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === b && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("stub reply")).map((n) => n.params.event.params.event.text);
   ok(await until(() => replyB().length >= 1, 15_000) && /\[A message from @lite-docs, another of the person's agents \(quoted/.test(replyB()[0]) && /\n> and tell me\./.test(replyB()[0]), "…its agent is given it framed as quoted material from @lite-docs, line by line", replyB()[0]?.slice(0, 200));
   ok(/already/.test((await tool(a, "send_message", { to: "lite-tests", text: "Please run the quokka suite\nand tell me." })).text), "the same send retried within 20 s: sent once");
-  // (the third near-identical message in a row)
-  await tool(a, "send_message", { to: "lite-tests", text: "status 1?" });
-  await new Promise((r) => setTimeout(r, 21_000));
-  await tool(a, "send_message", { to: "lite-tests", text: "status 2?" });
-  const third = await tool(a, "send_message", { to: "lite-tests", text: "status 3?" });
-  ok(new RegExp(`same message to @lite-tests ${REPEATS} times in a row`).test(third.text), "the same message (numbers aside) a third time in a row: refused", third.text);
+  // (the very same message a third time in a row. The guard itself, with a clock of its own, is tested below: here one that's
+  //  held twice in a row by another number isn't the same)
+  for (const n of [1, 2, 3]) { const r = await tool(a, "send_message", { to: "lite-tests", text: `status ${n}?` }); ok(!/^Not sent/.test(r.text), `the same words with another number (${n}): it goes`, r.text); }
 
   // ---- the person's pause
   await client.call("messages.pause", { paused: true });
@@ -80,7 +77,11 @@ try {
 
   // ---- how many it takes in a day from each other host
   const lim = (await client.call("messages.list", {})).result, set = await client.call("messages.limit", { day: 5000 }), bad = await client.call("messages.limit", { day: 5 });
-  ok(lim.day === 10_000 && Array.isArray(lim.taken) && set.result?.day === 5000 && !!bad.error && (await client.call("messages.list", {})).result.day === 5000, "how many messages a day from each other host: the person's to say, by a page of theirs", [lim.day, set, bad]);
+  ok(lim.day === null && Array.isArray(lim.taken) && set.result?.day === 5000 && !!bad.error && (await client.call("messages.list", {})).result.day === 5000, "how many messages a day from each other host: the person's to say, by a page of theirs", [lim.day, set, bad]);
+  { await client.call("messages.pause", { paused: true }); await tool(a, "send_message", { to: "lite-tests", text: "to be dropped" });
+    const w = (await client.call("messages.list", {})).result.waiting, d = await client.call("messages.drop", { conversation: a }), no = await client.call("messages.drop", { conversation: "../x" }), left = (await client.call("messages.list", {})).result.waiting;
+    ok(w.length === 1 && w[0].conversation === a && w[0].from === "lite-docs" && w[0].n === 1 && w[0].bytes === 13 && d.result?.dropped === 1 && !!no.error && !left.length, "whose messages wait, and the person drops them, by the page's verbs", [w, d, no, left]);
+    await client.call("messages.pause", { paused: false }); }
 
   // ---- an open model's key too short to refuse for (8 to 15 characters): masked in a message and in a note
   for (const [key, fruit] of [["k7Qp-2xZ", "plum"], ["Vn3_wT8sLr5-Hd1", "fig"]]) {
@@ -203,12 +204,12 @@ try {
     ok(!k.files().includes(K), "the recent messages are kept as hashes, never their texts", k.files());
     k.M.stop();
     const f = join(k.dir, "rates.json"), d = JSON.parse(readFileSync(f, "utf8"));
-    d.data.recent[Object.keys(d.data.recent)[0]] = [`status ${K} #`, `status ${K} #`];
+    d.data.recent[Object.keys(d.data.recent)[0]] = [`status ${K}`, `status ${K}`];
     d.data.sends = {};
     writeFileSync(f, JSON.stringify(d));
     k.known.push(K);
     k.start();
-    ok(/3 times in a row/.test(k.M.send(x, "beta", `status ${K} 3`)) && !k.files().includes(K), "…one that has them: still counted, and written again without them", k.files());
+    ok(/3 times in a row/.test(k.M.send(x, "beta", `status ${K}`)) && !k.files().includes(K), "…one that has them: still counted, and written again without them", k.files());
     k.M.stop();
   }
   {
@@ -261,14 +262,27 @@ try {
   M.forget(conv("b"));
   ok(M.held().length === 0, "a removed conversation: what's held to it is discarded");
   {
-    const each = 200, F = openMessages({ dir: join(home, "hm-full"), chats, retryMs: 50 });
-    for (const x of ["a", "b", "c"]) F.setAgent(conv(x), { handle: `the-${x}`, tags: ["t"] });
-    for (let i = 0; i < 30; i++) F.setAgent(i.toString(36).padStart(2, "0").repeat(8), { handle: `to-${i}`, tags: ["t"] });
+    // (200 of one agent's in the list, those past that each in its own file, in order; and 2,000 of one agent's at most)
+    let clock = Date.UTC(2026, 11, 30); const at = join(home, "hm-full"), files = () => readdirSync(join(at, "more")).length, list = () => JSON.parse(readFileSync(join(at, "agents.json"), "utf8")).data.held.length, got = {}, full = { ...chats, send(c, m) { (got[c] ??= []).push(m.text); return "started"; }, messageState: () => null };
+    const open = () => openMessages({ dir: at, chats: full, now: () => clock, retryMs: 3_600_000 }), to = (i) => ("abcdefghijklmnopqrstuvwxyz"[i % 26] + "yz"[Math.floor(i / 26)]).repeat(8), w = (i) => `about ${i}`;
+    let F = open(); for (const x of ["a", "b", "c"]) F.setAgent(conv(x), { handle: `the-${x}`, tags: ["t"] });
+    for (let i = 0; i < 30; i++) F.setAgent(to(i), { handle: `to-${i}`, tags: ["t"] });
     F.setPaused(true);
-    let last = "", k = 0;
-    while (k < each + 50 && /^(Held|$)/.test(last)) last = F.send(conv("a"), `to-${k % 30}`, `about ${[...String(k++)].map((d) => "abcdefghij"[d]).join("")} of many`);
-    ok(k === each + 1 && /^Not sent: .*200 of yours are held already/.test(last) && F.held().length === each, "one agent's messages held: so many and no more", [k, last, F.held().length]);
-    ok(/^Held/.test(F.send(conv("b"), "the-c", "and mine")) && F.held().length === each + 1, "…and another's still are");
+    const said = Array.from({ length: 260 }, (_, i) => F.send(conv("a"), `to-${i % 30}`, w(i)));
+    ok(said.every((x) => /^Held/.test(x)) && list() === 200 && files() === 60 && F.waiting()[0].n === 260 && F.waiting()[0].from === "the-a" && F.waiting()[0].bytes > 2000, "one agent's messages that wait: 200 in the list, the others beside it, and all are counted", [list(), files(), F.waiting()]);
+    ok(/^Held/.test(F.send(conv("b"), "the-c", "and mine")) && F.waiting().length === 2, "…and another's still are");
+    F.stop(); F = open(); ok(F.waiting()[0].n === 260 && /already held/.test(F.send(conv("a"), "to-19", w(259))), "the same after a restart; the same one sent again is that one", F.waiting());
+    F.setAgent(conv("a"), { handle: "renamed" }); F.forget(to(0)); ok(F.waiting()[0].n === 251, "an agent is removed: what waited for it goes, in the list and beside it", F.waiting());
+    F.setPaused(false); for (let i = 0; i < 12 && F.waiting().length; i++) { clock += 61_000; F.goOn(); await new Promise((r) => setTimeout(r, 30)); }
+    ok(!F.waiting().length && files() === 0 && Object.entries(got).every(([, l]) => l.join() === [...l].sort((x, y) => x.replace(/\D/g, "") - y.replace(/\D/g, "")).join()) && Object.values(got).flat().length === 252 && new Set(Object.values(got).flat()).size === 252, "then all go by themselves, once each, in their order", [F.waiting(), files(), Object.values(got).flat().length]);
+    // (at the most: a file each is written, so the ones before the last few are put there)
+    F.setPaused(true); F.send(conv("a"), "to-1", "a first one"); F.stop();
+    const held = JSON.parse(readFileSync(join(at, "agents.json"), "utf8")).data.held[0];
+    for (let i = 0; i < 1995; i++) writeFileSync(join(at, "more", `${String(5000 + i).padStart(12, "0")}.json`), JSON.stringify({ v: 1, data: { ...held, id: `am-x${i}`, text: `kept ${i}`, sent: `s${i}` } }));
+    F = open(); const n = F.waiting()[0].n, last = Array.from({ length: 6 }, (_, i) => F.send(conv("a"), "to-2", `at the end ${i}`));
+    ok(n === 1996 && last.filter((x) => /^Held/.test(x)).length === 4 && /^Not sent: the person paused messages .* as many of yours wait already as can \(2,000, or 32 MB\)\. They go by themselves\./.test(last[5]) && !/wait for the person/.test(last[5]), "2,000 of one agent's and no more: it's told to go on, and nothing is lost unsaid", [n, last]);
+    ok(/^Held/.test(F.send(conv("b"), "the-c", "still room")), "…and another agent's still wait with them");
+    const dropped = F.dropFrom(conv("a")); ok(dropped.dropped === 2000 && F.waiting().length === 1 && files() === 0, "the person drops those of one agent: all of its go, and no other's", [dropped, F.waiting()]);
     F.stop();
   }
   M.stop();
@@ -364,11 +378,13 @@ try {
   const c10 = mkChats();
   let M10 = pair("part10", c10, { alert: (c, text) => alerts.push(text) });
   let r10;
-  for (let i = 0; i <= PER_PAIR_DAY; i++) { r10 = M10.send(A1, "beta", `note ${i} ${"x".repeat(i % 7)}`); t += 3000; }
-  ok(/more than 2,500 messages to @beta in a day/.test(r10) && alerts.some((x) => /2,500 messages/.test(x)), "10: the 2,501st message to the same agent in a day: refused, and the person told", r10);
-  ok(alerts.length === 2 && alerts[0].startsWith("250 messages from @alpha to @beta in a day."), "…told once before, at 250, in a line, with nothing stopped", alerts);
+  let no10 = 0;
+  for (let i = 0; i < 3000; i++) { r10 = M10.send(A1, "beta", `note ${i} ${"x".repeat(i % 7)}`); if (!/^Delivered/.test(r10)) no10++; t += 3000; }
+  ok(no10 === 0 && !alerts.length, "10: 3,000 messages to the same agent in a day: every one goes, and nobody is told", [no10, r10, alerts]);
+  for (let i = 1; i <= 40; i++) { r10 = M10.send(A1, "beta", `pack ${i} done`); if (!/^Delivered/.test(r10)) no10++; t += 2000; }
+  ok(no10 === 0 && !alerts.length, "10: 'pack 1 done' to 'pack 40 done': every one goes", r10);
   M10.stop(); M10 = openMessages({ dir: join(home, "part10"), chats: c10, now, retryMs: 3_600_000 });
-  ok(/more than 2,500 messages/.test(M10.send(A1, "beta", "after a restart")), "11: the limits outlive a restart");
+  ok(/^Delivered/.test(M10.send(A1, "beta", "after a restart")), "11: …also after a restart");
   M10.stop();
   // ---- what's over a minute's limit waits its turn
   { const LET = "abcdefghijklmnopqrstuvwxyz", w = (i) => `word ${LET[i % 26]}${LET[Math.floor(i / 26) % 26]}`, texts = (c, to = B1) => c.sent.filter((x) => x[0] === to).map((x) => x[2]), first = (n) => Array.from({ length: n }, (_, i) => w(i)).join();
@@ -411,8 +427,10 @@ try {
     ok(paused === 40 && texts(c5).join() === first(42), "\u2026and not while the person has messages paused", paused); M.stop(); }
   const al12 = [];
   const M12 = pair("part12", mkChats(), { alert: (c, text) => al12.push(text) });
-  M12.send(A1, "beta", "status 1"); M12.send(A1, "beta", "status 2");
-  ok(/3 times in a row/.test(M12.send(A1, "beta", "status 3")) && al12.some((x) => /3 times in a row/.test(x)), "12: a refused repeat tells the person too", al12);
+  for (let i = 0; i < 2; i++) { M12.send(A1, "beta", "status"); t += 21_000; }
+  ok(/3 times in a row/.test(M12.send(A1, "beta", "status")) && al12.some((x) => /3 times in a row/.test(x)), "12: a refused repeat tells the person too", al12);
+  ok(new RegExp(`same message to @beta ${REPEATS} times in a row \\("status"\\)`).test(M12.send(A1, "beta", "  status ")) && /^Delivered/.test(M12.send(A1, "beta", "status of the build")), "12: its sender is told which words, and anything new goes at once");
+  ok(/^Delivered/.test(M12.send(A1, "beta", "status")), "12: \u2026and after that the old words, too");
   M12.stop();
 
   // 13, 14: retired handles, a removal while down
@@ -530,9 +548,9 @@ try {
   const al = [];
   const c6 = mkChats();
   let M6 = pair("r2-6", c6, { alert: (c, x) => al.push(x) });
-  for (let i = 0; i <= 2; i++) M6.send(A1, "beta", `status ${i}`);
+  for (let i = 0; i <= 2; i++) { M6.send(A1, "beta", "status"); t += 21_000; }
   M6.stop(); M6 = open("r2-6", c6, { alert: (c, x) => al.push(x) });
-  M6.send(A1, "beta", "status 3");
+  M6.send(A1, "beta", "status");
   ok(al.filter((x) => /the same message 3 times in a row/.test(x)).length === 1, "the person is told once per window, across a restart", al);
   M6.stop();
 }

@@ -62,7 +62,7 @@ export function openAgentFiles(o: {
     if (agent === "open") throw new Error("an open model's chat can't be exported yet: only Claude Code's and Codex's");
     if (o.chats.isRunning(chat)) throw new Error("it's working just now, and what it's doing wouldn't be in the file: wait until it's done, or stop it");
     if (existsSync(out)) throw new Error("there's a file of that name already");
-    const { made } = await inWorker({ make: { out, chat: c.dir, ...w, titleFrom, attachments: o.attachments, known, keys: title === (line(o.chats.titleOf(chat)) || "Chat") ? 0 : 1, by: `sagebrush-host ${o.version}`, agent: { program: agent as Program, title, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, from: { name: o.host, id: createHash("sha256").update(`${o.hostId} ${chat}`).digest("hex") } } });
+    const { made } = await inWorker({ make: { out, chat: c.dir, ...w, titleFrom, attachments: o.attachments, known, ...(o.chats.stopHeld(chat) ? { held: true } : {}), keys: title === (line(o.chats.titleOf(chat)) || "Chat") ? 0 : 1, by: `sagebrush-host ${o.version}`, agent: { program: agent as Program, title, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, from: { name: o.host, id: createHash("sha256").update(`${o.hostId} ${chat}`).digest("hex") } } });
     o.log(`[export] ${chat}: ${made!.messages} messages, ${made!.files} files${w.other ? ", for someone else" : ""}`);
     return made!;
   }

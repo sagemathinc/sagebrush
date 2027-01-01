@@ -42,7 +42,7 @@ try {
   const DLG = `document.querySelector("dialog.mfk[open]")`;
   const press = async (P, label) => { await P.until(`[...(${DLG}?.querySelectorAll("button") ?? [])].some((b) => b.textContent === ${J(label)})`, 30000); await P.ev(`([...${DLG}.querySelectorAll("button")].find((b) => b.textContent === ${J(label)}).click(), true)`); };
   const a = await tab(0, AGENTS, OPEN);
-  // (its account has no My files yet: made, with its recovery sheet)
+  // (its account has no My files yet: made, with its recovery kit)
   const end = await a.until(`${DLG}?.querySelector("pre")`, 40000).then(() => a.ev(`${DLG}.querySelector("pre").textContent.slice(-4)`));
   await press(a, "I saved it"); await a.until(`!!${DLG}?.querySelector("input")`, 20000);
   await a.ev(`(${DLG}.querySelector("input").value = ${J(end)}, true)`); await press(a, "Go on");

@@ -5,7 +5,7 @@
 // that's given up, one stopped, and one still running after a reload. The programs are stand-ins on the PATH.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-signin.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,8 +42,11 @@ if [ "$1 $2" = "auth status" ]; then
   if [ -e "$D/secret" ]; then echo '{"loggedIn":true,"email":"person@example.com","subscriptionType":"max"}'; exit 0; fi
   echo '{"loggedIn":false}'; exit 1
 fi
-if [ "$1 $2 $3" = "auth login --claudeai" ] && [ -e "${home}/linked" ]; then
+if [ "$1 $2" = "auth login" ] && [ -e "${home}/linked" ]; then
   U="https://claude.ai/oauth/authorize?code=true&state=made-up-state-0123456789"
+  [ "$3" = "--console" ] && U="https://platform.claude.com/oauth/authorize?code=true&state=made-up-state-0123456789"
+  [ "$3" = "--sso" ] && U="$U&login_method=sso"
+  echo "$3" >> "${home}/ways"
   printf 'If the browser did not open, visit:\\n\\033]8;;%s\\007%s\\033]8;;\\007\\n\\nPaste code here if prompted > ' "$U" "$U"; read code
   # (one that asks again in the same run: "twice"; with a link of its own, "anew"; or says nothing and waits for another, "silent")
   while [ "$code" != "${GOOD}" ]; do
@@ -221,6 +224,8 @@ try {
     const had = readdirSync(home, { recursive: true }).map(String).filter((p) => /(^|\/)secret$/.test(p));
     const card = `${D}.querySelector(".ht-signin:not([hidden])")`, field = `${card}?.querySelector("input")`, hint = `${card}?.querySelector(".ht-hint")?.textContent`;
     const begun = () => H.terms.list({ key: "" }).length;
+    // (the one before is ended beside the new one's start: its program may take a moment to be gone)
+    const oneLeft = async () => { for (let i = 0; i < 60 && begun() !== 1; i++) await new Promise((r) => setTimeout(r, 50)); return begun() === 1; };
     await press(btn("Add a sign-in", P));
     await until(`!!${P}.querySelector('[data-key="add-name"]')`);
     await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
@@ -235,6 +240,17 @@ try {
     ok("HS-card-wrong", await seen(`/ended without signing in/.test(${said})`) && await ev(`!${card}`) && await seen(`!!${btn("Try again", D)}`, 3000), "a code that doesn't fit: it ends, with Try again", await ev(said));
     await press(btn("Try again", D));
     ok("HS-card-again", await seen(`!!${field} && ${field}.value === "" && !${field}.disabled`, 15000) && begun() === 1, "…which begins another, its field empty");
+    // (the program's other ways to sign in)
+    const ways = `[...(${card}?.querySelectorAll(".ht-ways:not([hidden]) button") ?? [])].map((b) => b.textContent).join("|")`, way = (n) => `[...${card}.querySelectorAll(".ht-way")].find((b) => b.textContent.startsWith(${JSON.stringify(n)}))`, href = `${card}?.querySelector("a")?.href`, ran = () => readFileSync(join(home, "ways"), "utf8").trim().split("\n");
+    ok("HS-ways", await ev(ways) === "Anthropic Console, paid by use|Single sign-on (SSO)", "Claude Code's other ways to sign in are offered under it, the one under way isn't", await ev(ways));
+    // (its tab, once: the one signed in before, over by now, keeps its own until it's closed or the panel is hidden)
+    const tabs = `[...${D}.querySelectorAll(".ht-tab")].filter((t) => t.textContent.endsWith(": linked")).map((t) => t.textContent + (t.getAttribute("aria-selected") === "true" ? " (shown)" : "")).join("|")`;
+    await press(way("Anthropic Console"));
+    ok("HS-way-console", await seen(`${card}?.querySelector("a")?.textContent === "1. Open platform.claude.com"`, 15000) && await oneLeft() && ran().at(-1) === "--console" && await ev(ways) === "Claude subscription|Single sign-on (SSO)" && await ev(tabs) === "Sign in to Claude Code: linked (shown)", "one pressed: the sign-in before it ends on the host, and the program's own for that one runs in its place", { ran: ran(), n: begun(), ways: await ev(ways), tabs: await ev(tabs), link: await ev(`${card}?.querySelector("a")?.textContent`) });
+    await press(way("Single sign-on"));
+    ok("HS-way-sso", await seen(`/login_method=sso/.test(${href})`, 15000) && await oneLeft() && ran().at(-1) === "--sso", "…and so for single sign-on", ran());
+    await press(way("Claude subscription"));
+    ok("HS-way-back", await seen(`/^https:.*claude\\.ai/.test(${href}) && !/sso/.test(${href}) && !!${field}`, 15000) && await oneLeft() && ran().at(-1) === "--claudeai", "…and back", ran());
     // (a phone's width)
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
     ok("HS-card-phone", await seen(`(() => { const w = ${D}.getBoundingClientRect(); return [...${card}.querySelectorAll("a, input, button")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= w.left && r.right <= w.right && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }); })()`, 5000), "on a phone's width all of it is in sight", await ev(`[...${card}.querySelectorAll("a, input, button")].map((e) => JSON.stringify(e.getBoundingClientRect()))`));

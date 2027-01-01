@@ -106,7 +106,7 @@ const contents = async (v) => {
   while (dirs.length) { const d = dirs.pop(); for (const n of await repo.list(s, d, fetch)) { const p = d ? `${d}/${n.name}` : n.name; if (n.type === "dir") dirs.push(p); else out[p] = dec.decode(await repo.read(s, p, fetch)); } }
   return sorted(out);
 };
-const saving = (v, folder, state, o = {}) => save({ host: "hostA", folder, password: PASS, rules: { git: false, skip: [], never: [], homes: [] }, state, emptied: o.emptied }, { store: storeOf(v), core: coreOf(o.begun ? other : pairs[1]), step: o.step }).then((r) => ({ r }), (error) => ({ error }));
+const saving = (v, folder, state, o = {}) => save({ host: "hostA", folder, password: PASS, rules: { git: false, skip: [], never: [], homes: [] }, state, emptied: o.emptied, away: 0 }, { store: storeOf(v), core: coreOf(o.begun ? other : pairs[1]), step: o.step }).then((r) => ({ r }), (error) => ({ error }));
 const restoring = (v, folder) => restore({ folder, password: PASS, never: [], homes: [], generation: 0 }, { store: storeOf(v), core: coreOf(other) }).then((r) => ({ r }), (error) => ({ error }));
 
 const START = { "a.txt": "a", "d/one": "one", "d/two": "two", "d/e/deep": "deep", "d/e/deep2": "deep2", "z/z": "z" };

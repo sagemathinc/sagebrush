@@ -14,12 +14,16 @@ import { b64, keepParts, sha256, volumeFetch } from "./cloud-volume";
 import type { Bytes, Core, Repo } from "./cloud-core";
 import type { FileLocation, FolderWalk } from "./locations";
 import { e2eAccountOf } from "./e2e-here";
+import type { CopyWaits } from "./e2e/volume-keys";
+import type { Behind } from "./e2e/device-keys";
 import { othersUnsaid, setOthersUnsaid } from "./e2e/others-stay";
+import { following, KeyWaits } from "./volume-following";
 import { NeedsKeys, NoKeys, type MyFilesKeys, type Need } from "./my-files";
 
 export type Chunk = typeof import("./e2e-start");
 type Device = NonNullable<Awaited<ReturnType<Chunk["DeviceKeys"]["load"]>>>;
 export type { Device };
+type Keys = InstanceType<Chunk["VolumeKeys"]>;
 export type Unfinished = "sign_in" | "unseen" | "failed";
 /** My files to look at and copy, nothing else: what a download takes (place-download.ts). */
 export type OlderFiles = Pick<FileLocation, "label"> & Required<Pick<FileLocation, "readInParts" | "walk">>;
@@ -51,6 +55,13 @@ export class DriveKeys implements MyFilesKeys {
   unfinished: Unfinished | null = null;
   /** …and that it is a new recovery code's, not a removal's or a recovery's */
   ofCode = false;
+  /** …for hosts' saved copies, each by itself: My files are whole without them (hostlink/copy-waits.ts) */
+  copies: CopyWaits[] = [];
+  /** …for what it's still to be done, where that is known, and the browser that has to stay until then */
+  left: Behind | null = null;
+  keep: { name: string; current: boolean } | null = null;
+  /** looked for once in each page: a computer's folder may be left behind where My files' own isn't */
+  private looked = false;
 
   /** `account`: the account's id; `hash`: its hash, for a page that knows only that. `reads`: only to read by: a change of
    *  keys that isn't finished is left to My files. */
@@ -129,21 +140,28 @@ export class DriveKeys implements MyFilesKeys {
         own = await client.claimOwnVolume(vid);
         // (another browser made the account's My files a moment before: that one is opened)
         if (own === vid) {
-          return { vid, repo: await core.openWithKey(config, mk) };
+          return { vid, repo: this.follow(m, keys, vid, await core.openWithKey(config, mk)) };
         }
       } finally { mk.fill(0); key.fill(0); this.made = null; }
     }
-    let got: { mk: Uint8Array; current: boolean };
+    let got: { mk: Uint8Array; current: boolean; number: number; print: string };
     // (`own` is the server's word: whose it is, its key says, which has to be sealed under this account's own chain. Another's
     //  isn't, so it is never opened here, nor made this browser's My files)
-    try { got = await keys.open(own); } catch (e) {
+    try {
+      got = await keys.open(own);
+      // (the files may be under an earlier one still, which is the one that has to open)
+      if (got.number > 1) {
+        const n = (await client.head(own).catch((e) => { got.mk.fill(0); throw e; })).key_gen ?? 1;
+        if (n !== got.number) { got.mk.fill(0); got = await keys.open(own, n); }
+      }
+    } catch (e) {
       if (whyOf(e) === "no_row_for_epoch" || whyOf(e) === "older_epoch_unseen") throw new NeedsKeys("unseen");
       if (whyOf(e) === "wont_open" || whyOf(e) === "wrong_key") throw new Error("what Cloud calls your My files isn't sealed with your account's keys, so it wasn't opened");
       throw e;
     }
     try {
-      const repo = await core.openWithKey(await client.read(own, "config"), got.mk);
-      if ((!got.current || this.device_?.codeUnfinished) && !this.o.reads) void this.finish();
+      const repo = this.follow(m, keys, own, await core.openWithKey(await client.read(own, "config"), got.mk, this.which(keys, own, got)));
+      if ((!got.current || this.device_?.codeUnfinished || !this.looked) && !this.o.reads) void this.finish();
       return { vid: own, repo };
     } finally { got.mk.fill(0); }
   }
@@ -156,11 +174,11 @@ export class DriveKeys implements MyFilesKeys {
     if (need) throw new NeedsKeys(need);
     const { core, client } = this.o, vid = await client.ownVolume();
     if (!vid) throw new Error("the account has no My files");
-    const mk = await new (await this.chunk()).VolumeKeys(this.device_!).openOlder(vid);
+    const head = await client.head(vid), keys = new (await this.chunk()).VolumeKeys(this.device_!), got = await keys.openOlder(vid, head.key_gen ?? 1);
     let repo: Repo;
-    try { repo = await core.openWithKey(await client.read(vid, "config"), mk); } finally { mk.fill(0); }
-    const head = await client.head(vid), fetch = keepParts(volumeFetch(client, vid), 32 << 20);
-    await repo.loadIndex(head.index, fetch);
+    try { repo = await core.openWithKey(await client.read(vid, "config"), got.mk, this.which(keys, vid, got)); } finally { got.mk.fill(0); }
+    const fetch = keepParts(volumeFetch(client, vid), 32 << 20);
+    await repo.loadIndex(head.index, fetch, head);
     const snap = head.snapshot ? await repo.snapshot(head.snapshot, fetch) : null;
     // (each file's size as it is listed: told before any of it is read, so one that is too large isn't read at all)
     const sizes = new Map<string, number>();
@@ -193,6 +211,47 @@ export class DriveKeys implements MyFilesKeys {
     const done = (e: unknown) => { fetch.clear(); throw e; };
     return { label: older.label, readInParts: (...x) => older.readInParts(...x).catch(done), walk: (...x) => older.walk(...x).catch(done) };
   }
+  /** Which key the files are under (volume-keys.ts KeyInUse): HEAD's snapshot opened here with the key that Cloud names, by the
+   *  core, which finds the same number and print sealed inside. An empty volume has none that says so. */
+  private async inUse(m: Chunk, d: Device, vid: string): Promise<{ number: number; before: { number: number; print: string }[] }> {
+    const { core, client } = this.o, keys = new m.VolumeKeys(d), head = await client.head(vid), number = head.key_gen ?? 1;
+    const got = await keys.open(vid, number);
+    if (!head.snapshot) { got.mk.fill(0); throw new Error("there is nothing in My files yet that says which key it is under"); }
+    let before: { number: number; print: string }[] = [], repo: Repo;
+    try {
+      repo = await core.openWithKey(await client.read(vid, "config"), got.mk, { number, print: got.print, known: async (older, under) => { await keys.known(vid, older, under); before = older; } });
+    } finally { got.mk.fill(0); }
+    const fetch = volumeFetch(client, vid);
+    await repo.loadIndex([], fetch, head);
+    await repo.snapshot(head.snapshot, fetch);
+    return { number, before };
+  }
+  private which(keys: Keys, vid: string, k: { number: number; print: string }) {
+    return { number: k.number, print: k.print, known: (older: { number: number; print: string }[], under: number) => keys.known(vid, older, under) };
+  }
+  /** `repo`, by whichever key the volume is under, and written under the one the account's browsers have now. */
+  private follow(m: Chunk, keys: Keys, vid: string, repo: Repo): Repo {
+    const { core, client } = this.o;
+    return following(repo, {
+      turns: m.TURNS?.on === true,
+      open: async (number) => {
+        const got = await keys.open(vid, number);
+        try { return await core.openWithKey(await client.read(vid, "config"), got.mk, this.which(keys, vid, got)); } finally { got.mk.fill(0); }
+      },
+      needed: async () => (m.TURNS?.on ? keys.needed() : null),
+      key: async (number) => {
+        if (!(await keys.numbers(vid)).includes(number)) await this.finish(true);
+        if (!(await keys.numbers(vid)).includes(number)) throw new KeyWaits(this.unfinished ?? "failed", this.ofCode);
+        const got = await keys.open(vid, number).catch((e) => {
+          // (stored so that no browser can open it. The next change of keys makes another)
+          if (whyOf(e) === "wont_open" || whyOf(e) === "wrong_key") throw new Error("the new key of My files can't be opened, so nothing goes up. A new recovery code makes another key. Nothing here is lost");
+          throw e;
+        });
+        return { number, print: got.print, key: got.mk };
+      },
+      print: async (number) => { const got = await keys.open(vid, number); got.mk.fill(0); return got.print; },
+    });
+  }
   /** A new volume, one for all the tries to store its key. */
   private async make() {
     if (this.made) return this.made;
@@ -211,13 +270,18 @@ export class DriveKeys implements MyFilesKeys {
       const d = this.device_;
       if (!d) return;
       const m = await this.chunk();
-      const r = await m.sealAgain(d), was = this.unfinished;
+      const said = () => JSON.stringify([this.unfinished, this.left, this.keep, this.copies]), before = said();
+      const r = await m.sealAgain(d, undefined, undefined, (vid) => this.inUse(m, d, vid));
+      this.looked = true;
+      this.copies = r.copies ?? [];
       if (r.error) console.warn("my files: keys", r.error);
       this.unfinished = r.left ? r.why ?? "failed" : null;
+      this.left = r.behind ?? null;
+      this.keep = r.keep ?? null;
       // (as sealAgain read the chain: another browser may have replaced the code since)
       this.ofCode = !!r.left && d.ofCode;
-      if (this.unfinished && this.unfinished !== "sign_in") this.timer = setTimeout(() => void this.finish(), DRIVE_KEYS.finishMs);
-      if (was !== this.unfinished) this.tell();
+      if ((this.unfinished && this.unfinished !== "sign_in") || this.copies.some((c) => c.why === "failed")) this.timer = setTimeout(() => void this.finish(), DRIVE_KEYS.finishMs);
+      if (before !== said()) this.tell();
     })().finally(() => { this.finishing = null; }));
   }
 
@@ -229,6 +293,7 @@ export class DriveKeys implements MyFilesKeys {
     this.timer = null;
     this.device_ = null;
     this.unfinished = null;
+    this.copies = [];
     this.made?.key.fill(0);
     this.made = null;
     this.tell();

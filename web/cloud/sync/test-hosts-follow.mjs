@@ -13,7 +13,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/sync/test-hosts-follow.mjs
 import { A, follow, home2, J, lab, ok, ON, DLG, origins, SECTIONS, sleep, start, stop } from "./hosts-follow-kit.mjs";
 
-await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said }) => {
+await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, goesOn, sent, said }) => {
   await lab.start();
   // ---- the first browser, and a host paired there
   const a = await tab(0);
@@ -62,9 +62,12 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   await a.until(`/^Remove “/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`);
   const asks = await text(a);
   await press(a, "Remove");
+  await title(a, "Make a new recovery code?", 60000); await press(a, "Keep my code");
+  await title(a, "Browsers at your computers", 60000); const there = await text(a); await press(a, "Done");
+  ok(/my lab\s+Off, or not connected to this page\. It will learn of the removal when it's back online/.test(there) && /browsers remove CODE/.test(there) && !/Removed there/.test(there), "a: removed while the host is off: it's named, with what to run there, and isn't said to have removed anything", there);
   await has(a, "Removed “");
   const words = await text(a);
-  ok(/or use your computers/.test(asks) && /my lab isn't connected, and still lets it in until one of your browsers reaches it/.test(words), "a: removed; it says that the host is off, and what that means", [asks, words]);
+  ok(/or use your computers/.test(asks) && /my lab isn't connected, and still lets it in, for example on the same network.*once one of your browsers reaches it/.test(words), "a: removed; it says that the host is off, and what that means", [asks, words]);
   await press(a, "Close"); await gone(a);
   await lab.start();
   ok((await devices()).length === 2, "(the host started again still knows it)");
@@ -97,11 +100,11 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   const c = await tab(2);
   await title(c, "Approve this browser"); await has(c, "Open Sagebrush in a browser you already use");
   await press(c, "Use my recovery code"); await title(c, "Use my recovery code"); await type(c, code); await press(c, "Go on");
-  const code2 = await keepCode(c);
-  await title(c, "Your other browsers"); await has(c, "Keep all");
+  await has(c, "Your recovery code still works"); await press(c, "Go on");
+  await title(c, "Your other browsers"); await has(c, "I still have all of these");
   // (loaded again before it's said which others stay: asked again, and the hosts are listed then too)
   await load(c, 2);
-  await title(c, "Your other browsers"); await has(c, "Keep all"); await press(c, "Keep all");
+  await title(c, "Your other browsers"); await has(c, "I still have all of these"); await press(c, "I still have all of these"); await has(c, "These can still open your files"); await press(c, "Go on");
   await title(c, "Your computers");
   const listed = await text(c);
   ok(/Your computers are listed again: my lab\. The list may be a little old/.test(listed) && /doesn't open them/.test(listed), "c: in by the recovery code: the hosts are listed, and it says that the code doesn't open them", listed);
@@ -110,7 +113,7 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   ok((await c.ev(SECTIONS)).includes("On my lab") && !(await c.ev(ON)) && (await devices()).length === 2, "c: listed, and not let in", [await now(c), await devices()]);
   await look(a);
   // (c had asked to be approved first: a stops asking about that by itself)
-  await title(a, "Is this browser yours?", 90000);
+  await title(a, "Is this browser yours?", 90000); await has(a, "Leave it so");
   const q = await text(a);
   ok(/came in with the recovery code on /.test(q) && /It can't use your computers: my lab\./.test(q) && /current pair/.test(q) && !(await a.ev(`!!${DLG}.querySelector("button.primary")`)), "a: says that it came, and how it's paired; no button is highlighted", q);
   await press(a, "Leave it so"); await gone(a); await look(a); await sleep(4000);
@@ -173,11 +176,16 @@ await follow("hosts-follow", 4, async ({ away, h, load, pair, tab, text, now, ti
   // ---- all others lost: a fourth one in by the recovery code, which removes them
   const d = await tab(3);
   await title(d, "Approve this browser"); await has(d, "Open Sagebrush in a browser you already use");
-  await press(d, "Use my recovery code"); await title(d, "Use my recovery code"); await type(d, code2); await press(d, "Go on");
-  await keepCode(d);
-  await title(d, "Your other browsers"); await has(d, "Keep all"); await press(d, "Remove the ticked ones");
-  await has(d, "until one of your browsers reaches");
+  await press(d, "Use my recovery code"); await title(d, "Use my recovery code"); await type(d, code); await press(d, "Go on");
+  await has(d, "Your recovery code still works"); await press(d, "Go on");
+  await title(d, "Your other browsers"); await has(d, "I still have all of these"); await d.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`); await press(d, "Remove the ticked ones");
+  // (one of them had come in with the code)
+  await title(d, "Make a new recovery code?", 60000); await press(d, "Keep my code");
+  await has(d, "once one of your browsers reaches");
   const undone = await text(d);
-  await press(d, "Go on"); await title(d, "Your computers"); const last = await text(d); await press(d, "Go on"); await gone(d);
-  ok(/aren't connected, and still let it in until one of your browsers reaches them\./.test(undone) && /listed again: .*own/.test(last) && (await d.ev(SECTIONS)).includes("On own") && !d.errors.length, "d: in by the recovery code, the others removed: it says which hosts don't know that yet, and has them all", [undone, last, await now(d), d.errors]);
+  // (the list it took was last written by one of those removed: that is said first, in a window of its own)
+  const then = (await goesOn(d, /Your computers are listed again/)).filter((t) => t !== undone), last = then.at(-1) ?? "", first = then.slice(0, -1);
+  console.log(`d: its windows from there on, in order: ${J(then)}`);
+  await press(d, "Go on"); await gone(d);
+  ok(/aren't connected, and still let it in, for example on the same network.*once one of your browsers reaches them\./.test(undone) && /listed again: .*own/.test(last) && first.length === 1 && /^Your computers\s+A browser you removed has changed your list of computers\. A computer may be missing from it\.\s+Go on$/.test(first[0]) && (await d.ev(SECTIONS)).includes("On own") && !d.errors.length, "d: in by the recovery code, the others removed: it says which hosts don't know that yet, and has them all", [undone, first, last, await now(d), d.errors]);
 });

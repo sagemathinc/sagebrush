@@ -74,6 +74,14 @@ try {
   ok(await P.ev(`openIt(${J(C("z"))})`) === "refused: other_commitment" && await Q.ev(`openIt(${J(C("z"))})`) === "refused: other_commitment", "after a reload, and in another tab, another commitment is refused");
   ok(await P.ev(`openIt()`) === "opened", "the first still opens");
 
+  // ---- replaced by the one who says what is there, and by nobody else
+  { const put = (T, was, x, n) => T.ev(`said(() => firstSeen(${J(A1)}).replace(${J(vid(0))}, ${J(was)}, ${J(x)}, ${n}))`), at = (n) => P.ev(`firstSeen(${J(A1)}).get(${J(vid(0))}, ${n})`);
+    await P.ev(`firstSeen(${J(A1)}).keep(${J(vid(0))}, ${J(C("k"))}, 2)`);
+    ok(await at(2) === C("k") && await at(1) === C("x"), "a second key's commitment is kept beside the first's");
+    ok(String(await put(P, C("z"), C("y"), 2)).startsWith("refused") && await at(2) === C("k"), "one that isn't there can't be replaced");
+    ok(!String(await put(P, C("k"), C("y"), 2)).startsWith("refused") && await at(2) === C("y") && await at(1) === C("x"), "the one that is there can, and only that number's");
+    ok(!String(await put(Q, C("k"), C("y"), 2)).startsWith("refused") && await at(2) === C("y"), "the same again, from another tab: nothing more"); }
+
   // ---- a record that can't be read: nothing opens
   const idb = (T, body) => T.ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-volume-seen-v1"); r.onsuccess = () => { const tx = r.result.transaction("commitments", "readwrite"); (${body})(tx.objectStore("commitments")); tx.oncomplete = () => { r.result.close(); ok(true); }; tx.onabort = () => no(tx.error); }; r.onerror = () => no(r.error); })`);
   await idb(P, `(s) => s.put({ not: "a commitment" }, ${J(c.account + "/" + c.vid)})`);

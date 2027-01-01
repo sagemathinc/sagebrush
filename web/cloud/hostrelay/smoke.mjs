@@ -75,6 +75,7 @@ try {
     if (!ok(/^[0-9a-f-]{36}$/.test(account ?? ""), "the session is an account's")) throw new Error("no session");
     for (const label of ["smoke test", "smoke test client"]) {
       const t = await post("/api/relay/v1/tokens", { label }, cookie), b = await t.json().catch(() => ({}));
+      if (b.error === "fresh_auth_required") throw new Error("the session's sign-in is older than 15 minutes: open /auth/login?reauth=1 on the site, and take that session");
       if (t.status === 503) throw new Error(`the site's relay tables aren't as they should be: are migrations 0023 and 0031 applied? (503 ${b.error})`);
       if (b.id) made.push(b.id);
       if (made.length === 1) token = b.token; else theirs = b.token;

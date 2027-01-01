@@ -53,6 +53,8 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
   - A day record written before the ledger kept usage is added to that day once, if it's in the volume's own bucket. Earlier versions wrote the records of every bucket's volumes to the default bucket or `META_BUCKET`: copy those over first. `total.json` is the ledger's total, so run the inventory for a volume older than its ledger.
 - **A new epoch** (`POST /v1/epoch`) refuses every older token's reads, writes and deletes.
 - **Objects stored before the ledger existed** are counted by an inventory: `POST /v1/inventory` (admin), one page of 1000 keys per call, once per volume when the ledger is new (and for `lock/vols/` with `legacy: true`). Run again, it counts nothing twice.
+- **Held volumes.** `POST /v1/held` (admin) holds a volume whose copy may be the only one: `held.ts`. What says so is `_sb/held/<volume>` in the volume's bucket. While it's there no token that writes, prunes or cleans up is minted, and older ones do nothing. Don't delete these objects by hand: without its object a volume isn't held.
+- **Which count it is.** The budget's answer has `line`, a name the ledger gave its count when it began, and `n`, which rises with every change of the total, beside `unsettled`: the writes, deletes and checks whose outcome isn't known yet. `POST /v1/compare` (admin) takes a listing of the volume made while `line` and `n` stayed the same, in parts of at most 1000 keys, and marks what differs from the records to be looked at. The total then follows from what the ledger finds itself; no call sets it. Marked keys may be settled before the last part comes: then `n` has changed, the part is refused with 409, and the listing starts anew.
 
 ## Tests
 
@@ -62,6 +64,7 @@ It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browse
 | `test/test-store-legacy.mjs` | web-sync.13 (Bun) | the legacy `lock/vols/` prefix, and cleanup |
 | `test/test-store-ledger.mjs` | web-sync.13 (Bun + Miniflare) | the ledger as a Durable Object through the Worker: concurrent admission, a restart, epochs, reconcile, racing deletes and CAS writers |
 | `test/test-store-ledger-core.mjs` | web-sync.13 (Bun) | the ledger's core, the races on one key, exact lengths and the upload deadline, budgets, records bound to their writer, and the SQLite form |
+| `test/test-store-held.mjs` | web-sync.13 (Bun) | a volume that is held: nothing of it is written or deleted, by any access; each step sent again, cut off, or unreadable |
 | `test/test-store-worker.mjs` | web-sync.13 (Bun + Miniflare) | the Worker entry in workerd with R2 simulated |
 | `test/test-store-sbcloud-e2e.mjs` | by hand for now (`SBCLOUD_BIN=…`) | the real `sb-cloud` binary against the store (disk, or Miniflare with `SB_STORE_MINIFLARE=<miniflare dir>`) |
 

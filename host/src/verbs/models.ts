@@ -12,14 +12,15 @@
 //                                                                        (a view's levels and level: what chat.set's
 //                                                                         effort may be, and what runs without one)
 //   models.add {provider: "openrouter"|"endpoint", model, base?, name?, key? | keyOf?: id, allowCollection?, zdr?, web?,
-//               run?, readChats?, ghReads?, readMarks?}   (keyOf: it takes the key of that model, both OpenRouter's)
+//               run?, readChats?, ghReads?, readMarks?, readNotes?}   (keyOf: it takes the key of that model, both OpenRouter's)
 //                                                                        -> {model: view}
-//   models.set {id, name?, allowCollection?, zdr?, web?, run?, readChats?, ghReads?, readMarks?}
+//   models.set {id, name?, allowCollection?, zdr?, web?, run?, readChats?, ghReads?, readMarks?, readNotes?}
 //                                                                        -> {model: view}   (all of it, or none)
 // Open models are strict by default: their file tools in the working folder only, no run, and of the host's tools only
 // those that reach nothing beyond the conversation. Each wider reach is the person's own per-model switch, off by
 // default: `run`, `readChats` (the host's other conversations), `ghReads` (GitHub as the host's sign-in sees it), `readMarks`
-// (the person's bookmarks and history); a view lists a plain warning for each switch that's on (`warnings`). `strict` in models.list: this host refuses every
+// (the person's bookmarks and history), `readNotes` (memory notes that fit a message, and the person's posts on the board, given
+// with its messages); a view lists a plain warning for each switch that's on (`warnings`). `strict` in models.list: this host refuses every
 // switch to every open model (--open-models-strict), whatever a model's choice.
 //   models.remove {id}                                                   -> {removed}
 import type { ModelStore } from "../agents/openmodel/models.ts";
@@ -51,7 +52,7 @@ export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict
         provider: provider as "openrouter" | "endpoint", model: str(o, "model", { max: 128 }),
         base: o.base === undefined ? undefined : str(o, "base", { max: 500 }), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }),
         key: o.key === undefined ? undefined : str(o, "key", { max: 400 }), keyOf: o.keyOf === undefined ? undefined : idOf({ id: o.keyOf }),
-        allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), readMarks: bool(o, "readMarks"),
+        allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), readMarks: bool(o, "readMarks"), readNotes: bool(o, "readNotes"),
       };
     },
     handler: (p) => {
@@ -64,7 +65,7 @@ export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict
   });
   t.register({
     name: "models.set",
-    params: (raw) => { const o = obj(raw); return { id: idOf(o), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }), allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), readMarks: bool(o, "readMarks") }; },
+    params: (raw) => { const o = obj(raw); return { id: idOf(o), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }), allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), readMarks: bool(o, "readMarks"), readNotes: bool(o, "readNotes") }; },
     handler: (p) => ({ model: plain(() => d.models.set(p.id, p)) }),
   });
   t.register({ name: "models.remove", params: (raw) => ({ id: idOf(obj(raw)) }), handler: (p) => ({ removed: plain(() => d.models.remove(p.id)) }) });

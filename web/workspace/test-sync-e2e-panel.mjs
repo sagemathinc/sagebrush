@@ -766,14 +766,15 @@ try {
   {
     const o = await P.ev(`(async () => {
       const wait = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 25)); return f(); };
-      let clis = [{ device: { id: "c1", name: "server", kind: "cli" } }], refuse = true, volumes = [], seal = { left: 1, why: "failed" }, sealed = 0; const out = {};
+      let clis = [{ device: { id: "c1", name: "server", kind: "cli" } }], refuse = "sign_in", volumes = [], seal = { left: 1, why: "failed" }, sealed = 0; const out = {};
       const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [], devices: async () => clis,
-        removeDevice: async () => { if (refuse) throw Object.assign(new Error("x"), { code: "sign_in" }); clis = []; volumes = ["v"]; } };
-      const chunk = async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev }, unfinished: async () => volumes, sealAgain: async () => { sealed++; if (!seal.left) volumes = []; return seal; } });
+        removeDevice: async () => { if (refuse) throw Object.assign(new Error("x"), { code: refuse }); clis = []; volumes = ["v"]; }, codeKnownTo: () => [], codeMadeBy: () => null };
+      const chunk = async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev }, removeBrowser: (k, id, o) => k.removeDevice(id, o), unfinished: async () => volumes, sealAgain: async () => { sealed++; if (!seal.left) volumes = []; return seal; } });
       const link = () => !!document.querySelector("#box a[href^='/auth/login?reauth=1']");
       await section({ chunk }).refresh();
       out.quiet = sealed === 0 && !text().includes("isn't finished");
       click("Remove…"); out.signIn = await wait(() => text().includes(Panel.REMOVE_SIGN_IN) && link()) && !text().includes("couldn't be removed");
+      refuse = "keys_left"; click("Remove…"); out.keys = await wait(() => text().includes(Panel.removeKeysLeft("server"))) && clis.length === 1;
       refuse = false; click("Remove…");
       out.said = await wait(() => text().includes(Panel.UNFINISHED_LINE) && text().includes("Removed “server”"));
       await section({ chunk }).refresh();
@@ -800,6 +801,7 @@ try {
       out.codeDone = await wait(() => text().includes(Panel.CODE_UNFINISHED.done));
       return out; })()`);
     ok(o.signIn && o.quiet, "Remove without a recent sign-in: asks to confirm it, with the link", o);
+    ok(o.keys, "…and one whose keys can't be brought along: nothing was changed, and where it can be removed all the same", o);
     ok(o.said && o.later && o.tried === 2, "a removal that isn't finished is said, and tried again when the section opens again", o);
     ok(o.confirm && o.done && o.after, "Finish now: the sign-in asked for when it is wanted, then finished, and no longer said", o);
     ok(o.unread && o.read, "what a removal has left to do can't be read: that is said, and Check again finishes it", o);
@@ -1113,13 +1115,14 @@ try {
       await fetch("/__old/1"); ${open} typeRecovery(${J(half.code)}, "Set up this browser"); const asked = await wait(() => idle() && text().includes(Panel.RECOVER_SIGN_IN)); await fetch("/__old/0");
       return { empty, asked, link: !!document.querySelector("#box a[href^='/auth/login?reauth=1']"), dev: !!(await deviceOf("ENR")), enabled: T.enabled, errors: document.querySelectorAll("#box .error").length }; })()`);
     ok(no.empty && no.asked && no.link && !no.dev && no.enabled === 0 && no.errors === 0, "Cancel, or an old sign-in: this browser isn't set up, and the sign-in is asked for", no);
-    const wrong = await Q.ev(`(async () => { ${open} const out = []; for (const c of [${J(old)}, "not a code"]) { const was = dlg().querySelector("textarea"); typeRecovery(c, "Set up this browser"); out.push(await wait(() => dlg()?.querySelector("textarea") && dlg().querySelector("textarea") !== was && dlgText().includes(Panel.RECOVER_WRONG) && dlg().querySelector("textarea").value === "")); } return out; })()`);
-    ok(J(wrong) === J([true, true]) && (await P.ev(`fetch("/api/sync/v1/e2e/chain?from=0").then((r) => r.json()).then((c) => c.entries.length)`)) === n0, "a code replaced since, or none at all: the same words in the dialog, which stays open; nothing changed", wrong);
-    const back = await Q.ev(`(async () => { typeRecovery(${J(half.code)}, "Set up this browser"); const code = await codeOf(); const flat = code.replace(/[^0-9a-z]/gi, "").slice(0, 16); const during = { enabled: T.enabled, stored: (await deviceOf("ENR"))?.recoveryShown };
-      saveAndClose(); await wait(() => idle() && text().includes(Panel.RECOVER_DONE));
+    const wrong = await Q.ev(`(async () => { ${open} const out = []; for (const [c, words] of [[${J(old)}, "That recovery code was replaced on "], ["not a code", Panel.RECOVER_WRONG]]) { const was = dlg().querySelector("textarea"); typeRecovery(c, "Set up this browser"); out.push(await wait(() => dlg()?.querySelector("textarea") && dlg().querySelector("textarea") !== was && dlgText().includes(words) && dlg().querySelector("textarea").value === "")); } return out; })()`);
+    ok(J(wrong) === J([true, true]) && (await P.ev(`fetch("/api/sync/v1/e2e/chain?from=0").then((r) => r.json()).then((c) => c.entries.length)`)) === n0, "a code replaced since: when, in the dialog; none at all: that it doesn't open the account; the dialog stays open, nothing changed", wrong);
+    const back = await Q.ev(`(async () => { typeRecovery(${J(half.code)}, "Set up this browser"); let sheet = false;
+      await wait(() => { sheet ||= !!document.querySelector(".e2e-code-dialog"); return dlgText().includes(Panel.OTHERS_INTRO); }); click("I still have all of these"); await wait(() => /These can still open your files/.test(dlgText())); click("Go on");
+      await wait(() => { sheet ||= !!document.querySelector(".e2e-code-dialog"); return idle() && text().includes(Panel.RECOVER_DONE); });
       const typed = ${J(half.code)}.replace(/[^0-9a-z]/gi, "").slice(0, 16), page = document.documentElement.outerHTML.replace(/[^0-9a-z]/gi, "") + JSON.stringify(localStorage) + T.logs.join("");
-      return { code, during, leak: page.includes(typed) || page.includes(flat), stored: (await deviceOf("ENR"))?.recoveryShown, enabled: T.enabled, text: text(), buttons: buttons() }; })()`);
-    ok(back.code && back.code !== half.code && back.during.enabled === 0 && back.during.stored === false && back.stored === true && back.enabled === 1 && back.text.includes(C.ON) && !back.leak, "the right code: a new one is shown, and only once it's saved is sync turned on; neither code is left in the page", back);
+      return { sheet, leak: page.includes(typed), stored: (await deviceOf("ENR"))?.recoveryShown, enabled: T.enabled, text: text(), buttons: buttons() }; })()`);
+    ok(!back.sheet && back.stored === true && back.enabled === 1 && back.text.includes(C.ON) && !back.leak && (await P.ev(`(async () => { try { await K.DeviceKeys.recover(${J(half.code)}, "never", e2eAccountOf(await accountHash(IDS.ENR)), async () => { throw Object.assign(new Error("x"), { code: "looked" }); }); } catch (e) { return e.code; } })()`)) !== "recovery_failed", "the right code: set up, sync on, and the code goes on working; it isn't left in the page", back);
     ok(back.text.includes("desk") && back.buttons.includes("Remove…") && back.buttons.includes("Approve a new device…"), "the account's other devices are listed there, each with Remove", back);
     ok((await P.ev(`(async () => { await section().refresh(); return text(); })()`)).includes("found again"), "and the new one in theirs");
     // (the lost one removed: asked first, by its name)
@@ -1137,21 +1140,20 @@ try {
       const chunk = async () => ({ ...K, unfinished: async () => [], DeviceKeys: { ...K.DeviceKeys, load: async () => there, recover: (...a) => answer(...a) } });
       T.enabled = 0; await section({ chunk }).refresh(); const go = async () => { click("Use your recovery code…"); await wait(() => dlg()?.querySelector("textarea")); typeRecovery("abc", "Set up this browser"); };
       await go(); const busy = await wait(() => idle() && /Another tab/.test(text())), none = T.enabled;
-      answer = async () => { there = now; return { keys: now, recoveryCode: null, confirm: async () => {} }; };
+      answer = async () => { there = now; return now; };
       await go(); const said = await wait(() => idle() && text().includes(Panel.RECOVER_BEFORE)); return { busy, none, said, on: text().includes(Panel.ON_LINE), warned: text().includes(Panel.UNCONFIRMED_LINE), enabled: T.enabled, buttons: buttons() }; })()`);
     ok(o.busy && o.none === 0, "another tab is recovering this browser: said, and nothing is on", o);
     ok(o.said && o.on && o.warned && o.enabled === 1 && o.buttons.includes("Replace recovery code…"), "an earlier try that went through: sync is on, no code is shown, and it says to get a new one", o);
   }
 
-  // ---- set up with the recovery code, the new one's dialog closed without the tick: set up all the same, and said what that means
+  // ---- a code from before the one in use: said to be replaced, and when
   {
     const o = await P.ev(`(async () => {
-      let there = null, confirmed = 0; const now = { device: { id: "d" }, recoveryUnconfirmed: true, resumeEnrollments: async () => [], heldEnrollments: async () => [], devices: async () => [], recoveryCode: () => ({ status: async () => null }) };
-      const chunk = async () => ({ ...K, unfinished: async () => [], DeviceKeys: { ...K.DeviceKeys, load: async () => there, recover: async () => { there = now; return { keys: now, recoveryCode: "new code", confirm: async () => { confirmed++; } }; } } });
-      const go = async (end) => { there = null; T.enabled = 0; await section({ chunk }).refresh(); click("Use your recovery code…"); await wait(() => dlg()?.querySelector("textarea")); typeRecovery("abc", "Set up this browser"); await codeOf(); const during = T.enabled; end(); await wait(() => idle() && /This browser is set up/.test(text())); return { during, enabled: T.enabled, confirmed, unsaved: text().includes(Panel.RECOVER_UNSAVED), done: text().includes(Panel.RECOVER_DONE), buttons: buttons() }; };
-      return { shut: await go(escapeCode), ticked: await go(saveAndClose) }; })()`);
-    ok(o.shut.during === 0 && o.shut.enabled === 1 && o.shut.confirmed === 0 && o.shut.unsaved && !o.shut.done && o.shut.buttons.includes("Replace recovery code…"), "the new code's dialog closed without the tick: sync is on, and it says the code may not be saved, the old one is over, and how to get another", o.shut);
-    ok(o.ticked.confirmed === 1 && o.ticked.enabled === 1 && o.ticked.done && !o.ticked.unsaved, "…closed after the tick: only that it's set up", o.ticked);
+      await as("ENR"); const out = []; for (const at of [Date.UTC(2026, 4, 6, 12), null]) {
+        const chunk = async () => ({ ...K, unfinished: async () => [], DeviceKeys: { ...K.DeviceKeys, load: async () => null, recover: async () => { throw Object.assign(new Error("x"), { code: "recovery_failed", replaced: at }); } } });
+        await section({ chunk }).refresh(); click("Use your recovery code…"); await wait(() => dlg()?.querySelector("textarea")); typeRecovery("abc", "Set up this browser"); out.push(await wait(() => dlgText().includes(Panel.recoverReplaced(at)))); click("Cancel"); await wait(idle);
+      } return { out, says: [Panel.recoverReplaced(Date.UTC(2026, 4, 6, 12)), Panel.recoverReplaced(null)] }; })()`);
+    ok(J(o.out) === "[true,true]" && /replaced on .*2026.*newer one/.test(o.says[0]) && o.says[1] === "That recovery code was replaced. Enter the newer one.", "a code from before the one in use: the dialog says that it was replaced, and when", o);
   }
 
   // ---- devices with the same name: told apart in the list and in the question
@@ -1160,11 +1162,14 @@ try {
     const o = await P.ev(`(async () => {
       const removed = [], d = (id, name, at, kind = "browser") => ({ device: { id, name, kind }, current: false, at });
       const list = [d("aaaaaaaa1", "Tablet", ${t0}), d("bbbbbbbb1", "Tablet", ${t0 + 30_000}), d("cccccccc1", "Desk", ${t0}), d("dddddddd1", "Phone", ${t0}), d("eeeeeeee1", "Phone", ${t0 + 200}), d("ffffffff1", "Lap  top", null), d("ffffffff2", "Lap top", null), d("gggggggg1", "Tablet", ${t0}, "cli")];
-      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [], devices: async () => list, removeDevice: async (id) => { removed.push(id); }, recoveryCode: () => ({ status: async () => null }) };
-      await section({ chunk: async () => ({ ...K, unfinished: async () => [], DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [], devices: async () => list, removeDevice: async (id) => { removed.push(id); }, codeKnownTo: (ids) => (ids[0] === "bbbbbbbb1" ? [{}] : []), codeMadeBy: (ids) => (ids[0] === "dddddddd1" ? {} : null), recoveryCode: () => ({ status: async () => null }) };
+      await section({ chunk: async () => ({ ...K, removeBrowser: (k, id) => k.removeDevice(id), unfinished: async () => [], DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
       const lis = [...document.querySelectorAll("#box li")], rows = lis.map((l) => l.innerText), asked = [];
       T.answer = false; for (const l of lis) { l.querySelector("button").click(); asked.push(T.confirms.at(-1).split("\\n")[0].replace(/ +/g, " ")); } T.answer = true;
-      lis[1].querySelector("button").click(); await wait(() => removed.length && !sec.busy()); return { rows, asked, removed }; })()`);
+      lis[1].querySelector("button").click(); await wait(() => removed.length && !sec.busy()); const offers = () => text().includes(Panel.removedKnows("Tablet")) && buttons().includes("Make a new code…"), after = await wait(offers);
+      lis[2].querySelector("button").click(); await wait(() => removed.length > 1 && !sec.busy()); await wait(() => text().includes("Removed “Desk”")); const may = [offers(), text().includes(Panel.removedMay("Desk")) && buttons().includes("Make a new code…")];
+      lis[3].querySelector("button").click(); await wait(() => removed.length > 2 && !sec.busy()); const made = await wait(() => text().includes(Panel.removedMade("Phone")) && buttons().includes("Make a new code…")); return { rows, asked, removed: removed.slice(0, 1), offers: [after, ...may, made] }; })()`);
+    ok(J(o.offers) === "[true,false,true,true]", "a device removed: a new code is offered, for one that came in with the recovery code, one that made it, and any other, and why", o.offers);
     ok(o.rows.length === 8 && new Set(o.rows).size === 8 && new Set(o.asked).size === 8, "devices of one name added in the same minute, in the same second, or nobody knows when: no two read alike, in the list or in the question", o);
     ok(/:05/.test(o.rows[0]) && /:35/.test(o.rows[1]) && !/:05/.test(o.rows[2]) && !/:05/.test(o.rows[7]) && !/\(device/.test(o.rows[0]) && /\(device dddddddd\)/.test(o.rows[3]) && /\(device ffffffff2\)/.test(o.rows[6]) && o.asked[1].includes(":35") && J(o.removed) === J(["bbbbbbbb1"]), "…the seconds only where two are alike, then the start of the id; Remove takes the one it's beside", o);
   }

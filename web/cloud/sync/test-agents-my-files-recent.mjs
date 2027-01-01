@@ -57,7 +57,7 @@ try {
 
   // ---- a: signed in, with some files
   const a = await tab(0);
-  await asks(a, "Your recovery sheet");
+  await asks(a, "Your recovery kit");
   const end = await a.ev(`${DLG}.querySelector("pre").textContent.slice(-4)`);
   await press(a, "I saved it");
   await asks(a, "Is it there?");

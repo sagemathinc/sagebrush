@@ -46,7 +46,7 @@ function modelOf(chat: string): OpenModel | null {
 const fileDeps = {
   // (into the chat whose agent asked: another may be shown by the time the call answers)
   open: (loc: FileLocation, e: LocationEntry, _shown: string, chat?: string) => openLocationFile(loc, e, chat),
-  person: personName,
+  person: () => personName(),
   cloud: () => { const v = myFilesView(); return !!v && v.state !== "other-account"; },
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),

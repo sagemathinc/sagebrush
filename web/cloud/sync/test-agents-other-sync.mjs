@@ -194,7 +194,7 @@ try {
       ok(says.test(said), `${what}: …in its own words`, said);
       await yes(g);
     } else {
-      await g.must(`${DLG}?.querySelector("h3")?.textContent === "Your recovery sheet"`, 40000);
+      await g.must(`${DLG}?.querySelector("h3")?.textContent === "Your recovery kit"`, 40000);
       await press(g, DLG, "I saved it");
     }
     const mine = await comes(g, (x) => x.bound && /^1 file is stored only/.test(x.notice ?? ""));

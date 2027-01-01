@@ -187,6 +187,8 @@ export type SectionHost = { say(text: string): void; fail(e: unknown): void; usa
 /** What sync is, under the button that turns it on. */
 export const SYNC_LINE = "Sync your files and notebooks between your own devices. They're encrypted in this browser before they're sent, so the server can't read them.";
 /** What Delete my synced data deletes. (No amount: the plan's counts what the account shares too, which stays.) */
+/** (the server deletes only after a sign-in confirmed just now: this note has its link) */
+const CONFIRM_FIRST = "Nothing was deleted yet: confirm it's you, then delete again.";
 const SYNCED = "your synced files and notebooks, with their history, from the server, for all your browsers";
 /** For an account with no keys yet that has something on the server: maybe files synced before they were encrypted, which start
  * over. (True in any browser: what is there may be only what the account shares, and what this one synced another account's.) */
@@ -382,7 +384,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const running = owner.client !== null || owner.view().s.state !== "off";
     if (!offer && !blocked && !running && (why !== MY_FILES_REASON || !st.available) && !note && !deleting && (!st.available || st.state === "off")) return;
     sec.append(h("h4", { textContent: "Sync" }));
-    if (note) sec.append(h("p", { className: "note", textContent: note }));
+    if (note) sec.append(h("p", { className: "note" }, note, ...(note === CONFIRM_FIRST ? [" ", h("a", { className: "btn", href: "/auth/login?reauth=1&return=" + encodeURIComponent(location.pathname), target: "_blank", rel: "noopener", textContent: "Confirm it's you" })] : [])));
     // (one short line, and what it means or what to do in the docs: /docs/storage, web/docs/storage.md)
     const line = (text: string, doc: string, cls = "note") => sec.append(h("p", { className: cls }, text + " ", learnMore(doc)));
     // (EXACT-ONLY: old sync state here: sync can't be turned on, and the page says what to do; its sync data
@@ -692,6 +694,10 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       note = "The server asks to wait before deleting";
       // (the button enabled again when the wait ends: never an automatic POST)
       poll.wake(d, () => { retryAt = 0; draw(); });
+      return draw();
+    }
+    if (r.status === 401 && body.error === "fresh_auth_required") {
+      note = CONFIRM_FIRST;
       return draw();
     }
     if (!r.ok) {

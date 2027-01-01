@@ -190,7 +190,7 @@ try {
     ok("HM-all-back", await seen(`!${tick(1)}.disabled && !${tick(1)}.checked`) && !H.messages.isPaused() && H.xchat.settings().agents, "…and back");
     const lim = `document.querySelector("dialog[open] .hp-agents select")`, was1 = await ev(`${lim}?.value`);
     await ev(`(() => { const s = ${lim}; s.value = "50000"; s.dispatchEvent(new Event("change")); return true; })()`);
-    ok("HM-all-limit", was1 === "10000" && await seen(`!${lim}.disabled && ${lim}.value === "50000"`) && H.messages.hostDay() === 50_000, "how many messages a day it takes from each other computer: ten thousand, and what the person picks", [was1, H.messages.hostDay()]);
+    ok("HM-all-limit", was1 === "-1" && await seen(`!${lim}.disabled && ${lim}.value === "50000"`) && H.messages.hostDay() === 50_000, "how many messages a day it takes from each other computer: any number, and what the person picks", [was1, H.messages.hostDay()]);
     // (a host from before 0.1.35, as 0.1.22 and 0.1.34 answer: no number, and no verb for it)
     {
       const call = VerbTable.prototype.call; let asked = 0;

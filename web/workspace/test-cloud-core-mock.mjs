@@ -288,6 +288,17 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   // times: a fraction is refused before staging; negative times round trip
   ok((await kindOf(r.edit(null, [{ path: "n", bytes: enc.encode("hello"), mtime_ms: 1770000000000.25 }], bk.fetch, o))) === "Unsupported", `${name}: a fractional mtime_ms is Unsupported`);
   ok((await kindOf(r.edit(null, [{ path: "n", bytes: enc.encode("hello"), mtime_ms: 1 }], bk.fetch, { device: "d", time_ms: 1.5 }))) === "Unsupported", `${name}: a fractional time_ms is Unsupported`);
+  // a folder of 5,000 files, each asked about in turn as before a sign-out: in step with their number, not with its square
+  if (core === wasmCore) {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ path: `many/f${i}.txt`, bytes: enc.encode(`file ${i}`), mtime_ms: 1 })), mb = bucket(), st = await (await open()).edit(null, many, mb.fetch, o);
+    mb.put(st);
+    const asker = await open(), t0 = performance.now(), took = () => (performance.now() - t0) / 1000;
+    await asker.loadIndex(st.index, mb.fetch);
+    const snap = await asker.snapshot(st.snapshot, mb.fetch);
+    let n = 0;
+    while (n < many.length && took() < 15 && (await asker.packs(snap, many[n].path, mb.fetch))?.length && (await asker.holds(snap, many[n].path, many[n].bytes, mb.fetch))) n++;
+    ok(n === many.length, `${name}: which packs hold each of 5,000 files of one folder, and that they do: ${n} files in ${took().toFixed(1)} s (at most 15)`);
+  }
   // two pushes in a row on one repo, no loadIndex between them
   const p1 = await r.edit(null, [{ path: "a", bytes: enc.encode("one"), mtime_ms: -1000 }], bk.fetch, { device: "d", time_ms: -5 });
   const z1 = await commit(p1);
@@ -601,6 +612,18 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
     deepGot = same(await repo.read(s2, "d", fetch), Uint8Array.of(2)) && same(await repo.read(s1, deep, fetch), Uint8Array.of(1));
   } catch (e) { deepGot = e?.kind ?? String(e?.message ?? e); }
   ok(deepGot === true, `review ${name}: an emptied chain 65,536 deep becomes a file, no trap (got ${deepGot})`);
+  // (a folder's own changes: there with nothing in it, gone if it's empty, and beside a file's of the same path. The stand-in
+  //  keeps files alone, and says so)
+  const dir = (path, folder) => ({ path, bytes: null, folder, mtime_ms: 0 }), shown = async (h, d = "") => (await repo.list(h, d, fetch)).map((n) => n.name + (n.type === "dir" ? "/" : "")).sort().join(" ");
+  if (repo.constructor.name === "MockRepo") ok(await kindOf(repo.edit(null, [dir("e", true)], fetch, opts)) === "Unsupported", `review ${name}: an empty folder is refused`);
+  else {
+    const e1 = await save(await repo.edit(null, [ch("e/x", Uint8Array.of(1)), ch("f", Uint8Array.of(2)), dir("a/b", true)], fetch, opts));
+    ok(await shown(e1) === "a/ e/ f" && await shown(e1, "a") === "b/" && await shown(e1, "a/b") === "", `review ${name}: a folder with nothing in it is there`);
+    const e2 = await save(await repo.edit(e1, [dir("e", true), ch("e/x", null), dir("f", true), ch("f", null), dir("a/b", false), ch("a", Uint8Array.of(3))], fetch, opts));
+    ok(await shown(e2) === "a e/ f/" && await shown(e2, "e") === "", `review ${name}: kept once its last file is gone; a folder for a file, and a file for a folder (${await shown(e2)})`);
+    ok(await shown(await save(await repo.edit(e1, [dir("e", false), dir("nothing", false)], fetch, opts))) === "a/ e/ f", `review ${name}: one with something in it stays`);
+    ok(await kindOf(repo.edit(e1, [{ ...dir("n", true), bytes: Uint8Array.of(1) }], fetch, opts)) === "Unsupported" && await kindOf(repo.edit(e1, [dir("f", true)], fetch, opts)) === "Unsupported", `review ${name}: a folder with bytes, or over a file, is refused`);
+  }
   // (the index-file cap: 1000 distinct loaded index files, then one edit more is TooLarge; 999 plus one fits, an edit
   //  adding nothing writes no index file at the cap, and a refused edit leaves the committed data readable)
   const ids = [];

@@ -13,7 +13,10 @@
 //     executables), the npm packages its bundles contain
 //     (web/js-dependencies.json, written by web/build.ts from the bundler's
 //     metafiles) with their license files, and KaTeX's fonts (SIL Open Font
-//     License, read from the fonts themselves).
+//     License, read from the fonts themselves);
+//   - for the sagebrush-host programs, the npm packages in them
+//     (host/js-dependencies.json, written and checked by host/build.ts) with
+//     their license files: `sagebrush-host licenses` prints that file.
 //
 // Licenses must be on the lists below and come with their texts: anything
 // else is an error, not an assumed standard text (a crate without a license
@@ -95,6 +98,9 @@ const PACKAGES = [
   // the desktop app's native code (app/src-tauri: Tauri, Wry, Tao, its
   // plugins, the platforms' bindings); its page carries the notebook's notices
   { file: "app/THIRD-PARTY-NOTICES-native.txt", what: "the desktop app's native code (app/src-tauri)", manifest: "app/src-tauri", crates: ["sagebrush-app"], parts: [], mpl: true, native: true },
+  // the agent host's programs (host/build.ts): what Bun bundles into them, and the crates of the core that saves a
+  // folder.  What the Bun runtime itself contains is in packages/sagebrush/BUN-NOTICES.txt
+  { file: "host/THIRD-PARTY-NOTICES.txt", what: "the sagebrush-host programs, besides the Bun runtime", manifest: "cloud-core", crates: ["sagebrush-cloud-core"], into: "the module that saves a folder (sagebrush-cloud-core.wasm)", parts: ["marimo", "board"], npm: "host/js-dependencies.json" },
   { file: "packages/sagebrush/THIRD-PARTY-NOTICES.txt", what: "the npm package `sagebrush`, its native addon packages (@sagemathinc/sagebrush-native-*), its standalone executables, the notebook page (sagebrush.space, the desktop app)", crates: ["sagebrush-web", "sagebrush-raster", "sagebrush-node"], also: [{ manifest: "cloud-core", crates: ["sagebrush-cloud-core"] }], parts: ["cpython", "expat", "numpy", "pocketfft", "dragon4", "scipy", "odepack", "sklearn", "optional", "packs", "matplotlib", "seaborn", "arm", "fdlibm", "marimo", "lapack", "smalljac", "psage", "cremona", "turbo", "colorbrewer", "yorick", "dejavu", "plotly", "pdfjs", ...PYPI_PARTS], artistic: "packages/sagebrush", web: true },
 ];
 
@@ -212,7 +218,7 @@ function render(pkg) {
     "== Derived code and data ==",
     "",
     ...pkg.parts.flatMap((k) => [PARTS[k](), ""]),
-    `== Rust crates compiled into ${pkg.native ? "the app" : "the engines"} (${ext.length}) ==`,
+    `== Rust crates compiled into ${pkg.into ?? (pkg.native ? "the app" : "the engines")} (${ext.length}) ==`,
     "",
     `Sagebrush's own crates: ${own.map((p) => p.name).sort().join(", ")}. The list includes dependencies on every platform and those used only while compiling (procedural macros), so it covers more than any one build contains.`,
     "",
@@ -223,6 +229,7 @@ function render(pkg) {
     ...[...texts.values()].sort((a, b) => a.users[0].localeCompare(b.users[0])).flatMap(({ text, users }) => ["-".repeat(72), "Used by: " + users.join(", "), "-".repeat(72), "", text, ""]),
     ...(standard ? ["-".repeat(72), "The Apache License 2.0 (standard text, for the crates above without license files)", "-".repeat(72), "", APACHE_TEXT, ""] : []),
     ...(pkg.web ? webSection() : []),
+    ...(pkg.npm ? npmSection(pkg.npm) : []),
   ];
   // (no trailing whitespace on any line: some license texts carry it, and
   // git diff --check refuses it)
@@ -270,27 +277,41 @@ function webSection() {
   return out;
 }
 
-// Each package's line, then their license texts.
-function packageNotices(deps) {
+// The npm packages a program's bundle contains, from a list its build writes and checks (host/build.ts).
+function npmSection(list) {
+  const text = readFileSync(join(root, list), "utf8"), deps = JSON.parse(text).packages;
+  if (!deps.length) throw new Error(`${list} names no package`);
+  const have = new Set(deps.map((d) => d.name));
+  // (code of another package that one of these carries a copy of, without its license: the text is that package's own)
+  for (const d of deps) for (const v of d.vendored ?? []) if (!have.has(VENDORED[v])) throw new Error(`${d.name} ${d.version} contains a copy of ${v}, whose license text isn't here`);
+  return [`== JavaScript packages in the program (${deps.length}) ==`, "", `(from ${list} ${createHash("sha256").update(text).digest("hex").slice(0, 16)})`, "", ...packageNotices(deps, true)];
+}
+const VENDORED = { "partial-json-parser": "partial-json" };
+
+// Each package's line, then their license texts.  `asSaid`: for an MIT package without a license file, no copyright line
+// of our making: what its package.json says, and the MIT text without one; and files such as THIRD_PARTY_LICENSES.txt too.
+function packageNotices(deps, asSaid = false) {
   const out = [];
   const texts = [];
   for (const d of deps) {
     checkLicense(`${d.name} ${d.version}`, d.license);
     const dir = join(root, d.path);
     const files = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && LICENSE_FILE.test(e.name)).map((e) => e.name).sort();
+    const others = asSaid ? readdirSync(dir).filter((f) => /^third[-_]party[-_].*\.(txt|md)$/i.test(f)).sort() : [];
     // (a package that ships no license file (the Pi packages; WebLLM's runtime, tokenizers and xgrammar): an MIT one gets
     //  the standard MIT text with its package.json author, as a crate without one does above, an Apache-2.0 one the
     //  standard Apache text; any other license still fails)
     const standard = !files.length && /^(MIT|Apache-2\.0)$/.test(String(d.license ?? "").trim());
     if (!files.length && !standard) throw new Error(`${d.name} ${d.version}: no license file in ${d.path}`);
     const apache = standard && /^Apache-2\.0$/.test(String(d.license).trim());
-    out.push(`${d.name} ${d.version}: ${d.license} (in ${d.in.join(", ")})${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}${standard ? ` [no license file in the package: the standard ${apache ? "Apache-2.0 text" : "MIT text, with its author"}]` : ""}`);
-    for (const f of files) texts.push(["-".repeat(72), `${d.name} ${d.version} (${f})`, "-".repeat(72), "", readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
+    if (asSaid && JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version !== d.version) throw new Error(`${d.path} isn't version ${d.version}: install the lockfile's packages`);
+    out.push(`${d.name} ${d.version}: ${d.license}${d.in ? ` (in ${d.in.join(", ")})` : ""}${d.vendored ? ` [with a copy of ${d.vendored.map((v) => `${v}: ${VENDORED[v]}'s license, below`).join(", ")}]` : ""}${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}${standard ? ` [no license file in the package: the standard ${apache ? "Apache-2.0 text" : asSaid ? "MIT text, without a copyright line" : "MIT text, with its author"}]` : ""}`);
+    for (const f of [...files, ...others]) texts.push(["-".repeat(72), `${d.name} ${d.version} (${f})`, "-".repeat(72), "", readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
     if (apache) texts.push(["-".repeat(72), `${d.name} ${d.version} (Apache-2.0, standard text)`, "-".repeat(72), "", APACHE_TEXT, ""]);
     else if (standard) {
       const a = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).author;
       const owner = (typeof a === "string" ? a : a?.name) || `the ${d.name} authors`;
-      texts.push(["-".repeat(72), `${d.name} ${d.version} (MIT, standard text)`, "-".repeat(72), "", MIT_TEXT.replace("%AUTHORS%", owner), ""]);
+      texts.push(["-".repeat(72), `${d.name} ${d.version} (${asSaid ? `MIT by its package.json; author: ${owner}` : "MIT, standard text"})`, "-".repeat(72), "", asSaid ? MIT_TEXT.replace(/^Copyright.*\n+/m, "") : MIT_TEXT.replace("%AUTHORS%", owner), ""]);
     }
     // (the notices a package carries for code it bundles itself: its THIRD_PARTY_NOTICES folder's files)
     const tp = join(dir, "THIRD_PARTY_NOTICES");

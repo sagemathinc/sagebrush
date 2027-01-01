@@ -51,7 +51,7 @@ await part("why a turn was cut short", async () => {
   for (const kind of ["claude", "codex"]) for (const x of Object.keys(KIND)) by[`${kind}-${x}`] = { id: agent(H, `${kind}-${x}`, ["work"], kind), why: KIND[x], x };
   for (const [to, y] of Object.entries(by)) { y.sent = await send(H, boss, to, `do:step,${y.x} the parser`); }
   const l = await settled(H, boss, 16, 30_000), of = (to) => l.filter((s) => s.includes(`@${to}'s turn`));
-  for (const [to, { why }] of Object.entries(by)) ok(of(to).length === 1 && of(to)[0].includes(`was cut short: ${why}.`) && /with your message of 20[^"]*\("do:step/.test(of(to)[0]) && /It had done 1 step by then/.test(of(to)[0]), `${to}: its sender is told once, why, and how far it was`, of(to));
+  for (const [to, { why }] of Object.entries(by)) ok(of(to).length === 1 && of(to)[0].includes(`was cut short: ${why}.`) && (to.endsWith("-filter") ? /with your message of 20[-0-9]+ [0-9:]+ UTC\. It/ : /with your message of 20[^"]*\("do:step/).test(of(to)[0]) && /It had done 1 step by then/.test(of(to)[0]), `${to}: its sender is told once, why, and how far it was`, of(to));
   const credit = (await tool(H, boss, "list_agents")).split("\n").find((s) => s.startsWith("- @claude-credit "));
   ok(credit?.includes("out of credit") && !credit.includes("wrote last"), "list_agents gives the reason a first turn ended, with no words of the agent's", credit);
   ok(/The provider said: "This content was flagged for possible cybersecurity risk\..*doesn't send it to another provider\. Describe the work more clearly, and truthfully.*Never try to get round the filter\.$/.test(of("codex-filter")[0]), "the filter: the provider's words, quoted, and nothing goes round it", of("codex-filter"));
@@ -84,6 +84,8 @@ await part("on one host", async () => {
   await send(H, boss, "worker", "do:gate-f,filter work", { expect_reply: true }); await works(H, w); await send(H, w, "boss", "on it"); open("f"); l = await next(boss);
   ok(l.length === 1 && /cut short: flagged by the provider/.test(l[0]), "…answered, and then cut short: that's said all the same", l);
   ok(last.includes("progress") && H.chats.wroteLast(w) === last, "what it wrote last stays its own through a program notice", H.chats.wroteLast(w));
+  // (its provider's filter stopped it: what is sent to it waits till the person has seen to that)
+  person(H, w, "fine"); await until(() => !H.chats.stopHeld(w), 10_000); await idle(H, w);
   // ---- the person's Stop, and one that waited behind it; its name changes meanwhile
   await send(H, boss, "coder", "do:gate-never work"); await works(H, x); H.chats.takesMore = () => false; await send(H, aide, "coder", "behind"); H.messages.setAgent(x, { handle: "builder" }); H.chats.interrupt(x); delete H.chats.takesMore;
   l = await next(boss); let m = await next(aide);
@@ -109,9 +111,11 @@ await part("on one host", async () => {
   // ---- list_agents
   await idle(H, x); await send(H, boss, "builder", "do:gate-j now"); await works(H, x);
   const list = await tool(H, aide, "list_agents"), other = agent(H, "stranger", ["other"]); H.messages.setAgent(w, { tags: ["work", "other"] });
-  ok(/@builder [^\n]*; working for less than a minute \(since 20/.test(list) && /@worker [^\n]*; stopped less than a minute ago [^\n]*; wrote last: "/.test(list) && /@boss [^\n]*; (idle|working) for/.test(list) && /@builder [^\n]*hasn't answered [^\n]*@boss \((\d messages, the first of )?20/.test(list), "list_agents: what each does, since when, what it wrote last, and whose message it hasn't answered", list);
-  await send(H, boss, "worker", "do:filter no"); await next(boss); const theirs = await tool(H, other, "list_agents");
+  ok(/@builder [^\n]*; working for less than a minute \(since 20/.test(list) && /@worker [^\n]*; idle for [^\n]*; wrote last: "/.test(list) && /@boss [^\n]*; (idle|working) for/.test(list) && /@builder [^\n]*hasn't answered [^\n]*@boss \((\d messages, the first of )?20/.test(list), "list_agents: what each does, since when, what it wrote last, and whose message it hasn't answered", list);
+  H.chats.o.goesBack = false; await send(H, boss, "worker", "do:filter no"); await next(boss); const theirs = await tool(H, other, "list_agents");
   ok(/@worker [^\n]*; stopped less than a minute ago \(20[^)]*\): flagged by the provider/.test(theirs) && !/boss/.test(theirs), "…stopped, and why; nothing of an agent that the one who asks shares no tag with", theirs);
+  // (its provider's filter stopped it: what is sent to it waits till the person has seen to that)
+  delete H.chats.o.goesBack; person(H, w, "fine"); await until(() => !H.chats.stopHeld(w), 10_000); await idle(H, w);
   await send(H, x, "boss", "sorry, here"); ok(!/@builder [^\n]*hasn't answered[^\n]*@boss/.test(await tool(H, aide, "list_agents")), "…till it has answered");
   // ---- its sender works
   await idle(H, x); await idle(H, boss); await person(H, boss, "do:gate-k long"); await works(H, boss); const own = ends(H, boss).length; await send(H, boss, "worker", "do:step,limit it"); l = await next(boss);
@@ -241,7 +245,8 @@ await part("the same words again", async () => {
   const H = start("w"), boss = agent(H, "boss"); let told = 0;
   for (const kind of ["claude", "codex"]) for (const x of ["credit", "filter", "odd"]) {
     const w = agent(H, `${kind}-${x}`, ["work"], kind), say = () => tool(H, boss, "send_message", { to: `${kind}-${x}`, text: `do:gate-${kind}-${x},step,${x} the harbour` }), first = await say(); await works(H, w); const runs = await say();
-    open(`${kind}-${x}`); await settled(H, boss, ++told); const after = await say(); await until(() => ends(H, w).length === 2); await settled(H, boss, ++told);
+    open(`${kind}-${x}`); await settled(H, boss, ++told); const after = await say(); if (x === "filter") { ok(/^Held: /.test(after) && ends(H, w).length === 1, `${kind}: refused by the filter, the same words again wait for the person`, [after, ends(H, w).length]); told = lines(H, boss).length; continue; }
+    await until(() => ends(H, w).length === 2); await settled(H, boss, ++told);
     ok(/^Delivered to @[\w-]+\.$/.test(first) && /isn't sent twice|already waits/.test(runs) && /^Delivered to @[\w-]+\.$/.test(after) && ends(H, w).length === 2, `${kind}, ${x}: once while the turn that has them runs; once it has failed, they start another`, [first, runs, after, ends(H, w).length]);
   }
   const w = agent(H, "worker"), say = () => tool(H, boss, "send_message", { to: "worker", text: "do:step the lighthouse" }); await say(); await until(() => ends(H, w).length === 1); await idle(H, w); const well = await say();
@@ -388,7 +393,7 @@ await part("two that wait for each other", async () => {
     const P = `pj-${"a".repeat(16)}`, Q = `pj-${"b".repeat(16)}`, L = "cc".repeat(8), N = "dd".repeat(8), ME = "m".repeat(26), T0 = 1_800_000_000_000;
     const lead = (dir, by = { [P]: { host: ME, chat: L, name: "lead" } }) => {
       const D = { t: T0, ends: {}, lines: [], deaf: false, calls: [], says: () => ({ result: {} }), by, tags: { [A]: [P], [B]: [P], [L]: [P], [N]: ["t"] }, stuck: false, paused: false, holds: false };
-      D.open = () => { D.E = openEnds({ dir: join(home, dir), now: () => D.t, paused: () => D.paused, given: (k) => !D.holds && D.lines.some((x) => x[2] === k), host: ME, coordinator: (p) => D.by[p], called: () => 'project "Heron"', told: (c, k) => D.lines.some((x) => x[0] === c && x[2] === k), chats: { fateOf: (_, id) => D.fate?.[id] ?? null, stateOf: () => ({ is: "ended", at: D.t, kind: "filter", ...(D.stuck ? { stuck: true } : {}) }), wroteLast: () => "", endsOf: (c) => D.ends[c] ?? [], ids: () => Object.keys(D.tags) },
+      D.open = () => { D.E = openEnds({ dir: join(home, dir), now: () => D.t, paused: () => D.paused, given: (k) => !D.holds && D.lines.some((x) => x[2] === k), host: ME, coordinator: (p) => D.by[p], called: () => 'project "Heron"', told: (c, k) => D.lines.some((x) => x[0] === c && x[2] === k), chats: { heldBy: (c) => D.hold?.[c] ?? null, backSoon: () => !!D.soon, wentBack: (_, turn) => D.went?.[turn] ?? null, refusedBefore: (c) => D.before?.[c] ?? null, fateOf: (_, id) => D.fate?.[id] ?? null, stateOf: () => ({ is: "ended", at: D.t, kind: "filter", ...(D.stuck ? { stuck: true } : {}) }), wroteLast: () => "", endsOf: (c) => D.ends[c] ?? [], ids: () => Object.keys(D.tags) },
         wake: (c, l, k) => { if (D.deaf) return false; if (!D.lines.some((x) => x[2] === k)) D.lines.push([c, l, k]); return true; }, handleOf: (c) => ({ [A]: "docs", [B]: "tests", [L]: "lead" })[c], tagsOf: (c) => D.tags[c] ?? [], held: () => undefined, others: { list: () => [...(D.gone ? [] : [{ id: X, connected: !D.off }]), { id: "w".repeat(26), connected: true }], call: async (h, m, p) => { D.calls.push([h, m, p]); return D.says(m); } }, place: () => "big", times: { tick: 3_600_000, more: 30_000 } }); D.E.start(); };
       D.end = (c, turn, kind, more = {}) => { (D.ends[c] ??= []).push({ turn, at: D.t, kind, steps: 0, ...more }); D.E.ended(c); };
       // (start looks at once, as the clock's tick does)
@@ -415,6 +420,18 @@ await part("two that wait for each other", async () => {
     ok(/@tests couldn't begin: .*waits there, and is given to it once the person has seen to that\.$/m.test(l), "one that waits for the person's sign-in says so", l);
     D.end(L, "l1", "filter"); D.wait(); D.by = { [P]: D.by[P], [Q]: { host: ME, chat: A, name: "docs" } }; D.tags[L] = [P, Q]; D.tags[A] = [P, Q]; D.end(L, "l2", "unknown"); D.end(A, "a11", "unknown"); D.wait(); ok(!D.new().length, "a coordinator's own turns are told to no coordinator, not to another project's either: two can't go on telling each other", D.lines.slice(-2)); D.by = { [P]: D.by[P] };
     D.tags[B] = [P, Q]; D.by[Q] = { ...D.by[P] }; D.end(B, "b7", "filter"); D.wait(); ok(D.new().length === 1, "one that coordinates two projects of an agent's hears once"); delete D.by[Q];
+    // (one that its provider's filter stopped is held for the person: that, who sent what was refused, by name alone, and what waits)
+    {
+      const was = D; D = lead("l1h"); D.by[P] = { host: ME, chat: L, name: "lead" }; D.ends[A] = [{ turn: "u0", at: T0 - 9, kind: "filter", steps: 0 }]; D.hold = {}; D.before = { [A]: { turn: "u0", at: T0 - 9 } }; D.open(); D.wait(); D.wait(0); const b4 = D.new(); D.E.stop(); D.open(); D.wait(); const again = D.new();
+      ok(b4.length === 1 && /@docs was stopped by its provider's filter before this version of Sagebrush\. .*isn't held, and the refused text is still in its chat/.test(b4[0][1]) && !again.length, "one refused before this version isn't held: said once, by name", [b4, again]);
+      const stop = (c, turn, from, waits) => { D.hold[c] = { turn, at: D.t, waits, from }; D.end(c, turn, "filter", { says: "No.", steps: 2 }); D.wait(); return D.new().map((x) => x[1]).join("\n"); };
+      const one = stop(A, "h1", ["@far@big"], 3), two = stop(B, "h2", ["@far@big"], 0), person = stop(A, "h3", ["the person"], 1); D.t += 86_400_000; const next = stop(B, "h4", ["@far@big"], 1), many = stop(A, "h5", ["@far@big", "Sagebrush"], 0);
+      ok(/@docs was stopped by its provider's filter\. At [^,]*, after 2 steps\. What was refused came from @far@big\. The refused text is still in its chat\. 3 messages wait there, and nothing but the person's own words is given to it until/.test(one) && !/No\./.test(one), "one that is held: who sent it, how many wait, and that the refused text is still there", one);
+      ok(/from @far@big, the second today\. .*Nothing waits there yet; nothing but/.test(two) && /from the person\. /.test(person) && !/second/.test(next) && /in one turn with messages from @far@big, Sagebrush\./.test(many), "the same sender twice within a day is said, never of the person", [two, person, next, many]);
+      D.hold = {}; D.went = { b1: ["@far@big"] }; D.soon = true; D.end(A, "b1", "filter", { steps: 1 }); D.wait(); const yet = D.new(); D.soon = false; D.E.ended(A); D.wait(); const back = D.new().map((x) => x[1]).join("\n");
+      ok(!yet.length && /@docs was stopped by its provider's filter\. .*came from @far@big.*It went back to before that by itself, and works on/.test(back) && !/waits there|until the person/.test(back), "one that went back by itself: told once it's known how that came out", [yet, back]);
+      D.E.stop(); D = was;
+    }
     // (…also where the agent leaves one of the two as that waits, or two coordinators become one)
     for (const [i, out_] of [[0, Q], [1, P]]) { D.by[Q] = { ...D.by[P] }; D.paused = true; D.end(B, `c${i}`, "unknown"); D.wait(); D.tags[B] = [P, Q].filter((p) => p !== out_); D.paused = false; D.wait(0); D.wait(0); l = D.new(); ok(l.length === 1 && l[0][0] === L, "…also where that one leaves either as it waits", l); D.tags[B] = [P, Q]; delete D.by[Q]; }
     D.tags[N] = [Q]; D.by[Q] = { host: ME, chat: N, name: "next" }; D.end(B, "c2", "unknown"); D.wait(); l = D.new(); ok(l.length === 2 && new Set(l.map((x) => x[0])).size === 2, "two coordinators hear of it both", l);
@@ -645,10 +662,12 @@ await part("on two hosts", async () => {
     const rec = { v: 2, kind: "project", of: P, after: [], n: 1, by: { key }, data: { name: "Heron", coordinator: { host: id(A), chat: lead, name: "lead" } } }, signed = { ...rec, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(textOf(rec)))).toString("base64url") };
     for (const H of [A, B]) { const { client } = await pairedClient({ url: `${url}/v1/connect?host=${id(H)}`, hostId: id(H), hostKey: H.transport.keys.noise.raw, token: TOKEN, device: dev }, { kind: "browser", code: H.pairingLink().code }); await client.call("global.hello", { key }); await client.call("global.give", { records: [signed] }); await client.call("device.leave", {}); await client.closed; }
     person(A, docs, "do:step,filter it"); person(B, tests, "do:step,credit it"); person(B, other, "do:step,filter it"); let l = await settled(A, lead, 2, 15_000);
-    ok(l.length === 2 && l.some((x) => /^\[turn ended\] In project "Heron": @docs's turn was cut short: flagged by the provider/.test(x)) && l.some((x) => /In project "Heron": @tests@big-server's turn was cut short: out of credit/.test(x)), "a project's coordinator hears of its agents' turns that ended badly, on both hosts, whoever began them", l);
+    ok(l.length === 2 && l.some((x) => /^\[turn ended\] In project "Heron": @docs was stopped by its provider's filter\. .*came from the person\./.test(x)) && l.some((x) => /In project "Heron": @tests@big-server's turn was cut short: out of credit/.test(x)), "a project's coordinator hears of its agents' turns that ended badly, on both hosts, whoever began them", l);
     person(A, docs, "do:gate-never it"); await works(A, docs); A.chats.interrupt(docs); await idle(A, docs); await send(A, lead, "tests@big-server", "do:step,odd this"); l = (await settled(A, lead, 3, 15_000)).slice(2); await sleep(1500);
     ok(l.length === 1 && /@tests@big-server's turn was cut short.*with your message of/.test(l[0]) && lines(A, lead).length === 3, "…nothing of what the person stopped, and once of one that it wrote to itself", lines(A, lead).slice(2));
     const chat = await idle(A, lead); person(A, lead, "do:step,filter me"); await until(() => ends(A, lead).at(-1)?.kind === "filter", 10_000); await sleep(1500); ok(chat && lines(A, lead).length === 3, "…nor of its own", lines(A, lead).slice(3));
+    // (its provider's filter stopped it: till the person writes to it, nothing else is given to it)
+    await idle(A, lead); person(A, lead, "do:step fine"); await until(() => !A.chats.stopHeld(lead), 10_000);
     // (one that had only the word of another's end, and ends badly itself)
     await idle(A, lead); const k0 = lines(A, lead).length; person(A, docs, "do:step well"); await idle(A, docs); await send(A, docs, "tests@big-server", "do:gate-u,step,overloaded this"); await works(B, tests); await idle(A, docs); writeFileSync(join(home, "down.limit"), ""); const e0 = ends(A, docs).length; open("u"); await until(() => ends(A, docs).length > e0, 15_000); rmSync(join(home, "down.limit")); l = (await settled(A, lead, k0 + 1)).slice(k0); await sleep(1500);
     ok(ends(A, docs).length > e0 && lines(A, lead).slice(k0).every((x) => /@tests@big-server's turn/.test(x)) && l.length === 1, "a turn that had nothing but such a line, and ended badly itself, is no second one", lines(A, lead).slice(k0));

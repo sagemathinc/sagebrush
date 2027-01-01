@@ -37,6 +37,7 @@ import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, isStaleBuild, served } from "./floors.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
+import { chainMoved } from "../hostrelay/server.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
@@ -45,7 +46,7 @@ import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { TIERED } from "./manifest.ts";
 import { chainFor, chainsOn, driveFor, type MyFilesEnv } from "./my-files-on.ts";
 import type { VolumeEnv } from "./volume.ts";
-import { ownsHostCopy } from "../hostdrive/server.ts";
+import { endGrants, ownsHostCopy } from "../hostdrive/server.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
 export interface RateLimit { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -173,15 +174,16 @@ async function endFeeds(env: Env, account: string, hash: string, sessions: { ses
  * revocation lasts as long as its session could, its later end.  A session made while the revocations are awaited would
  * be deleted by sharing but never revoked here, so the account's sessions are read again after each round, until a read
  * finds none not yet revoked.  (No fixed number of rounds: a sign-in takes seconds, a round milliseconds; and a request
- * that ran out of time ends before sharing deletes anything.)  Throws if any can't be recorded: the caller then deletes
- * nothing (a revocation already recorded stays, failing toward more sign-out).  Returns the sessions it revoked.
+ * that ran out of time ends before sharing deletes anything.)  `keep`, if any, is the session that stays: never revoked.
+ * Throws if any can't be recorded: the caller then deletes nothing (a revocation already recorded stays, failing toward
+ * more sign-out).  Returns the sessions it revoked.
  */
-async function revokeRounds(env: Env, account: string, hash: string): Promise<Set<string>> {
+async function revokeRounds(env: Env, account: string, hash: string, keep?: string): Promise<Set<string>> {
   const stub = env.SYNC_ACCOUNT!.get(env.SYNC_ACCOUNT!.idFromName("acct:" + hash));
   const done = new Set<string>();
   for (;;) {
     const { results } = await env.SHARE_DB!.prepare("SELECT token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends FROM sessions WHERE account_id = ?1").bind(account).all<{ token_hash: string; ends: number }>();
-    const todo = results.filter((s) => !done.has(s.token_hash));
+    const todo = results.filter((s) => s.token_hash !== keep && !done.has(s.token_hash));
     if (todo.length === 0) return done;
     // (a round's revocations together: the account object takes them one at a time anyway, and the request waits once
     // per round, not once per session)
@@ -202,14 +204,14 @@ async function revokeRounds(env: Env, account: string, hash: string): Promise<Se
 //   the bound is RECHECK_MS (protocol.ts), and a change that lengthens it must revisit this (test-socket-deadline asserts
 //   the value).
 onSessionsEnded({
-  ending: async (shareEnv, account) => {
+  ending: async (shareEnv, account, keep) => {
     const env = shareEnv as unknown as Env;
     if (!env.SYNC_ACCOUNT || !env.SHARE_DB) return undefined;
     const hash = await accountHash(account);
     if (!(await syncOn(env, hash))) return undefined;
     let done: Set<string>;
     try {
-      done = await revokeRounds(env, account, hash);
+      done = await revokeRounds(env, account, hash, keep);
     } catch (e) {
       console.log(JSON.stringify({ code: "sync_revoke_before_end_failed" }));
       throw e;
@@ -396,6 +398,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     // older one leaves a newer alone, CORR-3ED-1)
     const b = body as { confirm?: unknown; generation?: unknown } | null;
     if (b?.confirm !== "delete" || !Number.isSafeInteger(b.generation) || (b.generation as number) < 1) return err(400, "invalid", { message: 'send {"confirm": "delete", "generation": <the account\'s generation>}' });
+    // (nothing brings it back: only after a sign-in confirmed just now, else 401 fresh_auth_required)
+    if (!freshCovers(who.reauthMs)) return freshRefusal();
     const rid = crypto.randomUUID();
     const r = await stub.purge({ request_id: rid, kind: "self", generation: b.generation as number });
     await recordPurge(env, hash, r);
@@ -457,18 +461,28 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 1 << 20 });
       let b: Record<string, unknown>;
       try {
-        b = fields(JSON.parse(text), ["entry", "keyring", "wrappers"], "append");
+        b = fields(JSON.parse(text), ["entry", "keyring", "wrappers", "volume_keys"], "append");
       } catch {
-        return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
+        return err(400, "invalid", { message: "send {entry, keyring?, wrappers, volume_keys?}" });
       }
       // (beginning the chain, and changing its devices or its recovery code, needs a sign-in confirmed recently: the store
       // says which entry does)
-      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
+      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, volume_keys: b.volume_keys, fresh: freshCovers(who.reauthMs) });
       if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
+      // (a device may have left: what was given to read a host's copy, or to save one that its host doesn't sign for, ends with
+      //  it, and one given while this ran is taken back where it was given, hostdrive/server.ts. The chain has the change by
+      //  now, whatever comes of this)
+      if ("ok" in r && !/"op":"(?:genesis|add)"/.test(String(b.entry))) await endGrants(env, who.id, !/"op":"(?:recover|replace-recovery|epoch|min-suite)"/.test(String(b.entry))).catch((e) => console.error("hosts' copies: " + String((e as Error)?.name)));
+      // (the account's computers needn't wait for their next look: one of its browsers may just have been removed)
+      // (production's entry gives no ctx (site/src/prod.ts): the answer waits for it there, or it might never be sent)
+      if (!("error" in r)) { const told = chainMoved(env, who.id); if (ctx) ctx.waitUntil(told); else await told; }
       return answer(r, (v) => json(v, 201));
     }
     if (p === "/api/sync/v1/e2e/wrapper" && m === "GET") {
       const kind = url.searchParams.get("kind"), id = url.searchParams.get("id");
+      // (a page from before a code went on working after its use would call the right one wrong: it gets nothing for one, and has
+      //  to be loaded again. It says that it didn't work, not that the code is wrong)
+      if (kind === "recovery" && url.searchParams.get("code") !== "stays") return err(409, "reload", { message: "load the page again" });
       return answer(await stub.e2eWrapper({ account: who.id, bind, kind, ...(id !== null ? { id } : {}) }), json);
     }
     const kr = p.match(/^\/api\/sync\/v1\/e2e\/keyring\/(\d{1,15})$/);

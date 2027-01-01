@@ -59,7 +59,7 @@ for (const agent of ["claude", "codex"]) {
   {
     const dir = fresh(), C = open(dir), id = C.create(agent, "t").id, ids = [`ap-${agent}2`, `ap-${agent}3`];
     C.send(id, { id: `p${agent}`, text: "hold the line" });
-    const at = await killed(C, id, dir, ids, async () => { ids.forEach((m, i) => C.send(id, { id: m, text: `behind ${i}`, from })); await until(() => !C.isRunning(id) && ids.every((m) => noted(C, id, m)), 20_000); });
+    const at = await killed(C, id, dir, ids, async () => { ids.forEach((m, i) => C.send(id, { id: m, text: `behind ${i}`, from, priority: "urgent" })); await until(() => !C.isRunning(id) && ids.every((m) => noted(C, id, m)), 20_000); });
     C.stopAll();
     const wrong = [];
     for (const k of at) { const D = open(k.to); ids.forEach((m, i) => { const b = D.became(id, m), is = (s) => evs(D, id).some((e) => e.method === "chat.receipt" && e.params.id === m && e.params.state === s); if (k.came[i] && b !== (k.noted[i] ? (is("read") ? "had" : "queued") : is("queued") ? "queued" : "dropped")) wrong.push([k.line, m, b, k.noted[i]]); }); D.stopAll(); }

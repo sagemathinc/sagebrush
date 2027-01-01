@@ -86,6 +86,7 @@ fn change(path: &str, bytes: Option<Vec<u8>>) -> Change {
         mode: Some(0o640),
         from: None,
         of: None,
+        folder: None,
         bytes,
     }
 }

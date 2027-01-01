@@ -8,7 +8,7 @@ import { expand, takeOpts } from "../release/service.ts";
 import { defaultDir } from "../release/upgrade.ts";
 import { GAP_MS, numbers, withNumber } from "./make-agents.ts";
 
-export const USAGE = "agent new NAME [--n 7-10] [--on claude|codex] [--title T] [--folder F] [--model M] [--effort E] [--account A] [--tags a,b] [--first FILE | --first-text TEXT], agent new --from LIST.json (either with --dry-run), or agent list [--json]";
+export const USAGE = "agent new NAME [--n 7-10] [--on claude|codex|open] [--title T] [--folder F] [--model M] [--effort E] [--account A] [--tags a,b] [--first FILE | --first-text TEXT], agent new --from LIST.json (either with --dry-run), or agent list [--json]";
 const FIELDS = ["n", "on", "title", "folder", "model", "effort", "account", "tags"];
 
 const read = (file: string, what: string) => { try { return readFileSync(file, "utf8"); } catch (e) { throw new Error(`${what}: ${file} couldn't be read (${(e as NodeJS.ErrnoException).code ?? "no code"})`); } };

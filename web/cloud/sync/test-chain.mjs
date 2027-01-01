@@ -27,6 +27,7 @@ export async function chainOf(account, post, ok) {
     return { n, S, ring, epoch: { n, suite: 1, commit: await E.epochCommit(S, ctx.account, n), keyring: ring ? { hash: ring.hash } : null } };
   };
   let state = null;
+  let rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
   const append = async (entry, by, who, S, n, ring = null) => {
     const next = (await E.applyChainEntry(state, entry, ctx)).state, wrappers = [];
     for (const r of who) wrappers.push(text(await E.wrapEpoch({ hpke, state: next, ctx, sender: by, recipient: r, n, S })));
@@ -35,7 +36,6 @@ export async function chainOf(account, post, ok) {
     secrets.set(n, S);
     state = next;
   };
-  const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
   const toRecovery = { kind: "recovery", id: ctx.account };
   const genesis = async (d) => {
     const ep = await epoch(null);
@@ -50,5 +50,18 @@ export async function chainOf(account, post, ok) {
     const ep = await epoch(state);
     await append(await E.sealEntry(by.signer, E.nextBody(state, ctx, "remove", { remove: d.id, epoch: ep.epoch }), by.sign), by, [{ kind: "device", id: by.id }, toRecovery], ep.S, ep.n, ep.ring);
   };
-  return { ctx, device, genesis, add, remove };
+  /** Device `d` comes in by the recovery code, which is replaced. */
+  const recover = async (d) => {
+    const next = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud), ep = await epoch(state);
+    const body = E.nextBody(state, ctx, "recover", { device: d.rec, recovery: { sign: b64u(next.sign.raw), kem: b64u(next.kem.publicRaw) }, epoch: ep.epoch });
+    const others = [...state.devices.values()].filter((x) => x.removed === null).map((x) => ({ kind: "device", id: x.id }));
+    await append(await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), body, rk.sign, { device: d.sign, recovery: next.sign }), d, [...others, { kind: "device", id: d.id }, toRecovery], ep.S, ep.n, ep.ring);
+    rk = next;
+  };
+  /** a new epoch with nobody removed, for the devices of `who` */
+  const turn = async (by, who = [by]) => {
+    const ep = await epoch(state);
+    await append(await E.sealEntry(by.signer, E.nextBody(state, ctx, "epoch", { epoch: ep.epoch }), by.sign), by, [...who.map((d) => ({ kind: "device", id: d.id })), toRecovery], ep.S, ep.n, ep.ring);
+  };
+  return { ctx, device, genesis, add, remove, turn, recover, state: () => state };
 }

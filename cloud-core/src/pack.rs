@@ -3,7 +3,7 @@
 // hash-checked pack, whose authenticated header must agree with the index as
 // well, or a range of one: of that, only blobs that carry the repository's
 // MAC and are what their id says, as restic itself reads them.
-use crate::{Error::*, Fetch, Key, Result, hash, valid_id};
+use crate::{Error::*, Fetch, Key, Result, hash, keys::Keys, valid_id};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -71,6 +71,9 @@ impl Blob {
 #[derive(Serialize, Deserialize)]
 struct Pack {
     id: String,
+    // The number of its key, where that isn't the index file's own: one made of older ones is under the newest key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<u64>,
     blobs: Vec<Blob>,
 }
 #[derive(Default, Serialize, Deserialize)]
@@ -85,6 +88,8 @@ pub struct Index {
     ends: HashMap<String, u32>,
     // How long each pack is. (Listed in part by more than one index file: as long as the most of it says)
     sizes: HashMap<String, u64>,
+    // The number of each pack's key.
+    numbers: HashMap<String, u64>,
 }
 impl Pack {
     // Its length: the blobs, then the sealed header, one entry a blob, and the header's length.
@@ -102,7 +107,7 @@ impl Pack {
     }
 }
 
-async fn checked(fetch: &mut impl Fetch, prefix: &str, id: &str) -> Result<Vec<u8>> {
+pub async fn checked(fetch: &mut impl Fetch, prefix: &str, id: &str) -> Result<Vec<u8>> {
     if !valid_id(id) {
         return Err(CorruptBlob);
     }
@@ -160,28 +165,51 @@ pub async fn metadata<T: serde::de::DeserializeOwned>(
     prefix: &str,
     id: &str,
 ) -> Result<T> {
-    let data = checked(fetch, prefix, id).await?;
-    let plain = key.unseal(&data)?;
+    json(&key.unseal(&checked(fetch, prefix, id).await?)?)
+}
+
+pub fn json<T: serde::de::DeserializeOwned>(plain: &[u8]) -> Result<T> {
     Ok(match plain.first() {
         Some(2) => serde_json::from_slice(&decompress(&plain[1..], TREE_LIMIT, None)?)?,
-        Some(b'{') => serde_json::from_slice(&plain)?,
+        Some(b'{') => serde_json::from_slice(plain)?,
         _ => return Err(CorruptBlob),
     })
 }
 
 impl Index {
+    // An index file, each of its packs with the number of its key.
+    async fn file(keys: &Keys, fetch: &mut impl Fetch, id: &str) -> Result<Vec<(Pack, u64)>> {
+        let of = keys.of_index(id);
+        let file: IndexFile = metadata(keys.numbered_key(of)?, fetch, "index", id).await?;
+        file.packs
+            .into_iter()
+            .map(|p| {
+                let number = p.key.unwrap_or(of);
+                // (an older index file knows no newer key)
+                if number > of {
+                    return Err(CorruptBlob);
+                }
+                keys.numbered_key(number)?;
+                Ok((p, number))
+            })
+            .collect()
+    }
+
     /// One index file that says what all of these say. Nothing in memory changes.
-    pub async fn merge(key: &Key, fetch: &mut impl Fetch, ids: &[String]) -> Result<Vec<u8>> {
+    pub async fn merge(keys: &Keys, fetch: &mut impl Fetch, ids: &[String]) -> Result<Vec<u8>> {
         let mut all = IndexFile::default();
         let mut seen: HashMap<String, usize> = HashMap::new();
         for id in ids {
-            let file: IndexFile = metadata(key, fetch, "index", id).await?;
-            for pack in file.packs {
+            for (mut pack, number) in Self::file(keys, fetch, id).await? {
+                pack.key = (number != keys.number()).then_some(number);
                 let Some(&at) = seen.get(&pack.id) else {
                     seen.insert(pack.id.clone(), all.packs.len());
                     all.packs.push(pack);
                     continue;
                 };
+                if all.packs[at].key != pack.key {
+                    return Err(CorruptBlob);
+                }
                 // (listed twice, by another program not to the same blobs: all that either says)
                 let blobs = &mut all.packs[at].blobs;
                 if *blobs != pack.blobs {
@@ -196,25 +224,27 @@ impl Index {
         if plain.len() > TREE_LIMIT - MIB {
             return Err(TooLarge);
         }
-        key.seal(&plain)
+        keys.current().seal(&plain)
     }
 
-    pub async fn load(key: &Key, fetch: &mut impl Fetch, ids: Vec<String>) -> Result<Self> {
+    pub async fn load(keys: &Keys, fetch: &mut impl Fetch, ids: Vec<String>) -> Result<Self> {
         let mut index = Self::default();
         for id in &ids {
-            let file: IndexFile = metadata(key, fetch, "index", id).await?;
-            for pack in file.packs {
+            for (pack, number) in Self::file(keys, fetch, id).await? {
                 if !valid_id(&pack.id) {
                     return Err(CorruptBlob);
                 }
-                index.add(pack)?;
+                index.add(pack, number)?;
             }
         }
         index.ids = ids;
         Ok(index)
     }
 
-    fn add(&mut self, pack: Pack) -> Result<()> {
+    fn add(&mut self, pack: Pack, number: u64) -> Result<()> {
+        if *self.numbers.entry(pack.id.clone()).or_insert(number) != number {
+            return Err(CorruptBlob);
+        }
         let size = self.sizes.entry(pack.id.clone()).or_default();
         *size = pack.size()?.max(*size);
         for b in pack.blobs {
@@ -305,6 +335,9 @@ impl Index {
         let (pack, _) = self.entries.get(&(kind, id.into())).ok_or(MissingBlob)?;
         Ok((pack.clone(), *self.sizes.get(pack).ok_or(CorruptBlob)?))
     }
+    fn key<'a>(&self, keys: &'a Keys, pack: &str) -> Result<&'a Key> {
+        keys.numbered_key(*self.numbers.get(pack).ok_or(CorruptBlob)?)
+    }
     // A blob's length in the clear, by the index's word.
     pub fn plain_len(&self, kind: Kind, id: &str) -> Result<usize> {
         let (_, b) = self.entries.get(&(kind, id.into())).ok_or(MissingBlob)?;
@@ -345,19 +378,19 @@ impl Cache {
 
     pub async fn get(
         &mut self,
-        key: &Key,
+        keys: &Keys,
         index: &Index,
         fetch: &mut impl Fetch,
         kind: Kind,
         id: &str,
     ) -> Result<Vec<u8>> {
-        self.next(key, index, fetch, kind, &[id.into()]).await
+        self.next(keys, index, fetch, kind, &[id.into()]).await
     }
 
     /// The first of these blobs, which are asked for in turn: those that follow it in its pack come with it.
     pub async fn next(
         &mut self,
-        key: &Key,
+        keys: &Keys,
         index: &Index,
         fetch: &mut impl Fetch,
         kind: Kind,
@@ -370,6 +403,7 @@ impl Cache {
             index.entries.get(&(kind, id.clone())).ok_or(MissingBlob)
         };
         let (pack, blob) = find(ids.first().ok_or(MissingBlob)?)?;
+        let key = index.key(keys, pack)?;
         if let Some(p) = self.packs.iter().find(|p| p.id == *pack) {
             return p.get(key, blob);
         }
@@ -403,8 +437,8 @@ impl Cache {
             }
             *asked += 1;
             self.range = None; // (let go of before the next one comes)
-            let key = format!("{prefix}/{pack}#{}-{}", blob.offset, last - 1);
-            let bytes = fetch(key).await?;
+            let part = format!("{prefix}/{pack}#{}-{}", blob.offset, last - 1);
+            let bytes = fetch(part).await?;
             if bytes.len() != (last - blob.offset) as usize {
                 return Err(CorruptBlob);
             }
@@ -431,6 +465,11 @@ pub struct Staged {
     pub index: Vec<String>,
     pub packs: Vec<String>,
     pub declared_bytes: u64,
+    // The number of the key it is under, and the list of what was before: for a volume with its first key, neither.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_gen: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
 }
 
 impl Staged {
@@ -439,6 +478,7 @@ impl Staged {
         let prefix = match role {
             "data" => format!("data/{}", &sha256[..2]),
             "snapshot" => "snapshots".into(),
+            "before" => "before".into(),
             _ => "index".into(),
         };
         self.objects.push(Object {
@@ -504,6 +544,7 @@ impl Writer {
         self.staged.packs.push(id.clone());
         self.index.packs.push(Pack {
             id,
+            key: None,
             blobs: std::mem::take(&mut self.blobs),
         });
         Ok(())
@@ -514,11 +555,12 @@ impl Writer {
     /// next load_index replaces the set), so two pushes in a row never drop the first one's index.
     pub fn finish(
         mut self,
-        key: &Key,
+        keys: &Keys,
         index: &mut Index,
         snapshot: &[u8],
         size: u64,
     ) -> Result<Staged> {
+        let key = keys.current();
         self.flush(key)?;
         let added = usize::from(!self.index.packs.is_empty());
         if self.staged.packs.len() > MAX_STAGED_PACKS || index.ids.len() + added > MAX_INDEX_FILES {
@@ -531,10 +573,17 @@ impl Writer {
             let id = s.add("index", key.seal(&serde_json::to_vec(&self.index)?)?);
             s.index.push(id);
         }
+        if let Some(list) = keys.unstored() {
+            s.add("before", list.to_vec());
+        }
         s.snapshot = s.add("snapshot", key.seal(snapshot)?);
         s.declared_bytes = size;
+        if let Some((number, before)) = keys.named() {
+            s.key_gen = Some(number);
+            s.before = before;
+        }
         for pack in std::mem::take(&mut self.index.packs) {
-            index.add(pack)?;
+            index.add(pack, keys.number())?;
         }
         index.ids = self.staged.index.clone();
         Ok(self.staged)
@@ -644,13 +693,15 @@ mod tests {
         .map(|b| (hash(&b), b))
         .into();
         let ids: Vec<String> = files.keys().cloned().collect();
+        let keys = Keys::first(key);
         let mut fetch = async |k: String| Ok(files[&k["index/".len()..]].clone());
-        let made = std::pin::pin!(Index::merge(&key, &mut fetch, &ids));
+        let made = std::pin::pin!(Index::merge(&keys, &mut fetch, &ids));
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         let std::task::Poll::Ready(Ok(made)) = made.poll(&mut cx) else {
             panic!()
         };
-        let one: IndexFile = serde_json::from_slice(&key.unseal(&made).unwrap()).unwrap();
+        let one: IndexFile =
+            serde_json::from_slice(&keys.current().unseal(&made).unwrap()).unwrap();
         let mut got: Vec<(String, Vec<u32>)> = one
             .packs
             .into_iter()

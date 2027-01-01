@@ -3,6 +3,7 @@
 //     half way (chats.ts interruptAll, endings.ts);
 //   - every other program this host started stands still where it is (agents/freeze.ts), but for terminals and notebooks that
 //     only browsers the person had answered for well before used;
+//   - what waits in the queue of an agent's jobs is dropped, and the agent hears so with its next turn;
 //   - no sensor runs, no watch looks, no folder is saved, no update installs itself, and no message goes, till it goes on.
 // It's done once nothing that can be stopped still runs: only then may a page or the site say "stopped".
 import { freezer } from "../agents/freeze.ts";
@@ -23,7 +24,7 @@ export type StopHere = {
   /** the agents' own programs: what they need for their turns to end */
   agents?: () => Iterable<number>;
   terms: () => (Users & { running(): number }) | null | undefined; kernels: () => (Users & { count(): number }) | null | undefined;
-  jobs: () => { running(): unknown[] } | null | undefined;
+  jobs: () => { running(): unknown[]; /** nothing of what waits starts later */ dropWaiting(): void } | null | undefined;
   sensors: () => Its | null | undefined; watches: () => Its | null | undefined; messages: () => Its | null | undefined; drive: () => Its | null | undefined;
   /** what carries this host's mark (agents/marks.ts) */
   marked?: () => Map<number, string>;
@@ -50,6 +51,7 @@ export function stopHere(o: StopHere): Halts {
       o.chats.interruptAll("halt");
       // (what runs beside the agents doesn't wait for them; their own programs are needed for their turns to end)
       all.freeze(o.agents?.());
+      try { o.jobs()?.dropWaiting(); } catch (e) { o.log?.(`[stop] what waited in the jobs' queue: ${(e as Error).message}`); }
       for (const until = performance.now() + (o.endsMs ?? ENDS_MS); o.chats.busy() && performance.now() < until; ) await sleep(25);
       all.freeze();
       await sleep(o.againMs ?? AGAIN_MS);

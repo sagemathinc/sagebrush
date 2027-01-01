@@ -245,26 +245,32 @@ try {
   }
 
   // ---- without a recent sign-in: nothing removed, the refusal passed on; a token_used report warns that the device is
-  // still there, and goes on once the sign-in is confirmed. A removal whose last step fails says so
+  // still there, and goes on once the sign-in is confirmed. Where the keys of the account's files can't be had, nothing is
+  // removed either, and that's said. A removal whose last step fails says so
   {
     const r = await P.ev(`code(async () => {
       const m = await addMachine(acct, "gpu-old", { reservation: "res-old", instance: null, retire_on: "reservation-retired", approved: "start" });
-      let old = true, down = false; const K0 = K.sameOrigin;
+      let old = true, down = false, after = false; const K0 = K.sameOrigin;
       const via = async (method, path, ...a) => old && method === "POST" && path.endsWith("/e2e/chain") ? { status: 401, json: { error: "fresh_auth_required" } }
+        : after && method === "POST" && path.endsWith("/e2e/chain") ? K0(method, path, ...a).then((x) => { down = true; return x; })
         : path.endsWith("/e2e/volume-key") ? (down ? { status: 503, json: {} } : { status: 200, json: { volumes: [] } }) : K0(method, path, ...a);
       const p = new PK.PageKeysImpl(await K.DeviceKeys.load(acct, via), { transport: via }), warned = [];
       p.onTokenUsed((w) => warned.push({ ...w }));
       const there = async () => (await pk.devices()).some((d) => d.id === m), out = {};
       try { await p.removeDevice(m, { rotate: true, reason: "person" }); } catch (e) { out.person = e.code; }
       out.first = { ...(await p.tokenUsed("res-old")) }; out.there = await there();
+      const n = async () => (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.length, n0 = await n();
       old = false; down = true;
+      out.keys = { ...(await p.tokenUsed("res-old")) }; out.stays = await there(); out.appended = (await n()) - n0;
+      down = false; after = true;
       out.second = { ...(await p.tokenUsed("res-old")) }; out.gone = !(await there());
       out.left = await p.finishRemoval(); down = false; out.then = await p.finishRemoval();
-      return { ...out, m, warned: warned.length, SIGN: PK.TOKEN_USED_SIGN_IN, HIT: PK.TOKEN_USED_TEXT };
+      return { ...out, m, warned: warned.length, SIGN: PK.TOKEN_USED_SIGN_IN, KEYS: PK.TOKEN_USED_KEYS, HIT: PK.TOKEN_USED_TEXT };
     })`);
     const o = r.ok ?? {};
     ok(o.person === "sign_in" && o.there && o.first?.removed === null && o.first?.left === "sign_in" && o.first?.text === o.SIGN, "without a recent sign-in nothing is removed: the person's Remove is told, and a token_used report warns that the device is still there", r);
-    ok(o.gone && o.second?.removed === o.m && o.second?.text === o.HIT && o.second?.left === "failed" && o.warned === 2, "the report taken again removes it; its last step not done is said", r);
+    ok(o.keys?.removed === null && o.keys?.left === "keys_left" && o.keys?.text === o.KEYS && o.KEYS && o.stays && o.appended === 0, "the keys of the account's files can't be had: nothing is removed or appended, and the person is told that it's still there", r);
+    ok(o.gone && o.second?.removed === o.m && o.second?.text === o.HIT && o.second?.left === "failed" && o.warned === 3, "the report taken again removes it; its last step not done is said", r);
     ok(o.left === "failed" && o.then === null, "finishRemoval: still not finished, then finished", r);
   }
 

@@ -23,6 +23,10 @@ check bun $P/alarm-index.ts "$out/alarm-index"
 check bun $P/r2-contract.ts "$out/r2-contract"
 # (the sizes of the S3 adapter against an endpoint that compresses: identity on every request, no length or an encoded one is an error)
 check bun $P/r2-s3-length.ts
+# (the program that keeps the second copy, over that adapter: also a store that never answers)
+check bun $P/second-copy.ts "$out/second-copy"
+# (the Worker that writes a put-away folder down for it, by its entrypoint)
+check bun $P/records-writer.ts
 check bun $P/sharing.ts "$out/sharing"
 check bun $P/migrate.ts "$out/migrate"
 check bun $P/auth-units.ts

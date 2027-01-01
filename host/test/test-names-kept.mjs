@@ -59,12 +59,12 @@ async function before(dir, chats, texts, { held, far } = {}) {
   ok(/already held/.test(r) && /isn't sent twice/.test(r2) && c.texts("a").length === 1, "one that waited, with the person's words, through an update: known while it waits, and as it has gone", [r, r2, c.sent]); h.M.stop();
 }
 {
-  const c = conversations(); await before("up-3", c, ["status 1", "status 2"]); clock += 60_000;
-  let h = open("up-3", c); const r = await h.send("c", "tests", "status 3");
+  const c = conversations(); await before("up-3", c, ["any news?", "any news?"]); clock += 60_000;
+  let h = open("up-3", c); const r = await h.send("c", "tests", "any news?");
   ok(/3 times in a row/.test(r) && c.texts("a").length === 2, "two alike before an update: the third after it is refused", [r, c.texts("a")]); h.M.stop();
   const kept = JSON.parse(readFileSync(join(home, "up-3/rates.json"), "utf8")).data;
   ok(Object.keys(kept.recent).join() === `${id("c")}>${id("a")}` && kept.sentAt[id("c")]?.length === 2 && !kept.sentAt.docs, "…what was counted under names is under the conversations, once", kept);
-  h = open("up-3", c); h.set("a", "checks", P); ok(/3 times in a row/.test(await h.send("c", "checks", "status 4")), "…after another start and a new name too"); h.M.stop();
+  h = open("up-3", c); h.set("a", "checks", P); ok(/3 times in a row/.test(await h.send("c", "checks", "any news?")), "…after another start and a new name too"); h.M.stop();
 }
 { // (forty in a minute, most before and the rest after)
   const c = conversations(); await before("up-4", c, Array.from({ length: 29 }, (_, i) => `words ${"abcdefghijklmnopqrstuvwxyzABC"[i]}${i % 2 ? "x" : ""}${i}q`.repeat(1 + i))); clock += 1000;
@@ -106,10 +106,10 @@ for (const [how, gone, wait] of [["removed", (w) => { w.there.M.forget(id("a"));
 { // (an update, of a host that didn't know which agent there it is)
   const T = conversations(), there = open("far-there", T, { others: others() }); there.set("a", "relay", P);
   const link = async (_to, verb, p) => (verb === "peer.agents" ? { result: there.M.sharing(HOME, p) } : verb === "peer.message" ? { result: there.M.receive(HOME, p) } : { result: { states: p.messages.map((m) => there.M.became(HOME, m)) } }), c = conversations();
-  await before("far-here", c, ["status 1", "status 2"], { far: link }); const n = OLD ? 2 : 0; clock += 1000;
-  const h = open("far-here", c, { others: others({ call: link }) }), r = await h.send("c", "relay@far", "status 2"), r2 = await h.send("c", "relay@far", "status 3");
+  await before("far-here", c, ["any news?", "any news?"], { far: link }); const n = OLD ? 2 : 0; clock += 1000;
+  const h = open("far-here", c, { others: others({ call: link }) }), r = await h.send("c", "relay@far", "any news?"); clock += 30_000; const r2 = await h.send("c", "relay@far", "any news?");
   ok(/isn't sent twice/.test(r) && /3 times in a row/.test(r2) && T.sent.length === n, "to another host's agent before an update: a retry after it goes once, and a third alike is refused", [r, r2, T.sent]);
-  clock += 60_000; ok(/3 times in a row/.test(await h.send("c", "relay@far", "status 4")), "…still, a while later"); h.M.stop(); there.M.stop();
+  clock += 60_000; ok(/3 times in a row/.test(await h.send("c", "relay@far", "any news?")), "…still, a while later"); h.M.stop(); there.M.stop();
 }
 
 // ================= a post on the board, told to another host's agent as a message

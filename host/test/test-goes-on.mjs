@@ -436,7 +436,8 @@ await part("the first open-model request after a provider failure", async () => 
       H.stop(); H = boot(); status = 200;
       person(H, c, follow); await ended(H, c, 3);
       ok((code === 503 ? plan && retry.kind === "filter" : !plan && retry.outcome === "completed") &&
-        requests.length === 2 && requests.every((input) => input.split(task).length === 2) && requests[1].includes(follow),
+        // (what the filter refused isn't sent again: the next request says that something is missing)
+        requests.length === 2 && requests.map((input) => input.split(task).length - 1).join() === (code === 503 ? "1,0" : "1,1") && requests[1].includes(follow) && requests[1].includes("filter refused what was written here") === (code === 503),
         code === 503 ? "HTTP request after the filter refused an automatic retry" : "HTTP request after Go on for " + code,
         { retry, inputs: requests.map((s) => s.slice(-300)) });
     }

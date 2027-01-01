@@ -246,6 +246,9 @@ export async function startSyncServer(opts: SyncServerOptions) {
     ...(drives ? {
       DRIVE_STORE: drives.binding, DRIVE_STORE_URL: opts.site!.origin + STORE_PATH, DRIVE_STORE_ADMIN: opts.drives!.admin_key,
       DRIVE_LIMIT: new PortableRateLimit(...(opts.drives!.makes ?? ([5, 60] as [number, number]))),
+      // (…its hosts' programs may be older ones, which send their grant alone)
+      // (30 accesses a minute for a computer's folder: one that signs asks twice for each, for the challenge and with it)
+      DRIVE_HOST_LIMIT: new PortableRateLimit(60, 60), DRIVE_OLD_HOSTS: "1",
       ...(opts.drives!.bytes ? { DRIVE_BYTES: String(opts.drives!.bytes) } : {}),
       // (asked each time: a disabled account's hosts are refused at once)
       ...(opts.drives!.off ? {} : { DRIVE_SELF: { allows: (account: string) => !!d1.db.query("SELECT 1 FROM accounts WHERE account_id = ? AND disabled IS NULL AND deleting IS NULL").get(account)

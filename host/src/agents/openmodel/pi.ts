@@ -336,7 +336,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 }
 
 /** How a run's model is called: pi-ai's Model, how a turn streams, and the last request's failure in our words. */
-export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; retryAt?: number; onWeb?: (w: WebUse) => void; webTurn(): void; /** what the last request cost the person, if OpenRouter said */ searches?: number; charged?: number };
+export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; retryAt?: number; onWeb?: (w: WebUse) => void; webTurn(): void; /** what the last request cost the person, if OpenRouter said */ searches?: number; charged?: number; /** which company's computers answered it, as OpenRouter says */ served?: string };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
 export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; /** the conversation's name for OpenRouter, which then keeps to one provider for it: another has none of it in its cache, and reads it all again at the full price */ session?: string; history?: History; /** its reasoning setting was refused, and left out */ plain?: () => void; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
@@ -354,12 +354,12 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
       const at = performance.now(), web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
       // (an endpoint of the person's own: a refused key alone)
       if (!isOR) return (ev) => { if (Number(ev?.error?.code) === 401) last = "the endpoint: the key was refused (401)"; };
-      return (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); last = (ev?.error && failedInStream(ev, o.name ?? o.model, performance.now() - at)) || last; };
+      return (ev) => { if (typeof ev?.provider === "string") spec.served = ev.provider.replace(/\p{C}/gu, "").trim().slice(0, 60) || undefined; if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); last = (ev?.error && failedInStream(ev, o.name ?? o.model, performance.now() - at)) || last; };
     });
   const spec: PiSpec = {
     model, failure: () => last, webTurn: () => { turnSearches = 0; },
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => {
-      last = null; spec.searches = spec.charged = undefined; delete spec.retryAt;
+      last = null; spec.searches = spec.charged = undefined; spec.served = undefined; delete spec.retryAt;
       return api.streamSimple(m, ctx, {
         ...opts, ...(isOR && o.session ? { sessionId: o.session } : {}), apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
         onPayload: (p: any) => ({
@@ -502,7 +502,7 @@ export type RunOpts = {
   /** a model turn's tokens and how fast it read (to its first token) and wrote (after it) */
   onSpeed?: (s: { input: number; output: number; prefillMs: number; decodeMs: number }) => void;
   /** what a request used, as soon as it's over, however it ended */
-  onUse?: (u: RequestUse) => void;
+  onUse?: (u: RequestUse, served?: string) => void;
 };
 
 /** Runs `prompt` on Pi's Agent with our tools. */
@@ -629,7 +629,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       }
       o.onMessage?.(m);
       const u = m.usage, use = requestUse(u, spec.charged, spec.searches);
-      if (use) o.onUse?.(use);
+      if (use) o.onUse?.(use, spec.served);
       const pin = (u?.input ?? 0) + (u?.cacheRead ?? 0) + (u?.cacheWrite ?? 0);
       tokensIn += pin; tokensOut += u?.output ?? 0; cost += use?.cost_usd ?? 0;
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }

@@ -8,6 +8,7 @@
 //   the shell's history.
 import { TOKEN_ONCE } from "./host-install";
 import { hostRecords } from "../../workspace/hostlink/hosts";
+import { signedInAgain, signInAgainUrl } from "../../workspace/sign-in-again";
 
 type Token = { id: string; label: string; created: number; last_used: number | null; last_host: string | null; revoked: number | null; /** 1: for one computer alone, the first that uses it; null: made before that was so */ one_host?: number | null; /** that computer's host id, once it has used it */ bound_host?: string | null };
 const PATH = "/api/relay/v1/tokens";
@@ -43,6 +44,8 @@ const hostOf = (t: Token) => t.bound_host ?? t.last_host;
 const day = (s: number) => new Date(s * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 /** a new token's name, made for the person: "Dec 24, 9:10 PM" (plain spaces, whatever the browser puts there) */
 const nameNow = () => new Date().toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
+/** The site makes a token only after a sign-in of the last minutes: nothing is made yet, and the person confirms it in a tab of its own. */
+const CONFIRM = "First confirm that it's you by signing in again (this opens a new tab). Then press Make a token again. ", CONFIRM_IT = "Confirm it's you";
 const says = async (r: Response) => r.status === 401 ? "You're signed out. Sign in, then open this again."
   : r.status === 409 ? "You have as many tokens as an account can. Revoke one below first." : "That didn't work. Try again in a moment.";
 
@@ -53,6 +56,7 @@ const says = async (r: Response) => r.status === 401 ? "You're signed out. Sign 
 export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; list: HTMLElement; close: () => void } | NoTokens | null> {
   const first = await tokens();
   if (!Array.isArray(first)) return first;
+  const over = new AbortController();
   let all = first, closed = false, asked = 0, shown = "";
   // (revoked here: a list that was asked for before that doesn't bring them back)
   const ended = new Set<string>(), made = new Map<string, { row: HTMLElement; now: (t: Token) => void }>();
@@ -70,17 +74,27 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
   // (`say`: under the token, once it's there)
   const makeOne = async (b: HTMLButtonElement, say = TOKEN_ONCE) => {
     b.disabled = true;
-    let id = "", token = "", why = "";
+    let id = "", token = "", why = "", confirm = false;
     // (two made in one minute: told apart)
     const now = nameNow();
     let label = now;
     for (let n = 2; all.some((t) => t.label === label); n++) label = `${now} (${n})`;
     try {
       const r = await ask(PATH, { label });
-      if (r.status === 200) { const a = await r.json(); id = String(a.id ?? ""); token = String(a.token ?? ""); } else why = await says(r);
+      if (r.status === 200) { const a = await r.json(); id = String(a.id ?? ""); token = String(a.token ?? ""); }
+      else if (r.status === 401 && (await r.json().catch(() => null))?.error === "fresh_auth_required") confirm = true;
+      else why = await says(r);
     } catch { /* (said below) */ }
     if (closed) return;
     b.disabled = false;
+    if (confirm) {
+      const a = Object.assign(document.createElement("a"), { href: signInAgainUrl(), target: "_blank", rel: "noopener", textContent: CONFIRM_IT });
+      msg.replaceChildren(CONFIRM, a);
+      a.focus();
+      // (back from there: the button is what comes next. A press makes the token, never the sign-in by itself)
+      a.onclick = () => void signedInAgain(over.signal).then(() => { if (!closed && msg.contains(a)) { msg.textContent = TOKEN_ONCE; b.focus(); } });
+      return;
+    }
     if (!token) { msg.textContent = why || "That didn't work. Try again in a moment."; return; }
     const code = el("code", "", token), copy = button("sb-copy", "Copy", async () => {
       try { await navigator.clipboard.writeText(token); copy.textContent = "Copied"; }
@@ -152,7 +166,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
   fresh();
   show();
   return { make, list, close: () => {
-    closed = true; all = []; made.clear();
+    closed = true; over.abort(); all = []; made.clear();
     for (const x of [row, rows, make, list]) x.replaceChildren();
   } };
 }

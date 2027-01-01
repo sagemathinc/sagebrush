@@ -5,6 +5,8 @@
 //     etag as fs.stat gives it: the file, or a link's target; none for a link that leads nowhere this host shows)
 //   fs.list {path, offset?, limit?, hidden?, find?} → {path, entries, offset, total, version, found?}   (a page)
 //   fs.stat {path} → {path, kind, target?, linkVersion?, size, mtime, etag}
+//   fs.runs {path, data?} → {run: "at once" | "press", why?, etag, size, data?}   (may this web page run as soon as it's
+//     opened: page-runs.ts; etag: the SHA-256 of the bytes that was said of, hex; data (base64): those, up to 8 MiB)
 //   fs.read {path, offset?, length?} → {path, data (base64), offset, size, mtime, etag, more?}   (8 MiB a read)
 //   fs.write {path, data (base64), etag?, create?} → {etag, created} | {conflict: true, etag}   (8 MiB a write)
 //   fs.mkdir {path} → {path, existed}
@@ -14,6 +16,7 @@
 //   fs.search {query, path?} → {path, results: [{path, kind}], truncated?}
 import { ERR } from "../protocol.ts";
 import { FsError, fsError, LIST_MAX, type Place } from "../files/place.ts";
+import type { Runs } from "../files/page-runs.ts";
 import { FolderWatches, WatchHub } from "../files/watch.ts";
 import { obj, VerbError, type CallContext, type VerbTable } from "../verbs.ts";
 
@@ -40,7 +43,7 @@ const optBool = (p: Record<string, unknown>, k: string) => {
   return v === true;
 };
 
-export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void; moved?: (from: string, to: string) => void }) {
+export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void; moved?: (from: string, to: string) => void; runs?: (path: string, data?: boolean) => Runs }) {
   const P = o.place;
   P.recoverTrash(o.log ?? (() => {}));
   const hub = o.hub ?? new WatchHub();
@@ -70,6 +73,7 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     // (any listing option asks for a page; none, the whole folder as it is (up to LIST_MAX))
     (p) => (p.offset !== undefined || p.limit !== undefined || p.hidden !== undefined || p.find !== undefined ? P.page(p.path, { ...p, limit: p.limit ?? (p.offset === undefined ? LIST_MAX : undefined) }) : P.list(p.path)));
   reg("fs.stat", (p) => ({ path: path(p) }), (p) => P.stat(p.path));
+  if (o.runs) reg("fs.runs", (p) => ({ path: path(p), data: optBool(p, "data") }), (p) => o.runs!(p.path, p.data));
   reg("fs.read", (p) => ({ path: path(p), offset: optInt(p, "offset", Number.MAX_SAFE_INTEGER), length: optInt(p, "length", VERB_READ_MAX) }), (p) => {
     const r = P.read(p.path, p.offset, p.length ?? VERB_READ_MAX);
     return { path: r.path, data: Buffer.from(r.data).toString("base64"), offset: r.offset, size: r.size, mtime: r.mtime, etag: r.etag, ...(r.more ? { more: true } : {}) };

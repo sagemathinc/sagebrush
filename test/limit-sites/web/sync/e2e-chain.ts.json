@@ -1,11 +1,19 @@
 {
- "web/sync/e2e-chain.ts :: cliJoined :: if (Number(n) >= this.bounds.volumeKeys) throw new SyncError(\"limit\", \"too many volumes with keys\", { limit: \"volume_keys\", max: this.bounds.volumeKeys }); #0": {
+ "web/sync/e2e-chain.ts :: cliJoined :: if (last === null && Number(n) >= this.bounds.volumeKeys) throw new SyncError(\"limit\", \"too many volumes with keys\", { limit: \"volume_keys\", max: this.bounds.volumeKeys }); #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
   },
   "owner": "the E2E key chain and its volume-key store on the sync server (the auth lane)",
   "reason": "E2E volume-key store host bound on the account's sync object: the volumes an account keeps wrapped keys for. Never membership."
+ },
+ "web/sync/e2e-chain.ts :: hasKey :: return this.hasTable(\"e2e_volume_wraps\") && this.sql.exec(\"SELECT 1 AS x FROM e2e_volume_wraps WHERE vid = ? AND key_gen = ? LIMIT 1\", vid, number).toArray().length > 0; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and its volume-key store on the sync server (the auth lane)",
+  "reason": "E2E volume-key store on the account's sync object: whether a volume's key of one number is stored, one row by its key. Never membership."
  },
  "web/sync/e2e-chain.ts :: kept :: const last = this.sql.exec(\"SELECT epoch, hash FROM e2e_keyrings ORDER BY epoch DESC LIMIT 1\").toArray()[0] as Row | undefined; #0": {
   "class": "1",

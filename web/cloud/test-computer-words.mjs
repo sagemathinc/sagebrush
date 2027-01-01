@@ -64,7 +64,7 @@ const KEPT = {
   "web/workspace/e2e/host-secret.ts": ["not a host's password and id", "this copy is another host's"],
   "web/workspace/e2e/volume-wrap.ts": ["or a host copy's"],
   "web/workspace/hostlink/device-key.ts": ["host device key\n"],
-  "web/cloud/hostdrive/server.ts": ["GET hosts", "POST hosts", "host: a host's id", "hosts' copies: the daily job"],
+  "web/cloud/hostdrive/server.ts": ["GET hosts", "POST hosts", "host: a host's id", "hosts' copies: the daily job", "host = substr("],
   // words that a search in Settings finds a setting by
   "web/agents/settings/list.ts": ["computer host machine ", "hosts share notes board", "computer host notes remember", "host machine pair connect"],
   // the program's own first line, and a relay's log and options (the one who runs a relay)

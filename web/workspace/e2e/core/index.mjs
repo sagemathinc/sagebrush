@@ -5,7 +5,7 @@
 export { E2EError, LABELS, SUITES, knownSuite, AUDIENCES } from "./base.mjs";
 export { checkKemPublic, newKem } from "./x25519.mjs";
 export { kemFromSeed, ed25519FromSeed } from "./seeded.mjs";
-export { CODE_LENGTH, newRecoverySeed, codeOfSeed, showCode, seedOfCode, recoveryKeys } from "./recovery.mjs";
+export { CODE_LENGTH, newRecoverySeed, codeOfSeed, showCode, seedOfCode, recoveryKeys, currentRecovery } from "./recovery.mjs";
 export { newEpochSecret, epochCommit, checkRingMeta, sealKeyring, openKeyring, walkBack } from "./keyring.mjs";
 export { preEntryHash, challenge, respond, checkResponse } from "./pop.mjs";
 export { TYPE as CHAIN_TYPE, DEVICE_KINDS, PROVISIONED, RETIRE_ON, apply as applyChainEntry, replay as replayChain, replayFrom, loadAnchored, preflightReset, checkpointOf, ringMeta, pinOf, checkPin, currentDevice, epochAt, nextBody, deviceSigner, recoverySigner, sealEntry } from "./chain.mjs";

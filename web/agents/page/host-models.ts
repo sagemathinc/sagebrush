@@ -11,7 +11,7 @@ import { type Asked, type KeyFacts, keyLine, OPENROUTER_KEYS } from "../../works
 
 export type HostModel = {
   id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; base?: string; key: string | null;
-  web: boolean; run: boolean; readChats: boolean; ghReads: boolean; /** (not said by a host from before it) */ readMarks?: boolean; warnings: string[]; allowCollection?: boolean;
+  web: boolean; run: boolean; readChats: boolean; ghReads: boolean; /** (not said by a host from before it) */ readMarks?: boolean; readNotes?: boolean; warnings: string[]; allowCollection?: boolean;
   keyInfo?: KeyFacts | null; keyAs?: string;
   /** its thinking levels, the least first, and the one that runs when none is chosen (none: it has none, or its host doesn't say) */
   levels?: string[]; level?: string;
@@ -66,13 +66,16 @@ export async function addModel(call: Call, host: string, gone: AbortSignal, open
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-type Switch = "web" | "run" | "readChats" | "ghReads" | "readMarks";
+type Switch = "web" | "run" | "readChats" | "ghReads" | "readMarks" | "readNotes";
 /** What the person ticked or cleared of the model shown, and hasn't saved. */
 export type May = Partial<Record<Switch, boolean>>;
-const MAY: Record<Switch, (host: string) => string> = {
+/** Who gets what this model is sent. */
+const goesTo = (m: HostModel) => (m.provider === "openrouter" ? "OpenRouter, which passes them on to the company that runs the model" : m.where);
+const MAY: Record<Switch, (host: string, m: HostModel) => string> = {
   web: () => "search the web",
   run: (host) => `run commands as you, which can read your keys on ${host}`,
   readChats: (host) => `read the other chats on ${host}, but for private ones`,
+  readNotes: (_, m) => `be given notes from your memory that fit a message, but for private ones, and your posts on the message board, all sent to ${goesTo(m)}`,
   readMarks: () => "look through your bookmarks and history",
   ghReads: (host) => `read GitHub as ${host} is signed in there`,
 };
@@ -118,7 +121,7 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
   const manage = el("a", { href: OPENROUTER_KEYS, target: "_blank", rel: "noopener noreferrer", textContent: "Manage on OpenRouter" });
   manage.dataset.k = "manage";
   // (ticked or cleared and not saved: what Save would do, before it does)
-  const set = Object.entries(changed(m, o.may)) as [Switch, boolean][], list = (on: boolean) => set.filter(([, v]) => v === on).map(([k]) => MAY[k](host)).join("; ");
+  const set = Object.entries(changed(m, o.may)) as [Switch, boolean][], list = (on: boolean) => set.filter(([, v]) => v === on).map(([k]) => MAY[k](host, m)).join("; ");
   const every = `every chat on ${host} that uses this model`;
   return [
     el("p", { className: "muted small", textContent: `${m.model} at ${m.where}${m.key ? or ? "" : `; ${m.key === "set" ? "a key" : `key ${m.key}`} kept on ${host}` : "; no key"}${m.allowCollection ? "; its providers may train on what it's sent" : ""}.` }),
@@ -128,6 +131,7 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
     sw("run", "Run commands", `as you, on ${host}: they can read what you can there`),
     sw("readChats", `Read the other chats on ${host}`, "but for private ones"),
     ...(m.readMarks === undefined ? [] : [sw("readMarks", "Look through your bookmarks and history", "from all your devices, when you ask for something")]),
+    ...(m.readNotes === undefined ? [] : [sw("readNotes", "Get notes from your memory, and your posts on the board", `those that fit a message, but for private notes; they're sent to ${goesTo(m)}`)]),
     sw("ghReads", "Read GitHub", `as ${host} is signed in there, private repositories too`),
     ...(open.strict ? [el("p", { className: "muted small", textContent: `${host} was started so that no open model may do more than work in its chat's folder.` })] : m.warnings.map((w) => el("p", { className: "small hcs-warn", textContent: w }))),
     ...(list(true) ? [el("p", { className: "small hcs-warn hcs-new", textContent: `Not saved yet. With Save, it may ${list(true)}: in ${every}, not only this one.` })] : []),

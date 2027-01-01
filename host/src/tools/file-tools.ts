@@ -22,7 +22,8 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 type Res = Address & { abs: string; addr: string };
 
-export function registerFileTools(t: ToolTable, o: { place: Place; placeName: () => string }) {
+/** `writes`: told of each path that's about to be written for a conversation's agent. */
+export function registerFileTools(t: ToolTable, o: { place: Place; placeName: () => string; writes?: (chat: string, path: string) => void }) {
   const P = o.place;
   const me = () => o.placeName();
   /** An address as written: place:~/… or place:/…; a name that would read back as something else (one ending in
@@ -134,7 +135,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
     name: "write",
     description: `Write a whole file of this computer's: a new file, or (with expected_revision) a replacement of the one you read. Missing folders are made. ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, content: { type: "string" }, expected_revision: { type: "string" } }, required: ["path", "content"], additionalProperties: false },
-    handler: run((a) => {
+    handler: run((a, chat) => {
       const r = resolve(a.path);
       const body = Buffer.from(String(a.content), "utf8");
       let cur: { data: Uint8Array; etag: string } | null = null;
@@ -143,6 +144,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       checkRevision(r.addr, cur ? revisionOf(cur.data) : null, a.expected_revision, { mayOverwrite: false });
       const why = notByWrite(r.abs, r.addr, cur?.data ?? null, String(a.content));
       if (why) throw new EditError(why);
+      o.writes?.(chat, r.abs);
       // (over the version checked, atomically: its etag; a new file: only if there's still none)
       const w = cur ? P.write(r.abs, body, { etag: cur.etag }) : P.write(r.abs, body, { create: true, parents: true });
       if ("conflict" in w) throw new EditError(`${r.addr} changed meanwhile: read it again`);
@@ -154,7 +156,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
     name: "edit",
     description: `Change part of a text file of this computer's you have read: old_string (exact, unique, or replace_all) replaced by new_string, only over the revision read (expected_revision, required). ${REVISION_HELP}`,
     inputSchema: { type: "object", properties: { path: ADDR, old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" }, expected_revision: { type: "string" } }, required: ["path", "old_string", "new_string", "expected_revision"], additionalProperties: false },
-    handler: run((a) => {
+    handler: run((a, chat) => {
       const r = resolve(a.path);
       const rd = P.read(r.abs, 0, EDIT_MAX);
       if (rd.more) throw new FsError(`${r.addr} is too big to edit this way`, "too_large");
@@ -168,6 +170,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       if (not) throw new EditError(not);
       const { next, n, line } = applyEdit(r.addr, text, a);
       const body = Buffer.from(next, "utf8");
+      o.writes?.(chat, r.abs);
       const w = P.write(r.abs, body, { etag: rd.etag });
       if ("conflict" in w) throw new EditError(`${r.addr} changed while it was being edited: read it again`);
       return `Edited ${fmt({ place: r.place, path: r.path, lines: [line, line] })} (${plural(n, "replacement")}). Its revision now: ${revisionOf(body)}.`;
@@ -190,8 +193,9 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
     name: "copy",
     description: "Copy a file or folder of this computer's to a new name (never over anything).",
     inputSchema: { type: "object", properties: { from: ADDR, to: ADDR }, required: ["from", "to"], additionalProperties: false },
-    handler: run(async (a) => {
+    handler: run(async (a, chat) => {
       const f = resolve(a.from, "from"), d = resolve(a.to, "to");
+      o.writes?.(chat, d.abs);
       const r = await P.copy(f.abs, d.abs);
       return `Copied ${plural(r.files, "file")}, ${MB(r.bytes)}: ${f.addr} → ${d.addr}.`;
     }),
@@ -201,8 +205,9 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
     name: "move",
     description: "Move or rename a file or folder of this computer's (never over anything; never the home folder or the root).",
     inputSchema: { type: "object", properties: { from: ADDR, to: ADDR }, required: ["from", "to"], additionalProperties: false },
-    handler: run((a) => {
+    handler: run((a, chat) => {
       const f = resolve(a.from, "from"), d = resolve(a.to, "to");
+      o.writes?.(chat, d.abs);
       P.rename(f.abs, d.abs);
       return `Moved ${f.addr} → ${d.addr}.`;
     }),

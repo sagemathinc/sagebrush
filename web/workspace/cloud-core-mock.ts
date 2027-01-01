@@ -8,10 +8,12 @@
 //   - malformed objects are CorruptBlob, never a raw SyntaxError or TypeError;
 //   - edit() builds a new snapshot from a base plus changes and returns exactly the objects a push uploads, within the
 //     commit validator's limits;
+//   - each index file and snapshot says which of the volume's keys it is "under", and one that is under another than the
+//     newest snapshot says is refused (OtherKey), as one that wouldn't open;
 //   - key files carry KDF parameters, and weaker ones than MIN_KDF are refused when writing (WeakKey).
 // NOT a security boundary: the "key check" below is a plain hash, for the demo's control flow only.
-import { CoreError, MIN_KDF, MAX_FILE_BYTES, MAX_STAGED_PACKS, MAX_INDEX_FILES, type Bytes, type Change, type Core,
-  type DiffEntry, type Fetch, type Node, type Repo, type Snapshot, type Staged, type StagedObject } from "./cloud-core.ts";
+import { OLDER_DAMAGED, CoreError, MIN_KDF, MAX_FILE_BYTES, MAX_STAGED_PACKS, MAX_INDEX_FILES, otherKey, type Bytes, type Change, type Core,
+  type DiffEntry, type Fetch, type HeadKey, type KeyPrint, type Node, type Repo, type Snapshot, type Staged, type StagedObject } from "./cloud-core.ts";
 
 const CHUNK = 1024 * 1024;
 const enc = new TextEncoder();
@@ -32,7 +34,10 @@ const PACK_TAG = 0x44; // "D"
 /** A file's entry in the mock's flat tree (a Map, never a plain object: names like __proto__ are ordinary files). */
 interface Entry { size: number; mtime_ms: number; mode: number; blobs: string[] }
 type Tree = Map<string, Entry>;
-interface Loaded { time_ms: number; parent?: string; tree: Tree }
+interface Loaded { time_ms: number; parent?: string; tree: Tree; key?: Under }
+/** What a snapshot says of its key, and the list it names. */
+interface Under { number: number; print: string; before: string }
+interface Before { keys: KeyPrint[]; index: [string, number][]; snapshots: [string, number][] }
 
 const corrupt = (what: string) => new CoreError("CorruptBlob", what);
 
@@ -69,7 +74,7 @@ const isMode = (n: unknown): n is number => isCount(n) && n <= 0o7777;
 
 /** A snapshot file's tree, checked entry by entry (sizes and chunk lists). */
 function parseSnapshot(bytes: Bytes, id: string): Loaded {
-  const s = parseJson(bytes, `snapshots/${id}`) as { v?: unknown; time_ms?: unknown; parent?: unknown; tree?: unknown } | null;
+  const s = parseJson(bytes, `snapshots/${id}`) as { v?: unknown; time_ms?: unknown; parent?: unknown; tree?: unknown; key?: Under } | null;
   if (s === null || typeof s !== "object" || s.v !== 1) throw corrupt(`snapshots/${id} isn't a snapshot (version)`);
   if (s.tree === null || typeof s.tree !== "object" || Array.isArray(s.tree)) throw corrupt(`snapshots/${id} isn't a snapshot (tree)`);
   if (!isTime(s.time_ms) || (s.parent !== undefined && !isHex64(s.parent))) throw corrupt(`snapshots/${id} has bad fields`);
@@ -89,7 +94,7 @@ function parseSnapshot(bytes: Bytes, id: string): Loaded {
   for (let i = 1; i < ends.length; i++) {
     if (ends[i].startsWith(ends[i - 1])) throw corrupt(`snapshots/${id}: ${JSON.stringify(ends[i - 1].slice(0, -1))} is a file and also holds ${JSON.stringify(ends[i].slice(0, -1))}`);
   }
-  return { time_ms: s.time_ms, ...(typeof s.parent === "string" ? { parent: s.parent } : {}), tree };
+  return { time_ms: s.time_ms, ...(typeof s.parent === "string" ? { parent: s.parent } : {}), ...(s.key ? { key: s.key } : {}), tree };
 }
 
 // (a trailing "/" splits into an empty last segment, so the segment check alone refuses it; endsWith is kept for clarity)
@@ -101,20 +106,58 @@ class MockRepo implements Repo {
   private index = new Map<string, string>(); // blob id -> pack id
   private indexIds: string[] = [];
   private snaps = new Map<string, Loaded>();
+  /** the older keys, what is under them, and the list that says so: its name, and its bytes until a HEAD names it */
+  private older: Before = { keys: [], index: [], snapshots: [] };
+  private before: string | null = null;
+  private made: Bytes | null = null;
+  private now: KeyPrint;
 
-  async loadIndex(indexIds: string[], fetch: Fetch): Promise<void> {
+  constructor(private readonly which: KeyPrint & { known?: (older: KeyPrint[], under: number) => Promise<void> } = { number: 1, print: "" }) { this.now = which; }
+  get key(): number { return this.now.number; }
+  private under(of: [string, number][], id: string): number { return of.find(([x]) => x === id)?.[1] ?? this.key; }
+
+  async turn(next: KeyPrint & { key: Bytes }, was: string, newest: Snapshot | null, fetch: Fetch): Promise<void> {
+    if (next.number <= this.key) throw new CoreError("BadKey", "not a later key");
+    const snapshots = new Map(this.older.snapshots);
+    for (let id = newest?.id; id && !snapshots.has(id); ) {
+      snapshots.set(id, this.key);
+      try { id = (await this.load(id, fetch)).parent; } catch (e) {
+        if (e instanceof CoreError && e.kind === "MissingBlob") break;
+        if (e instanceof CoreError && e.kind === "CorruptBlob") throw new CoreError("CorruptBlob", OLDER_DAMAGED);
+        throw e;
+      }
+    }
+    this.older = { keys: [...this.older.keys, { number: this.key, print: was }], index: [...this.older.index, ...this.indexIds.filter((id) => !this.older.index.some(([x]) => x === id)).map((id): [string, number] => [id, this.key])], snapshots: [...snapshots] };
+    this.made = json(this.older);
+    this.before = await sha256(this.made);
+    this.now = { number: next.number, print: next.print };
+  }
+
+  async loadIndex(indexIds: string[], fetch: Fetch, head?: HeadKey): Promise<void> {
+    if (head && (head.key_gen ?? 1) !== this.key) throw otherKey(head.key_gen ?? 1, this.key);
+    if (head?.snapshot && this.key > 1) {
+      const key = parseSnapshot(await fetchChecked(fetch, `snapshots/${head.snapshot}`), head.snapshot).key;
+      if (key?.number !== this.key || key.print !== this.now.print) throw new CoreError("OtherKey", "the newest snapshot");
+      if (key.before !== this.before) {
+        this.older = parseJson(await fetchChecked(fetch, `before/${key.before}`), "before") as Before;
+        this.before = key.before;
+      }
+      this.made = null;
+      await this.which.known?.(this.older.keys, this.key);
+    }
     this.index = await this.blobs(indexIds, fetch);
     this.indexIds = [...indexIds];
   }
   async mergeIndex(indexIds: string[], fetch: Fetch): Promise<Bytes> {
-    return json({ blobs: Object.fromEntries(await this.blobs(indexIds, fetch)) });
+    return json({ blobs: Object.fromEntries(await this.blobs(indexIds, fetch)), ...(this.key > 1 ? { key: this.key } : {}) });
   }
   private async blobs(indexIds: string[], fetch: Fetch): Promise<Map<string, string>> {
     const next = new Map<string, string>();
     for (const id of indexIds) {
-      const file = parseJson(await fetchChecked(fetch, `index/${id}`), `index/${id}`) as { blobs?: unknown } | null;
+      const file = parseJson(await fetchChecked(fetch, `index/${id}`), `index/${id}`) as { blobs?: unknown; key?: number } | null;
       if (file === null || typeof file !== "object" || file.blobs === null || typeof file.blobs !== "object" || Array.isArray(file.blobs))
         throw corrupt(`index/${id} isn't an index`);
+      if ((file.key ?? 1) !== this.under(this.older.index, id)) throw corrupt(`index/${id} is under another key`);
       for (const [blob, pack] of Object.entries(file.blobs as Record<string, unknown>)) {
         if (!isHex64(blob) || !isHex64(pack)) throw corrupt(`index/${id}: a bad entry`);
         next.set(blob, pack);
@@ -127,6 +170,7 @@ class MockRepo implements Repo {
     let s = this.snaps.get(id);
     if (!s) {
       s = parseSnapshot(await fetchChecked(fetch, `snapshots/${id}`), id);
+      if ((s.key?.number ?? 1) !== this.under(this.older.snapshots, id)) throw corrupt(`snapshots/${id} is under another key`);
       this.snaps.set(id, s);
     }
     return s;
@@ -134,7 +178,7 @@ class MockRepo implements Repo {
 
   async snapshot(id: string, fetch: Fetch): Promise<Snapshot> {
     const s = await this.load(id, fetch);
-    return { id, tree: id, time_ms: s.time_ms, ...(s.parent ? { parent: s.parent } : {}) };
+    return { id, tree: id, time_ms: s.time_ms, ...(s.parent ? { parent: s.parent } : {}), ...(s.key ? { key: s.key.number } : {}) };
   }
 
   async list(snap: Snapshot, dir: string, fetch: Fetch): Promise<Node[]> {
@@ -214,6 +258,7 @@ class MockRepo implements Repo {
     const wroteBefore = new Set<string>();
     for (const c of changes) {
       if (!validPath(c.path)) throw new CoreError("Unsupported", `bad path ${JSON.stringify(c.path)}`);
+      if (c.folder !== undefined) throw new CoreError("Unsupported", `${c.path}: this stand-in keeps files alone`);
       // (checked before anything is staged: a value the snapshot can't hold would make the committed snapshot unreadable)
       if (!isTime(c.mtime_ms)) throw new CoreError("Unsupported", `${c.path}: mtime_ms ${c.mtime_ms} isn't an integer time`);
       if (c.mode !== undefined && !isMode(c.mode)) throw new CoreError("Unsupported", `${c.path}: mode ${c.mode} isn't permission bits`);
@@ -287,13 +332,14 @@ class MockRepo implements Repo {
     if (packs.length > MAX_STAGED_PACKS) throw new CoreError("TooLarge", `${packs.length} packs in one push (at most ${MAX_STAGED_PACKS})`);
     let index = [...this.indexIds];
     if (packs.length) {
-      const bytes = json({ blobs: Object.fromEntries(newBlobs) });
+      const bytes = json({ blobs: Object.fromEntries(newBlobs), ...(this.key > 1 ? { key: this.key } : {}) });
       const id = await sha256(bytes);
       objects.push({ key: `index/${id}`, bytes, sha256: id, role: "index" });
       index = [...index, id];
     }
     if (index.length > MAX_INDEX_FILES) throw new CoreError("TooLarge", `${index.length} index files (at most ${MAX_INDEX_FILES}); the volume needs its index compacted`);
-    const file = { v: 1, mock: true, time_ms: opts.time_ms, device: opts.device, ...(base ? { parent: base.id } : {}), tree: Object.fromEntries(tree) };
+    const file = { v: 1, mock: true, time_ms: opts.time_ms, device: opts.device, ...(base ? { parent: base.id } : {}), ...(this.key > 1 ? { key: { number: this.key, print: this.now.print, before: this.before } } : {}), tree: Object.fromEntries(tree) };
+    if (this.made) objects.push({ key: `before/${this.before}`, bytes: this.made, sha256: this.before!, role: "before" });
     const bytes = json(file);
     const snapshot = await sha256(bytes);
     objects.push({ key: `snapshots/${snapshot}`, bytes, sha256: snapshot, role: "snapshot" });
@@ -302,7 +348,7 @@ class MockRepo implements Repo {
     //  it, so two pushes in a row never drop the first one's index; loadIndex replaces the whole set as before)
     for (const [blob, pack] of newBlobs) this.index.set(blob, pack);
     this.indexIds = index;
-    return { objects, snapshot, index, packs, declared_bytes };
+    return { objects, snapshot, index, packs, declared_bytes, ...(this.key > 1 ? { key_gen: this.key, before: this.before! } : {}) };
   }
 }
 
@@ -328,9 +374,11 @@ export const mockCore: Core = {
     const key = crypto.getRandomValues(new Uint8Array(64));
     return { config: json({ v: 2, mock: true, chunker: "fixed-1MiB", id: hex(crypto.getRandomValues(new Uint8Array(16))), key: hex(key) }), key };
   },
-  async openWithKey(config, key) {
+  olderKeys: true,
+  async openWithKey(config, key, which) {
+    if (which && which.number > 1) return new MockRepo(which);
     if (mockKey(config) !== hex(key)) throw new CoreError("BadKey", "not this volume's key");
-    return new MockRepo();
+    return new MockRepo(which);
   },
   async createKey(passphrase, kdf = MIN_KDF) {
     if (!validKdf(kdf) || kdf.N < MIN_KDF.N || kdf.r < MIN_KDF.r || kdf.p < MIN_KDF.p)

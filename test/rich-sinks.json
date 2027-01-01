@@ -755,7 +755,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/my-files-keys-ui.ts :: printSheet :: const f = h(\"iframe\", { className: \"mfk-print\", title: \"Recovery sheet\", srcdoc: sheetPage(s) }) as HTMLIFrameElement; #0": {
+  "web/workspace/my-files-keys-ui.ts :: printSheet :: const f = h(\"iframe\", { className: \"mfk-print\", title: \"Recovery kit\", srcdoc: sheetPage(s) }) as HTMLIFrameElement; #0": {
    "kind": "host",
    "owner": "host"
   },

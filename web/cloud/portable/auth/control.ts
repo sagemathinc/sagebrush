@@ -92,7 +92,7 @@ async function relayToken(db: Database, account: string, email: string, label: s
   const { id, token } = newToken();
   const hash = await tokenHash(token);
   db.transaction(() => { db.query(PRUNE_TOKENS).run(account, MAX_REVOKED); db.query(PRUNE_HOSTS).run(account); })();
-  const made = db.query(`INSERT INTO relay_tokens (id, hash, account_id, label, created, one_host) SELECT ?1, ?2, ?3, ?4, ?5, 1
+  const made = db.query(`INSERT INTO relay_tokens (id, hash, account_id, label, created, browser, one_host) SELECT ?1, ?2, ?3, ?4, ?5, 'a command on the server', 1
     WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND revoked IS NULL AND id NOT LIKE 'rk%') < ?6
       AND EXISTS (SELECT 1 FROM accounts WHERE account_id = ?3 AND disabled IS NULL AND deleting IS NULL)`).run(id, hash, account, label, nowS(), MAX_TOKENS).changes;
   if (made !== 1) return { ok: false, error: `no token made: the account is disabled, or has ${MAX_TOKENS} live tokens (relay-revoke one first)` };

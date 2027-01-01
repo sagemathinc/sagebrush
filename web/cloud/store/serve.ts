@@ -84,6 +84,8 @@ const env: Env = {
   BASE_PATH: str("base-path"),
   PUBLIC_URL: str("public-url"),
   TRUST_FORWARDED: a["trust-forwarded"] ? "1" : undefined,
+  // (as before; "0": each write says the SHA-256 of its body)
+  UNSIGNED_BODIES: e.SB_STORE_UNSIGNED_BODIES ?? "1",
   MAX_BODY_BYTES: e.SB_STORE_MAX_BODY_BYTES,
   QUOTA_BYTES: e.SB_STORE_QUOTA_BYTES,
   QUOTA_OBJECTS: e.SB_STORE_QUOTA_OBJECTS,

@@ -62,7 +62,7 @@ export interface PendingEnrollment {
 export type RefusedWhy = "no-intent" | "other-page" | "expired" | "used" | "other-reservation" | "not-provisioned" | "not-h1" | "not-first" | "not-bound";
 
 /** Why a removal isn't finished: the sign-in has to be confirmed, this browser never opened a volume, or it failed. */
-export type RemovalLeft = "sign_in" | "unseen" | "failed";
+export type RemovalLeft = "sign_in" | "unseen" | "failed" | /** nothing was removed: some keys couldn't be brought along (device-keys.ts KeysLeft) */ "keys_left";
 
 export interface TokenUsedWarning {
   readonly reservation: string;

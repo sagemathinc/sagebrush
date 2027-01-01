@@ -21,10 +21,12 @@ import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostFiles } from "../../workspace/file-cache";
 import { asWhom, HOSTS_INVITATION, invitation, whileThem } from "./by-invitation";
 import { esc, toast } from "./dom";
+import { onForgot } from "./forgot";
 import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
 import { setAlone } from "../../workspace/hostlink/account-local";
 import { accountHosts, onAccountHosts } from "./host-follow";
+import { UNTOLD, untold } from "./untold";
 import { linkOf } from "./host-live";
 import { forgotSaid, type HostSaid } from "../../workspace/hostlink/drop-at";
 import { justPaired, sayApart } from "./global";
@@ -112,14 +114,10 @@ function aboutOthers(h: HostRecord): { text: string; keep?: true } | null {
 }
 const APART = " Your other computers may still work with it: turn that off in its window in another browser.";
 const FULL = "Your account keeps 40 computers. This one stays in this browser only. Forget one to keep it.";
-// (said as it happens, once for each; once every module is here: this one and host-follow.ts need each other)
-queueMicrotask(() => {
-  const said = new Set<string>();
-  onAccountHosts(() => { for (const id of accountHosts()?.left ?? []) if (!said.has(id)) { said.add(id); toast(FULL, 8000); } });
-});
+// (said as it happens, once for each)
+const saidFull = new Set<string>();
+onAccountHosts(() => { for (const id of accountHosts()?.left ?? []) if (!saidFull.has(id)) { saidFull.add(id); toast(FULL, 8000); } });
 
-/** Told of a host forgotten by the person, once it is. */
-export const onForgot = new Set<(h: HostRecord) => void>();
 /** Forget a host, and say how it went. False, and nothing said, when a sign-out came meanwhile: that host went with the
  *  rest, and nothing is dialed after. */
 export async function forget(h: HostRecord): Promise<boolean> {
@@ -186,6 +184,8 @@ function hostsList(d: HTMLDialogElement) {
       return;
     }
   }
+  // (none here: there may be some that this browser hasn't been told of)
+  if (!list.length && untold()) { box.replaceChildren(Object.assign(document.createElement("p"), { className: "sb-hosts-untold", textContent: UNTOLD })); return; }
   box.innerHTML = list.length
     ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span class="sb-host-ic"></span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(reachedBy(h))}</small>${others(h)}</span><span class="sb-host-acts"><button type="button" class="sb-chats">${hostAgents ? "Open" : "Chats"}</button> <button type="button" class="sb-forget">Forget</button></span></div>`).join("")
     : "";
@@ -286,7 +286,7 @@ export function openHostsDialog() {
   d.innerHTML = `<h3></h3><p class="sb-hosts-what"></p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
   const off = onAccountHosts(() => { const now = list(); if (now !== was) { was = now; hostsList(d); } });
-  const list = () => JSON.stringify(hostRecords().map((h) => [h.id, h.name, aboutOthers(h)]));
+  const list = () => JSON.stringify([untold(), hostRecords().map((h) => [h.id, h.name, aboutOthers(h)])]);
   let was = list();
   d.addEventListener("close", off, { once: true });
   // (a sign-out, or somebody else signed in, in this tab or another: what's here was for the last person)
@@ -316,6 +316,7 @@ export function openHostsDialog() {
   d.scrollTop = 0; // showModal may have scrolled to Close, past the instructions.
 }
 
+const OVER = "Your account has a list of your computers that this browser can't read: a browser that was removed changed it last. Another of your browsers may still open it, so look there first. Pairing here begins a new list, and the old one is gone then.";
 function askToPair(link: Pairing) {
   const d = dialog();
   // (until the code is sent, Cancel and Escape stop the pairing. After that the host may have paired this browser, so
@@ -330,6 +331,7 @@ function askToPair(link: Pairing) {
     <p class="sb-hosts-which"></p>
     <p class="sb-hosts-warn"><b>${esc(WARNING)}</b></p>${note && `
     <p class="sb-hosts-ask">${esc(note)}</p>`}
+    <p class="sb-hosts-over" hidden>${esc(OVER)}</p>
     <p class="sb-hosts-msg" role="status"></p>
     <div class="row"><button type="button" class="sb-no">Cancel</button> <button type="button" class="sb-yes primary">Pair</button></div>`;
   d.querySelector("h3")!.id = "sb-pair-t";
@@ -342,10 +344,16 @@ function askToPair(link: Pairing) {
     (d.querySelector(".sb-hosts-which") as HTMLElement).textContent = known ? "It's paired already: pair again if it can't connect." : `It's reached ${reachedBy(link, true)}. You'll see its name once you're paired.`;
   };
   name();
+  // (a list of theirs that this browser can't read: said before a new one takes its place, which is only by this press)
+  const over = d.querySelector(".sb-hosts-over") as HTMLElement;
+  const unread = () => { if (!yes.disabled) over.hidden = !(ownerSettled() && !hostsHidden() && accountHosts()?.unread); };
   const msg = d.querySelector(".sb-hosts-msg") as HTMLElement;
   const no = d.querySelector(".sb-no") as HTMLButtonElement;
   no.onclick = () => { stop.abort(); d.close(); };
   const yes = d.querySelector(".sb-yes") as HTMLButtonElement;
+  unread();
+  const off = onAccountHosts(unread);
+  d.addEventListener("close", () => { if (!sent) off(); });
   // (a sign-out, in this tab or another, forgot this browser's hosts: the link goes with them, asked about or under way,
   //  so the next person here has nothing to press. Taken out here, not left to its close event: a tab in the background
   //  gets that only once it's looked at. A code already sent leaves nothing to wait for: the host's answer isn't kept)
@@ -414,6 +422,7 @@ function askToPair(link: Pairing) {
     if (r.ok === false) { if (uninvited) msg.replaceChildren(r.message.replace("not admitted: sign in", "not admitted"), " ", whileThem(Object.assign(document.createElement("span"), { textContent: invitation(HOSTS_INVITATION) }))); else msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     // (nobody's in particular: it joins the account of whoever signs in here only at their word)
     setAlone(r.record, out);
+    if (!out && !over.hidden) void accountHosts()?.begin();
     d.close();
     justPaired(r.record);
     if (!uiNext() && !preview()) return pairedInClassic(r.record.name);

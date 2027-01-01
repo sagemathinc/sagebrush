@@ -72,7 +72,7 @@ export function openPeers(o: PeersOptions) {
     for (const [key, host] of now) {
       const x = outs.get(key);
       if (x) x.host = host;
-      else { const n: Other = { key, host, budget: budget(DEFAULTS.hostCallBurst * 0.9, DEFAULTS.hostCallsPerMinute * 0.9), tries: 0, last: -Infinity }; outs.set(key, n); soon(n, 0); }
+      else { const n: Other = { key, host, budget: budget(DEFAULTS.hostCallBurst * 0.9, DEFAULTS.hostCallsUnsaid * 0.9), tries: 0, last: -Infinity }; outs.set(key, n); soon(n, 0); }
     }
     o.changed();
   }
@@ -108,6 +108,8 @@ export function openPeers(o: PeersOptions) {
       return;
     }
     x.call = r;
+    // (what it says it takes, and never more than this one would)
+    x.budget.pace(Math.min(r.calls ?? DEFAULTS.hostCallsUnsaid, DEFAULTS.hostCallsPerMinute) * 0.9, performance.now());
     o.log(`[hosts] connected to ${x.host.name}`);
     const from = performance.now();
     x.ping = setInterval(() => void ask(x, "ping", {}), T.pingMs);

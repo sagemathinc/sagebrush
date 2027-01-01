@@ -78,7 +78,7 @@ const pad = (n: number) => String(n).padStart(12, "0"), CHUNK = 500;
  *  have what came with it (until then it's in <chat>/files): the one with what's attached to the chats here, as only
  *  that's shown in a message (web/agents/page/pictures.ts). */
 export type Place = { conversation: string; session: string; chat: string; cwd: string; files: string; provider?: string; /** another person made it: their messages are never taken for this one's */ theirs?: boolean; /** its context isn't to be gone on with, only quoted */ quoted?: boolean };
-export type Unpacked = { events: number; messages: number; /** questions its agent asked */ asked: number; dropped: number; files: number; context: boolean; /** where its agent last started afresh */ cleared?: number; /** the summary its context began with, where that is only quoted */ summary?: string; /** the end of the chat, quoted (xchat.ts), for an agent that begins without that context */ end?: string };
+export type Unpacked = { /** it was held where it was made */ held?: true; events: number; messages: number; /** questions its agent asked */ asked: number; dropped: number; files: number; context: boolean; /** where its agent last started afresh */ cleared?: number; /** the summary its context began with, where that is only quoted */ summary?: string; /** the end of the chat, quoted (xchat.ts), for an agent that begins without that context */ end?: string };
 export async function unpack(o: Opened, to: Place, known: readonly string[] = [], now = Date.now()): Promise<Unpacked> {
   // The host owns the staging folder. Make only its immediate children, so a cancelled
   // import cannot come back even if the host stopped between two writes.
@@ -122,7 +122,7 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
     attached?.add(p);
     return (all[at - 1] === "(" && all[at - 2] === "]" && /[\s()]/.test(p) ? `<${p}>` : p) + rest.slice(end);
   };
-  let seq = 0, cleared: number | undefined, chunk: string[] = [];
+  let seq = 0, held = false, cleared: number | undefined, chunk: string[] = [];
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };
   const questions = new Map<string, string>();
   // Only record paths resolved from this file, after naming them here. eventOf drops any
@@ -154,6 +154,7 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   const log = asSeen(all).events, began = new Set(log.map((e) => (e.method === "chat.receipt" && e.params.state === "started" ? `${e.params.id}\n${e.params.turn_id}` : ""))), own = new Map<unknown, unknown>();
   for (const e of log) {
     if (e.method === "chat.message" && (to.theirs || e.params.author !== "person") || e.method === "chat.dismiss" && to.theirs) e.params.theirs = true;
+    if (e.method === "chat.held") held = true;
     settle.see(e);
     add(e);
     if (e.method === "chat.cleared") cleared = seq;
@@ -170,5 +171,5 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   const summary = to.quoted && x ? summaryOf(x.text) : undefined;
   if (x && !to.quoted) { put(join(to.chat, "agent", program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl"), x.text); if (program === "codex") put(join(to.chat, "agent", "codex-rollout.rel"), rolloutName(to.session, now)); }
   const context = !!x && !to.quoted, end = context ? "" : endOf(texts.texts, cleared ?? 0, 12, known);
-  return { events: seq, messages: settle.messages, asked: settle.asked, dropped, files: names.size, context, ...(end ? { end } : {}), ...(cleared ? { cleared } : {}), ...(summary ? { summary } : {}) };
+  return { ...(held ? { held: true as const } : {}), events: seq, messages: settle.messages, asked: settle.asked, dropped, files: names.size, context, ...(end ? { end } : {}), ...(cleared ? { cleared } : {}), ...(summary ? { summary } : {}) };
 }

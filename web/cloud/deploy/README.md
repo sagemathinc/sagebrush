@@ -172,6 +172,9 @@ A track gets current pins by merging master, whose CI alone commits them:
   with none named; after the apply the list must be `[]`.  The list is read from cf's stdout only, and only when
   exactly one JSON list is in it (cf's `d1 migrations list` has no JSON output flag).  The fleet database is migrated once `FLEET_DB_ID.prod` is set; until then a named fleet file is
   refused.
+- **Tables that have to be there before the Worker.** On every site, DEV, PROD or one's own: apply the migration first,
+  then deploy.  Since PROD's D1 isn't checked when `migrations` is empty, look at this list before a promotion:
+  - `web/cloud/share/migrations/*_ended_sessions.sql`: without it deleting an account fails.
 
 ## The keys Worker
 

@@ -310,9 +310,9 @@ export class ClaudeDriver {
     // (the newest there is: the host's copy; or Claude Code's own, which is in another place when it last ran in another
     //  folder, and has more than the copy after a turn that was cut short, or that a host was killed in; or another
     //  account's, when that ran it last)
-    const bring = (id: string, started: boolean) => {
+    const bring = (id: string, started: boolean, own = true) => {
       const from: { f: string; at: number }[] = [], may = (f: string | null) => { try { if (f) from.push({ f, at: statSync(f).mtimeMs }); } catch {} };
-      if (started && this.o.kept) may(this.o.kept(chat));
+      if (started && own && this.o.kept) may(this.o.kept(chat));
       // (this account's own too where the start wasn't noted: an older host may have put it under a linked folder's given path)
       const mine = findTranscript(id, account.configDir, cwd);
       if (started ? this.o.kept : hasBegun(mine)) may(mine);
@@ -328,7 +328,11 @@ export class ClaudeDriver {
     const file = findTranscript(s.id, account.configDir, cwd), began = s.started && !s.from ? !!file || !canList(account.configDir) : hasBegun(file);
     // (it goes on from another one: Claude Code copies that, up to there, as its first message comes)
     let spot = began ? undefined : s.from;
-    if (spot) { bring(spot.in, true); if (!findTranscript(spot.in, account.configDir, cwd) && canList(account.configDir)) { if (this.going.has(chat)) throw new Error(GONE); spot = undefined; } }
+    // (from the session where that turn ran, if that's still there: one that began from another has nothing from before the last
+    //  summary up to there. The host's copy is never that session's, and mustn't be put in its place)
+    if (spot?.of !== undefined && spot.of !== spot.in) { bring(spot.of, true, false); if (findTranscript(spot.of, account.configDir, cwd)) spot = { in: spot.of, id: spot.id }; }
+    const first = spot !== undefined && spot !== s.from;
+    if (spot && !first) { bring(spot.in, true); if (!findTranscript(spot.in, account.configDir, cwd) && canList(account.configDir)) { if (this.going.has(chat)) throw new Error(GONE); spot = undefined; } }
     if ((s.started || s.from) && !began && !spot) { this.lost(chat); s = this.o.session(chat); }
     const settings = JSON.stringify({ ...keepsRecords(account.configDir, cwd), ...(this.o.settings ? JSON.parse(this.o.settings(chat)) : {}) });
     const args = [

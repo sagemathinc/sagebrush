@@ -51,7 +51,7 @@ function fakeKeys() {
       devices.push({ id, name: p.name, kind: "provisioned", fingerprint: p.fingerprint, current: false, provisioned,
         get addedAtStart() { return this.provisioned?.approved === "start"; }, get reservation() { return this.provisioned?.reservation ?? null; } });
     },
-    async removeDevice(id, opts) { if (k.old) throw Object.assign(new Error("x"), { code: "sign_in" }); k.removed.push({ id, ...opts }); return k.left; },
+    async removeDevice(id, opts) { if (k.old) throw Object.assign(new Error("x"), { code: k.old === true ? "sign_in" : k.old }); k.removed.push({ id, ...opts }); return k.left; },
     old: false, left: null,
     async finishRemoval() { return k.left; },
     onTokenUsed(cb) { usedCbs.add(cb); return () => usedCbs.delete(cb); },
@@ -204,6 +204,9 @@ const api = (answer = { machineId: "m1", reservation: "res1" }) => {
   keys.old = true;
   await g.remove();
   ok(g.state.phase === "ready" && g.state.added !== null && g.state.left === "sign_in" && keys.removed.length === 0 && /confirm that it's you/.test(REMOVE_LEFT.sign_in), "Remove without a recent sign-in: the machine is still there, and what to do is said");
+  keys.old = "keys_left"; await g.remove();
+  ok(g.state.phase === "ready" && g.state.added !== null && g.state.left === "keys_left" && keys.removed.length === 0 && /nothing was changed/.test(REMOVE_LEFT.keys_left), "…and where the files' keys can't be brought along: the same");
+  keys.old = true;
   keys.old = false; keys.left = "failed";
   await g.finish();
   ok(g.state.added === null && g.state.left === "failed" && keys.removed.length === 1, "then removed, its last step not done: not finished");

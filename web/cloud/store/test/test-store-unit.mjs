@@ -25,7 +25,7 @@ let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
 //  aren't about it; the age guard's own rows use the plain backend)
 const aged = (be) => Object.assign(Object.create(be), { metaOf: async (p, k) => { const h = await be.metaOf(p, k); return h && { ...h, lastModified: new Date(0) }; } });
 const mkEnv = (extra = {}) => ({
-  STORE_KEY: Buffer.alloc(32, 7).toString("base64url"), ADMIN_KEY: Buffer.alloc(32, 9).toString("base64url"), OPEN_CREATE: "1",
+  STORE_KEY: Buffer.alloc(32, 7).toString("base64url"), ADMIN_KEY: Buffer.alloc(32, 9).toString("base64url"), OPEN_CREATE: "1", UNSIGNED_BODIES: "1",
   backend: aged(new DiskBackend(join(T, "data-" + Math.random().toString(36).slice(2)))), now: () => clock, ...extra,
 });
 
@@ -131,6 +131,8 @@ try {
   ok(r.status === 400 && (await code(r)) === "XAmzContentSHA256Mismatch", "a body that doesn't match its signed SHA-256: refused, nothing stored");
   ok((await s3(env, rw, "HEAD", `${V}/repo/data/aa/x1`)).status === 404, "…and nothing was stored");
   ok((await s3(env, rw, "PUT", `${V}/repo/data/aa/x2`, { body: "abc", payload: "UNSIGNED-PAYLOAD" })).status === 200, "UNSIGNED-PAYLOAD: accepted (the body is stored as sent)");
+  r = await s3({ ...env, UNSIGNED_BODIES: undefined }, rw, "PUT", `${V}/repo/data/aa/x3`, { body: "abc", payload: "UNSIGNED-PAYLOAD" });
+  ok(r.status === 400 && (await code(r)) === "InvalidArgument" && (await s3(env, rw, "HEAD", `${V}/repo/data/aa/x3`)).status === 404, "…and refused where the store isn't told to take such, with nothing stored");
   r = await handle(new Request(B + "/s3/sb", { method: "HEAD" }), env);
   ok(r.status === 200 && !!r.headers.get("date") && (await r.text()) === "", "an unsigned HEAD of the bucket: 200 with a Date header and no body (prune's server clock)");
   r = await handle(new Request(B + `/s3/sb/${V}/repo/config`), env);

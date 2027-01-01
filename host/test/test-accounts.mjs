@@ -98,7 +98,7 @@ const OWN = join(defaults, "claude");
 // ---- as it is on a new host
 let l = await call("accounts.list", {});
 ok(JSON.stringify(l.result?.agents, (k, v) => (k === "key" ? undefined : v)) === JSON.stringify([
-  { agent: "claude", name: "Claude Code", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "person@example.com, max", removable: false, inUse: false, usage: {} }] },
+  { agent: "claude", name: "Claude Code", installed: true, managed: true, ways: ["claudeai", "console", "sso"], accounts: [{ id: "default", signedIn: true, who: "person@example.com, max", removable: false, inUse: false, usage: {} }] },
   { agent: "codex", name: "Codex", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "an API key", removable: false, inUse: false, usage: {} }] },
 ]), "a new host: each program's own sign-in on this computer, and who as, in words of the host's", l);
 ok(!existsSync(join(dir, "accounts.json")), "…listing writes nothing");
@@ -153,6 +153,13 @@ ok(ranOn().every((x) => x === OWN), "one that isn't signed in is never picked fo
 const s = H.accounts.signIn("claude", "m-ller-lab-work");
 ok(JSON.stringify(s) === JSON.stringify({ argv: [join(bin, "claude"), "auth", "login", "--claudeai"], env: { CLAUDE_CONFIG_DIR: d1 } }), "signIn: the program's own sign-in, with that sign-in's folder", s);
 ok(JSON.stringify(H.accounts.signIn("claude", "default").env) === "{}" && H.accounts.signIn("claude", "nope") === null && JSON.stringify(H.accounts.signIn("codex", "default")) === JSON.stringify({ argv: [join(bin, "codex"), "login", "--device-auth"], env: {} }), "…the computer's own without one, and none for a sign-in that isn't there");
+{
+  const way = (w, k = "claude") => H.accounts.signIn(k, "default", w)?.argv.slice(1).join(" ") ?? null;
+  ok([way("claudeai"), way("console"), way("sso")].join() === "auth login --claudeai,auth login --console,auth login --sso", "…by each of Claude Code's own ways, if the person chose one", [way("claudeai"), way("console"), way("sso")]);
+  ok(way("email") === null && way("claudeai --email x") === null && way("") === null && way("console", "codex") === null, "…a way it doesn't have: nothing is run");
+  const l = (await client.call("accounts.list", {})).result.agents;
+  ok(l.find((a) => a.agent === "claude").ways?.join() === "claudeai,console,sso" && !("ways" in l.find((a) => a.agent === "codex")), "…and the list says which there are", l.map((a) => a.ways));
+}
 signInAt(d1);
 const told = client.notes.filter((n) => n.method === "accounts.changed").length;
 await H.accounts.refresh("claude", "m-ller-lab-work");

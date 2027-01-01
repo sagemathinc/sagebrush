@@ -25,7 +25,7 @@ import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, c
 import { allowed, closed, CLOSED_BEGIN, CLOSED_WRITE, e2eOn, gate, gateOn, lapsedDeletes, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
 import { chainFor, chainsOn, type MyFilesEnv } from "./my-files-on.ts";
-import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
+import { E2E, E2E_KEEP, E2EStore, GONE_MS, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../../workspace/e2e/core-ready.ts";
 import { sha256b64, unb64, verifyStrict } from "../../workspace/e2e/core/sealed-prims.mjs";
@@ -34,6 +34,7 @@ import { TIERED, canonical, checkManifest, sha256Hex, type Manifest } from "./ma
 import { Sha256, type ShaState } from "../../sync/sha256.ts";
 import { wire, wireRefuseStale, wireText } from "./wire.ts";
 import { testPlan } from "./test-plan.ts";
+import { forgetUntil } from "../records/read.ts";
 import { MAX_PUT, sharingUsed, nowSeconds, seamPlan } from "../share/server.ts";
 import { SESSION_CHECK_DUE, pastEnd, recheckMs, sessionEnd } from "./session-end.ts";
 
@@ -211,6 +212,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private e2eRecordPuts = new Bucket(E2E.recordPutsPerMinute, E2E.recordPutsPerMinute / 60);
   private e2eCloudProofs = new Bucket(E2E.cloudProofsPerMinute, E2E.cloudProofsPerMinute / 60);
   private e2eStore: E2EStore | null = null;
+  /** …for cloudKey alone, which only reads, while no call of the chain's own has made that one */
+  private keyStore: E2EStore | null = null;
   /** tests only: the E2E clock (the rate buckets' and the mailbox's), shifted (ms) or frozen at a moment; and the next E2E
    * write's transaction made to fail after its writes */
   private e2eShift = 0;
@@ -4169,6 +4172,32 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return a.device !== null && devices.includes(a.device) ? "current" : "none";
   }
   /**
+   * …and with it, in the one answer, what a save's key is held against (volume.ts): the key chain's current epoch (null
+   * without a chain), whether volume `vid` has a key `number`, and, when that is less than the epoch asks for (its own number
+   * and one more), whether the epoch began after `since`. `owner`: this account's hash, which the volume was made for. Throws
+   * where that can't be read.
+   */
+  async cloudKey(a: { owner: string; device: string | null; vid: string; number: number; since: number | null }): Promise<{ is: "session" | "current" | "none"; epoch: number | null; has: boolean; late: boolean }> {
+    if (!this.encrypted()) return { is: "session", epoch: null, has: false, late: false };
+    const store = this.e2eStore ?? (this.keyStore ??= new E2EStore(this.sql, (f) => this.ctx.storage.transactionSync(f), { aud: e2eAud(this.env.SHARE_DEV === "1"), account: e2eAccount(a.owner) }));
+    const epoch = () => Number(this.one("SELECT epoch FROM e2e_head WHERE id = 1")!.epoch);
+    let late = false;
+    for (let rounds = 1; a.since !== null && a.number < epoch() + 1; rounds++) {
+      const began = await store.epochBegan();
+      // (another epoch began while this one's entry was looked up: that one's, then)
+      if (began?.epoch !== epoch()) {
+        // (the head and the entries are written in one step, so they agree but for that; if they never do, it can't be said)
+        if (rounds >= 3) throw new Error("the key chain's head and its entries differ");
+        continue;
+      }
+      late = began.at !== null && began.at > a.since;
+      break;
+    }
+    // (nothing is awaited from here on: all of it is of one moment)
+    const devices = JSON.parse(String(this.one("SELECT devices FROM e2e_head WHERE id = 1")!.devices)) as string[];
+    return { is: a.device !== null && devices.includes(a.device) ? "current" : "none", epoch: epoch(), has: store.hasKey(a.vid, a.number), late };
+  }
+  /**
    * Whether `device`, by `session`, may be told of a volume's changes (volume.ts, the feed): it is the account's now, and
    * the session wasn't revoked here.  `feed`: the volume has a socket of theirs open until then, so it is asked to look
    * again (feedCheck) when a device or a session may have ended.
@@ -4203,6 +4232,22 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
+  /** A press on "Delete the copy" of a saved folder (web/cloud/hostdrive/server.ts): signed by a device that is the account's now?
+   *  `until`: by one that was added in the last seven days, and from when (ms) it may; `other`: an older browser may now. "session": there is
+   *  no key chain, and nothing to sign with. */
+  async folderPress(a: { owner: string; volume: string; press: { at: number; signer: string; sig: string } | null }): Promise<"ok" | "no" | "session" | { until: number; other: boolean }> {
+    if (!this.encrypted()) return "session";
+    if (!a.press) return "no";
+    const account = e2eAccount(a.owner), store = this.e2eStore ?? new E2EStore(this.sql, (f) => this.ctx.storage.transactionSync(f), { aud: e2eAud(this.env.SHARE_DEV === "1"), account });
+    if (!(await store.signedBy(a.press.signer, ["sagebrush-folder-delete-v1", account, a.volume, a.press.at, a.press.signer].join("\n"), a.press.sig))) return "no";
+    return (await store.tooNew(a.press.signer, 7 * 86_400_000)) ?? "ok";
+  }
+
+  /** Tests only: every entry of the key chain is `ms` older; null: the chain is from before their times were kept. */
+  async testChainAge(a: { ms: number | null }): Promise<void> {
+    if (!testMode(this.env)) return;
+    if (a.ms === null) this.sql.exec("DROP TABLE e2e_times"); else this.sql.exec("UPDATE e2e_times SET at = at - ?", a.ms);
+  }
   /** What a command-line device's token must be bound to now (cloud-cli.ts asks on every request), or null: not one of
    *  this account's current devices of that kind. */
   async cliDevice(a: { account: string; device: unknown }): Promise<Result<string | null>> {
@@ -4326,7 +4371,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** Append a chain entry with its package (keyring, wrappers), checked and stored together. */
-  async e2eAppend(a: { account: string; bind?: { account?: string; generation?: number }; entry: unknown; keyring?: unknown; wrappers?: unknown; fresh?: boolean }): Promise<Result<{ seq: number; head: string }>> {
+  async e2eAppend(a: { account: string; bind?: { account?: string; generation?: number }; entry: unknown; keyring?: unknown; wrappers?: unknown; volume_keys?: unknown; fresh?: boolean }): Promise<Result<{ seq: number; head: string }>> {
     return attemptAsync(async () => {
       const store = await this.e2eFor(a.account, a.bind);
       // (a reset never draws on the appends' bucket, which a compromised device can drain: it is charged to its own
@@ -4437,7 +4482,29 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   /** A cloud volume of this account's is being deleted for good (volume.ts, before it says "deleted"): its keys go with
    * it. Called by the volume's own object, and for a host's copy (web/cloud/hostdrive/server.ts), whatever sync's state is, since the chain's rows outlive sync's. */
   async volumeGone(a: { vid: string }): Promise<void> {
-    if (this.encrypted()) this.ctx.storage.transactionSync(() => E2EStore.volumeGone(this.sql, a.vid, this.e2eNow()));
+    if (!this.encrypted()) return;
+    // (what it may forget is asked first: the transaction itself waits for nothing)
+    const until = await forgetUntil(this.env.SHARE_DB, this.e2eNow(), GONE_MS);
+    this.ctx.storage.transactionSync(() => E2EStore.volumeGone(this.sql, a.vid, this.e2eNow(), until));
+  }
+
+  /** For a volume's host (web/cloud/hostdrive/server.ts): the key chain's epoch, and the SHA-256 (hex) of the text of the row that seals
+   *  the volume's key for it, null where there's none. Null: no key chain. */
+  async volumeKeySum(a: { vid: string }): Promise<{ epoch: number; sum: string | null } | null> {
+    if (!this.encrypted()) return null;
+    const { epoch, sealed } = E2EStore.keyNow(this.sql, a.vid);
+    return { epoch, sum: sealed === null ? null : [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sealed)))].map((x) => x.toString(16).padStart(2, "0")).join("") };
+  }
+
+  /** …and the volumes that have such a row now; none without a key chain. */
+  volumesNow(): string[] { return this.encrypted() ? E2EStore.sealedNow(this.sql) : []; }
+
+  /** For the records alone (web/cloud/records-writer): the rows that open one volume, as they lie here, sealed */
+  volumeKeyRows(a: { vid: string }): Record<string, unknown>[] {
+    if (!this.encrypted()) return [];
+    // (which also makes the tables, where an older account hasn't all of them)
+    E2EStore.keyNow(this.sql, a.vid);
+    return this.sql.exec("SELECT * FROM e2e_volume_wraps WHERE vid = ?", a.vid).toArray() as Record<string, unknown>[];
   }
 
   /** The enrollment mailbox: post one phase's message. */
@@ -4480,9 +4547,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { plain?: boolean; plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; record?: "keep" | "back" | "swap"; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plain?: boolean; /** this volume's lines of what was before each key, lost */ noBefore?: string; /** the chain's head so many epochs from what its entries say */ headBy?: number; plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; record?: "keep" | "back" | "swap"; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
     if (a.plain !== undefined) this.plainForTests = a.plain;
+    if (a.noBefore !== undefined) this.sql.exec("DELETE FROM e2e_volume_before WHERE vid = ?", a.noBefore);
+    if (a.headBy !== undefined) this.sql.exec("UPDATE e2e_head SET epoch = epoch + ? WHERE id = 1", a.headBy);
     if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
     if (a.sealedHold !== undefined) this.sealedHold = a.sealedHold;
     // (files in the clear as an upload in progress or a registered chunked file leaves them, one row each; and the bare
@@ -4511,7 +4580,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.record === "back") { this.sql.exec("DELETE FROM e2e_record"); this.sql.exec("INSERT INTO e2e_record SELECT * FROM test_e2e_record"); }
     if (a.record === "swap") for (const q of ["CREATE TABLE test_e2e_other AS SELECT * FROM e2e_record", "DELETE FROM e2e_record", "INSERT INTO e2e_record SELECT * FROM test_e2e_record", "DROP TABLE test_e2e_record", "ALTER TABLE test_e2e_other RENAME TO test_e2e_record"]) this.sql.exec(q);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_volume_before", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }

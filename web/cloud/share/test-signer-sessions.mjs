@@ -530,6 +530,8 @@ const allow = await allowTable();
   const erin = await signerSignIn("user_01ERIN", "session_erin1");
   const erinApp = await appSignIn("user_01ERIN", "session_erinapp");
   const [erow] = await sessions("token_hash = ?1", sha(tokenOf(erin.cookie)));
+  // (deleting asks for a sign-in confirmed just now)
+  await db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(sha(tokenOf(erinApp.cookie)), Date.now()).run();
   const purge = await pub("/api/share/delete-everything", { method: "POST", headers: { cookie: erinApp.cookie, origin: APP_ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete" }) });
   ok(purge.status === 200 && (await fleetSession(erin.cookie)).status === 401 && (await sessions("account_id = ?1", erow.account_id)).length === 0, "G8: deleting everything (purge) ends the signer session", purge.status);
   // (a sign-in that started before the sign-out everywhere makes no signer session: the barrier, as for the app's)

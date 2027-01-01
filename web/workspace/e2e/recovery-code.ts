@@ -17,6 +17,9 @@ export type CodeTaker = {
   idOf(seed: Uint8Array): Promise<string>;
   /** the id of the key that opens it now */
   now(): Promise<string>;
+  /** …whether the code whose first key here is `id` opens it although `now` is another: a recovery with a code puts a new key in,
+   * and the code stays. With the code itself (`seed`), that it does now; without, that it did once. */
+  has?(id: string, seed?: Uint8Array): Promise<boolean>;
   take(seed: Uint8Array): Promise<void>;
 };
 /** `ids`: each taker's new key, "" for one that has to have a new code, not known here which. `sent`: a taker was asked to take
@@ -64,10 +67,14 @@ export class RecoveryCode {
     for (const t of this.#takers) out[t.what] = await t.idOf(seed);
     return out;
   }
+  /** Whether `t` has the code whose first key there is `id` (CodeTaker.has). */
+  async #has(t: CodeTaker, id: string | undefined, seed?: Uint8Array): Promise<boolean> {
+    return !!id && ((await t.now()) === id || !!(await t.has?.(id, seed)));
+  }
   /** What is known here and isn't opened by the keys `ids` now. */
-  async #without(ids: Record<string, string>): Promise<string[]> {
+  async #without(ids: Record<string, string>, seed?: Uint8Array): Promise<string[]> {
     const out: string[] = [];
-    for (const t of this.#takers) if (!ids[t.what] || (await t.now()) !== ids[t.what]) out.push(t.what);
+    for (const t of this.#takers) if (!(await this.#has(t, ids[t.what], seed))) out.push(t.what);
     return out;
   }
   /** What the kept record is for besides what is known here. */
@@ -80,9 +87,12 @@ export class RecoveryCode {
     const r = await this.#get();
     if (!r) return null;
     const has: string[] = [], left = this.#others(r);
-    for (const t of this.#takers) (r.ids[t.what] !== undefined && (await t.now()) === r.ids[t.what] ? has : left).push(t.what);
+    for (const t of this.#takers) ((await this.#has(t, r.ids[t.what])) ? has : left).push(t.what);
     if (left.length) return { has, left };
-    await this.#end();
+    // (whether it's still the one in use is known only where its first key is)
+    let now = true;
+    for (const t of this.#takers) now &&= (await t.now()) === r.ids[t.what];
+    await this.#end(now);
     return null;
   }
 
@@ -96,7 +106,7 @@ export class RecoveryCode {
       try {
         const was = await this.#get(), ids = await this.#ids(seed);
         if (!was) {
-          const left = await this.#without(ids);
+          const left = await this.#without(ids, seed);
           if (left.length < this.#takers.length) return left;
           throw new RecoveryCodeError("none", "this recovery code isn't in use: the one from before it is, or one made since");
         }
@@ -104,7 +114,7 @@ export class RecoveryCode {
         // (each one's new key is kept before any is asked to take it: also of one that wasn't known here as the code was made)
         const r: CodeRecord = { ...was, ids: { ...was.ids, ...ids } };
         await this.#put(r);
-        for (const t of this.#takers) if ((await t.now()) !== ids[t.what]) {
+        for (const t of this.#takers) if (!(await this.#has(t, ids[t.what], seed))) {
           await this.#kept.put({ ...r, sent: true });
           try { await t.take(seed); } catch (e) {
             if (!r.sent && NOT_TAKEN.includes(String((e as { code?: unknown })?.code))) await this.#kept.put(r);
@@ -118,7 +128,7 @@ export class RecoveryCode {
       } finally { seed.fill(0); }
     });
   }
-  async #end() { await this.#done(); await this.#kept.put(null); }
+  async #end(now = true) { if (now) await this.#done(); await this.#kept.put(null); }
 
   /** Keep the old code: only while nothing has the new one, or may have it yet (`dropped`). `used`: the new one is in use,
    * also where another tab finished it since this one began it, tried it, or read of it: then anything that it opens says so,

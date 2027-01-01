@@ -95,7 +95,9 @@ if (session && config) {
   if (at !== undefined && existsSync(source)) {
     const l = readFileSync(source, "utf8").trim().split("\n"), i = l.findIndex((x) => JSON.parse(x).uuid === at);
     if (i < 0) { const no = `No message found with message.uuid of: ${at}`; out({ type: "result", subtype: "error_during_execution", is_error: true, session_id: session, errors: [no] }); process.stderr.write(`${no}\n`); process.exit(1); }
-    begins = l.slice(0, i + 1).join("\n") + "\n";
+    // (what's before the last summary up to there isn't copied)
+    const sum = l.findLastIndex((x, j) => j <= i && JSON.parse(x).summary === true);
+    begins = l.slice(Math.max(0, sum), i + 1).join("\n") + "\n";
   }
   if (opt("--resume") && (!existsSync(source) || process.env.STUB_NO_SESSION === session)) {
     if (process.env.STUB_NO_SESSION_MS) await new Promise((r) => setTimeout(r, Number(process.env.STUB_NO_SESSION_MS)));
@@ -170,6 +172,7 @@ async function handle(x) {
   if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: session, text: given }) + "\n");
   if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text: given }) + "\n");
   if (process.env.STUB_THINK_MS) await sleep(Number(process.env.STUB_THINK_MS));
+  if (text.startsWith("compact") && transcript) appendFileSync(transcript, JSON.stringify({ summary: true }) + "\n");
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text.startsWith("hold")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
@@ -262,6 +265,7 @@ async function handle(x) {
   if (rest.startsWith("shbg ")) spawn("sh", ["-c", rest.slice(5)], { stdio: "ignore", detached: true }).unref();
   if (rest.startsWith("sh ")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: rest.slice(3) } }] } });
+    // (detached, so in a process group of its own: test-load has a command end its whole group)
     const p = spawn("sh", ["-c", rest.slice(3)], { stdio: ["ignore", "pipe", "pipe"], detached: true }), over = new Promise((r) => p.on("close", (c, sig) => r(sig ? 137 : c)));
     let so = "", se = "";
     p.stdout.on("data", (b) => (so += b)); p.stderr.on("data", (b) => (se += b));

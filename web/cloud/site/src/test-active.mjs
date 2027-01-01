@@ -40,25 +40,28 @@ const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "clo
 // route table they read)
 // (linux/src/ticket.ts: relay-token.ts's Linux pass tickets, #16718)
 // (cloud/hostrelay: the relay for agent hosts, which cloud/share/server.ts imports for the purge; share/source.ts: its sourceOf)
-// (cloud/hostdrive, and the two files of cloud/store it signs with: hosts' folders, imported there for the same reason)
+// (cloud/hostdrive with cloud/sync/device-token.ts, and the two files of cloud/store it signs with: hosts' folders, imported there for the same reason)
 // (sync-protocol/protocol.ts and the workspace/paths.ts it imports: cloud/hostdrive takes accountHash from there)
 // (cloud/fleet/purge.ts, cloud/auth/fresh.ts, share/files.ts and the server.ts whose types it names: an account's deletion there)
 // (cloud/share/paid.ts, shown.ts: which accounts have paid, which the grants, the share server and the relay token ask, and
 //  which versions of a share may be shown)
+// (cloud/share/put-back.ts: whether the site was put back from an earlier time; cloud/records/stands.ts with signed.ts: how the second copy stands)
 // (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
-const EXTRA = ["cloud/billing/block.ts", "cloud/share/paid.ts", "cloud/share/shown.ts", "cloud/hostrelay/server.ts", "cloud/share/source.ts", "cloud/hostrelay/tokens.ts", "cloud/hostdrive/server.ts", "cloud/store/auth.ts", "cloud/store/backend.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/site/src/admin/block.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts", "cloud/fleet/purge.ts", "cloud/auth/fresh.ts", "share/files.ts", "share/server.ts", "sync-protocol/protocol.ts", "workspace/paths.ts"];
+// (cloud/sync/my-files-on.ts with sync/env.ts: whether the account's files are on, which the relay and the hosts' folders ask; cloud/records/away.ts: what the site says about one folder to the Worker that writes the records)
+const EXTRA = ["cloud/billing/block.ts", "cloud/share/paid.ts", "cloud/share/shown.ts", "cloud/hostrelay/server.ts", "cloud/share/source.ts", "cloud/hostrelay/tokens.ts", "cloud/hostdrive/server.ts", "cloud/share/put-back.ts", "cloud/records/stands.ts", "cloud/records/signed.ts", "cloud/sync/device-token.ts", "cloud/store/auth.ts", "cloud/store/backend.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/site/src/admin/block.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts", "cloud/fleet/purge.ts", "cloud/auth/fresh.ts", "share/files.ts", "share/server.ts", "sync-protocol/protocol.ts", "workspace/paths.ts", "cloud/sync/my-files-on.ts", "sync/env.ts", "cloud/records/away.ts"];
 function build(subs = []) {
   const root = mkdtempSync(join(tmpdir(), "sb-active-")), dir = join(root, "web");
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
   // (the build entry's module graph resolves inside the copy: a module that starts importing another file is named here,
   //  at once, instead of bun build failing to resolve it later (#16718's relay-token.ts -> linux/src/ticket.ts). Only
   //  what the entry reaches is walked; other copied files, read as text or by the controls, may import more)
+  // (a whole statement of types, "import type" or "export type", is nothing to copy: bun leaves it out)
   const missing = [], seen = new Set(), todo = [join(dir, FILES.E)];
   while (todo.length) {
     const f = todo.pop();
     if (seen.has(f)) continue;
     seen.add(f);
-    for (const m of readFileSync(f, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+    for (const m of readFileSync(f, "utf8").replace(/^\s*(?:import|export) type\b[^;]*;/gm, "").matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
       const to = join(dirname(f), m[1]);
       if (!existsSync(to)) missing.push(`${relative(dir, f)} imports ${m[1]}`);
       else if (/\.[cm]?[jt]s$/.test(to)) todo.push(to);

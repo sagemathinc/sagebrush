@@ -83,7 +83,7 @@ export type HostAgents = {
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
   away(): string[];
   /** those that haven't said yet what chats they have, by name: asked now, or not reached; null: which hosts there are isn't known */
-  unheard(): { asked: string[]; away: string[] } | null;
+  unheard(): { asked: string[]; away: string[]; /** too old to let this browser in */ old: string[] } | null;
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
   /** a chat as this browser keeps it (asks nothing of its host) */
@@ -187,7 +187,7 @@ export type HostAgents = {
   /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and
    *  how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; /** it has said which chats it has, since the page was loaded */ listed: boolean; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; /** connected: what's sent now gets there, also while its answers are slow ("not answering…") */ linked: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; /** one not made yet: when it was last typed in, or begun */ typed?: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; /** …or it ended without an answer: that, cut off, or the person stopped it */ noAnswer?: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; /** it has said which chats it has, since the page was loaded */ listed: boolean; words: string; /** what to say where it lists no chat, if not that there is none */ none?: string; /** it needs an update before this browser can use it */ old?: boolean; /** connected: what's sent now gets there, also while its answers are slow ("not answering…") */ linked: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; /** one not made yet: when it was last typed in, or begun */ typed?: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; /** …or it ended without an answer: that, cut off, or the person stopped it */ noAnswer?: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */

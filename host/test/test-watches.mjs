@@ -11,6 +11,8 @@ import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
 import { BUDGET, BUDGET_STATE, WakeBudget } from "../src/watches/budget.ts";
 import { BACKSTOP, PER_CONVERSATION, openWatches, sameFile, validateSpec } from "../src/watches/watches.ts";
+import { ToolTable } from "../src/tools/table.ts";
+import { registerWatchTools } from "../src/tools/watch-tools.ts";
 import { watchReach } from "../src/watches/reach.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -349,6 +351,13 @@ await part("what each wake came from, as it was then", async () => {
 await part("the wake budget used up: told which watch used it", async () => {
   // (each limit in words, to the person and to the agent, once a day)
   let t = Date.parse("2026-12-27T00:00:00Z"); const said = [], file = join(home, "used.json"), costs = (c) => c === "paid";
+{ // (by itself the host has no number that holds wakes: what one agent gets is in turn-rate.ts. The person's own is kept to)
+  let t = Date.UTC(2026, 11, 30); const said = [], B = new WakeBudget({ file: join(home, "none.json"), now: () => t, active: () => ["a", "b"], notice: (c, x) => said.push(x) });
+  for (let i = 0; i < 300; i++) { B.record("a"); t += 100; }
+  ok(B.room("a") && B.spent("a") === null && !said.length, "no number set: a busy agent's wakes aren't held, and nobody is told", said);
+  B.set({ daily: 200 }); ok(!B.room("a") && B.spent("a").of === "host" && said.length === 1, "the person's own number holds what's past it", said);
+  B.set({ daily: null }); ok(B.room("a"), "\u2026and none once they take it away");
+}
   const mk = () => new WakeBudget({ file, now: () => t, active: () => ["a", "b", "c", "d"], costs, notice: (c, x) => said.push(["person", c, x]), tell: (c, x) => said.push(["agent", c, x]), called: (k) => `the watch ${k} (new lines in "${k}.log")` });
   let b = mk(); b.set({ daily: 40 });
   const use = (c, k, n) => { for (let i = 0; i < n; i++) { t += 1000; b.record(c, `${c}${k}${t}`, t, false, k); } };
@@ -862,7 +871,7 @@ await part("the assembled host", async () => {
     const bad = await H.tools.call(id, "watch", { kind: "command", command: "ls" });
     ok(bad.isError || /Not watching|must be one of|enum/.test(bad.text), "a command watch through the tool: refused", bad.text);
     const list = (await client.call("sensor.list", {})).result;
-    ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 2000, "sensor.list: one overview of what can wake the agents, with the budget (2,000 a day)", list);
+    ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 20000, "sensor.list: one overview of what can wake the agents, with the budget (20,000 a day)", list);
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
     ok(list.budget.paidDaily === 100 && (await client.call("sensor.budget", { paidDaily: 99 })).error?.code === -32602 &&
@@ -1382,5 +1391,22 @@ await part("a wake over a restart", async () => {
     ok(!early && late, "a count saved by an older host, which says only when its first wake was: kept until a day after its last could have been", { early, late });
   }
   });
+}
+// ---- GitHub can't be read: said as the watch is set, and once more if that lasts half an hour, till a look works again
+{
+  const root = join(home, "blind"), T = new ToolTable(), got = []; mkdirSync(root, { recursive: true });
+  let at = Date.UTC(2026, 0, 2), works = false;
+  const checker = { ghJson: async () => (works ? { status: "ok", json: { state: "OPEN", headRefOid: "a".repeat(40), statusCheckRollup: [], comments: [], labels: [], title: "t", url: "" }, at } : { status: "unavailable", error: "gh isn't\nsigned in", at }) };
+  const make = () => openWatches({ dir: root, checker, hostPath: () => null, now: () => at, deliver: (_c, _id, text) => { got.push(text); return true; }, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 10, read: 0 } });
+  let W = make(); registerWatchTools(T, W);
+  const nap = () => new Promise((r) => setTimeout(r, 60)), said = () => got.join("\n").match(/it hasn't been able to look since/g)?.length ?? 0;
+  const set = async (a) => (await T.call("c".repeat(26), "watch", a)).text, pass = async (m) => { at += m * 60_000; for (let i = 0; i < 2; i++) { await W.pollNow(); await nap(); } };
+  const a = await set({ kind: "pr", repo: "a/b", number: 1 }), b = await set({ kind: "repo", repo: "a/b", events: ["issue"] });
+  ok([a, b].every((x) => /^It's set, but it can't look: ".*gh isn't signed in"\. /.test(x) && /\nWatching: w[0-9a-f]{8}: /.test(x)), "a watch that can't read GitHub says so as it's set", [a, b]);
+  await pass(20); ok(said() === 0, "not a second time at once", got);
+  await pass(11); ok(said() === 2 && /since 2026-01-02 00:00 UTC/.test(got.join()), "after half an hour each says it", got);
+  await pass(60); W.stop(); W = make(); await pass(60); ok(said() === 2, "…once, also over a restart", got);
+  works = true; await pass(1); works = false; await pass(1); ok(said() === 2, "a look that worked, and one that didn't: nothing yet", got); await pass(31); ok(said() === 4, "…and it's news again after another half hour", got);
+  works = true; W.stop(); const T2 = new ToolTable(); W = make(); registerWatchTools(T2, W); const c = (await T2.call("c".repeat(26), "watch", { kind: "pr", repo: "a/b", number: 2 })).text; ok(/^Watching: /.test(c), "one that can look: as ever", c); W.stop();
 }
 await done();

@@ -2977,7 +2977,8 @@ thunky 1.1.0 and @leichtgewicht/ip-codec 2.0.5, all MIT.
 
 Source: https://github.com/shinyoshiaki/werift-webrtc
 
-Copyright (c) shinyoshiaki (its package names the author, and no other holder)
+werift: MIT by its package.json, which names shinyoshiaki as the author; the package has no licence file
+of its own and names no holder
 Copyright (c) 2015, 2016, 2018 Mathias Buus (multicast-dns, dns-packet, thunky)
 Copyright (c) 2021 Martin Heidegger (ip-codec)
 

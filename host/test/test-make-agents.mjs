@@ -43,6 +43,16 @@ try {
   const again = await cli("new", "solo");
   ok(again.code === 0 && /@solo  there already: left alone/.test(again.out) && count() === 1 && H.chats.get(S).meta.title === "Solo work", "the same name again: said, and nothing changed", again);
 
+  // ================= on an open model
+  const none = await cli("new", "opal", "--on", "open", "--model", "acme/one"), bare = await cli("new", "opal", "--on", "open"), more = await cli("new", "opal", "--on", "open", "--model", "acme/one", "--account", "claude-7", "--folder", "p7");
+  ok([none, bare, more].every((r) => r.code === 1) && /no open model here is called so\. There's none yet/.test(none.err) && /opal: model: which of this computer's open models/.test(bare.err) && /account: an open model has none/.test(more.err) && /folder: an open model has none/.test(more.err) && count() === 1, "an open model: one this computer has, and neither a sign-in nor a folder; else nothing is made", [none, bare, more]);
+  const om = (model, base) => H.models.add(base ? { provider: "endpoint", model, base } : { provider: "openrouter", model, key: `sk-or-v1-${"b2".repeat(20)}` }).id, one1 = om("acme/one"), two = om("acme/two"), twoB = om("acme/two", "http://127.0.0.1:9/v1");
+  const both = await cli("new", "opal", "--on", "open", "--model", "acme/two"), odd1 = await cli("new", "opal", "--on", "open", "--model", "acme/three");
+  ok(both.code === 1 && both.err.includes(two) && both.err.includes(twoB) && odd1.code === 1 && /There are: acme\/one, acme\/two/.test(odd1.err) && !/sk-or/.test(both.err + odd1.err) && count() === 1, "…two of one name: told apart by their ids; none of that name: which there are", [both, odd1]);
+  const opal = await cli("new", "opal", "--on", "open", "--model", "acme/one"), byId = await cli("new", "opal2", "--on", "open", "--model", twoB), O = H.chats.get(chatOf("opal")).meta;
+  ok(opal.code === 0 && O.agent === "open" && O.model === one1 && byId.code === 0 && H.chats.get(chatOf("opal2")).meta.model === twoB && /@opal +idle +an open model, acme\/one/.test((await cli("list")).out), "…made on it, by its name or its id, and listed so", [opal, byId, O, (await cli("list")).out]);
+  for (const n of ["opal", "opal2"]) H.chats.remove(chatOf(n));
+
   // ================= four by number, each with its words, spaced
   file("briefs/b7.md", "Brief seven for {n}."); file("briefs/b8.md", "Brief eight.");
   const F = file("list.json", [{ name: "solo", first_text: "not for one that's there" }, { name: "tests{n}", n: "7-8", model: "opus", folder: "~/p{n}", account: "claude-{n}", tags: "suites", first: "briefs/b{n}.md" }]);

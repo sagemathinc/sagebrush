@@ -4,8 +4,9 @@
 //   bun host/test/test-board.mjs
 // ci: checks.1 order=61 runner=bun
 import "../../web/own-home.mjs";
-import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SLOW_MS } from "../src/pace.ts";
 import { CLAIM_MS, openBoard, PER_HOUR, POSTS_MAX, QUIET_DAYS, quoted, TEXT_MAX } from "../src/board/store.ts";
 import { OpenModelDriver } from "../src/agents/openmodel/driver.ts";
 import { openPerson } from "../src/board/person.ts";
@@ -156,13 +157,75 @@ const macKey = new Uint8Array(32).fill(7);
   const b4 = open(), D = { conversation: "d".repeat(16) }, busy = b4.post({ title: "Busy", text: "0" }, D, host).thread.id;
   for (let i = 1; i < PER_HOUR; i++) b4.reply(busy, { text: `${i}` }, D, host);
   const over = b4.reply(busy, { text: "over" }, D, host);
-  b4.reply(busy, { text: "over 2" }, D, host);
-  ok(!over.ok && /in the last hour/.test(over.why) && told.filter((x) => x[0] === D.conversation).length === 1, "too many posts in an hour: refused, and the person told once", told);
+  ok(!over.ok && /not posted: that's 300 from you.*past 300 one goes every 30 seconds\. The next can go in 30 seconds, at \d\d:\d\d:\d\d UTC\. Go on with your other work/.test(over.why) && told.length === 0, "past so many posts in an hour: too early, and when the next one can go; the person isn't told", [over, told]);
+  ok(!b4.claim(busy, D, host).ok, "…a claim counts as one");
+  t += SLOW_MS;
+  ok(b4.reply(busy, { text: "slowly" }, D, host).ok && !b4.reply(busy, { text: "at once" }, D, host).ok, "…at that time: one, and the next again later");
   ok(b4.reply(busy, { text: "another's" }, A, host).ok, "…others still post");
   t += 3_600_001;
   ok(b4.reply(busy, { text: "later" }, D, host).ok, "…and so does it, later");
   for (let i = 0; b4.get(busy).posts.length < POSTS_MAX && i < 600; i++) { if (i % 50 === 0) t += 3_600_001; b4.reply(busy, { text: `n${i}` }, D, host); }
   ok(b4.get(busy).posts.length === POSTS_MAX && /start a new one/.test(b4.reply(busy, { text: "x" }, A, host).why), "a thread that's full: said");
+}
+
+// ---- a full board: what's done goes first, and is still there to read
+{
+  { const dir = join(home, "board-two"); mkdirSync(dir, { recursive: true }); let t = Date.parse("2026-12-23T12:00:00Z");
+    const b = openBoard({ dir, macKey, now: () => t, known: () => [], most: 2, person: openPerson({ dir, host: "attic", place: "attic (abcd)", macKey, now: () => t }), log: () => {} }), all = b.scopesFor([]), make = (title) => b.post({ title, text: "x", kind: "note", scope: "host" }, A, all);
+    const quiet = make("Quiet for long").thread.id; t += 35 * 86_400_000; const over = make("Soon over").thread.id; b.done(over, "Done.", A, all); t += 25 * 3_600_000;
+    ok(make("One more").ok && b.get(quiet) && !b.get(over), "one that's done goes before one that's quiet for longer"); }
+  const dir = join(home, "board-full"), HOUR = 3_600_000, P = { device: "phone-key" };
+  mkdirSync(dir, { recursive: true });
+  let t = Date.parse("2026-12-23T12:00:00Z");
+  const logs = [], open = (most = 6) => openBoard({ dir, macKey, now: () => t, known: () => [], most, person: openPerson({ dir, host: "attic", place: "attic (abcd)", macKey, now: () => t }), log: (s) => logs.push(s) });
+  let b = open(), n = 0;
+  const host = b.scopesFor([]), docs = b.scopesFor(["docs"]), old = join(dir, "old"), at = (id) => join(dir, "threads", `${id}.json`);
+  const make = (kind = "note", scope = "host") => b.post({ title: `Heron ${["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu"][n]} ${n++}`, text: "x", kind, scope }, A, docs);
+  const [quiet, first, second, asks, prop] = [make(), make("note", "group:docs"), make(), make("question"), make("proposal")].map((r) => r.thread.id), said = b.personPost({ title: "Mind this", text: "Not on Fridays." }, P).thread.id;
+  t += 40 * 24 * HOUR;
+  ok(b.done(second, "Done.", A, docs).ok, "(one is done)"); t += HOUR;
+  ok(b.done(first, "Done.", A, docs).ok && b.done(prop, "Done.", A, docs).ok, "(two more, one with a proposal)");
+  const bytes = readFileSync(at(second)), r1 = make();
+  ok(r1.ok && readdirSync(old).join() === `${quiet}.json` && b.get(second), "full, nothing done for a day yet: one that's quiet for a month is put away", r1);
+  const r2 = make();
+  ok(!r2.ok && /^the board holds its 5,000 threads, and none can be put away now: the next one can in 23 hours, at 2027-02-02 12:00 UTC\. Reply in a thread there is/.test(r2.why) && b.list(docs, ["open", "claimed", "done", "quiet"]).length === 6, "none may go: refused, with what to do and when the next one can go", r2.why);
+  t += 23 * HOUR - 1; const r3 = make(); t += 1;
+  const r4 = make();
+  ok(!r3.ok && r4.ok && !b.get(second) && b.get(first) && readFileSync(join(old, `${second}.json`)).equals(bytes), "done for a day: put away, the one done longest first, and not a byte of it changed", [r3, r4]);
+  t += HOUR; const r5 = make(), r6 = make();
+  ok(r5.ok && !b.get(first) && !r6.ok && [asks, prop, said].every((id) => b.get(id)), "one with a proposal the person hasn't decided, with a question that waits, or with a post of theirs that holds stays", r6);
+  // (what's put away: read by its id, and nothing more goes into it)
+  const T = new ToolTable(); let mine = docs;
+  registerBoardTools(T, b, () => "builder", () => mine);
+  const see = (id) => T.call(A.conversation, "board_read", { thread: id });
+  const seen = await see(first);
+  ok(!seen.isError && /put away as the board was full: it takes no more posts/.test(seen.text) && /Done\./.test(seen.text) && !b.search("Heron beta", docs).some((x) => x.thread.id === first), "read by its id: it's all there, and said to be put away; a search doesn't find it", seen);
+  for (const r of [b.reply(first, { text: "more" }, A, docs), b.claim(first, A, docs), b.done(first, "again", A, docs), b.personPost({ thread: first, text: "mine" }, P)]) ok(!r.ok && r.why === `thread ${first} was put away, as the board was full, and takes nothing more; nothing was posted. board_read still shows it. Start a new thread (board_post) that names ${first}`, "a post to it: refused in words", r);
+  mine = host;
+  const hidden = await see(first), refused = b.reply(first, { text: "more" }, A, host);
+  ok(hidden.isError && /there's no thread/.test(hidden.text) && refused.why === `there's no thread ${first}` && !(await see(second)).isError, "one of a group its reader is no longer in: not shown, nor said to be there", [hidden, refused]);
+  mine = docs;
+  writeFileSync(join(dir, "secret.json"), readFileSync(join(old, `${second}.json`)));
+  for (const id of ["../secret", `../old/${second}`, `${second}\n`, `${second}.json`, second.toUpperCase(), ["x"], {}]) ok(b.away(id, docs) === undefined && (await see(id)).isError, `no thread's id: ${JSON.stringify(id)}`);
+  const file = join(old, `${second}.json`), was = readFileSync(file, "utf8");
+  writeFileSync(file, was.replace("Done.", "Gone."));
+  ok(/CHANGED OUTSIDE SAGEBRUSH/.test((await see(second)).text), "its file changed there: said, as for any other");
+  writeFileSync(file, was);
+  // (a post while threads are put away is in its thread, or is refused)
+  b = open(8); let kept = 0, lost = 0; const ids = [];
+  for (let i = 0; i < 200; i++) {
+    const x = b.post({ title: `Osprey ${i.toString(2)} ${i}`, text: "x" }, { conversation: String.fromCharCode(97 + (i % 26)).repeat(16) }, host);
+    if (x.ok) { ids.push(x.thread.id); b.done(x.thread.id, `end ${i}`, x.thread.posts[0].by, host); }
+    const to = ids.at(-3); t += 9 * HOUR;
+    if (to) { const r = b.reply(to, { text: `late ${i}` }, B, host); if (r.ok) kept++; const f = [at(to), join(old, `${to}.json`)].find((p) => existsSync(p)); if (!f || r.ok !== readFileSync(f, "utf8").includes(`late ${i}"`) || (!r.ok && !/was put away|takes no more/.test(r.why))) lost++; }
+  }
+  ok(kept > 50 && lost === 0 && ids.every((id) => existsSync(at(id)) !== existsSync(join(old, `${id}.json`))) && readdirSync(old).length > 50, "200 posts while threads are put away: none is missing, and each thread is in one place", [kept, lost, readdirSync(old).length]);
+  // (a post of the person's whose time is over doesn't bring its thread back)
+  t += 48 * HOUR;
+  const until = b.personPost({ title: "Until noon", text: "Hands off.", until: t + HOUR }, P);
+  if (!until.ok) throw new Error(until.why);
+  t += 2 * HOUR; renameSync(at(until.thread.id), join(old, `${until.thread.id}.json`));
+  ok(!open(8).get(until.thread.id), "put away with a post of the person's that held until a time: it stays away at the next start");
 }
 
 // ---- a known key of 8 to 15 characters: masked in what's posted, refused in a name

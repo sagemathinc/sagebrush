@@ -37,7 +37,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { ChatMeta } from "../chats/log.ts";
 import { limitedUntil, limitWindows, MOVE_COLD, MOVE_WARM, nearlyFull, Pool, type Used, usedOf, weekScore } from "../pool.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
-import { AGENT_KINDS, agentName, type AgentKind, type AgentPrograms, type SignInStatus } from "./programs.ts";
+import { AGENT_KINDS, agentName, SIGN_IN_WAYS, type SignInWay, type AgentKind, type AgentPrograms, type SignInStatus } from "./programs.ts";
 import { askLimits as askProgram } from "./ask-limits.ts";
 import { claudeModel } from "./claude-models.ts";
 import type { Account } from "./turn.ts";
@@ -122,7 +122,8 @@ const TELL_MS = 500;
 export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean; chats?: string[]; /** how much of it is used (pool.ts); {}: its program has said nothing of that yet */ usage: Used; /** now() only: the program is being asked */ asking?: true };
 /** A program and its sign-ins. `managed`: false for a program given as the host started (SB_CLAUDE, SB_CODEX), whose
  *  sign-in isn't the host's to change. */
-export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; /** not installed: how many bytes installing it downloads */ size?: number; managed: boolean; accounts: AccountView[]; /** now() only: the program is still looked for */ asking?: true };
+const waysOf = (k: AgentKind) => (k === "claude" ? SIGN_IN_WAYS : undefined), waysSaid = (k: AgentKind) => { const ways = waysOf(k); return ways ? { ways } : {}; };
+export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; /** not installed: how many bytes installing it downloads */ size?: number; managed: boolean; /** more than one way to sign in: their names, for term.open */ ways?: readonly string[]; accounts: AccountView[]; /** now() only: the program is still looked for */ asking?: true };
 /** A refusal in the host's own words: the only errors a client is told as they are. */
 export class AccountError extends Error {}
 
@@ -372,7 +373,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   const heard = (): AgentAccounts[] => AGENT_KINDS.map((agent) => {
     const t = there.get(agent);
     if (!t) return { agent, name: agentName(agent), installed: false, managed: true, accounts: [], asking: true };
-    return { agent, name: agentName(agent), installed: t.installed, ...sized(agent, t.installed), managed: t.managed, accounts: listed(agent).map((s): AccountView => {
+    return { agent, name: agentName(agent), installed: t.installed, ...sized(agent, t.installed), managed: t.managed, ...waysSaid(agent), accounts: listed(agent).map((s): AccountView => {
       const c = known.get(kid(s)), v = viewOf(s, t.managed);
       return { ...v, signedIn: t.installed && c?.signedIn === true, ...(t.installed && c?.signedIn && c.who ? { who: c.who } : {}), ...(!t.installed || c?.signedIn !== undefined ? {} : c ? { unknown: true } : { asking: true }) };
     }) };
@@ -557,7 +558,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       return { ...choice };
     },
     /** The subscription for this conversation's next turn: always one of its program's (or the default sign-in). */
-    account(meta: ChatMeta): Account {
+    account(meta: ChatMeta, /** its provider's filter stopped it, and the person hasn't seen to that: it moves to no other by itself */ stay = false): Account {
       const k = meta.agent as AgentKind, pool = pools.get(k);
       if (!AGENT_KINDS.includes(k)) { turnOn.delete(meta.id); return DEFAULT_ACCOUNT; } // (an open model has no sign-in)
       const on = (s: AccountSpec) => { ready(s); if (current.get(key(meta)) !== s.id) { current.set(key(meta), s.id); chosenOn.delete(key(meta)); keepCurrent(); } turnOn.set(meta.id, placeOf(s)); return toAccount(s); };
@@ -579,6 +580,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
         p = !choice.move || chosenOn.has(key(meta)) ? stays : pool.pick(cur, now, usable, cold ? MOVE_COLD : MOVE_WARM, model);
         better = cur !== undefined && "id" in stays && stays.id === cur && "id" in p && p.id !== cur;
         if (better && o.holds?.(k, meta.id)) { p = stays; better = false; }
+        if (stay && cur !== undefined && usable(cur)) { p = { id: cur }; better = false; }
       } catch (e) { log(`the subscription pool couldn't pick: ${(e as Error).message}`); }
       // (none can take a turn now: its own, but never one signed out while another is there, nor one on its way out)
       const kept = isFree(mine) && usable(mine!) ? mine : undefined, next = "next" in p && isFree(p.next) ? p.next : undefined;
@@ -679,7 +681,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
           const v = viewOf(s, managed);
           return { id: v.id, key: v.key, signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: v.removable, inUse: v.inUse, ...(v.chats ? { chats: v.chats } : {}), usage: v.usage };
         }));
-        return { agent, name: agentName(agent), installed: !!f, ...sized(agent, !!f), managed, accounts };
+        return { agent, name: agentName(agent), installed: !!f, ...sized(agent, !!f), managed, ...waysSaid(agent), accounts };
       }));
     },
     /** The same at once, as last heard (`asking`: not heard yet), and asked again behind it: `changed` when that finds
@@ -756,10 +758,11 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     }),
     /** What a terminal on this host runs to sign this one in, or null (no such sign-in, or not the host's to change). For
      *  the host's own terminal only: never in an answer. */
-    signIn(agent: AgentKind, id: string): { argv: string[]; env: Record<string, string> } | null {
+    signIn(agent: AgentKind, id: string, way?: string): { argv: string[]; env: Record<string, string> } | null {
       const s = spec(agent, id);
       if (!s || leaving.has(placeOf(s)) || folderOf(s) === "replaced" || (o.programs?.find(agent)?.how ?? "given") === "given") return null;
-      const argv = o.programs!.signInCommand(agent);
+      if (way !== undefined && !waysOf(agent)?.some((w) => w === way)) return null;
+      const argv = o.programs!.signInCommand(agent, way as SignInWay | undefined);
       if (argv) ready(s);
       return argv && { argv, env: envOf(s) };
     },

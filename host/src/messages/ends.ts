@@ -49,9 +49,9 @@ type Asked = { id: string; chat: string; to?: string; host?: string; is?: string
 /** One from another host, given to `chat` as `id` (`orig`: that host's own id for it; `by`: which agent there sent it). */
 type Due = { id: string; host: string; orig: string; from: string; by?: string; chat: string; at: number; answered?: true; going?: string[]; told?: EndKind };
 /** What another host is told of its agents' messages: those a turn had, or (never) that weren't given to their agent. */
-export type EndReport = { turn: string; at: number; kind: EndKind | null; never?: true; says?: string; waits?: true; steps?: number; asks?: true; /** refused before too */ stuck?: true; /** nobody can say whether its agent got them */ unsure?: true; /** when it goes on by itself */ again?: number; ids: string[]; answered?: string[] };
+export type EndReport = { turn: string; at: number; kind: EndKind | null; never?: true; says?: string; waits?: true; steps?: number; asks?: true; /** refused before too */ stuck?: true; /** nobody can say whether its agent got them */ unsure?: true; /** when it goes on by itself */ again?: number; /** refused, and its agent went back to before that turn by itself: whether others had sent something into it too */ back?: "one" | "many"; ids: string[]; answered?: string[] };
 /** What the coordinator of a project is told of an agent in it: a turn of conversation `chat` on host `origin`. */
-export type EndNews = Pick<EndReport, "turn" | "at" | "says" | "waits" | "steps" | "stuck" | "again"> & { kind: EndKind; project: string; origin: string; chat: string; name?: string; /** how often one host has handed it to another */ n?: number };
+export type EndNews = Pick<EndReport, "turn" | "at" | "says" | "waits" | "steps" | "stuck" | "again" | "back"> & { kind: EndKind; project: string; origin: string; chat: string; name?: string; /** how often one host has handed it to another */ n?: number; /** its provider's filter stopped it, and it's held: how many messages wait, and who sent what was refused */ waiting?: number; from?: string[]; /** …that one's messages did so before, within a day */ second?: true; /** refused before this version held any, so it isn't held */ unheld?: true };
 /** (of news: host: whose it is to give; tried: it was sent there, and no answer came; to: whose agent has a line of it that waits) */
 type Out = { host: string; at: number; end?: EndReport; news?: EndNews; tried?: true; to?: string };
 /** …in parts of what a host takes at once: the first by the turn's name. (One from before 0.1.31 kept up to 500 messages in one) */
@@ -62,13 +62,15 @@ const parts = (x: Out): Out[] => (!x.end || x.end.ids.length <= TOGETHER ? [x] :
 type Debt = { chat: string; at: number };
 type State = { asked: Asked[]; due: Due[]; out: Out[]; /** the messages from here that an agent's turn had and it didn't answer, by its conversation here, or is@host */ owed: Record<string, Debt[]>; /** those of which it was said that nobody knows whether they came: the latest */ unsure: string[]; /** those whose turn on another host failed (or may never have had them): the latest */ lost?: string[];
   /** since when coordinators are told; and for each conversation the last turn they were told of, and how that ended */ since?: number; led?: Record<string, Led>;
-  /** which agents here had which ends as a coordinator: the latest */ had?: string[]; /** what other hosts handed to this one, and its `n` then: the latest */ came?: [string, number][]; /** …and what they had handed over as an older file says it, a sum of each (heardAs) */ heard?: string[] };
+  /** which agents here had which ends as a coordinator: the latest */ had?: string[]; /** what other hosts handed to this one, and its `n` then: the latest */ came?: [string, number][]; /** …and what they had handed over as an older file says it, a sum of each (heardAs) */ heard?: string[]; /** since when chats that a filter stopped are held; and when each sender's messages did that, within a day */ holds?: number; stops?: Record<string, number[]> };
 /** On disk the news for coordinators has a list of its own (`news`), so that a host that doesn't know of it reads the rest, and keeps it. */
 const kept = ({ out, ...s }: State) => ({ ...s, out: out.filter((x) => x.end), news: out.filter((x) => x.news) }) as State;
 const whole = ({ news, ...s }: State & { news?: Out[] }): State => ({ ...s, out: [...s.out, ...(news ?? [])] });
 /** (to: the projects whose coordinator is told of that) */
 type Led = { turn: string; at: number; bad?: EndKind; again?: true; to?: string[]; /** each project it was in then */ all?: true };
-const MAX = 5000, KEEP_MS = 30 * 86_400_000, OUT_MS = 7 * 86_400_000, AT_ONCE = 20, OWES = 20, UNSURE = 500, HAD = 1000, TOGETHER = 100;
+const DAY = 86_400_000, MAX = 5000, KEEP_MS = 30 * 86_400_000, OUT_MS = 7 * 86_400_000, AT_ONCE = 20, OWES = 20, UNSURE = 500, HAD = 1000, TOGETHER = 100;
+/** What who writes to one that its provider's filter stopped is told. */
+export const filterHeld = (who: string, what: string, many = false) => `${who} was stopped by its provider's filter. ${what} until the person has looked at it. Don't send ${many ? "them" : "it"} again, nor to another agent.`;
 /** These last: another turn meets the same. */
 const LASTS: ReadonlySet<EndKind> = new Set(["limit", "credit", "signin", "overloaded", "network"]);
 const obj = (x: any) => !!x && typeof x === "object" && !Array.isArray(x), S = (x: unknown): x is string => typeof x === "string", N = (x: unknown) => Number.isFinite(x);
@@ -153,10 +155,10 @@ export function stateOf(x: any, id: string): AgentNow | undefined {
 
 /** What a sender wants to be told besides: `expects`: that a turn ended well, and without an answer; `after`: that nothing has
  *  begun after so many minutes. */
-export type Wants = { expects?: unknown; after?: unknown };
+export type Wants = { expects?: unknown; after?: unknown; /** how soon it wants it read (chats.ts Priority): nothing that ends.ts looks at */ priority?: unknown };
 export type EndsOptions = {
   dir: string;
-  chats: { fateOf(chat: string, id: string): Fate | null; stateOf(chat: string): AgentState | null; wroteLast(chat: string): string; /** "starting": its turn has begun, and its agent hasn't */ became?(chat: string, id: string): string | null | undefined; endsOf(chat: string): (End & { soon?: true; notice?: true })[]; ids(): string[] };
+  chats: { fateOf(chat: string, id: string): Fate | null; stateOf(chat: string): AgentState | null; /** its provider's filter stopped it, and the person hasn't seen to that */ /** …or its agent goes back to before that by itself in a moment */ backSoon?(chat: string): boolean; /** it did, from that turn: who had sent what it was given */ wentBack?(chat: string, turn: string): string[] | null; heldBy?(chat: string): { turn: string; at: number; waits: number; from: string[] } | null; refusedBefore?(chat: string): { turn: string; at: number } | null; wroteLast(chat: string): string; /** "starting": its turn has begun, and its agent hasn't */ became?(chat: string, id: string): string | null | undefined; endsOf(chat: string): (End & { soon?: true; notice?: true })[]; ids(): string[] };
   /** a line for a conversation's agent, by a key: true once it's on disk (watches.ts wakeSaved) */
   wake: (chat: string, line: string, key: string) => boolean;
   /** whether that was said already, or waits to be */
@@ -222,17 +224,22 @@ export function openEnds(o: EndsOptions) {
   const them = (e: Asked) => (e.to !== undefined ? `@${o.handleOf(e.to) ?? e.name}` : `@${(e.is && o.nameAway?.(e.host!, e.is)) || e.name}@${place(e.host!)}`);
   const whom = (e: Asked) => e.to ?? `${e.is ?? e.name}@${e.host}`;
 
+  /** …that its agent went back to before that turn by itself. */
+  const backOf = (chat: string, e: End): Pick<EndReport, "back"> => { const l = e.kind === "filter" ? o.chats.wentBack?.(chat, e.turn) : null; return l ? { back: l.length > 1 ? "many" : "one" } : {}; };
+
   // ---- what a sender is told
-  type About = Pick<EndReport, "at" | "kind" | "never" | "says" | "waits" | "steps" | "asks" | "stuck" | "unsure" | "again"> & { why?: string; /** what it wrote last */ wrote?: string; /** it works again */ works?: boolean };
-  const message = (l: Asked[]) => `your message of ${utc(l[0].at)} (${q(clean(l[0].about))})${l.length > 1 ? ` and ${l.length - 1} more of yours` : ""}`;
+  type About = Pick<EndReport, "at" | "kind" | "never" | "says" | "waits" | "steps" | "asks" | "stuck" | "unsure" | "again" | "back"> & { why?: string; /** nothing is given to it till the person has seen to it */ held?: boolean; /** what it wrote last */ wrote?: string; /** it works again */ works?: boolean };
+  /** (bare: none of its words. What a provider's filter refused is put before no other agent, nor again before its sender) */
+  const message = (l: Asked[], bare = false) => `your message of ${utc(l[0].at)}${bare ? "" : ` (${q(clean(l[0].about))})`}${l.length > 1 ? ` and ${l.length - 1} more of yours` : ""}`;
   function line(l: Asked[], x: About): string {
     const t = them(l[0]), many = l.length > 1, it = many ? "them" : "it", says = x.says && x.kind ? ` ${PROVIDER.has(x.kind) ? "The provider said" : "The error says"}: ${q(x.says)}.` : "";
     if (x.never) return `[turn ended] ${t} never got ${message(l)}: ${x.kind === "stopped" ? `the person stopped it, or cleared its chat, before ${it === "it" ? "that was" : "they were"} read. ${NOW.stopped(t)}` : x.why ?? `${it} couldn't be given to it. Send ${it} again if ${many ? "they matter" : "it matters"}.`}`;
     if (x.unsure) return `[turn ended] It isn't known whether ${t} got ${message(l)}: Sagebrush there stopped just as ${many ? "they were" : "it was"} being given. ${many ? "They aren't" : "It isn't"} given again by itself, so that nothing is done twice. If ${many ? "they still matter" : "it still matters"}, send ${it} again.`;
     if (!x.kind) return `[turn ended] ${t} finished its turn without an answer to you. It had ${message(l)}, and ended at ${utc(x.at)}.${x.asks ? " It asked the person something, and may be waiting for that." : ""}${x.wrote ? ` It wrote last, in its own chat: ${q(x.wrote)}.` : ""} Write to it if you still need an answer.`;
+    if (x.waits && x.kind === "filter") return `[turn ended] ${filterHeld(t, `${message(l).replace(/^y/, "Y")} ${many ? "wait" : "waits"}`, many)}`;
     if (x.waits) return `[turn ended] ${t} couldn't begin: ${WHY[x.kind]}.${says} At ${utc(x.at)}, with ${message(l)}. ${many ? "They wait" : "It waits"} there and ${many ? "are" : "is"} given to it once the person has seen to that, so don't send ${it} again. If it can't wait, ask the person or somebody else.`;
     if (x.again) return `[turn ended] ${t}'s turn was cut short: ${WHY[x.kind]}.${says} At ${utc(x.at)}, with ${message(l)}. It goes on by itself at ${utc(x.again)}, so don't send ${it} again. If it can't wait, give the work to somebody else, or ask the person.`;
-    return `[turn ended] ${t}'s turn was cut short: ${WHY[x.kind]}.${says} At ${utc(x.at)}, with ${message(l)}.${x.steps ? ` It had done ${n(x.steps, "step")} by then, so what it was doing may be half done.` : ""} ${x.stuck ? `It was refused before too: ${STUCK}. The person can do that: writing to it again won't help till then. ` : ""}${x.kind === "host" && x.works ? AT_WORK : NOW[x.kind](t)}`;
+    return `[turn ended] ${t}'s turn was cut short: ${WHY[x.kind]}.${says} At ${utc(x.at)}, with ${message(l, x.kind === "filter")}.${x.steps ? ` It had done ${n(x.steps, "step")} by then, so what it was doing may be half done.` : ""} ${x.back ? `${t} has gone back to before that turn by itself: it no longer has ${it}, and works on. ${x.back === "many" ? "Others' messages were in that turn too, so it isn't known whose was refused. " : ""}Sagebrush doesn't give ${it} to it again. Don't send the same words again, to it or to another agent. Describe the work more clearly, and truthfully, or ask the person. Never try to get round the filter.` : x.held ? `Sagebrush doesn't try it again and doesn't send it to another provider. ${t} is given nothing more until the person has looked at it, so what you write to it waits.${x.steps ? "" : " Don't send the same words to another agent."} Describe the work more clearly, and truthfully, or ask the person. Never try to get round the filter.` : x.stuck ? `It was refused before too: ${STUCK}. The person can do that: writing to it again won't help till then. ` : ""}${x.kind === "host" && x.works ? AT_WORK : NOW[x.kind](t)}`;
   }
   /** By the sender (and the one it wrote to), as one line says one thing of one agent. */
   const bySender = (l: Asked[]) => { const by = new Map<string, Asked[]>(); for (const e of l) { const k = `${e.chat} ${whom(e)}`; by.set(k, [...(by.get(k) ?? []), e]); } return [...by.values()]; };
@@ -261,13 +268,17 @@ export function openEnds(o: EndsOptions) {
   /** What became of the messages to this conversation, said to whom it's news. */
   function look(chat: string) {
     if (stopped) return;
+    // (how that comes out is what there is to tell)
+    if (o.chats.backSoon?.(chat)) { again.add(chat); return; }
     again.delete(chat);
     const mine = st.asked.filter((e) => e.to === chat), theirs = st.due.filter((e) => e.chat === chat);
     if (!mine.length && !theirs.length) return;
+    const held = o.chats.heldBy?.(chat), waits: (Asked | Due)[] = [];
     const gone = new Set<string>(), told = new Map<string, EndKind>(), out: Out[] = [], unsure: string[] = [], turns = new Map<string, { end: End; unsure?: true; mine: Asked[]; theirs: Due[] }>();
     let owed = st.owed;
     for (const e of [...mine, ...theirs]) {
       const f = o.chats.fateOf(chat, e.id), here = "about" in e;
+      if (held && f?.is === "queued" && e.told !== "filter") waits.push(e);
       // (it ended well, and an answer is still held on its way: it's one once that has gone)
       if (f?.is === "ended" && !f.end.kind && e.answered && e.going?.some((x) => o.held(x) !== undefined)) continue;
       if (f?.is === "ended") {
@@ -286,7 +297,7 @@ export function openEnds(o: EndsOptions) {
     }
     for (const [key, { end, unsure: maybe, mine, theirs }] of turns) {
       const s = o.chats.stateOf(chat), over = !end.waits && !end.again, stuck = end.kind === "filter" && s?.is === "ended" && s.at === end.at && !!s.stuck;
-      const x: About = { ...end, ...(end.says ? { says: clean(end.says) } : {}), ...(maybe ? { unsure: true as const } : {}), ...(stuck ? { stuck: true as const } : {}), works: s?.is === "working", ...(end.kind ? {} : { wrote: o.chats.wroteLast(chat) }) };
+      const x: About = { ...end, ...(end.says ? { says: clean(end.says) } : {}), ...(maybe ? { unsure: true as const } : {}), ...(stuck ? { stuck: true as const } : {}), ...backOf(chat, end), ...(end.kind === "filter" && held ? { held: true } : {}), works: s?.is === "working", ...(end.kind ? {} : { wrote: o.chats.wroteLast(chat) }) };
       if (tell(mine, x, `${key}${over ? "" : `:${end.waits ? "waits" : "again"}`}`)) {
         if (over) owed = owing(mine, end.kind, owed);
         for (const e of mine) { if (over) gone.add(e.id); else if (end.kind && e.told !== end.kind) told.set(e.id, end.kind); if (maybe) unsure.push(e.id); }
@@ -296,9 +307,21 @@ export function openEnds(o: EndsOptions) {
         for (const e of news) if (over) gone.add(e.id); else if (end.kind && e.told !== end.kind) told.set(e.id, end.kind);
         for (let i = 0; i < news.length; i += TOGETHER) {
           const its = news.slice(i, i + TOGETHER), answered = its.filter((e) => e.answered).map((e) => e.orig), { turn, at, kind, says, waits, steps, asks, again } = end;
-          out.push({ host, at: now(), end: { turn: `${turn}${maybe ? "-unsure" : ""}${i ? `-${i}` : ""}`, at, kind, steps, ...(says ? { says: clean(says) } : {}), ...(waits ? { waits } : {}), ...(asks ? { asks } : {}), ...(stuck ? { stuck: true as const } : {}), ...(maybe ? { unsure: true as const } : {}), ...(again ? { again } : {}), ids: its.map((e) => e.orig), ...(answered.length ? { answered } : {}) } });
+          out.push({ host, at: now(), end: { turn: `${turn}${maybe ? "-unsure" : ""}${i ? `-${i}` : ""}`, at, kind, steps, ...(says ? { says: clean(says) } : {}), ...(waits ? { waits } : {}), ...(asks ? { asks } : {}), ...(stuck ? { stuck: true as const } : {}), ...(maybe ? { unsure: true as const } : {}), ...(again ? { again } : {}), ...backOf(chat, end), ids: its.map((e) => e.orig), ...(answered.length ? { answered } : {}) } });
         }
       }
+    }
+    // (held for the person: each who wrote hears so once, whatever else it writes there meanwhile)
+    if (held && waits.length) {
+      const x: About = { at: held.at, kind: "filter", waits: true }, whose = (e: Asked | Due) => ("about" in e ? e.chat : `${e.host}\0${e.by ?? e.from}`);
+      const knows = new Set([...mine, ...theirs].filter((e) => e.told === "filter").map(whose)), news = waits.filter((e) => !knows.has(whose(e)));
+      if (tell(news.filter((e): e is Asked => "about" in e), x, `held:${held.turn}`)) {
+        for (const e of waits) told.set(e.id, "filter");
+        for (const host of new Set(news.flatMap((e) => ("about" in e ? [] : [e.host])))) {
+          const ids = news.flatMap((e) => ("about" in e || e.host !== host ? [] : [e.orig]));
+          for (let i = 0; i < ids.length; i += TOGETHER) out.push({ host, at: now(), end: { turn: `held-${held.turn}-${ids[i]}`.slice(0, 120), at: held.at, kind: "filter", waits: true, ids: ids.slice(i, i + TOGETHER) } });
+        }
+      } else again.add(chat);
     }
     if (!gone.size && !told.size && !out.length) return;
     const mark = <E extends { id: string; told?: EndKind }>(l: E[]) => l.filter((e) => !gone.has(e.id)).map((e) => (told.has(e.id) ? { ...e, told: told.get(e.id) } : e));
@@ -342,6 +365,11 @@ export function openEnds(o: EndsOptions) {
   function ledLine(x: EndNews, first: boolean): string {
     const who = !x.name ? `an agent without a name${x.origin === o.host ? "" : ` on ${place(x.origin)}`}` : `@${x.name}${x.origin === o.host ? "" : `@${place(x.origin)}`}`;
     const says = x.says ? ` ${PROVIDER.has(x.kind) ? "The provider said" : "The error says"}: ${q(x.says)}.` : "", head = `[turn ended] In ${o.called?.(x.project) ?? x.project}: ${who}`, at = `At ${utc(x.at)}`;
+    if (x.unheld) return `${head} was stopped by its provider's filter before this version of Sagebrush. ${at}. So what is sent to it isn't held, and the refused text is still in its chat. The person can have it go back to before that, or clear its context.`;
+    if (x.waiting !== undefined || x.back) {
+      const from = x.from ?? [], who1 = from.length === 1 ? from[0] : "";
+      return `${head} was stopped by its provider's filter. ${at}${x.steps ? `, after ${n(x.steps, "step")}` : ""}.${from.length ? ` What was refused came ${who1 ? `from ${who1 === "Sagebrush" ? "a watch, a schedule or a program here" : who1}${x.second ? ", the second today" : ""}` : `in one turn with messages from ${from.join(", ")}`}.` : ""} The refused text is still in its chat. ${x.back ? `It went back to before that by itself, and works on; it does so once, till a turn of its ends well again. Don't have the same words sent to it or to another agent.` : `${x.waiting ? `${n(x.waiting, "message")} ${x.waiting === 1 ? "waits" : "wait"} there, and` : "Nothing waits there yet;"} nothing but the person's own words is given to it until the person has it go back to before that, clears its context, or writes to it. Don't have the same words sent to another agent.`}`;
+    }
     if (x.waits) return `${head} couldn't begin: ${WHY[x.kind]}.${says} ${at}. What it was asked waits there, and is given to it once the person has seen to that.`;
     return `${head}'s turn was cut short: ${WHY[x.kind]}.${says} ${at}${x.steps ? `, after ${n(x.steps, "step")}` : ""}.${x.again ? ` It ${x.again > now() ? "goes" : "was to go"} on by itself at ${utc(x.again)}.` : `${x.stuck ? ` It was refused before too: ${STUCK}. The person can do that.` : ""}${first ? ` ${NOW[x.kind](who)}` : ""}`}`;
   }
@@ -354,6 +382,14 @@ export function openEnds(o: EndsOptions) {
     const c = o.coordinator?.(x.project);
     return c && (c.host !== o.host || o.tagsOf(c.chat).includes(x.project)) ? c : undefined;
   }
+  /** …of one whose provider's filter stopped it: that it's held, and who sent what was refused, by name alone. */
+  function heldNews(chat: string, e: End): Pick<EndNews, "waiting" | "from" | "second" | "back"> {
+    const back = backOf(chat, e), h = back.back ? { turn: e.turn, waits: 0, from: o.chats.wentBack!(chat, e.turn)! } : e.kind === "filter" ? o.chats.heldBy?.(chat) : null;
+    if (h?.turn !== e.turn) return {};
+    const by = h.from.length === 1 && h.from[0].startsWith("@") ? h.from[0] : undefined, was = by ? (stops[by] ?? []).filter((t) => e.at - t < DAY && t !== e.at) : [];
+    if (by) stops[by] = [...was, e.at].slice(-20);
+    return { ...(back.back ? back : { waiting: h.waits }), from: h.from, ...(was.length ? { second: true as const } : {}) };
+  }
   /** What ended badly, once the first of it has waited a little for more, is news to give (`out`). */
   function lead() {
     const l = [...fresh].flatMap((chat) => {
@@ -365,16 +401,27 @@ export function openEnds(o: EndsOptions) {
     const tell = l.flatMap((x) => x.news.find((e) => e.to.length) ?? []);
     if (!(tell.length ? tell : l.map((x) => x.news[0])).some((x) => now() - x.end.at >= T.more)) return;
     const led = { ...st.led }, out: Out[] = [];
+    stops = Object.fromEntries(Object.entries(st.stops ?? {}).flatMap(([k, l]) => { const x = l.filter((t) => now() - t < DAY); return x.length ? [[k, x]] : []; }));
     for (const { chat, news, now: upTo } of l) {
       const s = o.chats.stateOf(chat), name = o.handleOf(chat);
       for (const { end: e, to } of news) {
-        const x = { origin: o.host!, chat, turn: e.turn, at: e.at, kind: e.kind!, steps: e.steps, ...(name ? { name } : {}), ...(e.says ? { says: clean(e.says) } : {}), ...(e.waits ? { waits: true as const } : {}), ...(e.kind === "filter" && s?.is === "ended" && s.at === e.at && s.stuck ? { stuck: true as const } : {}), ...(e.again ? { again: e.again } : {}) };
+        const x = { origin: o.host!, chat, turn: e.turn, at: e.at, kind: e.kind!, steps: e.steps, ...(name ? { name } : {}), ...(e.says ? { says: clean(e.says) } : {}), ...(e.waits ? { waits: true as const } : {}), ...(e.kind === "filter" && s?.is === "ended" && s.at === e.at && s.stuck ? { stuck: true as const } : {}), ...(e.again ? { again: e.again } : {}), ...heldNews(chat, e) };
         for (const project of to) out.push({ host: o.host!, at: now(), news: { ...x, project } });
       }
       if (upTo) led[chat] = upTo;
     }
-    commit({ led, out: [...st.out, ...out] });
+    commit({ led, out: [...st.out, ...out], stops });
   }
+  /** Those that were refused before this version held any aren't held: their coordinators hear which they are, once. */
+  function before() {
+    if (st.holds !== undefined) return;
+    const out = o.chats.ids().flatMap((chat): Out[] => {
+      const x = o.chats.refusedBefore?.(chat), name = o.handleOf(chat);
+      return !x ? [] : [...new Set(o.tagsOf(chat).filter((p) => PROJECT_ID.test(p)))].filter((project) => toldOf({ project, origin: o.host!, chat })).map((project) => ({ host: o.host!, at: now(), news: { origin: o.host!, chat, turn: `${x.turn}-unheld`, at: x.at, kind: "filter" as const, unheld: true as const, ...(name ? { name } : {}), project } }));
+    });
+    commit({ holds: now(), out: [...st.out, ...out] });
+  }
+  let stops: Record<string, number[]> = {};
   /** What follows a turn's name in what a sender is told of it (look, receive): another host's word of it may come in parts. */
   const TOLD_AS = [":unsure", ...["", "-unsure"].flatMap((u) => [0, 1, 2, 3].flatMap((i) => ["", ":waits", ":again"].map((w) => `${u}${i ? `-${i * TOGETHER}` : ""}${w}`)))];
   /** Each piece of news to who is told of it now: a line for one here, which is this host's to give till that agent has it; else it
@@ -571,9 +618,14 @@ export function openEnds(o: EndsOptions) {
   }
   return {
     /** The host is up: what ended as it stopped, or before anyone was told. */
-    start() { if (st.since === undefined) beside(() => commit({ since: now() })); for (const chat of o.chats.ids()) fresh.add(chat); tick(); },
+    start() { if (st.since === undefined) beside(() => commit({ since: now() })); beside(before); for (const chat of o.chats.ids()) { fresh.add(chat); if (o.chats.heldBy?.(chat)) look(chat); } tick(); },
     /** A turn of this conversation ended, or a message to it was dropped. */
     ended(chat: string) { fresh.add(chat); look(chat); },
+    /** One was given to a conversation that is held for the person. id: its sender here is told so as it sends it. */
+    waits(chat: string, id?: string) {
+      if (id !== undefined) beside(() => commit({ asked: st.asked.map((e) => (e.id === id ? { ...e, told: "filter" as const } : e)) }));
+      else look(chat);
+    },
     /** An agent's message, before it goes. Throws if it can't be written: then it doesn't go. */
     sent(e: { id: string; chat: string; to?: string; host?: string; is?: string; name: string; text: string }, w: Wants) {
       const { text, ...rest } = e, t = now();
@@ -592,6 +644,8 @@ export function openEnds(o: EndsOptions) {
       gone(id);
       return true;
     },
+    /** Many of one sender's that never go, said in one line. */
+    dropped(chat: string, ids: readonly string[], text: string) { const all = new Set(ids); beside(() => commit({ asked: st.asked.filter((e) => !all.has(e.id)) })); wake(chat, text, `dropped:${ids[0]}`); },
     /** Its host says that its agent has it: it has begun, whether that host can be asked again or not. */
     begun(id: string) { if (find(id)?.after !== undefined) beside(() => commit({ asked: st.asked.map((x) => { if (x.id !== id) return x; const { after: _, ...rest } = x; return rest; }) })); },
     /** Its host has it, and can't tell how a turn ends (an older version). say: its sender's call isn't open any more. */

@@ -27,11 +27,15 @@
 //   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment, key? (base64)}
 //                                                              -> {vid, generation, key?: the key file's id}
 //                                                              (409 "limit" at VOLUME.perAccount of them)
-//   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta}
+//   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta, key_gen?, before?}:
+//                                                              the number of the key it is under (left out: the first),
+//                                                              and the sealed list of what was before that key
 //   GET  /api/cloud/v1/volumes/<vid>/usage                     {bytes, generation}: what it takes in storage, as stored
 //   GET  /api/cloud/v1/volumes/<vid>/keys                      {keys: [key file ids]}
-//   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation, bytes?, deletes?} -> {push_id, lease_ms, stored, stored_max}, or 507 or
-//                                                              429 {error: {code: "full", full}} (cloud-limits.ts)
+//   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation, bytes?, deletes?, key_gen?} -> {push_id, lease_ms, stored, stored_max}, or 507 or
+//                                                              429 {error: {code: "full", full}} (cloud-limits.ts), or 403
+//                                                              {error: {code: "key_needed", needed}}: the key it is
+//                                                              under is older than the account's epoch asks for
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/renew       {lease_ms}
 //   PUT  /api/cloud/v1/volumes/<vid>/pushes/<push>/objects/<sha256>   the object's bytes (at most 64 MiB; the proxy path)
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/upload-urls {objects: [{name, size}]} -> {urls: [{name, url, headers,
@@ -39,12 +43,15 @@
 //   POST /api/cloud/v1/volumes/<vid>/read-urls                 {objects: [{kind, id?}]} -> {urls: [{kind, id, url,
 //                                                              expires_ms}]}: presigned GETs, the browser's reads (A2)
 //   POST /api/cloud/v1/volumes/<vid>/credentials               {mode: "read"} -> a read credential (A2; CLI and devices)
-//   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config,
+//   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys|before>/<sha256>, .../objects/config,
 //                                                              .../objects/locator/<object>/<shard>   (one Range at most)
 //   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
-//                                                               declared_bytes, on_conflict, leave} -> {generation}; 409
+//                                                               declared_bytes, on_conflict, leave, key_gen?, before?}
+//                                                              -> {generation}; 409
 //                                                              {head}; 400 "unnamed" if it leaves staged objects unnamed,
-//                                                              unless leave is true.
+//                                                              unless leave is true; 400 "key_lower", "key_unknown",
+//                                                              "before_missing" or "before_differs", or 403
+//                                                              "key_needed", for a key that isn't the one to save under.
 //                                                              locator: "keep" (HEAD's; or left out), null, or this
 //                                                              push's own set
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/locator     {object, shards: [{shard, sha256}]} -> {stored, kept}: staged
@@ -67,7 +74,7 @@
 //                                                              beside its own: "token.<token>", "account.<hash>", both
 //                                                              required
 import { sessionOf, type ShareEnv } from "../share/server.ts";
-import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
+import { accountHash, hmacHex } from "../../sync-protocol/protocol.ts";
 import { testMode } from "../../sync/env.ts";
 import { driveFor, type MyFilesEnv } from "./my-files-on.ts";
 import { LOC_SHARD, r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
@@ -75,6 +82,7 @@ import { FEED_PROTOCOL, HEX64, VID, keys, randomId, type CloudBucket, type VolRe
 import type { Namespace } from "../../sync/env.ts";
 import type { SyncAccount } from "./account.ts";
 import type { CliEnv } from "./cli-on.ts";
+import { ask, CHALLENGE_MS, prove, TOKEN_MS, tokenOf } from "./device-token.ts";
 import { handleCli, isCli } from "./cloud-cli.ts";
 import { ACCOUNT_FEED, FEED_ACCOUNT, FEED_TOKEN } from "./feed.ts";
 
@@ -86,9 +94,9 @@ export const CLOUD = {
   /** a proxied PUT's whole time (as an upload URL's life): a purge counts on it ending (VOLUME.settleMs) */
   putMs: 10 * 60_000,
   /** a cloud token's life */
-  tokenMs: 15 * 60_000,
+  tokenMs: TOKEN_MS,
   /** how long a device has to sign its challenge */
-  challengeMs: 2 * 60_000,
+  challengeMs: CHALLENGE_MS,
 };
 const PREFIX = "/api/cloud/v1/";
 /** the account a page's request is for (its hash) */
@@ -113,10 +121,12 @@ const HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosnif
 export const json = (status: number, v: unknown) => new Response(JSON.stringify(v), { status, headers: { ...HEADERS, "content-type": "application/json" } });
 // (errors name no key and no other volume: a code and a fixed sentence)
 export const no = (status: number, code: string, message: string) => json(status, { error: { code, message } });
-const fromVol = <T>(r: VolResult<T>, ok: (v: T) => Response): Response => {
+const fromVol = <T>(r: VolResult<T>, ok: (v: T) => Response, cli = false): Response => {
   if ("ok" in r) return ok(r.ok);
   const e = r.error;
-  return json(e.status, { error: { code: e.code, message: e.message, ...(e.full ? { full: e.full } : {}) }, ...(e.head ? { head: e.head } : {}) });
+  // (the command line has no page to reload, and says this as it comes)
+  const message = cli && (e.code === "key_needed" || e.code === "key_lower") ? "My files have a new key. Update sb-cloud, then run this again. Nothing was changed in Cloud." : e.message;
+  return json(e.status, { error: { code: e.code, message, ...(e.full ? { full: e.full } : {}), ...(e.absent ? { absent: e.absent } : {}), ...(e.needed ? { needed: e.needed } : {}) }, ...(e.head ? { head: e.head } : {}) });
 };
 
 /** Whether the request comes from this site's own pages: Origin, or (a GET may carry none) Sec-Fetch-Site. */
@@ -124,28 +134,6 @@ function sameOrigin(req: Request, url: URL): boolean {
   const o = req.headers.get("origin");
   if (o !== null) return o === url.origin;
   return req.method === "GET" && req.headers.get("sec-fetch-site") === "same-origin";
-}
-
-/** `<expires_ms>.<hmac>`: a value of one kind the server made for one session (its hash, never the cookie's value). */
-const sealFor = async (key: string, kind: string, session: string, expires: number) => `${expires}.${await hmacHex(key, `${kind}\n${session}\n${expires}`)}`;
-/** Whether `v` is one of that kind, for that session, made to last at most `life` and not lapsed. */
-async function sealOk(key: string, kind: string, session: string, v: string, life: number): Promise<boolean> {
-  const m = /^(\d{1,16})\.([0-9a-f]{64})$/.exec(v);
-  if (!m) return false;
-  const exp = Number(m[1]);
-  if (!(exp > Date.now()) || exp > Date.now() + life + 60_000) return false;
-  return same((await sealFor(key, kind, session, exp)).split(".")[1], m[2]);
-}
-/** A cloud token's kind: a session's (device null) or, `<device>.` before it, one of the account's devices'. */
-const tokenKind = (device: string | null) => (device === null ? "cloud-v1" : `cloud-device-v1\n${device}`);
-const tokenFor = async (key: string, session: string, device: string | null, expires: number) => (device === null ? "" : device + ".") + (await sealFor(key, tokenKind(device), session, expires));
-/** The device a request's cloud token names (null: a session's own token) and when it lapses, or false when it isn't
- *  this session's. */
-async function tokenOf(key: string, session: string, header: string | null): Promise<{ device: string | null; expires: number } | false> {
-  const m = /^Bearer (?:([a-z2-7]{26})\.)?(\d{1,16}\.[0-9a-f]{64})$/.exec(header ?? "");
-  if (!m) return false;
-  const device = m[1] ?? null;
-  return (await sealOk(key, tokenKind(device), session, m[2], CLOUD.tokenMs)) ? { device, expires: Number(m[2].split(".")[0]) } : false;
 }
 
 /** The account couldn't say what a device is to it: nothing is decided, and the same request may be sent again. */
@@ -308,26 +296,10 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (!who) return no(401, "forbidden", "sign in");
     if (!driveFor(env, who.id)) return no(404, "missing", "not found");
     const key = env.SYNC_URL_KEY, account = accountOf(env, await accountHash(who.id));
-    const expires = Date.now() + CLOUD.tokenMs;
-    if (req.method === "GET") {
-      const is = await account.cloudDevice({ device: null }).catch(() => null);
-      if (is === null) return unsaid();
-      if (is === "session") return json(200, { token: await tokenFor(key, who.session, null, expires), expires_ms: expires });
-      const until = Date.now() + CLOUD.challengeMs;
-      return json(200, { challenge: await sealFor(key, "cloud-challenge-v1", who.session, until), expires_ms: until });
-    }
-    const b = await body(req);
+    const b = req.method === "GET" ? null : await body(req);
     if (b instanceof Response) return b;
-    // (the challenge first: this session's and not lapsed, so a signature made for another session is never even checked)
-    if (typeof b.challenge !== "string" || !(await sealOk(key, "cloud-challenge-v1", who.session, b.challenge, CLOUD.challengeMs))) return no(401, "forbidden", "a new challenge is required");
-    const proved = await account.cloudProof({ account: who.id, device: b.device, challenge: b.challenge, sig: b.sig }).catch(() => null);
-    if (proved === null) return unsaid();
-    if ("error" in proved) {
-      const c = proved.error.code;
-      return c === "invalid" ? no(400, "invalid", "send {device, challenge, sig}") : c === "rate" ? no(429, "rate", "too many cloud tokens; wait") : c === "forbidden" ? no(403, "forbidden", "sync is off for this account") : no(503, "unavailable", "this device couldn't be checked; try again");
-    }
-    if (!proved.ok) return no(403, "device", "this browser isn't one of this account's devices: set it up from another of them (Storage panel)");
-    return json(200, { token: await tokenFor(key, who.session, b.device as string, expires), expires_ms: expires });
+    const g = b ? await prove(key, who, account, b) : await ask(key, who.session, account);
+    return "ok" in g ? json(200, g.ok) : no(g.status, g.code, g.message);
   }
   // (the account's own object holds the feed. It trusts only these headers, and only this Worker reaches it: none of the
   //  client's own go on)
@@ -407,7 +379,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   if (req.method === "POST" && rest === "pushes") {
     const b = await body(req);
     if (b instanceof Response) return b;
-    return fromVol(await vol(vid).push({ owner, device: member.device, base_generation: b.base_generation as number, bytes: b.bytes as number | undefined, deletes: b.deletes === true }), (v) => json(201, v));
+    return fromVol(await vol(vid).push({ owner, device: member.device, base_generation: b.base_generation as number, bytes: b.bytes as number | undefined, deletes: b.deletes === true, key_gen: b.key_gen, cli: !a.who }), (v) => json(201, v), !a.who);
   }
   if (req.method === "POST" && path.length === 5 && path[2] === "pushes" && path[4] === "renew") {
     const b = await body(req, true);
@@ -441,8 +413,8 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const objects = b.objects;
     if (!Array.isArray(objects) || objects.length < 1 || objects.length > UPLOAD_URLS_MAX) return no(400, "invalid", `objects: 1 to ${UPLOAD_URLS_MAX}`);
     for (const o of objects as { kind?: unknown; id?: unknown }[]) {
-      const good = o && typeof o === "object" && (o.kind === "config" ? o.id === undefined : typeof o.id === "string" && (o.kind === "locator" ? LOC_SHARD : HEX64).test(o.id) && ["data", "index", "snapshots", "keys", "locator"].includes(o.kind as string));
-      if (!good) return no(400, "invalid", "an object: {kind: data|index|snapshots|keys, id: 64 hex}, {kind: locator, id: <object>/<shard>} or {kind: config}");
+      const good = o && typeof o === "object" && (o.kind === "config" ? o.id === undefined : typeof o.id === "string" && (o.kind === "locator" ? LOC_SHARD : HEX64).test(o.id) && ["data", "index", "snapshots", "keys", "before", "locator"].includes(o.kind as string));
+      if (!good) return no(400, "invalid", "an object: {kind: data|index|snapshots|keys|before, id: 64 hex}, {kind: locator, id: <object>/<shard>} or {kind: config}");
     }
     const c = r2Config(env);
     if ("missing" in c) return no(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
@@ -484,7 +456,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const shard = path.slice(4).join("/");
     if (kind === "locator" && LOC_SHARD.test(shard)) return getObject(env.CLOUD_BUCKET, keys.locator(vid) + shard, req);
     if (path.length !== 5 || !HEX64.test(id ?? "")) return no(404, "missing", "not found");
-    const key = kind === "data" ? keys.data(vid, id) : kind === "index" ? keys.index(vid, id) : kind === "snapshots" ? keys.snapshot(vid, id) : kind === "keys" ? keys.key(vid, id) : null;
+    const key = kind === "data" ? keys.data(vid, id) : kind === "index" ? keys.index(vid, id) : kind === "snapshots" ? keys.snapshot(vid, id) : kind === "keys" ? keys.key(vid, id) : kind === "before" ? keys.before(vid, id) : null;
     if (!key) return no(404, "missing", "not found");
     return getObject(env.CLOUD_BUCKET, key, req);
   }
@@ -502,8 +474,9 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const b = await body(req);
     if (b instanceof Response) return b;
     return fromVol(
-      await vol(vid).commit({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, snapshot: b.snapshot as string, index: b.index as string[], packs: b.packs as string[], locator: b.locator, declared_bytes: b.declared_bytes as number, on_conflict: b.on_conflict as string | undefined, leave: b.leave }),
+      await vol(vid).commit({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, snapshot: b.snapshot as string, index: b.index as string[], packs: b.packs as string[], locator: b.locator, declared_bytes: b.declared_bytes as number, on_conflict: b.on_conflict as string | undefined, leave: b.leave, key_gen: b.key_gen, before: b.before }),
       (v) => json(200, v),
+      !a.who,
     );
   }
   return no(404, "missing", "not found");

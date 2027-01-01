@@ -38,6 +38,7 @@ export const REMOVE_LEFT: Record<RemovalLeft, string> = {
   sign_in: "First confirm that it's you: sign in again in a new tab, then go on here.",
   unseen: "Removing it isn't finished: this browser never opened My files. Open Sagebrush in one that did, and it finishes by itself.",
   failed: "Removing it isn't finished yet: until it is, a new browser can't open My files. Try again.",
+  keys_left: "It wasn't removed, and nothing was changed: the keys of some of your files couldn't be brought along. Try again, or remove it in Browsers and recovery, in your account's menu.",
 };
 
 export interface GpuStartApi {
@@ -214,8 +215,9 @@ export class GpuStart {
       const left = await this.#keys!.removeDevice(s.added.device, { rotate: true, reason: "person" });
       this.#set({ ...rest, added: null, ...(left ? { left } : {}) });
     } catch (e) {
-      if ((e as { code?: string })?.code !== "sign_in") throw e;
-      this.#set({ ...rest, left: "sign_in" });
+      const code = (e as { code?: string })?.code;
+      if (code !== "sign_in" && code !== "keys_left") throw e;
+      this.#set({ ...rest, left: code });
     }
   }
 

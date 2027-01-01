@@ -20,6 +20,7 @@ export type Make = {
   agent: { program: Program; title: string; name?: string; model?: string; effort?: string }; from: { name: string; id: string }; by: string;
   /** which message named it, if any */ titleFrom?: string;
   /** those found already, in its title */ keys?: number;
+  /** a provider's filter stopped its agent, and nobody has seen to that: so it is where this goes, too */ held?: boolean;
 };
 export type Made = { title: string; size: number; messages: number; files: number; context: number | null; keys: number; left_out: string[] };
 const FILES = 500_000_000, NOT_OTHERS = new Set(["thinking_delta", "tool_call_started", "tool_call_finished", "turn_meta", "turn_error"]);
@@ -155,7 +156,8 @@ export function make(j: Make): Made {
       }
       return relative(text);
     };
-    const events = log.map((e) => {
+    // (that it was held once, where it came from itself, is over)
+    const events = log.filter((e) => e.method !== "chat.held").map((e) => {
       // (its agent can have repeated what it was told of the person's time; what the person wrote stays theirs)
       const p = maskAll(e.params, j.other && e.method !== "chat.message" ? unplaced : mask) as Record<string, any>;
       if (e.method === "chat.message") {
@@ -169,6 +171,7 @@ export function make(j: Make): Made {
       if (p.event?.picture) { const n = p.event.picture.path.split("/").pop(), to = there.includes(n) ? place(n) : null; if (to) p.event.picture.path = refOf(to); else { delete p.event.picture; missing.add(n); } }
       return { ...e, params: p };
     });
+    if (j.held) events.push({ t: events.at(-1)?.t ?? 0, method: "chat.held", params: {} });
     f.add("log.jsonl", events.map((e) => JSON.stringify(e)).join("\n") + "\n");
     // (for people: relative addresses, which a reader of Markdown opens beside it)
     f.add("transcript.md", `# ${title}\n${events.flatMap((e) => {

@@ -57,7 +57,9 @@ export const DEFAULTS = {
   linkedHosts: 32,
   /** calls of one other host's at once after a quiet spell (all its records take some 260), then a minute; past them its
    *  connection is closed */
-  hostCallBurst: 300, hostCallsPerMinute: 120,
+  hostCallBurst: 300, hostCallsPerMinute: 600,
+  /** …of a host that doesn't say how many it takes (before 0.1.39) */
+  hostCallsUnsaid: 120,
   /** …and what it says is new, in a minute (main.ts says it at most ten times a second) */
   hostNotesPerMinute: 1000,
   /** the largest call of another host's: a message of the longest text, however it's escaped (messages.ts MAX_TEXT) */

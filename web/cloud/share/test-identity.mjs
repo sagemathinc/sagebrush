@@ -194,6 +194,14 @@ async function signIn(subject, sid, opts = {}) {
   const cb = await finish(b, subject, sid, opts);
   return { ...b, cb, session: cookieOf(cb, "__Host-sb_session") };
 }
+/** A sign-in confirmed anew (reauth=1); `cookie`: the session this browser holds, which it replaces. */
+async function signInAnew(subject, sid, { cookie, ...opts } = {}) {
+  const r = await fetchSite(mf, "/auth/login?return=%2Fx&reauth=1"), to = new URL(r.headers.get("location"));
+  const code = b64url(Buffer.from(Math.random().toString())), oauth = cookieOf(r, "__Host-sb_oauth");
+  fake.codes.set(code, { subject, sid, challenge: to.searchParams.get("code_challenge"), ...opts });
+  const cb = await fetchSite(mf, `/auth/callback?code=${code}&state=${to.searchParams.get("state")}`, { headers: { cookie: cookie ? `${oauth}; ${cookie}` : oauth } });
+  return { cb, session: cookieOf(cb, "__Host-sb_session") };
+}
 const me = (session) => fetchSite(mf, "/api/share/me", { headers: { cookie: session } });
 const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accounts) a, (SELECT COUNT(*) FROM identities) i, (SELECT COUNT(*) FROM accounts WHERE account_id NOT IN (SELECT account_id FROM identities)) orphans").first());
 
@@ -1591,6 +1599,264 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   ok(xr.status === 200 && xc.length === 2 && xc[0].hook === "ending" && xc[1].hook === "ended" && xc[1].sessions.length === 1 && xc[1].before === undefined && x1.n === 0 && x1.disabled !== null && x1.generation === x0.generation + 1, `H4 a disable whose ending hook fails still happens: disabled, its session gone, ended still called (${xr.status}, ${JSON.stringify(x1)}, ${JSON.stringify(xc.map((c) => c.hook))})`);
 }
 
+// ---- signing out the others ("/auth/logout-others"): every session of the account but the one that asks, and an answer
+// that says so only when it was done.  The one that asks has to come from a sign-in confirmed just now
+{
+  const hooks = async (b) => (await fetchSite(mf, "/__hooks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) })).json();
+  const others = async (session, body = {}, origin = SITE) => {
+    const r = await fetchSite(mf, "/auth/logout-others", { method: "POST", headers: { "content-type": "application/json", origin, cookie: session }, body: JSON.stringify(body) });
+    return { status: r.status, cookies: (r.headers.getSetCookie?.() ?? []).length, body: await r.json().catch(() => null) };
+  };
+  const hashOf = (cookie) => createHash("sha256").update(cookie.split("=")[1]).digest("hex");
+  const acctOf = async (sid) => (await db.prepare("SELECT account_id FROM sessions WHERE provider_sid = ?1").bind(sid).first())?.account_id;
+  const left = async (acct) => (await db.prepare("SELECT token_hash FROM sessions WHERE account_id = ?1 ORDER BY token_hash").bind(acct).all()).results.map((x) => x.token_hash);
+  const queued = async (sid) => (await db.prepare("SELECT COUNT(*) AS n FROM revoke_outbox WHERE sid = ?1").bind(sid).first()).n;
+  const age = (sid) => db.prepare("UPDATE sessions SET validated = ?2, expires = ?3, refresh_failed = NULL WHERE provider_sid = ?1").bind(sid, nowS() - 3700, nowS() - 1).run();
+  const J = JSON.stringify;
+
+  const setWays = (l) => fetchSite(mf, "/__ways", { method: "POST", headers: { "content-type": "application/json" }, body: J(l) });
+
+  // as it ships no way of signing in counts as tried: nobody can, whatever they signed in with, and nobody is asked to sign in for it
+  {
+    const said = [];
+    for (const method of ["Password", "MagicAuth", "Passkey", "GoogleOAuth", "SSO", "SomethingNew"]) {
+      const n = said.length, one = await signInAnew("user_01OTHERM", `session_01OM${n}`, { method });
+      said.push(await others(one.session));
+    }
+    said.push(await others((await signIn("user_01OTHERM", "session_01OM9")).session));
+    const acct = await acctOf("session_01OM9");
+    ok(said.every((o) => o.status === 403 && J(o.body) === J({ error: "way_not_ready", ways: [] }) && o.cookies === 0) && (await left(acct)).length === 7, `O13 no way tried yet: refused for every one, nothing ended (${J(said.map((o) => [o.status, o.body]))})`);
+  }
+  await setWays(["password", "magic"]);
+
+  // three sessions, one asks; another account beside them
+  const a = await signInAnew("user_01OTHERA", "session_01OA1"), a2 = await signIn("user_01OTHERA", "session_01OA2"), a3 = await signIn("user_01OTHERA", "session_01OA3");
+  const z = await signIn("user_01OTHERZ", "session_01OZ1"), acct = await acctOf("session_01OA1");
+  const began = await begin(mf, "/x");
+  await hooks({ on: true });
+  const r = await others(a.session, { account: acct }), { calls } = await hooks({});
+  ok(r.status === 200 && J(r.body) === J({ ok: true, ended: "others", sessions: 2 }) && r.cookies === 0, `O1 the others signed out: the answer says so, with how many, and leaves this browser's cookie (${J(r)})`);
+  ok((await me(a.session)).status === 200 && (await me(a2.session)).status === 401 && (await me(a3.session)).status === 401 && J(await left(acct)) === J([hashOf(a.session)]), "O1 the session that asked is still signed in, the two others aren't");
+  ok((await me(z.session)).status === 200, "O1 another account's session stays");
+  const gone = calls.find((c) => c.hook === "ended")?.sessions.map((x) => x.session).sort();
+  ok(calls.length === 2 && calls[0].hook === "ending" && calls[0].keep === hashOf(a.session) && J(gone) === J([hashOf(a2.session), hashOf(a3.session)].sort()), `O1 the hooks: the first is told which session stays, the second gets the two that ended (${J(calls.map((c) => c.hook))})`);
+
+  // a sign-in under way when the others were signed out makes no session; one begun after does
+  const late = await finish(began, "user_01OTHERA", "session_01OA4");
+  ok(late.status === 403 && !cookieOf(late, "__Host-sb_session"), `O2 a sign-in begun before is refused, though it finishes after (${late.status})`);
+  ok((await me((await signIn("user_01OTHERA", "session_01OA5")).session)).status === 200, "O2 a sign-in begun after stands");
+
+  // with nobody else signed in: nothing to end, and it says that
+  {
+    const b = await signInAnew("user_01OTHERB", "session_01OB1"), one = await others(b.session);
+    ok(one.status === 200 && J(one.body) === J({ ok: true, ended: "others", sessions: 0 }) && (await me(b.session)).status === 200, `O3 no other session: none ended, this one stays (${J(one)})`);
+  }
+
+  // this session's refresh is under way meanwhile: its new token is kept, so the session goes on past its next hour too
+  {
+    const c = await signInAnew("user_01OTHERC", "session_01OC1");
+    await signIn("user_01OTHERC", "session_01OC2");
+    await age("session_01OC1");
+    let open, entered;
+    const p = new Promise((x) => (open = x)), e = new Promise((x) => (entered = x));
+    fake.refreshHold = { sid: "session_01OC1", p, entered };
+    const pending = me(c.session);
+    await e;
+    const o = await others(c.session);
+    open();
+    const during = (await pending).status;
+    fake.refreshHold = null;
+    await age("session_01OC1");
+    const next = (await me(c.session)).status;
+    ok(o.status === 200 && o.body.sessions === 1 && during === 200 && next === 200, `O4 a refresh of this session under way: it is written, and the next one works (${o.status}, ${during}, ${next})`);
+  }
+
+  // another session's refresh under way: it can't bring that session back
+  {
+    const d = await signInAnew("user_01OTHERD", "session_01OD1"), d2 = await signIn("user_01OTHERD", "session_01OD2"), dAcct = await acctOf("session_01OD1");
+    await age("session_01OD2");
+    let open, entered;
+    const p = new Promise((x) => (open = x)), e = new Promise((x) => (entered = x));
+    fake.refreshHold = { sid: "session_01OD2", p, entered };
+    const pending = me(d2.session);
+    await e;
+    const o = await others(d.session);
+    open();
+    const during = (await pending).status;
+    fake.refreshHold = null;
+    ok(o.status === 200 && during === 401 && J(await left(dAcct)) === J([hashOf(d.session)]), `O5 another session's refresh finishing after: refused, and it doesn't come back (${o.status}, ${during})`);
+  }
+
+  // the store fails while the sessions are being ended: nothing is ended, and it isn't said to be
+  {
+    const e1 = await signInAnew("user_01OTHERE", "session_01OE1"), e2 = await signIn("user_01OTHERE", "session_01OE2"), eAcct = await acctOf("session_01OE1");
+    await db.prepare(`CREATE TRIGGER others_fail BEFORE DELETE ON sessions WHEN OLD.account_id = '${eAcct}' BEGIN SELECT RAISE(ABORT, 'the store failed (test)'); END`).run();
+    await hooks({ on: true });
+    const o = await others(e1.session), c = (await hooks({})).calls;
+    await db.prepare("DROP TRIGGER others_fail").run();
+    ok(o.status === 503 && !o.body?.ok && o.body?.ended === undefined && o.cookies === 0, `O6 the store failing in between: 503, and not said to be done (${J(o)})`);
+    ok((await left(eAcct)).length === 2 && (await queued("session_01OE2")) === 0 && !c.some((x) => x.hook === "ended") && (await me(e1.session)).status === 200 && (await me(e2.session)).status === 200, "O6 both sessions are still there, and nothing is queued or handed on");
+    const again = await others(e1.session);
+    ok(again.status === 200 && again.body.sessions === 1 && (await me(e2.session)).status === 401, `O6 asked again, it is done (${J(again)})`);
+  }
+
+  // the first hook fails: the same
+  {
+    const f = await signInAnew("user_01OTHERF", "session_01OF1");
+    await signIn("user_01OTHERF", "session_01OF2");
+    const fAcct = await acctOf("session_01OF1");
+    await hooks({ on: true, failEnding: true });
+    const o = await others(f.session);
+    await hooks({});
+    ok(o.status === 503 && !o.body?.ok && (await left(fAcct)).length === 2, `O7 a hook that fails first: 503, both sessions stay (${J(o)})`);
+  }
+
+  // who may ask: a session at its end, another account's page and another site end nothing
+  {
+    const g = await signInAnew("user_01OTHERG", "session_01OG1");
+    await signIn("user_01OTHERG", "session_01OG2");
+    const gAcct = await acctOf("session_01OG1");
+    await hooks({ on: true });
+    const wrong = await others(g.session, { account: acct }), cross = await others(g.session, {}, "https://elsewhere.test");
+    await db.prepare("UPDATE sessions SET abs_expires = ?2 WHERE provider_sid = ?1").bind("session_01OG1", nowS() - 1).run();
+    const ended = await others(g.session), nobody = await others("__Host-sb_session=nobody"), ran = (await hooks({})).calls.length;
+    ok(J([wrong.status, cross.status, ended.status, nobody.status]) === "[409,403,401,401]" && ran === 0 && (await left(gAcct)).length === 2, `O8 another account named, another site, a session at its end, no session: refused, nothing ended (${J([wrong.status, cross.status, ended.status, nobody.status, ran])})`);
+  }
+
+  // past its hour and WorkOS down, the others are signed out all the same; two local sessions of one WorkOS session: the
+  // one that stays keeps it
+  {
+    const h = await signInAnew("user_01OTHERH", "session_01OH1");
+    await signIn("user_01OTHERH", "session_01OH1");
+    const hAcct = await acctOf("session_01OH1");
+    await age("session_01OH1");
+    fake.revoked = [];
+    fake.refreshDown = true;
+    const o = await others(h.session);
+    fake.refreshDown = false;
+    await fetchSite(mf, "/__drain", { method: "POST" });
+    await age("session_01OH1");
+    ok(o.status === 200 && o.body.sessions === 1 && J(await left(hAcct)) === J([hashOf(h.session)]), `O9 past its hour, with WorkOS down: done all the same (${J(o)})`);
+    ok(!fake.revoked.includes("session_01OH1") && (await me(h.session)).status === 200, `O9 the WorkOS session this one shares with an ended one isn't revoked (${fake.revoked})`);
+  }
+
+  // a copy of the cookie, held by somebody else: the person confirms the sign-in, which gives this browser another token,
+  // and the copy is out, also when the old session was still there (its replacing isn't what ends it)
+  for (const replaced of [true, false]) {
+    const n = replaced ? "1" : "2", subj = `user_01OTHERK${n}`;
+    const old = await signIn(subj, `session_01OK${n}a`), copy = old.session;
+    const anew = await signInAnew(subj, `session_01OK${n}b`, replaced ? { cookie: old.session } : {});
+    const was = (await me(copy)).status, o = await others(anew.session), acct = await acctOf(`session_01OK${n}b`);
+    ok(was === (replaced ? 401 : 200) && o.status === 200 && o.body.sessions === (replaced ? 0 : 1) && (await me(copy)).status === 401 && J(await left(acct)) === J([hashOf(anew.session)]), `O10 a copy of the cookie from before (${replaced ? "replaced" : "still there"}): out afterwards (${was}, ${J(o)})`);
+    await age(`session_01OK${n}b`);
+    ok((await me(anew.session)).status === 200 && (await others(anew.session)).status === 200, "O10 the new session goes on, past its hour too");
+  }
+
+  // not from a sign-in confirmed just now: refused, with where to confirm it, and nothing is ended
+  {
+    const subj = "user_01OTHERL", l1 = await signIn(subj, "session_01OL1"), acct = await acctOf("session_01OL1");
+    const l2 = await signInAnew(subj, "session_01OL2"), l3 = await signInAnew(subj, "session_01OL3", { token: sign(claimsFor(subj, "session_01OL3", { auth_time: nowS() - 60 })) });
+    const none = claimsFor(subj, "session_01OL4");
+    delete none.auth_time;
+    const l4 = await signInAnew(subj, "session_01OL4", { token: sign(none) });
+    await db.prepare("UPDATE sessions SET reauth_ms = ?1 WHERE provider_sid = 'session_01OL2'").bind(Date.now() - 16 * 60_000).run();
+    await hooks({ on: true });
+    const said = [];
+    for (const [what, x] of [["an ordinary sign-in", l1], ["confirmed 16 minutes ago", l2], ["auth_time from before", l3], ["no auth_time", l4]]) said.push([what, await others(x.session)]);
+    const ran = (await hooks({})).calls.length;
+    ok(said.every(([, o]) => o.status === 401 && o.body?.error === "fresh_auth_required" && o.body.reauth === "/auth/login?reauth=1" && !o.body.ok && o.cookies === 0), `O11 not confirmed just now: refused, with where to confirm it (${J(said)})`);
+    ok(ran === 0 && (await left(acct)).length === 4 && (await queued("session_01OL2")) === 0, `O11 and nothing is ended (${ran}, ${(await left(acct)).length})`);
+
+    // (signing out everywhere asks for no such sign-in, and needs no answer from WorkOS)
+    fake.refreshDown = fake.authDown = fake.revokeDown = true;
+    await age("session_01OL1");
+    const all = await fetchSite(mf, "/auth/logout-everywhere", { method: "POST", headers: { "content-type": "application/json", origin: SITE, cookie: l1.session }, body: "{}" });
+    fake.refreshDown = fake.authDown = fake.revokeDown = false;
+    ok(all.status === 200 && (await left(acct)).length === 0, `O12 signing out everywhere, this browser too, from an ordinary sign-in with WorkOS down: done (${all.status})`);
+  }
+}
+
+// (…and only by a way that was tried: an account that has only another one is refused, with the ways that would do, and can
+// sign out everywhere as before)
+{
+  const J = JSON.stringify, subj = "user_01OTHERW", acctOf = async () => (await db.prepare("SELECT account_id AS a FROM identities WHERE subject = ?1").bind(subj).first()).a;
+  const post = async (path, session) => { const r = await fetchSite(mf, path, { method: "POST", headers: { "content-type": "application/json", origin: SITE, cookie: session }, body: "{}" }); return { status: r.status, body: await r.json() }; };
+  const n = async () => (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(await acctOf()).first()).n;
+  await signIn(subj, "session_01OW0");
+  const plain = await signIn(subj, "session_01OW1", { method: "GoogleOAuth" }), first = await post("/auth/logout-others", plain.session);
+  const google = await signInAnew(subj, "session_01OW2", { method: "GoogleOAuth" }), no = await post("/auth/logout-others", google.session);
+  ok(first.status === 401 && first.body.error === "fresh_auth_required" && no.status === 403 && J(no.body) === J({ error: "way_not_ready", ways: ["password", "magic"] }) && (await n()) === 3, `O14 confirmed just now by a way that wasn't tried: refused, with those that were, nothing ended (${J([first, no])})`);
+  const can = async () => (await (await fetchSite(mf, "/api/share/me", { headers: { cookie: google.session } })).json()).sign_out_others;
+  const ways = (l) => fetchSite(mf, "/__ways", { method: "POST", headers: { "content-type": "application/json" }, body: J(l) });
+  const tried = await can(); await ways([]); const none = await can(); await ways(["password", "magic"]);
+  ok(tried === true && none === false, `O14 whoever is signed in is told whether the others can be signed out here: only once a way was tried (${J([tried, none])})`);
+  const pass = await signInAnew(subj, "session_01OW3", { method: "Password" }), yes = await post("/auth/logout-others", pass.session);
+  ok(yes.status === 200 && yes.body.sessions === 3 && (await n()) === 1, `O14 the same account by one that was: done (${J(yes)})`);
+  const again = await signInAnew(subj, "session_01OW4", { method: "GoogleOAuth" }), all = await post("/auth/logout-everywhere", again.session);
+  ok(all.status === 200 && (await n()) === 0, `O14 signing out everywhere takes any way (${all.status})`);
+}
+
+// ---- why a session ended: told to the browser that had it, by its own whole token, and to nobody else (a deleted
+// account's: with its deletion, below)
+{
+  const hashOf = (cookie) => createHash("sha256").update(cookie.split("=")[1]).digest("hex");
+  const plain = async (r) => ({ status: r.status, body: await r.text(), headers: JSON.stringify([...r.headers].filter(([k]) => k !== "date").sort()) });
+  const asks = async (session, path = "/api/share/me") => plain(await fetchSite(mf, path, { headers: { cookie: session, origin: SITE } }));
+  const out = async (path, session) => (await fetchSite(mf, path, { method: "POST", headers: { "content-type": "application/json", origin: SITE, cookie: session }, body: "{}" })).status;
+  const rowOf = (session) => db.prepare("SELECT * FROM ended_sessions WHERE token_hash = ?1").bind(hashOf(session)).first();
+  const madeUp = `__Host-sb_session=${randomBytes(32).toString("base64url")}`;
+  const PLAIN = await asks(madeUp), J = JSON.stringify;
+  const TOLD = J({ error: "sign in first", ended: "everywhere" });
+  ok(PLAIN.status === 401 && PLAIN.body === J({ error: "sign in first" }), `W1 a made-up token: 401 without a reason (${J(PLAIN)})`);
+
+  const a = await signIn("user_01WHYA", "session_01WA1"), a2 = await signIn("user_01WHYA", "session_01WA2");
+  const life = await db.prepare("SELECT MAX(expires, abs_expires) AS ends FROM sessions WHERE provider_sid = 'session_01WA2'").first();
+  ok((await out("/auth/logout-everywhere", a.session)) === 200, "(W2 signed out everywhere)");
+  const t1 = await asks(a.session), t2 = await asks(a2.session);
+  ok(t1.status === 401 && t1.body === TOLD && t2.status === 401 && t2.body === TOLD, `W2 signed out everywhere: each browser that had a session is told, by one word (${t2.body})`);
+  const row = await rowOf(a2.session);
+  ok(row?.why === "everywhere" && row.ends === life.ends && J(Object.keys(row).sort()) === J(["account_id", "ends", "token_hash", "why"]), `W2 what is kept: the token's hash, the word, the account, and when that session would have ended; no address (${J(Object.keys(row ?? {}))})`);
+
+  // (only the whole token: not its hash, a part of it, or one letter changed)
+  const tok = a2.session.split("=")[1], other = tok.slice(0, -2) + (tok.at(-2) === "A" ? "B" : "A") + tok.at(-1);
+  const near = [];
+  for (const t of [hashOf(a2.session), tok.slice(0, -1), tok + "A", other]) near.push(await asks(`__Host-sb_session=${t}`));
+  ok(near.every((x) => J(x) === J(PLAIN)), `W3 its hash, a part of it, or a letter changed: the plain answer (${near.map((x) => x.body)})`);
+
+  // (it signs nobody in, anywhere)
+  const elsewhere = [await asks(a2.session, "/api/share/mine")], posts = [await out("/auth/logout-others", a2.session), await out("/auth/logout-everywhere", a2.session)];
+  ok(elsewhere.every((x) => J(x) === J(PLAIN)) && J(posts) === "[401,401]" && (await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?1").bind(hashOf(a2.session)).first()).n === 0, `W4 the ended session opens nothing, and other addresses don't say why (${J(posts)}, ${elsewhere[0].body})`);
+
+  // (a session that ran out, one signed out by itself: exactly what a made-up token gets)
+  const b = await signIn("user_01WHYB", "session_01WB1"), b2 = await signIn("user_01WHYB", "session_01WB2");
+  await db.prepare("UPDATE sessions SET abs_expires = ?1, expires = ?1 WHERE provider_sid = 'session_01WB1'").bind(nowS() - 1).run();
+  await out("/auth/logout", b2.session);
+  const ran = await asks(b.session), self = await asks(b2.session);
+  ok(J(ran) === J(PLAIN) && J(self) === J(PLAIN), `W5 a session that ran out, and one signed out by itself: the same answer as a made-up token's, to the byte (${ran.body}, ${self.body})`);
+
+  // (the others signed out: they are told, and the one that asked isn't noted)
+  const c = await signInAnew("user_01WHYC", "session_01WC1"), c2 = await signIn("user_01WHYC", "session_01WC2");
+  ok((await out("/auth/logout-others", c.session)) === 200 && (await asks(c2.session)).body === TOLD && !(await rowOf(c.session)) && (await me(c.session)).status === 200, "W6 the others signed out: the other browser is told, and nothing is noted of the one that stays");
+
+  // (its time over: not told any more, though its row is still there; the daily job takes it away, and no other)
+  await db.prepare("UPDATE ended_sessions SET ends = ?2 WHERE token_hash = ?1").bind(hashOf(a2.session), nowS() - 1).run();
+  const over = await asks(a2.session);
+  ok(J(over) === J(PLAIN) && !!(await rowOf(a2.session)), `W7 past the time that session would have ended: the plain answer (${over.body})`);
+  await fetchSite(mf, "/__scheduled", { method: "POST" });
+  ok(!(await rowOf(a2.session)) && !!(await rowOf(a.session)), "W7 the daily job removes that row, and leaves the ones whose time isn't over");
+
+  // (a sign-out that fails notes nothing; a table that isn't there stops no sign-out)
+  const e = await signIn("user_01WHYE", "session_01WE1"), eAcct = (await db.prepare("SELECT account_id FROM sessions WHERE provider_sid = 'session_01WE1'").first()).account_id;
+  await db.prepare(`CREATE TRIGGER why_fail BEFORE DELETE ON sessions WHEN OLD.account_id = '${eAcct}' BEGIN SELECT RAISE(ABORT, 'the store failed (test)'); END`).run();
+  const failed = await fetchSite(mf, "/auth/logout-everywhere", { method: "POST", headers: { "content-type": "application/json", origin: SITE, cookie: e.session }, body: "{}" }).then((r) => r.status, () => "threw");
+  await db.prepare("DROP TRIGGER why_fail").run();
+  ok(failed !== 200 && !(await rowOf(e.session)) && (await me(e.session)).status === 200, `W8 a sign-out that failed: nothing noted, still signed in (${failed})`);
+  await db.prepare("ALTER TABLE ended_sessions RENAME TO ended_sessions_away").run();
+  const without = await out("/auth/logout-everywhere", e.session), after = await asks(e.session);
+  await db.prepare("ALTER TABLE ended_sessions_away RENAME TO ended_sessions").run();
+  ok(without === 200 && J(after) === J(PLAIN), `W8 on a database without the table: signed out all the same, without a reason (${without}, ${after.body})`);
+}
+
 // ---- one WorkOS session held by several local sessions: ending one of them (sign-out, cap eviction) doesn't revoke the
 // WorkOS session the others still hold; the last one to end does
 {
@@ -1714,13 +1980,34 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const phrase = "delete my account", del = (session, account) => post("/api/share/delete-account", session, { confirm: phrase, account });
   const other = (await signIn("user_01STAYS", "session_01STAYS")).session, otherId = await idOf(other);
   const plain = (await signIn("user_01LEAVES", "session_01LEAVES0")).session, id = await idOf(plain);
+  const outBefore = (await signIn("user_01LEAVES", "session_01LEAVES4")).session;
+  await db.prepare("INSERT INTO ended_sessions (token_hash, why, account_id, ends) SELECT token_hash, 'everywhere', account_id, abs_expires FROM sessions WHERE provider_sid = 'session_01LEAVES4'").run();
+  await db.prepare("DELETE FROM sessions WHERE provider_sid = 'session_01LEAVES4'").run();
+  const shares = (await signInAnew("user_01SHARESONLY", "session_01SHARESONLY")).session;
   const old = await del(plain, id), said = await old.json();
   ok(old.status === 401 && said.error === "fresh_auth_required", `DA1 a session that never confirmed its sign-in is asked to (${old.status} ${JSON.stringify(said)})`);
   const fresh = await reauth("user_01LEAVES", "session_01LEAVES1");
   ok((await del(fresh, otherId)).status === 409 && (await idOf(fresh)) === id, "DA2 another account than the one signed in: 409, and nothing is deleted");
   fake.deleteDown = true;
+  // (the purge that follows takes the account out of these rows once more, so what the deletion itself writes is seen here)
+  await db.prepare("CREATE TABLE test_ended_written (why TEXT, account_id TEXT)").run();
+  await db.prepare("CREATE TRIGGER test_ended_seen AFTER INSERT ON ended_sessions BEGIN INSERT INTO test_ended_written (why, account_id) VALUES (NEW.why, NEW.account_id); END").run();
   const r = await del(fresh, id);
+  const written = (await db.prepare("SELECT why, account_id FROM test_ended_written").all()).results;
+  await db.prepare("DROP TRIGGER test_ended_seen").run();
+  await db.prepare("DROP TABLE test_ended_written").run();
   ok(r.status === 200 && (await me(fresh)).status === 401 && (await me(plain)).status === 401 && (await me(other)).status === 200, `DA3 confirmed: 200, and every session of it is over, no other's (${r.status})`);
+  // (each of its browsers is told by the word "closed", one signed out everywhere before too, and nothing kept for it leads
+  // to the account; who deletes only what they shared has closed nothing, and is told nothing)
+  const words = [], CLOSED = JSON.stringify({ error: "sign in first", ended: "closed" });
+  for (const s of [fresh, plain, outBefore]) words.push(await (await me(s)).text());
+  const kept = (await db.prepare("SELECT why, account_id FROM ended_sessions WHERE why = 'closed' OR account_id = ?1").bind(id).all()).results;
+  ok(words.every((w) => w === CLOSED) && kept.length === 3 && kept.every((k) => k.why === "closed" && k.account_id === null), `DA3 its browsers are told that the account is closed, and what is kept for that doesn't name it (${words}, ${JSON.stringify(kept)})`);
+  ok(written.length === 2 && written.every((k) => k.why === "closed" && k.account_id === null), `DA3 from the first moment on: neither of the two rows it writes ever names the account (${JSON.stringify(written)})`);
+  const unsure = await post("/api/share/delete-everything", other, { confirm: "delete" }), unsureSaid = await unsure.json();
+  ok(unsure.status === 401 && unsureSaid.error === "fresh_auth_required" && (await me(other)).status === 200, `DA3 deleting what was shared too wants the sign-in confirmed first, and until then nothing goes (${unsure.status} ${JSON.stringify(unsureSaid)})`);
+  const only = await post("/api/share/delete-everything", shares, { confirm: "delete" }), after = await (await me(shares)).text();
+  ok(only.status === 200 && !after.includes("ended") && !(await db.prepare("SELECT 1 AS x FROM ended_sessions WHERE token_hash = ?1").bind(createHash("sha256").update(shares.split("=")[1]).digest("hex")).first()), `DA3 only what was shared deleted: no word (${only.status}, ${after})`);
   const purge = () => db.prepare("SELECT status FROM purges WHERE kind = 'admin' AND account_hash = ?1").bind(createHash("sha256").update("sagebrush-account\n" + id).digest("hex")).first();
   for (let i = 0; i < 100 && (await purge())?.status !== "files"; i++) await new Promise((r) => setTimeout(r, 50));
   await fetchSite(mf, "/__scheduled", { method: "POST" });
@@ -1730,6 +2017,10 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   await fetchSite(mf, "/__scheduled", { method: "POST" });
   const rows = (await db.prepare("SELECT (SELECT COUNT(*) FROM accounts WHERE account_id = ?1) + (SELECT COUNT(*) FROM identities WHERE account_id = ?1) + (SELECT COUNT(*) FROM sessions WHERE account_id = ?1) + (SELECT COUNT(*) FROM revoke_outbox WHERE account_id = ?1) AS n").bind(id).first()).n;
   ok((await purge())?.status === "done" && rows === 0 && fake.deletedUsers.join() === "user_01LEAVES", `DA5 WorkOS back: the next scheduled job ends it, the person's user there too (${JSON.stringify(await purge())}, ${rows} rows, ${fake.deletedUsers})`);
+  ok((await (await me(fresh)).text()) === CLOSED, "DA5 and its browser is still told, once the account itself is gone");
+  await db.prepare("UPDATE ended_sessions SET ends = ?1 WHERE why = 'closed'").bind(nowS() - 1).run();
+  await fetchSite(mf, "/__scheduled", { method: "POST" });
+  ok((await db.prepare("SELECT COUNT(*) AS n FROM ended_sessions WHERE why = 'closed'").first()).n === 0 && !(await (await me(fresh)).text()).includes("ended"), "DA5 past the time those sessions would have ended, the daily job has removed them, and nothing is told");
   const anew = (await signIn("user_01LEAVESNEW", "session_01LEAVES3")).session;
   ok(anew && (await idOf(anew)) !== id && (await me(other)).status === 200, "DA6 a sign-up after it makes a new account; the other person's is as it was");
 }

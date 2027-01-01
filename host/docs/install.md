@@ -164,7 +164,9 @@ browser of yours.
 
 **Ending a pairing.** A browser that shouldn't reach this host any more (a computer you no longer have, say) is removed in
 another browser: the host's page, under Details, Paired with. With no other browser left, on the host itself:
-`sagebrush-host browsers` lists them, each with a code, and `sagebrush-host browsers remove CODE` ends that one's pairing.
+`sagebrush-host browsers` lists them, each with a code, when it was paired and when it was used last, and says which is the
+newest; `sagebrush-host browsers remove CODE` shows that one again, asks, and ends its pairing (`--yes`: without asking, for a
+script).
 Either way it's disconnected at once, the notebooks only it uses end, and it has to be paired again to come back. Agents'
 work that runs goes on.
 
@@ -231,7 +233,8 @@ installed. Claude Code's and Codex's own folders (`~/.claude`, `~/.codex`) aren'
 ## Licences
 
 `sagebrush-host licenses` prints the licences of what is in the program besides Sagebrush's own code (the Bun runtime and what it
-links), the commit it was built from, and how to make it again with a Bun of your own.
+links, the npm packages, and the crates of the module that saves a folder), the commit it was built from, and how to make it
+again with a Bun of your own.
 
 ## Docker
 

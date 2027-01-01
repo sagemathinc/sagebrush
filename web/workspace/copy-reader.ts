@@ -10,7 +10,7 @@ export type SavedNode = Pick<Node, "name" | "type" | "size" | "mtime_ms">;
 export type CopyReader = {
   /** a version of the copy (HEAD's): what follows reads that one. Its own time, written inside it by the host */
   at(v: { snapshot: string; index: string[] }): Promise<number>;
-  /** (`of`: in this version instead, one that past() gave) */
+  /** (`of`: in this version instead, one that at() or past() gave: whatever at() opens meanwhile) */
   list(path: string, of?: string): Promise<SavedNode[]>;
   read(path: string, of?: string): Promise<Uint8Array>;
   /** what a version says of itself: its time, and the one it was made from. HEAD's index files list what the older ones
@@ -43,7 +43,7 @@ export async function openCopy(o: { password: string; keys(): Promise<string[]>;
   let snap: Snap | null = null;
   const past = new Map<string, Snap>(), at = (of?: string) => (of === undefined ? snap! : past.get(of)!);
   return {
-    async at(v) { await repo.loadIndex(v.index, fetch); snap = await repo.snapshot(v.snapshot, fetch); return snap.time_ms; },
+    async at(v) { await repo.loadIndex(v.index, fetch); const s = snap = await repo.snapshot(v.snapshot, fetch); past.set(v.snapshot, s); return s.time_ms; },
     list: (path, of) => repo.list(at(of), path, fetch),
     read: (path, of) => repo.read(at(of), path, fetch),
     async same(path, a, b) {

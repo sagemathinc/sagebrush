@@ -1,22 +1,25 @@
 // The host's wake budget (P7). A watch or a sensor costs nearly nothing while it waits; what costs the person is a turn
 // their agent starts on its own. So the host counts WAKES (each message from a watch, a sensor or a schedule that starts
 // or joins a turn) over a rolling 24 hours, and holds what's past the budget, never drops it.
-//   - The host's budget: 2,000 a day (agents working on a project together use well over 1,000), or a number the person
-//     sets instead; "raise" adds 1,000 for the next 24 hours. Only the person changes it (the sensor.budget verb).
-//   - Each conversation's fair share: the budget ÷ the conversations with something live. Once half of the budget is
-//     used, one that had 3× its share waits, so a watch gone wild can't take what the others need; the host's budget is
-//     the hard line.
+//   - By itself the host sets no number that holds wakes: how many turns begin without the person is counted for all that
+//     begins them (chats/turn-rate.ts), and past that they come together, never not at all.
+//   - A number the person sets is kept to: what's past it waits. "raise" adds 1,000 for the next 24 hours. Only the person
+//     changes it (the sensor.budget verb).
+//   - With such a number each conversation has its fair share: the budget ÷ the conversations with something live. Once half of
+//     the budget is used, one that had 3× its share waits, so a watch gone wild can't take what the others need.
 //   - Paid OpenRouter chats each have a second daily limit within this one.
 //   - Past a limit, the wake is held by the caller (watches.ts), shown as held, and sent once there's room. The person and
 //     the agent are told so, once a day for each limit, with what most of the conversation's wakes came from (`by`).
 // Kept in <host>/watches/budget.json (a versioned state file; a failed write leaves the budget as it was in memory too).
 import { readState, type StateFormat, writeState } from "../state-file.ts";
+import { ALL } from "../chats/turn-rate.ts";
 import type { Spent } from "./held.ts";
 
 const DAY = 86_400_000, QUARTER = 900_000;
 /** WakeBudget.times */
 export type WakeTimes = { from: number; sources: string[]; chats: Record<string, [number, ...number[][]][]> };
-export const BUDGET = { base: 2000, paidDaily: 100, reminderMinutes: 5, raise: 1000, burst: 3, min: 1, max: 100_000 };
+/** base: shown where the person set none (turn-rate.ts ALL) */
+export const BUDGET = { base: ALL, paidDaily: 100, reminderMinutes: 5, raise: 1000, burst: 3, min: 1, max: 100_000 };
 /** n: wakes counted together (one conversation's within a minute of the first, `from`), so a big budget's count is never
  *  cut; `at`: the last of them, so they count until a day after it (never early; the first at most a minute long) */
 type Wake = { at: number; chat: string; n?: number; from?: number; reminder?: number; /** how many of them each watch, sensor or other source had a part in (watches.ts sourceOf) */ by?: Record<string, number>;
@@ -131,6 +134,7 @@ export class WakeBudget {
   spent(chat: string): (Spent & { why: string }) | null {
     const used = this.used(), limit = this.limit(), its = this.used(chat);
     if (this.capped(chat)) return { of: "chat", used: its, limit: this.paidDaily(), why: `this paid OpenRouter chat reached its limit of ${this.paidDaily()} wakes in 24 hours` };
+    if (this.st.daily === null) return null;
     if (used >= limit) return { of: "host", used, limit, why: `${this.o.place ?? "the computer"}'s wake budget is used (${used} of ${limit} in 24 hours)` };
     if (this.over(chat)) return { of: "share", used: its, limit, why: `this conversation used ${its} wakes in 24 hours, ${BUDGET.burst}× its share` };
     return null;

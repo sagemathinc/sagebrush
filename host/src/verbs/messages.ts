@@ -1,8 +1,11 @@
 // The verbs of messages between agents (P6, part 2; messages/messages.ts), for the person's clients.
 //   messages.set {conversation, handle?, tags?}   -> {agent}       (handle: its name for messages; "": the host makes one from its title)
 //   messages.list {}                               -> {agents, paused, held, rename: true}   (rename: a name can be changed here)
-//                                                    day: how many messages it takes in 24 hours from each other host; taken: from each till now
+//                                                    day: how many messages it takes in 24 hours from each other host (null: any number); taken: from each till now
+//                                                    (counted up to 10,000, or to that number), and since when they've come slower (`slow`), for a minute's limit
 //   messages.limit {day}                           -> {day}         (the person's choice: no agent has a tool for it)
+//                                                    waiting: whose messages wait here, how many, their bytes, and since when
+//   messages.drop {conversation?}                  -> {dropped}     (the person drops what waits of one agent's, or all that waits)
 //   messages.pause {paused}                        -> {paused, delivered, discarded}
 import { CHAT_ID_RE } from "../chats/log.ts";
 import type { Messages } from "../messages/messages.ts";
@@ -26,12 +29,17 @@ export function registerMessageVerbs(t: VerbTable, msgs: Messages) {
   t.register({
     name: "messages.list",
     params: () => ({}),
-    handler: () => ({ agents: msgs.directory(), paused: msgs.isPaused(), held: msgs.held(), rename: true, day: msgs.hostDay(), taken: msgs.taken() }),
+    handler: () => ({ agents: msgs.directory(), paused: msgs.isPaused(), held: msgs.held(), waiting: msgs.waiting(), rename: true, day: msgs.hostDay(), taken: msgs.taken() }),
   });
   t.register({
     name: "messages.limit",
     params: (raw) => ({ day: obj(raw).day }),
     handler: (p) => { const r = msgs.setHostDay(p.day); return r.ok ? { day: r.day } : refused(r.why); },
+  });
+  t.register({
+    name: "messages.drop",
+    params: (raw) => { const o = obj(raw); if (o.conversation === undefined) return {}; const c = str(o, "conversation", { max: 16 }); if (!CHAT_ID_RE.test(c)) refused("conversation: a conversation's id"); return { conversation: c }; },
+    handler: (p: { conversation?: string }) => { const r = msgs.dropFrom(p.conversation); return r.ok ? { dropped: r.dropped } : refused(r.why); },
   });
   t.register({
     name: "messages.pause",

@@ -55,12 +55,17 @@ const RECHECKS = new Map([
   // (the write guard: this exact session still live, for its account, inside every guarded write's batch, and isLive's
   // read of the same condition after a guarded write failed)
   ["web/cloud/share/server.ts:LIVE", 1],
+  // (a sign-out of the others: the session that asked, as its lookup resolved it, still there to be kept, by its hash and
+  // its account together, inside the batch that ends the others)
+  ["web/cloud/share/server.ts:KEPT", 1],
   // (the activity counts' condition, A1 and A1C: written only while that exact session is live)
   ["web/cloud/share/server.ts:A1_FROM", 1],
   // (a new session's own batch: the row it just inserted exists, for its account)
   ["web/cloud/share/server.ts:startIdentitySession", 1],
   // (isLive: LIVE's condition read on its own, after a guarded write failed, to tell a gone session from a busy one)
   ["web/cloud/share/server.ts:isLive", 1],
+  // (GET /api/share/me: how the session that its lookup resolved signed in, by its hash and its account together)
+  ["web/cloud/share/server.ts:route", 1],
   // (the idle touch: the exact session the lookup resolved, its last_used moved, its new end RETURNed; by hash alone,
   // inside the lookup's own flow)
   ["web/cloud/share/server.ts:touchIdle", 1],
@@ -81,6 +86,13 @@ const RECHECKS = new Map([
   // (the condition of a host's new place and its grant: written only while the session the lookup resolved is there, by its
   // hash and its account together)
   ["web/cloud/hostdrive/server.ts:LIVE", 1],
+  // (a grant to read a host's copy: good only while the session that asked for it is there, by the hash its row has and its
+  // account together. The statement, and the part of it that says so)
+  ["web/cloud/hostdrive/server.ts:token", 2],
+  // (a session that is signed out: which account's row to look at, to end what that session was given; it gives nothing)
+  ["web/cloud/hostdrive/server.ts:endReadingOf", 1],
+  // (how the session that the lookup resolved signed in, by its hash and its account together)
+  ["web/cloud/share/server.ts:route", 1],
 ]);
 const PORTABLE_STORE = "web/cloud/portable/auth/store.ts";
 /** The portable server's own sign-in store (a separate deployment, AUTH_PROVIDER "local" only, so never a signer

@@ -19,6 +19,7 @@
 //     this host hold variables a restart would lose, and turns still begin meanwhile; status says how many, so the
 //     person can close them, or choose "now". Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
+import type { ChainState } from "../link/account-chain.ts";
 import type { AgentFiles } from "../agentfile/files.ts";
 import type { FromProgram } from "../messages/from-program.ts";
 import type { MakeAgents } from "../agents/make-agents.ts";
@@ -65,7 +66,9 @@ export type AdminOptions = {
   /** a new pairing link (main.ts), or null while the host isn't up */
   pair?: () => Promise<PairAnswer | null>;
   /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
-  browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true; /** nobody has said yet that it's the person's */ unanswered?: true; /** …and it asks no more */ asksNoMore?: true }[] | null;
+  browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true; /** nobody has said yet that it's the person's */ unanswered?: true; /** …and it asks no more */ asksNoMore?: true; via?: string; /** the code of the one that let it in */ addedBy?: string }[] | null;
+  /** what it knows from the site of which of the account's browsers were removed (link/account-chain.ts); null: it doesn't ask */
+  chain?: () => ChainState | null;
   /** …and that one is the person's, by the twelve characters it shows */
   answer?: (code: string) => { ok: true; name: string; kind: string; code: string } | { ok: false; error: string };
   remove?: (code: string) => { ok: true; /** what it let in, still here */ letIn?: { code: string; name: string; kind: string; lastUsed: number; /** it has no way in any more: signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true }[] } | { ok: false; error: string };
@@ -267,8 +270,9 @@ export function startAdmin(o: AdminOptions) {
       if (path === "/admin/browsers") {
         const l = o.browsers?.();
         // (never a key: the code is enough to name one)
-        return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed, left, idle, unanswered, asksNoMore }) => ({ code: fingerprint, name, kind, added, lastUsed, ...(unanswered ? { unanswered, ...(asksNoMore ? { asksNoMore } : {}) } : {}), ...(left && !idle ? { out: left } : {}), ...(idle ? { idle } : {}) })) }) : new Response("not up yet", { status: 503 });
+        return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed, left, idle, unanswered, asksNoMore, via, addedBy }) => ({ code: fingerprint, name, kind, added, lastUsed, ...(via === "pair" ? { link: true } : addedBy ? { by: addedBy } : {}), ...(unanswered ? { unanswered, ...(asksNoMore ? { asksNoMore } : {}) } : {}), ...(left && !idle ? { out: left } : {}), ...(idle ? { idle } : {}) })) }) : new Response("not up yet", { status: 503 });
       }
+      if (path === "/admin/chain") return Response.json(o.chain?.() ?? { state: "off" });
       if (path === "/admin/answer") {
         if (!o.answer) return new Response("not up yet", { status: 503 });
         try { return Response.json(o.answer(String(body?.code ?? ""))); } catch (e) { return Response.json({ ok: false, error: `it couldn't be written down, so nothing changed: ${(e as Error)?.message ?? e}` }); }

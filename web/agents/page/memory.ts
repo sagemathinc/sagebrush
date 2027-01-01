@@ -10,8 +10,10 @@ import { $, toast } from "./dom";
 import { GLOBAL, heldHere, knownHere, onShut, withGlobal } from "./global";
 import { ownCode, strangers } from "./global-trust";
 import { hooks, type HostButton, saysWaits } from "./hooks";
+import { onAccountHosts } from "./host-follow";
 import { onOurs, openLink } from "./host-live";
 import { openUploads } from "./memory-uploads";
+import { howToUpdate, UNTOLD, untold } from "./untold";
 import { md, typeset } from "./render";
 import { renderSidebar } from "./sidebar";
 import { uiNext } from "./ui-flag";
@@ -21,7 +23,7 @@ type View = import("../memory/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null;
 
 const uploads = openUploads(() => memory, () => view?.changed());
-const memory: Memory = openMemory({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r) => withGlobal.open(r, openLink), changed: () => changed(), shown: () => !!view?.shown(), hide: heldHere, extra: () => [...strangers(), ...uploads()], foot: ownCode });
+const memory: Memory = openMemory({ hosts: () => withGlobal.hosts(), link: (r) => withGlobal.link(r), open: (r) => withGlobal.open(r, openLink), changed: () => changed(), shown: () => !!view?.shown(), hide: (n) => heldHere(n), extra: () => [...strangers(), ...uploads()], foot: ownCode });
 /** how many notes wait on each computer (counted as they change: the chat list asks at each word of an answer) */
 let counts = new Map<string, number>(), begun = false;
 function changed() {
@@ -43,6 +45,8 @@ function begin() {
   begun = true;
   const sync = () => memory.sync();
   onOurs.add(sync);
+  let told = untold();
+  onAccountHosts(() => { if (told !== (told = untold())) view?.changed(); });
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) sync(); });
   // (signed out, here or in another tab: nothing of it stays on the page, words being typed neither)
@@ -58,6 +62,7 @@ async function load(): Promise<View | null> {
       // (as the board's posts: an agent's Markdown cleaned, no picture fetched by itself, and nothing of a look of its own)
       markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
       typeset: (e) => typeset(e),
+      untold: () => (untold() ? UNTOLD : ""), update: (id) => howToUpdate(id)(),
     }));
   }, () => { opening = null; return null; });
   return opening;

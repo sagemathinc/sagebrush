@@ -49,6 +49,25 @@ for (const kind of ["claude", "codex"]) await part(`${kind}: with its last messa
   ok(told().at(-1).id === g3.id && !told().at(-1).text.includes(word), "the next message is an ordinary one", told().at(-1));
   H.stop();
 });
+for (const kind of ["claude", "codex"]) await part(`${kind}: with the person's own words`, async () => {
+  const H = start(`note-${kind}`), c = agent(H, `${kind}-note`, kind), word = `${kind}-anvil`;
+  person(H, c, `do:step,filter secret ${word}`); await ended(H, c, 1); const s = stopped(H, c);
+  const begin = H.chats.afreshNote(c, s.turn);
+  ok(/^Your context was emptied, .*By this computer's record you .*Look at what is there/.test(begin) && !begin.includes(word) && !begin.includes("secret"), "a beginning for them: what the log knows, and nothing that was said", begin);
+  ok(H.chats.afreshNote(c, "nosuch") === "" && H.chats.whyNot(c, "nosuch") === "gone", "not for another turn");
+  ok(await H.chats.clearAndGoOn(c, s.turn, false, { text: "Your job is the north gate." }), "cleared, with a note"); await ended(H, c, 2);
+  const g = told().at(-1), m = log(H, c).filter((e) => e.method === "chat.message" && e.params.id === `note-${s.turn}`), cl = log(H, c).find((e) => e.method === "chat.cleared");
+  ok(ends(H, c).length === 2 && times(g.text, "Your job is the north gate.") === 1 && !g.text.includes(word) && /the person cleared your context .* The message below is theirs, for you to begin with\. /.test(g.text) && g.text.includes(`You are @${kind}-note.`), "its agent is given it in one turn, and told that its context was cleared", g.text);
+  ok(m.length === 1 && m[0].params.author === "person" && m[0].params.text === "Your job is the north gate." && !hosts(H, c).length && !JSON.stringify(cl.params).includes("north gate"), "in the chat it's the person's message, once, and no line of the host's", [m, hosts(H, c), cl]);
+  ok(!H.chats.get(c).meta.goes?.note && !await H.chats.clearAndGoOn(c, s.turn, false, { text: "Again." }) && H.chats.whyNot(c, s.turn) === "done" && !told().some((x) => x.text.includes("Again.")), "a second press does nothing, and it's said that it was done", H.chats.whyNot(c, s.turn));
+  // ---- with the messages it had, too
+  person(H, c, `do:full build the ${word}`); await ended(H, c, 3);
+  await H.chats.clearAndGoOn(c, stopped(H, c).turn, true, { text: "Begin with the roof." }); await ended(H, c, 4); const b = told().at(-1).text;
+  ok(times(b, "Begin with the roof.") === 1 && times(b, `do:full build the ${word}`) === 1, "with the messages it had: both, each once", b);
+  person(H, c, "do:filter two"); await ended(H, c, 5); const two = stopped(H, c)?.turn ?? ends(H, c).at(-1).turn; person(H, c, "do:filter three"); await ended(H, c, 6);
+  ok(!await H.chats.clearAndGoOn(c, two, false) && H.chats.whyNot(c, two) === "newer", "another turn began since: that's what is said", H.chats.whyNot(c, two));
+  H.stop();
+});
 await part("when it's offered", async () => {
   const H = start("when", []), c = agent(H, "when");
   person(H, c, "do:network fetch"); await ended(H, c, 1); const s1 = stopped(H, c);
@@ -73,16 +92,16 @@ await part("when it's offered", async () => {
 await part("what wakes a refused chat waits", async () => {
   const boot = () => start("wakes", []); let H = boot(); const c = agent(H, "wakes"), says = () => log(H, c).filter((e) => e.method === "chat.notice" && e.params.held).length, woke = () => hosts(H, c).filter((m) => /marker-/.test(m.text)).length;
   const wake = (what) => H.watches.wakeSaved(c, `[job j00000001 "build"] ended after 2 min: exit 0. marker-${what}`, `job:${what}:end`);
-  person(H, c, "do:filter one"); await ended(H, c, 1); wake("one"); await until(() => woke() === 1, 5000); await ended(H, c, 2);
-  ok(woke() === 1 && !says(), "refused once: a wake goes as ever");
-  person(H, c, "do:filter two"); await ended(H, c, 3); person(H, c, "do:filter three"); await ended(H, c, 4); wake("two"); await until(() => says(), 5000); wake("three"); await sleep(600);
+  person(H, c, "do:filter one"); await ended(H, c, 1); wake("one"); await sleep(600);
+  ok(woke() === 0 && H.watches.held().find((x) => x.conversation === c)?.n === 1, "refused once: a wake waits already", [woke(), H.watches.held()]);
+  person(H, c, "do:filter two"); await ended(H, c, 2); wake("two"); await until(() => says(), 5000); wake("three"); await sleep(600);
   const h = H.watches.held().find((x) => x.conversation === c);
-  ok(woke() === 1 && says() === 1 && h?.n === 2 && h.reason === "refused" && ends(H, c).length === 4, "refused twice in a row: they wait, with the reason, no turn is spent on them, and the chat says so once", [woke(), says(), h]);
+  ok(woke() === 0 && says() === 2 && h?.n === 3 && h.reason === "refused" && ends(H, c).length === 2, "refused twice in a row: they wait, with the reason, no turn is spent on them, and the chat says so once for each refusal", [woke(), log(H, c).filter((e) => e.method === "chat.notice"), h]);
   H.stop(); H = boot(); await sleep(600);
-  ok(woke() === 1 && says() === 1 && H.watches.held()[0]?.reason === "refused", "…also after the host's restart", [woke(), says(), H.watches.held()]);
-  await H.chats.clearAndGoOn(c, stopped(H, c).turn, false); await until(() => woke() === 2, 8000); await until(() => !H.chats.isRunning(c));
+  ok(woke() === 0 && says() === 2 && H.watches.held()[0]?.reason === "refused", "…also after the host's restart", [woke(), says(), H.watches.held()]);
+  await H.chats.clearAndGoOn(c, stopped(H, c).turn, false); await until(() => woke() === 1, 8000); await until(() => !H.chats.isRunning(c));
   const m = hosts(H, c).at(-1).text, l = hosts(H, c).map((x) => HEAD.test(x.text));
-  ok(/marker-two/.test(m) && /marker-three/.test(m) && l.join() === "false,true,false" && !H.watches.held().length, "its context cleared: it goes on first, then they come, together", hosts(H, c));
+  ok(/marker-one/.test(m) && /marker-two/.test(m) && /marker-three/.test(m) && l.join() === "true,false" && !H.watches.held().length, "its context cleared: it goes on first, then they come, together", hosts(H, c));
   H.stop();
 });
 await part("an answer that wasn't read, and a passing fault after it", async () => {
@@ -174,6 +193,32 @@ await part("a host killed in between", async () => {
     const was = of("mend the gate").length, D = start(`kill-${i}`); await until(() => of("mend the gate").length > was, 10_000); await until(() => !D.chats.isRunning(c), 10_000); await sleep(400);
     const got = of("mend the gate").slice(was);
     ok(got.length === 1 && HEAD.test(got[0].text) && times(got[0].text, "mend the gate") === 1, `killed ${k}: it goes on after the start, once`, [got, log(D, c).slice(-8)]); D.stop();
+  }
+});
+await part("a note that can't be written down yet", async () => {
+  const seen = [];
+  const H = start("nwaits"), c = agent(H, "nwaits"), l = H.chats.get(c), append = l.append, row = () => H.chats.list().find((x) => x.id === c); let full = false, tried = 0;
+  person(H, c, "do:full mend the roof"); await ended(H, c, 1); const t = stopped(H, c).turn;
+  l.append = (...a) => { if (a[0] === "chat.cleared") full = true; else if (full && a[0] === "chat.message") { tried++; throw new Error("no space"); } return append.apply(l, a); };
+  const list = H.chats.o.onList; H.chats.o.onList = () => { list?.(); const w = row()?.noteWaits === true; if (seen.at(-1) !== w) seen.push(w); };
+  ok(!row().noteWaits && await H.chats.clearAndGoOn(c, t, false, { text: "Sand the bench." }) && row().noteWaits === true && !of("Sand the bench").length, "cleared, and the list says that the note still waits", row());
+  await until(() => tried > 1, 10_000); full = false; await ended(H, c, 2);
+  ok(!row().noteWaits && of("Sand the bench").length === 1 && log(H, c).filter((e) => e.params.id === `note-${t}` && e.method === "chat.message").length === 1, "it's tried again, and given once", [row(), tried]);
+  ok(seen.join() === "false,true,false", "a page is told as that begins, and as it ends", seen);
+  H.stop();
+});
+await part("a host killed as it was cleared with a note", async () => {
+  const H = start("nkill"), c = agent(H, "nkill"), l = H.chats.get(c), append = l.append, save = l.saveMeta, at = [];
+  person(H, c, "do:full mend the fence"); await ended(H, c, 1); const t = stopped(H, c).turn;
+  const copy = (k) => { if (!at.includes(k)) { cpSync(join(home, "nkill"), join(home, `nkill-${at.length}`), { recursive: true }); at.push(k); } };
+  l.append = (...a) => { const r = append.apply(l, a), [m, p] = a; if (m === "chat.cleared") copy("as it was cleared"); else if (m === "chat.message") copy("with the note written"); else if (p.event?.type === "turn_started") copy("with its turn begun"); return r; };
+  l.saveMeta = (m) => { save.call(l, m); if (m?.cleared) copy("before its log says that it was cleared"); };
+  await H.chats.clearAndGoOn(c, t, false, { text: "Paint the hayloft." }); await ended(H, c, 2); H.stop();
+  ok(at.length === 4, "killed at four places", at);
+  for (const [i, k] of at.entries()) {
+    const was = of("Paint the hayloft").length, D = start(`nkill-${i}`); await until(() => of("Paint the hayloft").length > was, 10_000); await until(() => !D.chats.isRunning(c), 10_000); await sleep(400);
+    const got = of("Paint the hayloft").slice(was), m = log(D, c).filter((e) => e.method === "chat.message" && e.params.id === `note-${t}`);
+    ok(got.length === 1 && times(got[0].text, "Paint the hayloft") === 1 && m.length === 1 && m[0].params.author === "person", `killed ${k}: the agent has the person's words after the start, once`, [got, log(D, c).slice(-8)]); D.stop();
   }
 });
 await done();

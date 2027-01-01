@@ -8,7 +8,7 @@
 // ("first|second TOKENID": that token revoked, to its end at this object, while the object's first or second look at a
 // connecting client's token is on its way) and /__purge?account= (the account's purge).
 import { handleShare, bindPurge, disableAccount, scheduled, type D1, type ShareEnv } from "../share/server.ts";
-import { handleHostRelay, purgeHostRelay, type HostRelayServerEnv } from "./server.ts";
+import { chainMoved, handleHostRelay, purgeHostRelay, type HostRelayServerEnv } from "./server.ts";
 import { HostRelay, HOST_RELAY_LIMITS } from "./relay.ts";
 
 export class TestHostRelay extends HostRelay {
@@ -100,6 +100,8 @@ const waiting: (() => void)[] = [];
 export default {
   async fetch(req: Request, env: HostRelayServerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
     const url = new URL(req.url);
+    // (/__chain?account=: its key chain has changed, as sync says after each entry)
+    if (url.pathname === "/__chain") { await chainMoved(env, url.searchParams.get("account")!); return new Response("ok"); }
     if (["/__held", "/__sids", "/__stored", "/__old", "/__born", "/__looks", "/__again"].includes(url.pathname)) { const id = url.searchParams.get("host") ?? ""; return env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(id)).fetch(`https://relay${url.pathname}`, { headers: { "x-hr-id": id, ...(url.searchParams.get("alarm") ? { "x-alarm": "1" } : {}), "x-ms": url.searchParams.get("ms") ?? "0" } }); }
     if (url.pathname === "/__purge") { await purgeHostRelay(env as ShareEnv, url.searchParams.get("account") ?? ""); return new Response("ok"); }
     if (url.pathname === "/__disable") { await disableAccount(env as ShareEnv, url.searchParams.get("account") ?? ""); return new Response("ok"); }

@@ -39,11 +39,13 @@ import { INVISIBLE, quote } from "../checks/checks.ts";
 import { isBusy, placeFor } from "../share.ts";
 import { openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { INSTRUCTIONS_MAX, type Fresh } from "../agents/fresh.ts";
-import type { WakeSource, Watches } from "../watches/watches.ts";
+import { BACKSTOP, type WakeSource, type Watches } from "../watches/watches.ts";
 import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextAllowed, nextRun, type Schedule } from "./schedule.ts";
 
 const LINES = /\r\n|[\n\r\u0085\u2028\u2029]/;
 export const LIMITS = { script: 32_000, prompt: 8_000, title: 100, purpose: 1_000, summary: 500, data: 16_000, stdout: 256 << 10, stderr: 16 << 10, keepRuns: 50, concurrent: 4, failWake: 3, failPause: 10, timeout: 300, proposals: 50, proposalsPerDay: 100, keepEnded: 200, graceMs: 500 };
+/** one that fails and fails: how often it's tried, and after how long its agent is asked whether it's still needed */
+const SLOW_EVERY = 3_600_000, SLOW_ASK = 2 * 86_400_000;
 /** Each language's interpreter (never a stand-in: bun as node would load .env and bunfig.toml files), how it's run,
  *  and the script file's extension (.cjs: node never looks up a package.json to decide how to load it). */
 export const LANGUAGES = { sh: { bin: "sh", args: [], ext: ".sh" }, python: { bin: "python3", args: ["-I"], ext: ".py" }, node: { bin: "node", args: [], ext: ".cjs" } } as const;
@@ -94,12 +96,15 @@ export type Sensor = {
   due?: boolean;
   /** the last time of its schedule that came (the kind's minimum holds after it, a pause between included) */
   slot?: number;
+  /** it failed so often in a row that it's tried once an hour, since when, till a run works; asked: its agent was asked whether
+   *  it's still needed */
+  slow?: { since: number; asked?: true };
   next: number | null; fails: number; runs: Run[]; fired: number[];
 };
 /** proposed: per conversation, when it proposed in the last day (the daily cap holds across restarts) */
 type State = { sensors: Sensor[]; proposed: Record<string, number[]> };
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
-const isSensor = (s: any) => isObj(s) && /^s[0-9a-f]{8}$/.test(s.id) && typeof s.chat === "string" && ["pending", "active", "paused", "ended"].includes(s.state) && Array.isArray(s.runs) && Array.isArray(s.fired) && Number.isSafeInteger(s.fails) && (s.next === null || Number.isFinite(s.next));
+const isSensor = (s: any) => isObj(s) && /^s[0-9a-f]{8}$/.test(s.id) && typeof s.chat === "string" && ["pending", "active", "paused", "ended"].includes(s.state) && Array.isArray(s.runs) && Array.isArray(s.fired) && Number.isSafeInteger(s.fails) && (s.slow === undefined || isObj(s.slow) && Number.isFinite(s.slow.since)) && (s.next === null || Number.isFinite(s.next));
 export const SENSORS_STATE: StateFormat<State> = {
   name: "sensors", version: 1, initial: () => ({ sensors: [], proposed: {} }),
   check: (d: any) => {
@@ -266,7 +271,7 @@ export function openSensors(o: SensorsOptions) {
   function describe(s: Sensor): string {
     const a = s.approved, p = s.proposal;
     const last = s.runs.at(-1);
-    return `${s.id}: ${a ? `${a.kind} ${quote(a.title, 100)}, ${describeSchedule(a.schedule)}` : p ? `${p.spec.kind} ${quote(p.spec.title, 100)}` : `${s.label?.kind ?? "sensor"} ${quote(s.label?.title ?? "", 100)}`}; ${s.state}${s.why ? ` (${s.why})` : ""}${p ? `; a proposal waits for the person (sha ${p.sha.slice(0, 12)})` : ""}${s.next && s.state === "active" ? `; next ${new Date(s.next).toISOString().slice(0, 16)}Z` : ""}${last ? `; last run ${new Date(last.at).toISOString().slice(0, 16)}Z: ${last.skipped ? `skipped (${last.skipped})` : last.error ? `failed (${last.error.slice(0, 240)})` : last.woke ? "woke" : "nothing to say"}` : ""}`;
+    return `${s.id}: ${a ? `${a.kind} ${quote(a.title, 100)}, ${describeSchedule(a.schedule)}` : p ? `${p.spec.kind} ${quote(p.spec.title, 100)}` : `${s.label?.kind ?? "sensor"} ${quote(s.label?.title ?? "", 100)}`}; ${s.state}${s.why ? ` (${s.why})` : s.slow ? ` (${s.fails} failed runs in a row: tried once an hour)` : ""}${p ? `; a proposal waits for the person (sha ${p.sha.slice(0, 12)})` : ""}${s.next && s.state === "active" ? `; next ${new Date(s.next).toISOString().slice(0, 16)}Z` : ""}${last ? `; last run ${new Date(last.at).toISOString().slice(0, 16)}Z: ${last.skipped ? `skipped (${last.skipped})` : last.error ? `failed (${last.error.slice(0, 240)})` : last.woke ? "woke" : "nothing to say"}` : ""}`;
   }
 
   // ---- running
@@ -293,7 +298,12 @@ export function openSensors(o: SensorsOptions) {
   function failed(s: Sensor, why: string, title: string, ran: Ver) {
     s.fails++;
     if (s.fails === LIMITS.failWake) wakeOf(s, `failed ${s.fails} times in a row; the last: ${why.slice(0, 300)}. It keeps running; fix it with sensor_propose (a new version the person approves), or end it.`, title, undefined, undefined, ran);
-    if (s.fails >= LIMITS.failPause && s.state === "active") { s.state = "paused"; s.why = `${s.fails} failed runs in a row`; wakeOf(s, `failed ${s.fails} times in a row and is paused; the person resumes it. The last: ${why.slice(0, 300)}`, title, undefined, undefined, ran); }
+    if (s.fails < LIMITS.failPause || s.state !== "active") return;
+    // (each run is of the copy the person approved, byte for byte, as ever: approvedSpec)
+    if (!s.slow) { s.slow = { since: now() }; wakeOf(s, `failed ${s.fails} times in a row. From now on it's tried once an hour, and goes on by its schedule once a run works. The last: ${why.slice(0, 300)}`, title, undefined, undefined, ran); }
+    else if (!s.slow.asked && now() - s.slow.since >= SLOW_ASK) { s.slow = { ...s.slow, asked: true }; wakeOf(s, `has failed since ${new Date(s.slow.since).toISOString().slice(0, 16).replace("T", " ")} UTC, and is still tried once an hour. Is it still needed? If not, end it; if it is, fix it with sensor_propose (a new version the person approves). The last: ${why.slice(0, 300)}`, title, undefined, undefined, ran); }
+    s.next = Math.max(nextFrom(s) ?? 0, now() + SLOW_EVERY);
+    saveSoon();
   }
   async function runOne(s: Sensor, by: "person" | undefined, sha: string) {
     // (a run owed under an approval since replaced, or of a sensor no longer active, is dropped: a new version runs
@@ -341,6 +351,7 @@ export function openSensors(o: SensorsOptions) {
       return;
     }
     s.fails = 0;
+    if (s.slow) { delete s.slow; if (s.state === "active") s.next = nextFrom(s); }
     const w = parseWake(r.out);
     if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title, undefined, spec, ran);
     record(s, { at: t0, ms, exit: 0, woke: !!w, ...(w && spec.fresh ? { fresh: true as const } : {}), ...(w?.summary ? { summary: w.summary } : {}), ...(by ? { by } : {}) });
@@ -420,6 +431,9 @@ export function openSensors(o: SensorsOptions) {
   const runs = new Map<string, () => void>();
   /** each conversation's test under way: how to end it */
   const tests = new Map<string, () => void>();
+  /** tests that wait for a slot: they have the next one, as an agent's turn waits for each */
+  const tries: (() => void)[] = [];
+  const TRY_MS = 60_000;
   // (at most 4 at once; the rest wait their turn, none refused. A sensor already running isn't queued by its schedule (a
   //  run due meanwhile stays owed); the person's "run it now" waits for that run to end, then runs what's approved now)
   function enqueue(s: Sensor, by?: "person") {
@@ -438,6 +452,7 @@ export function openSensors(o: SensorsOptions) {
   }
   // (nothing starts while the person pauses: queued runs wait for the resume)
   function pump() {
+    while (active < LIMITS.concurrent && tries.length) tries.shift()!();
     while (active < LIMITS.concurrent && !stopped && !o.watches.isPaused() && !o.halted?.()) {
       // (never two runs of one sensor at once: the next whose sensor isn't running)
       const i = queue.findIndex((q) => !running.has(q.s.id));
@@ -492,7 +507,7 @@ export function openSensors(o: SensorsOptions) {
     propose(chat: string, x: unknown, replaces?: string): { ok: true; sensor: Sensor; text: string } | { ok: false; why: string } {
       const v = validateSpec(x);
       if (!v.ok) return v;
-      if (live().length + o.watches.live() >= 2000) return { ok: false, why: "this computer has 2000 watches and sensors, a backstop against a runaway agent. End ones you no longer need" };
+      if (live().length + o.watches.live() >= BACKSTOP) return { ok: false, why: `this computer has ${BACKSTOP} watches and sensors, a backstop against a runaway agent. End ones you no longer need` };
       if (st.sensors.filter((s) => s.chat === chat && s.proposal && s.state !== "ended").length >= LIMITS.proposals) return { ok: false, why: `this conversation has ${LIMITS.proposals} proposals waiting; the person hasn't looked yet` };
       // (proposals per conversation in the last day, turned-down and ended ones too, kept with the sensors: proposing
       //  and deleting can't go on without end, a restart included)
@@ -530,7 +545,7 @@ export function openSensors(o: SensorsOptions) {
         x.approved = { sha, at: now(), title: spec.title, kind: spec.kind, schedule: spec.schedule };
         // (a new version runs on its own schedule: a run owed under the old one is dropped)
         x.label = { kind: spec.kind, title: spec.title }; x.due = false;
-        delete x.proposal; x.state = "active"; delete x.why; x.fails = 0; x.next = nextFrom(x);
+        delete x.proposal; x.state = "active"; delete x.why; delete x.slow; x.fails = 0; x.next = nextFrom(x);
       });
       tidy();
       changed();
@@ -567,22 +582,30 @@ export function openSensors(o: SensorsOptions) {
     },
     /** An agent's own test of a script it means to propose: run once now, just as its schedule would run it, and what came
      *  of it. Nothing is kept but its state file, for the conversation's next test, and nothing wakes anyone. One at a time
-     *  in a conversation, in one of the same slots as the sensors' runs; ended with the turn it's of (testOver). */
+     *  in a conversation, in one of the same slots as the sensors' runs, waiting for one if none is free; ended with the turn it's of (testOver). */
     async test(chat: string, x: Record<string, unknown>): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
       const v = validateSpec({ ...x, kind: "script", title: "test", purpose: "", schedule: { kind: "interval", minutes: 60 } });
       if (!v.ok) return v;
       if (tests.has(chat)) return { ok: false, why: "another test of yours is still running: wait for it" };
-      if (stopped || active >= LIMITS.concurrent) return { ok: false, why: `${LIMITS.concurrent} scripts are running now: try again in a while` };
-      const spec = v.spec as ScriptSpec, t0 = now();
-      let over = false, kill = () => {};
-      active++; tests.set(chat, () => { over = true; kill(); });
+      if (stopped) return { ok: false, why: "stopped: Sagebrush is ending here" };
+      let over = false, kill = () => {}, slot = false;
+      tests.set(chat, () => { over = true; kill(); });
       try {
+        // (they take turns: it waits for one of the others to end, a minute at most)
+        if (active < LIMITS.concurrent) { active++; slot = true; }
+        else slot = await new Promise<boolean>((done) => {
+          const go = () => { clearTimeout(tm); active++; done(true); }, off = () => { clearTimeout(tm); const i = tries.indexOf(go); if (i >= 0) { tries.splice(i, 1); done(false); } }, tm = setTimeout(off, TRY_MS);
+          kill = off; tries.push(go);
+        });
+        if (over || stopped) return { ok: false, why: "stopped: the turn it was for ended" };
+        if (!slot) return { ok: false, why: `${LIMITS.concurrent} scripts have been running for a minute: try again in a while` };
+        const spec = v.spec as ScriptSpec, t0 = now();
         const r = await runScript(spec, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}`, () => !stopped && !over, (k) => { kill = k; });
         if (!r || over || stopped) return { ok: false, why: "stopped: the turn it was for ended" };
         if ("why" in r) return { ok: false, why: r.why };
         const why = whyFailed(r, spec), w = why ? null : parseWake(r.out), end = (s: string) => (s.trim() ? s.trim().slice(-2000) : "(nothing)");
         return { ok: true, text: `${why ? `A failed run (${why}): it would wake no one; ${LIMITS.failWake} in a row wake you with the error, ${LIMITS.failPause} pause it.` : w ? `It would wake you: ${quote(w.summary, LIMITS.summary)}${w.data !== undefined ? `, with data ${quote(JSON.stringify(w.data), 2000)}` : ""}.` : "It wouldn't wake you (no wake line)."}\n${now() - t0} ms, exit ${r.code ?? "none"}. Its SB_SENSOR_STATE file is kept for your next test.\nstdout:\n${end(r.out)}\nstderr:\n${end(r.err)}` };
-      } finally { active--; tests.delete(chat); pump(); }
+      } finally { if (slot) active--; tests.delete(chat); pump(); }
     },
     testOver(chat: string) { tests.get(chat)?.(); },
     /** Its runs kept, the last first; null: no such sensor. */
@@ -601,7 +624,7 @@ export function openSensors(o: SensorsOptions) {
       if (!s) return { ok: false, why: "no paused sensor with that id" };
       const v = approvedSpec(s);
       if (!v.ok) return v;
-      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "active"; delete x.why; x.fails = 0; x.next = nextFrom(x); });
+      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "active"; delete x.why; delete x.slow; x.fails = 0; x.next = nextFrom(x); });
       changed();
       return { ok: true };
     },
@@ -639,6 +662,6 @@ export function openSensors(o: SensorsOptions) {
     async idle() { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },
     flush,
     /** Stop: no more runs, and the runs under way killed (their process groups). */
-    stop() { if (stopped) return; stopped = true; clearInterval(timer); for (const g of groups) { try { process.kill(-g, "SIGKILL"); } catch {} } groups.clear(); finalSave = true; flush(); finalSave = false; },
+    stop() { if (stopped) return; stopped = true; clearInterval(timer); for (const go of tries.slice()) go(); for (const g of groups) { try { process.kill(-g, "SIGKILL"); } catch {} } groups.clear(); finalSave = true; flush(); finalSave = false; },
   };
 }

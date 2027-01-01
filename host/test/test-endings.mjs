@@ -97,7 +97,7 @@ for (const agent of ["claude", "codex"]) {
   { // (its program has ended, and the host still finds out why: nothing is written of its end yet. The turn is still the one
     //  that runs, so the Stop is its own)
     await again(); process.env.STUB_SLOW_END = "1";
-    const T = await running(), k = ends().length; C.send(id, { id: `m${++n}`, text: "a question", from: "helper" });
+    const T = await running(), k = ends().length; C.send(id, { id: `m${++n}`, text: "a question", from: "helper", priority: "urgent" });
     process.kill(pids.get(agent), "SIGTERM"); await until(() => !C[agent].running(id), 5000, 5);
     const gap = C.isRunning(id) && ends().length === k, had = C.interrupt(id, T); await idle(); await sleep(700);
     delete process.env.STUB_SLOW_END;
@@ -299,7 +299,7 @@ for (const agent of ["claude", "codex"]) {
 
   // ---- another agent's message and a wake while a tool runs: neither ends the turn, nor its tool
   await running();
-  const from = evs().length, q = C.send(id, { id: `m${++n}`, text: "a question", from: "helper" }), w = C.wake(id, { id: `w${++n}`, text: "it's five" });
+  const from = evs().length, q = C.send(id, { id: `m${++n}`, text: "a question", from: "helper", priority: "urgent" }), w = C.wake(id, { id: `w${++n}`, text: "it's five" });
   ok(q === "delivered" && w === "busy" && C.isRunning(id), `${agent}: another agent's message while its tool runs goes into its turn; a wake is held`, [q, w]);
   await idle();
   const after = evs().slice(from).filter((e) => e.method === "turn.event").map((e) => e.params.event);

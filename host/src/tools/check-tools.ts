@@ -5,6 +5,8 @@
 //   - Built and run by the sagebrush program here, as the person, with their folder as its folder. The .tex or .ipynb
 //     isn't changed; the build's HTML and pictures go in a temporary folder that's removed.
 //   - What runs ends with the turn it's of, with the host, and in time: before Codex gives a tool up (agent-config.ts).
+//   - So many run at once on this computer. The next ones wait their turn, first come first served, as long as enough of
+//     their time is left to run in; then the agent hears that it may ask again.
 //   - A notebook's code runs outside whatever holds the agent's own commands back, so in a conversation that isn't on the
 //     default mode it isn't run here: the agent runs the same command itself, by its program's own rules.
 import { spawn } from "node:child_process";
@@ -19,9 +21,10 @@ import { regularBytes } from "../files/regular.ts";
 import type { registerFileTools } from "./file-tools.ts";
 import type { ToolImage, ToolTable } from "./table.ts";
 
-/** A build's time, a check's at most, and what a program may print (its report is JSON) and a picture weigh. */
+/** A build's time, a check's at most (and any call's, its wait included, which is half of it at most), and
+ *  what a program may print (its report is JSON) and a picture weigh. */
 const LIMITS = { buildMs: 240_000, checkMs: 540_000, out: 16 << 20, picture: 3_750_000, atOnce: 3 };
-const CELL_S = 60;
+const CELL_S = 60, ENDED = "stopped: the turn it was for ended";
 
 export type CheckToolsOptions = {
   place: Place;
@@ -38,30 +41,50 @@ export type CheckToolsOptions = {
   onProcess?: (pid: number | undefined, runs: boolean) => void;
   limits?: Partial<typeof LIMITS>;
 };
-type Ran = { out: string; err: string; late: boolean };
+type Ran = { out: string; err: string; late: boolean; /** how long it waited for its turn */ waited: number };
 
 export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   const L = { ...LIMITS, ...o.limits }, { resolve, fmt, answer } = o.files;
-  const running = new Map<string, () => void>();
+  const running = new Map<string, () => void>(), waiting = new Map<string, { go: () => void; end: () => void }>();
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const last = (r: Ran) => (r.err || r.out).trim().split("\n").slice(-3).join(" ").slice(0, 400);
 
-  /** The program, run once for `chat`: what it printed. It leads a group of its own, all of which ends with it. */
-  function sagebrush(chat: string, args: string[], cwd: string, ms: number, /** its own folder for what's made on the way, removed after */ tmp?: string): Promise<Ran> {
+  /** One has ended: the one that waited longest begins. */
+  const next = () => { while (running.size < L.atOnce && waiting.size) waiting.values().next().value!.go(); };
+  /** A place among those that run: how long it waited for one. */
+  function turn(chat: string): Promise<number> {
+    if (running.has(chat) || waiting.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
+    // (taken in the same step as it's found free, so that no two get one place)
+    const take = () => { running.set(chat, () => { running.delete(chat); next(); }); };
+    if (running.size < L.atOnce && !waiting.size) { take(); return Promise.resolve(0); }
+    const from = Date.now();
+    return new Promise((done, fail) => {
+      const over = () => { clearTimeout(timer); waiting.delete(chat); };
+      const timer = setTimeout(() => { over(); fail(new FsError(`not begun: ${L.atOnce} builds and checks run on this computer, and this one waited ${Math.round((Date.now() - from) / 1000)} seconds for its turn. Ask again, now or after other work: it waits its turn again`)); }, L.checkMs / 2);
+      waiting.set(chat, { go: () => { over(); take(); done(Date.now() - from); }, end: () => { over(); fail(new FsError(ENDED)); } });
+    });
+  }
+  /** The program, run once for `chat`: what it printed. It leads a group of its own, all of which ends with it. `may`: asked
+   *  as its turn comes, which may be minutes later; throws if it isn't to run any more. */
+  async function sagebrush(chat: string, args: string[], cwd: string, ms: number, /** its own folder for what's made on the way, removed after */ tmp?: string, may: () => void = () => {}): Promise<Ran> {
+    const waited = await turn(chat), left = Math.min(ms, L.checkMs - waited);
+    // (its turn's end is asked again: it may have ended between the two steps)
+    if (!running.has(chat)) throw new FsError(ENDED);
+    try { may(); return { ...await run(chat, args, cwd, left, tmp), waited }; } finally { running.delete(chat); next(); }
+  }
+  function run(chat: string, args: string[], cwd: string, ms: number, tmp?: string): Promise<Omit<Ran, "waited">> {
     const { cmd, refused } = o.command();
     if (refused) throw new FsError(`this can't be done here, and the person has to change it: ${refused}`);
     if (!cmd) throw new FsError(`the sagebrush program isn't on this computer${OLDEST ? `, or only one older than ${OLDEST}` : ""}, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)`);
-    if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
-    if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this computer now: try again in a while`);
     return new Promise((done, fail) => {
       const p = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...agentEnv(), ...(tmp ? { TMPDIR: tmp } : {}) } as NodeJS.ProcessEnv });
       const out: Buffer[] = [];
       let size = 0, err = "", late = false, over = false;
       const kill = () => { if (p.pid) try { process.kill(-p.pid, "SIGKILL"); } catch {} };
-      const end = (f: () => void) => { if (over) return; over = true; clearTimeout(timer); kill(); running.delete(chat); o.onProcess?.(p.pid, false); f(); };
+      const end = (f: () => void) => { if (over) return; over = true; clearTimeout(timer); kill(); o.onProcess?.(p.pid, false); f(); };
       const stop = (said: string) => end(() => fail(new FsError(said)));
       const timer = setTimeout(() => { late = true; kill(); }, ms);
-      running.set(chat, () => stop("stopped: the turn it was for ended"));
+      running.set(chat, () => stop(ENDED));
       o.onProcess?.(p.pid, true);
       p.stdout!.on("data", (b: Buffer) => { size += b.length; if (size > L.out) return stop("it printed more than Sagebrush reads"); out.push(b); });
       p.stderr!.on("data", (b: Buffer) => { err = (err + b.toString()).slice(-8000); });
@@ -71,6 +94,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
       p.on("exit", () => setTimeout(kill, 200));
     });
   }
+  const late = (r: Ran) => (r.late ? ` in time${r.waited >= 1000 ? ` (it had waited ${Math.round(r.waited / 1000)} seconds for its turn)` : ""}` : "");
   const report = (r: Ran): any => { try { return JSON.parse(r.out); } catch { return null; } };
   /** A file argument of one kind, reachable and a file. */
   function fileOf(arg: unknown, ext: RegExp, not: string) {
@@ -92,7 +116,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
       try {
         mkdirSync(join(tmp, "out"));
         const run = await sagebrush(chat, ["latex", "render", r.abs, "-o", join(tmp, "out", "doc.html"), "--png", join(tmp, "png"), "--json"], dir, L.buildMs), j = report(run);
-        if (!j?.check) throw new FsError(`the build didn't finish${run.late ? " in time" : ""}: ${last(run)}`);
+        if (!j?.check) throw new FsError(`the build didn't finish${late(run)}: ${last(run)}`);
         const probs: any[] = Array.isArray(j.check.problems) ? j.check.problems : [], shots: any[] = Array.isArray(j.png?.pages) ? j.png.pages : [];
         const errors = probs.filter((p) => p.severity === "error").length, unit = j.check.class === "beamer" ? "frame" : "page";
         const where = (f: unknown) => (typeof f === "string" && f ? fmt({ place: o.placeName(), path: join(dir, f) }) : r.addr);
@@ -118,9 +142,10 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
     handler: answer(async (a, chat) => {
       const r = fileOf(a.path, /\.ipynb$/i, "isn't a notebook (.ipynb): latex_build builds a .tex, and a script runs with sagebrush");
       const secs = Math.min(Math.max(1, Number(a.timeout_s) || CELL_S), 500);
-      if (o.held(chat)) throw new FsError(`the person holds back what you may do here, so run it yourself: sagebrush notebook run '${r.abs.replaceAll("'", "'\\''")}' --json --timeout ${secs}`);
-      const run = await sagebrush(chat, ["notebook", "run", r.abs, "--json", "--timeout", String(secs)], dirname(r.abs), L.checkMs), j = report(run);
-      if (!Array.isArray(j?.cells)) throw new FsError(`the check didn't finish${run.late ? " in time" : ""}: ${last(run)}`);
+      const may = () => { if (o.held(chat)) throw new FsError(`the person holds back what you may do here, so run it yourself: sagebrush notebook run '${r.abs.replaceAll("'", "'\\''")}' --json --timeout ${secs}`); };
+      may();
+      const run = await sagebrush(chat, ["notebook", "run", r.abs, "--json", "--timeout", String(secs)], dirname(r.abs), L.checkMs, undefined, may), j = report(run);
+      if (!Array.isArray(j?.cells)) throw new FsError(`the check didn't finish${late(run)}: ${last(run)}`);
       const bad = j.cells.filter((x: any) => x?.status !== "ok");
       return [
         `${bad.length ? "Checked, with problems" : "Checked"}: ${r.addr}: ${plural(j.cells.length, "code cell")} (${String(j.mode ?? "python")}), ${bad.length ? `${bad.length} not fine` : "none failed"}.`,
@@ -150,10 +175,10 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
 
   return {
     /** the program run once for a conversation, by the same limits (whiteboard-tools.ts) */
-    run: (chat: string, args: string[], cwd: string, tmp: string) => sagebrush(chat, args, cwd, L.checkMs, tmp),
+    run: (chat: string, args: string[], cwd: string, tmp: string, may?: () => void) => sagebrush(chat, args, cwd, L.checkMs, tmp, may),
     /** the conversation's turn ended, or it's gone */
-    ended(chat: string) { running.get(chat)?.(); },
-    stop() { for (const end of [...running.values()]) end(); },
+    ended(chat: string) { waiting.get(chat)?.end(); running.get(chat)?.(); },
+    stop() { for (const w of [...waiting.values()]) w.end(); for (const end of [...running.values()]) end(); },
   };
 }
 export type CheckTools = ReturnType<typeof registerCheckTools>;

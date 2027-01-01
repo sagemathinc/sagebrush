@@ -239,7 +239,8 @@ for (const kind of ["codex", "open"]) await part(kind + " and group posts", asyn
     await withAgent(kind, how + reboot, async ({ H, model, reply, restart, requests }) => {
       const c = agent(H, "reader", kind), writer = agent(H, "writer");
       const before = "purple petunias", after = "yellow daisies", device = { device: "phone" };
-      if (model) { H.chats.set(c, { model }); reply(503, 120); }
+      // (an open model has the board only where the person switched that on for it)
+      if (model) { H.models.set(model, { readNotes: true }); H.chats.set(c, { model }); reply(503, 120); }
       else down();
       let post;
       if (how === "agent") {
@@ -268,6 +269,17 @@ for (const kind of ["codex", "open"]) await part(kind + " and group posts", asyn
     });
   }
 });
+
+await part("open and group posts, not switched on", () => withAgent("open", "unticked", async ({ H, model, reply, requests }) => {
+  const c = agent(H, "reader", "open"), seen = [];
+  H.chats.set(c, { model }); reply(503, 120);
+  H.board.personPost({ title: "Flowers", scope: "group:work", text: "purple petunias" }, { device: "phone" });
+  person(H, c, "check the garden"); await ended(H, c, 1); seen.push(requests.at(-1) ?? "");
+  if (!H.messages.setAgent(c, { tags: ["others"] }).ok) throw new Error("couldn't leave the group");
+  reply(200); person(H, c, "water the roses"); await ended(H, c, 2); seen.push(requests.at(-1) ?? "");
+  ok(seen[0].includes("check the garden") && seen[1].includes("water the roses") && !seen.some((s) => s.includes("purple petunias")),
+    "an open model without the board switched on: nothing of the group's post, before and after it leaves the group", seen.map((s) => s.slice(-450)));
+}));
 
 await part("a new message between the answer and its withdrawal", () => provider(async ({ H, chat, restart, reply, requests }) => {
   for (const first of [401, 403, "filter"]) for (const second of [429, 503]) for (const replace of [false, true]) {

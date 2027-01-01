@@ -2,7 +2,9 @@
 // says "nothing yet" only when that's known (the bookmarks).
 import { globalNow } from "./global";
 import { linkOf, ourHosts, whyAway } from "./host-live";
+import { needsUpdate } from "./host-state";
 import { openMemoryWindow } from "./memory";
+import { howToUpdate, UNTOLD, untold } from "./untold";
 
 /** `do`: said beside a list that has something too, as there's something to do about it. */
 export type Missing = { text: string; do?: true; /** …the way to it, and what its button says */ how?: { says: string; run: () => void } };
@@ -20,9 +22,11 @@ export function missing(): Missing[] {
 function away(): Missing[] {
   const l = ourHosts();
   if (!l) return [{ text: "Looking for your computers…" }];
+  if (untold()) return [{ text: UNTOLD, do: true }];
   return l.flatMap((r): Missing[] => {
     const L = linkOf(r);
     if (L.client) return [];
+    if (needsUpdate(L)) return [{ text: L.no!.text, do: true, how: { says: "How to update", run: howToUpdate(r.id) } }];
     return [{ text: L.away || L.down === undefined ? `Connecting to ${r.name}…` : `${r.name} isn't connected: ${whyAway(r.name, L.down)}. What's only there shows when it's back.` }];
   });
 }

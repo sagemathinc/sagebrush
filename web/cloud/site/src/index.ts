@@ -20,7 +20,9 @@ import { handleActive, type ActiveEnv } from "./active.ts";
 import { billingScheduled, handleBilling, type BillingEnv } from "../../billing/server.ts";
 import { handleRemote } from "../../remote/server.ts";
 import { handleHostRelay, type HostRelayServerEnv } from "../../hostrelay/server.ts";
-import { handleHostDrive, hostDriveScheduled, type HostDriveEnv } from "../../hostdrive/server.ts";
+import { handleHostDrive, heldCopied, hostDriveScheduled, type HostDriveEnv } from "../../hostdrive/server.ts";
+import { holdOf, type HoldEnv } from "../../share/put-back.ts";
+import { COPY_CRON, copyScheduled, handleCopy, type CopyEnv } from "../../records/address.ts";
 import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
 import { shareSession } from "../../fleet/person.ts";
 import { publicSignedWriteRefusal } from "../../share/signer.ts";
@@ -83,6 +85,9 @@ export default {
     // (hosts' folders saved to the account, web/cloud/hostdrive: /api/drive/v1/*; inert, 404, until its bindings are set)
     const hostDrive = await handleHostDrive(request, env as HostDriveEnv, ctx);
     if (hostDrive) return hostDrive;
+    // (the second copy's words, web/cloud/records/address.ts: /api/copy/v1/*; inert, 404, until COPY_KEY is set)
+    const copy = await handleCopy(request, env as CopyEnv, { here: (folder, head, read) => heldCopied(env as HostDriveEnv, folder, head, read), holds: async () => !!holdOf(env as HoldEnv)?.held() });
+    if (copy) return copy;
     // (the fleet, core's web/cloud/fleet: only /api/fleet/v1/*, and inert, 404, until its D1 is bound (cloudflare.config.ts
     // fleetBindings); the person's routes read the site's own session, as fleet/worker.ts does)
     if (url.pathname.startsWith("/api/fleet/v1/") && (env as FleetEnv).FLEET_DB) {
@@ -111,8 +116,10 @@ export default {
   // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune
   // (web/cloud/design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its
   // bindings aren't (the flag, §11), so this changes nothing until sync is bound; payments' (web/cloud/billing) too.
-  async scheduled() {
-    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv), hostDriveScheduled(env as HostDriveEnv), billingScheduled(env as unknown as BillingEnv)]);
+  async scheduled(controller?: { cron?: string }) {
+    // (a trigger of its own looks at the second copy only, each hour, so that its silence is heard the same day)
+    if (controller?.cron === COPY_CRON) return copyScheduled(env as CopyEnv);
+    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv), hostDriveScheduled(env as HostDriveEnv), billingScheduled(env as unknown as BillingEnv), copyScheduled(env as CopyEnv)]);
     // (a failure still fails the run, as Cloudflare's cron status should show, once all have settled)
     const failed = jobs.filter((j): j is PromiseRejectedResult => j.status === "rejected");
     if (failed.length) throw new AggregateError(failed.map((j) => j.reason), "a scheduled job failed");

@@ -6,7 +6,7 @@
 // ci: checks.1 order=62 runner=bun
 import "../../web/own-home.mjs";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOST_MINUTE, openMessages } from "../src/messages/messages.ts";
 import { ERR } from "../src/protocol.ts";
@@ -95,6 +95,42 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   W.t += 26 * 3_600_000; await W.on(0, 1); await until(() => A.chats.notices(a).length === 2);
   const n = A.chats.notices(a);
   ok(n.length === 2 && /wasn't delivered: its deadline passed\. It began: "within ten/.test(n[0]) && /wasn't delivered: it waited there for more than a day before @a-1-0 got to it\. It began: "whenever"/.test(n[1]) && !B.chats.texts(b).length && W.calls.filter((c) => c.method === "peer.message").length === 2, "…and once it was dropped there as too old, its sender's chat says so, and it isn't sent again", [n, B.chats.texts(b)]);
+  W.end();
+}
+
+// ================= the same words over and over between two computers (loop.ts): each slows its own agents'
+{
+  const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A, B] = W.hosts, there = "a-1-0@big-server", back = "a-0-0@studio", said = [];
+  for (let i = 0; i < 20; i++) { W.t += 4000; said.push(await W.send(0, a, there, `anything new? ${i}`), await W.send(1, b, back, `nothing. ${i}`)); A.chats.finish(a); B.chats.finish(b); }
+  ok(said.every((x) => /^Delivered/.test(x)), "the same words between two computers: 20 rounds go", said.find((x) => !/^Delivered/.test(x)));
+  W.t += 4000; const x = await W.send(0, a, there, "anything new? 21"), y = await W.send(1, b, back, "nothing. 21");
+  ok(/^Held: you and @a-1-0@big-server have sent each other the same words 20 times within an hour, so these wait and go by themselves in about 10 minutes\./.test(x) && /^Held: you and @a-0-0@studio/.test(y) && held(A) === 1 && held(B) === 1, "…then each computer has its own agent's wait", [x, y]);
+  const n = await W.send(0, a, there, "yes: the disk is full"); B.chats.finish(b); ok(/^Delivered/.test(n) && B.chats.texts(b).at(-1) === "yes: the disk is full", "…and what's new goes at once, past them", n);
+  await W.on(0, 1); await sleep(30); ok(!B.chats.texts(b).includes("anything new? 21"), "a new connection doesn't send them early");
+  W.halt(0); await W.start(0); await sleep(30); ok(held(A) === 1 && !B.chats.texts(b).includes("anything new? 21"), "nor does a restart");
+  W.t += 11 * 60_000; await W.on(0, 1); await until(() => held(A) === 0 && held(B) === 0); B.chats.finish(b); A.chats.finish(a);
+  ok(B.chats.texts(b).filter((m) => m === "anything new? 21").length === 1 && held(A) === 0, "…and then they go by themselves, once", [B.chats.texts(b).slice(-3), held(A)]);
+  W.end();
+}
+
+// ================= more wait for another computer than the list holds (more.ts)
+{
+  const W = await two(), a = W.agent(0, 0), a2 = W.agent(0, 1), b = W.agent(1, 0), [A, B] = W.hosts, to = "a-1-0@big-server", files = () => readdirSync(join(A.dir, "more")).length;
+  await W.send(0, a, to, "hello"); await W.send(0, a2, to, "hello too"); B.chats.finish(b); B.chats.finish(b); await A.M.met(B.id); W.off(0, 1); W.t += 61_000;
+  const said = []; for (let i = 0; i < 230; i++) said.push(await W.send(0, a, to, `far ${i}`));
+  ok(said.every((x) => /^Held/.test(x)) && held(A) === 200 && files() === 30 && /^Held: others that wait go first, once big-server is connected\. It goes by itself after them\.$/.test(said.at(-1)), "another computer is away: 200 of an agent's wait in the list, the others beside it, and it's told so", [held(A), files(), said.at(-1)]);
+  ok(/already held/.test(await W.send(0, a, to, "far 229")) && files() === 30, "the same one again: held once");
+  const other = await W.send(0, a2, to, "from the other one"); ok(/^Held/.test(other) && held(A) === 201, "another agent's has room in the list");
+  W.halt(0); await W.start(0); ok(A.M.waiting()[0].n === 230 && files() === 30, "the same after a restart", A.M.waiting());
+  await W.on(0, 1);
+  for (let i = 0; i < 9 && (A.M.waiting().length || held(A)); i++) { for (let k = 0; k < 120; k++) B.chats.finish(b); W.t += 61_000; A.M.goOn(); await A.M.met(B.id); await sleep(20); }
+  for (let k = 0; k < 120; k++) B.chats.finish(b);
+  const got = B.chats.texts(b).filter((x) => /^far/.test(x));
+  ok(got.join() === Array.from({ length: 230 }, (_, i) => `far ${i}`).join() && files() === 0 && !A.M.waiting().length, "it's back: all go by themselves, once each, in their order", [got.length, files(), A.M.waiting()]);
+  // (taken out while many wait: all are over, also if it's let in again)
+  W.off(0, 1); W.t += 61_000; for (let i = 0; i < 210; i++) await W.send(0, a, to, `gone ${i}`);
+  const n0 = files(); W.part(0, 1); const n1 = files(); await sleep(20); W.join(0, 1); await W.on(0, 1); await sleep(30);
+  ok(n0 === 10 && n1 === 0 && !B.chats.texts(b).some((x) => /^gone/.test(x)) && A.chats.notices(a).some((x) => /^10 messages from @a-0-0 that waited never went: that computer doesn't work with this one any more\.$/.test(x)), "that computer is taken out: those beside the list are over too, and it's said once", [n0, n1, A.chats.notices(a).at(-1)]);
   W.end();
 }
 
@@ -554,7 +590,7 @@ for (const offline of [false, true]) {
   W.halt(1); await W.start(1); const over = bring("n1", "who", "one more"), after = bring("n2", "who", "one more");
   ok(got.filter((r) => r.no === "repeat").length > 40 && got.at(-1).no === "repeat" && over.later === "many" && after.later === "many", "refused repeats count against that host's minute, also after this one started again", [over, after]);
   for (let i = 0; i < 20; i++) bring(`m${i}`, `more-${i}`, `more ${"abcdefghijklmnopqrst"[i]}`);
-  const said = () => B.chats.notices(b).filter((x) => /Messages from the agents on studio have had to wait there for ten minutes now: more than 120 messages in a minute/.test(x)), full = (k) => { W.t += 61_000; for (let i = 0; i < HOST_MINUTE + 5; i++) bring(`k${k}-${i}`, `else-${k}-${i}`, `else ${i}`); };
+  const said = () => B.chats.notices(b).filter((x) => /Messages from the agents on studio have had to wait there for ten minutes now: more than 300 messages in a minute/.test(x)), full = (k) => { W.t += 61_000; for (let i = 0; i < HOST_MINUTE + 5; i++) bring(`k${k}-${i}`, `else-${k}-${i}`, `else ${i}`); };
   for (let k = 0; k < 9; k++) full(k);
   const early = said().length; full(9); full(10);
   ok(!early && said().length === 1, "a host's limit that holds messages up: the person is told once it has for ten minutes, not for each", [early, B.chats.notices(b)]);
@@ -575,7 +611,7 @@ for (const offline of [false, true]) {
 {
   const W = await two(), [A, B] = W.hosts, a = W.agent(0, 0), b = W.agent(1, 0), to = "a-1-0@big-server", day = () => (B.limits ?? []).map((l) => l.key.replace(/:.*/, ""));
   await W.send(0, a, to, "to see a tag"); const tags = W.messages(0)[0].params.tags, bring = (i) => { W.t += 1100; return B.M.receive(A.id, { id: `d${i}`, from: `by-${i % 20}`, tags, to: "a-1-0", text: `number ${"abcdefghij"[i % 10]}${"abcdefghij"[Math.floor(i / 10) % 10]}${"abcdefghij"[Math.floor(i / 100)]}` }); };
-  ok(B.M.hostDay() === 10_000 && [0, 99, 1.5, "5000", 2e6, null].every((n) => !B.M.setHostDay(n).ok) && B.M.setHostDay(100).ok && B.M.hostDay() === 100, "ten thousand from each other host, or what the person says: a number within reason");
+  ok(B.M.hostDay() === null && B.M.setHostDay(5000).ok && B.M.setHostDay(null).ok && B.M.hostDay() === null && [0, 99, 1.5, "5000", 2e6, undefined].every((n) => !B.M.setHostDay(n).ok) && B.M.setHostDay(100).ok && B.M.hostDay() === 100, "any number from each other host, or what the person says: a number within reason, and none again");
   let r; for (let i = 0; i < 78; i++) r = bring(i);
   const none = day().length; bring(78); const near = day(); for (let i = 79; i < 99; i++) r = bring(i);
   ok(none === 0 && near.join() === "near100" && r.state && B.limits[0].tags.join() === "t" && B.limits[0].chat === b && /on studio have sent big-server 80 of the 100 messages.*on the page of big-server, under Details\.$/.test(B.limits[0].text), "at four fifths of it that's said, once", B.limits);
@@ -588,10 +624,16 @@ for (const offline of [false, true]) {
   ok(B.M.setHostDay(5000).ok, "the person has it take more"); await A.M.met(B.id);
   ok(held(A) === 0 && B.chats.texts(b).concat(B.chats.waiting(b)).some((t) => /one of an agent's/.test(t)) && bring(102).state, "…and what waited comes", held(A));
   B.M.setHostDay(100); W.t = at - 60_000; const still = bring(103).later; W.t = at + 120_000; ok(still === "many" && !!bring(104).state, "at that time there's room by itself", still);
-  B.M.setHostDay(5000); W.t += 86_400_000;
-  const quiet = () => B.chats.notices(b).filter((x) => /^1,000 messages from the agents on studio in a day\. To hold/.test(x)).length; for (let i = 0; i < 999; i++) { W.t += 1100; if (!B.M.receive(A.id, { id: `q${i}`, from: `by-${i % 20}`, tags, to: "a-1-0", text: [...String(i)].map((d) => "abcdefghij"[d]).join("") }).state) throw new Error("not taken"); }
-  const none1 = quiet(); W.t += 1100; B.M.receive(A.id, { id: "qa", from: "by-1", tags, to: "a-1-0", text: "the thousandth" }); W.t += 1100; B.M.receive(A.id, { id: "qb", from: "by-2", tags, to: "a-1-0", text: "and one more" });
-  ok(none1 === 0 && quiet() === 1 && day().length === 2, "a thousand in a day, with room for more: one short line for the person, and nobody is stopped or woken", [none1, B.chats.notices(b), day()]);
+  // (as the person sets none: any number, and one line at ten thousand. The count of those before is put in its file)
+  B.M.setHostDay(null); W.t += 86_400_000; W.halt(1);
+  { const f = join(B.dir, "rates.json"), d = JSON.parse(readFileSync(f, "utf8")); d.data.sentAt[`@${A.id}`] = Array.from({ length: 9998 }, (_, i) => W.t - 80_000_000 + i * 7000); writeFileSync(f, JSON.stringify(d)); }
+  await W.start(1); const quiet = () => B.chats.notices(b).filter((x) => /^10,000 messages from the agents on studio in a day\. To hold/.test(x)).length, one = (id) => { W.t += 1100; return !!B.M.receive(A.id, { id, from: `by-${id}`, tags, to: "a-1-0", text: `the word ${id}` }).state; };
+  const l1 = [one("qa"), quiet(), one("qb"), quiet(), one("qc"), one("qd"), quiet()], kept = JSON.parse(readFileSync(join(B.dir, "rates.json"), "utf8")).data.sentAt[`@${A.id}`].length;
+  ok(l1.join() === "true,0,true,1,true,true,1" && day().length === 2 && kept === 10_000 && B.M.taken()[0].sent === 10_000, "no number set, ten thousand in a day: one short line for the person, nobody is stopped or woken, and no more than that is kept of the count", [l1, day(), kept]);
+  // (a minute's limit: since when is said)
+  const none1 = B.M.taken()[0].slow; for (let i = 0; i < 320; i++) B.M.receive(A.id, { id: `z${i}`, from: `z-${i}`, tags, to: "a-1-0", text: "hello" });
+  const since = B.M.taken()[0].slow, then = W.t; W.t += 200_000;
+  ok(none1 === undefined && since === then && B.M.taken()[0].slow === undefined, "more than 300 in a minute: since when they come slower is told, till they don't", [none1, since, then]);
   W.end();
 }
 // ================= at random: each message comes once, or it's said that it didn't; and in order

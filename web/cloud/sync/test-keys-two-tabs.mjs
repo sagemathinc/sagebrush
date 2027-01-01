@@ -77,7 +77,7 @@ const page = async () => {
     load: async (t) => ({ none: !(await K.DeviceKeys.load(acct, t)) }),
     look: async (t) => { if ((await K.DeviceKeys.standing(acct, t)) === "gone") throw Object.assign(new Error("gone"), { code: "keys_gone" }); },
     begin: async (t) => (await K.DeviceKeys.create("mine", acct, t)).recoveryCode,
-    recover: async (t, typed) => (await K.DeviceKeys.recover(typed, "mine", acct, (r) => openAll(r, t), t)).recoveryCode,
+    recover: async (t, typed) => (await K.DeviceKeys.recover(typed, "mine", acct, (r) => openAll(r, t), t)).recoverySaved,
     enroll: async (t) => { await (await enrolled(t)).finish(FAST); },
     // (up to the last message, the approval on its way: the page closes there)
     asked: async (t) => { await enrolled(t); },
@@ -102,8 +102,8 @@ const page = async () => {
     if (k) {
       if (drive) { await sealAgain(k); out.opens = (await code(async () => (await new VolumeKeys(k).open(vid)).mk.length)).ok === 64; }
       await k.chain(true);
-      const E = e2eCore(), of = async (c) => (await E.recoveryKeys(E.seedOfCode(c), acct, k.ctx.aud)).sign.key;
-      out.coded = (await K.DeviceKeys.load(acct)).recoveryUnconfirmed || (await Promise.all(shown.map(of))).includes(k.state.recovery.signKey);
+      const E = e2eCore(), of = async (c) => !!(await E.currentRecovery(E.seedOfCode(c), k.state, k.ctx.aud));
+      out.coded = (await K.DeviceKeys.load(acct)).recoveryUnconfirmed || (await Promise.all(shown.map(of))).includes(true);
     }
     out.good = !out.lost && !out.forked && (!out.device || (out.loaded === "device" && out.coded && out.opens !== false));
     return out;

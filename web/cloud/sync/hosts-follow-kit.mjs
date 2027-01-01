@@ -123,9 +123,9 @@ try {
     await sleep(400);
     writeFileSync(join(process.env.SHOTS, `follow-${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
   };
-  /** The recovery sheet's code, saved, and typed back. */
+  /** The recovery kit's code, saved, and typed back. */
   const keepCode = async (P) => {
-    await title(P, "Your recovery sheet");
+    await title(P, "Your recovery kit");
     const code = await P.ev(`${DLG}.querySelector("pre").textContent`);
     await press(P, "I saved it"); await title(P, "Is it there?"); await type(P, code); await press(P, "Go on");
     return code;
@@ -153,7 +153,41 @@ try {
     await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
     return seen(P, `document.querySelectorAll("#threads .thost .conn.on").length === ${on}`);
   };
-  await run({ h, browsers, pair, shot, load, away, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said });
+  /** The account's list of hosts written last by `P`: it pins a chat of the first host's. */
+  const writes = async (P) => {
+    const chat = await lab.host.ask("chat one"), row = `document.querySelector('#threads .thread[data-thread="${chat}"]')`;
+    await P.until(`!!${row}`, 30000);
+    const n = () => P.ev(`performance.getEntriesByType("resource").filter((r) => /e2e\\/record/.test(r.name)).length`), before = await n();
+    if (!(await P.ev(`(() => { const row = ${row}.closest(".trow"); [...row.querySelectorAll("button")].at(-1).click(); const m = [...document.querySelectorAll("[role=menuitem], .menu button, .tmenu button")].find((x) => /^Pin/.test(x.textContent.trim())); m?.click(); return !!m; })()`))) throw new Error("no Pin in the chat's menu");
+    for (let i = 0; i < 100 && (await n()) < before + 2; i++) await sleep(100);
+  };
+  /** `P` in with the recovery code `code`, up to the question about the other browsers. */
+  const byCode = async (P, code) => {
+    await title(P, "Approve this browser"); await has(P, "Open Sagebrush in a browser you already use");
+    await press(P, "Use my recovery code"); await title(P, "Use my recovery code"); await type(P, code); await press(P, "Go on");
+    await has(P, "Your recovery code still works", 60000); await press(P, "Go on");
+    await title(P, "Your other browsers"); await has(P, "Remove the ticked ones");
+  };
+  /** Every other browser ticked in that question. */
+  const tickAll = (P) => P.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
+  /** What `P` says from there on, each of it answered with "Go on", till one is `end`. */
+  const goesOn = async (P, end, ms = 60000) => {
+    const said = [];
+    for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(100)) {
+      const t = await text(P);
+      if (t && !said.includes(t)) said.push(t);
+      if (end.test(t ?? "")) break;
+      if (/\bGo on$/.test(t ?? "")) await press(P, "Go on").catch(() => {});
+    }
+    return said;
+  };
+  /** How many browsers the first host knows as the account's or its own, once there are `n` (or after `ms`). */
+  const known = async (n, ms = 30000) => {
+    let l = await lab.host.ask("devices");
+    for (const t0 = Date.now(); l.length !== n && Date.now() - t0 < ms; l = await lab.host.ask("devices")) await sleep(200);
+    return l;
+  };
+  await run({ writes, byCode, tickAll, goesOn, known, h, browsers, pair, shot, load, away, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said });
 } catch (e) {
   count++; failures++;
   console.log("FAIL (stopped)", e?.stack ?? e);

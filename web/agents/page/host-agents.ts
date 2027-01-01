@@ -68,6 +68,8 @@ import { bare, modeWords, mountApprovals, neverAsks, showNoAsk, syncApprovals, s
 import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
 import { drawLine, lineMenu, lineMenuStays, lineOf, stepRows, STEPS_NOTE, temperatureRows, TEMPERATURE_NOTE } from "../om/settings";
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
+import { awayBrowser } from "./away-browser";
+import { awayHost, awayWaiting, mountAways } from "./away-cards";
 import { heardEvent, mountNotices, noticed, seenIn, type Waits } from "./notices";
 import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { archiveDialog, newNameDialog } from "../chat-archive";
@@ -78,7 +80,7 @@ import { headFor, whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
 import { coordinatorAfter, newProject } from "./projects";
 import { calledTag } from "../project-names";
-import { hostState, stateMark, whenGone } from "./host-state";
+import { hostState, needsUpdate, stateMark, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostsAs } from "../at-menu";
 import { hostPast } from "./host-past";
@@ -426,8 +428,8 @@ function sync() {
       if (up && hostOf(state.current) === l) sayUnread();
     };
     link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw); link.letGo.add(onLetGo); updates.told.add(redraw); facts.heard.add(onFacts); link.answers.add(onAnswers);
-    const clonesOff = cloneHost(id, link);
-    l.off = () => { clearTimeout(l.room); clonesOff(); link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); link.letGo.delete(onLetGo); updates.told.delete(redraw); facts.heard.delete(onFacts); link.answers.delete(onAnswers); };
+    const clonesOff = cloneHost(id, link), awaysOff = awayHost(r, link), needsOff = awayBrowser(r, link);
+    l.off = () => { clearTimeout(l.room); clonesOff(); awaysOff(); needsOff(); link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); link.letGo.delete(onLetGo); updates.told.delete(redraw); facts.heard.delete(onFacts); link.answers.delete(onAnswers); };
     link.busy = () => l.chats.chats.filter((c) => c.running).length;
     live.set(id, l);
     keepRoom(l);
@@ -1961,8 +1963,10 @@ if (typeof window !== "undefined" && uiNext()) {
 
 /** It was tried and isn't connected; not while an update restarts it, which waits for what runs. */
 const away = (l: Live) => !l.link.client && l.link.down !== undefined && !l.link.away;
-const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening ? "wait" : "off");
-const words = (l: Live) => (l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
+const stateOf = (l: Live): "on" | "wait" | "off" => (needsUpdate(l.link) ? "off" : l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening || l.link.unsure !== undefined ? "wait" : "off");
+const words = (l: Live) => (needsUpdate(l.link) ? "needs an update" : l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening || l.link.unsure !== undefined ? "connecting…" : "not connected");
+/** What to say where it lists no chat: that there is none only once it has said so. */
+const noneOf = (l: Live) => l.link.no?.short ?? (l.link.client && l.listed ? undefined : l.link.away ? `${l.link.away[0].toUpperCase()}${l.link.away.slice(1)}…` : l.link.client || l.link.down === undefined ? "Connecting…" : "Offline: its chats show when it's back");
 
 /** A host's own window (host-page.ts), at `view`. */
 function panel(id: string, view?: HostAt) {
@@ -2014,7 +2018,7 @@ const hostAgents: import("./state").HostAgents = {
     if (!l) return drafts.has(id) ? null : "its chat isn't here any more.";
     hostAgents.thread(id);
     await loads.get(id);
-    if (!(await openLink(l.record, l.link))) return `${l.record.name} is offline.`;
+    if (!(await openLink(l.record, l.link))) return l.link.no?.text ?? `${l.record.name} is offline.`;
     const no = await l.chats.whole(id, putIn(l, id));
     return no ?? l.chats.problem(id) ?? null;
   },
@@ -2193,8 +2197,8 @@ const hostAgents: import("./state").HostAgents = {
   places: () => searcher.places(toSearch),
   away: () => hostAgents.unheard()?.away ?? [],
   unheard() {
-    const l = ourHosts()?.filter((r) => !live.get(r.id)?.listed), down = (r: HostRecord) => { const k = live.get(r.id); return !!k?.link.down && !k.link.client; };
-    return l ? { asked: l.filter((r) => !down(r)).map((r) => r.name).sort(), away: l.filter(down).map((r) => r.name).sort() } : null;
+    const l = ourHosts()?.filter((r) => !live.get(r.id)?.listed), down = (r: HostRecord) => { const k = live.get(r.id); return !!k?.link.down && !k.link.client; }, old = (r: HostRecord) => { const k = live.get(r.id); return !!k && needsUpdate(k.link); };
+    return l ? { asked: l.filter((r) => !down(r)).map((r) => r.name).sort(), away: l.filter((r) => down(r) && !old(r)).map((r) => r.name).sort(), old: l.filter(old).map((r) => r.name).sort() } : null;
   },
   searched: () => searcher.closed(),
   keptHere: () => searcher.size(),
@@ -2244,7 +2248,7 @@ const hostAgents: import("./state").HostAgents = {
       const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
       const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && (all || !empty(c))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), ...(calledOf(c) ? { handle: calledOf(c) } : {}), created: c.created, updated: c.updated, typed: Math.max(c.updated, typedAt(c.id)), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, stopped: stoppedOf(c), ...(c.cut || stoppedOf(c) ? { noAnswer: true } : {}), ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, ...(d.handle ? { handle: d.handle } : {}), created: Infinity, updated: Infinity, typed: Math.max(d.typed ?? 0, typedAt(d.thread.id), begunAt(d.thread.id)), pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
-      return { id: l.record.id, name: l.record.name, state: stateOf(l), listed: !!l.listed, words: words(l), none: l.link.no?.short, linked: !!l.link.client, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
+      return { id: l.record.id, name: l.record.name, state: stateOf(l), listed: !!l.listed, words: words(l), none: noneOf(l), old: needsUpdate(l.link), linked: !!l.link.client, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
   },
   open: (id) => show(id),
@@ -2367,7 +2371,7 @@ function attachedAt(id: string, path: string): string | null {
  *  have no ids, the last one's words; what it waits to be allowed (host-may.ts); and the clones it asks for
  *  (host-clone.ts). */
 function asksOf(c: ChatSummary) {
-  const its = questionsOf(c), qs = openOf(c.id, its), old = its.length ? undefined : c.asking, clones = clonesWaiting(c.id), may = approvalsOf(c).map((a) => ({ text: inShort({ text: bare(a.text) }), at: a.at }));
+  const its = questionsOf(c), qs = openOf(c.id, its), old = its.length ? undefined : c.asking, clones = [...clonesWaiting(c.id), ...awayWaiting(c.id)], may = approvalsOf(c).map((a) => ({ text: inShort({ text: bare(a.text) }), at: a.at }));
   return { waiting: !!(qs.length || old || clones.length || may.length), questions: [...may, ...(qs.length ? qs.map((q) => ({ id: q.id, text: inShort(q), at: q.at })) : old ? [{ text: inShort({ text: old }), at: c.updated }] : []), ...clones] };
 }
 /** …and for the desktop (page/notices.ts), each by itself, under a key it has in every tab. */
@@ -2484,6 +2488,7 @@ if (typeof window !== "undefined" && uiNext()) {
     const at = placeMoves(), n = ++cloned;
     return (id: string) => { const l = live.get(host); if (l) void l.chats.refresh().then(() => { if (placeMoves() !== at || n < shownClone || !session.chat(id)) return; shownClone = n; return bringChat(id, show); }); };
   };
+  mountAways((host, chat) => hostOf(chat)?.record.id === host, redraw);
   mountClones({
     of, runs, making,
     mode: (host, agent, id) => { const m = live.get(host)?.chats.modes[agent]; const w = m ? modeWords(m, id) : "?"; return w.includes("?") ? "" : w; },

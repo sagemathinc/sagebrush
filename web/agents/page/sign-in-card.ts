@@ -41,6 +41,8 @@ export function asksAgain(): (b: Uint8Array) => "" | "again" | "new link" {
 const SLOW_MS = 20_000;
 /** what such a code is made of: nothing in it is a key or a second line */
 const MAY_BE_CODE = /^[\w.~#%+=/-]{10,1000}$/;
+/** Other ways to sign in than the one under way: each a button, and what a press does. */
+export type OtherWays = { ways: { way: string; label: string }[]; go: (way: string) => void };
 /** Above a sign-in's terminal: its link as a button, and one field for the code that site shows. The code goes to `give` and is
  *  let go of here: the page puts it in no storage, draft, log or message. If the program prints it, its terminal shows it. `give`: why it couldn't go now, or "" once it has. */
 export function signInCard(agent: string, give: (code: string) => string) {
@@ -48,7 +50,8 @@ export function signInCard(agent: string, give: (code: string) => string) {
   const field = el("input", { type: "text", autocomplete: "off", spellcheck: false, placeholder: "2. Paste the code here", enterKeyHint: "send" }), send = el("button", { type: "button", className: "ht-give", textContent: "Send" });
   const words = el("p", { className: "ht-hint" });
   field.setAttribute("aria-label", "The code from that page"); field.setAttribute("autocapitalize", "off"); field.setAttribute("autocorrect", "off"); words.setAttribute("role", "status");
-  const box = el("div", { className: "ht-signin", hidden: true }, link, el("div", { className: "ht-code" }, field, send), words);
+  const others = el("p", { className: "ht-ways", hidden: true });
+  const box = el("div", { className: "ht-signin", hidden: true }, link, el("div", { className: "ht-code" }, field, send), words, others);
   let site = "", slow: ReturnType<typeof setTimeout> | undefined;
   const open = (say: string) => {
     clearTimeout(slow);
@@ -74,7 +77,9 @@ export function signInCard(agent: string, give: (code: string) => string) {
   return {
     box,
     /** The link is there: said, and a code can be given. */
-    ready(url: string) {
+    ready(url: string, other?: OtherWays) {
+      others.hidden = !other?.ways.length;
+      others.replaceChildren(...(other?.ways.length ? ["Or sign in with: ", ...other.ways.flatMap((w, i) => [...(i ? [" "] : []), el("button", { type: "button", className: "ht-way", textContent: w.label, onclick: () => other.go(w.way) })])] : []));
       site = new URL(url).hostname;
       link.href = url; link.textContent = `1. Open ${site}`;
       words.textContent = `Sign in to ${agent} there, and copy the code it shows.`;
