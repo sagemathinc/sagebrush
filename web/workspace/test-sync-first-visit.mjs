@@ -338,12 +338,13 @@ const CASES = {
     await k.holds([WELCOME], "its text as it was, but its history holds the edit: uploaded");
   },
   "typed in throughout": async (k, contents) => {
-    // (real keys, one every 40 ms, from sync's button until notebooks' contents are switched on here, and some more)
+    // (real keys, one every 40 ms, from sync's button until notebooks' contents are switched on here, and some more: the
+    //  cell takes them or, while the switch holds the notebook, doesn't; what it took stays)
     const A = await k.browser("A"), at = `(() => { const t = document.querySelectorAll("#cells .cell:not(.markdown) textarea")[0]; return { text: t.value, focus: document.activeElement === t, caret: t.selectionStart, ro: t.readOnly }; })()`;
     await A.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await type(A, 0, "# "); await sleep(1500);
     const pressed = await k.press(A), early = !(await A.ev("!!window.sagebrush.startAll"));
-    await A.ev(`(() => { const t = document.querySelectorAll("#cells .cell:not(.markdown) textarea")[0]; t.focus(); t.setSelectionRange(2, 2); return 1; })()`);
+    await A.ev(`(() => { const t = document.querySelectorAll("#cells .cell:not(.markdown) textarea")[0]; t.focus(); t.setSelectionRange(2, 2); window.__took = ""; t.addEventListener("input", (e) => { if (e.isTrusted && e.data) window.__took += e.data; }); return 1; })()`);
     let typed = "", more = 25;
     for (const t = Date.now(); more && Date.now() - t < 40_000; await sleep(40)) {
       const c = "qwertyuiopasdfghjklzxcvbnm"[typed.length % 26], o = { key: c, code: "Key" + c.toUpperCase(), windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) };
@@ -351,8 +352,8 @@ const CASES = {
       typed += c;
       if (more < 25 || (await A.ev(contents ? "!!window.sagebrush.startAll" : synced))) more--;
     }
-    const now = await A.ev(at), text = "# " + typed;
-    k.say(pressed && !more && now.text === text && now.focus && now.caret === text.length && !now.ro, `every letter typed there as sync is turned on, in order, the cursor where it was (${typed.length} letters${early ? "" : ", it was on before the first"}; ${J(now)})`);
+    const now = await A.ev(at), took = await A.ev("window.__took"), text = "# " + took;
+    k.say(pressed && !more && took.length >= 25 && now.text === text && now.focus && now.caret === text.length && !now.ro, `every letter the cell took as sync is turned on, in order, the cursor where it was (${took.length} of ${typed.length} letters${early ? "" : ", it was on before the first"}; ${J(now)})`);
     await k.holds([WELCOME], "...and the notebook uploaded");
     await A.go();
     k.say(await A.until(cell(text)), "...and there when the page is loaded again");

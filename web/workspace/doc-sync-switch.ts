@@ -227,8 +227,8 @@ export type Enabled = "on" | "off" | "reload";
 /**
  * The switch turned on in the notebook page, once the gate allowed (the correctness review's DEVSW-2, the hardening review's review of #266):
  *   1. what can fail and changes nothing (the history bundle, the DocSync, the channel): a failure, `off`;
- *   2. the notebook owned (after a session's recreation, the correctness review's DEVSW-2-R2), its saves written (a failure,
- *      `off`), and typed in all the while: what is typed from here on goes with it in step 3; then the journal's activation, the one lasting step:
+ *   2. the notebook owned (after a session's recreation, the correctness review's DEVSW-2-R2), held as a whole from then on (ownNotebook), its saves
+ *      written (a failure, `off`; what a run under way changes later goes with it in step 3); then the journal's activation, the one lasting step:
  *      refused or failed, `off` if it never began, else `reload`;
  *   3. DOC_SYNC on (the reopened notebook's load starts its synced history from it), the notebook shown going on
  *      through the journal as it stands on the page (page/session.ts reopenJournaled): a failure, DOC_SYNC off again and `reload`;
@@ -253,7 +253,7 @@ export async function enableDocSync(d: EnableDeps): Promise<Enabled> {
     d.register("boards");
     release = await d.own();
     d.flush();
-    // (typed in without a pause: its saves so far are written, and the newest text goes with the notebook below)
+    // (a run under way, its output coming without a pause: its saves so far are written, and the newest goes with the notebook below)
     await d.saved().catch((e: any) => { if (!e?.more) throw e; });
     asked = true;
     if (!(await d.activate())) return (out = (await d.begun().catch(() => true)) ? "reload" : "off");

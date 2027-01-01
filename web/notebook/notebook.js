@@ -3115,6 +3115,7 @@ export function createNotebook(root, opts = {}) {
   }
   const interrupt = () => kernel?.interrupt(STOP_MESSAGE);
   function clearOutputs() {
+    if (opts.readOnly) return;
     for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; clearTiming(c); setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
     schedule(); // (the person's, while a cell runs too)
   }
@@ -6054,8 +6055,8 @@ export function createNotebook(root, opts = {}) {
       return doc;
     },
     /** The notebook shown goes on in `s`, a store of the same record (sync's journal, turned on under it; or the one it
-     * has, read again): its cells, the cursor and what runs stay as they are, and it can be typed in throughout. What was
-     * typed since its last save is merged with the record, as with a change made elsewhere, and saved there. If another
+     * has, read again): its cells, the cursor and what runs stay as they are. What was typed, or came of a run, since its
+     * last save is merged with the record, as with a change made elsewhere, and saved there. If another
      * tab writes the record by now, that is shown ("overtaken" said first, with this page's text still there). Rejects, this
      * notebook as it was, if `s` can't be read or another is opened meanwhile (`navWon`). */
     async moveTo(s) {

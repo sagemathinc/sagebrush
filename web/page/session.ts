@@ -12,6 +12,8 @@ import { withCellIds } from "../notebook/nbformat.js";
 export type PageContext = Record<string, any>;
 
 export function pageSession(p: PageContext) {
+  /** how long sync's switch may hold the notebook (ownNotebook) */
+  const SWITCH_HOLD_MS = 10_000;
   // (a journal's store keeps its own history, T1 of its every save (notebook/journal.js): shown here, never recorded
   // from the page's changes, and let go, not closed, when another notebook opens: its saves still running finish first)
   let nbJournal: any = null, nbHistoryOff: any = null;
@@ -229,12 +231,19 @@ export function pageSession(p: PageContext) {
   }
   // (the notebook owned by DEV's switch from its read-only to its last restore (the correctness review's DEVSW-2-R2): it waits for a
   // session's recreation to end, and a recreation asked meanwhile waits for the switch (before it sets `replaying`);
-  // returns the release)
+  // returns the release.  Held as a whole meanwhile, one opened then too: another tab may come to write it, and what was
+  // changed here just then would be that one's or this one's; what was typed before is saved first (enableDocSync).  But not for good: a
+  // switch that takes longer, another tab of this browser asleep with a lock it waits for, goes on without the hold, and
+  // that is said; what is typed then is saved as before, or goes with the notebook (notebook.js moveTo))
   async function ownNotebook() {
     while (p.replaying || p.docSwitch) await (p.replaying ? p.replayEnded : p.docSwitch);
     let end: any;
     p.docSwitch = new Promise((r) => { end = r; });
-    return () => { p.docSwitch = null; end(); };
+    let held = true;
+    const letGo = () => { if (held) { held = false; p.nb.lockEdits(false); } };
+    p.nb.lockEdits(true);
+    const late = setTimeout(() => { letGo(); p.switchLate?.(); }, SWITCH_HOLD_MS);
+    return () => { clearTimeout(late); p.docSwitch = null; letGo(); end(); };
   }
   // (the switch's `reload`: the journal's activation began and this page couldn't go on with it: the notebook and the
   // page's controls for it read-only, and said, until a reload)

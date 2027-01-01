@@ -2,8 +2,8 @@
 // Typing while the notebook page turns notebooks' sync on (web/workspace/doc-sync-switch.ts enableDocSync, web/page/
 // session.ts reopenJournaled, notebook.js moveTo): in headless Chromium with real keys (CDP Input), the notebook
 // component, the workspace and both kinds of stores the real ones, each stage made slow in turn.  The notebook is typed in
-// before, during and after: every letter once, in order, in its cell, shown and saved; the cursor where it was; what runs
-// goes on.  Two tabs: one writes, and what the other's cells had taken is put back as that one writes; one runs a cell, and the other is
+// before, during and after: the switch holds it, so that nothing can be changed meanwhile, and every letter its cell took is
+// there once, in order, shown and saved; the cursor where it was; what runs goes on.  Two tabs: one writes, and what the other's cells had taken is put back as that one writes; one runs a cell, and the other is
 // looked at, or used.  The built page: web/workspace/test-sync-first-visit.mjs.
 //   CHROME=google-chrome bun web/page/test-switch-keys.mjs
 import { spawn } from "node:child_process";
@@ -31,12 +31,12 @@ import { analysisToWire } from ${J(join(web, "../src/analysis-wire.ts"))};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (q) => document.querySelector(q);
 window.start = async ({ ws, id, make, plans }) => {
   const w = await W.Workspace.open(ws), hdb = await W.openHistoryDb(), KIT = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
-  const slow = {}, T = (window.T = { slow, bars: [], said: [], outs: [] });
+  const slow = {}, T = (window.T = { slow, bars: [], said: [], warned: [] });
   const slowly = (o, k, name) => { const f = o[k].bind(o); o[k] = async (...a) => { T.stage = name; await wait(slow[name] ?? 0); const r = await f(...a); await wait(slow[name] ?? 0); return r; }; return o; };
   const plainOf = (i) => slowly(new W.IdbStore(w.main, i), "save", "save");
   if (make) await new W.IdbStore(w.main, id).save({ id, name: id, mode: "python", cells: make.map(([i, code]) => ({ id: i, code })) });
   // (\`plans\`: runs are planned from what the cells read and write, and that is known once \`T.planned\` is settled)
-  const nb = createNotebook($("#cells"), { mode: "python", ...(plans ? { reactive: true, analyzer: { rename: async () => null, analyze: async (c, mode) => { await T.planned; return analysisToWire(analyzeCell(c, "c", { mode })); } } } : {}) });
+  const nb = createNotebook($("#cells"), { mode: "python", images: { folder: () => null, read: async () => null, say() {}, save: async () => ({ path: "p.png" }) }, ...(plans ? { reactive: true, analyzer: { rename: async () => null, analyze: async (c, mode) => { await T.planned; return analysisToWire(analyzeCell(c, "c", { mode })); } } } : {}) });
   T.took = ""; document.addEventListener("input", (e) => { if (e.isTrusted && e.data) T.took += e.data; }, true); // (what the cells took)
   nb.on("saved", (t) => T.said.push(String(t?.saved ?? t)));
   let docSwitch = null, current = { id, kind: "browser" }, docSyncNeedsReload = false;
@@ -56,7 +56,7 @@ window.start = async ({ ws, id, make, plans }) => {
   const p = { nb, ws: w, replaying: false, replayEnded: null, trashTest: {}, statusEl: {}, journal: {}, nbHistory: null, historyQueue: [], kernels: new Map(), ttEl: { hidden: true }, ttRefresh() {}, historyDbReady: Promise.resolve(hdb), ttUnavailable: "",
     loadHistory: async () => H, IdbPatchStore: W.IdbPatchStore, journalPage: { pageControls: N.pageControls, switchJournal: N.switchJournal, TAKEOVER: N.TAKEOVER, TAKEOVER_FAILED: N.TAKEOVER_FAILED }, writerBar: {}, writerBarHeight() {},
     get current() { return current; }, get docSwitch() { return docSwitch; }, set docSwitch(v) { docSwitch = v; }, get docSyncNeedsReload() { return docSyncNeedsReload; }, get handover() { return handover; },
-    navLease: async () => () => {}, navIntent: () => null, anchorOf: () => null, restoreAnchor() {}, showWriter,
+    navLease: async () => () => {}, navIntent: () => null, switchLate: () => { T.late = (T.late ?? 0) + 1; }, anchorOf: () => null, restoreAnchor() {}, showWriter,
     storeFor: async (i) => (await w.journalActive() ? slowly(new KIT.JournalStore(w.main, hdb, i, undefined, H), "load", "load") : plainOf(i)),
     open: async (store, i) => { nb.lockEdits(true); try { nb.detach(); current = { id: i, kind: "browser" }; await nb.attach(store); showWriter(store, i); void session.startHistory(i); } finally { nb.lockEdits(false); } } };
   const session = pageSession(p);
@@ -74,12 +74,13 @@ window.start = async ({ ws, id, make, plans }) => {
     runAll: (ids) => { for (const i of ids) void nb.runCells([i]); return 1; },
     ends: (text) => { const { s } = T.runs.shift(); s.out(text); s.done(5, {}); T.runs[0]?.s.start(); return 1; },
     outs: async () => { const r = await new W.IdbStore(w.main, current.id).loadRecord(), text = (l) => l.map((c) => (c.outputs ?? []).map((o) => [o.text].flat().join("")).join("")); return { rec: text(r.cells), shown: text(nb.snapshot().cells), code: r.cells.map((c) => c.code), writer: !!nb.store?.writer, ro: nb.readOnly }; },
+    record: () => new W.IdbStore(w.main, current.id).loadRecord(),
     named: async () => { const r = await new W.IdbStore(w.main, current.id).loadRecord(); return { rec: r.name, shown: nb.meta.name, figures: /png/.test(JSON.stringify({ ...r, cells: 0 })), shownFigures: nb.figures() }; },
     kept: () => [localStorage, sessionStorage].reduce((n, l) => n + Object.keys(l).filter((k) => /"as":"notebook"/.test(l.getItem(k))).length, 0),
     saved: () => nb.saved().then(() => true, (e) => String(e)), nb, w,
     run: () => { T.out = null; T.done = enableDocSync({ loadHistory: async () => ({ DOC_SYNC: N.DOC_SYNC }), makeDocs: () => ({ kick() {} }), makeChannel: () => null, register: W.registerJournalWriter,
       setReadOnly: (ro) => nb.setReadOnly(ro), own: session.ownNotebook, readOnlyNow: session.shownReadOnly, flush: () => nb.flush(), saved: () => nb.saved(), activate: () => w.activateJournal(), begun: () => w.journalBegun(),
-      reopen: session.reopenJournaled, setDocs() {}, needReload: () => { docSyncNeedsReload = true; nb.setReadOnly(true); }, warn: (...a) => T.outs.push(a.map(String).join(" ")) }).then((o) => (T.out = o)); },
+      reopen: session.reopenJournaled, setDocs() {}, needReload: () => { docSyncNeedsReload = true; nb.setReadOnly(true); }, warn: (...a) => T.warned.push(a.map(String).join(" ")) }).then((o) => (T.out = o)); },
   });
   return true;
 };
@@ -107,8 +108,8 @@ try {
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     // (each workspace an origin of its own: its own storage)
     const start = async (o) => { await send("Page.navigate", { url: `http://${o.ws}.localhost:${server.port}/?${Math.random()}` }); await until("window.ready === true"); return ev(`start(${J(o)})`); };
-    /** Letters, one every 25 ms, until `e` holds and a few more; what was typed. */
-    const typing = async (e) => { let t = "", more = 6; for (let i = 0; i < 120 && more; i++) { const c = "qwertyuiopasdfghjklzxcvbnm"[i % 26]; await press(c); t += c; await sleep(25); if (more < 6 || (await ev(e))) more--; } return t; };
+    /** Letters, one every 25 ms, until `e` holds and a few more; those a cell took (none while the switch holds the notebook). */
+    const typing = async (e) => { const had = (await ev("T.took")).length; let more = 6; for (let i = 0; i < 120 && more; i++) { const c = "qwertyuiopasdfghjklzxcvbnm"[i % 26]; await press(c); await sleep(25); if (more < 6 || (await ev(e))) more--; } return (await ev("T.took")).slice(had); };
     return { send, ev, until, press, keys, start, typing, state: () => ev("T.state()") };
   };
   let n = 0;
@@ -119,8 +120,8 @@ try {
     await A.start({ ws: "w" + ++n, id: "n" + n, make: [["a", "ab"], ["b", "two"]] });
     await A.ev(`T.slow[${J(stage)}] = 250, T.mark(), T.focus(0, 1)`); await A.keys("12"); await A.ev("T.run(), 1");
     const typed = await A.typing("!!T.out"), want = "a12" + typed + "b", ok = await A.ev("T.saved()"), r = await A.state();
-    check((await A.ev("T.out")) === "on" && r.journaled && r.writer && r.synced, `first switch-on (${stage} slow): on, through the journal, its history started`, [await A.ev("[T.out, T.outs]"), r]);
-    check(r.shown[0] === want && r.shown[1] === "two", `...every letter typed meanwhile, once and in order`, [typed.length, r]);
+    check((await A.ev("T.out")) === "on" && r.journaled && r.writer && r.synced, `first switch-on (${stage} slow): on, through the journal, its history started`, [await A.ev("[T.out, T.warned]"), r]);
+    check(r.shown[0] === want && r.shown[1] === "two", `...every letter the cell took, once and in order`, [typed.length, r]);
     check(ok === true && r.rec?.[0] === want, "...and saved", [ok, r]);
     check(J(r.at) === J([0, 3 + typed.length, 3 + typed.length]) && !r.ro && (await A.ev("T.same()")) && r.back === 0 && r.shown.length === 2, "...the cursor and the cells where they were, nothing to enter again", r);
     await A.ev("T.nb.undo?.(), 1");
@@ -129,9 +130,9 @@ try {
   // ---- its title and its figures' choice changed while it is switched on, at each stage: kept
   for (const stage of ["save", "activate", "load"]) {
     await A.start({ ws: "w" + ++n, id: "n" + n, make: [["a", "ab"]] }); await A.ev(`T.slow[${J(stage)}] = 400, T.focus(0, 2)`); await A.keys("c"); await A.ev("T.stage = null, T.run(), 1");
-    await A.until(`T.stage === ${J(stage)}`); await sleep(150); const during = await A.ev("!T.out && !T.nb.readOnly"); await A.ev('T.nb.setMeta({ name: "TITLE" }), T.nb.setFigures("png"), 1'); await A.until("!!T.out"); const ok = await A.ev("T.saved()");
+    await A.until(`T.stage === ${J(stage)}`); await sleep(150); const during = await A.ev("!T.out && T.nb.readOnly"); await A.ev('T.nb.setMeta({ name: "TITLE" }), T.nb.setFigures("png"), 1'); await A.until("!!T.out"); const ok = await A.ev("T.saved()");
     const r = await A.ev("T.named()");
-    check(during && ok === true && (await A.state()).rec[0] === "abc" && r.rec === "TITLE" && r.shown === "TITLE" && r.figures && r.shownFigures === "png", `its title changed while it is switched on (${stage} slow): shown, and saved`, [during, ok, r]);
+    check(during && ok === true && (await A.state()).rec[0] === "abc" && r.rec === "TITLE" && r.shown === "TITLE" && r.figures && r.shownFigures === "png", `its title changed by a program while it is switched on (${stage} slow): shown, and saved`, [during, ok, r]);
   }
 
   // ---- nothing typed, a selection kept; then an edit is one version more, and the notebook opens again as it was
@@ -146,8 +147,8 @@ try {
 
   // ---- another notebook opened meanwhile: each has its own
   await A.start({ ws: "w" + ++n, id: "n" + n, make: [["a", "ab"]] }); await A.ev(`new Promise(async (ok) => { const s = new T.nb.store.constructor(T.w.main, "o" + ${n}); await s.save({ id: "o" + ${n}, name: "o", mode: "python", cells: [{ id: "x", code: "other" }] }); ok(true); })`);
-  await A.ev("T.slow.activate = 250, T.focus(0, 2)"); await A.ev("T.run(), 1"); await A.keys("cd"); await A.ev("T.saved()"); await A.ev(`T.open("o" + ${n})`); await A.ev("T.focus(0, 5)"); await A.keys("ef"); await A.until("!!T.out"); await A.keys("gh"); await A.ev("T.saved()");
-  { const r = await A.state(), first = await A.ev(`T.open("n" + ${n}).then(() => T.state())`); check(r.shown[0] === "otherefgh" && r.rec[0] === "otherefgh" && first.shown[0] === "abcd" && first.rec[0] === "abcd", "another notebook opened while sync is switched on: both with what was typed in them", [await A.ev("[T.out, T.outs]"), r, first]); }
+  await A.ev("T.slow.activate = 250, T.focus(0, 2)"); await A.keys("cd"); await A.ev("T.run(), 1"); await A.ev("T.saved()"); await A.ev(`T.open("o" + ${n})`); await A.ev("T.focus(0, 5)"); await A.keys("ef"); await A.until("!!T.out"); await A.keys("gh"); await A.ev("T.saved()");
+  { const r = await A.state(), first = await A.ev(`T.open("n" + ${n}).then(() => T.state())`); check(r.shown[0] === "othergh" && r.rec[0] === "othergh" && first.shown[0] === "abcd" && first.rec[0] === "abcd", "another notebook opened while sync is switched on: both with what their cells took", [await A.ev("[T.out, T.warned]"), r, first]); }
 
   // ---- typed in, left for another, saved: nothing of it stays kept
   await A.ev("T.focus(0, 4)"); await A.keys("xy"); await sleep(700); { const had = await A.ev("T.kept()"); await A.keys("z"); await A.ev(`T.open("o" + ${n})`); await sleep(900); const has = await A.ev("T.kept()"), r = await A.ev(`T.open("n" + ${n}).then(() => T.state())`); check(r.rec[0] === "abcdxyz" && r.back === 0 && has === 0, "a notebook left and saved: nothing of it stays kept", [had, has, r]); }
@@ -167,11 +168,12 @@ try {
     if (FULL[way]) await B.ev(`T.full = "${FULL[way]}"`);
     if (later) { await A.until("!!T.out"); await B.ev("T.slow.load = 250, 1"); }
     await B.ev("T.run(), 1");
+    // (the test lets go of the hold as the second's record is read: what a cell takes all the same isn't lost)
     // (AWAY: nothing more typed once the record is read, so that it follows and doesn't ask for the lock)
-    const some = async () => { await B.ev("T.slow.load = 600, 1"); await B.until('T.stage === "load"'); await B.keys("qwe"); await B.until("!!T.out"); return "qwe"; };
-    const [x, y] = await Promise.all([later ? "" : A.typing("!!T.out"), away ? some() : B.typing("!!T.out")]);
+    const some = async () => { await B.ev("T.slow.load = 600, 1"); await B.until('T.stage === "load"'); await B.ev("T.nb.lockEdits(false)"); await B.keys("qwe"); await B.until("!!T.out"); return "qwe"; };
+    const [x, y] = await Promise.all([later ? "" : A.typing("!!T.out"), away ? some() : B.typing("!!T.out"), later && !away ? B.until('T.stage === "load"').then(() => B.ev("T.nb.lockEdits(false)")) : 0]);
     await sleep(1000); for (const t of [A, B]) await t.ev("Promise.race([T.saved(), new Promise((r) => setTimeout(r, 2000))])");
-    check((await A.ev("T.out")) === "on" && (await B.ev("T.out")) === "on", `two tabs, ${way}: both on`, [await A.ev("T.outs"), await B.ev("T.outs")]);
+    check((await A.ev("T.out")) === "on" && (await B.ev("T.out")) === "on", `two tabs, ${way}: both on`, [await A.ev("T.warned"), await B.ev("T.warned")]);
     // (one of them writes now, the other shows what that has: what its cells had taken and not saved comes back as it writes)
     const other = (await A.state()).writer ? B : A, late = await other.state(), at = other === A ? 0 : 1;
     check(late.ro && !late.writer, "...one writes, the other can't be edited", late);
@@ -185,7 +187,49 @@ try {
     const gone = took.map((w) => [...new Set(w)].filter((c) => count(all, c) - count("one:two:", c) < count(took.join(""), c)).join(""));
     check(wrote && !gone.join("") && r.rec[0].startsWith("one:") && r.rec[1].startsWith("two:"), "...and every letter that a cell of either took is saved", [gone, x, y, took, late, r]);
     if (later) check((await B.ev("[!!T.over, T.back]")).join() === "true,1" && !(await B.state()).alone.length, "...those typed as its record was read put back, once", await B.state());
-    check(took.join("").length > (away ? 3 : later ? 2 : 10) && count(all, "one:") === 1 && count(all, "two:") === 1, "...none of it twice over", [took, r.rec]);
+    check(took.join("").length > (away ? 3 : later ? 2 : 4) && count(all, "one:") === 1 && count(all, "two:") === 1, "...none of it twice over", [took, r.rec]);
+  }
+  // ---- everything that changes a notebook, tried as its tab switches, this one that will write it or another: refused, and
+  // nothing said to be saved; it works after, and a run under way goes on
+  const TRIES = ["typed", "moved", "moved by key", "removed", "removed by key", "added", "made Markdown", "a picture", "cleared"];
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const tries = async (t) => {
+    const r = {}, doc = () => t.ev("JSON.stringify(T.nb.snapshot())"), cell = (i) => `T.nb.cells().find((c) => c.id === "${i}")`;
+    const click = (i, a) => t.ev(`(() => { const b = ${cell(i)}.el.querySelector('[data-a="${a}"]'); ${cell(i)}.el.scrollIntoView(); if (b.checkVisibility()) b.click(); return 1; })()`), by = async (i, ...ks) => { await t.ev(`T.nb.select(${cell(i)}), 1`); for (const k of ks) await t.press(k); };
+    for (const k of TRIES) {
+      const was = await doc();
+      if (k === "typed") { await t.ev(`${cell("a")}.ta.focus(), 1`); await t.press("z"); }
+      if (k === "moved") await click("b", "up");
+      if (k === "moved by key") { await t.ev(`T.nb.select(${cell("a")}), 1`); await t.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38, modifiers: 1 }); await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowUp", code: "ArrowUp" }); }
+      if (k === "removed") await click("c", "del");
+      if (k === "removed by key") await by("d", "d", "d");
+      if (k === "added") await by("a", "b");
+      if (k === "made Markdown") await by("b", "m");
+      if (k === "a picture") await t.ev(`(async () => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob("${PNG}"), (c) => c.charCodeAt(0))], "p.png", { type: "image/png" })); ${cell("e")}.ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); await new Promise((ok) => setTimeout(ok, 60)); return 1; })()`);
+      if (k === "cleared") await t.ev("T.nb.clearOutputs(), 1");
+      r[k] = (await doc()) !== was;
+    }
+    return r;
+  };
+  for (const way of ["it writes then", "the other tab writes"]) {
+    const two = { ws: "w" + ++n, id: "n" + n }, other = way !== "it writes then", old = [{ output_type: "stream", name: "stdout", text: "old" }];
+    await B.start({ ...two, make: "abcdef".split("").map((c) => [c, c + "0"]) }); await B.ev(`(async () => { const s = new T.nb.store.constructor(T.w.main, "n" + ${n}), { rev, ...r } = await s.loadRecord(); r.cells[0].outputs = ${J(old)}; r.cells[4] = { id: "e", type: "markdown", code: "e0" }; await s.save({ ...r, baseRev: rev }); return 1; })()`);
+    await B.start(two); if (other) { await A.start(two); await A.ev("T.run(), T.done"); }
+    await B.ev("T.focus(0, 2)"); if (!other) { await B.ev("T.kernel()"); await B.ev('T.runAll(["f"])'); await B.until("T.runs.length === 1"); }
+    await B.ev("T.slow.load = 1500, T.stage = null, T.run(), 1"); await B.until('T.stage === "load"'); await B.ev("T.said.length = 0, 1");
+    const r = await tries(B), during = await B.ev('[!T.out, T.nb.readOnly, !!document.querySelector(".readonly"), T.said.filter((x) => /^saved/.test(x)).length]');
+    check(J(during) === J([true, true, true, 0]) && !Object.values(r).some(Boolean), `everything tried as the tab switches (${way}): refused, shown so, nothing said to be saved`, [during, r]);
+    if (!other) await B.ev('T.ends("res"), 1');
+    await B.until("!!T.out"); await B.ev("T.saved()");
+    if (!other) { const o = await B.ev("T.outs()"); check(/res/.test(o.rec) && !o.ro, "...a run under way went on, its result saved", o); }
+    else { const s = await B.state(); check(s.ro && !s.writer, "...then the other tab writes", s); await B.ev("T.focus(1, 0)"); await B.press("ArrowLeft"); await B.until("T.nb.store.writer && T.nb.store.ready && !T.nb.readOnly"); }
+    const after = await tries(B), ok = await B.ev("T.saved()"), same = await B.ev("T.record().then((x) => JSON.stringify(x.cells.map((c) => [c.id, c.code])) === JSON.stringify(T.nb.snapshot().cells.map((c) => [c.id, c.code])))");
+    check(Object.values(after).every(Boolean) && ok === true && same, "...and all of it works after, and is saved", [after, ok, same]);
+  }
+  // ---- a switch that fails, or hangs: the notebook can be changed again
+  for (const [way, how] of [["the activation fails", 'T.w.activateJournal = () => Promise.reject(new Error("no")), T.w.journalBegun = async () => false'], ["what it waits for never comes", "T.w.activateJournal = () => new Promise(() => {})"]]) {
+    await A.start({ ws: "w" + ++n, id: "n" + n, make: [["a", "ab"]] }); await A.ev(how + ", T.focus(0, 2), T.run(), 1"); const shut = await A.ev("T.nb.readOnly || !!T.out"), t0 = Date.now(), open = await A.until("!T.nb.readOnly", 15000), ms = Date.now() - t0;
+    await A.keys("c"); await A.ev("T.saved()"); const r = await A.state(), late = await A.ev("T.late ?? 0"); check(shut && open && r.rec[0] === "abc" && late === (way.endsWith("fails") ? 0 : 1), `${way}: let go of, and typed in and saved as before`, [shut, open, ms, late, r]);
   }
   // ---- a cell runs in the tab that writes, and another waits, as the person looks at the other tab: that one takes nothing,
   // whenever they end; once nothing runs, it writes as soon as it is in front; and used (a key), it writes as ever

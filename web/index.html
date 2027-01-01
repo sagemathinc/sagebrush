@@ -964,7 +964,7 @@ const session = pageSession({
   get writerBarTimer() { return writerBarTimer; }, set writerBarTimer(v) { writerBarTimer = v; },
   get replaying() { return replaying; }, set replaying(v) { replaying = v; },
   get replayEnded() { return replayEnded; }, set replayEnded(v) { replayEnded = v; },
-  get docSwitch() { return docSwitch; }, set docSwitch(v) { docSwitch = v; showMay(); },
+  get docSwitch() { return docSwitch; }, set docSwitch(v) { docSwitch = v; saySwitch(); }, switchLate() { saySwitch(true); },
   get docSyncNeedsReload() { return docSyncNeedsReload; }, set docSyncNeedsReload(v) { docSyncNeedsReload = v; },
 });
 // The first visit's notebook, Welcome or Sage, from the corpus in examples/notebook/ (as literals in the bundle:
@@ -2053,7 +2053,19 @@ addEventListener("scroll", () => notebookView?.changed(), { passive: true });
 nb.on("active", () => notebookView?.changed());
 const blobDbReady = openBlobDb();
 let textHashFn = null;
-nb.on("dirty", () => (savedEl.textContent = ""));
+nb.on("dirty", () => { if (beforeSwitched === null) savedEl.textContent = ""; else beforeSwitched = ""; });
+// (while sync's switch holds the notebook: why it can't be changed, said where else "saved" is; and then that, as it is by then)
+const SWITCHING = "Sync is being turned on: this notebook can be changed again in a moment.";
+// (`late`: it takes long, and holds the notebook no more)
+const SWITCH_LATE = "Turning sync on takes longer than it should (another tab of this browser may be asleep). You can go on here.";
+let beforeSwitched = null;
+function saySwitch(late = false) {
+  if (late) { beforeSwitched = null; savedEl.textContent = SWITCH_LATE; return; }
+  if (docSwitch) { beforeSwitched ??= savedEl.textContent; savedEl.textContent = SWITCHING; return; }
+  const was = beforeSwitched;
+  beforeSwitched = null;
+  if (was !== null && savedEl.textContent === SWITCHING) savedEl.textContent = was;
+}
 // (what isn't saved of the notebooks left, one line each, in a place of its own: it stands until it is saved or kept,
 // whatever the status line says of the notebook shown)
 function sayUnsaved() {
@@ -2157,7 +2169,9 @@ nb.on("saved", (text, of) => {
   // (refused while sync's switch moves this notebook to the journal: saved there in a moment)
   if (docSwitch && !docSyncNeedsReload && /^not saved/.test(String(text))) return;
   if (!/^not saved/.test(String(text))) notLeft = "";
-  savedEl.textContent = notLeft ? text + notLeft : text;
+  const say = notLeft ? text + notLeft : text;
+  if (beforeSwitched !== null && !/^not saved/.test(String(text))) beforeSwitched = say;
+  else savedEl.textContent = say;
 });
 // (a kept save of the notebook shown: its Files entry's last-modified time, at most every TOUCH_MS for each notebook;
 // the notebook's own record has the exact time)
@@ -2376,6 +2390,7 @@ $("#ttprev").onclick = () => { ttSlider.value = +ttSlider.value - 1; ttShowVersi
 $("#ttnext").onclick = () => { ttSlider.value = +ttSlider.value + 1; ttShowVersion(); };
 $("#ttrevert").onclick = async () => {
   if (!pageMay().history) { statusEl.textContent = "not reverted: this notebook is open for editing in another tab of this browser"; return; }
+  if (nb.readOnly) { statusEl.textContent = "not reverted: this notebook can't be changed just now"; return; }
   const vs = nbHistory.versions(), v = vs[+ttSlider.value];
   const old = nbHistory.docAt(v.time);
   let plan = null;
@@ -4737,7 +4752,7 @@ const figureItems = [
   b.dataset.figures = f;
   b.textContent = label;
   b.title = b.dataset.title = title;
-  b.onclick = () => { if (!b.disabled && !nb.readOnly && !docSwitch) { nb.setFigures(f); syncFigures(); } };
+  b.onclick = () => { if (!b.disabled && !nb.readOnly) { nb.setFigures(f); syncFigures(); } };
   return b;
 });
 figuresGroup.box.append(...figureItems);
@@ -6389,10 +6404,9 @@ function showWriter(store, id) {
 }
 // (the page's own controls of the notebook: the name (and with it the workspace file's), the language, its settings, and
 // TimeTravel's changes (Revert and Clear history): as its store allows, and none while anything holds the notebook
-// read-only, another is opening, or sync's switch holds it (its cells can be typed in then, and that is kept if another
-// tab comes to write it, web/page/cells-kept.ts; these aren't))
+// read-only or another is opening)
 function showMay() {
-  const c = pageMay(), runOnly = !!nb.store?.runOnly, held = nb.readOnly || !!nameHold || !!docSwitch;
+  const c = pageMay(), runOnly = !!nb.store?.runOnly, held = nb.readOnly || !!nameHold;
   nbName.readOnly = held || !c.name || runOnly;
   modeEl.disabled = held || !c.mode || runOnly;
   $("#ttrepro").disabled = held || !c.repro;
