@@ -1155,6 +1155,22 @@
   "web/agents/bookmarks/view.ts :: mountBookmarks :: toggle.innerHTML = SIDE; #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/page-frame/index.html :: drawn :: const doc = new DOMParser().parseFromString(text, \"text/html\"), n = out(doc, scripts) + (scripts ? 0 : apart(doc)), now = written(doc); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/page-frame/index.html :: drawn :: base.setAttribute(\"href\", \"about:srcdoc\"); #0": {
+   "kind": "none",
+   "owner": "host"
+  },
+  "web/page-frame/index.html :: about :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/page-frame/index.html :: css :: f.srcdoc = text; #0": {
+   "kind": "renderer",
+   "owner": "renderer"
   }
  }
 }
