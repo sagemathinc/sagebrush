@@ -32,6 +32,13 @@ function words(c: Cell): string {
   return JSON.stringify([Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)), md]);
 }
 const wrote = (c?: Cell) => JSON.stringify([c?.outputs ?? [], !!c && markOf(c).failed === true]), count = (c?: Cell) => String(c?.n ?? "");
+/** What a run left, for telling two results apart: neither its number nor the order of an object's fields makes another. ""
+ *  where there's none (one that failed without a word is one). */
+const result = (c: Cell): string => !c.outputs?.length && markOf(c).failed !== true ? "" : JSON.stringify([(c.outputs ?? []).map((o: unknown) => {
+  if (!isObj(o) || o.output_type !== "execute_result") return o;
+  const { execution_count: _n, ...rest } = o;
+  return rest;
+}), markOf(c).failed === true], (_k, v) => (isObj(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 
 /** One of the three texts: its cells, in their order; `ended`: those known to have been run. */
 type Side = { head: unknown; ids: string[]; by: Map<string, Cell>; place: Map<string, string>; ended?: ReadonlySet<string> };
@@ -92,14 +99,21 @@ function fields(b: unknown, m: unknown, t: unknown, runs: boolean, at = ""): unk
   return out;
 }
 
+/** The cell without what Jupyter and Colab note of a run in its metadata: when it was, and which output is its. */
+const untimed = (c: Cell): Cell => {
+  if (!isObj(c.metadata)) return c;
+  const { execution: _e, ExecuteTime: _t, executionInfo: _i, outputId: _o, ...metadata } = c.metadata;
+  return { ...c, metadata };
+};
 /** Two of a notebook that are the same but for their runs, as one, though what they were made from isn't known: each cell
- *  with `mine`'s results, or with the other's where it has none. null: not the same cells, in their order. */
+ *  with the results of the side that has any, of two the same the one with the higher number. null: not the same cells, in their order, or one that has other results on
+ *  each side: which are the newer isn't known. */
 export function joinRuns(mod: NotebookText, name: string, mine: string, theirs: string): string | null {
   try {
     const [m, t] = [mine, theirs].map((text) => mod.fromFile(name, text) as { cells: Cell[] }), { cells: a, ...M } = m, { cells: b, ...T } = t;
     const head = fields({}, M, T, true);
-    if (head === ASK || a.length !== b.length || a.some((c, i) => !c.id || c.id !== b[i].id || words(c) !== words(b[i]))) return null;
-    return mod.toIpynb({ ...(head as object), cells: a.map((c, i) => (c.outputs?.length || !b[i].outputs?.length ? c : b[i])) });
+    if (head === ASK || a.length !== b.length || a.some((c, i) => !c.id || c.id !== b[i].id || words(untimed(c)) !== words(untimed(b[i])) || (result(c) && result(b[i]) && result(c) !== result(b[i])))) return null;
+    return mod.toIpynb({ ...(head as object), cells: a.map((c, i) => (result(c) === result(b[i]) ? Number(b[i].n ?? 0) > Number(c.n ?? 0) : !result(c)) ? b[i] : c) });
   } catch { return null; }
 }
 
