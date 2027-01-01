@@ -40,6 +40,24 @@ process.env.TZ = "UTC";
   const x = "x".repeat(1e6), odd = modelsFrom({ claude: { models: [{ slug: "a", name: "A", x, efforts: x }], efforts: Array(1e5).fill("low"), x }, codex: { models: [{ slug: "b", name: "B", efforts: [x, 7, ...Array(1e5).fill("low")] }], default: { model: "b", name: x, effort: x, x } }, x });
   ok(JSON.stringify(odd).length < 2000 && !odd.claude.models[0].efforts && odd.codex.default.name === "b", "…nothing else that's in it", JSON.stringify(odd).slice(0, 300));
 }
+// ---- what went to the agent with a message (chat.given) stays with the chat, whichever way it's read
+{
+  const G = "gggggggggggggggg";
+  const log = (words, turns) => turns.flatMap((n) => [["chat.message", { id: `m${n}`, text: "hi", author: "person", turn_id: `T${n}` }], ["chat.given", { turn_id: `T${n}`, added: { notes: { n: 1 }, pages: {}, text: `${words} ${n}` } }], ["turn.event", { turn_id: `T${n}`, event: { type: "turn_started" } }], ["turn.event", { turn_id: `T${n}`, event: { type: "turn_finished", outcome: "completed" } }]]).map(([method, params], i) => ({ seq: i + 1, t: 1e12 + i, method, params: { conversation: G, ...params } }));
+  const says = (C) => Object.entries(C.thread(G)?.given ?? {}).map(([t, x]) => `${t}: ${x.text}`).join();
+  let events = log("old", [1, 2]), from = 0;
+  const host = () => new HostChats({ call: async (m, p) => (m !== "chat.events" ? {} : { result: { brief: true, last: events.length, events: events.filter((e) => e.seq > Math.max(from, p.after) && e.seq < (p.before ?? 1e9)) } }) });
+  const A = host(); await A.open(G);
+  ok(says(A) === "T1: old 1,T2: old 2", "what went with each message is known as a chat is read", says(A));
+  const far = new HostChats({ call: async () => ({ closed: { code: 1006, reason: "" } }) }); await far.open(G); far.adopt(G, structuredClone(A.kept(G)));
+  ok(says(far) === says(A) && far.lastOf(G) === 8, "…from this browser's copy, put into a chat shown already", says(far));
+  from = 4; const E = host(); await E.open(G);
+  ok(E.isPart(G) && says(E) === "T2: old 2", "…where only the chat's end is read", [E.part(G)?.from, says(E)]);
+  from = 0; const no = await E.earlier(G);
+  ok(no === null && !E.isPart(G) && says(E).split(",").sort().join() === "T1: old 1,T2: old 2", "…and with what's before that, once it's read", [no, says(E)]);
+  events = log("new", [3]); await A.catchUp(G);
+  ok(says(A) === "T3: new 3", "…and nothing of a record that the host no longer has", says(A));
+}
 // ---- a list asked for before a chat was made here, whose answer comes after: it says nothing about that chat
 {
   const row = (id) => ({ id, title: id, agent: "claude", created: 1, updated: 1 }), old = { result: { chats: [row("old")] } }, all = { result: { chats: [row("new"), row("old")] } }, none = { timeout: true };

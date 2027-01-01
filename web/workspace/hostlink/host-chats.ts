@@ -470,7 +470,7 @@ export class HostChats {
     c.thread.entries = [...k.thread.entries, ...mine];
     // (a file opened beside it meanwhile stays)
     const files = c.thread.artifacts.filter((a) => !a.turn_id && !k.thread.artifacts.some((x) => x.id === a.id));
-    c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
+    c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked; c.thread.given = k.thread.given;
     c.last = k.last; c.turnSeq = k.turnSeq; c.named = k.named; c.from = k.from; c.events = k.events; c.lead = k.lead;
   }
   /** Take the cached file tabs without replaying any earlier messages into a live thread. */
@@ -595,7 +595,7 @@ export class HostChats {
     c.last = 0; c.turnSeq = 0; c.named = true; c.from = 0; delete c.events; delete c.lead; delete c.files;
     c.thread.entries.splice(0, c.thread.entries.length, ...c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id)));
     c.thread.artifacts.splice(0, c.thread.artifacts.length, ...c.thread.artifacts.filter((a) => !a.turn_id)); // (the files the person opened beside it stay)
-    c.thread.applied_seq = 0; delete c.thread.asked;
+    c.thread.applied_seq = 0; delete c.thread.asked; delete c.thread.given;
   }
   /** The next event of one. */
   private takeIn(c: Conv, e: LogEvent) { this.ingest(c, e); if (c.from) c.events!.push(e); }
@@ -672,6 +672,7 @@ export class HostChats {
     t.artifacts = [...n.thread.artifacts.filter((a) => !was.has(a.id)), ...t.artifacts];
     t.applied_seq = n.thread.applied_seq;
     if (n.thread.asked) t.asked = { ...t.asked, ...n.thread.asked };
+    if (n.thread.given) t.given = { ...t.given, ...n.thread.given };
     c.asking = n.asking; c.turnSeq = n.turnSeq; c.last = events.at(-1)?.seq ?? from; c.from = from; c.named = true;
     if (from) { c.events = events; c.lead = lead; } else { delete c.events; delete c.lead; }
     if (news) delete c.files;
