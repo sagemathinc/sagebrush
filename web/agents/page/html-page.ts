@@ -20,6 +20,8 @@ export const scriptsTried = (nav: { userAgentData?: { brands?: { brand: string; 
   const u = nav.userAgentData;
   return !!u?.brands?.some((b) => b.brand === "Chromium" && Number(b.version) >= 137) && u.mobile === false && !!u.platform && u.platform !== "Android";
 };
+/** …and beside a mouse: the pointer says when the person is in the file (below) */
+const mouse = () => matchMedia("(hover: hover)").matches;
 /** Whether it has any script: without one there is nothing to run */
 export const hasScripts = (html: string): boolean => /<script[\s>/]|\son[a-z]+\s*=|javascript:/i.test(html);
 
@@ -35,7 +37,7 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   const drop = () => { clearTimeout(timer); frame?.remove(); frame = null; };
   const instead = (why: string) => { drop(); runs = false; said.textContent = why; act.hidden = true; room.replaceChildren(o.source()); };
   const say = (more = "") => { const now = !act.hidden && !runs ? OFF : more; said.textContent = now ? `${NOT_OURS}. ${now}` : NOT_OURS; };
-  const buttons = () => { act.textContent = runs ? "Stop its scripts" : RUN; act.hidden = !runs && !(o.asks && text !== null && hasScripts(text) && scriptsTried()); };
+  const buttons = () => { act.textContent = runs ? "Stop its scripts" : RUN; act.hidden = !runs && !(o.asks && text !== null && hasScripts(text) && scriptsTried() && mouse()); };
   // (after: how long the frame has to answer, and what is said if it doesn't)
   function draw(after = 15_000, why = CANNOT) {
     drop();
@@ -80,7 +82,7 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   const key = (e: KeyboardEvent) => { if (e.key === "Tab") tabbed = e.timeStamp; };
   const had = (e: FocusEvent) => { if (e.target instanceof HTMLElement && e.target !== frame) was = e.target; };
   const lost = () => setTimeout(() => {
-    if (!frame || document.activeElement !== frame || over || performance.now() - tabbed < 500 || !matchMedia("(hover: hover)").matches) return;
+    if (!frame || document.activeElement !== frame || over || performance.now() - tabbed < 500 || !(runs || mouse())) return;
     frame.blur();
     window.focus();
     if (was?.isConnected) was.focus({ preventScroll: true });
