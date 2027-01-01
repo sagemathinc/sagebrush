@@ -1,8 +1,8 @@
 // The host's side of the relay (relay/relay.ts): its control socket out to the relay (kept up, reconnecting with
-// backoff), and for each client that asks for this host, a pipe, handed to `accept` as a raw socket (conn.ts puts the
-// Noise channel on it). The host signs for the origin it dialed (relay/wire.ts), so a signature it gives one relay is
-// no good at another; its sign-in token goes with the registration (the relay's admission), and only over TLS or to
-// this machine (tokenGoesSafely).
+// backoff, and given up by the host itself when nothing comes any more: LINES), and for each client that asks for this
+// host, a pipe, handed to `accept` as a raw socket (conn.ts puts the Noise channel on it). The host signs for the
+// origin it dialed (relay/wire.ts), so a signature it gives one relay is no good at another; its sign-in token goes
+// with the registration (the relay's admission), and only over TLS or to this machine (tokenGoesSafely).
 import { randomBytes } from "node:crypto";
 import { DEFAULTS } from "../defaults.ts";
 import { theirLine } from "../memory/read.ts";
@@ -22,15 +22,62 @@ export function tokenGoesSafely(relay: string): boolean {
   return h === "localhost" || h.endsWith(".localhost") || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
 }
 
-/** A socket to the relay. A plain ws: name under .localhost (a site being tried out on this machine,
- *  http://site.localhost) is dialed at 127.0.0.1 itself, the name in the Host header: no resolver is asked, so none can
- *  send the token anywhere else. */
-export function dial(url: string): WebSocket {
+/** Whether its line to the relay still works, a host asks itself: an outage can lose the relay's close too, and then nothing
+ *  else says so. It asks by a WebSocket's own ping, which any relay answers, an old one too, and which wakes nobody: once
+ *  nothing came for `ask` looks (one each `everyMs`), again at each look after, and at `of` looks the line is given up. Counted in looks,
+ *  not in time: a computer that slept, or a program that stood still, asks (again) at its first look. Only the
+ *  registration's line counts: it carries next to nothing, so a slow one answers in time, where a pipe may be full of what's
+ *  sent. The pipes are asked with it, and those that say nothing either go with it. unsure: in place of `of`, for a relay that
+ *  never answered (a proxy may keep the pings for itself). A test has its own numbers */
+export const LINES = { everyMs: 10_000, ask: 2, of: 4, unsure: 60 };
+type Socket = WebSocket & { /** (Bun's) */ ping(): void; terminate(): void };
+type Line = { ws: Socket; to: string; /** when something last came */ heard: number };
+const open = new Set<Line>();
+/** the relays that answered a ping */
+const answers = new Set<string>();
+const givenUp = new WeakSet<WebSocket>();
+const ask = (l: Line) => { if (l.ws.readyState === WebSocket.OPEN) try { l.ws.ping(); } catch {} };
+const giveUp = (l: Line) => { givenUp.add(l.ws); l.ws.terminate(); };
+
+/** A socket to the relay. main: the registration's, which is asked whether it still works (LINES). */
+export function dial(url: string, main = false): WebSocket {
+  const ws = socket(url), x: Line = { ws, to: new URL(url).host, heard: performance.now() };
+  let quiet = 0, since = 0, last = Date.now(), timer: ReturnType<typeof setInterval> | undefined;
+  const heard = () => { quiet = 0; x.heard = performance.now(); };
+  open.add(x);
+  for (const what of ["open", "message", "ping", "pong"]) ws.addEventListener(what, heard);
+  ws.addEventListener("pong", () => answers.add(x.to));
+  ws.addEventListener("close", () => { clearInterval(timer); open.delete(x); });
+  if (!main) return ws;
+  // (the net is there: a pipe that has been opening for a whole look was begun while it was away, and would keep its caller
+  //  waiting; one that's open, but whose other end is gone, is told so as it's asked)
+  ws.addEventListener("open", () => { ask(x); for (const l of [...open]) if (l.to === x.to && l.ws !== ws && l.heard < x.heard) l.ws.readyState !== WebSocket.CONNECTING ? ask(l) : l.heard < x.heard - LINES.everyMs && giveUp(l); });
+  timer = setInterval(() => {
+    const now = Date.now(), slept = now - last > 3 * LINES.everyMs, pipes = [...open].filter((l) => l !== x && l.to === x.to);
+    last = now;
+    quiet = slept ? Math.max(quiet + 1, LINES.ask) : quiet + 1;
+    if (quiet < LINES.ask) return;
+    if (quiet >= (ws.readyState !== WebSocket.OPEN || answers.has(x.to) ? LINES.of : LINES.unsure)) {
+      for (const l of pipes) if (l.heard < since) giveUp(l);
+      return giveUp(x);
+    }
+    // (of the last question before it's given up: a pipe that answered an earlier one may have died since. Later ones, where no
+    //  ping was ever answered, are too near the end to judge a pipe by)
+    if (quiet < LINES.of) since = performance.now();
+    for (const l of [x, ...pipes]) ask(l);
+  }, LINES.everyMs);
+  timer.unref?.();
+  return ws;
+}
+
+/** A plain ws: name under .localhost (a site being tried out on this machine, http://site.localhost) is dialed at 127.0.0.1
+ *  itself, the name in the Host header: no resolver is asked, so none can send the token anywhere else. */
+function socket(url: string): Socket {
   const u = new URL(url);
-  if (u.protocol !== "ws:" || !u.hostname.endsWith(".localhost")) return new WebSocket(url);
+  if (u.protocol !== "ws:" || !u.hostname.endsWith(".localhost")) return new WebSocket(url) as Socket;
   const host = u.host;
   u.hostname = "127.0.0.1";
-  return new WebSocket(u.href, { headers: { Host: host } } as never);
+  return new WebSocket(u.href, { headers: { Host: host } } as never) as Socket;
 }
 
 /** A line that has stopped doesn't finish a close either, so nothing here would hear that its pipe is over: it's cut off
@@ -128,8 +175,9 @@ export function relayLink(o: RelayLinkOptions) {
 
   async function run() {
     let others = 0, kept = 0;
+    // (each waits a time of its own, half of backoff to all of it: a relay that comes back isn't asked by all its hosts at once)
     for (let backoff = 1000; !stopped; backoff = Math.min(backoff * 2, 60_000)) {
-      const ws = dial(relayUrl(base, `/v1/host?host=${keys.id}`));
+      const ws = dial(relayUrl(base, `/v1/host?host=${keys.id}`), true);
       control = ws;
       let other = false;
       const closed = new Promise<{ code: number; reason: string }>((resolve) => { ws.onclose = (e) => resolve({ code: e.code, reason: e.reason }); ws.onerror = () => {}; });
@@ -158,7 +206,7 @@ export function relayLink(o: RelayLinkOptions) {
       const c = await closed;
       if (control === ws) control = null;
       off = up ? null : { why: "can't be reached", down: true };
-      if (up) o.log(`the relay connection closed (${c.code}${c.reason ? " " + theirLine(c.reason) : ""}); reconnecting`);
+      if (up) o.log(givenUp.has(ws) ? "nothing comes from the relay any more, so this connection is given up; reconnecting" : `the relay connection closed (${c.code}${c.reason ? " " + theirLine(c.reason) : ""}); reconnecting`);
       if (up) o.onDown?.();
       up = false;
       if (stopped) break;
@@ -175,7 +223,7 @@ export function relayLink(o: RelayLinkOptions) {
       else if (c.code === 4401) { state = "refused"; off = { why: "refuses this computer's signature: it may have another address of its own" }; o.log(`the relay refused this computer's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
       else state = "connecting";
       // (stop() clears the wait, so a stopped link leaves no timer behind and the process can exit)
-      await new Promise<void>((r) => { wake = r; timer = setTimeout(r, c.code === 4410 ? TWICE_MS[Math.min(kept++, TWICE_MS.length - 1)] : other ? OTHERS_MS[Math.min(others++, OTHERS_MS.length - 1)] : backoff); });
+      await new Promise<void>((r) => { wake = r; timer = setTimeout(r, c.code === 4410 ? TWICE_MS[Math.min(kept++, TWICE_MS.length - 1)] : other ? OTHERS_MS[Math.min(others++, OTHERS_MS.length - 1)] : backoff * (0.5 + Math.random() / 2)); });
       clearTimeout(timer); wake = null;
     }
   }

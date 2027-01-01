@@ -33,7 +33,7 @@ export type PeersOptions = {
   /** (tests) */
   times?: Partial<{ pingMs: number; awayMs: number; retryMs: number }>;
 };
-type Other = { key: string; host: HostData; call?: HostCall; budget: Budget; busy?: boolean; /** it called while it was being dialed */ again?: boolean; tries: number; last: number; timer?: ReturnType<typeof setTimeout>; ping?: ReturnType<typeof setInterval> };
+type Other = { key: string; host: HostData; call?: HostCall; budget: Budget; busy?: boolean; /** it called, or this host came to the relay, while it was being dialed */ again?: boolean; tries: number; last: number; timer?: ReturnType<typeof setTimeout>; ping?: ReturnType<typeof setInterval> };
 
 export function openPeers(o: PeersOptions) {
   const { global } = o, me = b64u(o.keys.noise.raw), T = { pingMs: DEFAULTS.hostPingMs, awayMs: DEFAULTS.hostAwayMs, retryMs: DEFAULTS.hostRetryMs, ...o.times };
@@ -155,8 +155,8 @@ export function openPeers(o: PeersOptions) {
     call: async (id: string, method: string, params: unknown, within?: number): Promise<Reply> => { const x = [...outs.values()].find((y) => y.host.id === id && y.call); return x ? ask(x, method, params, within) : { closed: { code: 4404, reason: "not connected" } }; },
     /** One of them connected to this one: it's there, so it's dialed too. */
     came(key: string) { const x = outs.get(key); if (!x || x.call) return; if (x.busy) x.again = true; else soon(x, Math.max(0, x.last + 1000 - performance.now())); },
-    /** This host is connected to the relay (again). */
-    up() { for (const x of outs.values()) if (!x.call && !x.busy) { x.tries = 0; soon(x, Math.random() * 500); } },
+    /** This host is connected to the relay (again). One that's being dialed was perhaps begun before it was: dialed once more if that fails. */
+    up() { for (const x of outs.values()) if (!x.call) { x.tries = 0; if (x.busy) x.again = true; else soon(x, Math.random() * 500); } },
     /** For the person: whether this host works with their others, and which are connected. */
     list: () => { others(); return { on: own, relay: !!o.relay, hosts: [...outs.values()].map((x) => ({ id: x.host.id, name: x.host.name, connected: !!x.call })) }; },
     stop() { stopped = true; for (const x of [...outs.values()]) drop(x, "the host is stopping"); carry.stop(); },
