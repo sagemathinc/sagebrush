@@ -1047,7 +1047,7 @@ try {
     await C2.call("openWs", "C");
     const N13 = "13131313-2222-4333-8444-555555555555";
     const en13 = await C2.call("enable", N13, [["a", "c0"], ["b", "d0"]]);
-    need13(en13.out === "on" && en13.on === true && en13.saved === "function" && en13.synced && en13.writer && J(en13.ro) === J([true, false]), "13: the notebook page's switch: on, DOC_SYNC on with its save hook, the notebook reopened as its synced writer, read-only only meanwhile: " + J(en13));
+    need13(en13.out === "on" && en13.on === true && en13.saved === "function" && en13.synced && en13.writer && J(en13.ro) === J([false]), "13: the notebook page's switch: on, DOC_SYNC on with its save hook, the notebook going on as its synced writer, never read-only meanwhile: " + J(en13));
     let joined13 = 0;
     for (let i = 0; i < 100 && !(joined13 = await C1.call("followedCount")); i++) await sleep(50);
     need13(joined13 === 1, "13: the board page, told the switch is on, hands one DocSync to its own connection: " + joined13);

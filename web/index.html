@@ -943,7 +943,7 @@ import { pageSession } from "./page/session.ts";
 import { writerHandover } from "./page/handover.ts";
 import { takingMark } from "./page/taking-over.ts";
 import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
-import { keepCells } from "./page/cells-kept.ts";
+import { keepCells, onlyHere } from "./page/cells-kept.ts";
 import { noteOffline, tellWaiting } from "./keep-offline.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
@@ -955,7 +955,7 @@ const session = pageSession({
   open: (store, id, kind, intent) => open(store, id, kind, null, intent), navIntent: (overtaken) => navIntent(overtaken), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
   navLease: () => navLease(), get opening() { return nameHold?.done; }, set journalOn(v) { journalOn = v; }, get trashTest() { return trashTest; },
   get writerBar() { return writerBar; }, writerBarHeight: () => writerBarHeight(), get statusEl() { return statusEl; },
-  get handover() { return handover; }, get notOpened() { return !!notOpenedBar; },
+  get handover() { return handover; }, showWriter: (store, id) => showWriter(store, id), get notOpened() { return !!notOpenedBar; },
   DOC_SYNC_RELOAD, get nbName() { return nbName; }, get modeEl() { return modeEl; }, $: (q) => $(q),
   get nbHistory() { return nbHistory; }, set nbHistory(v) { nbHistory = v; },
   get historyQueue() { return historyQueue; }, set historyQueue(v) { historyQueue = v; },
@@ -2056,7 +2056,8 @@ nb.on("dirty", () => (savedEl.textContent = ""));
 // (what isn't saved of the notebooks left, one line each, in a place of its own: it stands until it is saved or kept,
 // whatever the status line says of the notebook shown)
 function sayUnsaved() {
-  const el = $("#unsaved"), said = nb.unsaved.join("\n");
+  const alone = onlyHere().map((name) => `What you typed last in "${name}" can't be kept in this browser, as its storage is full: it is only on this page, and is put back when you write in "${name}" here again. Don't close this page before.`);
+  const el = $("#unsaved"), said = [...nb.unsaved, ...alone].join("\n");
   if (el.textContent !== said) el.textContent = said;
   el.hidden = !said;
 }
@@ -2136,11 +2137,14 @@ if (!LOCAL) keepTyped(typedUnsaved, () => typedCells?.drafts() ?? [], () => type
 // (what is typed in one of this browser's notebooks and isn't saved as the page goes: back when it is opened again, here or
 // beside a chat: web/page/cells-kept.ts. One left for another: kept till its saves, made as it is left, are done)
 let typedCells = null, typedLeft = [];
-nb.on("attached", (s) => {
+nb.on("overtaken", () => { typedCells?.wait(); typedCells = null; });
+nb.on("attached", (s, moved) => {
+  // (the same notebook going on in another store, what is typed in it too: kept by the one that keeps it)
+  if (moved && typedCells) return void (typedCells.at.store = s);
   if (typedCells) typedLeft.push(typedCells);
-  const id = s?.id;
+  const id = s?.id, at = { store: s };
   typedCells = LOCAL || current.kind !== "browser" || !id || id !== current.id ? null
-    : keepCells(nb, { ref: id, name: docName, shown: () => nb.store === s && current.id === id, back: () => { statusEl.textContent = "What you typed here before, and wasn't saved, is back."; }, ask: (b) => $("#copybar").after(b) });
+    : Object.assign(keepCells(nb, { ref: id, name: docName, shown: () => nb.store === at.store && current.id === id, back: () => { statusEl.textContent = "What you typed here before, and wasn't saved, is back."; setTimeout(sayUnsaved); }, ask: (b) => $("#copybar").after(b) }), { at });
   if (!nb.leftOutstanding) typedLeave();
 });
 const typedLeave = () => { for (const t of typedLeft) t.end(t.ref !== typedCells?.ref); typedLeft = []; };
@@ -2149,6 +2153,8 @@ nb.on("left", (n) => { if (!n) typedLeave(); });
 let notLeft = "";
 nb.on("saved", (text, of) => {
   if (of?.left) return;
+  // (refused while sync's switch moves this notebook to the journal: saved there in a moment)
+  if (docSwitch && !docSyncNeedsReload && /^not saved/.test(String(text))) return;
   if (!/^not saved/.test(String(text))) notLeft = "";
   savedEl.textContent = notLeft ? text + notLeft : text;
 });
@@ -6371,8 +6377,7 @@ function showWriter(store, id) {
   notOpenedBar = null;
   sayWriterBar(c.bar);
   writerBarHeight();
-  // (and while the switch holds the notebook (ownNotebook): it sets this back when it is done)
-  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
+  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);
   // (a store that can't write here, the CoCalc entry's in M1 (its runOnly): its edits locked, the page's ones below
   //  too, its cells still running as ever (Run, input(), the prompts), so nothing is offered and then refused, #6276)
   const runOnly = !!store?.runOnly;
@@ -6910,7 +6915,7 @@ function wsShowFiles(on) {
         } finally {
           for (const off of offs) off();
           // (as showWriter leaves it; another notebook opened meanwhile has had its own set by open())
-          if (same()) nb.setReadOnly(!nb.store || !!pageMay().readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
+          if (same()) nb.setReadOnly(!nb.store || !!pageMay().readOnly || !!ws?.quarantined || docSyncNeedsReload);
         }
       },
       // (and saved by the notebook, after what it has yet to save: CORR-0B0-2)

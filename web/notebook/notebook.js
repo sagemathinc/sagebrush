@@ -4303,7 +4303,7 @@ export function createNotebook(root, opts = {}) {
   // A cell's metadata (nbformat's: tags, ...) is kept as it is.
   // (`timer`, for a run's own changes: something to save, at the run's end or on leaving, with no time set)
   const AFTER_RUN = -1, RESULTS_WAIT = 2000;
-  let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false, attachSeq = 0, attaching = null;
+  let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false, attachSeq = 0, attaching = null, moveOver = null;
   // The document shown, from when it is loaded until another is (or it is
   // detached): what is known of it, which its saves keep to, even one still
   // waiting its turn when another document is shown (CORR-989-1).
@@ -5050,7 +5050,8 @@ export function createNotebook(root, opts = {}) {
       if (unkept.size) throw [...unkept.values()].at(-1).error;
       if ((!timer || timer === AFTER_RUN) && !savesPending) return;
     }
-    throw new Error("changed elsewhere each time it was saved");
+    // (`more`: each save asked for was answered; changed since, typed in say)
+    throw Object.assign(new Error("changed elsewhere each time it was saved"), { more: true });
   }
   cellsEl.addEventListener("input", schedule);
   // (while a cell runs or waits to: a change in any cell's output, clock, count or Run button (Stop until the cell ends,
@@ -5610,6 +5611,29 @@ export function createNotebook(root, opts = {}) {
     applyRemote(doc, false);
     shown.synced = syncedOf(doc.rev, { ...doc, mode: doc.mode ?? mode });
   }
+  // (the changes made elsewhere to the document shown, told by its store `s`)
+  function listen(s) {
+    unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d, true, false, !!s.appliesSaves); }) ?? null;
+    // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
+    // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
+    // CoCalc's Jupyter (plan-exact-only r1): nothing to say)
+    if (s.journaled) s.onremote = async () => {
+      if (store !== s) return;
+      const rec = await s.loadRecord();
+      if (!rec || store !== s) return;
+      const { j: _j, hash: _h, rev: _r, unjournaled: _u, ...mine } = rec;
+      const { doc: merged } = await s.mergeRemote(mine);
+      // (`gapHold`, tests only: the merge done, not yet shown (test-doc-sync.mjs 12e))
+      if (s.gapHold) await s.gapHold;
+      if (store !== s) return;
+      // (the merge is not yet the record: shown against the record's own revision, the base its save then needs (a
+      // change typed meanwhile kept by applyRemote, cell by cell), and saved: after applyRemote's loading phase,
+      // marked unsaved, so even a clean remote change is saved (the correctness review's CORR-2C3-5))
+      // (fromConflict: past the check that drops a document no newer than the one shown: the record's revision is it)
+      applyRemote({ ...merged, rev: rec.rev }, true, true);
+      Promise.resolve().then(() => { if (store !== s) return; lastJson = null; schedule(); });
+    };
+  }
   // Set a cell's text, keeping the caret where it was if it is being edited.
   function setInput(cell, text, agent) {
     if (agent && cell.ta.value !== text) store?.inputJournal?.agent(agent, cell.id, cell.ta.value, text);
@@ -5955,6 +5979,7 @@ export function createNotebook(root, opts = {}) {
     async attach(s, read) {
       // (I3: an attach that a later one overtakes while it loads shows nothing: the later one decides what's shown)
       const my = ++attachSeq;
+      moveOver?.();
       let finish;
       const opening = attaching = { store: s, done: new Promise((resolve) => { finish = resolve; }) };
       endHold?.();
@@ -6025,27 +6050,48 @@ export function createNotebook(root, opts = {}) {
       // (`clean`, from a store that asks rather than merges: nothing here was unsaved, so what is shown is the base, however
       //  it was saved (the dialog's Overwrite isn't one of this notebook's own saves: an older base made the text it wrote
       //  a conflict, kept in a second cell))
-      unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d, true, false, !!s.appliesSaves); }) ?? null;
-      // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
-      // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
-      // CoCalc's Jupyter (plan-exact-only r1): nothing to say)
-      if (s.journaled) s.onremote = async () => {
-        if (store !== s) return;
-        const rec = await s.loadRecord();
-        if (!rec || store !== s) return;
-        const { j: _j, hash: _h, rev: _r, unjournaled: _u, ...mine } = rec;
-        const { doc: merged } = await s.mergeRemote(mine);
-        // (`gapHold`, tests only: the merge done, not yet shown (test-doc-sync.mjs 12e))
-        if (s.gapHold) await s.gapHold;
-        if (store !== s) return;
-        // (the merge is not yet the record: shown against the record's own revision, the base its save then needs (a
-        // change typed meanwhile kept by applyRemote, cell by cell), and saved: after applyRemote's loading phase,
-        // marked unsaved, so even a clean remote change is saved (the correctness review's CORR-2C3-5))
-        // (fromConflict: past the check that drops a document no newer than the one shown: the record's revision is it)
-        applyRemote({ ...merged, rev: rec.rev }, true, true);
-        Promise.resolve().then(() => { if (store !== s) return; lastJson = null; schedule(); });
-      };
+      listen(s);
       return doc;
+    },
+    /** The notebook shown goes on in `s`, a store of the same record (sync's journal, turned on under it; or the one it
+     * has, read again): its cells, the cursor and what runs stay as they are, and it can be typed in throughout. What was
+     * typed since its last save is merged with the record, as with a change made elsewhere, and saved there. If another
+     * tab writes the record by now, that is shown ("overtaken" said first, with this page's text still there). Rejects, this
+     * notebook as it was, if `s` can't be read or another is opened meanwhile (`navWon`). */
+    async moveTo(s) {
+      const was = store, key = saveKey(s), my = attachSeq;
+      if (!was || saveKey(was) !== key) throw new Error("another notebook is shown");
+      if (timer) flush();
+      while (unsettled.has(key)) await unsettled.get(key);
+      // (another opened meanwhile isn't kept waiting for this read, which may never end)
+      const doc = await Promise.race([s.load(), new Promise((r) => { moveOver = r; })]);
+      moveOver = null;
+      if (my !== attachSeq || store !== was) {
+        if (s !== was) try { await s.release?.(); } catch {}
+        throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
+      }
+      clearTimeout(timer);
+      timer = null;
+      // (a save refused since the record went over to `s`: what it had is here, and is saved there)
+      failed.delete(shown); busy.delete(shown); shown.busyError = null;
+      unsubscribe?.();
+      unsubscribe = null;
+      // (what was typed here and isn't saved: kept by the page (page/cells-kept.ts), and put back once this tab writes)
+      // (and it can't be edited from this step on, so that it isn't put back before)
+      if (s.readOnly) { emit("overtaken"); wantReadOnly = true; applyReadOnly(); }
+      if (s !== was) was.onHistoryCommit = null;
+      store = s;
+      for (const [cell, st] of runsUnderWay) if (st === was && s !== was) { emit("running", false, was); runsUnderWay.set(cell, s); emit("running", true, s); }
+      // (another tab writes it: shown as that has it)
+      if (s.readOnly) adopt(doc);
+      else {
+        applyRemote(doc, true, true);
+        lastJson = null;
+        Promise.resolve().then(() => { if (store === s) schedule(); }); // after applyRemote's own microtask
+      }
+      emit("attached", s, true);
+      guard();
+      listen(s);
     },
     /** A save of a document no longer shown here met a change made
      * elsewhere: `f(doc, theirs, key)` keeps `doc` (what that save had)
@@ -6130,6 +6176,7 @@ export function createNotebook(root, opts = {}) {
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
     detach() {
       attachSeq++; attaching = null;
+      moveOver?.();
       endHold?.();
       if (timer) flush();
       // A queued departure save writes the editor's positions. The previous revision's

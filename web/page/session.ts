@@ -145,6 +145,30 @@ export function pageSession(p: PageContext) {
     // (a notebook being opened here, by a click: waited for, never overtaken, and the one it shows is what is reopened)
     while (p.opening) await p.opening;
     if (!p.current.id || p.current.kind !== "browser" || (p.nb.store?.journaled && p.nb.store.synced)) return true;
+    // (one another tab writes: that tab starts its synced history, or this one as it takes over (takeOver, its load))
+    if (p.nb.store?.journaled && p.nb.store.readOnly === "other") return true;
+    if (p.nb.store) {
+      // (the one shown goes on through the journal as it stands on the page: typed in all the while)
+      const id = p.current.id, was = p.nb.store;
+      let st: any = null;
+      try {
+        st = was.journaled ? was : await p.storeFor(id);
+        if (!st.journaled) throw new Error("the notebook isn't open through the journal");
+        if (p.nb.store !== was) { if (st !== was) void st.release().catch(() => {}); continue; }
+        await p.nb.moveTo(st);
+        p.showWriter(st, id);
+        void startHistory(id);
+        p.handover?.taken(st);
+        return true;
+      } catch (e: any) {
+        if (e?.navWon) continue;
+        if (p.trashTest.pause) await p.trashTest.pause("recovering");
+        console.warn("sync: the notebook not taken over by the journal:", e);
+        if (p.nb.store === st || p.nb.store === was) p.nb.detach();
+        for (const x of new Set([st, was])) if (x?.journaled) try { await x.release(); } catch {}
+        return false;
+      }
+    }
     const id = p.current.id, prev = p.nb.store;
     let st: any = null, overtaken: any;
     // (another notebook opened meanwhile wins: this open is refused if it hasn't left the page yet, and not waited for
