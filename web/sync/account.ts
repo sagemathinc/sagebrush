@@ -16,7 +16,7 @@ import {
   parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, TICKET_MS, LIMITS_TTL_MS, isSha, enc, isKeyedAddress, isSealedSlice, type Batch, type DocKind, type Head, type Result,
 } from "../sync-protocol/protocol.ts";
 import { patchRef, unwrap, type BatchOut, type SessionIn } from "./doc.ts";
-import { allowed, e2eOn, gate, gateOn, lapsedDeletes, testMode, tieredOn, type SyncEnv } from "./env.ts";
+import { allowed, clearsHistory, e2eOn, gate, gateOn, lapsedDeletes, notCleared, testMode, tieredOn, type SyncEnv } from "./env.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud } from "./e2e-chain.ts";
 import { TIERED, canonical, checkManifest, sha256Hex, type Manifest } from "./manifest.ts";
 import { Sha256, type ShaState } from "./sha256.ts";
@@ -846,6 +846,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   private async clear(att: Attachment, device: string, m: Record<string, unknown>): Promise<BatchOut> {
     this.admit(att.account, true);
+    if (!clearsHistory(this.env)) throw notCleared();
     if (!isDocId(m.doc)) throw new SyncError("invalid", "doc");
     const expect = checkHead(m.expect_head, "clear: expect_head");
     const rf = fields(m.root, ["patches", "body"], "clear: root");

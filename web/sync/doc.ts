@@ -20,7 +20,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { SyncError, LIMITS, RECHECK_MS, attempt, attemptAsync, clientOf, enc, fields, isNat, parseMessage, toB64, type Batch, type Env, type Head, type Result } from "../sync-protocol/protocol.ts";
 export { unwrap, type Result } from "../sync-protocol/protocol.ts";
-import { testMode, type SyncEnv } from "./env.ts";
+import { clearsHistory, notCleared, testMode, type SyncEnv } from "./env.ts";
 
 /** Who sent a batch, as the account object authenticated it. */
 export interface Writer {
@@ -358,6 +358,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     return attemptAsync(() => this.clearNow(a));
   }
   private async clearNow(a: Writer & { expect_head: Head; root: Batch; pin_expires: number; session?: SessionIn }): Promise<BatchOut> {
+    if (!clearsHistory(this.env)) throw notCleared();
     const now = Date.now();
     const out = this.ctx.storage.transactionSync(() => {
       if (this.role(a.account, true) !== "owner" || !a.writer.startsWith("session:") || a.author !== "person") throw new SyncError("forbidden", "only the owner, from a session, clears history");

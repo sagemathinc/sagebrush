@@ -545,7 +545,7 @@ export function notebookChrome(o: {
     sec.hidden = true;
     const prev = btn("◀", "Older version"), next = btn("▶", "Newer version"), slider = Object.assign(el("input"), { type: "range", min: "0", max: "0", value: "0", step: "1" }) as HTMLInputElement;
     prev.setAttribute("aria-label", "Older version"); next.setAttribute("aria-label", "Newer version"); slider.setAttribute("aria-label", "Version");
-    const info = el("span", "hnb-ttinfo"), revert = btn("Revert to this version", "Make this version the notebook (as a new version: nothing is lost)"), clear = btn("Clear history…", "Forget every past version of this notebook"), close = btn("✕", "Back to the notebook");
+    const info = el("span", "hnb-ttinfo"), revert = btn("Revert to this version", "Make this version the notebook (as a new version: nothing is lost)"), clear = btn("Clear history…", "Forget every past version of this notebook in this browser"), close = btn("✕", "Back to the notebook");
     revert.classList.add("primary"); close.setAttribute("aria-label", "Close TimeTravel");
     info.setAttribute("aria-live", "polite");
     const head = el("div", "hnb-tthead");
@@ -688,7 +688,7 @@ export function notebookChrome(o: {
     };
     clear.onclick = async () => {
       const comp = o.comp();
-      if (!mine() || !h || !comp || !confirm(`Forget every past version of "${o.path.split("/").pop()}"? The notebook itself stays as it is.`)) return;
+      if (!mine() || !h || !comp || !confirm(`Forget every past version of "${o.path.split("/").pop()}" in this browser? The notebook itself stays as it is. Your other browsers keep the versions they have.`)) return;
       await h.clear(comp.snapshot());
       draw(true);
     };

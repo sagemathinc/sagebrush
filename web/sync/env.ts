@@ -5,6 +5,7 @@
 import type { D1, R2 } from "../share/server.ts";
 import type { SyncAccount } from "./account.ts";
 import type { SyncDoc } from "./doc.ts";
+import { SyncError } from "../sync-protocol/protocol.ts";
 
 export interface Namespace<T> {
   idFromName(name: string): unknown;
@@ -50,6 +51,9 @@ export interface SyncEnv {
   /** "1": an account whose plan stopped including sync has its synced data deleted at its deadline, by the account
    * object's alarm (lapsedDeletes()). Anything else, or unset: its clock runs and is shown, and deletes nothing */
   SYNC_LAPSED_DELETES?: string;
+  /** "on": a document's history can be cleared (the message "clear"). Only in the Worker built from web/sync/test-entry.ts
+   * (clearsHistory()): no deployed one takes it, whatever is set. Never set in a deployment's config */
+  SYNC_TEST_CLEAR_HISTORY?: string;
   COCALC_ORIGIN?: string;
   COCALC_CLIENT_SECRET?: string;
   SHARE_DEV?: string;
@@ -96,6 +100,14 @@ export function tieredOn(env: SyncEnv): boolean {
 export function e2eOn(env: SyncEnv): boolean {
   return env.SYNC_E2E === "1" && env.SHARE_DEV === "1";
 }
+
+/** Whether a document's history can be cleared here: in tests only. No page or program of ours has a button for it;
+ * this is decided anew when one does. */
+export function clearsHistory(env: SyncEnv): boolean {
+  return testMode(env) && env.SYNC_TEST_CLEAR_HISTORY === "on";
+}
+/** The answer to it elsewhere. It is final: sending it again changes nothing. */
+export const notCleared = () => new SyncError("forbidden", "a document's history can't be cleared", { why: "clear_off" });
 
 /** Whether a clock may delete an account's synced data after its plan stopped including sync (SYNC_LAPSED_DELETES "1", and
  * nothing else). Off, the data stays, read-only, until the person deletes it or the account, and a plan with sync again

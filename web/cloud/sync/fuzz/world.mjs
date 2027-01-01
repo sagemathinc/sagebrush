@@ -42,7 +42,7 @@ export async function boot({ accounts, lose, storage = 64 << 20, transcript, tap
       r2Buckets: ["SHARE_BUCKET"],
       name: "sync",
       bindings: {
-        SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token",
+        SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_TEST_CLEAR_HISTORY: "on",
         SYNC_ACCOUNTS: accounts.join(","), SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE,
         SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", ...(lose ? { SYNC_TEST_LOSE: lose } : {}),
       },

@@ -156,7 +156,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_LAPSED_DELETES: "1", SYNC_ACCOUNTS: `${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${N},${O},${Q},${S1},${T1},${T2},${T3},${T4},${T5},${T6},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${Y4},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${FN},${IX}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_PURGE: RF },
+      bindings: { ...shareBindings, SYNC_LAPSED_DELETES: "1", SYNC_TEST_CLEAR_HISTORY: "on", SYNC_ACCOUNTS: `${A}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${N},${O},${Q},${S1},${T1},${T2},${T3},${T4},${T5},${T6},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${Y4},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${FN},${IX}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_PURGE: RF },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       outboundService: cocalc,
@@ -176,7 +176,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       ...base,
       script: plainScript,
       name: "plain",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody" },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_CLEAR_HISTORY: "on", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody" },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["plain.test/*"],
       outboundService: cocalc,
@@ -238,8 +238,8 @@ async function signIn(account_id, origin = SITE) {
 const post = (session, path, body, extra = {}) => fetchAt(SITE, path, { method: "POST", headers: { cookie: session, origin: SITE, "content-type": "application/json", ...extra }, body: JSON.stringify(body ?? {}) });
 
 /** A socket on the account object, with a queue of the messages it gets. */
-async function socket(session, origin = SITE, path = "/api/sync/v1/account") {
-  const r = await fetchAt(SITE, path, { headers: { cookie: session, origin, upgrade: "websocket" } });
+async function socket(session, origin = SITE, path = "/api/sync/v1/account", site = SITE) {
+  const r = await fetchAt(site, path, { headers: { cookie: session, origin, upgrade: "websocket" } });
   if (r.status !== 101) return { status: r.status };
   const ws = r.webSocket;
   ws.accept();
@@ -314,6 +314,16 @@ const payloads = (item) => {
   const ej = await fetchAt("https://plain.test", "/api/sync/v1/enable", { method: "POST", headers: { cookie: sj, origin: "https://plain.test", "content-type": "application/json" }, body: "{}" });
   const bj = await ej.json();
   ok(ej.status === 200 && bj.state === "active" && bj.held === undefined, "a Worker without the test entry ignores the seams' bindings: the hold-enable seam bound for this account does nothing");
+  {
+    const at = "https://plain.test", doc = "1111cccc9999", P = "clientPLAN", s = await socket(sj, at, undefined, at);
+    await hello(s, "device-plain-01");
+    const first = await s.ask(batch(doc, 1, [[1, pid(1, P), [], "kept"]], { kind: "board" }));
+    const c = await s.ask({ t: "clear", doc, expect_head: first.batch?.head ?? { epoch: 1, seq: 1 }, root: { patches: [{ cseq: 1, id: pid(10, "clientPLNR"), parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
+    ok(c?.t === "error" && c.code === "forbidden" && c.detail?.why === "clear_off", "nor is a document's history cleared there: " + JSON.stringify(c));
+    const p = await s.ask({ t: "pull", doc, epoch: 1, after: 0 });
+    ok(JSON.stringify(p).includes(Buffer.from("kept").toString("base64")), "and what it had is still served: " + JSON.stringify(p));
+    s.ws.close();
+  }
   const sn = await signIn(A, "https://nolimit.test");
   r = await fetchAt("https://nolimit.test", "/api/sync/v1/enable", { method: "POST", headers: { cookie: sn, origin: "https://nolimit.test", "content-type": "application/json" }, body: "{}" });
   ok(r.status === 404, "with the objects bound but none of the three limits, sync is off too");
