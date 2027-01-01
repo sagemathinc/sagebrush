@@ -366,6 +366,54 @@ def test_22_codex_22186_round_1_witnesses():
         assert extract.case_of([[final, ["x"]]]), final
 
 
+def last_case(body):
+    return extract.case_of(extract.sessions(fetch.sanitize(body))[-1])
+
+
+def test_23_a_definition_in_an_earlier_block_is_carried_over():
+    f = "```\n%s\n```\ntext\n"
+    # a block with no output, a chain of definitions, in order, and nothing the session doesn't need
+    c = last_case(f % "sage: F = GF(5)\nsage: u = 7\nsage: R.<x, y> = F[]" + f % "sage: f = x^2 + y"
+                  + f % "sage: f.degree()\n2")
+    assert c["setup"] == ["F = GF(5)", "R.<x, y> = F[]", "f = x^2 + y"] and c["final"] == "f.degree()", c
+    # the last definition before the session counts; one the session makes itself isn't carried
+    c = last_case(f % "sage: a = 1\nsage: a = 2" + f % "sage: a\n3")
+    assert c["setup"] == ["a = 2"], c
+    assert last_case(f % "sage: a = 1" + f % "sage: a = 5\nsage: a\n3")["setup"] == ["a = 5"]
+    # a redefinition from itself needs the one before it
+    assert last_case(f % "sage: a = 1\nsage: a = a + 1" + f % "sage: a\n3")["setup"] == ["a = 1", "a = a + 1"]
+    # changes in place, assumptions, functions, var(), f(x) = ..., imports, loops
+    assert last_case(f % "sage: M = matrix(2)\nsage: M[0,0] = 1" + f % "sage: M.det()\n3")["setup"] == [
+        "M = matrix(2)", "M[0,0] = 1"]
+    assert last_case(f % "sage: var('n')\nn\nsage: assume(n > 0)" + f % "sage: abs(n)\n3")["setup"] == [
+        "var('n')", "assume(n > 0)"]
+    assert last_case(f % "sage: def g(t):\n....:     return t" + f % "sage: g(1)\n3")["setup"] == [
+        "def g(t):", "    return t"]
+    assert last_case(f % "sage: f(t) = t^2" + f % "sage: f(1)\n3")["setup"] == ["f(t) = t^2"]
+    assert last_case(f % "sage: from sage.all import gcd as h" + f % "sage: h(1, 2)\n3")["setup"] == [
+        "from sage.all import gcd as h"]
+    # names that only look used: a keyword argument, an attribute, a string, a comprehension variable
+    for final in ("f2(k=1)", "GF(5).k", "str('k')", "[k for k in range(3)]", "1 # k"):
+        assert last_case(f % "sage: k = 1" + f % ("sage: %s\n3" % final))["setup"] == [], final
+    c = last_case(f % "sage: k = 1\nsage: m = 2" + f % "sage: def g(k, *a, b=m):\n....:     return k\nsage: g(1)\n3")
+    assert c["setup"] == ["m = 2", "def g(k, *a, b=m):", "    return k"], c
+    # a method of the same name is not a use of it
+    assert last_case(f % "sage: s = 1\nsage: s = SymmetricFunctions(QQ).s()" + f % "sage: s[2]\n3")["setup"] == [
+        "s = SymmetricFunctions(QQ).s()"]
+    # a prompt that raised defines nothing; a needed definition that is refused refuses the case
+    assert last_case(f % "sage: k = 1/0\nZeroDivisionError" + f % "sage: k\n3")["setup"] == []
+    assert last_case(f % "sage: k = random_matrix(ZZ, 2)" + f % "sage: k.det()\n3") is None
+
+
+def test_24_any_other_use_of_the_name_pari_is_refused():
+    for final in ("[pari][0]('1+1')", "map(pari, ['1+1'])", "(pari.zeta)(2)", "(pari)(2)", "pari", "pari(2, 3)",
+                  "pari()"):
+        assert extract.case_of([[final, ["2"]]]) is None, final
+    assert extract.case_of([["p = pari", []], ["p('1+1')", ["2"]]]) is None
+    for final in ("pari(2)", "pari( -2 ).abs()", "pari(+1e-5)", "pari(2) + pari(3)"):
+        assert extract.case_of([[final, ["2"]]]), final
+
+
 def test_4b_dynamic_code_is_refused():
     for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
                   "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",

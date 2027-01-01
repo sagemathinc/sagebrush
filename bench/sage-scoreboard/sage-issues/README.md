@@ -15,9 +15,11 @@ reporter calls wrong. This folder turns those into checks of Sagebrush.
    **cases**: one `sage:` session ending in a one-line expression whose output the issue shows.
    - A case is kept only if it's self-contained and deterministic: no files, network, timing, randomness (any
      `random`-family call), magics, display, private (`._`) methods, dynamic code (`eval`, `exec`, `compile`,
-     `__import__`, `getattr`, `sage_eval`, `preparse`, `libgap.eval`, `pari` on a string) or external programs, and
-     a reported output that is a value or an exception.
+     `__import__`, `getattr`, `sage_eval`, `preparse`, `libgap.eval`, `pari` on anything but one number) or external
+     programs, and a reported output that is a value or an exception.
    - A setup prompt the issue shows raising is dropped: in the REPL the session went on after it.
+   - An issue usually goes on from one code block to the next. A case that uses a name only an earlier block defines
+     starts with the earlier prompts that define it, what those need in turn, and the changes made to it in place.
    - Setups are canonical (no blank or comment-only lines, as the scoreboard's parser drops them); backslash
      continuations and triple-quoted strings can't round-trip, so they're refused.
    - It writes `index.json` here: per issue, its number, area and case count, or why it was skipped.

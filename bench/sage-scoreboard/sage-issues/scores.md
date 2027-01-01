@@ -7,32 +7,30 @@
 
 ## UNREVIEWED candidates: agreement with Sage 10.10, which may be wrong
 
-37 / 196 agree.
+34 / 191 agree.
 
 | area | agree | total |
 |---|---|---|
-| coercion | 6 | 23 |
+| coercion | 5 | 22 |
 | combinatorics | 5 | 13 |
 | ellcurves | 0 | 7 |
 | groups | 0 | 3 |
-| linalg | 4 | 16 |
+| linalg | 3 | 15 |
 | numtheory | 0 | 15 |
 | other | 2 | 13 |
 | plotting | 2 | 3 |
-| polynomials | 5 | 27 |
-| symbolic | 13 | 76 |
+| polynomials | 4 | 26 |
+| symbolic | 13 | 74 |
 
 Differences by area and kind:
 
-- symbolic, wrong (24): i12145_1, i12145_2, i12152_1, i12302_3, i13071_1, i15733_1, i15733_2, i17608_1, i18006_1, i18822_1, i19995_1, i19998_1, i19998_2, i20436_1, i21307_1, i21440_1, i21862_3, i21862_4, i23964_2, i24211_2, i27475_1, i29059_2, i32255_4, i33281_1
+- symbolic, wrong (23): i12145_1, i12145_2, i12152_1, i13071_1, i15733_1, i15733_2, i17608_1, i18006_1, i18822_1, i19995_1, i19998_1, i19998_2, i20436_1, i21307_1, i21440_1, i21862_3, i21862_4, i23964_2, i27475_1, i29059_2, i29142_2, i32255_4, i33281_1
 - numtheory, setup:AttributeError (9): i10698_1, i13439_1, i13662_1, i13662_2, i13662_3, i16586_1, i17116_1, i18106_1, i28241_1
 - polynomials, setup:NameError (9): i15865_1, i27019_1, i28618_1, i32138_1, i33986_1, i36458_2, i37047_1, i40301_1, i5075_2
 - symbolic, setup:NameError (9): i15395_3, i19965_1, i20076_1, i21665_1, i24299_1, i27959_1, i31411_1, i33994_1, i34140_2
 - coercion, setup:NameError (5): i14836_1, i19375_1, i24928_3, i25527_1, i26149_1
+- symbolic, error TypeError (5): i10169_2, i10897_1, i12809_1, i12809_2, i27274_1
 - linalg, error AttributeError (4): i21317_1, i21629_1, i21629_2, i34247_1
-- symbolic, setup:NotImplementedError (4): i18821_1, i6862_2, i9555_1, i9555_2
-- symbolic, setup:TypeError (4): i10073_1, i14693_1, i25520_1, i28434_3
-- symbolic, error TypeError (4): i10169_2, i10897_1, i12809_1, i27274_1
 - symbolic, error NotImplementedError (4): i18902_1, i22018_1, i32255_2, i32255_3
 - symbolic, error NameError (4): i24299_2, i25340_1, i25340_2, i25340_3
 - coercion, error AttributeError (3): i12715_1, i23906_1, i27933_1
@@ -42,6 +40,8 @@ Differences by area and kind:
 - other, setup:AttributeError (3): i11643_1, i12300_1, i17764_1
 - other, setup:ImportError (3): i25798_1, i36425_1, i38245_1
 - polynomials, error AttributeError (3): i24950_2, i37370_1, i6473_1
+- symbolic, setup:NotImplementedError (3): i18821_1, i9555_1, i9555_2
+- symbolic, setup:TypeError (3): i10073_1, i14693_1, i25520_1
 - symbolic, setup:AttributeError (3): i17504_1, i21009_1, i30326_3
 - coercion, setup:AttributeError (2): i19669_1, i23212_1
 - coercion, setup:NotImplementedError (2): i28238_1, i28610_1
