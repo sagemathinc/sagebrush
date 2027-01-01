@@ -272,6 +272,67 @@ try {
     ok(says === "in" && before.length === 1 && left.length === 1 && J(aside.sort()) === J([["ada", "note"], ["ada", "post"]]), "V6: a tab told by the site that another account is in takes only what is its own", { says, before, left, aside, tabs });
     await Q.send("Page.navigate", { url: "about:blank" });
   });
+  // (.tex files: what the LaTeX editor keeps till it's in the file, small and large, each found by its account, its place and its path)
+  const draft = `(async () => {
+      const id = async (of, place, path) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(of + "\\0" + place + "\\0" + path)))].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
+      const one = async (of, place, path, n, text) => ({ fid: await id(of, place, path), writerId: String(n).repeat(32), gen: 1, path, baseRev: 1, text, t: 1 });
+      const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-tex-drafts", 1); q.onupgradeneeded = () => q.result.createObjectStore("drafts", { keyPath: ["fid", "writerId"] }); q.onsuccess = () => r(q.result); q.onerror = no; });
+      const ls = (d) => localStorage.setItem("sb-tex-draft:" + d.fid + ":" + d.writerId, JSON.stringify(d)), big = (d) => new Promise((r, no) => { const t = db.transaction("drafts", "readwrite"); t.objectStore("drafts").put(d); t.oncomplete = r; t.onerror = no; });
+      ls(await one("${ada}", "machine:h1", "/w/a.tex", 1, "hers")); await big(await one("${ada}", "machine:h1", "/w/b.tex", 2, "hers, large"));
+      ls(await one("${ada}", "browser", "/a.tex", 3, "her My files")); await big(await one("${ada}", "browser", "/b.tex", 4, "her My files, large"));
+      ls(await one("another", "machine:h1", "/w/a.tex", 5, "somebody else's")); ls(await one("${ada}", "machine:h9", "/w/a.tex", 6, "a computer not of the list"));
+      db.close(); return true;
+    })()`, texts = async (P) => J(await P.ev(`(async () => { const l = Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).map((k) => JSON.parse(localStorage.getItem(k)).text), db = await new Promise((r) => { const q = indexedDB.open("sagebrush-tex-drafts"); q.onsuccess = () => r(q.result); }); const b = await new Promise((r) => { const q = db.transaction("drafts").objectStore("drafts").getAll(); q.onsuccess = () => r(q.result.map((d) => d.text)); }); db.close(); return [...l, ...b].sort(); })()`));
+  const ALL6 = ["hers", "hers, large", "her My files", "her My files, large", "somebody else's", "a computer not of the list"].sort();
+  await row("T1", async (P) => {
+    await put(P, [HOSTS]); await P.ev(draft); const before = await texts(P); await signOut(P); const q = await asked(P);
+    ok(q?.says === 'Signing out deletes what isn\'t sent or saved yet: what you last typed in "a.tex on lab" and "b.tex on lab". To keep it, stay, and send or save it first.', "T1: what was typed in a computer's .tex files is named, small and large; My files', another account's and what can't be told aren't", q);
+    await press(P, "Stay"); await sleep(300); ok(before === J(ALL6) && (await texts(P)) === before && !log.length, "T1: …told to stay, all of it is there", log);
+    await P.ev(`(() => { const k = Object.keys(localStorage).find((k) => localStorage.getItem(k).includes('"hers"')), d = JSON.parse(localStorage.getItem(k)); d.writerId = "7".repeat(32); d.text = "typed since"; d.t = Date.now() + 60000; localStorage.setItem("sb-tex-draft:" + d.fid + ":" + d.writerId, JSON.stringify(d)); return true; })()`);
+    await signOut(P); await asked(P); await press(P, "Sign out anyway"); const gone = await out(P), left = await texts(P);
+    ok(gone && left === J([...ALL6.filter((x) => !/^hers/.test(x)), "typed since"].sort()), "T1: …told to go on, what was named goes as it signs out; the rest stays, and what was typed once it had begun", left);
+  });
+  await row("T2", async (P) => {
+    await put(P, [HOSTS]); await P.ev(draft); const before = await texts(P); await P.ev(`(() => { const o = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (s, ...a) { if (s === "drafts" && window.shutDb) throw new Error("no"); return o.call(this, s, ...a); }; window.shutDb = true; return true; })()`);
+    await signOut(P); const q = await asked(P); ok(/^This browser can't tell whether it still holds messages/.test(q?.says) && q.on === "Stay" && !log.length, "T2: the large drafts can't be read: that's said, with Stay in front", q);
+    await press(P, "Stay"); await P.ev(`(window.shutDb = false, true)`); ok((await texts(P)) === before, "T2: …and nothing goes without a yes", log);
+  });
+  await row("T3", async (P) => {
+    // (the database of the large ones never answers)
+    await put(P, [HOSTS]); await P.ev(`(() => { const o = IDBFactory.prototype.open; IDBFactory.prototype.open = function (n, ...a) { if (n === "sagebrush-tex-drafts") return new EventTarget(); return o.call(this, n, ...a); }; return true; })()`);
+    await signOut(P); const q = await asked(P); ok(/^This browser can't tell whether it still holds messages/.test(q?.says), "T3: the large drafts never answer: that's said", q);
+    await press(P, "Sign out anyway"); ok(await out(P), "T3: …told to go on, it signs out all the same", log);
+  });
+  await row("T4", async (P) => {
+    // (typed in another tab while the question stands)
+    const meant = (path, n, text) => P.ev(`(async () => { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("${ada}\\0machine:h1\\0${path}")), fid = [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 16), writerId = "${n}".repeat(32); localStorage.setItem("sb-tex-draft:" + fid + ":" + writerId, JSON.stringify({ fid, writerId, gen: 1, path: "${path}", baseRev: 1, text: "${text}", t: Date.now() })); return true; })()`);
+    const says = (l) => `Signing out deletes what isn't sent or saved yet: what you last typed in ${l}. To keep it, stay, and send or save it first.`;
+    await put(P, [HOSTS, file("machine:h1", "/srv/first.sh", "d-aaaaaaaaaaaa", {})]); await P.ev(draft); await signOut(P); const q = await asked(P);
+    await meant("/w/new.tex", 9, "as it stood"); await put(P, [file("machine:h1", "/srv/second.sh", "d-bbbbbbbbbbbb", {}), file("browser", "/third.py", "d-cccccccccccc", { of: ada })]);
+    await P.ev(`(${LOST}.dataset.first = "1", true)`); await press(P, "Sign out anyway"); await seen(P, `!!${LOST} && !${LOST}.dataset.first`, 12000); const q2 = await asked(P);
+    ok(q?.says === says('"a.tex on lab", "b.tex on lab" and "first.sh on lab"') && q2?.says === says('"a.tex on lab", "b.tex on lab", "first.sh on lab", "new.tex on lab", "second.sh on lab" and 1 more file') && q2.on === "Stay" && !log.length, "T4: what was typed elsewhere while the question stood is asked about once more, all of it named, before anything goes", [q, q2, log]);
+    await press(P, "Sign out anyway"); const gone = await out(P), left = [await texts(P), await kept(P)];
+    ok(gone && J(left) === J([J(ALL6.filter((x) => !/^hers/.test(x)).sort()), []]), "T4: …confirmed, it signs out, and what was named is gone", left);
+  });
+  await row("T5", async (P) => {
+    // (…and the last look is the limit: what comes after it, before the sign-out is under way, was named nowhere and stays)
+    await put(P, [HOSTS, file("machine:h1", "/srv/first.sh", "d-aaaaaaaaaaaa", {})]); await signOut(P); await asked(P);
+    await P.ev(`(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(v).includes('"saw":') && !window.late) { window.late = 1; const at = JSON.parse(v).saw + 1; o.call(localStorage, "sb-host-file-kept:" + JSON.stringify(["browser", "/late.py", "d-dddddddddddd"]), JSON.stringify({ text: "late", base: null, at, of: ${J(ada)} })); } return o.call(this, k, v); }; return true; })()`);
+    await press(P, "Sign out anyway"); await out(P); const left = await kept(P);
+    ok(J(left) === J(["sb-host-file-kept:" + J(["browser", "/late.py", "d-dddddddddddd"])]), "T5: what is typed after the last look stays, for its account", left);
+  });
+  await row("T6", async (P) => {
+    // (the other tabs are told the time of the last look, not that of the press: here no two looks at the clock are the same)
+    await put(P, [HOSTS, file("machine:h1", "/srv/first.sh", "d-aaaaaaaaaaaa", {})]); const Q = await B.tab();
+    // (told that a sign-out begins, a tab may load itself again, and misses what is said meanwhile: each page of both listens)
+    const hears = `new BroadcastChannel("sagebrush-hosts-forget").addEventListener("message", (e) => { sessionStorage.heard = (sessionStorage.heard ?? "") + e.data + "|"; })`, said = async () => (await Promise.all([P, Q].map((x) => x.ev(`sessionStorage.heard ?? ""`).catch(() => "")))).join("|").split("|").filter((x) => x.startsWith("out "));
+    for (const x of [P, Q]) await x.send("Page.addScriptToEvaluateOnNewDocument", { source: hears }); await P.ev(`(${hears}, true)`); await load(Q);
+    await P.ev(`(() => { const now = Date.now.bind(Date); let n = 0; Date.now = () => now() + n++; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(v).includes('"saw":')) window.mark = JSON.parse(v); return o.call(this, k, v); }; window.marked = () => window.mark; return true; })()`);
+    await signOut(P); await asked(P); await P.ev(`(addEventListener("pagehide", () => sessionStorage.setItem("mark", JSON.stringify(window.mark))), true)`); await press(P, "Sign out anyway"); await out(P);
+    for (const t = Date.now(); !(await said()).length && Date.now() - t < 8000; ) await sleep(50);
+    const mark = await P.ev(`window.mark ?? JSON.parse(sessionStorage.getItem("mark"))`), heard = await said();
+    ok(mark?.saw < mark?.at && heard.length > 0 && heard.every((x) => Number(x.split(" ")[1]) === mark.saw), "T6: …and so is every other tab told it: the time of that look, not of the press", { mark, heard }); await Q.send("Page.navigate", { url: "about:blank" });
+  });
   await row("H3", async (P) => {
     // (set aside for an account that isn't back in 30 days: gone; back on day 29: there)
     for (const [d, want] of [[29, 1], [31, 0]]) {
@@ -282,12 +343,58 @@ try {
     }
   });
   await row("W9", async (P) => {
-    // (a post written in another tab, which the question here can't know)
-    const Q = await B.tab(); await load(Q); await Q.until(`window.whose === "in"`, 6000); await put(Q, [["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "written over there" }]]);
-    await put(P, [file("browser", "/a.py", "d-aaaaaaaaaaaa", { of: ada })]); await signOut(P); const q = await asked(P); ok(!/post/.test(q?.says), "W9: a post in another tab isn't known to the question", q);
+    // (a post and a note written in another tab, which the question here can't know)
+    const Q = await B.tab(); await load(Q); await Q.until(`window.whose === "in"`, 6000); await put(Q, [["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "written over there" }], ["sessionStorage", "sb-host-note-drafts-v1", { "h1/n1": { description: "", body: "noted over there" } }]]);
+    await put(P, [file("browser", "/a.py", "d-aaaaaaaaaaaa", { of: ada })]); await signOut(P); const q = await asked(P); ok(!!q && !/post|note/.test(q.says), "W9: a post and a note in another tab aren't known to the question", q);
     await press(P, "Sign out anyway"); await out(P); await sleep(500);
     await as(P, "ada"); await P.until(`window.whose === "in"`, 6000); await sleep(300); const g = await P.ev(`goingHere()`);
-    ok(g?.posts === 1 && !g.files.length, "W9: …so it isn't deleted: it's there again for its account, and what was named isn't", g); await Q.send("Page.navigate", { url: "about:blank" });
+    ok(g?.posts === 1 && g.notes === 1 && !g.files.length, "W9: …so they aren't deleted: both are there again for their account, and what was named isn't", g); await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  await row("W10", async (P) => {
+    // (files open in another tab, typed in there: the first two while the storage all tabs share has room, the others once it has none)
+    const Q = await B.tab(), OPEN = "sb-location-unsaved:", ID = "abcdefghijklmnopqrstuvwxyz", at = (place, path) => OPEN + J([place, path]), keep = (place, path) => Q.ev(`(keepText(${J(at(place, path))}, { text: ${J("words of " + path + " ")} + "x".repeat(6000), base: null }), true)`);
+    await put(P, [["localStorage", "sb-hosts-v1", [{ id: ID, name: "lab", key: "B".repeat(43), port: 9, paired: 1 }]], ["localStorage", "sb-hosts-owner", "ada"]], ada); await load(Q); await Q.until(`window.whose === "in"`, 6000);
+    await keep("browser", "/room.py"); await keep("machine:" + ID, "/room.sh");
+    await Q.ev(`(() => { for (let n = 1 << 20; n > 2000; n >>= 1) for (let i = 0; i < 20; i++) try { localStorage.setItem("fill" + n + "-" + i, "x".repeat(n)); } catch { break; } return true; })()`);
+    await keep("browser", "/full.py"); await keep("machine:" + ID, "/full.sh");
+    const tab = () => Q.ev(`Object.keys(sessionStorage).filter((k) => k.startsWith(${J(OPEN)})).map((k) => JSON.parse(k.slice(${OPEN.length}))[1]).sort()`), shared = async () => (await kept(P)).map((k) => JSON.parse(k.slice(k.indexOf("[")))[1]).sort();
+    const was = [await tab(), await shared()]; ok(J(was) === J([["/full.py", "/full.sh", "/room.py", "/room.sh"], ["/room.py", "/room.sh"]]), "(W10: all four in that tab, two in the storage all tabs share)", was);
+    await signOut(P); const q = await asked(P); ok(/room\.py/.test(q?.says) && /room\.sh/.test(q.says) && !/full/.test(q.says), "W10: text that only another tab has isn't known to the question", q);
+    await press(P, "Sign out anyway"); await out(P); await sleep(700);
+    const left = [await tab(), (await Q.ev("aside()")).filter(([, what]) => what === "file")];
+    ok(J(left) === J([["/full.py"], [["ada", "file"]]]), "W10: …so it stays, for its account; what was named has gone from that tab too", left);
+    await P.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("fill")).forEach((k) => localStorage.removeItem(k)), true)`);
+    await as(Q, "bob"); await Q.until(`window.whose === "in"`, 6000); await sleep(300);
+    await put(Q, [], bob); const other = await Q.ev(`(async () => { const g = await goingHere(), seen = async (k) => (await takeLeft(k, "text"))?.text.slice(0, 20) ?? null; return { files: g?.files.length, others: g?.others, open: [await seen(${J(at("browser", "/full.py"))}), await seen(${J(at("machine:" + ID, "/full.sh"))})], shared: Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:")).length, aside: aside() }; })()`);
+    ok(J(other) === J({ files: 0, others: true, open: [null, null], shared: 0, aside: [["ada", "file"]] }), "W10: …another account signed in there: neither is offered or named to it", other);
+    await as(Q, "ada"); await Q.until(`window.whose === "in"`, 6000); await sleep(300); await put(Q, [], ada); const back = [await tab(), await shared()];
+    ok(back[0].includes("/full.py") && back[1].includes("/full.sh") && !/room/.test(J(back)), "W10: …signed in again: both are there, and nothing of what was named", back); await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  for (const [k, what, before, size] of [["W12", "over 512 KB", [], 600], ["W13", "one more than the 1 MB kept in all", [450, 450], 300]]) await row(k, async (P) => {
+    // (typed in another tab, kept as the file's view does: in the tab, and beside it where there's room)
+    await P.until(`localStorage.getItem("sb-hosts-owner") === "ada"`, 8000); const Q = await B.tab(); await put(P, []); await load(Q); await Q.until(`window.whose === "in"`, 8000);
+    const type = (path, kb) => Q.ev(`(async () => { const k = "sb-location-unsaved:" + JSON.stringify(["browser", ${J(path)}]), v = { text: "x".repeat(${kb} * 1024), base: null, old: 0 }; keepFile(k, v, keepInTab(k, v)); await new Promise((r) => setTimeout(r, 900)); return [fileUnkept(k), sessionStorage.getItem(k)?.length ?? 0]; })()`);
+    const was = []; for (const [i, kb] of before.entries()) was.push(await type(`/room${i}.py`, kb));
+    const long = await type("/long.py", size), has = (T) => T.ev(`Object.keys(sessionStorage).concat(Object.keys(localStorage)).filter((k) => /(room\\d|long)\\.py/.test(k)).map((k) => k.replace(/.*\\/(\\w+\\.py).*/, "$1")).sort().join()`);
+    await signOut(P); const q = before.length ? await asked(P) : null; if (q) await press(P, "Sign out anyway"); await out(P); await sleep(1500);
+    const left = await has(Q), size2 = await Q.ev(`sessionStorage.getItem('sb-location-unsaved:["browser","/long.py"]')?.length ?? 0`);
+    ok(!!long[0] && was.every((x) => !x[0]) && left === "long.py" && size2 > size * 1024 && !/long/.test(q?.says ?? ""), `${k}: a text ${what}, which only another tab has: it stays there, for its account; what was named goes`, { long, was, left, size2, says: q?.says });
+    await as(Q, "ada"); await load(Q); await sleep(1500); const g = await Q.ev(`goingHere().then((g) => g?.files.map((f) => f.name).join())`);
+    ok(g === "long.py", `${k}: …and its account has it again`, g); await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  await row("W14", async (P) => {
+    // (typed in another tab, past what is kept for all tabs, and that tab's own storage takes the text and then no more: not even the mark)
+    await P.until(`localStorage.getItem("sb-hosts-owner") === "ada"`, 8000); const Q = await B.tab(); await put(P, []); await load(Q); await Q.until(`window.whose === "in"`, 8000);
+    const KEY = 'sb-location-unsaved:["browser","/long.py"]', was = await Q.ev(`(async () => { const o = Storage.prototype.setItem; window.refused = 0; Storage.prototype.setItem = function (k, v) { if (this === sessionStorage && String(v).includes('"only":1')) { window.refused++; throw new DOMException("full", "QuotaExceededError"); } return o.call(this, k, v); }; const k = ${J(KEY)}, v = { text: "x".repeat(600 * 1024), base: null, old: 0 }; keepFile(k, v, keepInTab(k, v)); await new Promise((r) => setTimeout(r, 900)); return [window.refused > 0, JSON.parse(sessionStorage.getItem(k))?.only ?? null, fileUnkept(k) !== ""]; })()`);
+    await signOut(P); await out(P); await sleep(1500); const left = await Q.ev(`sessionStorage.getItem(${J(KEY)})?.length ?? 0`);
+    ok(J(was) === J([true, null, true]) && left > 600 * 1024, "W14: a text only another tab has, and no room there to say so: it stays all the same", { was, left });
+    await as(Q, "bob"); await Q.until(`window.whose === "in"`, 6000); await put(Q, [], bob); const g = await Q.ev(`(async () => { const g = await goingHere(); return [g?.files.length, g?.others, (await takeLeft(${J(KEY)}, "text")) === null]; })()`);
+    ok(J(g) === J([0, true, true]), "W14: …another account signed in there: it isn't offered or named to it", g); await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  await row("W11", async (P) => {
+    await put(P, [HOSTS, ["localStorage", "sb-hosts-owner", "ada"], ["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "a post" }]]); await P.ev(`(window.__sbAccountHooks = { ...window.__sbAccountHooks, words: () => ({ messages: 1, answers: 1, posts: 1, notes: 1 }) }, true)`);
+    await signOut(P); const q = await asked(P);
+    ok(/yet: a message, an answer, 2 posts and a note\./.test(q?.says) && q.on === "Stay" && !log.length, "W11: what only the page has is named too, beside what is kept", q);
   });
   await row("H2", async (P) => {
     await put(P, [file("browser", "/a.py", "d-aaaaaaaaaaaa", { of: ada, at: Date.now() - 40 * DAY }), file("browser", "/b.py", "d-bbbbbbbbbbbb", { of: bob, at: Date.now() - 40 * DAY })]); await load(P);

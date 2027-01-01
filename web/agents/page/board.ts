@@ -12,6 +12,7 @@ import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } 
 import { onAccountHosts } from "./host-follow";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
+import { pageOnly } from "./page-only";
 import { howToUpdate, UNTOLD, untold } from "./untold";
 import { keepPlace } from "./read-place";
 import { md, renderThread, typeset } from "./render";
@@ -38,6 +39,7 @@ function drawRow() {
   c.hidden = !n; c.title = title;
   b.setAttribute("aria-label", title ? `Board: ${title}` : "Board");
 }
+pageOnly.posts = () => view?.unkept() ?? 0;
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./board.js", import.meta.url).href) as Promise<typeof import("../board/view")>).then((m) => (view = m.mountBoard(root(), {

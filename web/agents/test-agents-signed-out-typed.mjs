@@ -193,6 +193,49 @@ try {
   };
   const H2 = startHost({ ...opts(join(home, "two")), name: "other box" });
   try { await other(H2, "a host of its own"); await other(H, "the same host", true); } finally { H2.stop(); }
+
+  // ---- files of a computer open here with text that isn't saved (the computer can't be reached), and the sign-in runs out
+  const H3 = startHost({ ...opts(join(home, "three")), name: "third box" });
+  let on3 = true;
+  try {
+    writeFileSync(join(home, "three", "open.txt"), "as it is\n");
+    writeFileSync(join(home, "three", "open.ipynb"), JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "code", id: "c1", metadata: {}, source: "1", execution_count: null, outputs: [] }] }));
+    who = "acct-1";
+    ok(await pair(P), "(the first computer paired again)", said);
+    await T.go("&home");
+    await T.go(`&n=${Math.random()}#${H3.transport.pairing().query}`);
+    await seen(T, `!!document.querySelector("dialog[open] .sb-yes")`);
+    await T.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
+    ok(await seen(T, `/third box/.test(${SIDE})`, 30_000), "(a computer paired)", said);
+    await T.go("&home");
+    const file = (name) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === ${JSON.stringify(`machine:${H3.transport.keys.id}`)} && (r.dataset.path ?? "").split("/").pop() === ${JSON.stringify(name)})`;
+    const TA = `document.querySelector("textarea.lf-edit")`, CELL = `document.querySelector(".cell textarea")`, set = (t, v) => T.ev(`(() => { const t = ${t}; t.focus(); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "x" })); return true; })()`);
+    // (its tab pressed twice, so the next one opened doesn't take its place)
+    const TAB = (name) => `[...document.querySelectorAll("#artifacts [data-tab]")].find((t) => t.dataset.tab.endsWith(${JSON.stringify(name)}))`;
+    const show = async (name, ready) => { ok(await seen(T, `(() => { if (${ready}) return true; const r = ${file(name)}; if (r && window.__row !== r) (window.__row = r).click(); const e = ${EDIT}; if (r && window.__row === r && e && !(${ready.includes(CELL) ? CELL : TA})) e.click(); return false; })()`, 20_000), `(${name} opened)`, said); await T.ev(`(${TAB(name)}?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`); await sleep(300); };
+    const to = async (name, ready) => { await T.ev(`(${TAB(name)}?.click(), true)`); return seen(T, ready, 8000); };
+    await show("open.ipynb", `!!${CELL} && ${CELL}.value === "1"`);
+    await show("open.txt", `!!${TA} && /as it is/.test(${TA}.value)`);
+    H3.stop(); on3 = false;
+    await sleep(1500);
+    ok(await to("open.txt", `!!${TA}`), "(the text file shown)", said); await set(TA, "typed in the text file"); await sleep(900);
+    ok(await to("open.ipynb", `!!${CELL}`), "(the notebook shown)", said); await set(CELL, "typed_in_the_notebook = 1"); await sleep(900);
+    // (what each of the two shows, in its tab if it has one still, and what is kept of both)
+    const WORDS = { "open.txt": "typed in the text file", "open.ipynb": "typed_in_the_notebook" };
+    const here = async () => { const l = {}; for (const [name, w] of Object.entries(WORDS)) { await T.ev(`(${TAB(name)}?.click(), true)`); await sleep(500); l[name] = await T.ev(`[[...document.querySelectorAll("textarea, pre, .cell")].some((e) => (e.value ?? e.textContent).includes(${JSON.stringify(w)})), JSON.stringify({ ...localStorage, ...sessionStorage }).includes(${JSON.stringify(w)})]`); } return l; };
+    const before = await here();
+    ok(Object.values(before).every(([shown, kept]) => shown && kept), "(text typed in both while their computer is away)", before);
+    // (the sign-in runs out while the text file is open and typed in: nobody pressed Sign out)
+    const MORE = "typed in the text file, and on as it ran out", keeps = () => T.ev(`JSON.stringify({ ...localStorage, ...sessionStorage }).includes(${JSON.stringify(MORE)})`), shows = () => T.ev(`(${ALL} + [...document.querySelectorAll("pre, .cell")].map((e) => e.textContent).join(" ")).includes("typed in the text file")`);
+    ok(await to("open.txt", `!!${TA}`), "(the text file shown again)", said);
+    await sleep(5100); who = null; await set(TA, MORE); await T.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    ok(await seen(T, `!!${NOTICE}`, 8000), "(its sign-in has run out)", said); await sleep(1200);
+    const ranOut = { shown: await shows(), kept: await keeps() };
+    ok(!ranOut.shown && ranOut.kept, "a sign-in that runs out while a file is open and typed in: its words, the last ones too, are out of sight and kept", ranOut);
+    who = "acct-1"; await T.look();
+    ok(await seen(T, `!${NOTICE}`, 10_000), "(signed in again)", said); await sleep(1200);
+    ok(await keeps(), "…and signed in again, they are still here, for that file", await T.ev(FILES));
+  } finally { if (on3) H3.stop(); }
   ok(!P.errors.length && !T.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...T.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 1500)} (still being answered: ${[...atIt].join(" ") || "nothing"}; last asked: ${JSON.stringify(asks.at(-1) ?? null)})`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }

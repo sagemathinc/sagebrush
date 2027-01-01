@@ -31,7 +31,7 @@ export type ViewOptions = { memory: Memory; /** the key of the tab's storage for
   update: (host: string) => void };
 /** Words of the person's to keep: from a message of theirs, or none yet. */
 export type Fresh = { host: string; text: string };
-export type View = { open(where?: { host?: string; fresh?: Fresh; /** only what is for those agents */ scope?: string }): void; changed(): void; gone(): void; shown(): boolean };
+export type View = { open(where?: { host?: string; fresh?: Fresh; /** only what is for those agents */ scope?: string }): void; changed(): void; gone(): void; shown(): boolean; /** how many notes being written have their words in this page alone: too long to be kept, or no room for them */ unkept(): number };
 
 const KINDS: [string, string, string][] = [["decision", "decision", "Decisions"], ["profile", "about you", "About you"], ["fact", "fact", "Facts"], ["lesson", "lesson", "Lessons"], ["procedure", "how-to", "How-tos"], ["task", "task", "Tasks"], ["handoff", "handoff", "Handoffs"], ["brief", "brief", "Briefs"]];
 const kindOf = (k: string) => KINDS.find((x) => x[0] === k)?.[1] ?? k;
@@ -514,6 +514,7 @@ export function mountMemory(o: ViewOptions): View {
       if (w?.fresh) win.find('[data-key="line new"]')?.focus();
     },
     changed() { left(); if (log) readLogs(); draw(); },
+    unkept() { const all = stored(); return [...unkept].filter((k) => !all[k]?.description?.trim?.() && !all[k]?.body?.trim?.()).length; },
     gone() { upload.gone(); drafts.clear(); sweep(); unkept.clear(); guard(); drawnHosts = []; tags.clear(); logged.clear(); opened = query = said = ""; edits = ""; win.close(); },
   };
 }

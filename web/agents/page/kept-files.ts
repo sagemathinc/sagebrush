@@ -34,7 +34,7 @@
 //   writes it, also in the page after this one.
 // - A sign-out by the person names them and wipes them (sign-out.ts); one nobody pressed leaves an account's own; forgetting the host wipes its own (sign-out.ts); nothing is kept for a host not paired.
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { DRAFT_LOCK as LOCK, DRAFT_SETTLED as SETTLED, draftTag, FILE_KEPT_PREFIX, HOSTS_FORGOTTEN, typedHiddenLong, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
+import { DRAFT_LOCK as LOCK, DRAFT_SETTLED as SETTLED, draftTag, FILE_KEPT_PREFIX, HOSTS_FORGOTTEN, onlyInTab, typedHiddenLong, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 import { filesBound, filesLocked, hiddenLongOf, othersSinceKept, pageSeen, type Seen } from "../../workspace/signed-in";
 import type { Kept } from "./location-file";
 
@@ -215,10 +215,16 @@ export function keepInTab(k: string, v: Kept, at = typedAt(k, v)): number {
   if (others) return at;
   // (no room for the write on its way beside the text: the text alone)
   // (`from`: the host it was typed on, for a file in this browser now: a sign-out takes it, sign-out.ts)
-  for (const x of [v, withoutSent]) try { sessionStorage.setItem(k, JSON.stringify({ ...x, old: Number(v.old ?? 0), ...(from ? { from } : {}), ...its, page: id, was, at })); return at; } catch {}
+  for (const x of [v, withoutSent]) try { sessionStorage.setItem(k, JSON.stringify({ ...x, old: Number(v.old ?? 0), ...(from ? { from } : {}), ...its, page: id, was, at, only: fileUnkept(k) ? 1 : undefined })); return at; } catch {}
   markOld(() => sessionStorage, k, v);
   missedInTab.set(k, { v, at });
   return at;
+}
+/** The tab's own copy of file `k` says whether it's the only one (`only`): a sign-out in another tab can't have named it then, and it
+ *  stays (sign-out.ts). No room to say so there: this page knows it. */
+function markOnly(k: string, only: boolean) {
+  onlyInTab.delete(k);
+  if (!FRAME) try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); if (v && !!v.only !== only) sessionStorage.setItem(k, JSON.stringify({ ...v, only: only ? 1 : undefined })); } catch { if (only) onlyInTab.add(k); }
 }
 /** `v` doesn't fit: what is kept at `key` is an earlier text then, said there, unless it's the very same (typed, and undone). */
 function markOld(at: () => Storage, key: string, v: Kept) {
@@ -273,6 +279,7 @@ export function flush() {
     else if (was) { const l = was.filter((x) => !settle(x.id, keyOf(place, path, x.id), x.at)); d.from = l.length ? l : undefined; }
     // (a notebook's, or the Code page's, which the tab's own storage hasn't: there while there is no room here)
     if (w.at === undefined && !FRAME) if (kept) { missedInTab.delete(k); try { if ([id, ...(was ?? []).map((x) => x.id)].includes(JSON.parse(sessionStorage.getItem(k) ?? "null")?.page)) sessionStorage.removeItem(k); } catch {} } else keepInTab(k, v, at);
+    markOnly(k, !kept);
     say(k, kept ? "" : bytes(JSON.stringify(row)) + MARKS > ONE ? "This text is too long to be kept if the page is closed before it's saved." : "This browser has no room to keep this text if the page is closed before it's saved.");
   }
 }

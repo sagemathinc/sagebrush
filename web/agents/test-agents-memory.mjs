@@ -561,7 +561,13 @@ try {
     const n = (await verb(c1, "memory.write", { kind: "fact", description: "Where the logs are", body: "On the big disk." })).note.id;
     await openMem(); await show(n); await press(`edit ${ID}/${n}`); await shut(); await openMem();
     ok("M-wait-none", !/isn't saved/.test(await body()) && !(await kept()).includes(n), "opened to edit with nothing typed: nothing waits", await body());
-    await show(n); await press(`edit ${ID}/${n}`); await type("line ", "Where all the logs are"); await shut();
+    await show(n); await press(`edit ${ID}/${n}`);
+    // (its line emptied: a change that is kept and has no words. Then the storage takes no more)
+    await type("line ", " ");
+    const only = () => ev(`window.__sbAccountHooks.words().notes`), none = await only(); await ev(`(window.__set = Storage.prototype.setItem, Storage.prototype.setItem = function (k, v) { if (k === "sb-host-note-drafts-v1") throw new Error("full"); return window.__set.call(this, k, v); }, true)`);
+    await type("line ", "Where the logs"); const full = await only(); await ev(`(Storage.prototype.setItem = window.__set, true)`);
+    await type("line ", "Where all the logs are"); ok("M-full-named", none === 0 && full === 1 && (await only()) === 0, "a sign-out is told of a note that only the page has, and not once it's kept", [none, full, await only()]);
+    await shut();
     await openMem();
     ok("M-wait", await seen(`/your change isn't saved/.test(document.querySelector(${JSON.stringify(key(`note ${ID}/${n}`))})?.innerText)`) && await text(key(`edit ${ID}/${n}`)) === "Continue editing", "the window opened again: the note's line and its button say that a change waits", await line(n));
     const has1 = await kept();

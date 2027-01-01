@@ -7,6 +7,7 @@ import { accountsSeen, hiddenLongOf } from "../signed-in";
 import { within } from "../../board/idb-open";
 import { asideHere } from "./aside";
 import { readSent } from "./sent-record";
+import { texTyped } from "./tex-typed";
 import { BOARD_DRAFTS, DRAFT_LOCK, DRAFT_OF, DRAFT_SETTLED, DRAFTS_KEY, draftOwner, draftTag, FILE_KEPT_PREFIX, HOST_ANSWERS, HOST_DRAFT, HOST_EARLY, HOST_NEW, HOST_SENT, HOSTS_KEY, isHostChat, isNewHostChat, NOTE_DRAFTS, ownerNow, typedHiddenLong, typedIn, UNSAVED_PREFIX } from "./sign-out";
 
 /** A file or notebook with such text: its name, the folder it's in and the computer, where known. */
@@ -50,6 +51,12 @@ export async function goingHere(asks = true, whole = true): Promise<Going | null
       if (!whole && t.place === "browser" && (held?.has(DRAFT_LOCK + tag) || held?.has(DRAFT_LOCK + id))) continue;
       const on = host(t.place) ? hosts.find((h) => `machine:${h?.id}` === t.place)?.name : "", named = typeof t.name === "string" && t.name, file = JSON.stringify([t.place, t.path]);
       files.set(file, { name: named || path.split("/").pop() || "a file", folder: named || !path.startsWith("/") ? "" : path.slice(0, path.lastIndexOf("/")) || "/", on: typeof on === "string" ? on : "" });
+    }
+    // ---- typed in the computers' .tex files: the LaTeX editor keeps it by itself
+    const ids = hosts.flatMap((h) => (typeof h?.id === "string" ? [h.id] : []));
+    for (const d of await texTyped(ids, [...(now ? [now] : []), ""])) if (d.of || its("")) {
+      const on = hosts.find((h) => h?.id === d.id)?.name;
+      files.set(JSON.stringify([`machine:${d.id}`, d.path]), { name: d.path.split("/").pop() || "a file", folder: d.path.slice(0, d.path.lastIndexOf("/")) || "/", on: typeof on === "string" ? on : "" });
     }
     // ---- set aside, and not put back yet
     const aside = asideHere(), waits = aside.filter((x) => x.of === owner && !notTheirs);

@@ -22,6 +22,7 @@ import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
 import { hooks } from "./hooks";
+import { pageOnly } from "./page-only";
 import { chatMd, md, renderedNode, typeset } from "./render";
 import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
@@ -412,6 +413,11 @@ export function keepAnswers(): string[] {
   for (const b of boxes.values()) if (b.timer) keep(b, true);
   return [...boxes.values()].filter((b) => b.editor.value.trim()).map((b) => b.key);
 }
+// (answers begun and not sent that are too long to be kept, or there's no room for them)
+pageOnly.answers = () => {
+  const all = kept();
+  return [...boxes.values()].filter((b) => { const t = b.unkept && !(b.key in all) ? textOf(b) : ""; return !!t && !(b.sent?.went && !b.sent.lost && b.sent.text === t); }).length;
+};
 /** The answers begun and not sent, by chat and question, every tab's: the person's own words in each, as they were typed ("": only choices). */
 export function answersKept(): Map<string, string> {
   return new Map(Object.entries(kept()).filter(([, k]) => { const t = answerText(k.picks, k.text); return !!t && !(k.sent?.went && !k.sent.lost && k.sent.text === t); }).map(([key, k]) => [key, k.text.trim() && k.text]));

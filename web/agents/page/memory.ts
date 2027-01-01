@@ -13,6 +13,7 @@ import { hooks, type HostButton, saysWaits } from "./hooks";
 import { onAccountHosts } from "./host-follow";
 import { onOurs, openLink } from "./host-live";
 import { openUploads } from "./memory-uploads";
+import { pageOnly } from "./page-only";
 import { howToUpdate, UNTOLD, untold } from "./untold";
 import { md, typeset } from "./render";
 import { renderSidebar } from "./sidebar";
@@ -54,6 +55,7 @@ function begin() {
   onShut.add(() => { view?.gone(); sync(); });
   sync();
 }
+pageOnly.notes = () => view?.unkept() ?? 0;
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./memory.js", import.meta.url).href) as Promise<Mod>).then((m) => {
