@@ -1539,6 +1539,8 @@ export class KeysUI {
 
   /** Whether something begun here may still make this browser one of the account's (a sign-out doesn't wait long for it). */
   begun(): Promise<boolean> { return Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]); }
+  /** This browser was forgotten for a sign-out that isn't through yet: it has to be approved again. */
+  forgotten = false;
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
    *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). `more`: what else is told. */
   async signOut(unsent: number | null, leave?: () => Promise<boolean>, more = ""): Promise<boolean> {
@@ -1571,7 +1573,7 @@ export class KeysUI {
       // (a removal that was only begun, and nothing to be signed out for it: the names go too)
       if (cleared) { const id = await this.keys.id().catch(() => null); if (id && !owed(id)?.gone) settled(id); }
       // (its copies stay: what opens Cloud's files here may be needed to put them right, so it's forgotten only if that's said again)
-      const forgetIt = async () => { await this.hosts?.leave().catch(failed); return this.keys.forget().then(() => true, failed); }, asksAgain = forgets && !cleared;
+      const forgetIt = async () => { await this.hosts?.leave().catch(failed); return (this.forgotten = await this.keys.forget().then(() => true, failed)); }, asksAgain = forgets && !cleared;
       const forgot = !forgets || (!asksAgain && (await forgetIt()));
       // (the files that stay here although the rest was deleted, and why: said also where the browser wasn't forgotten)
       const stay = !cleared ? [] : [...(open.length ? [p(`${open.length === 1 ? "This file is" : "These files are"} still open in a tab. What was typed there last and isn't saved yet is deleted. To keep it, stay, and save it there: on a whiteboard, click outside the note.`), ...names(open)] : []),
@@ -1592,7 +1594,7 @@ export class KeysUI {
         }
         if (did === both && !(await forgetIt()) && (await b.ask([p("This browser wasn't forgotten: its keys are still here.")], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") { location.reload(); return; }
       }
-      else if (stay.length && (await b.ask(stay, [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
+      else if (stay.length && (await b.ask([...stay, ...(this.forgotten ? [p("This browser was forgotten already: if you stay, it has to be approved again.")] : [])], [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
       // (whoever signs in here next is asked afresh)
       try { for (const n of ["setup", "approve", "safe"]) sessionStorage.removeItem(ASKED + n); } catch {}
       out = true;

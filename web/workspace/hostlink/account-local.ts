@@ -298,7 +298,9 @@ export function settle(account: string, base: AccountList | null, theirs: Accoun
  *  this browser alone stay. How many stay. */
 export function leaveAccount(account: string): number {
   const f = followed(account);
-  for (const id of Object.keys(f?.hosts ?? {})) { forgetKept(id); forgetHostRecord(id); }
+  // (what was typed for them waits for the account (sign-out.ts wordsAside); `words` as "gone": it goes at once)
+  const words: "gone" | undefined = undefined;
+  for (const id of Object.keys(f?.hosts ?? {})) { forgetKept(id, false, undefined, false, undefined, words); forgetHostRecord(id); }
   if ((json(HOSTS_ACCOUNT) as Partial<Followed> | null)?.account === account) try { localStorage.removeItem(HOSTS_ACCOUNT); localStorage.removeItem(HOSTS_LET_IN); localStorage.removeItem(HOSTS_TOLD); } catch {}
   return hostRecords().length;
 }

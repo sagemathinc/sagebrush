@@ -5,11 +5,12 @@ import { accountHash } from "../../sync-protocol/protocol";
 import { gatherPresence } from "../../shell/presence";
 import { accountsSeen, hiddenLongOf } from "../signed-in";
 import { within } from "../../board/idb-open";
+import { asideHere } from "./aside";
 import { readSent } from "./sent-record";
-import { BOARD_DRAFTS, DRAFT_LOCK, DRAFT_OF, DRAFT_SETTLED, DRAFTS_KEY, draftOwner, draftTag, FILE_KEPT_PREFIX, HOST_ANSWERS, HOST_DRAFT, HOST_EARLY, HOST_NEW, HOST_SENT, HOSTS_KEY, isHostChat, isNewHostChat, NOTE_DRAFTS, ownerNow, typedIn, UNSAVED_PREFIX } from "./sign-out";
+import { BOARD_DRAFTS, DRAFT_LOCK, DRAFT_OF, DRAFT_SETTLED, DRAFTS_KEY, draftOwner, draftTag, FILE_KEPT_PREFIX, HOST_ANSWERS, HOST_DRAFT, HOST_EARLY, HOST_NEW, HOST_SENT, HOSTS_KEY, isHostChat, isNewHostChat, NOTE_DRAFTS, ownerNow, typedHiddenLong, typedIn, UNSAVED_PREFIX } from "./sign-out";
 
 /** A file or notebook with such text: its name, the folder it's in and the computer, where known. */
-export type Typed = { name: string; folder: string; on: string };
+export type Typed = { name: string; folder: string; on: string; /** its place and path, where known */ at?: string };
 export type Going = { files: Typed[]; messages: number; sent: number; answers: number; posts: number; notes: number;
   /** the whiteboards open elsewhere whose last words may not be saved */ boards: string[]; /** there is some of another account's, which stays */ others: boolean };
 
@@ -41,7 +42,7 @@ export async function goingHere(asks = true, whole = true): Promise<Going | null
       if (!k.startsWith(prefix)) continue;
       const t = typedIn(k, prefix, s), id = typeof t.id === "string" ? t.id : "", at = typeof t.at === "number" ? t.at : Infinity, path = String(t.path ?? "");
       // (one past its 30 days is offered to nobody any more: agents/page/kept-files.ts)
-      if (!t.read || !(host(t.place) || host(t.from) || t.of) || (typeof t.of === "string" && t.of ? hiddenLongOf(at, t.of) : at < Date.now() - 30 * 86_400_000)) continue;
+      if (!t.read || !(host(t.place) || host(t.from) || t.of) || (typeof t.of === "string" && t.of ? hiddenLongOf(at, t.of) : typedHiddenLong(at))) continue;
       // (in its file since, or let go of)
       const tag = draftTag(id, FILE_KEPT_PREFIX + JSON.stringify([t.place, t.path, id]));
       if (id && Number(localStorage.getItem(DRAFT_SETTLED + tag) ?? 0) >= at) continue;
@@ -50,6 +51,14 @@ export async function goingHere(asks = true, whole = true): Promise<Going | null
       const on = host(t.place) ? hosts.find((h) => `machine:${h?.id}` === t.place)?.name : "", named = typeof t.name === "string" && t.name, file = JSON.stringify([t.place, t.path]);
       files.set(file, { name: named || path.split("/").pop() || "a file", folder: named || !path.startsWith("/") ? "" : path.slice(0, path.lastIndexOf("/")) || "/", on: typeof on === "string" ? on : "" });
     }
+    // ---- set aside, and not put back yet
+    const aside = asideHere(), waits = aside.filter((x) => x.of === owner && !notTheirs);
+    if (aside.length > waits.length) others = true;
+    for (const x of waits) if (x.what === "file") {
+      const [place, path] = JSON.parse(x.name.slice(FILE_KEPT_PREFIX.length)), on = hosts.find((h) => `machine:${h?.id}` === place)?.name;
+      files.set(JSON.stringify([place, path]), { name: x.v.name || String(path).split("/").pop() || "a file", folder: x.v.name ? "" : String(path).slice(0, String(path).lastIndexOf("/")), on: typeof on === "string" ? on : "" });
+    }
+    const apart = (what: string) => waits.filter((x) => x.what === what).length;
     // ---- for the computers' chats (this browser's own chats keep their drafts)
     const ofHost = (id: unknown) => typeof id === "string" && (isHostChat(id) || isNewHostChat(id)), drafts = new Map<string, string>();
     const d = record(localStorage, DRAFTS_KEY, false);
@@ -67,6 +76,6 @@ export async function goingHere(asks = true, whole = true): Promise<Going | null
     // ---- this tab's own (a new post's title and text are one)
     const posts = new Set(Object.entries(record(sessionStorage, BOARD_DRAFTS, false)).filter(([k, v]) => /(^|\/)(text|title)$/.test(k) && said(v) && its("")).map(([k]) => k.slice(0, k.lastIndexOf("/")))).size;
     const notes = Object.values(record(sessionStorage, NOTE_DRAFTS, false)).filter((v: any) => ["description", "body"].some((f) => said(v?.[f])) && its("")).length;
-    return { files: [...files.values()].sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder)), messages: drafts.size, sent: sent.length, answers, posts, notes, boards: [...new Set(await shown)].sort(), others };
+    return { files: [...files].map(([at, f]) => ({ ...f, at })).sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder)), messages: drafts.size, sent: sent.length, answers, posts: posts + apart("post"), notes: notes + apart("note"), boards: [...new Set(await shown)].sort(), others };
   } catch { return null; }
 }

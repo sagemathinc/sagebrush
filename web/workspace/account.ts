@@ -640,7 +640,7 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  (askSignOut; `asks`: whether it isn't). `more`: what else the person is told.
  *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
  *  something begun here may still make this browser one of the account's. */
-type PageHooks = { /** keeps what was typed a moment ago, and says how many messages this browser has no room for, so only the page has them */ words?: () => number; opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+type PageHooks = { /** keeps what was typed a moment ago, and says how many messages this browser has no room for, so only the page has them */ words?: () => number; opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; /** this browser was forgotten for the sign-out that is asked about, and has to be approved again */ forgotten?: () => boolean; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -840,8 +840,10 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   const goes = async (whole: boolean) => {
     let only = 0;
     try { only = hooks.words?.() ?? 0; } catch {}
-    const g = await goingHere(asks, whole).catch(() => null), text = goingQuestion(g && { ...g, messages: Math.max(g.messages, only) });
-    return text === null || text === told || lost((told = text));
+    const g = await goingHere(asks, whole).catch(() => null), of = g && { ...g, messages: Math.max(g.messages, only) }, text = goingQuestion(of);
+    // (a computer that is forgotten by then has no name any more: its files are the same)
+    const is = JSON.stringify(of && { ...of, files: of.files.map((f) => f.at ?? [f.name, f.folder, f.on]) });
+    return text === null || is === told || ((told = is), lost(text.replace(/ Sign out anyway\?$/, whole && hooks.forgotten?.() ? " This browser was forgotten already: if you stay, it has to be approved again.$&" : "$&")));
   };
   // (asked last, but before anything open is let go of)
   const leave = async () => (await mayForget(false, ask)) && (await (o.links ?? linksMayGo)()) && (await goes(!asks)) && (!o.leave || ((await o.leave()) && !drops() && (await goes(!asks))));

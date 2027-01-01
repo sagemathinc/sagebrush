@@ -122,6 +122,7 @@ Object.assign(((globalThis as { __sbAccountHooks?: object }).__sbAccountHooks ??
   opening: () => (yetToOpen() ? opened() : null),
   asks: () => !!(mf?.sync && ui) || yetToOpen(),
   signOut: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => (mf?.sync && ui ? ui.signOut(unsent, leave, more) : null),
+  forgotten: () => !!ui?.forgotten,
   begun: async () => (await ui?.begun()) ?? false,
   close: (why: string) => { mf?.stop(); workspace?.letGo(why); },
   others: () => !!workspace?.others,

@@ -515,6 +515,14 @@ try {
     ok(/it wasn't forgotten/.test(told) && words.test(told), `a sign-out that leaves a file (${what}) and can't forget this browser: both are said, with the file's name`, told);
     await press("Sign out all the same"); ok((await P.ev(`outs`)) === true, "…and signed out all the same"); await gone();
   }
+  // ---- …and where it was forgotten, the question about the files that stay says what staying means; where it wasn't asked for, not
+  for (const on of [true, false]) {
+    await P.ev(`(ui.forgotten = false, ui.keys.forget = async () => {}, ui.forgets = async () => true, ui.mf.clear = async () => (${J({ done: true, wiped: 2, kept: 1, open: ["/open.txt"] })}), window.outs = ui.signOut(0), true)`);
+    await has("Forget this browser too"); await P.ev(`(dlg().querySelector("input[type=checkbox]").checked = ${on}, true)`); await press("Sign out");
+    await has("still open in a tab"); const told = await P.ev(`dlg()?.innerText`);
+    ok(/This browser was forgotten already: if you stay, it has to be approved again\./.test(told) === on && (await P.ev(`ui.forgotten`)) === on, `a file still open, this browser ${on ? "forgotten: staying needs an approval, and that is said" : "not forgotten: nothing of an approval"}`, told);
+    await press("Sign out"); ok((await P.ev(`outs`)) === true, "…and signed out"); await gone();
+  }
   // ---- a browser that came in with the recovery code, locked out: stopped halfway, then finished, its last step later
   {
     await P.ev(`(async () => {

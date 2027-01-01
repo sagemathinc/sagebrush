@@ -182,7 +182,7 @@ try {
     await P.go();
     // (a whole word: a random id in the storage may begin with those letters.
     //  What stands apart for its own account (its mark), and nothing else of it)
-    const ada = `(() => { const { "sb-host-early-v1": early, "sb-host-answers-v1": answers, ...rest } = { ...localStorage }, its = (l) => l.every((x) => !/\\bada\\b/i.test(JSON.stringify(x)) || (x.of === "acct-1" && Date.now() - x.at < 30 * 86400000)); return /\\bada\\b/i.test(${ALL} + JSON.stringify({ ...rest, ...sessionStorage })) || !its(JSON.parse(early ?? "[]")) || !its(Object.values(JSON.parse(answers ?? "{}"))); })()`;
+    const ada = `(() => { const { "sb-host-early-v1": early, "sb-host-answers-v1": answers, ...rest } = Object.fromEntries([localStorage, sessionStorage].flatMap((s) => Object.entries(s).filter(([k]) => !k.startsWith('sb-host-aside-v1:["acct-1",')))), its = (l) => l.every((x) => !/\\bada\\b/i.test(JSON.stringify(x)) || (x.of === "acct-1" && Date.now() - x.at < 30 * 86400000)); return /\\bada\\b/i.test(${ALL} + JSON.stringify(rest)) || !its(JSON.parse(early ?? "[]")) || !its(Object.values(JSON.parse(answers ?? "{}"))); })()`;
     const asked = await seen(P, `!!${NOTICE}`, 8000); await sleep(500);
     const listed = await P.ev(TYPED), left = await P.ev(ada);
     ok(asked && listed === "[]" && !left, "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown; its draft is kept for its own account alone, 30 days at most", { asked, listed, left, tab: await P.ev(`JSON.stringify(sessionStorage)`) });

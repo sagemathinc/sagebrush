@@ -470,10 +470,10 @@ function guardLeave() {
   guarding = any;
 }
 
-/** Whether text of the person's in a location's file isn't written there, in a tab here or left waiting with its chat. */
 /** The names of the computers' whiteboards here with something typed in an open note or code item, which isn't in their files yet. */
 export const notesTyped = (): string[] => [...unsavedDocs].flatMap(([f, k]) => { const [place, path] = JSON.parse(k.slice(KEPT.length)); return inNote.get(f)?.() && place.startsWith("machine:") ? [path.split("/").pop()] : []; });
 const inNote = new WeakMap<() => boolean, () => boolean>();
+/** Whether text of the person's in a location's file isn't written there, in a tab here or left waiting with its chat. */
 export const locationsUnsaved = () => [...unsavedDocs.keys()].some((f) => f());
 /** The bar's clicks, per tab: one not settled yet, and from when the question shown takes answers. */
 type Clicks = { clicked: boolean; from: number };

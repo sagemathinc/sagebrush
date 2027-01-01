@@ -56,7 +56,7 @@ try {
       ["localStorage", "sb-host-answers-v1", { [`${CHAT}/q1`]: { text: "yes", picks: [], asked: "", at: 1, ...mark } }], ["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/title": "t", "h1/t1/text": "x" }], ["sessionStorage", "sb-host-note-drafts-v1", { "h1/n1": { body: "x" } }]]);
     const before = J(await all(P)), plain = await signOut(P), q = await asked(P);
     ok(!/stay/.test(J(plain)), "W1: the first question doesn't say that files and chats stay", plain);
-    ok(q?.says === `Signing out deletes what isn't sent or saved yet: 2 messages, a sent message with no answer yet, an answer, a post, a note and what you last typed in "code.py in /x", "code.py in /y", "Plan", "run.sh on lab" and "tab.py". To keep it, stay, and send or save it first.`, "W1: what goes is named before: messages, answers, posts, notes, and each closed file", q);
+    ok(q?.says === `Signing out deletes what isn't sent or saved yet: 2 messages, a sent message with no answer yet, an answer, a post, a note and what you last typed in "code.py in /x", "code.py in /y", "old.py on lab", "Plan", "run.sh on lab" and 1 more file. To keep it, stay, and send or save it first.`, "W1: what goes is named before: messages, answers, posts, notes, and each closed file", q);
     ok(q?.on === "Stay", "W1: Stay has the focus", q);
     await press(P, "Stay"); await sleep(300);
     ok(J(await all(P)) === before && !log.length && (await P.ev(`!!document.querySelector(".sbacct-btn")`)), "W1: …told to stay, the site isn't asked and all of it is there", log);
@@ -157,6 +157,22 @@ try {
     await P.ev(`(document.querySelector(".sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
     const q = await asked(P); ok(/last typed in "open\.py"/.test(q?.says), "X13: My files stops before it asks: what is open is named all the same", q);
   });
+  await row("X14", async (P) => {
+    // (its own dialog has let go of the files, and forgotten this browser, before what is left is named)
+    await put(P, [file("browser", "/open.py", "d-aaaaaaaaaaaa", { of: ada })]);
+    await P.ev(`(window.__sbAccountHooks = { asks: () => true, forgotten: () => window.gone === true, signOut: async (n, leave) => (await leave()) && (window.gone = true) }, navigator.locks.request("sb-file-kept-d-aaaaaaaaaaaa", () => new Promise(() => {})), document.querySelector(".sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
+    const q = await asked(P), was = P.loads; ok(/last typed in "open\.py"\..* forgotten already: if you stay, it has to be approved again\.$/.test(q?.says), "X14: what is still only typed once My files let go is named, and that staying needs an approval", q);
+    await press(P, "Stay"); await sleep(1500); ok(P.loads > was && !log.length && (await kept(P)).length === 1, "X14: …Stay: not signed out, the text is here, the page loaded again", [P.loads, was, log]);
+  });
+  await row("X15", async (P) => {
+    // (another tab wrote it a moment after the sign-out began: it isn't known when it was typed, so it stays, for its account alone)
+    const K = J("sb-location-unsaved:" + J(["browser", "/late.py"])), sees = () => P.ev(`window.mayBeLeft(${K})`);
+    await put(P, [file("browser", "/late.py", "d-aaaaaaaaaaaa", { of: ada, at: Date.now() + 60_000 })]); const own = await sees();
+    await signOut(P); if (await asked(P)) await press(P, "Sign out anyway"); await out(P); const shut = await P.ev(`filesLocked()`);
+    await as(P, "bob"); await P.until(`window.whose === "in"`, 8000); await put(P, [], bob); const bobs = await sees(), g = await P.ev(`goingHere()`);
+    ok(own && shut && !bobs && !g.files.length && (await kept(P)).length === 1, "X15: text written just after the sign-out began is kept: the files are shut while nobody is signed in, and another account sees none of it", { own, shut, bobs, g, kept: await kept(P) });
+    await as(P, "ada"); await P.until(`window.whose === "in"`, 8000); await put(P, [], ada); ok(await sees(), "X15: …its account sees it again", await kept(P));
+  });
   await row("X6", async (P) => {
     // (My files asks itself about its open files, once each is saved or in a copy)
     await put(P, [file("browser", "/open.py", "d-aaaaaaaaaaaa", { of: ada }), file("browser", "/closed.py", "d-bbbbbbbbbbbb", { of: ada })]);
@@ -173,6 +189,11 @@ try {
   });
   // ---- nobody pressed Sign out here
   const mine = [file("browser", "/a.py", "d-aaaaaaaaaaaa", { of: ada }), file("browser", "/b.py", "d-bbbbbbbbbbbb", { of: ada }, "sessionStorage")];
+  // (…and for the computers: none of these says whose it is)
+  const work = [file("machine:h1", "/w/run.sh", "d-cccccccccccc", {}), file("machine:h1", "/w/tab.sh", "d-dddddddddddd", {}, "sessionStorage"),
+    ["localStorage", "sb-host-new-v1", [{ id: "host-abc-1", host: "h1", page: "x", at: Date.now(), sent: { id: "m9", text: "my first words" } }]],
+    ["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "my post", "new/host": "h1", "new/title": "my new post" }], ["sessionStorage", "sb-host-note-drafts-v1", { "new h1": { description: "my note", body: "" } }]];
+  const WORDS = `JSON.stringify([localStorage, sessionStorage].map((s) => Object.entries(s).filter(([k]) => !k.startsWith("sb-host-aside-v1:") && k !== "sb-host-early-v1")))`;
   for (const [k, how, run] of [
     ["N1", "the sign-in ran out, or Sign out everywhere was pressed in another browser", async (P) => { sessions.clear(); await load(P); await seen(P, `window.state === "out"`); }],
     ["N2", "another account signs in", async (P) => { await as(P, "bob"); await P.until(`window.whose === "in" && localStorage.getItem("sb-hosts-owner") === "bob"`, 8000); }],
@@ -181,15 +202,19 @@ try {
       if (!(await P.ev(`ownerLeft()`))) throw new Error("not left"); }],
     ["N4", "this browser was removed", async (P) => { await P.ev(`(localStorage.setItem("sb-hosts-account-v1", ${J(J({ account: "ada", hosts: { h1: { paired: 1, at: 1, by: "x" } }, not: [] }))}), true)`); if (await P.ev(`leaveAccount("ada")`)) throw new Error("its computer is still here"); }],
   ]) await row(k, async (P) => {
-    await put(P, [HOSTS, ...mine]); await run(P);
-    ok((await kept(P)).length === 2 && !log.length, `${k}: ${how}: text typed in the account's own files is still here`, [await kept(P), log]);
+    await put(P, [HOSTS, ...mine, ...work]); await run(P);
+    ok((await kept(P)).filter((x) => x.includes("browser")).length === 2 && !log.length, `${k}: ${how}: text typed in the account's own files is still here`, [await kept(P), log]);
     if (k === "N2") {
       // (this browser's files are the second account's by then)
       await put(P, [], bob); const g = await P.ev(`goingHere()`), t = await P.ev(`takeLeft("sb-location-unsaved:" + ${J(J(["browser", "/a.py"]))}, "text")`);
       ok(g && !g.files.length && t === null, "N2: …and not shown to that account, by name or by text", [g, t]);
+      const w = await P.ev(WORDS); ok(g.others && !g.messages && !g.posts && !g.notes && !/run\.sh|my post|my new post|my note|my first words/.test(w), "N2: …nor is what was typed for the computers, where anything reads it", [g, w]);
     }
     await as(P, "ada"); await put(P, [], ada); const g = await P.ev(`goingHere()`), t = await P.ev(`takeLeft("sb-location-unsaved:" + ${J(J(["browser", "/a.py"]))}, "text")`);
-    ok(J(g?.files.map((f) => f.name)) === J(["a.py", "b.py"]) && t?.text === "typed", `${k}: …and there again for its owner`, [g, t]);
+    ok(J(g?.files.map((f) => f.name)) === J(["a.py", "b.py", "run.sh", "tab.sh"]) && g.messages === 1 && g.posts === 2 && g.notes === 1, `${k}: …what was typed for the computers, too: two files, a message, two posts and a note`, g);
+    const again = await P.ev(`takeLeft("sb-location-unsaved:" + ${J(J(["machine:h1", "/w/run.sh"]))}, "text").then((x) => [x?.text, sessionStorage.getItem("sb-host-board-drafts-v1"), sessionStorage.getItem("sb-host-note-drafts-v1")])`);
+    ok(again[0] === "typed" && /my post/.test(again[1]) && /my new post/.test(again[1]) && /my note/.test(again[2]), `${k}: …each where it was typed`, again);
+    ok(J(g?.files.slice(0, 2).map((f) => f.name)) === J(["a.py", "b.py"]) && t?.text === "typed", `${k}: …and there again for its owner`, [g, t]);
   });
   // ---- how long a text that is out of sight stays: 30 days from when it was hidden, or typed if that's later
   const DAY = 86_400_000, later = (P, d) => P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const n = Date.now; Date.now = () => n() + ${d * DAY}; }` });
@@ -198,6 +223,71 @@ try {
     ok((await kept(P)).length === 1, "H1: typed 40 days ago, the sign-in runs out today: it's still here", await kept(P));
     await later(P, 1); await as(P, "ada"); await put(P, [], ada); const t = await P.ev(`takeLeft("sb-location-unsaved:" + ${J(J(["browser", "/a.py"]))}, "text")`);
     ok(t?.text === "typed", "H1: …the same account signs in tomorrow: it's offered", t);
+  });
+  const SESSION = [["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "my post" }], ["sessionStorage", "sb-host-note-drafts-v1", { "new h1": { description: "my note", body: "" } }]], owner = (P, who) => P.until(`window.whose === "in" && localStorage.getItem("sb-hosts-owner") === ${J(who)}`, 8000);
+  await row("V1", async (P) => {
+    // (a tab that shows another site meanwhile: another account signs in, or the same one signs out)
+    const Q = await B.tab();
+    for (const bobs of [true, false]) {
+      await as(P, "ada"); await owner(P, "ada"); await load(Q); await owner(Q, "ada"); await put(Q, [HOSTS, ...SESSION, file("machine:h1", "/w/tab.sh", "d-dddddddddddd", {}, "sessionStorage")]); await Q.send("Page.navigate", { url: "about:blank" }); await sleep(300);
+      if (bobs) { await as(P, "bob"); await owner(P, "bob"); } else { await signOut(P); if (await seen(P, `!!${LOST}`, 1500)) await press(P, "Sign out anyway"); await out(P); }
+      await sleep(300); await load(Q); await sleep(500); const aside = await Q.ev(`aside()`); await as(Q, "ada"); await owner(Q, "ada"); await sleep(400); const g = await Q.ev(`goingHere()`);
+      ok(g?.posts === 1 && g.notes === 1 && g.files.length === (bobs ? 1 : 0), `V1: a tab at another site as ${bobs ? "another account signed in: its post, note and file text are" : "its account signed out: its post and note, which no question named, are"} there again for their account`, { aside, g });
+      await Q.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
+    }
+    await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  await row("V2", async (P) => {
+    // (words put back for their account, and an old tab of another one's hears late that it's in)
+    await as(P, "bob"); await owner(P, "bob"); await put(P, [HOSTS, file("machine:h1", "/w/run.sh", "d-cccccccccccc", { text: "bob's words" })], bob); await as(P, "ada"); await owner(P, "ada"); await sleep(300);
+    const Q = await B.tab(); await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: SLEEP }); await load(Q); await owner(Q, "ada"); await put(Q, SESSION);
+    await as(P, "bob"); await owner(P, "bob"); await sleep(300); await put(P, [["localStorage", "sb-host-new-v1", [{ id: "host-abc-1", host: "h1", page: "x", at: Date.now(), sent: { id: "m9", text: "bob's new message" } }]]], null);
+    const heard = await Q.ev(`(wake(), heardAt)`); await sleep(1500); const left = await kept(P), aside = await P.ev(`aside()`), early = await P.ev(`localStorage.getItem("sb-host-early-v1") ?? ""`);
+    ok(heard.length > 0 && left.length === 1 && !/"of":"ada"/.test(early) && J(aside.sort()) === J([["ada", "note"], ["ada", "post"]]), "V2: a tab that hears late takes only what is its own", { heard, left, aside, early });
+    await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  await row("V3", async (P) => {
+    // (its computers go from the list before it has heard who is in)
+    await owner(P, "ada"); await put(P, [...SESSION, file("machine:h1", "/w/run.sh", "d-cccccccccccc", {})]); await P.ev(`(localStorage.setItem("sb-hosts-owner", "bob"), forgetKept("h1"), true)`);
+    const aside = await P.ev(`aside()`); ok(J(aside.sort()) === J([["ada", "note"], ["ada", "post"]]) && (await kept(P)).length === 1, "V3: a computer forgotten in a tab that is still another account's: its words are set aside for that account, and what all tabs share stays", [aside, await kept(P)]);
+  });
+  await row("V4", async (P) => {
+    // (no storage for the tab)
+    await owner(P, "ada"); await P.ev(`(Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("no", "SecurityError"); } }), true)`);
+    await signOut(P); if (await seen(P, `!!${LOST}`, 3000)) await press(P, "Sign out anyway"); await seen(P, `false`, 2500); ok(log.length > 0, "V4: a tab without a storage of its own: the site is asked to sign out", log);
+  });
+  await row("V5", async (P) => {
+    // (the computers are forgotten after the question has named the files on them)
+    await put(P, [HOSTS, file("machine:h1", "/w/run.sh", "d-cccccccccccc", {})]);
+    await P.ev(`(window.__sbAccountHooks = { asks: () => true, signOut: async (n, leave) => (await leave()) && (localStorage.removeItem("sb-hosts-v1"), true) }, true)`);
+    await P.ev(`(document.querySelector(".sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
+    const q = await asked(P); await press(P, "Sign out anyway"); const again = await seen(P, `!!${LOST}`, 1500); ok(/run\.sh on lab/.test(q?.says) && !again && (await out(P)), "V5: the same files aren't asked about a second time once their computer is forgotten", [q, again]);
+  });
+  await row("V6", async (P) => {
+    // (an old tab of another account's that heard nothing asks the site itself, once the words are put back for who is in)
+    await as(P, "bob"); await owner(P, "bob"); await put(P, [HOSTS, file("machine:h1", "/w/run.sh", "d-cccccccccccc", { text: "bob's words" })], bob); await as(P, "ada"); await owner(P, "ada"); await sleep(300);
+    const Q = await B.tab(); await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: SLEEP }); await load(Q); await owner(Q, "ada"); await put(Q, SESSION);
+    await as(P, "bob"); await owner(P, "bob"); await sleep(500); const before = await kept(P), says = await Q.ev(`knowOwner(true)`); await sleep(1500);
+    const left = await kept(P), aside = await P.ev(`aside()`), tabs = await Q.ev(`aside()`);
+    ok(says === "in" && before.length === 1 && left.length === 1 && J(aside.sort()) === J([["ada", "note"], ["ada", "post"]]), "V6: a tab told by the site that another account is in takes only what is its own", { says, before, left, aside, tabs });
+    await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  await row("H3", async (P) => {
+    // (set aside for an account that isn't back in 30 days: gone; back on day 29: there)
+    for (const [d, want] of [[29, 1], [31, 0]]) {
+      await as(P, "ada"); await put(P, [HOSTS, file("machine:h1", "/run.sh", "d-aaaaaaaaaaaa", { at: Date.now() - 40 * DAY })]); await as(P, "bob"); await P.until(`localStorage.getItem("sb-hosts-owner") === "bob"`, 8000);
+      const { identifier } = await later(P, d); await as(P, "ada"); await P.until(`localStorage.getItem("sb-hosts-owner") === "ada"`, 8000); await sleep(300);
+      const k = await kept(P); ok(k.filter((x) => x.includes("run.sh")).length === want, `H3: typed 40 days ago in a computer's file, hidden today, its account back on day ${d}: ${want ? "there" : "gone"}`, k);
+      await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); await load(P); await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
+    }
+  });
+  await row("W9", async (P) => {
+    // (a post written in another tab, which the question here can't know)
+    const Q = await B.tab(); await load(Q); await Q.until(`window.whose === "in"`, 6000); await put(Q, [["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "written over there" }]]);
+    await put(P, [file("browser", "/a.py", "d-aaaaaaaaaaaa", { of: ada })]); await signOut(P); const q = await asked(P); ok(!/post/.test(q?.says), "W9: a post in another tab isn't known to the question", q);
+    await press(P, "Sign out anyway"); await out(P); await sleep(500);
+    await as(P, "ada"); await P.until(`window.whose === "in"`, 6000); await sleep(300); const g = await P.ev(`goingHere()`);
+    ok(g?.posts === 1 && !g.files.length, "W9: …so it isn't deleted: it's there again for its account, and what was named isn't", g); await Q.send("Page.navigate", { url: "about:blank" });
   });
   await row("H2", async (P) => {
     await put(P, [file("browser", "/a.py", "d-aaaaaaaaaaaa", { of: ada, at: Date.now() - 40 * DAY }), file("browser", "/b.py", "d-bbbbbbbbbbbb", { of: bob, at: Date.now() - 40 * DAY })]); await load(P);

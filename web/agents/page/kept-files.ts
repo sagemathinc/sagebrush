@@ -34,7 +34,7 @@
 //   writes it, also in the page after this one.
 // - A sign-out by the person names them and wipes them (sign-out.ts); one nobody pressed leaves an account's own; forgetting the host wipes its own (sign-out.ts); nothing is kept for a host not paired.
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { DRAFT_LOCK as LOCK, DRAFT_SETTLED as SETTLED, draftTag, FILE_KEPT_PREFIX, HOSTS_FORGOTTEN, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
+import { DRAFT_LOCK as LOCK, DRAFT_SETTLED as SETTLED, draftTag, FILE_KEPT_PREFIX, HOSTS_FORGOTTEN, typedHiddenLong, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 import { filesBound, filesLocked, hiddenLongOf, othersSinceKept, pageSeen, type Seen } from "../../workspace/signed-in";
 import type { Kept } from "./location-file";
 
@@ -85,10 +85,11 @@ const SHUT = 1e12;
 type Left = { key: string; place: string; path: string; id: string; size: number; row: Row };
 /** `k`: the file's key in the tab's storage (location-file.ts keptKey). */
 const fileOf = (k: string): [string, string] => { try { return JSON.parse(k.slice(UNSAVED_PREFIX.length)); } catch { return ["", ""]; } };
-/** Whether a text typed at `at` isn't too old to be put back. An account's (`of`): its days count only while it's out of sight. */
-const fresh = (at: unknown, of?: string) => typeof at === "number" && (of ? !hiddenLongOf(at, of) : at > Date.now() - DAYS * 86_400_000);
+/** Whether a text typed at `at` isn't too old to be put back. An account's (`of`), or one in a computer's file
+ *  (`host`): its days count only while it's out of sight. */
+const fresh = (at: unknown, of?: string, host = false) => typeof at === "number" && (of ? !hiddenLongOf(at, of) : host ? !typedHiddenLong(at) : at > Date.now() - DAYS * 86_400_000);
 /** (a tab's copy that doesn't say when is a version before's) */
-const tooOld = (v: { at?: unknown; of?: string }) => v.at !== undefined && !fresh(v.at, v.of);
+const tooOld = (v: { at?: unknown; of?: string; from?: string }, place = "") => v.at !== undefined && !fresh(v.at, v.of, ofHost(place) || !!v.from);
 const keyOf = (place: string, path: string, id: string) => FILE_KEPT_PREFIX + JSON.stringify([place, path, id]);
 /** A draft's own name, whatever its file is called meanwhile (no name of that is in it). */
 const tag = draftTag;
@@ -120,7 +121,7 @@ const isSettled = (id: string, key: string, at: number) => { try { return noted(
 export function tabText(k: string): (Kept & Whose & { at: number; page: string; was?: Draft["from"] }) | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(k) ?? "null"), [place, path] = fileOf(k);
-    return typeof v?.text === "string" && !tooOld(v) && theirs(place, v) && !(typeof v.page === "string" && isSettled(v.page, keyOf(place, path, v.page), v.at)) ? asked(v) : null;
+    return typeof v?.text === "string" && !tooOld(v, place) && theirs(place, v) && !(typeof v.page === "string" && isSettled(v.page, keyOf(place, path, v.page), v.at)) ? asked(v) : null;
   } catch { return null; }
 }
 const draftOf = (k: string) => { let d = drafts.get(k); if (!d) drafts.set(k, (d = { id: someId(), at: 0 })); return d; };
@@ -141,7 +142,7 @@ function rows(): Left[] {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(FILE_KEPT_PREFIX)) try {
       const s = localStorage.getItem(key)!, row = JSON.parse(s) as Row, [place, path, id] = JSON.parse(key.slice(FILE_KEPT_PREFIX.length));
-      if (typeof row.at === "number" && !fresh(row.at, row.of)) localStorage.removeItem(key);
+      if (typeof row.at === "number" && !fresh(row.at, row.of, ofHost(place) || !!row.from)) localStorage.removeItem(key);
       else if (typeof row.text === "string" && typeof row.at === "number") l.push({ key, place, path, id, size: bytes(s), row });
     } catch { /* it can't be read: it stays */ }
   } catch {}
@@ -529,7 +530,7 @@ async function reclaim() {
     // (another account's stays that closed page's, for when these are its files again)
     if (!theirs(place, v)) continue;
     // (too old, or in its file since, or let go, by another page)
-    if (tooOld(v) || isSettled(v.page, at({ k, v }), v.at)) { sessionStorage.removeItem(k); continue; }
+    if (tooOld(v, place) || isSettled(v.page, at({ k, v }), v.at)) { sessionStorage.removeItem(k); continue; }
     // (nothing else is kept of the others)
     if (ofHost(place) || place === OWN || moved.has(k)) mine.push({ k, was, v }); else drafts.set(k, draft(v));
   } catch {}
