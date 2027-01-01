@@ -238,7 +238,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o), install: yesTo(o) }; },
     handler: (p) => { const conversation = plain(() => chats.create(p.agent, p.title, p.key)); if (p.install) chats.install(p.agent); return { conversation }; },
   });
-  t.register({ name: "chat.list", params: (raw) => ({ changes: obj(raw).changes === true }), handler: (p, ctx) => ({ ...(p.changes && ctx.conn && lists ? lists.take(ctx.conn, persons(ctx)) : persons(ctx) ? listed(chats) : withoutReplies(listed(chats))), can: ["rename", "lead", "end", "changes", ...(archive ? ["archive"] : [])], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
+  t.register({ name: "chat.list", params: (raw) => ({ changes: obj(raw).changes === true }), handler: (p, ctx) => ({ ...(p.changes && ctx.conn && lists ? lists.take(ctx.conn, persons(ctx)) : persons(ctx) ? listed(chats) : withoutReplies(listed(chats))), can: ["rename", "lead", "end", "changes", "turns", ...(archive ? ["archive"] : [])], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
   t.register({
     name: "chat.follow",
     params: (raw) => {

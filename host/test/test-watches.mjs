@@ -1246,13 +1246,14 @@ await part("a wake over a restart", async () => {
   });
   await part("another wake waits", async () => {
     // (another wake waits while the first is on its way: the first keeps its own count and its tries, and goes first)
-    process.env.STUB_INIT_DELAY_MS = "1000";
+    // (its worker starts, and answers nothing while this file is there: till the copy is made, however long that takes here)
+    const hold = process.env.STUB_BEFORE_TAKE = join(home, "starts-held"); writeFileSync(hold, "");
     fresh();
     const a = open("two", { daily: 2 }), id = a.C.create("codex", "k").id;
     a.W.wake(id, "wake A"); await until(() => Object.keys(saved(a.root)).length > 0);
     a.W.wake(id, "wake B"); await settle(); a.W.tick(); await settle();
     const waits = a.W.held()[0]?.n, tries = (() => { const d = JSON.parse(readFileSync(join(a.root, "watches", "watches.json"), "utf8")); return (d.data ?? d).goes?.[id]?.n; })();
-    copy(a.root, "two-after"); a.stop(); fresh();
+    copy(a.root, "two-after"); a.stop(); rmSync(hold); fresh();
     process.env.STUB_INIT_DELAY_MS = "50";
     const b = open("two-after");
     b.W.wake(id, "wake C"); await until(() => { b.W.tick(); return got() === "A,B" || got() === "A,B+C"; }, 15_000); await until(() => !b.C.isRunning(id), 15_000); await settle(); b.W.tick(); await settle();
@@ -1262,7 +1263,7 @@ await part("a wake over a restart", async () => {
     ok(got() === "A,B+C" && b.W.held().length === 1, "…and with a budget of two the one after is held", { got: got(), held: b.W.held() });
     b.stop();
     // (and one that ends the host each time, with another waiting: given up after four goes, then the other goes)
-    process.env.STUB_INIT_DELAY_MS = "1000"; fresh();
+    writeFileSync(hold, ""); fresh();
     let from = "tries-0", id2, began = 0, gave = 0, i = 1;
     for (; i <= 7; i++) {
       const h = open(from, { gaveUp: () => gave++ });
@@ -1277,6 +1278,7 @@ await part("a wake over a restart", async () => {
     }
     ok(began === 4 && gave === 1 && i === 5, "a wake that ends the host each time its turn begins, another waiting: four goes, given up, then the other", { began, gave, i });
     const c = open(from); ok(evs(c.C, id2).filter((e) => e.method === "chat.notice" && /isn't tried again/.test(e.params.text)).length === 1, "…said once in its conversation"); c.stop();
+    rmSync(hold); delete process.env.STUB_BEFORE_TAKE;
   });
   await part("a log that fails, the last events", async () => {
   {

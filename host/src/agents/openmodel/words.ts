@@ -57,6 +57,9 @@ export class WordsError extends Error {
 /** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one
  *  (SB_OPENMODEL_RETRY_MS). */
 export const retryMs = () => Number(process.env.SB_OPENMODEL_RETRY_MS) || 1000;
+/** How long a company's server may send nothing before its request ends: 6 minutes, as Bun's own fetch has it
+ *  (SB_OPENMODEL_SILENT_MS: a test's). */
+export const silentMs = () => Number(process.env.SB_OPENMODEL_SILENT_MS) || 360_000;
 /** How many times a passing failure (5xx, 429, an overloaded provider) is tried again. */
 export const MAX_RETRIES = 4;
 
@@ -88,8 +91,9 @@ export type KeyInfo = { limit: number | null; remaining: number | null; usage: n
 const KEY_ENDS = /^[\w-]{1,20}\.\.\.[\w-]{1,6}$/;
 export async function keyInfoOf(base: string, key: string, signal?: AbortSignal): Promise<KeyInfo | null> {
   if (!key) return null;
-  const r = await fetch(base.replace(/\/+$/, "") + "/key", { signal, headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
-  if (!r?.ok) return null;
+  const r = await fetch(base.replace(/\/+$/, "") + "/key", { redirect: "manual", signal, headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+  // (also where it names another address: that's never followed, nor its text read)
+  if (!r?.ok) { void r?.body?.cancel().catch(() => {}); return null; }
   const d = (await r.json().catch(() => null))?.data;
   if (!d || typeof d !== "object") return null;
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -103,6 +107,19 @@ export const KEYLIKE = /sk-or-v1-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{20,}|sk
 export function scrub(s: string, keys: Iterable<string>): string {
   for (const k of [...keys].filter((k) => k && k.length >= 8 && s.includes(k)).sort((a, b) => b.length - a.length)) s = s.split(k).join("[key]");
   return s.replace(KEYLIKE, "[key]");
+}
+
+/** A model's address that answers with another address (HTTP 3xx), in words: no request of a model goes on to one, as it
+ *  would take the conversation along. `to`: its Location, of which only the origin is
+ *  shown: a path can hold a token. */
+export function movedOn(url: string, to: string | null, own: boolean): string {
+  const host = (u: string) => { try { return new URL(u).host; } catch { return ""; } };
+  let target = "";
+  try {
+    const u = new URL(to ?? "", url);
+    if (to && /^https?:$/.test(u.protocol)) target = u.origin.slice(0, 300);
+  } catch {}
+  return `${host(url) || "The model's address"} sends requests on to another address${target ? `, ${target}` : ", which it doesn't name"}. Sagebrush didn't follow it, so nothing of this chat went there. ${!own ? "Try again later." : target ? "If you trust it, enter the model's address there, as its company gives it." : "Check this model's address."}`;
 }
 
 /** Anything thrown, as one short line. */

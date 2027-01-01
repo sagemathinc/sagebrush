@@ -480,6 +480,14 @@ const B = relay({ origin: "ws://relay-b.example" });
   await silent.c.json();
   const late = await registerRaw(at(T), s), w = await waits;
   ok(late.ok?.t === "ok" && w.ok === null && (await w.c.closed).code === 4409 && (await silent.c.closed).code === 4409 && late.c.closeInfo === null && T.has(id), "an older host that comes while a second computer waits: it's the newest, and stays", [late.ok, w.c.closeInfo, late.c.closeInfo]);
+  // (a restarted host whose first line broke while the silent one was asked, unseen here: it dials again, and that later line is the one that's alive)
+  const dead = registerRaw(at(T), s, run("k"));
+  await late.c.closed; // (nobody asks one without a run: the first line is in)
+  const gone = await dead, third = registerRaw(at(T), s, run("l"));
+  await gone.c.json();
+  await sleep(150);
+  const again = await registerRaw(at(T), s, run("l")), one = await third;
+  ok(again.ok?.t === "ok" && again.c.closeInfo === null && (await one.c.closed).code === 4409 && T.has(id), "the same run twice while a silent one is asked: the line opened later stays", [one.ok, one.c.closeInfo, again.ok, again.c.closeInfo]);
   const odd = await registerRaw(at(T), s, { mangle: (m) => ({ ...m, run: { a: 1 } }) });
   ok(odd.ok?.t === "ok", "a run that isn't one counts as none");
   odd.c.close(); other.c.close();

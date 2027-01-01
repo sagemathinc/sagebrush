@@ -75,6 +75,7 @@ export const FAMILIES = {
   "term.": "P2",
   "usage.": "P2", // what the agents used, added up
   "clone.": "P2", // cloning a conversation, with its authority
+  "away.": "P2", // folders put away, and brought back
   "agentfile.": "P2", // an agent as one file: made, taken in
   "page.": "P4", // the page answering the host's reads and writes of its files
   "host.": "P3", // activity, sessions, upgrades

@@ -318,7 +318,9 @@ const A = await browser(), B = await browser(), X = await browser();
     const long = (id, w) => A.sign("note", nid(id), note({ description: w, body: w.repeat(Math.floor(4800 / w.length)), confirmed: true })), brief = async (id, w) => A.sign("note", nid(id), note({ kind: "brief", name: "how", description: w, body: w, approved: createHash("sha256").update(`${w}\n${w}`).digest("hex") }));
     const l = [await long(51, "one"), await long(52, "two"), await brief(53, "alpha"), await brief(54, "beta"), plain(nid(55), note({ kind: "fact", description: "same words, first" })), plain(nid(56), note({ kind: "fact", description: "same words, other" }))];
     const see = [l, [...l].reverse(), shuffled(l, 3)].map((x, i) => { const G = open([A.key]), H = reading(G, `order-${i}`).memory; for (const r of x) G.add([r]); return JSON.stringify([G.digest(), H.standing(all), H.brief("how", all), H.search("same words", all).map((x) => x.n.id)]); });
-    ok(new Set(see).size === 1 && /decisions and pinned notes/.test(see[0]) && /1 more/.test(see[0]), "notes of one moment, in any order: the same instructions, the same brief, the same order found", see.map((x) => x.length));
+    // (the later id is whole, the other one by its title: there's no room for both)
+    const st = JSON.parse(see[0])[1], [whole, titles] = st.split("By title only");
+    ok(new Set(see).size === 1 && /decisions and pinned notes/.test(whole) && whole.includes(`[${nid(52)}] decision`) && !whole.includes(nid(51)) && titles?.includes(`[${nid(51)}] "one"`), "notes of one moment, in any order: the same instructions, the same brief, the same order found", see.map((x) => x.length));
   }
   // (what's written for every host is a record, or it's said that it isn't)
   {

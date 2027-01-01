@@ -22,7 +22,12 @@ For yourself, everything in the chat goes in: messages, answers, tool calls, thi
 agent still has in its context. For someone else (`--for-other`): only your messages and
 the agent's answers with their attachments. No tool calls, thinking, messages from other agents, or messages of
 yours that never reached the agent. `--context` adds the agent's context. This can include tool calls, their results, what it
-read in your files and messages from other agents. Its thinking stays out. A program may have recorded a message before it
+read in your files and messages from other agents. Its thinking stays out, and so do your notes from memory and shared pages
+that were sent with messages, and what the memory tools were asked and answered. What it read in your notes or pages itself,
+or repeated, can still be there. Notes marked "Not for other people" are taken out
+where Sagebrush can find them, and the file says `[note not for other people]` there. They can still be in it: in the agent's own words, shown
+by a command in another form, read from a file, or from an older brief. So can one that was marked only later. Look through the file before you
+give it away; it's an ordinary zip file. A program may have recorded a message before it
 asked you to sign in. Until you retry it successfully or clear the chat, the shared file leaves out the context too, even if
 you took the message back.
 
@@ -32,8 +37,9 @@ the old one didn't know them. Of an answer that was written over, only the last 
 
 What looks like a key becomes `[key]` in the title, the chat and the context. A signed block in the agent's context
 stays exactly as written, including any file names. If it needs masking, the whole block is left out. A password in ordinary words can't be recognised, and
-attached files go in as they are. What the agent may do, its project, notes, sensors, watches and schedules stay behind. The
-command says what was left out. An agent at work can't be exported until it's done; an open model's can't yet.
+attached files go in as they are. What the agent may do, its project, sensors, watches and schedules stay behind, and so
+does your memory itself: your own copy has the notes that the agent was sent or looked up, those marked "Not for other people" too, and nothing else of it. The command
+says what was left out. An agent at work can't be exported until it's done; an open model's can't yet.
 
 ## Someone else's
 

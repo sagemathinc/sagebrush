@@ -22,7 +22,7 @@
 import { createHash } from "node:crypto";
 import { e2eCore } from "../../../web/workspace/e2e/core-ready.ts";
 import { parse } from "../../../web/workspace/e2e/core/envelope.mjs";
-import { b64u } from "../relay/wire.ts";
+import { b64u, unb64u, verifySig } from "../relay/wire.ts";
 import { accountOf, fingerprint, type Sessions } from "../sessions.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { type AccountLists, LIST_MAX } from "./account-lists.ts";
@@ -101,13 +101,15 @@ export const CHAIN_MS = 20_000;
 /** An answer this old is asked for again as a browser says hello; that long is an answer waited for then; and this often
  *  it's asked anyway while the relay is connected. */
 const FRESH_MS = 60_000, WAIT_MS = 4000, EVERY_MS = 30 * 60_000, WITH_MS = 5 * 60_000, AGAIN_MS = [10_000, 30_000, 60_000, 120_000, 300_000];
+/** The relay says that the list has changed: asked at once, but for this no more often than so, whatever the relay sends. */
+const LOOK_MS = 10_000;
 export type Why = "chain-unsure" | "chain-bad" | "chain-anew";
 export type ChainState = { state: "off" | "ok" | "other" | "silent" | "shut"; why?: string; since?: number; fault?: Fault; /** when the site last answered so that it can be gone by; none: never yet, for this token */ heard?: number };
 
 export class AccountChain {
   private f: ChainFile;
   /** the last answer to go by: when, and whose chain it was (`generation` none: that account has none) */
-  private last: { at: number; site: string; account: string; generation?: string } | null = null;
+  private last: { at: number; site: string; account: string; generation?: string; epoch?: number; /** the browsers on it now, by the names it has for them */ by?: Map<string, string> } | null = null;
   /** no answer since; how often it was asked again */
   private silent: { since: number; why: string; n: number; fault?: Fault } | null = null;
   private off = false;
@@ -120,6 +122,9 @@ export class AccountChain {
   /** when the last question began; and when it's to be asked again for a browser let in on an older one, else 0 */
   private began = -Infinity;
   private due = 0;
+  /** the relay said that there's something new, and no question has begun since; and when one last began for that */
+  private news = false;
+  private looked = -Infinity;
   constructor(private o: {
     path: string;
     /** the site, as its answers are kept by */
@@ -137,13 +142,31 @@ export class AccountChain {
   private now() { return (this.o.now ?? Date.now)(); }
   private write(f: ChainFile) { writeState(this.o.path, CHAIN, f); this.f = f; }
 
-  /** The relay is connected, or not any more. */
-  relay(up: boolean) { this.up = up; if (up) void this.ask(); else if (!this.asking) this.later(WITH_MS); }
+  /** The relay is connected, or not any more. (Connected: asked at once, since nobody told this host of a change while it was away; and
+   *  once more after a question that's under way, whose answer may be from before) */
+  relay(up: boolean) { this.up = up; if (up && this.asking) this.news = true; else if (up) void this.ask(); else if (!this.asking) this.later(WITH_MS); }
   /** A browser has come, by any way: from now on it's asked more often, and at once if that's due. (Never put off: one may come again and again) */
   came() {
     if (this.asking) return;
     const now = this.now(), at = this.silent ? now + AGAIN_MS[0] : Math.max(now, this.began + WITH_MS);
     if (this.next === 0 || this.next > at) this.later(at - now);
+  }
+  /** The relay says that the account's list has changed: asked at once; while a question is under way, once more after it,
+   *  as its answer may be from before. (It only says "ask": what counts is the list, which is checked as ever) */
+  look() { this.news = true; if (!this.asking) this.later(LOOK_MS); }
+  /** Whether a browser that's on the account's list now has signed `text`. The list is asked for first, whatever was known before; null: it can't be
+   *  told now. `text` gets the account as the list names it, so nobody else's name for it counts.
+   *  `by`: the name of the one that says it signed, and the epoch it says the list is in: both have to be so */
+  async signed(text: (account: string) => string, sig: string, by?: { signer: string; epoch: number }): Promise<boolean | null> {
+    // (one that's under way may have begun before the browser was removed)
+    if (this.asking) await this.asking;
+    await this.ask();
+    const l = this.known();
+    if (this.f.shut || this.silent || this.off || !l || !this.last) return null;
+    const said = text(this.last.account);
+    const one = by && this.last.by?.get(by.signer);
+    if (by && (by.epoch !== this.last.epoch || !one || !l.now.includes(one))) return false;
+    return (one ? [one] : l.now).some((k) => { const pub = unb64u(k, 32); return !!pub && verifySig(pub, said, sig); });
   }
   stop() { this.up = false; this.stopped = true; clearTimeout(this.timer); }
   state(): ChainState {
@@ -156,12 +179,18 @@ export class AccountChain {
   private heard() { const heard = this.last?.at ?? this.whose()?.heard; return heard === undefined ? {} : { heard }; }
   /** (kept, so that it's known after a restart; the answers come minutes apart) */
   private noted(at: number) { const w = this.whose(); if (w) this.write({ ...this.f, whose: this.f.whose!.map((x) => (x === w ? { ...w, heard: at } : x)) }); }
-  private later(ms: number) { clearTimeout(this.timer); this.next = 0; if (!this.stopped && (this.up || this.o.here?.())) { this.next = this.now() + ms; this.timer = setTimeout(() => void this.ask(), ms); this.timer.unref?.(); } }
+  private later(ms: number) {
+    clearTimeout(this.timer); this.next = 0;
+    // (what the relay said isn't put off by anything else)
+    if (this.news) ms = Math.min(ms, LOOK_MS, Math.max(0, this.looked + LOOK_MS - this.now()));
+    if (!this.stopped && (this.up || this.o.here?.())) { this.next = this.now() + ms; this.timer = setTimeout(() => void this.ask(), ms); this.timer.unref?.(); }
+  }
 
   /** Ask, one at a time. */
   ask(): Promise<void> {
     return (this.asking ??= (async () => {
       this.began = this.now(); this.due = this.next = 0;
+      if (this.news) { this.news = false; this.looked = this.began; }
       try {
         const head = this.f.shut ? undefined : this.known()?.head;
         await this.take(await this.o.ask(head).catch((): Answer => ({ silent: "the site can't be reached" })));
@@ -231,7 +260,7 @@ export class AccountChain {
     if (!first) this.keepWhose(its);
     if (this.f.shut) this.open();
     if (this.silent) this.o.log("the site answers again which of your browsers were removed");
-    this.last = { at, site, account, generation: state.generation }; this.silent = null; this.noted(at);
+    this.last = { at, site, account, generation: state.generation, epoch: state.epoch.n, by: new Map(all.filter((d) => d.removed === null).map((d) => [d.id, key(d)])) }; this.silent = null; this.noted(at);
   }
   private open() { const { shut: _, ...rest } = this.f; this.write(rest); this.o.log("your list of browsers is one to go by again: they're let in over the relay"); }
   /** Whose this token is, as this site first said. */

@@ -821,10 +821,12 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
         const s = D.turn(`slow${ms}`, "a", "sh echo $$ > shell; sleep 0.5; echo went on > after; exec sleep 100", collect().emit, ...acct);
         await until(() => pid("shell") > 1);
         const p = pid("shell"), at = Date.now();
+        // (by the time both have returned, the removed one's command was told to end: how long this system takes to list its processes isn't counted there. That the two return at all soon is asked too)
         s.interrupt(); if (ms < 1000) D.drop(`slow${ms}`);
-        const gone = p > 1 && await until(() => !alive(p), 8000), took = Date.now() - at;
+        const back = Date.now();
+        const gone = p > 1 && await until(() => !alive(p), 8000), took = Date.now() - (ms < 1000 ? back : at);
         await sleep(Math.max(0, 800 - took));
-        ok(gone && took < ms && !existsSync(join(cwd, "after")), `${name}: ${how}: the command has ended, and did nothing more`, [p, took, existsSync(join(cwd, "after"))]);
+        ok(gone && took < ms && back - at < 5000 && !existsSync(join(cwd, "after")), `${name}: ${how}: the command has ended, and did nothing more`, [p, took, back - at, existsSync(join(cwd, "after"))]);
         over("shell");
       }
       delete process.env.STUB_INTERRUPT_REFUSE_MS;
