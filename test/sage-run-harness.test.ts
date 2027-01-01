@@ -10,12 +10,13 @@ import { join } from "node:path";
 // beside a stand-in for dist/src/cli.js that runs each .sage file as JavaScript.
 const RUN = join(__dirname, "..", "..", "sage-tests", "run.py");
 
-function harness(programs: Record<string, [string, string | null]>, env: Record<string, string> = {}, args = ["test_"], log?: string) {
+function harness(programs: Record<string, [string, string | null]>, env: Record<string, string> = {}, args = ["test_"], log?: string, weights: string | null = "{\"test_none\": 1}") {
   const dir = mkdtempSync(join(tmpdir(), "sage-run-")), out = log === undefined ? "pipe" : openSync(log, "w");
   try {
     mkdirSync(join(dir, "sage-tests"));
     mkdirSync(join(dir, "dist", "src"), { recursive: true });
     copyFileSync(RUN, join(dir, "sage-tests", "run.py"));
+    if (weights !== null) writeFileSync(join(dir, "sage-tests", "run.weights.json"), weights);
     writeFileSync(join(dir, "dist", "src", "cli.js"), "eval(require('fs').readFileSync(process.argv[3], 'utf8'));\n");
     for (const [name, [code, expected]] of Object.entries(programs)) {
       writeFileSync(join(dir, "sage-tests", `${name}.sage`), code);
@@ -90,6 +91,41 @@ test("sage-tests/run.py --shard K/N: each file in exactly one shard, a filter fi
     assert.equal(r.status, 1, bad.join(" "));
     assert.match(r.stderr, /--shard takes K\/N/, bad.join(" "));
     assert.equal(r.stdout, "", bad.join(" "));
+  }
+});
+
+test("sage-tests/run.py --shard K/N deals by the seconds in run.weights.json: a file that isn't in it is the median one; without the file nothing runs", () => {
+  const programs: Record<string, [string, string]> = {}, weights = { test_a: 90, test_b: 50, test_c: 40, test_d: 10, test_e: 10, test_f: 10, test_gone: 10 };
+  for (const name of ["test_a", "test_b", "test_c", "test_d", "test_e", "test_f", "test_new"]) programs[name] = ["console.log('ran')", "ran\n"];
+  const text = JSON.stringify(Object.fromEntries(Object.entries(weights).map(([f, s]) => [`${f}.sage`, s])));
+  const list = (k: number, n: number, w: string | null = text) => harness(programs, {}, ["-v", "--shard", `${k}/${n}`, "--list"], undefined, w);
+  const names = (k: number, n: number) => list(k, n).stdout.split("\n").filter(Boolean).map((l) => l.replace(".sage", "")).join(" ");
+  // (90 | 50 + 40, then 10 each in turn: --list names the files and runs none)
+  assert.deepEqual([names(1, 2), names(2, 2)], ["test_a test_d test_f", "test_b test_c test_e test_new"]);
+  assert.deepEqual([names(1, 3), names(2, 3), names(3, 3)], ["test_a", "test_b test_e test_new", "test_c test_d test_f"]);
+  for (const bad of [null, "", "{}", "[1]", '{"test_a.sage": "1"}']) {
+    const r = list(1, 2, bad);
+    assert.equal(r.status, 1, String(bad));
+    assert.match(r.stderr, /--shard can't read .*run\.weights\.json/, String(bad));
+    assert.equal(r.stdout, "");
+  }
+});
+
+test("sage-tests/run.py --weigh LOG...: the median of each file's seconds, whole and at least 1, from CI's job logs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sage-run-weigh-"));
+  const line = (f: string, s: string, how = "ok") => `2026-12-30T01:02:03.4567890Z ${f.padEnd(24)} ${how}  (3 lines)  ${s} s\n`;
+  try {
+    writeFileSync(join(dir, "1"), "x\n" + line("test_a.sage", "3.0") + line("test_long_name_of_a_file_b.sage", "0.2") + line("test_gone.sage", "9.0") + "2026-12-30T01:02:03Z      3.0 s  test_a.sage\n");
+    writeFileSync(join(dir, "2"), line("test_a.sage", "5.0") + line("test_long_name_of_a_file_b.sage", "600.0", "DIFF"));
+    writeFileSync(join(dir, "3"), line("test_a.sage", "4.4"));
+    const programs: Record<string, [string, string]> = { test_a: ["", ""], test_long_name_of_a_file_b: ["", ""] };
+    const r = harness(programs, {}, ["--weigh", join(dir, "1"), join(dir, "2"), join(dir, "3")]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { "test_a.sage": 4, "test_long_name_of_a_file_b.sage": 1 });
+    writeFileSync(join(dir, "1"), "nothing\n");
+    for (const args of [["--weigh"], ["--weigh", join(dir, "1")]]) assert.equal(harness(programs, {}, args).status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

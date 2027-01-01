@@ -70,10 +70,12 @@ export const DURATIONS = (() => {
 // (web-sync: the parts' medians in five green master runs of Dec 29 2026, about 110 s of setup in each; hosted-long took two
 //  suites, 13 and 8 minutes, from hosted-sync and hosted-ui, and my-files on Dec 30 six from lti-b,
 //  whose median was 16 minutes by then: both by their suites' times that day.  The short tier's parts: the long tier has one more)
+// (modes: the medians of five master runs of Dec 30 2026, 80 s of setup in each part; the .sage files in three parts for two)
 // (web-runner: master's run of Dec 30 2026, 06:40, three suites at a time and 108 s of setup in each part)
 export const SPLITS = {
   "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
   "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
+  modes: { since: "2026-12-31T20:00", timeout_minutes: 40, runs: 3, whole: 3954, parts: { "sage-1": 1032, "sage-2": 1032, "sage-3": 1032, "magma, matlab, numeric, aux": 938 } },
   "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 } },
   "web-hosts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
   "web-runner": { since: "2026-12-30T06:40", timeout_minutes: 40, whole: 2040, parts: { "1/2": 1102, "2/2": 1113 } },
