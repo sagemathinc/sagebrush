@@ -42,6 +42,8 @@ window.start = (texts, writer) => {
     // (another tab, used now, asks this one, which writes; then it lets go, or keeps it)
     asked: () => { const c = (T.c = new BroadcastChannel("t:" + st.id)), at = Date.now() + 1000; c.onmessage = (e) => { if (e.data.t === "who-wants" && e.data.q) c.postMessage({ t: "want", tab: "x", at, q: e.data.q }); }; c.postMessage({ t: "want", tab: "x", at }); },
     both: () => view.classList.contains("taking-over") && fields().some((f) => !f.readOnly), raw: () => { for (const f of fields()) f.readOnly = false; },
+    // (kept after all: looked at as soon as the page has gone on, before anything is painted)
+    keeps: async () => { T.c.close(); yielded(false); for (let i = 0; i < 20; i++) await null; return end(); },
     handing: () => !!yielded, lets: (go) => { if (go) { st.writer = st.ready = false; st.readOnly = "other"; } T.c.close(); yielded(go); return new Promise((r) => setTimeout(() => r(end()), 60)); },
     plain: (t, s, e) => { const f = document.querySelector("#plain"); f.value = t; f.focus(); f.setSelectionRange(s, e); }, plainText: () => document.querySelector("#plain").value };
 };
@@ -77,7 +79,7 @@ try {
   const until = async (e) => { for (let i = 0; i < 200; i++) { if (await ev(e)) return true; await sleep(20); } return false; };
   // (shown, and said, in every cell, with the focus or not)
   const closed = (r) => r.marked && r.looks && r.note === "Changing tabs: this notebook can't be edited for a moment, and what you type now isn't kept.";
-  const open = (r) => !r.marked && !r.looks && r.note === null;
+  const SAID = "Changing tabs: what you typed just now wasn't kept.", open = (r) => !r.marked && !r.looks && (r.note === null || r.note === SAID);
   // (to another tab of the window, and back)
   const away = async () => {
     await send("Emulation.setFocusEmulationEnabled", { enabled: false });
@@ -107,6 +109,14 @@ try {
     check(asked && closed(r) && x.texts[0] === "mine", `letting go${go ? "" : ", and keeping it after all"}: not editable meanwhile, and says so`, [r, x]);
     if (go) check(closed(x), "...typed in meanwhile: it asks for it again", x); else { check(open(x) && J(x.at) === J([0, 1, 3]), "...its cursor where it was", x); await keys("Y"); check((await end()).texts[0] === "mYe", "...and typing goes on", await end()); }
   }
+  // (so quick that nothing of it was painted: a key not kept is said for a while after, and the cells can be edited at once)
+  for (const typed of [true, false]) {
+    await ev("start(['mine', 'b'], true)"); await sel(0, 1, 3); await ev("T.asked()"); await until("T.handing()"); if (typed) await press("q"); else await press("Shift");
+    const r = await ev("T.keeps()"), at = Date.now(); await press("Y"); const x = await end(); await sleep(900); const still = (await end()).note, later = typed && (await until("!document.querySelector('.taking-over-note')")), ms = Date.now() - at;
+    check(open(r) && x.texts[0] === "mYe", `the document kept at once, ${typed ? "a key refused" : "nothing refused"}: the cells can be edited in the same step`, [r, x]);
+    if (typed) check(r.note === SAID && still === SAID && later && ms < 4000, "...and the line says that the key wasn't kept, for a while", [r.note, still, later, ms]); else check(r.note === null, "...and no line stays", r.note);
+  }
+  await start("ab"); await click(0, 0); await keys("q"); await ev("T.granted()"); { const r = await writes(["ab"]); await click(0, 30); await keys("c"); const x = await end(); check(r.note === SAID && open(x) && x.texts[0] === "abc", "...taken over: the same", [r, x]); }
   // (this page's short timers made late ones, so that a moment between the two would be long enough for a key)
   await ev(`(() => { const f = window.setInterval; window.setInterval = (g, ms, ...a) => f(g, ms < 100 ? 1500 : ms, ...a); window.lateOff = () => { window.setInterval = f; }; })()`);
   await ev("start(['one two three'], true)"); await sel(0, 7); await ev("T.asked()"); await until("T.handing()"); await ev("T.lets(false)"); { const both = await ev("T.both()"); await press("Ctrl+Backspace"); const x = await end(); check(!both && open(x) && x.texts[0] === "one  three", "kept after all: the cells can be edited and don't look closed, from one moment on", [both, x]); }

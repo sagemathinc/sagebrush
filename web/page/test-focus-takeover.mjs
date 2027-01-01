@@ -117,6 +117,11 @@ const keptAll = (now, was, added) => whole(now, was, added) && now.length === wa
 // (the tab clicked, writing, and clicked again, as the focus is gone once it has taken over)
 const own = async (x, i = 0) => { await x.clickAt(i, "end"); const ok = await x.until(writes(x), 10000); await sleep(150); await x.clickAt(i, "end"); return ok; };
 const marked = (x) => x.ev(`document.querySelector("#cells").classList.contains("taking-over") && /^Changing tabs: this notebook can't be edited/.test(document.querySelector(".taking-over-note")?.textContent ?? "")`);
+// (the cells don't look closed any more, and no line says they are.  `refused`, a key was: the line may be there that says so, in
+// exactly these words, and goes by itself)
+const SAID = "Changing tabs: what you typed just now wasn't kept.";
+const unmarked = (refused) => `(!document.querySelector(".taking-over") && [...document.querySelectorAll(".taking-over-note")].every((e) => ${!!refused} && e.textContent === ${J(SAID)}))`;
+const lineGone = (x) => x.until(`!document.querySelector(".taking-over-note")`, 4000);
 const st = (x) => x.ev(`(() => { const s = ${S}?.store; return s ? { journaled: !!s.journaled, writer: !!s.writer, ready: !!s.ready, readOnly: s.readOnly ?? null, code: ${S}.snapshot().cells[0]?.code ?? null } : null; })()`);
 const writes = (x) => `!!(${S}?.store?.journaled && ${S}.store.writer && ${S}.store.ready && !document.querySelector("#cells .cell textarea").readOnly && !document.querySelector("#cells.taking-over"))`;
 const follows = `!!(${S}?.store?.journaled && ${S}.store.readOnly === "other" && document.querySelector("#cells .cell textarea")?.readOnly)`;
@@ -379,7 +384,7 @@ try {
   check(!pausedB.writer && pausedB.readOnly === "other" && roP && quietP && pausedB.code === doc && look, "8b. A unable to answer (paused): B, used, still follows, read-only, its text as it was, its cells looking not editable, and saying so", { pausedB, look });
   const tookB3 = await B.until(writes(B), 8000);
   await sleep(300);
-  check(tookB3 && (await code(B)) === doc && !(await B.ev(`!!document.querySelector(".taking-over, .taking-over-note")`)), "8b. A going on: B writes, A's text whole, nothing of what was typed meanwhile in it, the mark gone", await code(B));
+  check(tookB3 && (await code(B)) === doc && (await B.ev(unmarked(true))) && (await lineGone(B)), "8b. A going on: B writes, A's text whole, nothing of what was typed meanwhile in it, the mark gone", await code(B));
 
   // ---- 8b'. a word selected and typed over in the follower, which doesn't show the writer's last words yet: those words
   // whole, nothing selected once it writes, and the next key, before a click, nowhere
@@ -487,10 +492,10 @@ try {
     // (past one re-ask interval (1 s): two or more of its wants queued in the paused writer before it leaves)
     await sleep(1500);
     await F.ev(`window.sagebrush.open(${J(other)}).then(() => 1)`);
-    const other8e = await F.ev(`({ codes: ${S}.snapshot().cells.map((c) => c.code), mark: !!document.querySelector(".taking-over, .taking-over-note") })`);
+    const other8e = await F.ev(`({ codes: ${S}.snapshot().cells.map((c) => c.code), mark: !${unmarked(true)} })`);
     await W.send("Debugger.resume");
     await W.send("Debugger.disable");
-    check(J(other8e) === J({ codes: ["other"], mark: false }), "8e. two keys typed, then another notebook opened in that tab before it wrote: that one as it was, no mark", other8e);
+    check(J(other8e) === J({ codes: ["other"], mark: false }) && (await lineGone(F)), "8e. two keys typed, then another notebook opened in that tab before it wrote: that one as it was, no mark", other8e);
     await F.ev(`window.sagebrush.open(${J(ref)}).then(() => 1)`);
     await F.until(follows, 15000);
     check((await code(F)) === (await code(W)), "8e. …and the notebook opened again there: as the writer has it", await code(F));
@@ -658,11 +663,10 @@ try {
     const reloadF = async (F) => { await F.send("Page.reload", {}); await sleep(300); await F.until(`${follows} || ${writes(F)}`, 30000); };
     let [W, F] = await wf();
     await settle(W, F);
-    const noMark = `!document.querySelector(".taking-over, .taking-over-note")`;
     await F.ev(failOnce);
     await F.clickCell();
     const failed0 = await F.until(`!!${failedBar}`, 10000);
-    const bar0 = await F.ev(failedBar), same0 = await F.ev(noMark);
+    const bar0 = await F.ev(failedBar), same0 = await F.ev(unmarked(false));
     await reloadF(F);
     [W, F] = await wf();
     await settle(W, F);
@@ -673,7 +677,7 @@ try {
     await sleep(300);
     await resume(W);
     const failed2 = await F.until(`!!${failedBar}`, 10000);
-    const bar2 = await F.ev(failedBar), same2 = await F.ev(noMark);
+    const bar2 = await F.ev(failedBar), same2 = (await F.ev(unmarked(true))) && (await lineGone(F));
     await reloadF(F);
     check(failed0 && same0 && failed2 && same2, "8i. a takeover that fails: said, and the mark gone, also with two keys typed", { same2, failed0, bar0, failed2, bar2 });
   }

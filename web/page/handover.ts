@@ -35,8 +35,8 @@ export type HandoverPage = {
   /** `f` called each time that changes, in the very step that changes it; gives what ends that. */
   onReadOnly(f: () => void): () => void;
   /** The document is changing tabs: the page shows that its cells can't be edited for a moment, and that what is typed isn't
-   * kept. */
-  taking(on: boolean): void;
+   * kept.  As it is over, `refused`: whether anything was, which may have been too quick to be seen. */
+  taking(on: boolean, refused?: boolean): void;
   /** The document shown, and the document `doc` shown in its place as a change made here (saved, recorded): what a
    * whole write asked of this tab while it writes the document is made with (Workspace.write under sync's journal).
    * `takeBack`: a write that couldn't be saved undone: `was`, the document before it, shown again, but for what changed
@@ -209,18 +209,18 @@ export function writerHandover(page: HandoverPage) {
     else if (follows()) { if (!wanting) startWanting(); else if (Date.now() - lastPost > 250) want(); }
   }
   // (the document changing tabs, `on`: shown, and no key reaches the page's cells meanwhile)
-  let usedHanding = false, on = false, takes = true, settling: ReturnType<typeof setTimeout> | null = null;
+  let usedHanding = false, refused = false, on = false, takes = true, settling: ReturnType<typeof setTimeout> | null = null;
   // (`over`: this tab takes the document over, or else lets it go: if it keeps it after all, its cursor stays as it is)
   function begins(over = true) {
     takes = over;
     if (settling) clearTimeout(settling);
     settling = null;
-    if (!on) page.taking((on = true));
+    if (!on) { refused = false; page.taking((on = true)); }
   }
   function ends() {
     if (settling) clearTimeout(settling);
     settling = null;
-    if (on) page.taking((on = false));
+    if (on) page.taking((on = false), refused);
   }
   // (this tab writes: ended once its cells can be edited; taken over, no cell has the focus.  Not for ever: cells read-only for
   // another reason say that themselves)
@@ -244,7 +244,7 @@ export function writerHandover(page: HandoverPage) {
     if (!on || !ev.isTrusted) return;
     ev.stopImmediatePropagation();
     const k = ev as KeyboardEvent;
-    if (ev.type !== "keydown" || !((k.ctrlKey || k.metaKey) && /^[^sxvyz]$/i.test(k.key)) && !/^F\d+$/.test(k.key)) ev.preventDefault();
+    if (ev.type !== "keydown" || !((k.ctrlKey || k.metaKey) && /^[^sxvyz]$/i.test(k.key)) && !/^F\d+$/.test(k.key)) { ev.preventDefault(); if (!/^(Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(k.key)) refused = true; }
   }
   // (every listener this handover adds, kept so dispose removes them all: a page may make one per document it shows
   // and let it go, the agents chat's panes)

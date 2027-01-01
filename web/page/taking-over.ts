@@ -1,11 +1,19 @@
 // How a notebook looks while it changes tabs (web/page/handover.ts `taking`): its cells can't be edited for a moment, what is
-// typed meanwhile isn't kept, and the person sees both from the first moment.
+// typed meanwhile isn't kept, and the person sees both from the first moment.  If something typed wasn't kept, a line says so for
+// a while after: the change may be over before anything of it was painted.
+const AFTER = 2000;
 
 /** The cells in `view` shown so, and one line that says it, or no more. */
 export function takingMark(view: HTMLElement) {
-  let note: HTMLElement | null = null;
-  return (on: boolean) => {
+  let note: HTMLElement | null = null, later: ReturnType<typeof setTimeout> | undefined;
+  return (on: boolean, refused = false) => {
     view.classList.toggle("taking-over", on);
+    clearTimeout(later);
+    if (!on && refused && note) {
+      note.textContent = "Changing tabs: what you typed just now wasn't kept.";
+      later = setTimeout(() => { note?.remove(); note = null; }, AFTER);
+      return;
+    }
     note?.remove();
     note = null;
     if (!on) return;
