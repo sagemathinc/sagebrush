@@ -3,7 +3,7 @@
 // Chrome: ways by which a file could reach an address, each first seen to arrive at a server that counts with nothing
 // in its way, then through the real frame, its scripts off and on. Then what the page around it does: the bar, the press
 // that runs its scripts, a changed text, a file that says our frame's words, one that never ends, one that goes elsewhere.
-//   CHROME=google-chrome bun web/agents/test-html-page.mjs   (SHOTS=folder: pictures)
+//   CHROME=google-chrome bun web/agents/test-html-page.mjs   (SHOTS=a folder that is there: pictures)
 import { createServer } from "node:http"; import { createServer as tcp } from "node:net";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { join } from "node:path"; import { tmpdir } from "node:os";
 import { check } from "../../host/test/kit.mjs";
@@ -107,7 +107,7 @@ try {
 
   // ---- the page around it
   const T = await tab(S + "/"), { ev, until } = T, text = `document.querySelector("#at").innerText`;
-  const shot = async (name) => { if (!process.env.SHOTS) return; mkdirSync(process.env.SHOTS, { recursive: true }); writeFileSync(join(process.env.SHOTS, `html-page-${name}.png`), Buffer.from((await T.c.send("Page.captureScreenshot")).result.data, "base64")); };
+  const shot = async (name) => { if (!process.env.SHOTS) return; writeFileSync(join(process.env.SHOTS, `html-page-${name}.png`), Buffer.from((await T.c.send("Page.captureScreenshot")).result.data, "base64")); };
   const show = (html, asks = true) => ev(`(make(${asks}), v.show(${J(html)}))`), run = () => T.press(btn("Run its scripts"));
   const SAYS = `<p id="p">still</p><script>parent.parent.postMessage("ran","*")</script>`;
   await until("window.set === 1"); await show(`<h1>Report</h1>${SAYS}`); await until("heard.some((x) => /shown/.test(x))"); await sleep(300);
