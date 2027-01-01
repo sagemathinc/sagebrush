@@ -8369,6 +8369,12 @@ def _subset(a, b, pos=None, op="subset"):
         import _magma_groups
         r = _magma_groups.subset(a, b)
         return r if op == "subset" else not r
+    if isinstance(a, _MFinField) and isinstance(b, _MFinField):
+        return _ffmore().field_subset(a, b, op, pos)
+    if isinstance(a, MSet) and a.kind == "set" and _is_ring(b) and not (a.items and isinstance(a.items[0], (str, MSet, MSeq, MRange, MTuple))):
+        r = _ffmore().set_in_ring(a, b, op, pos)
+        if r is not None:
+            return r
     a, b = _in_plane(a, b)
     _points_pair(a, b, op, pos)
     if isinstance(a, MSet) and isinstance(b, MSet) and a.kind == "set" and b.kind == "multi":
@@ -8885,6 +8891,8 @@ def _meet(a, b, pos=None):
         _groups().show_points(a)
         _groups().show_points(b)
         raise MagmaError("the intersection of permutation groups is not supported yet", "'meet'", True, pos)
+    if isinstance(a, _MFinField) and isinstance(b, _MFinField):
+        return _ffmore().field_meet(a, b, pos)
     a, b = _in_plane(a, b)
     _points_pair(a, b, "meet", pos)
     a, b, A, B, w = _set_operands("meet", a, b, pos, "No valid universe containing all elements")
@@ -10903,6 +10911,27 @@ class _MResElt:
     def __rtruediv__(self, o):
         return _MResElt(self._meet(o, "/"), self.R) / self
 
+    def __floordiv__(self, o):
+        """a div b, as Magma 2.18-5 (every pair modulo ten m up to 36): with d = GCD(b, m) = x*b + y*m by Euclid's
+        algorithm, the quotient of a's representative by d, times x."""
+        m, b = self.R.m, self._meet(o, "div") % self.R.m
+        if not b:
+            raise MagmaError("Division by zero", "'div'", True)
+        d, r, x, t = b, m, 1, 0
+        while r:
+            q = d // r
+            d, r, x, t = r, d - q * r, t, x - q * t
+        return _MResElt(self.v // d * x, self.R)
+
+    def __rfloordiv__(self, o):
+        return _MResElt(self._meet(o, "div"), self.R) // self
+
+    def __mod__(self, o):
+        raise _bad_types("mod", (self, _MResElt(self._meet(o, "mod"), self.R)))
+
+    def __rmod__(self, o):
+        raise _bad_types("mod", (_MResElt(self._meet(o, "mod"), self.R), self))
+
     def __pow__(self, n):
         if not isinstance(n, int) or isinstance(n, bool):
             raise _bad_types("^", (self, n))
@@ -10944,6 +10973,7 @@ class _MResElt:
 
 def Integers(K=None):
     """Integers(): the ring of integers; Integers(K): K's maximal order."""
+    # (Integers(m): the integers modulo m, and the map onto them)
     if K is None:
         return _ZZ
     if isinstance(K, _MFunRat):
@@ -10956,7 +10986,8 @@ def Integers(K=None):
         if K == 1:
             # (Magma's prints with a map, as a ring of one element)
             raise MagmaError("Integers(1), the zero ring, is not supported yet", "'Integers'")
-        return _MResRing(K)
+        R = _MResRing(K)
+        return _multi([R, _MResidueMap(R)])
     if isinstance(K, _MFinField):
         raise MagmaError("Bad argument types\nArgument types given: FldFin", "'Integers'")
     raise MagmaError("Integers of a %s is not supported yet" % _type_of(K), "'Integers'")
@@ -12715,11 +12746,35 @@ def _factorization(n):
     return _multi([_MIntFact((MTuple([p, e]) for p, e in F), _MPairUniverse((_ZZ, _ZZ))), 1 if n > 0 else -1], show=1)
 
 
+def _poly_over(name, f, R):
+    """The polynomial f over the integers, the rationals or a finite field with its coefficients in R, the integers, the
+    rationals or a finite field: Factorization(f, R)."""
+    if CoefficientRing(f) is R:
+        return f
+    if (R is _ZZ or R is _QQ) and not isinstance(f, _MFFPoly):
+        cs = Eltseq(f)
+        if R is _ZZ and any(_Fraction(c).denominator != 1 for c in cs):
+            raise MagmaError("Polynomial is not coercible", "'ChangeRing'")
+        return PolynomialRing(R)([_Fraction(c) if R is _QQ else int(c) for c in cs])
+    if not isinstance(R, _MFinField):
+        raise MagmaError("%s of a polynomial over this ring is not supported yet" % name, "'%s'" % name)
+    P = _ffpoly_ring(R)
+    cs = [_ff_into(R, c) for c in (f.p._c if isinstance(f, _MFFPoly) else Eltseq(f))]
+    if any(c is None for c in cs):
+        raise MagmaError("Polynomial is not coercible", "'ChangeRing'")
+    return _MFFPoly(P, P.P(cs))
+
+
 def _factorization_al(name, args, Al, Proof):
     # Magma's parameters, as Magma 2.18 has them: Al (the algorithm, the
     # factorization the same whichever) only for a polynomial over a finite
     # field, Proof only for an integer (the factorization here is always
     # proved); each error in the name it was called by.
+    if len(args) == 2 and isinstance(args[0], (_MFFPoly, _sp.Polynomial)):
+        if Al is not None or Proof is not None:
+            raise MagmaError("No parameters are possible", "'%s'" % name)
+        r = _factorization_al(name, (_poly_over(name, *args),), Al, Proof)
+        return _multi(list(r), show=2)  # (the unit too is printed then)
     if len(args) != 1:
         raise _bad_types(name, args)
     n = args[0]
@@ -13347,6 +13402,13 @@ def _ffp_gcd(args, lcm=False, name=None):
     one it was called by (GCD, LeastCommonMultiple, ...)."""
     R = next(a.R for a in args if isinstance(a, _MFFPoly))
     name = name or ("Lcm" if lcm else "Gcd")
+    for a in args:
+        if isinstance(a, _MFFPoly) and a.R is not R:
+            # (of two fields: in the field that their sum has, as Magma's; polynomials with nothing in common are its error)
+            if a.R.F.p != R.F.p:
+                raise MagmaError("Arguments are not compatible\nArgument types given: RngUPolElt[FldFin], RngUPolElt[FldFin]", "'%s'" % name)
+            R = _ffmore().common_ring(R, a.R, name)
+    args = [_poly_over(name, a, R.F) if isinstance(a, _MFFPoly) else a for a in args]
     ps = []
     for a in args:
         p = R._lift(a)
@@ -13834,6 +13896,8 @@ def _gcd(name, args):
         for a in args[1:]:
             g = g.gcd(a)
         return _zq_normal(g)
+    if any(isinstance(a, _MResElt) for a in args):
+        return _residues_gcd(name, args)
     if not all(_int(a) for a in args):
         # (integers only, as Magma's: [RngIntElt] is SeqEnum[Cat], never a
         # Python error)
@@ -13844,6 +13908,17 @@ def _gcd(name, args):
     for a in args:
         g = int(_sa.gcd(g, int(a)))      # (the engine's from its crossover)
     return g
+
+
+def _residues_gcd(name, args, lcm=False):
+    """Gcd and Lcm of residues modulo m (integers among them are residues), as Magma 2.18-5 (every pair modulo ten m
+    up to 36): each x stands for the divisor GCD(x, m) of m; m itself is 0."""
+    first = next(a for a in args if isinstance(a, _MResElt))
+    m, out = first.R.m, 1 if lcm else 0
+    for a in args:
+        d = _math.gcd(first._meet(a, name), m)
+        out = _math.lcm(out, d) if lcm else _math.gcd(out, d)
+    return _MResElt(out, first.R)
 
 
 def _zq_lift(items):
@@ -13899,6 +13974,8 @@ def _lcm(name, args):
         args = tuple(args[0])
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, lcm=True, name=name)
+    if any(isinstance(a, _MResElt) for a in args):
+        return _residues_gcd(name, args, lcm=True)
     # (a rational beside a polynomial over the rationals is the ring's
     # constant: LCM(z, 1/2) is z, as Magma's, #2961)
     qx = any(isinstance(a, _sp.Polynomial) and a.parent().base_ring() == _sp.QQ for a in args)
@@ -14354,10 +14431,12 @@ def _ff_sqrt(x):
       generator (every square tested, in fields up to 3^12 elements);
     - in GF(p), p = 3 mod 4, x^((p+1)/4), the root that is itself a square
       (Lagrange's formula; every square tested for p < 1100);
-    - in GF(p), p = 1 mod 4, Magma's choice follows no rule found (neither
-      Tonelli-Shanks with the least non-residue nor the smaller logarithm
-      to PrimitiveElement), so Sagebrush returns the root whose integer
-      representative is smaller: a correct root, possibly not Magma's."""
+    - in GF(p), p = 5 mod 8, x^((p+3)/8) where its square is x, else that
+      times 2^((p-1)/4) (Legendre's formula; the squares of 1 to 40 for
+      p < 110 and of 1 to 12 for a p of 101 bits);
+    - in GF(p), p = 1 mod 8, Magma's choice changes from one session to the
+      next, so Sagebrush returns the root whose integer representative is
+      smaller: a correct root, possibly not Magma's."""
     if not x:
         return x
     F = _ffwrap(x.parent())
@@ -14369,6 +14448,9 @@ def _ff_sqrt(x):
         return min((r, -r), key=lambda y: int(y.log(F.K.gen())))
     if F.p % 4 == 3:
         return x ** ((F.p + 1) // 4)
+    if F.p % 8 == 5:
+        r = x ** ((F.p + 3) // 8)
+        return r if r * r == x else r * F.K(2) ** ((F.p - 1) // 4)
     r = int(x.sqrt())
     return F.K(min(r, F.p - r))
 
@@ -18418,6 +18500,8 @@ def BaseField(x):
         return x._ground
     if isinstance(x, _MPolyQuotient):
         return _QQ
+    if isinstance(x, _MFinField):
+        return GF(x.p) if x.tower_base is None else x.tower_base
     if isinstance(x, MModSym):
         raise MagmaError("BaseField of a space of modular symbols is not supported yet", "'BaseField'")
     raise _bad_types("BaseField", (x,))
@@ -19253,7 +19337,7 @@ def _vector_space(name, args, field):
         # (a space of modular symbols' own vector space; a field as a vector space over a subfield: not modelled)
         raise MagmaError("%s of a %s is not supported yet" % (name, ", ".join(_type_of(a) for a in args)), "'%s'" % name)
     if len(args) != 2 or isinstance(args[1], bool) or not isinstance(args[1], int) or \
-            not (args[0] is _ZZ or args[0] is _QQ or _is_struct(args[0]) or isinstance(args[0], _MFinField)):
+            not (args[0] is _ZZ or args[0] is _QQ or _is_struct(args[0]) or isinstance(args[0], (_MFinField, _MResRing))):
         raise _bad_types(name, args, _located(name))
     R, n = args
     if field and R is _ZZ:
@@ -19352,6 +19436,41 @@ def _vector_ring(R, Q):
 # Solution's exact elimination: at most this many entry operations (about
 # a 58 by 58 system; its rational entries grow as it goes)
 _SOLVE_WORK = 2 * 10 ** 5
+
+
+@_signature("Solution", "RngIntElt", "RngIntElt", "RngIntElt", ret="RngIntElt, RngIntElt")
+def _solution_congruence(a, b, m):
+    """The least x >= 0 with a*x = b modulo m and the modulus of all solutions, or -1."""
+    if m < 1:
+        raise _arg_error("Solution", "Argument 3 (%d) should be >= 1" % m)
+    g = _math.gcd(a, m)
+    if b % g:
+        return -1
+    n = m // g
+    return _multi([b // g * pow(a // g, -1, n) % n, n])
+
+
+@_signature("Solution", "SeqEnum", "SeqEnum", "SeqEnum", ret="RngIntElt")
+def _solution_congruences(A, B, M):
+    """The least x >= 0 with A[i]*x = B[i] modulo M[i] for every i, or -1."""
+    if not all(_int(x) for Q in (A, B, M) for x in Q):
+        raise _bad_types("Solution", (A, B, M))
+    if not len(A):
+        raise _arg_error("Solution", "Sequence argument 1 must be non-empty")
+    if not len(A) == len(B) == len(M):
+        raise _arg_error("Solution", "Lengths of sequence arguments should be the same")
+    x, n = 0, 1
+    for a, b, m in zip(A, B, M):
+        r = _solution_congruence(a, b, m)
+        if r == -1:
+            return -1
+        # x + n*t = y modulo k
+        y, k = r
+        s = _solution_congruence(n, y - x, k)
+        if s == -1:
+            return -1
+        x, n = x + n * list(s)[0], n * list(s)[1]
+    return x
 
 
 @_signature("Solution", "MtrxS", "ModTupRngElt", ret="ModTupRngElt")
@@ -19829,6 +19948,15 @@ def _of_groups(name):
     return intrinsic
 
 
+_group_is_normal = IsNormal
+
+
+def IsNormal(*args):
+    if args and _is_ff(args[0]):
+        return _ffmore().is_normal(args, _call_pos("IsNormal"))
+    return _group_is_normal(*args)
+
+
 for _name in "Exponent FactoredOrder IsNilpotent Rep Representative Support".split():
     globals()[_name] = _of_groups(_name)
 
@@ -20123,6 +20251,18 @@ class _MNaturalMap(MMap):
 
     def __repr__(self):
         return "Mapping from: %s to %s" % (_struct_name(self.dom), _struct_name(self.cod))
+
+
+class _MResidueMap(MMap):
+    """The second value of Integers(m): x to its residue, and a residue to
+    its representative from 0 to m - 1. Printed as Magma prints it, the
+    modulus and a blank on a line of their own."""
+
+    def __init__(self, R):
+        MMap.__init__(self, _ZZ, R, rule=R._magma_coerce, inv=lambda y: y.v)
+
+    def __repr__(self):
+        return "Mapping from: %s to %s\nmodulo %d " % (_struct_name(self.dom), _struct_name(self.cod), self.cod.m)
 
 
 class _MInclusion(MMap):
@@ -20779,6 +20919,7 @@ def _ff_matrix_sig(args):
 _P1 = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 # (a vector given where a matrix goes: Magma reads it as a matrix of one
 # row, Determinant(A[1]) is "not square", not modelled: refused in words)
+_factorization_sig = lambda a: _P1(a) or len(a) == 2 and isinstance(a[0], _MFFPoly) and _is_ring(a[1])
 _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isinstance(x, _MFFVec) for x in a) else False)
 # Let the block and system operations diagnose different coefficient rings.
 _M2 = lambda a: (len(a) == 2 and all(isinstance(x, (_smat.Matrix, _MFFMat)) for x in a)) or None
@@ -20791,7 +20932,7 @@ _FF_SIGS = {
     "NumberField": lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly),
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFMatSpace))) or None,
     "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1, "IsPrime": _P1,
-    "Factorization": _P1, "Factorisation": _P1,
+    "Factorization": _factorization_sig, "Factorisation": _factorization_sig,
     # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)
     "Universe": lambda a: (len(a) == 1 and (isinstance(_fixed_universe(a[0]), (_MPairUniverse, _MFFPolyRing, _MFFMatSpace, _MSubspace)) or
                                                isinstance(a[0], (MSeq, MSet)) and isinstance(_witness_elt(a[0]), _FFLIN))) or None,

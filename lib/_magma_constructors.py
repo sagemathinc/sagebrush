@@ -616,7 +616,7 @@ def _ideal_or_quotient(kind, R, gens, pos):
         # (over the integers the inclusion too, as Magma's)
         return _multi([I, _m._MNaturalMap(I, R, rule=lambda x: x)]) if R is _ZZ else I
     if R is _ZZ and f >= 2:
-        Q = Integers(f)
+        Q, _ = Integers(f)
     elif R is not _ZZ and f.degree() > 0:
         Q = _MPolyQuotient(R, f.monic())
     else:
