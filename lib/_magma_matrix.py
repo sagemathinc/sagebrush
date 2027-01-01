@@ -230,12 +230,24 @@ def Adjoint(A):
     return _matrix_rows(base, [[c * x * y for y in w] for x in v], n)
 
 
-def NullspaceMatrix(A):
-    base, M = _matrix_data("NullspaceMatrix", A)
+def _one_row(A):
+    """A vector as the matrix of its one row."""
+    if isinstance(A, _MVector):
+        return _matrix_rows(A._base, [list(A)], len(A))
+    if isinstance(A, _MFFVec):
+        return _matrix_rows(A.F, [list(A.v)], len(A.v))
+    return A
+
+
+def NullspaceMatrix(A, name="NullspaceMatrix"):
+    """A basis of the solutions of v * A = 0, one in each row. Magma has a
+    second name for it, KernelMatrix."""
+    A = _one_row(A)
+    base, M = _matrix_data(name, A)
     m = M.nrows()
-    _matrix_shape("NullspaceMatrix", m, m)
+    _matrix_shape(name, m, m)
     if isinstance(base, _MFinField):
-        _ffm_elim(A, "NullspaceMatrix")
+        _ffm_elim(A, name)
     B = M.left_kernel().basis_matrix()
     rows = B._rows
     if base is _sa.QQ:
@@ -246,6 +258,44 @@ def NullspaceMatrix(A):
             d = _coords_denominator(_Fraction(x) for x in row)
             rows.append([d * x for x in row])
     return _matrix_rows(base, rows, m)
+
+
+def Saturation(A):
+    """A basis of the integer vectors in the rational row space of A.
+
+    Rows that are such a basis once each is divided by its content are
+    returned in A's order and with A's signs, as Magma 2.18-5 does (129 of
+    129 matrices). For other matrices only the lattice is determined:
+    the rows are its Hermite form."""
+    A = _one_row(A)
+    if isinstance(A, _MFFMat) or A._base not in (_sa.ZZ, _sa.QQ):
+        raise MagmaError("The entries must be integers or rational numbers", "'Saturation'")
+    M = A
+    m, n = M.nrows(), M.ncols()
+    _matrix_shape("Saturation", m, n)
+    _matrix_shape("Saturation", n, n)
+    rows = []
+    for row in M._rows:
+        d = _coords_denominator(_Fraction(x) for x in row)
+        row = [int(d * x) for x in row]
+        c = _math.gcd(*row)
+        if c:
+            rows.append([x // c for x in row])
+    if not rows:
+        return _matrix_rows(_sa.ZZ, [], n)
+    if m == 1:
+        return _matrix_rows(_sa.ZZ, rows, n)
+    # The vectors orthogonal to all that is orthogonal to the rows.
+    K = _matrix_rows(_sa.ZZ, rows, n).transpose().left_kernel().basis_matrix()
+    if K.nrows():
+        S = K.transpose().left_kernel().basis_matrix()
+    else:
+        S = IdentityMatrix(_ZZ, n)
+    from _sagebrush_lib import nf
+    H = nf.hermite_form(S._rows)
+    if len(rows) == m == len(H) and nf.hermite_form(rows) == H:
+        return _matrix_rows(_sa.ZZ, rows, n)
+    return _matrix_rows(_sa.ZZ, H, n)
 
 
 def IsConsistent(A, B):

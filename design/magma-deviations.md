@@ -104,3 +104,12 @@ A subgroup that is computed has many sets of generators, and a coset many repres
 |---|---|---|
 | `[g : g in Alt(4)][1..5];` | `[ Id($), (1, 2)(3, 4), (1, 3, 2), (1, 4, 3), (2, 3, 4) ]` | the same, then `(2, 4, 3)` |
 | `#[g : g in Alt(4) \| Order(g) eq 3];` | `8` | `8` |
+
+## Saturation and KernelMatrix: which basis
+
+A lattice has many bases. Where the rows of `A` are a basis of its saturation once each is divided by its content, `Saturation(A)` returns them, as Magma 2.18-5 does. Elsewhere Magma 2.18-5 doesn't say how it chooses, and Sagebrush returns the Hermite form. `KernelMatrix(A)` over the integers is Sagebrush's basis of the kernel, as `NullspaceMatrix(A)` is. The lattices are the same.
+
+| Input | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `Saturation(Matrix(Integers(),2,2,[3,1,1,2]));` | `[ 3  1]`, `[-1  0]` | `[1 0]`, `[0 1]` |
+| `KernelMatrix(Matrix(Integers(),3,1,[1,1,2]));` | `[ 2  0 -1]`, `[-1  1  0]` | `[ 1  1 -1]`, `[ 0  2 -1]` |
