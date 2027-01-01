@@ -197,7 +197,9 @@ async function handle(x) {
     overloaded: ["API Error: Repeated 529 Overloaded errors", { api_error_status: 529 }, "overloaded"], network: ["API Error: Unable to connect to API (ECONNRESET)", {}, "unknown"], odd: ["Something nobody has seen", {}, "unknown"],
   };
   const down = process.env.STUB_DOWN;
-  const fault = down && (existsSync(down + ".limit") ? "limit" : existsSync(down) ? readFileSync(down, "utf8") || "overloaded" : null);
+  // (read without asking first, as above: a suite removes it just as a message comes)
+  const downSays = () => { try { return readFileSync(down, "utf8") || "overloaded"; } catch (e) { if (e.code === "ENOENT") return null; throw e; } };
+  const fault = down && (existsSync(down + ".limit") ? "limit" : downSays());
   for (const x of isOut() ? [] : fault ? [fault] : bad() ? [...(/^do:(gate-\w+)/.exec(text)?.slice(1) ?? []), "filter"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
     if (/^(run|edit|think|say)-/.test(x)) {
       const [what, ms] = x.split("-"), k = `${id}d${++acts}`, says = (content) => out({ type: "assistant", message: { id: `${k}m`, model, content: [content] } });
