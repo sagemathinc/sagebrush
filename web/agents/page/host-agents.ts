@@ -710,6 +710,8 @@ function written(): (id: string) => boolean {
 function letKeptGo(l: Live) {
   const host = l.record.id, lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), kept = lists[host], has = written();
   forgetSeen(host);
+  // (what the desktop says of its agents too: once the host is forgotten, a chat that has left the list below is known here no more)
+  for (const c of l.chats.chats) seenIn(c.id, true);
   l.models = null;
   cache.dropHost(host);
   searcher.drop();
