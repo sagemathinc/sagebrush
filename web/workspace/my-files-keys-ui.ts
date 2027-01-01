@@ -12,6 +12,7 @@
 //   once it's saved, and all of it whenever the person checks it, from the list: there, what there is if this browser is lost.
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
 import { failedTests } from "./e2e/floor-words";
+import { told as askTold, untold, type Ask } from "./e2e/code-asked";
 import type { LockedOut } from "./e2e/device-keys";
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
@@ -287,6 +288,8 @@ export class KeysUI {
   /** (unsafe) as it was last told */
   private wasUnsafe: "save" | "check" | null = null;
   private checking = false;
+  /** when the keys that the recovery code opens were asked for, as it was last told */
+  private asksSaid = "";
   /** (this browser's tabs: `code`, the code was saved, or another one put in use) */
   private readonly tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-myfiles-code") : null;
   private seen: Device | null = null;
@@ -332,6 +335,9 @@ export class KeysUI {
     if (!d) return null;
     if (this.lock) { const { lock } = this; return say("lock", `Locking out “${lock.name}” isn't finished: ${halfOut(lock)}`, act("Finish", () => void this.finishLock(lock)), { label: "Leave it so", run: () => void this.leaveLock() }); }
     if (this.out?.gone) return say("signins", stillIn(this.out.names), act("Sign them out", () => void this.finishOut()));
+    // (a new code that was begun because of it comes first: it is to be finished)
+    const asks = this.code || (this.keys.unfinished && this.keys.ofCode) ? [] : untold(d.account, d.codeAsks);
+    if (asks.length) return say("codeasked", codeAsked(asks), act("OK", () => { askTold(d.account, asks); this.asksSaid = ""; this.changed(); }), { label: "Get a new code", run: () => void this.newCode() });
     // (nothing goes up meanwhile, or all of it does: the volume's next key waits for this, or none does)
     const waits = v.waits === undefined ? "" : ` Until then, what you change is only here.${longWait(v.waits) ? ` Nothing has been saved in Cloud since ${longWait(v.waits)}.` : ""}`;
     if (this.keys.unfinished && this.keys.ofCode) return say("unfinished", (this.keys.unfinished === "sign_in" ? "Sign in again to finish replacing your recovery code." : `Replacing your recovery code isn't finished yet.${toGo(this.keys.left)}${stay(this.keys.keep)}`) + waits, act(this.keys.unfinished === "sign_in" ? "Finish" : "Try again", () => void this.finish()));
@@ -1032,6 +1038,8 @@ export class KeysUI {
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
   private async waiting(d: Device): Promise<string[]> {
     const all = await d.waitingEnrollments();
+    const asks = untold(d.account, d.codeAsks).map((x) => x.last).join();
+    if (asks !== this.asksSaid) { this.asksSaid = asks; this.changed(); }
     if (d.behind) await this.mf.recheck();
     return all;
   }
@@ -1665,6 +1673,15 @@ const about = (x: { device: { kind: string }; current: boolean; at: number | nul
   x.current ? "this browser" : x.device.kind === "cli" ? "command line" : x.device.kind === "provisioned" ? "machine" : "",
   x.at === null ? "" : "added " + new Date(x.at).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
 ].filter(Boolean).join(" · ");
+/** That the keys which the recovery code opens were asked for, and when: each time by itself, or the last five and how many before, so
+ *  that the person's own doesn't hide another. Whether the code was right isn't known. */
+const codeAsked = (asks: Ask[]) => {
+  const form = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }), on = (at: number) => form.format(at);
+  // (both ends of an hour, so that one that came after the person has read of the first is named too)
+  const one = (x: Ask) => form.formatRange(x.at, x.last) + (x.n > 1 ? ` (${x.n} times)` : "");
+  const late = asks.slice(-5).map(one), before = asks.slice(0, -5).reduce((k, x) => k + x.n, 0);
+  return `Somebody asked for the keys that your recovery code opens${asks.length === 1 ? ` on ${late[0]}` : `: ${late.join("; ")}${before ? `; and ${before} more before, the first on ${on(asks[0].at)}` : ""}`}. We can't tell whether they had the code. If ${asks.length === 1 ? "it" : "any of these"} wasn't you, somebody else can sign in as you: get a new recovery code.`;
+};
 /** Which half of a lock-out isn't done. */
 const halfOut = (x: LockedOut) => (x.left.length ? `${and(x.left.map((n) => `“${n}”`))} can still open your files${x.code ? ", and the old recovery code still works" : ""}.` : "it's removed, but the old recovery code still works. Whoever has it can come in again.");
 /** what this tab asked already by itself */

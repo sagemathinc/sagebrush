@@ -18,6 +18,7 @@
 // - A chain that starts at a reset (compacted) needs an anchor; that comes with recovery (M1b), and is refused here.
 import { e2eCore } from "./core-ready.ts";
 import { hpke } from "./hpke.ts";
+import { asksIn, own, type Ask } from "./code-asked.ts";
 import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
 import { checkFloor, makeKeyPairs } from "./floor.ts";
 import { fleetCore } from "../fleet/install.ts";
@@ -932,6 +933,8 @@ export class DeviceKeys implements OpKeys {
     }
     if (await get<DeviceRecord>("devices", account)) throw new DeviceKeysError("exists", "this browser already has a device for the account");
     const w = await t("GET", `${API}/wrapper?kind=recovery&code=stays`);
+    if (w.status === 401 && w.json?.error === "fresh_auth_required") throw signIn();
+    own(account, w.json?.asked);
     if (w.status !== 200 || typeof w.json.wrapper !== "string") throw new DeviceKeysError("server", `the account's keys couldn't be read (${w.status})`);
     const r = (await E.openRecovery({ hpke, state, ctx, typed, wrapper: utf8.encode(w.json.wrapper), seen: () => false }).catch(async (e: unknown) => {
       if ((e as { code?: unknown })?.code !== "recovery_failed") throw e;
@@ -992,13 +995,16 @@ export class DeviceKeys implements OpKeys {
   /** Whether the server's chain was longer than this copy when `waitingEnrollments` last asked: the account's devices
    *  changed, and this one may be gone. (Its word alone: what changed is only ever read from the chain.) */
   behind = false;
+  /** When the keys that the recovery code opens were asked for, in the last 30 days, as the server said with it. */
+  codeAsks: Ask[] = [];
   /** The new browsers that wait for one of the account's to answer: their sessions, for approveEnrollment. Without the
    *  tries this browser began itself, which can still wait there once it is one of the account's. */
   async waitingEnrollments(): Promise<string[]> {
     await this.live();
     const r = await this.t("GET", `${API}/enroll`);
     if (r.status !== 200) throw new DeviceKeysError("server", "which browsers wait couldn't be read", r.status);
-    const { waiting: w, seq } = r.json as { waiting?: unknown; seq?: unknown };
+    const { waiting: w, seq, code_asks } = r.json as { waiting?: unknown; seq?: unknown; code_asks?: unknown };
+    this.codeAsks = asksIn(code_asks);
     this.behind = typeof seq === "number" && seq > e2eCore().pinOf(this.state).seq;
     // (read after the list: a try is noted here before it is sent)
     const own = new Set((await get<OwnTry[]>("pending", oKey(this.account)))?.map((x) => x.session));

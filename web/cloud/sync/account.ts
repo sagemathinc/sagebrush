@@ -4432,7 +4432,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   /** The latest current-epoch wrapper to a current device, or to the recovery key (by account alone). */
   async e2eWrapper(a: { account: string; bind?: { account?: string; generation?: number }; kind: unknown; id?: unknown }): Promise<Result<NonNullable<ReturnType<E2EStore["wrapper"]>>>> {
     return attemptAsync(async () => {
-      const w = (await this.e2eFor(a.account, a.bind)).wrapper(a.kind, a.id);
+      const w = (await this.e2eFor(a.account, a.bind)).wrapper(a.kind, a.id, this.e2eNow());
       if (!w) throw new SyncError("missing", "no current wrapper for that recipient");
       return w;
     });
@@ -4521,12 +4521,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** The enrollment mailbox: the new browsers that wait to be answered; and the key chain's last position, for a device to
    *  see that the account's devices changed since it read them, and the account's record's version, likewise. */
-  async e2eWaiting(a: { account: string; bind?: { account?: string; generation?: number } }): Promise<Result<{ waiting: { session: string; expires: number }[]; seq: number; record: number }>> {
+  async e2eWaiting(a: { account: string; bind?: { account?: string; generation?: number } }): Promise<Result<{ waiting: { session: string; expires: number }[]; seq: number; record: number; code_asks?: ReturnType<E2EStore["codeAsks"]> }>> {
     return attemptAsync(async () => {
       const store = await this.e2eFor(a.account, a.bind);
       const wait = this.e2eMail.take(1, this.e2eNow());
       if (wait) throw new SyncError("rate", "too many enrollment messages; wait", { retry_after: wait });
-      return { waiting: store.waiting(this.e2eNow()), seq: store.storedSeq(), record: store.recordVersion() };
+      const asks = store.codeAsks(this.e2eNow());
+      return { waiting: store.waiting(this.e2eNow()), seq: store.storedSeq(), record: store.recordVersion(), ...(asks.length ? { code_asks: asks } : {}) };
     });
   }
 
@@ -4582,7 +4583,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.record === "back") { this.sql.exec("DELETE FROM e2e_record"); this.sql.exec("INSERT INTO e2e_record SELECT * FROM test_e2e_record"); }
     if (a.record === "swap") for (const q of ["CREATE TABLE test_e2e_other AS SELECT * FROM e2e_record", "DELETE FROM e2e_record", "INSERT INTO e2e_record SELECT * FROM test_e2e_record", "DROP TABLE test_e2e_record", "ALTER TABLE test_e2e_other RENAME TO test_e2e_record"]) this.sql.exec(q);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_volume_before", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_volume_before", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times", "e2e_code_asks"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }
