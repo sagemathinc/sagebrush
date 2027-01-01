@@ -21,7 +21,7 @@
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
@@ -53,7 +53,7 @@ import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerCheckTools, type CheckTools } from "./tools/check-tools.ts";
 import { HostWhiteboards, registerWhiteboardTools } from "./tools/whiteboard-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
-import { Place } from "./files/place.ts";
+import { Place, under } from "./files/place.ts";
 import { worksIn } from "./drive/works-in.ts";
 import { registerFsVerbs } from "./verbs/fs.ts";
 import { openPageRuns, type PageRuns } from "./files/page-runs.ts";
@@ -61,7 +61,10 @@ import { Terms } from "./term/terms.ts";
 import { registerTermVerbs } from "./verbs/term.ts";
 import { commandHere, oldestFor, openKernels, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
 import { registerKernelVerbs } from "./verbs/kernel.ts";
-import { Drive, type DriveOptions } from "./drive/drive.ts";
+import { Drive, type DriveOptions, ownProgram } from "./drive/drive.ts";
+import { Room, type Sample } from "./drive/room.ts";
+import { REMADE } from "./drive/walk.ts";
+import { registerRoomTools } from "./tools/room-tools.ts";
 import { siteOrigin } from "./drive/site.ts";
 import { registerDriveVerbs } from "./verbs/drive.ts";
 import { placeOf } from "./address.ts";
@@ -127,7 +130,7 @@ import { visible } from "./xchat/texts.ts";
 import { openWord, type Raw } from "./xchat/word.ts";
 import { registerXchatVerbs } from "./verbs/xchat.ts";
 import { contextNote, validateContext } from "./xchat/context-note.ts";
-import { Checker } from "./checks/checks.ts";
+import { Checker, quote } from "./checks/checks.ts";
 import { WakeBudget } from "./watches/budget.ts";
 import { openTurnRate, type TurnRateOptions } from "./chats/turn-rate.ts";
 import { openWatches, type Watches, type WatchesOptions } from "./watches/watches.ts";
@@ -215,6 +218,8 @@ export type HostOptions = {
   ends?: EndsOptions["times"];
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
+  /** tests: which system this is */
+  system?: NodeJS.Platform;
   /** when a sign-in's program is asked how much of its limits is used (tests) */
   limits?: import("./agents/accounts.ts").AccountsOptions["limits"];
   log?: (s: string) => void;
@@ -342,7 +347,7 @@ export function startHost(o: HostOptions) {
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null, ends: Ends | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, awayAsks: AwayAsks | null = null, putAway: AwayHost | null = null, imports: Import | null = null, makeAgents: MakeAgents | null = null, fromProgram: FromProgram | null = null, agentFiles: AgentFiles | null = null;
+  let messages: Messages | null = null, ends: Ends | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, awayAsks: AwayAsks | null = null, putAway: AwayHost | null = null, room: Room | null = null, roomClock: ReturnType<typeof setInterval> | undefined, imports: Import | null = null, makeAgents: MakeAgents | null = null, fromProgram: FromProgram | null = null, agentFiles: AgentFiles | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? [...chats.ids(), ...chats.awayIds()].map(endpoint.tokenFor) : [])];
@@ -739,6 +744,32 @@ export function startHost(o: HostOptions) {
       } catch (e) { awayAsks = null; awayOff = "putting folders away is off here: its requests couldn't be read (Sagebrush's log says why)"; log(`[away] off: ${(e as Error).message}`); }
     }
     registerAwayVerbs(verbs, awayAsks && away ? { calls: away, asks: awayAsks, halted: () => (halted() ? STOPPED : ch.paused), speeds, ...(process.platform === "darwin" ? { show: showInFinder } : {}) } : null, awayOff);
+    // (what takes the disk's room, for agents: disk_room. It only looks, and only once one has asked. Not on a Mac yet: a look through the
+    //  home folder may make the system ask the person about Documents and the like)
+    if ((o.system ?? process.platform) !== "darwin") {
+      const at = (f: string) => { try { return folders.at(f); } catch { return f; } };
+      // (the one folder that an agent is held to; null: none. It fails where that isn't known)
+      const heldTo = (chat: string): string | null => {
+        const m = ch.list().find((x) => x.id === chat), as = m && ch.asRuns(chat); if (!m || !as) throw new Error("no such conversation");
+        return m.mode || m.held || as.mode || as.held ? folders.at(as.folder ?? m.folder ?? work ?? home) : null;
+      };
+      const free = (): Sample | undefined => { try { const f = statfsSync(home); return { at: Date.now(), free: f.bavail * f.bsize, total: f.blocks * f.bsize, files: f.files, filesFree: f.ffree }; } catch { return undefined; } };
+      const it = room = new Room({
+        file: join(o.dir, "drive", "room.json"), log: (s) => log(`[room] ${s}`), walker: ownProgram("drive-room", "room-walk.ts"), held: heldTo, space: free,
+        job: () => ({ roots: [...new Set([home, ...(work ? [work] : [])])].filter((p) => existsSync(p)), skip: [o.dir], again: [...REMADE], disk: home }),
+        agents: (l) => { const all = ch.list().filter((m) => m.folder).map((m) => ({ at: at(m.folder!), name: messages?.handleOf(m.id) ? `@${messages.handleOf(m.id)}` : ch.titleOf(m.id), last: m.running ? null : m.updated })); return l.map((p) => all.filter((a) => under(a.at, p)).map(({ name, last }) => ({ name, last }))); },
+        done: (chats, why) => { for (const c of chats) try { watches?.wakeSaved(c, why === null ? "[disk_room] The look at this disk is done: ask again for what it found." : `[disk_room] The look at this disk ended early: ${quote(why, 300)}. disk_room begins another.`, `room-${Date.now()}`); } catch (e) { log(`[room] ${(e as Error).message}`); } },
+      });
+      const sample = () => { const s = free(); if (s) it.sample(s); };
+      sample(); roomClock = setInterval(sample, 3_600_000); roomClock.unref?.();
+      registerRoomTools(named, { ask: async (chat, a = {}) => {
+        // (one that's held to a folder hears of that one only)
+        let its: string | null; try { its = heldTo(chat); } catch { return it.ask(chat); }
+        if (its === null) return it.ask(chat, a);
+        const of = a.folder === undefined ? its : at(a.folder);
+        return under(of, its) ? it.ask(chat, { ...a, folder: of }) : `You may ask only for folders in ${quote(its, 400)}, where you work.`;
+      } });
+    }
     // (an agent as a file, for the command line on this computer and the person's pages: agentfile/)
     imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), log });
     agentFiles = openAgentFiles({ dir: o.dir, chats, messages, imports, host: o.name, hostId: hostKeys.id, version: o.release?.version ?? "", attachments: join(workIn(home, work).home, "Attachments"), known: knownSecrets, log });
@@ -786,7 +817,7 @@ export function startHost(o: HostOptions) {
           transport.sessions.removeHere(it.key);
           return { ok: true, letIn: its.map((x) => ({ code: fingerprint(x.key), name: x.name, kind: x.kind, lastUsed: x.lastUsed, ...("left" in x ? (x.idle ? { idle: true as const } : { out: x.left }) : {}) })) };
         },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { added.stop(); makeAgents?.stop(); global.stop(); putAway?.close(); drive?.close(); terms?.stop(); ks.stopAll("Sagebrush is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} fromProgram?.stop(); try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { added.stop(); makeAgents?.stop(); global.stop(); clearInterval(roomClock); room?.end(); putAway?.close(); drive?.close(); terms?.stop(); ks.stopAll("Sagebrush is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} fromProgram?.stop(); try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
@@ -810,7 +841,7 @@ export function startHost(o: HostOptions) {
     try { terms?.stop(); } catch {}
     try { checks?.stop(); } catch {}
     try { jobs?.stop(); } catch {}
-    try { putAway?.close(); drive?.close(); } catch {}
+    try { clearInterval(roomClock); room?.end(); putAway?.close(); drive?.close(); } catch {}
     try { messages?.stop(); } catch {}
     try { ends?.stop(); } catch {}
     fromProgram?.stop();
@@ -852,7 +883,7 @@ export function startHost(o: HostOptions) {
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
     linkAsked: () => linkAsked,
-    stop() { added.stop(); accounts.stop(); makeAgents?.stop(); garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); fromProgram?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); putAway?.close(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
+    stop() { added.stop(); accounts.stop(); makeAgents?.stop(); garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); fromProgram?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); clearInterval(roomClock); room?.end(); putAway?.close(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
 

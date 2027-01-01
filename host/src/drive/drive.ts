@@ -131,10 +131,10 @@ export type DriveOptions = {
   saver?: { command: string; args: string[] };
 };
 
-/** This program, started as the saving process: itself when it's the packaged executable, else Bun with the source. */
-function ownSaver() {
+/** This program, started as another process of its own (the saving one, the look at the whole disk): itself when it's the packaged executable, else Bun with the source. */
+export function ownProgram(command: string, source: string) {
   const packaged = Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:\\~BUN\\/.test(Bun.main);
-  return { command: process.execPath, args: packaged ? ["drive-saver"] : [join(import.meta.dir, "saver.ts")] };
+  return { command: process.execPath, args: packaged ? [command] : [join(import.meta.dir, source)] };
 }
 export { siteOrigin };
 
@@ -611,7 +611,7 @@ export class Drive {
   private run(order: Order, o: { started?: (c: ChildProcess) => void; creds?: () => ReturnType<Drive["creds"]>; lists?: () => Promise<unknown>; progress?: (p: Status["progress"]) => void; mixed?: () => void; away?: (a: Away | null) => void; seen?: (files: number, bytes: number) => void; speed?: SpeedKind } = {}): Promise<{ done: unknown } | { failed: Refusal }> {
     if (this.o.halted?.()) return Promise.resolve({ failed: { code: "error", message: "everything on this computer is stopped" } });
     return new Promise((resolve) => {
-      const s = this.o.saver ?? ownSaver(), e = process.env;
+      const s = this.o.saver ?? ownProgram("drive-saver", "saver.ts"), e = process.env;
       // (only what a program needs to run: nothing of the host's own environment)
       const env = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"].flatMap((n) => (e[n] ? [[n, e[n]!]] : [])));
       const c = spawn(s.command, s.args, { stdio: ["pipe", "pipe", "ignore"], env, cwd: "/" });

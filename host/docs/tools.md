@@ -52,6 +52,7 @@ Neither puts the token on a command line. See [agents.md](agents.md), "What othe
 | `job {command, title?}` | Starts a bash command that goes on after the turn. Past the number that run at once it waits in a queue and starts by itself. The host messages the agent when it ends. See [sensors.md](sensors.md), "Jobs". |
 | `jobs {id?, lines?}` | The conversation's jobs, running, waiting and lately ended; with an id, the last lines that one printed. |
 | `job_end {id}` | Ends one of the conversation's jobs, with its process group, or drops one that waits. What the command set apart from itself (`set -m`, `setsid`) goes on. |
+| `disk_room {folder?, most?}` | How much room the disk has, how fast it fills, and which folders take it, by size. What can't be read is named as not counted. It changes nothing. An agent held to one folder hears of that one alone. Not on a Mac yet. |
 | `usage_rate {}` | How much is left of the weekly limits of the Claude and Codex subscriptions signed in to on this host, how fast they go, whether they last the week at that rate, and the most that would. |
 | `open {path}` | Shows the person a file beside the chat, in the running turn. A file already shown is shown again. |
 

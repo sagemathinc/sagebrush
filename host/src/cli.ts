@@ -14,6 +14,7 @@
 //   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
 //   sagebrush-host agent-file                 one such file made or read (agentfile/worker.ts), as the host starts it
 //   sagebrush-host drive-saver                one save of the host's folder (drive/saver.ts), as the host starts it
+//   sagebrush-host drive-room                 one look at which folders take the disk's room (drive/room-walk.ts), as the host starts it
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
 import { browsersCli } from "./release/browsers.ts";
 import { adopt, install, pairCli, uninstall, upgradeCli } from "./release/service.ts";
@@ -69,6 +70,7 @@ export async function cli(argv: string[]): Promise<void> {
     case "agent-file": { const { runWorker } = await import("./agentfile/worker.ts"); return runWorker(); }
     // (one save of the host's folder, as the host starts it: drive/saver.ts)
     case "drive-saver": { const { runSaver } = await import("./drive/saver.ts"); return runSaver(); }
+    case "drive-room": { const { runRoomWalk } = await import("./drive/room-walk.ts"); return runRoomWalk(); }
     case "run": { const { runHost } = await import("./main.ts"); await runHost(rest); return; }
     default:
       if (cmd !== undefined && !cmd.startsWith("-")) { console.error(`sagebrush-host: no command ${cmd}\n${HELP}`); process.exit(2); }

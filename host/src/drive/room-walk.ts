@@ -151,6 +151,8 @@ export function roomWalk(job: Job, say: (line: Line) => void): void {
     for (const x of all) {
       const d = under(trees, x);
       try {
+        // (a plain file there is no worktree, but a desktop's own, .DS_Store say)
+        if (!lstatSync(d).isDirectory()) continue;
         const tree = dirname(resolve(d.toString(), text(under(d, "gitdir")).trim()));
         try { lstatSync(tree); } catch (e) { if (gone(e) && !readdirSync(d).includes("locked")) continue; }
         say({ t: "tree", repo, at: real(tree) });
