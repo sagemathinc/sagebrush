@@ -209,22 +209,24 @@ test("composite and large levels stay within a 512 MB allowance", () => {
 
 test("levels with old forms are no slower than the trace route", () => {
   // The trace route alone is the previous algorithm. Best of three runs
-  // each, on fresh caches; allow 50% and 0.2 s for busy shared runners,
-  // which still fails if the symbol route becomes several times slower.
+  // each, on fresh caches and in turns, so that work beside them that ends
+  // halfway doesn't slow one route alone; allow 50% and 0.2 s for busy shared
+  // runners, which still fails if the symbol route becomes several times slower.
   const code = [
     "import time, _sage_modular as md, _sage_modsym as ms",
     "sb = ms._symbol_basis",
-    "def best(N, sym):",
-    "    out = []",
+    "def best(N):",
+    "    out, dim = {True: [], False: []}, {}",
     "    for i in range(3):",
-    "        md._NEWROWS.clear(); md._QBASIS.clear()",
-    "        ms._symbol_basis = sb if sym else (lambda *a, **kw: None)",
-    "        t = time.time(); b = CuspForms(N).q_expansion_basis(6); out.append(time.time() - t)",
+    "        for sym in [True, False]:",
+    "            md._NEWROWS.clear(); md._QBASIS.clear()",
+    "            ms._symbol_basis = sb if sym else (lambda *a, **kw: None)",
+    "            t = time.time(); b = CuspForms(N).q_expansion_basis(6); out[sym].append(time.time() - t)",
+    "            dim[sym] = len(b)",
     "    ms._symbol_basis = sb",
-    "    return min(out), len(b)",
+    "    return dim[True], min(out[True]), min(out[False])",
     "for N in [390, 512]:",
-    "    (a, n), (b, _) = best(N, True), best(N, False)",
-    "    print(N, n, a, b)",
+    "    print(N, *best(N))",
   ].join("\n");
   const rows = cli("--sage", "-c", code).trim().split("\n");
   for (const [row, [level, dim]] of rows.map((r, i) => [r, [[390, 77], [512, 49]][i]] as const)) {
