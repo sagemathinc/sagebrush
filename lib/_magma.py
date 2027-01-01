@@ -80,6 +80,19 @@ class _ECPointQ(metaclass=_ClassOnUse):
 WIDTH = 80
 
 
+# The blanks printf has held back: Magma writes those of a text of nothing but blanks before whatever comes next on the
+# line, and never at the end of one (nor before the session's first output: None).
+_BLANKS = [None]
+
+
+def _write(text):
+    """Write to the session's output, after the blanks held back; a tab as blanks up to the next column that is a
+    multiple of 8, as Magma's."""
+    if text:
+        blanks, _BLANKS[0] = _BLANKS[0] or "", ""
+        _sys.stdout.write((text if text[0] == "\n" else blanks + text).expandtabs(8))
+
+
 def _memory_error(e):
     """A memory guard's refusal (a SagebrushMemoryError) as Magma's runtime
     error: its text, and its fields on the MagmaError (the same objects)."""
@@ -577,7 +590,7 @@ def _report(e, line, col):
     m = _re.match(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined", str(e)) if isinstance(e, NameError) else None
     if m and m.group(1) in _LOST:
         line, col = getattr(e, "_mpos", None) or _undeclared(_spelled(m.group(1)), line, col)
-        _sys.stdout.write("%sRuntime error: Variable '%s' has not been initialized\n\n" % (_where(line, col), _spelled(m.group(1))))
+        _write("%sRuntime error: Variable '%s' has not been initialized\n\n" % (_where(line, col), _spelled(m.group(1))))
         if _src[2] != "session":
             raise SystemExit(1)
         return
@@ -597,7 +610,7 @@ def _report(e, line, col):
             # with the catalog's alternative where it has one, as agents
             # read refusals)
             alt = _absent_alternative(name)
-            _sys.stdout.write("%sUser error: '%s' is a Magma intrinsic not implemented in Sagebrush%s\n"
+            _write("%sUser error: '%s' is a Magma intrinsic not implemented in Sagebrush%s\n"
                               % (_where(line, col), name, "; instead: " + alt if alt else ""))
             # (and a file stops, with exit status 1, as at a runtime error:
             # Magma has the intrinsic, so what follows would run on what it
@@ -608,12 +621,12 @@ def _report(e, line, col):
                 raise SystemExit(1)
         elif _is_type_name(name):
             # (one of Magma's type names, GrpPC: said so, and a file stops, as for an intrinsic)
-            _sys.stdout.write("%sUser error: the Magma type '%s' is not supported yet\n" % (_where(line, col), name))
+            _write("%sUser error: the Magma type '%s' is not supported yet\n" % (_where(line, col), name))
             if _src[2] != "session":
                 raise SystemExit(1)
         else:
             # (wrapped at 80 columns, as Magma wraps it)
-            _sys.stdout.write("%s%s\n" % (_where(line, col), _wrap("User error: Identifier '%s' has not been declared or assigned" % name, 0, 0)))
+            _write("%s%s\n" % (_where(line, col), _wrap("User error: Identifier '%s' has not been declared or assigned" % name, 0, 0)))
         if _src[2] is None:
             raise SystemExit(1)  # no recovery: a cell stops, as before
         return
@@ -622,7 +635,7 @@ def _report(e, line, col):
         if e.at is not None:
             frames, _, lines = _frames(e)
             at = _frames_text(frames) + _where(*e.at, "", lines if frames else None)[1:]
-        _sys.stdout.write("%s%s\n" % (at, _wrap("Runtime error: %s" % e, 0, 0)))
+        _write("%s%s\n" % (at, _wrap("Runtime error: %s" % e, 0, 0)))
     else:
         um = _re.search(r"local variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e)) if isinstance(e, UnboundLocalError) else None
         if um is None and isinstance(e, NameError):
@@ -646,7 +659,7 @@ def _report(e, line, col):
         # Magma wraps the message at 80 columns, as it prints values
         text = ("User error: %s" % msg if isinstance(e, _UserErrorAt)
                 else "Runtime error%s: %s" % (" in " + where if where else "", msg))
-        _sys.stdout.write("%s%s\n%s" % (_where(line, col, _frames_text(frames), lines if frames else None), _wrap(text, 0, 0), blank))
+        _write("%s%s\n%s" % (_where(line, col, _frames_text(frames), lines if frames else None), _wrap(text, 0, 0), blank))
     if _src[2] != "session":
         raise SystemExit(1)
 
@@ -655,7 +668,7 @@ def _compile_error(line, col, msg):
     """A statement Magma rejects before running it ("User error: ..."):
     reported, and the next statement runs (in a file too); a cell (no
     recovery) stops."""
-    _sys.stdout.write("%s%s\n" % (_where(line, col), _wrap("User error: " + msg, 0, 0)))
+    _write("%s%s\n" % (_where(line, col), _wrap("User error: " + msg, 0, 0)))
     if _src[2] is None:
         raise SystemExit(1)
 
@@ -666,11 +679,11 @@ def _syntax_error(line, col, detail, unsupported=False):
     construct of Magma's that Sagebrush doesn't have yet (unsupported) is
     said so on stdout, not called bad syntax."""
     if line and unsupported:
-        _sys.stdout.write("%sUser error: %s\n" % (_where(line, col), detail))
+        _write("%sUser error: %s\n" % (_where(line, col), detail))
     elif line:
-        _sys.stdout.write("%sUser error: bad syntax\n" % _where(line, col))
+        _write("%sUser error: bad syntax\n" % _where(line, col))
     else:
-        _sys.stdout.write("\nUser error: syntax error at end of input\n")
+        _write("\nUser error: syntax error at end of input\n")
     _sys.stderr.write("sagebrush: bad syntax: %s (%s, line %d)\n" % (detail, _src[0], line or len(_src[1])))
     if _src[2] != "session" or not line:
         raise SystemExit(1)
@@ -4979,7 +4992,7 @@ class MRec:
             # continues 8 deeper
             # (a matrix, or a tuple holding one, at the field itself)
             block = _in_block(v)
-            deep = block or isinstance(v, MRec) or (isinstance(v, (MSeq, MSet, MTuple)) and _multiline(v))
+            deep = block or isinstance(v, (MRec, _MPrime)) or (isinstance(v, (MSeq, MSet, MTuple)) and _multiline(v))
             if isinstance(v, MTuple) and deep and not block:
                 # (its structure 4 deeper, its continuation 8, CORR-4F1-2)
                 lines.append(pad + start + _nested(v, _tuple_str, v, indent + step, indent + step + len(start), "", indent + 2 * step))
@@ -9946,11 +9959,16 @@ def _inline(v, in_tuple=False):
     return _nested(v, _inline1, v, in_tuple) if _container(v) else _inline1(v, in_tuple)
 
 
+def _quoted(v):
+    """A string as a tuple shows it."""
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "\n").replace("\n", "\\n").replace("\t", "\\t") + '"'
+
+
 def _inline1(v, in_tuple):
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, str):
-        return '"' + v + '"' if in_tuple and not isinstance(v, _Cat) else v
+        return _quoted(v) if in_tuple and not isinstance(v, _Cat) else v
     if isinstance(v, MTuple):
         return "<" + ", ".join(_inline(x, True) for x in v) + ">"
     if isinstance(v, MRange):
@@ -10045,29 +10063,24 @@ def _items(v):
 _SPRINT = [None]
 
 
-_NOMOVE = [False]
 # (set while a tuple prints a part over lines: a record there is followed
 # by the tuple's ", " or ">", so its closer never takes column 80, _close)
 _FOLLOWED = [False]
 
 
-def _sprint_str(v, nowidth=True, col=None):
-    """v as Sprint and Sprintf's %o make it a string; nowidth=False: as
-    printf's %o writes it, without indentation but laid out on 80 columns
-    (checked against Magma 2.18)."""
+def _sprint_str(v):
+    """v as Sprint makes it a string, and %o in Sprintf's and printf's text."""
     old = _SPRINT[0]
-    _SPRINT[0] = (v, nowidth)
-    _NOMOVE[0] = not nowidth and bool(col)
+    _SPRINT[0] = (v,)
     try:
-        return _str(v, 0, col)
+        return _str(v, 0)
     finally:
         _SPRINT[0] = old
-        _NOMOVE[0] = False
 
 
 def _making_string():
     """Whether a string is being made: no width layout anywhere in it."""
-    return _SPRINT[0] is not None and _SPRINT[0][1]
+    return _SPRINT[0] is not None
 
 
 def _str(v, indent=0, col=None, tail=""):
@@ -10093,6 +10106,14 @@ def _str1(v, indent, col, tail):
     if isinstance(v, (_smat.Matrix, _MFFMat)) and (v.nrows() == 0 or v.ncols() == 0):
         m, n = v.nrows(), v.ncols()
         return "Matrix with %d row%s and %d column%s" % (m, "" if m == 1 else "s", n, "" if n == 1 else "s"), False  # (as Magma prints one)
+    if isinstance(v, (_AbGroup, _MPrime)):
+        # (its lines at the indentation it is printed at; in a string none of them is indented, its relations or
+        # generators neither)
+        lines = repr(v).split("\n")
+        if _making_string():
+            return "\n".join(l.lstrip(" ") for l in lines) + tail, True
+        lines[-1] += tail
+        return ("\n" + " " * indent).join(_wrap(l, indent if k else col, indent, indent) for k, l in enumerate(lines)), True
     if indent and (isinstance(v, _smat.Matrix) or getattr(v, "_is_ffmatrix", False) or _is_perm_group(v)):
         # (inside a collection: each line at the element's indentation)
         if _plain_rows(v) and not _making_string():
@@ -10121,19 +10142,19 @@ def _str1(v, indent, col, tail):
         # (as Magma lays a list out: an atomic element (or a list) goes on the line it reaches, after a space; any
         # other on a line of its own, 4 deeper, and so does the first atomic element after it; the closing *] on a
         # line of its own after such an element, else after a space; checked against Magma 2.18)
-        pad = " " * (indent + 4)
+        pad = " " * (indent + (0 if _SPRINT[0] is not None else 4))
         out, struct, after = "[*", any(not _atomic(x) and type(x).__name__ != "MList" for x in v), False
         for k, x in enumerate(v):
             comma = "," if k < len(v) - 1 else ""
             if _atomic(x) or type(x).__name__ == "MList":
                 # (a list beside an element on a line of its own is laid out 4 deeper)
-                text = _inline(x) if _atomic(x) else _str(x, indent + 4 if struct else indent)
+                text = _inline(x) if _atomic(x) else _str(x, len(pad) if struct else indent)
                 out += ("\n" + pad if after else " ") + text + comma
                 after = False
             else:
                 # (its comma as the tail, laid out with its last chunk, as in a sequence: a record followed by one
                 # never takes column 80 for its closer, _close)
-                out += ("\n\n" if k and _in_block(x) else "\n") + pad + _str(x, indent + 4, None, comma)
+                out += ("\n\n" if k and _in_block(x) else "\n") + pad + _str(x, len(pad), None, comma)
                 after = True
         return out + ("\n" + " " * indent + "*]" if struct else " *]"), False
     if isinstance(v, MRange) and len(v) == 1:
@@ -10191,7 +10212,7 @@ def _str1(v, indent, col, tail):
         # (its vectors laid out as vectors, the lines before them as text)
         lines = _inline(v).split("\n")
         return "\n".join((_rows_str if l[:1] == "(" else _wrap)(l, 0 if k else col, 0) for k, l in enumerate(lines)) + tail, True
-    if isinstance(v, (_MFFMat, _MPrime)):
+    if isinstance(v, _MFFMat):
         # (its rows under one another, at the indentation it is printed at)
         return ("\n" + " " * indent).join(repr(v).split("\n")) + tail, True
     if isinstance(v, _MCrvQuadrics):
@@ -10218,15 +10239,16 @@ def _str1(v, indent, col, tail):
     if _making_string():
         return _inline(v) + tail, True
     if isinstance(v, MTuple) and _SPRINT[0] is None and _nested(v, _holds_row, v):
-        # (a vector's rest goes on at the vector's own depth, _rest)
+        # (the rest of a vector or a polynomial goes on at its own depth, the tuple's at the indentation)
         chunks = _nested(v, _tuple_chunks, v, indent)
         return _flow(chunks[:-1] + [(chunks[-1][0] + tail, False, chunks[-1][2])], col, indent, indent), True
     return _wrap(_inline(v) + tail, col, indent + _extra(v), indent), True
 
 
 def _holds_row(v):
-    """Whether the tuple v holds a vector of plain entries, at any depth."""
-    return any(_nested(p, _holds_row, p) if isinstance(p, MTuple) else _plain_rows(p) for p in v)
+    """Whether the tuple v holds, at any depth, a value whose own rest goes on
+    deeper: a vector of plain entries, a polynomial, a permutation."""
+    return any(_nested(p, _holds_row, p) if isinstance(p, MTuple) else _plain_rows(p) or _extra(p) for p in v)
 
 
 def _tuple_chunks(v, indent):
@@ -10259,8 +10281,9 @@ def _plain_rows(v):
 
 
 def _in_block(v):
-    """Whether v is a matrix, or a tuple with such a part: an empty line follows it in a sequence or a tuple."""
-    return isinstance(v, _MATRICES) or getattr(v, "_is_ffmatrix", False) or isinstance(v, MTuple) and _nested(v, lambda: any(_in_block(p) for p in v))
+    """Whether v is a matrix, an abelian group or a tuple with such a part: an empty line follows it
+    in a sequence or a tuple."""
+    return isinstance(v, _MATRICES) or isinstance(v, _AbGroup) or getattr(v, "_is_ffmatrix", False) or isinstance(v, MTuple) and _nested(v, lambda: any(_in_block(p) for p in v))
 
 
 def _multiline(v, depth=0):
@@ -10330,15 +10353,11 @@ def _tuple_str(v, indent, col, tail, cont=None):
     for k, p in enumerate(v):
         sep = ">" + tail if k == len(v) - 1 else ", "
         if _multiline(p):
-            # (made before the text before it is laid out: printf's first
-            # chunk flag kept for that text, _sprint_str)
-            keep, _NOMOVE[0] = _NOMOVE[0], False
             _FOLLOWED[0] = isinstance(p, MRec)
             try:
                 first, rest = _str(p, indent).split("\n", 1)
             finally:
                 _FOLLOWED[0] = False
-            _NOMOVE[0] = keep
             c = flush(text, first, c)
             out.append("\n" + rest)
             c = len(rest) - rest.rfind("\n") - 1 if "\n" in rest else len(rest)
@@ -10514,11 +10533,8 @@ def _flow(chunks, first_col, cont, indent=None):
         # (a chunk may carry its own continuation column, a third element: see _defining_poly_str)
         text, space = chunk[0], chunk[1]
         cc = chunk[2] if len(chunk) > 2 else cont
-        # (the first chunk of a value printf writes after its own text is
-        # split where it doesn't fit, never moved: _sprint_str)
-        nomove, _NOMOVE[0] = _NOMOVE[0], False
         if text:
-            if not nomove and (2 * (c - indent) > WIDTH - indent and c > 2 * indent or c >= WIDTH - 1) and c > cc:
+            if (2 * (c - indent) > WIDTH - indent and c > 2 * indent or c >= WIDTH - 1) and c > cc:
                 if c + len(text) <= WIDTH:
                     out.append(text)
                     c += len(text)
@@ -10553,14 +10569,16 @@ def _wrap(text, first_col, cont, indent=0):
     if "\n" in text:
         lines = text.split("\n")
         return "\n".join(_wrap(l, first_col if k == 0 else 0, cont if k == 0 else 0) for k, l in enumerate(lines))
+    if "\t" in text:
+        text = (" " * first_col + text).expandtabs(8)[first_col:]
     if first_col + len(text) < WIDTH:
         return text
     words = text.split(" ")
     return _flow([(w, k < len(words) - 1) for k, w in enumerate(words)], first_col, cont, indent)
 
 
-def _format_line(vals):
-    # values on one line, but a new line after a structure (sequence,
+def _format_line(vals, blanks=0):
+    # values on one line (its first `blanks` columns taken), but a new line after a structure (sequence,
     # set, polynomial, ...), as Magma prints them
     out = ""
     for k, v in enumerate(vals):
@@ -10568,7 +10586,7 @@ def _format_line(vals):
             # (after a value on the line, a space where the line has room; after one that reached column 80,
             # nothing: the next value's own layout starts the new line, as Magma's (a long point, then the next
             # on the line below; a matrix or a "\n" with no blank line before it))
-            if _atomic(vals[k - 1]):
+            if _atomic(vals[k - 1]) or type(vals[k - 1]).__name__ == "MList":
                 out += " " if len(out) - (out.rfind("\n") + 1) < WIDTH else ""
             else:
                 out += "\n"
@@ -10576,7 +10594,7 @@ def _format_line(vals):
                 out += "\n"  # IsConsistent separates the solution and its kernel
             if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]) or _in_block(v):
                 out += "\n"  # a group starts on its own line, a matrix (or a tuple holding one) after an empty one
-        col = len(out) - (out.rfind("\n") + 1)
+        col = len(out) - (out.rfind("\n") + 1) + (0 if "\n" in out else blanks)
         # (ConjugacyClasses' sequence, as its table: printed as a value of
         # its own only, _str1)
         if col >= WIDTH and not isinstance(v, str):
@@ -10612,14 +10630,65 @@ def _flat(vals):
                 yield _HIDDEN
 
 
-def _print_values(vals, history=None):
+# print x : Level prints x as print x does, for values Magma prints alike at that level; what Sagebrush can write in
+# another form is below, and anything else is refused, never printed as if no level had been asked for.
+_SAME_AT = set("""RngInt FldRat FldRatElt RngUPol RngUPolRes RngSerLaur RngSerPow MonStg GrpAb FldCyc FldQuad Map RecFrmt UserProgram Cat
+    RngUPolElt RngMPolElt FldNumElt FldCycElt FldQuadElt FldFinElt RngIntResElt PtEll GrpAbElt FldFunRatUElt RngUPolResElt FldReElt FldComElt
+    AlgMatElt ModMatRngElt ModMatFldElt ModTupRngElt ModTupFldElt MatrixSpace_ Rec Assoc""".split())
+_MINIMAL_TOO = {"GrpPermElt", "FldRe", "FldCom"}
+_FULL_TOO = {"RngMPol", "FldFin", "CrvEll", "GrpPerm", "FldFunRat", "RngIntRes", "MModForms", "ModSym"}
+
+
+def _same_at(level, v):
+    """Whether Magma prints v at the level as it does without one (by its outputs, Magma 2.18-5)."""
+    if isinstance(v, bool):
+        return True
+    if isinstance(v, str):
+        return level != "Magma"
+    if isinstance(v, int):
+        return level != "Hex"
+    if level in ("Magma", "Latex", "Hex"):
+        return isinstance(v, (_Fraction, _MMPoly)) and level != "Latex"
+    if isinstance(v, (MTuple, MSeq, MSet, MRange)) or type(v).__name__ == "MList":
+        if level != "Minimal" and isinstance(v, MSeq) and v:
+            return False
+        nested = isinstance(v, MTuple) and any(isinstance(x, (MTuple, MSeq, MSet, MRange)) for x in v)
+        return isinstance(v, MRange) or not nested and all(_same_at(level, x) for x in v)
+    if isinstance(v, (_MSubspace, _MVectorSpace, _MFFVecSpace)):
+        return isinstance(v, _MSubspace) == (level != "Minimal")
+    name = str(_type_of(v))
+    return name in _SAME_AT or name in (_MINIMAL_TOO if level == "Minimal" else _FULL_TOO)
+
+
+def _at_level(level, v):
+    """v, or the text of v, as print v : level prints it; refused in words where Sagebrush hasn't Magma's form."""
+    if level in ("Default", "Debug") or _same_at(level, v):
+        return v
+    text = None
+    if level == "Hex":
+        ints = [v] if isinstance(v, int) else v if isinstance(v, MSeq) and v and all(_int(x) for x in v) else []
+        words = [("-" if x < 0 else "") + "0x" + format(abs(x), "X") for x in ints]
+        text = words[0] if isinstance(v, int) else "[ " + ", ".join(words) + " ]" if words else None
+    elif level == "Magma":
+        if isinstance(v, str):
+            text = _quoted(v) if "\r" not in v else None
+        elif isinstance(v, MSeq) and v and all(_int(x) for x in v):
+            text = "\\[ " + ", ".join(str(x) for x in v) + " ]"
+    if text is None or len(text) >= WIDTH:
+        raise MagmaError("printing a %s in the level %s is not supported yet" % (_type_of(v), level))
+    return text
+
+
+def _print_values(vals, history=None, level=None):
     # One history entry per successful top-level print, after all its operands have been evaluated.
     # A snapshot keeps a later indexed assignment from changing what $1 means.
     values = _collect(_flat(vals))
-    line = _format_line([v for v in values if v is not _NOVAL and v is not _HIDDEN])
+    blanks, _BLANKS[0] = _BLANKS[0] or "", ""
+    line = _format_line([v if level is None else _at_level(level, v) for v in values if v is not _NOVAL and v is not _HIDDEN], len(blanks))
+    _BLANKS[0] = blanks
     if history is not None:
         saved = Multi(_own(v) for v in values)
-    _sys.stdout.write(line)
+    _write(line)
     if history is not None:
         history.append(saved)
         # Magma 2.18-5: even after 1; 2; 3; 4; 5; the range in $4's error is [1 .. 3].
@@ -10658,7 +10727,7 @@ def _fixed(x, n):
     return ("-" if v < 0 else "") + whole + "." + frac
 
 
-def _sprintf(fmt, *args, where="printf", string=False):
+def _sprintf(fmt, *args, where="printf"):
     """printf's and Sprintf's format: %o (an object, default printing), %O
     (in the printing level the next argument names), %m (Magma's level),
     %h (an integer in hexadecimal), %%; a field width after the %, digits
@@ -10681,27 +10750,16 @@ def _sprintf(fmt, *args, where="printf", string=False):
         k += 1
         return args[k - 1]
 
-    col = [0]
-
-    def put(t, literal=False):
-        # (printf's own text is broken as Magma's session output breaks a
-        # line: a character that would be the 80th starts a new line after
-        # a backslash; Sprintf makes a string, never broken)
-        if literal and not string and t != "\n" and col[0] >= WIDTH - 1:
-            out.append("\\\n")
-            col[0] = 0
-        out.append(t)
-        col[0] = len(t) - t.rfind("\n") - 1 if "\n" in t else col[0] + len(t)
-
+    put = out.append
     while i < len(fmt):
         c = fmt[i]
         if c != "%":
-            put(c, True)
+            put(c)
             i += 1
             continue
         i += 1
         if fmt[i:i + 1] == "%":
-            put("%", True)
+            put("%")
             i += 1
             continue
         # the field width: -digits, digits or *
@@ -10748,16 +10806,22 @@ def _sprintf(fmt, *args, where="printf", string=False):
             if t is None:
                 raise MagmaError("printf's precision (%%.%do) for this real is not supported yet" % prec, where, blank)
         else:
-            # (Sprintf makes a string: no session layout; printf writes
-            # without indentation, _sprint_str)
-            # (from the column printf's line has got to, CORR-4F1 follow-up)
-            t = _sprint_str(x, string, None if string else col[0])
+            t = _sprint_str(x)
         put(t.ljust(-width) if width < 0 else t.rjust(width))
     return "".join(out)
 
 
 def _printf(fmt, *args):
-    _sys.stdout.write(_sprintf(fmt, *args))
+    # (the whole text is made first and then broken into lines, at its spaces, whatever came from a value, as Magma's)
+    lines = _sprintf(fmt, *args).split("\n")
+    for k, l in enumerate(lines):
+        if k:
+            _write("\n")
+        if l.strip(" "):
+            l, _BLANKS[0] = (_BLANKS[0] or "") + l, ""
+            _write(_wrap(l, 0, 0))
+        elif _BLANKS[0] is not None:
+            _BLANKS[0] += l
 
 
 def _time_start(shown=True):
@@ -10769,7 +10833,7 @@ def _time_end():
     import time
     start = _pos.pop()
     if start is not None:
-        _sys.stdout.write("Time: %.3f\n" % (time.time() - start))
+        _write("Time: %.3f\n" % (time.time() - start))
 
 
 def _time_left(n, value):
@@ -12406,6 +12470,8 @@ def Degree(f, sub=None):
         return max(f.v.numerator().degree(), f.v.denominator().degree())
     if isinstance(f, _sp.Polynomial):
         return f.degree()
+    if isinstance(f, _MMPoly):
+        return max(f._magma_degree(), 0)  # (0 of zero too in several variables; its TotalDegree is -1)
     if hasattr(f, "_magma_degree"):
         return f._magma_degree()
     if _is_perm_group(f) or isinstance(f, _MPerm):
@@ -14052,9 +14118,9 @@ def _poly_xgcd(name, a, b):
         s0, s1 = s1, s0 - q * s1
         t0, t1 = t1, t0 - q * t1
     if r0.is_zero():
-        return _multi([r0, s0 * 0, t0 * 0])
+        return _multi([r0, s0 * 0, t0 * 0], 2)
     u = P([_Fraction(1) / _Fraction(r0.leading_coefficient())])
-    return _multi([r0 * u, s0 * u, t0 * u])
+    return _multi([r0 * u, s0 * u, t0 * u], 2)  # (Magma prints two of the three)
 
 
 def Xgcd(*args):
@@ -16002,7 +16068,7 @@ def Sprint(x):
 
 
 def Sprintf(fmt, *args):
-    return _sprintf(fmt, *args, where="'Sprintf'", string=True)
+    return _sprintf(fmt, *args, where="'Sprintf'")
 
 
 # ------------------------------------------------------------------ finite fields
@@ -18747,10 +18813,11 @@ class _MPrime:
             raise MagmaError("printing a number field place is not supported yet", "'Decomposition'")
         O = self.P._K._maximal_order()
         gens = self._generators()
-        name = _global_name(O) or repr(O)
+        name = _global_name(O)
+        name = " of " + name if name else ""  # (an order that no variable holds isn't named)
         if len(gens) == 1:
-            return "Principal Prime Ideal of %s\nGenerator:\n    %r" % (name, gens[0])
-        return "Prime Ideal of %s\nTwo element generators:\n    %s" % (name, "\n    ".join(map(repr, gens)))
+            return "Principal Prime Ideal%s\nGenerator:\n    %r" % (name, gens[0])
+        return "Prime Ideal%s\nTwo element generators:\n    %s" % (name, "\n    ".join(map(repr, gens)))
 
     def _generators(self):
         K, p = self.P._K, self.P._p

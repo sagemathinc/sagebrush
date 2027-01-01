@@ -104,3 +104,11 @@ A subgroup that is computed has many sets of generators, and a coset many repres
 |---|---|---|
 | `[g : g in Alt(4)][1..5];` | `[ Id($), (1, 2)(3, 4), (1, 3, 2), (1, 4, 3), (2, 3, 4) ]` | the same, then `(2, 4, 3)` |
 | `#[g : g in Alt(4) \| Order(g) eq 3];` | `8` | `8` |
+
+## A prime number as a polynomial over the integers
+
+`IsIrreducible(P!2)` with `P<x> := PolynomialRing(Integers())` is `true`: `Z[x]/(2)` is `GF(2)[x]`, a domain. Magma 2.18-5 answers `false` there, and `true` for the same constant in a ring of two variables; its own `Factorization(P!2)` is `[ <2, 1> ]`.
+
+## A print level whose form is missing
+
+`print x: Level;` prints the forms of `Hex`, `Magma`, `Minimal` and `Maximal` that are checked against Magma 2.18-5, and refuses the others: "printing a GrpPerm in the level Minimal is not supported yet". It never prints the usual form as if it were the one asked for.
