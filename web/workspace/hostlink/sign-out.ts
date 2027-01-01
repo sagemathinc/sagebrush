@@ -312,6 +312,8 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   // (at a sign-out this browser's own chats' too: which panels were closed is the person's who closed them)
   edit(PANE_SHUT, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   edit(HOST_ANSWERS, (v) => without(v, (k) => goes(whose(v[k])) && (!out || old(v[k]?.at)) && (host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0]))));
+  // (with none left, no record either)
+  if (!tab) try { if (localStorage.getItem(HOST_ANSWERS) === "{}") localStorage.removeItem(HOST_ANSWERS); } catch {}
   if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !goes(whose(x)) || (!ids.has(x?.chat) && !chat(x?.chat))) : []));
   // (a sent one that says whose it is stays, for that account. Forgotten by the person: forgetSent)
   if (host !== undefined) for (const k of [HOST_SENT, HOST_READER]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => x?.host !== host || (k === HOST_SENT && !!x.of && !x.done)) : []));
