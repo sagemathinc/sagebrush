@@ -9973,7 +9973,41 @@ def _inline1(v, in_tuple):
     if (isinstance(v, _smat.Matrix) or getattr(v, "_is_ffmatrix", False)) and v.ncols() and any(
             not isinstance(x, (int, _Fraction)) for r in v._rows for x in r):
         return _matalg().text(v)
+    if _plain_rows(v) and isinstance(v, _smat.Matrix):
+        # (every entry, however many: Sage's repr names a matrix of 20 rows or 50 columns by its size only)
+        rows = [[str(x) for x in r] for r in v._rows]
+        w = max(len(c) for r in rows for c in r)
+        return _narrow("\n".join("[" + " ".join([c.rjust(w) for c in r]) + "]" for r in rows))
     return repr(v)
+
+
+def _narrow(text):
+    """The rows of a matrix (or a vector), given with their columns padded
+    to one width: as they are when a padded row fits on a line of WIDTH
+    columns, else with one space between the entries, as Magma writes them
+    (checked against Magma 2.18, the indentation not counted)."""
+    rows = text.split("\n")
+    if len(rows[0]) < WIDTH:
+        return text
+    return "\n".join(r[0] + " ".join(r[1:-1].split()) + r[-1] for r in rows)
+
+
+def _rest(rows):
+    """How much deeper the rest of a row goes on that doesn't fit on a line:
+    4 where the columns aren't padded (they wouldn't fit), else 0."""
+    wide = max(len(w) for r in rows for w in r[1:-1].split() or [""])
+    return 4 if len(rows[0][1:-1].split()) * (wide + 1) + 1 >= WIDTH else 0
+
+
+def _rows_str(text, col, indent, tail=""):
+    """Rows (_narrow's) laid out from column `col`, the later ones at the
+    indentation: the rest of a row that doesn't fit goes on at the
+    indentation when the columns are padded, 4 deeper when they aren't (but
+    not in printf's text), as Magma's."""
+    rows = text.split("\n")
+    cont = indent + (0 if _SPRINT[0] is not None else _rest(rows))
+    return ("\n" + " " * indent).join(_wrap(r + (tail if k == len(rows) - 1 else ""), indent if k else col, cont, indent)
+                                     for k, r in enumerate(rows))
 
 
 def _range_str(v):
@@ -10061,6 +10095,8 @@ def _str1(v, indent, col, tail):
         return "Matrix with %d row%s and %d column%s" % (m, "" if m == 1 else "s", n, "" if n == 1 else "s"), False  # (as Magma prints one)
     if indent and (isinstance(v, _smat.Matrix) or getattr(v, "_is_ffmatrix", False) or _is_perm_group(v)):
         # (inside a collection: each line at the element's indentation)
+        if _plain_rows(v) and not _making_string():
+            return _rows_str(_inline(v), col, indent, tail), True
         return ("\n" + " " * indent).join(_inline(v).split("\n")) + tail, True
     if isinstance(v, _smat.MatrixSpace_):
         # (a matrix's parent: Magma's matrix algebra or R/KMatrixSpace, not
@@ -10149,6 +10185,12 @@ def _str1(v, indent, col, tail):
         return o.strip() + "\n" + body + "\n" + " " * indent + c.strip(), False
     if isinstance(v, MRec):
         return v._str(indent, tail), True
+    if _plain_rows(v) and not _making_string():
+        return _rows_str(_inline(v), col, indent, tail), True
+    if isinstance(v, _MSubspace) and not indent and _SPRINT[0] is None:
+        # (its vectors laid out as vectors, the lines before them as text)
+        lines = _inline(v).split("\n")
+        return "\n".join((_rows_str if l[:1] == "(" else _wrap)(l, 0 if k else col, 0) for k, l in enumerate(lines)) + tail, True
     if isinstance(v, (_MFFMat, _MPrime)):
         # (its rows under one another, at the indentation it is printed at)
         return ("\n" + " " * indent).join(repr(v).split("\n")) + tail, True
@@ -10175,7 +10217,45 @@ def _str1(v, indent, col, tail):
         return _tuple_str(v, indent, col, tail), True
     if _making_string():
         return _inline(v) + tail, True
+    if isinstance(v, MTuple) and _SPRINT[0] is None and _nested(v, _holds_row, v):
+        # (a vector's rest goes on at the vector's own depth, _rest)
+        chunks = _nested(v, _tuple_chunks, v, indent)
+        return _flow(chunks[:-1] + [(chunks[-1][0] + tail, False, chunks[-1][2])], col, indent, indent), True
     return _wrap(_inline(v) + tail, col, indent + _extra(v), indent), True
+
+
+def _holds_row(v):
+    """Whether the tuple v holds a vector of plain entries, at any depth."""
+    return any(_nested(p, _holds_row, p) if isinstance(p, MTuple) else _plain_rows(p) for p in v)
+
+
+def _tuple_chunks(v, indent):
+    """The words of the tuple v for _flow: (text, space after it, the column
+    the rest goes on at).  The word a tuple begins with goes on at the
+    tuple's indentation, as Magma's."""
+    chunks = []
+    for k, p in enumerate(v):
+        if isinstance(p, MTuple) and p:
+            part = _nested(p, _tuple_chunks, p, indent)
+        else:
+            t = _inline(p, True)
+            cont = indent + (_rest([t]) if _plain_rows(p) else _extra(p))
+            part = [(w, True, cont) for w in t.split(" ")]
+        if k == 0:
+            part[0] = ("<" + part[0][0], True, indent)
+        part[-1] = (part[-1][0] + ("," if k < len(v) - 1 else ">"), k < len(v) - 1, part[-1][2])
+        chunks += part
+    return chunks
+
+
+def _plain_rows(v):
+    """Whether v is a matrix or a vector whose entries print without spaces
+    (integers, rationals, elements of a finite field): laid out by _rows_str."""
+    if isinstance(v, (_MFFMat, _MFFVec)):
+        return not v.F.explicit and (not isinstance(v, _MFFVec) or bool(v.v))
+    if isinstance(v, _MVector):
+        return bool(v)
+    return isinstance(v, _smat.Matrix) and v.ncols() > 0 and v.nrows() > 0 and all(isinstance(x, (int, _Fraction)) for r in v._rows for x in r)
 
 
 def _in_block(v):
@@ -10445,7 +10525,7 @@ def _flow(chunks, first_col, cont, indent=None):
                     text = ""
                 else:
                     out.append("\n" + " " * cc)
-                    c = cc
+                    c = indent = cc  # (on a line that goes on at cc, the half of the line is counted from there)
             # (by offsets: no copy of the rest of a long chunk for each line)
             i, n = 0, len(text)
             while i < n and c + n - i > WIDTH - 1:
@@ -10456,7 +10536,7 @@ def _flow(chunks, first_col, cont, indent=None):
                     # least one character, so that deep lines progress)
                     k = 0 if c == WIDTH - 1 and cc < WIDTH - 1 else 1
                 out.append(text[i:i + k] + "\\\n" + " " * cc)
-                i, c = i + k, cc
+                i, c, indent = i + k, cc, cc
             out.append(text[i:])
             c += n - i
         if space and c < WIDTH:
@@ -19149,7 +19229,7 @@ class _MVector(list):
     def __repr__(self):
         cells = [_inline(x) for x in self]
         w = max(len(c) for c in cells) if cells else 0
-        return "(" + " ".join(c.rjust(w) for c in cells) + ")"
+        return _narrow("(" + " ".join(c.rjust(w) for c in cells) + ")")
 
     def _with(self, o, op, name):
         # (vectors of one length over one ring: a Z-vector and a Q-vector
@@ -19940,7 +20020,8 @@ class _MFFVec:
     def __repr__(self):
         if not self.v:
             return "Matrix with 1 row and 0 columns"
-        return "(" + " ".join(_cells(self.F, self.v)) + ")"
+        text = "(" + " ".join(_cells(self.F, self.v)) + ")"
+        return text if self.F.explicit else _narrow(text)
 
     def _magma_index(self, i):
         if not _int_index(i):
@@ -20035,7 +20116,8 @@ class _MSubspace:
             w = max(len(c) for c in cells)
             cells = [c.rjust(w) for c in cells]
         lines = ["(" + " ".join(cells[i * self.n:(i + 1) * self.n]) + ")" for i in range(self.d)]
-        return head + "\nEchelonized basis:\n" + "\n".join(lines)
+        text = "\n".join(lines)
+        return head + "\nEchelonized basis:\n" + (text if self.ff and self.base.explicit else _narrow(text))
 
     def __eq__(self, o):
         return isinstance(o, _MSubspace) and (o.ff, o.base, o.n, o.rows) == (self.ff, self.base, self.n, self.rows)
@@ -20259,7 +20341,8 @@ class _MFFMat:
     def __repr__(self):
         m, n = self.nrows(), self.ncols()
         cells = _cells(self.F, [c for r in self.M._rows for c in r])
-        return "\n".join("[" + " ".join(cells[i * n:(i + 1) * n]) + "]" for i in range(m))
+        text = "\n".join("[" + " ".join(cells[i * n:(i + 1) * n]) + "]" for i in range(m))
+        return text if self.F.explicit or not m or not n else _narrow(text)
 
     def _magma_parent(self):
         return _MFFMatSpace(self.F, self.nrows(), self.ncols(), self.mod)
