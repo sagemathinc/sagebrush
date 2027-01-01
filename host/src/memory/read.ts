@@ -356,7 +356,9 @@ export function openReader(o: ReaderOptions) {
     const order: Kind[] = ["decision", "lesson", "procedure", "task", "fact", "profile", "brief"];
     const out: Note[] = [];
     let used = 0;
-    for (const k of order) for (const x of hits.filter((h) => h.n.kind === k)) {
+    // (the person's decisions first, then those with the most words of the message in their title, by kind only where that's the same)
+    const first = (n: Note) => (n.kind === "decision" ? 1 : 0), by = order.flatMap((k) => hits.filter((h) => h.n.kind === k)).sort((a, b) => first(b.n) - first(a.n) || (first(a.n) ? 0 : b.inHead.length - a.inHead.length));
+    for (const x of by) {
       const len = line(x.n).length + 40;
       // (one that's too long doesn't end it: a shorter one may go)
       if (out.length >= MATCH_MAX) return out;

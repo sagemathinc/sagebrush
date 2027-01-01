@@ -386,6 +386,12 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
     ok(!r3.includes(" task (by an agent"), "another agent's task doesn't come for words in common", r3.slice(-400));
     const pr = ft(Mx, "dddddddddddddddd", "see https://github.com/acme/walrus/pull/4321 please", S), c = ft(Mx, "eeeeeeeeeeeeeeee", "what became of 9f3c1ab7?", S), no = ft(Mx, "ffffffffffffffff", "what of walrus #43210 and 9f3c1abf?", S);
     ok(pr.includes("piece 5 ") && pr.split("\n- [").length === 2 && c.includes("piece 6 ") && !/ task /.test(no), "…but for its PR, or its commit, named in the message", [pr, c, no]);
+    // (its own task, by three words of its title, before three lessons that match by two; a decision before both)
+    { const Mr = open(join(home, "rank")), w = (n, by) => { t += 1000; return Mr.write(n, by).note; }, mine = w({ kind: "task", description: "otter ferry timetable draft" }, me), ids = (x) => [...x.matchAll(/\n- \[([^\]]+)\]/g)].map((m) => m[1]);
+      for (let i = 0; i < 4; i++) w({ kind: "lesson", description: `The otter ferry leaks ${i}` }, other);
+      const one = ids(ft(Mr, me.conversation, "how is the otter ferry timetable?", S)); ok(one.length === 3 && one[0] === mine.id, "the note with the most words of the message in its title comes first, an agent's own task too", one);
+      w({ kind: "lesson", description: "The otter ferry timetable is wrong" }, other);
+      const says = w({ kind: "decision", description: "An otter ferry may wait" }, other), two = ids(ft(Mr, "ab".repeat(8), "how is the otter ferry timetable?", S)); ok(two[0] === says.id, "…and a decision before it", [says?.id, two]); }
     const many = ft(Mx, "gggggggggggggggg", "my own walrus fact, all of them", S);
     ok(many.split("\n- [").length === 4 && many.length < 1150, "at most three notes that match, within 900 characters", [many.length, many]);
     // (off: a handoff, and once a line that says so, with what the person pinned and there's no room for)
