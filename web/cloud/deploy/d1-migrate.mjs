@@ -7,9 +7,9 @@
 //     database is planned with nothing named, so a file of this commit that it hasn't got stops the deploy.  (At a commit
 //     from before this script the shell leaves PROD's step too.)
 //     Asking for the list can create cf's own table, d1_migrations, in a database that has none yet.  A change that the
-//     database has and this commit doesn't know stops nothing, so a revert that takes a migration's file away can be
-//     deployed; and so a change that takes away what the served version still reads belongs after the deploy, never in its
-//     migrations (none does yet).
+//     database has and this commit doesn't know stops nothing here.  A revert keeps every migration file all the same:
+//     DEV's gate refuses a commit without one (gates.mjs ackRefusal).  A change that takes away what the served version
+//     still reads belongs after the deploy, never in its migrations (none does yet).
 //   - the step runs every database's before, then the applies, then every after: nothing is changed unless every
 //     database passed its before check.
 // Whenever a file is named, and always for PROD, every database of the mode is checked, and each step fails closed:
