@@ -196,7 +196,7 @@ try {
       await P.send("Input.insertText", { text });
       if (text.trim()) await P.ev('navigator.clipboard.writeText = async () => { throw new DOMException("Denied", "NotAllowedError"); }');
       if (await seen(`!!${copy}`, 3000)) await P.ev(`${copy}.click()`);
-      if (!text.trim()) ok(await P.ev(`window.__copy === ${JSON.stringify(text)}`), "even spaces and a line end alone can be copied");
+      if (!text.trim()) ok(await seen(`window.__copy === ${JSON.stringify(text)}`, 2000), "even spaces and a line end alone can be copied");
       else ok(await seen(`document.querySelector("#kept-said:not([hidden]) textarea")?.value === ${JSON.stringify(text)}`, 2000), "copying failed: all the text stays in a field to select and copy");
     }
     ok(copied && await P.ev(leave), "reloading asks after a failed copy but lets a successful one go");

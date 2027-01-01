@@ -8,7 +8,7 @@
 //     side meant, or a key twice.
 //   - Anything else, a board or a picture: null.
 //   - The version both were made from isn't known (each came here by another way, as by an earlier sync): only two of a
-//     notebook that are the same but for their runs.
+//     notebook that are the same but for their runs, where no cell has other results on each side.
 // Pure: no page, no store.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { splitNote } from "../notebook/nbformat.js";

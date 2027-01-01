@@ -2285,7 +2285,7 @@ try {
     const x = await newTab("mf-68a");
     const r1 = await inPage(x, `${START} await ws.mkdir(D);
       await put(D + "/same.txt", "same"); await put(D + "/differs.txt", "of x"); await put(D + "/x.txt", "only x"); await board(D + "/plan.board.json", ["one", "two"]);
-      await nbr(D + "/n.ipynb", "a = 1>1", "b = 2", "c = 3>x"); await nbr(D + "/other.ipynb", "x>x"); await nbr(D + "/here.ipynb", "came>"); await flag(D + "/here.ipynb");
+      await nbr(D + "/n.ipynb", "a = 1>1", "b = 2", "c = 3>x"); await nbr(D + "/ran.ipynb", "r = 1>x"); await nbr(D + "/other.ipynb", "x>x"); await nbr(D + "/here.ipynb", "came>"); await flag(D + "/here.ipynb");
       await put(D + "/deep/er/f.txt", "deep"); await put(D + "/gone.txt", "in Trash"); await ws.remove(D + "/gone.txt");
       await put(D + "/others.txt", "another account's"); const other = m.wsModule.identOf(await ws.stat(D + "/others.txt")), whose = await m.accountHash(${J(B)}); await store("meta", "readwrite", (s) => s.put(whose, "myfiles:made:" + other));
       ${ON} await boot({ device: "dev-x" });
@@ -2293,7 +2293,7 @@ try {
     ok(!r1.asked.bound && J(r1.asked.lease) === J([false, null]) && r1.asked.state === "other-sync" && !r1.asked.sync, `${what}: nothing is taken over before the person says that My files takes that sync's place`, r1.asked);
     ok(r1.then.bound && J(r1.then.lease) === J([true, "myfiles"]) && r1.syncs && J(r1.then.held) === J(["/others.txt"]), `${what}: …then all of it is, as that sync ends; held is only what was made as another account`, r1);
     await trySend(x);
-    const mine = { "/deep/er/f.txt": "deep", "/differs.txt": "of x", "/here.ipynb": "came>", "/n.ipynb": "a = 1>1 b = 2> c = 3>x", "/other.ipynb": "x>x", "/plan.board.json": "one,two", "/same.txt": "same", "/others.txt": "another account's", "/x.txt": "only x" };
+    const mine = { "/deep/er/f.txt": "deep", "/differs.txt": "of x", "/here.ipynb": "came>", "/n.ipynb": "a = 1>1 b = 2> c = 3>x", "/other.ipynb": "x>x", "/plan.board.json": "one,two", "/ran.ipynb": "r = 1>x", "/same.txt": "same", "/others.txt": "another account's", "/x.txt": "only x" };
     const sorted = (o) => J(Object.fromEntries(Object.entries(o).sort(([p], [q]) => (p < q ? -1 : 1))));
     ok(sorted(await show(x)) === sorted(mine), `${what}: the first browser's files are as they were`, await show(x));
 
@@ -2302,7 +2302,7 @@ try {
     await inPage(y, `${START} await ws.mkdir(D); await put(D + "/same.txt", "same"); await put(D + "/differs.txt", "of y"); await put(D + "/y.txt", "only y");
       await board(D + "/plan.board.json", ["?"]); await listOnly_(D + "/plan.board.json"); await put(D + "/x.txt", "?"); await listOnly_(D + "/x.txt"); await nbr(D + "/here.ipynb", "?"); await listOnly_(D + "/here.ipynb");
       await put(D + "/deep", "?"); await listOnly_(D + "/deep"); await board(D + "/never.board.json", ["?"]); await listOnly_(D + "/never.board.json");
-      await nbr(D + "/n.ipynb", "a = 1", "b = 2>2", "c = 3>y"); await nbr(D + "/other.ipynb", "y>y"); ${ON} await boot({ device: "dev-y" }); return true;`);
+      await nbr(D + "/n.ipynb", "a = 1", "b = 2>2", "c = 3"); await nbr(D + "/ran.ipynb", "r = 1>y"); await nbr(D + "/other.ipynb", "y>y"); ${ON} await boot({ device: "dev-y" }); return true;`);
     const y2 = await newTab("mf-68b");
     await inPage(y2, `${START} void boot({ device: "dev-y" }); await sleep(300); return true;`);
     await y.ev(`mf.lookOther().then((o) => mf.useHere(o))`);
@@ -2312,7 +2312,7 @@ try {
     for (let i = 0; i < 2; i++) { await quiet(y.ev(`mf.flush()`)); await quiet(y2.ev(`mf.flush()`)); }
     await quiet(Promise.any([y.until(`settled()`, 20000), y2.until(`settled()`, 20000)]));
     await trySend(x); await quiet(y.ev(`mf.flush()`)); await trySend(x);
-    const both = { ...mine, "/n.ipynb": "a = 1>1 b = 2>2 c = 3>y", "/y.txt": "only y" }, got = [await show(x), await show(y)];
+    const both = { ...mine, "/n.ipynb": "a = 1>1 b = 2>2 c = 3>x", "/y.txt": "only y" }, got = [await show(x), await show(y)];
     ok(!(await a.ev(`get("/t68/others.txt")`)) && got[0]["/others.txt"] && !("/others.txt" in got[1]), `${what}: another account's file stays in its browser, never sent`, got);
     delete both["/others.txt"]; delete got[0]["/others.txt"];
     // (this browser's copies: of the two whose contents differ)
@@ -2321,7 +2321,7 @@ try {
     const plain = got.map((o) => Object.fromEntries(Object.entries(o).filter(([p]) => !p.includes("(conflict"))));
     const seen = plain.map((o, i) => sorted({ ...both, ...(i ? { "/never.board.json": "(a name)" } : {}) }));
     ok(J(plain.map(sorted)) === J(seen), `${what}: in both browsers each file once: the same contents one file, a notebook's results of both, a name without contents Cloud's file, or a name still`, plain);
-    ok(copies[0].length === 2 && J(copies[0].sort()) === J(copies[1].sort()) && J(texts) === J([["of y", "y>y"], ["of y", "y>y"]]), `${what}: …and a conflict copy only where the contents differ`, { copies, texts });
+    ok(copies[0].length === 3 && J(copies[0].sort()) === J(copies[1].sort()) && J(texts) === J([["of y", "r = 1>y", "y>y"], ["of y", "r = 1>y", "y>y"]]), `${what}: …and a conflict copy only where the contents differ, or two results of one cell`, { copies, texts });
     const trash = [await x.ev(`ws.list("/Trash").then((l) => l.map((e) => e.path))`), await y.ev(`ws.list("/Trash").then((l) => l.map((e) => e.path))`)];
     ok(J(trash) === J([["/Trash/gone.txt"], []]), `${what}: nothing went to Trash by it`, trash);
     await closeTab(y2); await closeTab(y); await closeTab(x);
@@ -2410,11 +2410,12 @@ try {
       const arrived = async (p, code) => { await nb(p, [code]); const e = await ws.stat(p), made = await ws.fromHistory(e.ref); await change("notebooks", (s) => s.delete(e.ref), ws.main); await change("entries", (s) => s.put({ ...e, remote: true })); return made ? e.ref : null; };`;
     const show = (P) => P.ev(`(async () => { const o = {}; for (const e of await ws.list("/t72", { recursive: true })) { const c = e.remote ? null : await ws.read(e.path).catch(() => null); o[e.path.slice(4)] = !c ? "(not here)" : e.kind === "notebook" ? c.content.cells.map((x) => x.code + (x.outputs?.length ? ">" + x.outputs[0].text : "")).join() : new TextDecoder().decode(c.content); } return o; })()`);
     const x = await newTab("mf-72x");
-    await x.ev(`(async () => { ${START} await ws.mkdir("/t72"); await ran("/t72/ran.ipynb", "old"); await nb("/t72/brought.ipynb", ["of x"]); await put("/t72/newer.txt", "newest, in Cloud"); ${ON} await boot({ device: "dev-72x" }); return true; })()`);
-    await x.ev(`mf.lookOther().then((o) => mf.useHere(o))`); await quiet(x.until(`!!mf.sync`, 15000)); await trySend(x);
+    await x.ev(`(async () => { ${START} await ws.mkdir("/t72"); await ran("/t72/ran.ipynb", "old"); await ran("/t72/both.ipynb", "NEW"); await nb("/t72/brought.ipynb", ["of x"]); await put("/t72/newer.txt", "newest, in Cloud"); ${ON} await boot({ device: "dev-72x" }); return true; })()`);
+    // (Cloud has had the old result before the new one: only so is it known below which is the older)
+    await x.ev(`mf.lookOther().then((o) => mf.useHere(o))`); await quiet(x.until(`!!mf.sync`, 15000)); await trySend(x, 90000);
     await x.ev(`(async () => { ${START} await ran("/t72/ran.ipynb", "NEW"); return true; })()`); await trySend(x); await trySend(x);
     const y = await newTab("mf-72y");
-    const seen = await y.ev(`(async () => { ${START} await ws.mkdir("/t72"); await ran("/t72/ran.ipynb", "old");
+    const seen = await y.ev(`(async () => { ${START} await ws.mkdir("/t72"); await ran("/t72/ran.ipynb", "old"); await ran("/t72/both.ipynb", "old");
       ${ARRIVED}
       const refs = [await arrived("/t72/brought.ipynb", "of y"), await arrived("/t72/only.ipynb", "only y"), await arrived("/t72/fails.ipynb", "not made")]; fails = refs[2];
       // (data files as it leaves one whose newer version can't be had, or has no room)
@@ -2427,6 +2428,7 @@ try {
     await y.ev(`mf.lookOther().then((o) => mf.useHere(o))`); await quiet(y.until(`!!mf.sync`, 15000)); await trySend(y); await trySend(y); await trySend(x);
     const got = [await show(x), await show(y)], held = await y.ev(`mf.heldFiles()`), names = Object.keys(got[1]), copy = (of) => names.find((n) => n.startsWith(`/${of} (conflict`));
     ok(got[1]["/ran.ipynb"] === "f()>NEW" && got[0]["/ran.ipynb"] === "f()>NEW" && !copy("ran"), "72: a notebook run again in Cloud, here as it was before: Cloud's newer result, in both", got);
+    ok(got.every((o) => o["/both.ipynb"] === "f()>NEW" && o[copy("both")] === "f()>old" && Object.keys(o).filter((n) => n.startsWith("/both")).length === 2), "72: …with another result here than Cloud ever had: which is newer isn't known, so both are kept, once each, in both", got);
     ok(got[0]["/only.ipynb"] === "only y" && got[0]["/brought.ipynb"] === "of x" && got[1][copy("brought")] === "of y" && got[0][copy("brought")] === "of y", "72: one that sync brought and nobody opened here goes to Cloud like any other; where Cloud has another, both are kept", got);
     ok(got[0]["/after.txt"] === "after", "72: …and it holds up no other file", got);
     ok(held.includes("/t72/fails.ipynb") && !("/fails.ipynb" in got[0]), "72: one whose contents couldn't be made out of its history stays here, held", held);

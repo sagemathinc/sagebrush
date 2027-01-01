@@ -966,15 +966,18 @@ class NoRoom extends PathError {}
 /** …or, `FolderFull`, the folder a copy is to be made in holds no more folders. */
 class FolderFull extends NoRoom {}
 
+/** A file's name without its extension, and that (`conflictName`). */
+function stemOf(name: string): [string, string] {
+  const board = /\.board\.json$/i.exec(name), dot = board && board.index > 0 ? board.index : name.lastIndexOf(".");
+  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+}
 /** "dir/name (conflict, device).ext": the extension kept last; a dotfile's leading dot is part of its name; a board's
  *  ".board.json" is its extension whole, so its copy is a board too. The name shortened to fit, the whole path in `most`
  *  units too (an ending too long to be kept whole is cut with the rest); NoRoom if not even one letter of it does. */
 export function conflictName(path: string, device: string, taken: (p: string) => boolean, most = Infinity): string {
   const slash = path.lastIndexOf("/");
   const dir = path.slice(0, slash + 1), name = path.slice(slash + 1);
-  const board = /\.board\.json$/i.exec(name);
-  const dot = board && board.index > 0 ? board.index : name.lastIndexOf(".");
-  let [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  let [stem, ext] = stemOf(name);
   const enc = new TextEncoder();
   for (let n = 1; ; n++) {
     const suffix = ` (conflict, ${device}${n > 1 ? ` ${n}` : ""})`;
@@ -2442,6 +2445,8 @@ export class VolumeSync {
         const earlier = met && (await this.earlier(headSnap, p, mine, now, (until ??= performance.now() + EARLIER.ms)));
         if (earlier === "later") return earlier;
         const both = earlier ? { bytes: theirs } : this.o.merge(p, base, mine, theirs);
+        // (another device met the volume's with just this file, and it has a conflict copy's name there: no second one)
+        if (!both && met && (await this.asCopy(headSnap, p, mine))) return { bytes: theirs, mine: null };
         return both && { bytes: both.bytes, mine: both.keepCopy ? mine : null };
       };
       const readAhead = async (from: number) => {
@@ -3268,6 +3273,22 @@ export class VolumeSync {
       dir = p.slice(0, to);
       from = to + 1;
     }
+  }
+  /** Whether a conflict copy of `p` in `snap`, whichever device's, is exactly these bytes. (One whose name was shortened isn't
+   *  known for one: then there's a copy more.) */
+  private async asCopy(snap: Snapshot, p: string, bytes: Bytes): Promise<boolean> {
+    let at = "";
+    for (let to = p.indexOf("/"); to >= 0; to = p.indexOf("/", to + 1)) {
+      const name = p.slice(at ? at.length + 1 : 0, to);
+      if (!(await this.repo!.list(snap, at, this.fetch)).some((x) => x.name === name && x.type === "dir")) return false;
+      at = p.slice(0, to);
+    }
+    const [stem, ext] = stemOf(p.slice(at ? at.length + 1 : 0));
+    for (const x of await this.repo!.list(snap, at, this.fetch)) {
+      if (x.type !== "file" || x.size !== bytes.length || !x.name.startsWith(stem + " (conflict, ") || !x.name.endsWith(")" + ext)) continue;
+      if (await this.repo!.holds(snap, at ? `${at}/${x.name}` : x.name, bytes, this.fetch).catch(noLonger)) return true;
+    }
+    return false;
   }
   /** Whether the volume had exactly these bytes at `p` once (or what they are taken for: VolumeOptions.lacking), in the versions
    *  of it that led to HEAD's: as far back as `p` was there, and the volume keeps them, but no further than EARLIER (then both
