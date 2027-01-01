@@ -86,8 +86,8 @@ _OWN_WORDS = _re.compile(
 
 # (Magma's own errors that hold such words: numbers past its bounds, and a program's string said back)
 _MAGMAS = _re.compile(r"(?:Integer is|Limits are|Argument \d+ \(-?\d+\) is) too large|String \".*\" does not represent an? .*|Unknown verbose flag \".*\"", _re.S)
-# (and the one of Magma's that begins with a small letter)
-_GRAPH = _re.compile(r"argument \d+ does not yield a pair or a set or sequence of pairs in the map's graph")
+# (and the two of Magma's that begin with a small letter)
+_GRAPH = _re.compile(r"argument \d+ does not yield a pair or a set or sequence of pairs in the map's graph|x cannot be coerced into coefficient ring")
 # (what a message quotes is the program's: a name, a string)
 _QUOTED = _re.compile(r"\"[^\"]*\"|(?<![A-Za-z])'[^'\n]*'")
 

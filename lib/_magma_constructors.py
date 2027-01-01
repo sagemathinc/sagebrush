@@ -180,6 +180,28 @@ def _invariants(orders):
     return [d for d in ds if d > 1] + [0 for d in orders if not d]
 
 
+def abelian_question(name, A):
+    """What IsCyclic, Exponent, ... say of an abelian group, from its invariants d_1 | d_2 | ..., 0 for an infinite
+    cyclic factor (Magma 2.18-5, 20 groups)."""
+    d = _invariants(A.invs)
+    last = d[-1] if d else 1  # (the exponent, 0 for none)
+    if name == "Exponent":
+        return last
+    if name == "IsCyclic":
+        return len(d) <= 1
+    if name == "IsTrivial" or name == "IsPerfect":
+        return not d
+    if name == "IsElementaryAbelian":
+        return last == 1 or last > 1 and bool(_sa.is_prime(last))
+    if name == "IsSimple":
+        return len(d) == 1 and last > 1 and bool(_sa.is_prime(last))
+    if name == "FactoredOrder":
+        if not last:
+            raise MagmaError("This group has no finite order to factor", "'FactoredOrder'")
+        return _m.Factorization(_math.prod(d))
+    return True  # (nilpotent, soluble)
+
+
 class _AbGroupKey:
     """Use subgroup equality for set keys. Inclusion paths still need
     the identity of each group, even for two equal subgroups."""
@@ -616,7 +638,7 @@ def _ideal_or_quotient(kind, R, gens, pos):
         # (over the integers the inclusion too, as Magma's)
         return _multi([I, _m._MNaturalMap(I, R, rule=lambda x: x)]) if R is _ZZ else I
     if R is _ZZ and f >= 2:
-        Q = Integers(f)
+        Q, _ = Integers(f)
     elif R is not _ZZ and f.degree() > 0:
         Q = _MPolyQuotient(R, f.monic())
     else:

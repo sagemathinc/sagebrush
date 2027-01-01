@@ -299,9 +299,9 @@ TABLE = {
     "qExpansion": (["modular forms"], "The q-expansion of a modular form to a precision."),
     # elliptic curves
     "EllipticCurve": (["elliptic curves"], "An elliptic curve over the rationals or a finite field from its coefficients, or from a Cremona label."),
-    "Points": (["elliptic curves"], "The points of an elliptic curve over a finite field, the point at infinity first."),
+    "Points": (["elliptic curves"], "The points of an elliptic curve over a finite field, the point at infinity first; over the rationals those up to a given Bound."),
     "RationalPoints": (["elliptic curves"], "The points of an elliptic curve over a finite field; the same as Points."),
-    "IsPoint": (["elliptic curves"], "Whether an elliptic curve over a finite field has a point with first coordinate x, and such a point."),
+    "IsPoint": (["elliptic curves"], "Whether an elliptic curve has a point with first coordinate x, and such a point."),
     "IsSupersingular": (["elliptic curves"], "Whether an elliptic curve over a finite field is supersingular: its trace is divisible by the characteristic."),
     "IsOrdinary": (["elliptic curves"], "Whether an elliptic curve over a finite field is ordinary, that is, not supersingular."),
     "IsOrder": (["elliptic curves"], "Whether the point P on an elliptic curve has order exactly m."),
