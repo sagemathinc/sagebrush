@@ -95,6 +95,11 @@ chmod +x "$4/bin/start"
   const open = sock.filter((a) => !/sockets.*SB_RIGHTS=any/.test(may(...a, ...Array(3 - a.length).fill(""), { SB_FOLDERS: "any" })));
   ok(!open.length && may("/x", "/tmp", "", { SB_RIGHTS: "any" }) === "", "nor one where programs of the computer keep their sockets: that's SB_RIGHTS=any's alone", open);
 }
+// (the image that the setup page names: none, or one by its version and its sum)
+{
+  const { version, image, ...more } = JSON.parse(readFileSync(new URL("../docker/image.json", import.meta.url), "utf8"));
+  ok(!Object.keys(more).length && (version === null && image === null || /^\d+\.\d+\.\d+-[1-9]\d*$/.test(version) && image.startsWith(`ghcr.io/sagemathinc/sagebrush-host:${version}@sha256:`) && /@sha256:[0-9a-f]{64}$/.test(image)), "docker/image.json names no image, or one by version and sum", { version, image });
+}
 // (what isn't a disk, but the kernel's own view of the computer: by its name, and one that has no name there by its size. /proc plays that one)
 {
   const start = new URL("../docker/start.sh", import.meta.url).pathname;

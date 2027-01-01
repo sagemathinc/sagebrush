@@ -18,7 +18,7 @@ person's rights once they use it outside, and `git status` can be enough.
 docker run -d --name sagebrush --restart unless-stopped --cap-add NET_ADMIN --security-opt no-new-privileges \
   -v sagebrush-home:/home/agent -v sagebrush-own:/var/lib/sagebrush \
   --mount type=bind,src="$HOME/proj",dst="$HOME/proj" -e SB_ADDRESSES="$(hostname -I 2>/dev/null)" -e SB_RELAY_TOKEN \
-  IMAGE --name "$(hostname) in Docker" --relay wss://RELAY \
+  IMAGE --name "$(hostname) in Docker" --relay wss://RELAY --direct off \
   && docker exec sagebrush sagebrush-host pair
 ```
 
@@ -56,7 +56,7 @@ can open files outside the folders. And **a socket that a program of yours puts 
 `SB_SUDO=on` lets agents use `sudo` without a password. It's off at first, because with it none of the sentences about walls holds: not
 "only the folders you choose", and not "internet only". Before you turn it on:
 
-- **Some packages don't finish installing**, `postgresql`, `redis` and `chromium` among them: those that need a program with its owner's rights.
+- **A few packages don't finish installing**, `mariadb-server` and `redis` among them.
 - **Root in there reads and changes every file in the folders you share, as this computer's root**, also those that belong to other users.
 - **With ordinary Docker, a fault in Docker or in the system's kernel gives away the whole computer**, not only the shared folders.
 
@@ -65,7 +65,7 @@ docker run --rm IMAGE sudo-calls | docker run -d --name sagebrush --restart unle
   --cap-drop MKNOD --cap-drop SETFCAP --cap-drop FSETID --security-opt seccomp=/dev/stdin -e SB_SUDO=on \
   -v sagebrush-home:/home/agent -v sagebrush-own:/var/lib/sagebrush \
   --mount type=bind,src="$HOME/proj",dst="$HOME/proj" -e SB_ADDRESSES="$(hostname -I 2>/dev/null)" -e SB_RELAY_TOKEN \
-  IMAGE --name "$(hostname) in Docker" --relay wss://RELAY \
+  IMAGE --name "$(hostname) in Docker" --relay wss://RELAY --direct off \
   && docker exec sagebrush sagebrush-host pair
 ```
 
@@ -77,10 +77,10 @@ docker run --rm IMAGE sudo-calls | docker run -d --name sagebrush --restart unle
   To look for such programs all the same, on the computer itself: `find FOLDER -xdev -type f \( -perm -4000 -o -perm -2000 \) -ls`
 - A folder that has such a program in it already is refused, and so is such a program shared by itself, unless it's shared to be read only:
   root inside could change what the program does. So is a folder that can't be looked through whole. Don't put one there later either.
-- So a package that insists on such a program, or brings one along, doesn't finish. Of 19 usual ones 13 installed, `build-essential`, `nodejs`,
-  `r-base`, `octave`, `ffmpeg` and `default-jdk` among them. Six stayed half done: `mariadb-server`, `redis`, `postgresql`, `cron`, `emacs-nox`
-  and `chromium`. The next package installs all the same; apt speaks of the half done one each time until it's taken out (`sudo apt-get
-  purge` and its name). 32-bit programs don't run.
+- So a package that insists on such a program or folder doesn't finish. Of 19 usual ones 17 install, `build-essential`, `nodejs`, `postgresql`,
+  `chromium`, `r-base` and `octave` among them; `mariadb-server` and `redis` stay half done. The next package installs all the same; apt speaks
+  of the half done one each time until it's taken out (`sudo apt-get purge` and its name). 32-bit programs don't run.
+- `apt-get` leaves out what a package only recommends. To have it too: `sudo apt-get install --install-recommends NAME`.
 - `sudo` itself gets no upgrades inside: a newer image brings them.
 - Files that root inside makes in a shared folder are root's on the computer too.
 - To run something in the container later: `docker exec -u agent sagebrush ...`. Without `-u agent` it starts as root, and agents may have
@@ -94,6 +94,20 @@ docker run --rm IMAGE sudo-calls | docker run -d --name sagebrush --restart unle
 container aside, run the line you started it with once more with the change, and remove the old one when the new one runs. On the same
 volumes chats, sign-ins, what agents installed and the computer's key stay, and browsers find it as before. It prints no whole line to
 paste: from inside, where a folder lies on the computer isn't known for sure.
+
+**To update:** Sagebrush updates itself inside. For a newer image, which brings Debian's part, do the same with the new image on the line:
+
+```
+docker stop sagebrush && docker rename sagebrush sagebrush-before
+```
+
+then the line, and `docker rm sagebrush-before` when the new one runs. **To go back** as long as the one before is there:
+
+```
+docker rm -f sagebrush && docker rename sagebrush-before sagebrush && docker start sagebrush
+```
+
+What lies in the volumes stays as it is then, Sagebrush's own newer version too. The two never run at once, as they share the volumes.
 
 Docker's own word on the same, in which the container has no part (the folders, the network, the rights, the words given):
 
@@ -133,7 +147,7 @@ at a volume. Then `docker/entrypoint.sh` keeps the host running, restarts it for
   of the computer in their place is refused, whatever the words.
 - **Nobody is root** without `SB_SUDO=on`, so `sudo` and `apt-get` don't work, and say what does: `pip install`, `npm install -g` and `micromamba` (conda-forge's
   packages) install into the home folder, and stay there. Compilers and the usual libraries are in the image.
-- **Updates:** Sagebrush updates itself in its volume. Debian's part of the image is updated by making the container anew from a newer image.
+- **The image** that the setup page names is in `docker/image.json`: version and sum, or nothing as long as none is published.
 - **On a Mac** agents have Linux, not macOS. Nothing was tried there yet.
 
 Tests: `test/test-docker-entrypoint.mjs`, and `test/docker/run.mjs`, which needs a Linux computer with Docker that's thrown away: the line, a

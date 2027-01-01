@@ -1,5 +1,5 @@
-# Sagebrush in Docker, tried whole on GitHub's own Linux runners, both processors. On a push to the branch docker/try alone: it isn't on
-# master. No secret; it may only read the repository; it publishes nothing. The runners are thrown away.
+# Sagebrush in Docker, tried whole on GitHub's own Linux runners, both processors. On a push to the branch docker/try alone.
+# No secret; it may only read the repository; it publishes nothing. The runners are thrown away.
 #   the ordinary line in real ubuntu containers (host/test/docker/ordinary-line.sh);
 #   the image from the published programs, each checked against the signed manifest; the person's line; a browser; a turn;
 #   and what a hostile agent reaches from inside it (host/test/docker/run.mjs).

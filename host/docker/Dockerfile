@@ -41,6 +41,8 @@ RUN set -eu; find / -xdev -type f -perm /6000 ! -path /usr/bin/sudo -exec dpkg-s
   for f in /usr/lib/dbus-1.0/dbus-daemon-launch-helper /usr/bin/crontab /usr/sbin/exim4 /usr/bin/dotlockfile /usr/bin/dotlock.mailutils; do dpkg-statoverride --add root root 0755 $f; done; \
   echo 'path-exclude=/usr/lib/*/gstreamer1.0/gstreamer-1.0/gst-ptp-helper' >/etc/dpkg/dpkg.cfg.d/sagebrush; \
   install -d -m 1777 /run/postgresql; apt-mark hold sudo
+# (what packages only recommend isn't installed along with them: a mail server, and others that would need such a program)
+RUN printf '%s\n' '// For one package: sudo apt-get install --install-recommends NAME. For all: take this file away.' 'APT::Install-Recommends "false";' >/etc/apt/apt.conf.d/90sagebrush
 RUN useradd -m -u 1000 -s /bin/bash agent && install -d -o agent -g agent -m 700 /var/lib/sagebrush
 COPY programs/${TARGETARCH}/sagebrush-host programs/release /opt/sagebrush-host/
 COPY start.sh entrypoint.sh container.sh open.jq /opt/sagebrush-host/

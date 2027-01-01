@@ -363,7 +363,7 @@ jq -n --arg n "$SB_NETWORK" --arg f "$SB_FOLDERS" --arg r "$SB_RIGHTS" --arg all
   'def lines: split("\n") | map(select(. != ""));
   {v: 1, network: $n, any_folders: ($f == "any"), any_rights: ($r == "any"), all_rights: ($all == "1"), sudo: ($sudo == "on"), folders: ($folders | lines), read_only: ($ro | lines), others: ($others | lines), places: ($places | lines | map(split("\t") | {(.[0]): .[1]}) | add // {}), yours: ($yours | lines), addresses: ($own | lines), public: ($public | lines), not_taken: ($not_taken | lines), container: $id}' >"$R/container.new" && mv "$R/container.new" "$R/container.json"
 list "$(jq -r -f /opt/sagebrush-host/open.jq "$R/container.json")" | while IFS= read -r l; do say "$l"; done
-export HOME=/home/agent USER=agent LOGNAME=agent SHELL=/bin/bash PATH=/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin
+export HOME=/home/agent USER=agent LOGNAME=agent SHELL=/bin/bash PATH=/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin SB_HOST_CONTAINER=1
 # (with sudo, root in here has what apt needs and no more; without, nobody is root again)
 bound=-all nnp=--no-new-privs
 if [ "$SB_SUDO" = on ]; then
