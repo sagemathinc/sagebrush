@@ -190,9 +190,9 @@ export async function openInHome(a: Artifact) {
 //  before; a file within Home replaces it)
 /** A place that lies over the others, the message board (board.ts) or the bookmarks (bookmarks.ts), one at a time. `key`:
  *  its word in the address; whether it's shown; `pop`: Back or Forward went to another entry (true: it was this one's);
- *  `moved`: the place under it was drawn; `hide`: it goes, and the address with it, unless `say` is false. */
-export type OverPlace = { readonly key: string; readonly title: string; on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void; hide: (say?: boolean) => void };
-const place = (key: string, title: string, on: boolean): OverPlace => ({ key, title, on: on && uiNext(), pop: () => false, moved: () => {}, hide: () => {} });
+ *  `moved`: the place under it was drawn; `begun`: the page's start has put its own file under it, nobody opened one; `hide`: it goes, and the address with it, unless `say` is false. */
+export type OverPlace = { readonly key: string; readonly title: string; on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void; begun: () => void; hide: (say?: boolean) => void };
+const place = (key: string, title: string, on: boolean): OverPlace => ({ key, title, on: on && uiNext(), pop: () => false, moved: () => {}, begun: () => {}, hide: () => {} });
 export const boardPlace = place("board", "Board", startQ.has("board")), marksPlace = place("bookmarks", "Bookmarks", startQ.has("bookmarks") && !startQ.has("board"));
 const PLACES = [boardPlace, marksPlace];
 /** The one that's shown. */
@@ -229,7 +229,11 @@ export function toFront(chat: string, file?: string) {
   front = chat;
   if (NARROW.matches) step = true;
 }
-hooks.fileOpened.push((t, id) => toFront(t.id, id));
+let early: { place: Thread; file: string } | null = null; // (the last one the person opened before placeReady)
+hooks.fileOpened.push((t, id) => { toFront(t.id, id); if (!placeReady) early = { place: t, file: id }; });
+/** Whether what is shown as the page's start ends is a file that the person opened there meanwhile: it stays, and neither Home's
+ *  tab, nor what the chat had open last time, nor the file in the address comes over it. */
+export const openedEarly = () => uiNext() && early !== null && early.place === paneOf() && openArtifact === early.file;
 /** The person asked to see something in the chat: it's in front of its file, and none that was on its way comes over it.
  *  Whether one was in front. */
 export function toBack(): boolean {
@@ -277,7 +281,7 @@ export function takeFront() {
   const d = due;
   if (d && !fileMode && state.current === d.chat && current().artifacts.some((x) => x.id === d.file)) {
     if (!d.entry) queueMicrotask(() => { if (due === d) { setOpenArtifact(d.file); toFront(d.chat, d.file); renderArtifacts(); } }); // (after the chat's own step)
-    else { due = null; setOpenArtifact(d.file); front = d.chat; step = true; }
+    else { due = null; setOpenArtifact(d.file); overPlace()?.begun(); front = d.chat; step = true; }
   }
   if (fileMode || front !== state.current || openArtifact === null) { front = null; step = false; }
 }
@@ -558,14 +562,17 @@ export function mountHome() {
 }
 
 /** The place the address names, as the page's first full draw shows it (after the chat it names is made current):
- *  Home and its tab, or the chat; from now on the address follows the place. */
-export function startPlace() {
+ *  Home and its tab, or the chat and its file; `opened`: the person has opened another there already (openedEarly). From now
+ *  on the address follows the place. */
+export function startPlace(opened: boolean) {
   if (!uiNext()) return;
   // (unless Home was left already, for a chat: a host paired while the page was still starting)
   if (startHome !== null && fileMode) {
-    setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
+    if (!opened) setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
-  else if (!gone && !typedFirst() && startQ.has("chat") && startQ.has("file") && !startQ.has("task")) dueSoon({ chat: startQ.get("chat")!, file: startQ.get("file")!, entry: true });
+  else if (!opened && !gone && !typedFirst() && startQ.has("chat") && startQ.has("file") && !startQ.has("task")) dueSoon({ chat: startQ.get("chat")!, file: startQ.get("file")!, entry: true });
+  // (the board, or the bookmarks, asked for while the page was still starting: they stay)
+  if (!opened) overPlace()?.begun();
   placeReady = true;
   // (the address names a task over this chat, and the agent isn't connected yet)
   const task = startQ.get("task");

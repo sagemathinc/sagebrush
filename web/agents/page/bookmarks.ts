@@ -140,6 +140,7 @@ marksPlace.pop = (q) => {
   return true;
 };
 marksPlace.moved = () => { if (openArtifact !== under) hide(false); };
+marksPlace.begun = () => { under = openArtifact; };
 
 export function mountBookmarksPlace() {
   if (!uiNext()) return;
