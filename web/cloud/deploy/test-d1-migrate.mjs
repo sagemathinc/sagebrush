@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dbIds, dbOf, parseNamed, filesRefusal, parseList, pendingRefusal, plan, CONFIG, MAX_SPANS, d1Bindings, fleetIds, canonical } from "./d1-migrate.mjs";
+import { dbIds, dbOf, parseNamed, filesRefusal, parseList, pendingRefusal, plan, CONFIG, MAX_SPANS, d1Bindings, fleetIds, canonical, listsRead } from "./d1-migrate.mjs";
 import { PROD } from "./worker-config.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -174,8 +174,16 @@ test("the pending check, DEV: every pending file named (one applied by hand isn'
 
 const SHARE = ["web/share/migrations", "web/cloud/share/migrations"].flatMap((d) => readdirSync(ROOT + d).filter((f) => f.endsWith(".sql")).map((f) => `${d}/${f}`));
 const LAST = SHARE.sort((a, b) => (a.slice(a.lastIndexOf("/")) < b.slice(b.lastIndexOf("/")) ? -1 : 1)).at(-1), LAST_NAMED = JSON.stringify([{ name: LAST, sha256: sha(readFileSync(ROOT + LAST)) }]);
-test("nothing named (\"\" or []): no database planned in either mode, so no cf call and no token", () => {
-  for (const mode of ["dev", "prod"]) for (const raw of ["", " ", "[]"]) assert.deepEqual(plan(ROOT, mode, raw), { mode, dbs: {} });
+test("nothing named (\"\" or []): DEV plans no database, so no cf call and no token; PROD plans each, with none named", () => {
+  for (const raw of ["", " ", "[]"]) {
+    assert.deepEqual(plan(ROOT, "dev", raw), { mode: "dev", dbs: {} });
+    const { mode, dbs } = plan(ROOT, "prod", raw), ids = dbIds(config, "prod");
+    assert.deepEqual([mode, Object.keys(dbs), Object.values(dbs).map((d) => [d.id, d.named, d.namedFiles])], ["prod", ids.fleet ? ["share", "fleet"] : ["share"], [ids.share, ids.fleet].filter(Boolean).map((id) => [id, [], []])]);
+    assert.deepEqual([...dbs.share.files].sort(), [...SHARE].sort());
+  }
+  assert.equal(pendingRefusal("prod", "before", [], []), null);
+  assert.match(pendingRefusal("prod", "before", [], ["0021_x.sql"]), /\["0021_x\.sql"\], not exactly the files named \[\]: this commit has files that the database hasn't got, and none was named/);
+  assert.match(pendingRefusal("prod", "before", [], null), /fail closed/);
   // (still a bad mode or a bad input: refused)
   assert.match(plan(ROOT, "staging", "").reason, /no mode/);
   assert.match(plan(ROOT, "prod", "{").reason, /isn't JSON/);
@@ -221,13 +229,20 @@ test("the CLI: plan writes the flat dirs, the ids and the named files; check fai
   const run = (args, env = {}) => spawnSync(process.execPath, [fileURLToPath(new URL("./d1-migrate.mjs", import.meta.url)), ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...env } });
   try {
     const D = join(dir, "d1");
-    // (nothing named: the one-line note, plan.json only, no database dir or id for the step's loop to call cf on)
+    // (nothing named: for DEV the one-line note, plan.json only, no database dir or id for the step's loop to call cf on; for
+    // PROD each database's full dir and id, and no apply dir)
     for (const MIGRATIONS of ["", "[]"]) {
-      const e = run(["plan", "--mode", "prod", D], { MIGRATIONS });
+      const e = run(["plan", "--mode", "dev", D], { MIGRATIONS });
       assert.equal(e.status, 0, e.stdout + e.stderr);
       assert.match(e.stdout, /^no migrations named: D1 untouched/m);
       assert.deepEqual(readdirSync(D), ["plan.json"]);
-      assert.deepEqual(JSON.parse(readFileSync(join(D, "plan.json"), "utf8")), { mode: "prod", named: {} });
+      assert.deepEqual(JSON.parse(readFileSync(join(D, "plan.json"), "utf8")), { mode: "dev", named: {} });
+      assert.equal(listsRead(D), false, "no database planned: none was read");
+      const l = run(["plan", "--mode", "prod", D], { MIGRATIONS });
+      assert.equal(l.status, 0, l.stdout + l.stderr);
+      assert.match(l.stdout, /^prod share \([0-9a-f-]{36}\): \d+ migration files; named: none$/m);
+      assert.equal(readdirSync(join(D, "share")).length, SHARE.length);
+      assert.ok(existsSync(join(D, "share.id")) && !readdirSync(D).some((x) => x.endsWith("-apply")));
     }
     const p = run(["plan", "--mode", "prod", D], { MIGRATIONS: LAST_NAMED });
     assert.equal(p.status, 0, p.stdout + p.stderr);
@@ -246,6 +261,21 @@ test("the CLI: plan writes the flat dirs, the ids and the named files; check fai
     assert.equal(check("[]").status, 1);
     assert.equal(check('[{"name": "0021_x.sql"}]').status, 1);
     assert.equal(check("garbage").status, 1);
+    // (for the deploy's record: read only when before and after both passed, for every database; a check that fails later
+    // takes its own mark away, and a new plan takes them all)
+    const fleet = () => { if (dbIds(config, "prod").fleet) for (const phase of ["before", "after"]) { writeFileSync(log, "[]"); assert.equal(run(["check", D, "fleet", phase, log]).status, 0); } };
+    fleet();
+    assert.equal(check("[]", "after").status, 0);
+    assert.equal(listsRead(D), false);
+    assert.equal(check(`[{"name": "${base}"}]`).status, 0);
+    assert.equal(listsRead(D), true);
+    assert.equal(check("garbage", "after").status, 1);
+    assert.equal(listsRead(D), false);
+    assert.equal(check("[]", "after").status, 0);
+    assert.equal(listsRead(D), true);
+    assert.equal(run(["plan", "--mode", "prod", D], { MIGRATIONS: LAST_NAMED }).status, 0);
+    assert.equal(listsRead(D), false);
+    assert.equal(listsRead(join(dir, "none")), false);
     assert.equal(check("[]", "after").status, 0);
     assert.equal(run(["check", D, "nope", "before", log]).status, 1);
     // (the TESTS review: a database the plan has no entry for (PROD's fleet, while it has no id) is refused, even on an
@@ -266,7 +296,7 @@ test("the CLI: plan writes the flat dirs, the ids and the named files; check fai
 // (the step itself, check-workflow.mjs's reviewed script, run with a fake npx that records any call: nothing named, no
 // cf call and no token (none is set, and scan-log.mjs would refuse SCAN_NAMES without it); a file named, cf is called)
 import { d1StepLines } from "./check-workflow.mjs";
-test("the step's script: nothing named makes no cf call and needs no token; a named file calls cf", () => {
+test("the step's script: nothing named makes no cf call for DEV and needs no token, and PROD's database is asked; a named file calls cf", () => {
   const dir = mkdtempSync(join(tmpdir(), "d1-step-"));
   try {
     const bin = join(dir, "bin"), calls = join(dir, "calls");
@@ -281,6 +311,7 @@ test("the step's script: nothing named makes no cf call and needs no token; a na
       };
       for (const raw of ["", "[]"]) {
         const r = step(raw);
+        if (mode === "prod") { assert.notEqual(r.status, 0); assert.match(readFileSync(calls, "utf8"), /^cf d1 migrations list /); continue; }
         assert.equal(r.status, 0, r.stdout + r.stderr);
         assert.match(r.stdout, /no migrations named: D1 untouched/);
         assert.equal(existsSync(calls), false, `${mode} ${JSON.stringify(raw)}: cf was called`);
@@ -310,7 +341,7 @@ test("the step's script, run: apply's --dir holds only the named files; no apply
       `echo "$4 $5 $(basename "$7") $(ls "$7" | tr '\\n' ' ')" >> "${calls}"`,
       "echo '[WARNING] compat flags: []' >&2",
       `if [ "$4" = apply ]; then touch "${applied}"; echo "[{\"name\": \"${base}\", \"status\": \"ok\"}]"; exit 0; fi`,
-      `if [ "$(basename "$7")" = share ] && [ ! -f "${applied}" ]; then echo "\${STRAY:-}"; echo 'Migrations to apply:'; echo '[{"Name": "${base}"}]'; elif [ "$(basename "$7")" = fleet ] && [ -n "\${FLEET_PENDING:-}" ]; then echo '[{"Name": "0099_unnamed.sql"}]'; else echo '[]'; fi`,
+      `if [ "$(basename "$7")" = share ] && [ ! -f "${applied}" ] && [ -z "\${HAS:-}" ]; then echo "\${STRAY:-}"; echo 'Migrations to apply:'; echo '[{"Name": "${base}"}]'; elif [ "$(basename "$7")" = fleet ] && [ -n "\${FLEET_PENDING:-}" ]; then echo '[{"Name": "0099_unnamed.sql"}]'; else echo '[]'; fi`,
       "",
     ].join("\n"), { mode: 0o755 });
     const step = (mode, extra = {}) => {
@@ -339,11 +370,79 @@ test("the step's script, run: apply's --dir holds only the named files; no apply
         assert.match(f.stderr, /fleet before: the pending migrations are \["0099_unnamed\.sql"\]/);
         assert.deepEqual(f.calls.map((c) => c.split(" ")[0] + " " + c.split(" ")[2]), ["list share", "list fleet"], f.calls.join("\n"));
       }
+      // (nothing named: DEV asks nothing; PROD's share database hasn't got a file of this commit: stopped, nothing applied.
+      // With none pending it goes on, by lists alone)
+      if (mode === "prod") for (const MIGRATIONS of ["", "[]"]) {
+        const m = step(mode, { MIGRATIONS });
+        assert.notEqual(m.status, 0);
+        assert.match(m.stderr, /share before: the pending migrations are .*this commit has files that the database hasn't got, and none was named/);
+        assert.deepEqual(m.calls.map((c) => c.split(" ")[0]), ["list"]);
+        const g = step(mode, { MIGRATIONS, HAS: "1" }), n = ids.fleet ? 2 : 1;
+        assert.equal(g.status, 0, g.stdout + g.stderr);
+        assert.deepEqual(g.calls.map((c) => c.split(" ")[0]), Array(2 * n).fill("list"));
+      }
       const s = step(mode, { STRAY: "flags: []" });
       assert.notEqual(s.status, 0);
       assert.match(s.stderr, /isn't a JSON list of \{name\}: refused \(fail closed\)/);
       assert.ok(!s.calls.some((c) => c.startsWith("apply")), s.calls.join("\n"));
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (the step again, with Cloudflare's own cf, on databases in a temporary folder: --local, no sign-in, no network.  It's
+// web/cloud/site's, as in the deploy; without that install the row is left out, and in CI it must be there)
+const CF = join(ROOT, "web/cloud/site/node_modules/.bin/cf");
+test("the step's script with the real cf on a local database, nothing named: a file the database hasn't got stops PROD; one change more in the database than this commit knows goes on", { skip: !existsSync(CF) && !process.env.CI && "web/cloud/site isn't installed" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "d1-real-"));
+  const last = LAST.slice(LAST.lastIndexOf("/") + 1);
+  try {
+    const bin = join(dir, "bin"), home = join(dir, "home"), ids = dbIds(config, "prod");
+    mkdirSync(bin); mkdirSync(home);
+    // (npx cf d1 migrations <verb> <id> --dir <dir>: the same call, kept on this computer.  With --local this cf often
+    // prints its whole answer and then never ends, a watcher left open: once its list is closed and nothing more came on
+    // either stream for 3 s, it's ended here, and the answer counts.  One that ends by itself keeps its own exit code; one
+    // with no answer fails)
+    writeFileSync(join(bin, "npx"), `#!/bin/bash
+[ "$1" = cf ] || exit 9
+shift
+unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+O="${dir}/cf.out" E="${dir}/cf.err" rc=
+"${CF}" "$@" --local --persist-to "${join(dir, "state")}" > "$O" 2> "$E" &
+pid=$!
+for ((i = 0; i < 300; i++)); do
+  if ! kill -0 $pid 2>/dev/null; then rc=0; wait $pid || rc=$?; break; fi
+  if [ "$(tr -d '[:space:]' < "$O" | tail -c 1)" = "]" ] && [ $(($(date +%s) - $(stat -c %Y "$O"))) -ge 4 ] && [ $(($(date +%s) - $(stat -c %Y "$E"))) -ge 4 ]; then rc=0; break; fi
+  sleep 0.2
+done
+if [ -z "$rc" ]; then echo "cf gave no answer in a minute" >&2; rc=124; fi
+kill -9 $pid 2>/dev/null
+cat "$O"; cat "$E" >&2
+exit $rc
+`, { mode: 0o755 });
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, XDG_CONFIG_HOME: home, RUNNER_TEMP: dir, MIGRATIONS: "", SCAN_NAMES: "CLOUDFLARE_API_TOKEN", CLOUDFLARE_API_TOKEN: "a-fake-token-for-the-scan", CLOUDFLARE_API_BASE_URL: "http://127.0.0.1:9", NO_COLOR: "1", CF_SEND_TELEMETRY: "false" };
+    const apply = (id, files, more = {}) => {
+      const d = mkdtempSync(join(dir, "apply-"));
+      for (const f of files) cpSync(ROOT + f, join(d, f.slice(f.lastIndexOf("/") + 1)));
+      for (const [name, sql] of Object.entries(more)) writeFileSync(join(d, name), sql);
+      const r = spawnSync(join(bin, "npx"), ["cf", "d1", "migrations", "apply", id, "--dir", d], { cwd: dir, encoding: "utf8", env });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      // (and the database really has each of them, whatever the apply said)
+      const l = spawnSync(join(bin, "npx"), ["cf", "d1", "migrations", "list", id, "--dir", d], { cwd: dir, encoding: "utf8", env });
+      assert.deepEqual([l.status, l.stdout.trim()], [0, "[]"], l.stdout + l.stderr);
+    };
+    const step = () => spawnSync("bash", ["-e", "-c", d1StepLines("prod").map((l) => l.slice(10)).join("\n")], { cwd: ROOT, encoding: "utf8", env });
+    if (ids.fleet) apply(ids.fleet, readdirSync(ROOT + "web/cloud/fleet/migrations").filter((f) => f.endsWith(".sql")).map((f) => `web/cloud/fleet/migrations/${f}`));
+    apply(ids.share, SHARE.filter((f) => f !== LAST));
+    const less = step();
+    assert.notEqual(less.status, 0);
+    assert.equal(listsRead(join(dir, "d1")), false);
+    assert.ok(less.stderr.includes(`share before: the pending migrations are ["${last}"]`), less.stdout + less.stderr);
+    apply(ids.share, [LAST], { "9999_later.sql": "CREATE TABLE later_one (a INTEGER);" });
+    const more = step();
+    assert.equal(more.status, 0, more.stdout + more.stderr);
+    assert.equal(listsRead(join(dir, "d1")), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -367,7 +466,7 @@ test("the step's script at a commit without d1-migrate.mjs: empty input exits 0 
       for (const raw of [undefined, "", "  \n", "[]", " [ ] "]) {
         const r = step(raw);
         assert.equal(r.status, 0, `${mode} ${JSON.stringify(raw)}: ${r.stdout}${r.stderr}`);
-        assert.equal(r.stdout.trim(), "no migrations named: D1 untouched");
+        assert.equal(r.stdout.trim(), mode === "prod" ? "no migrations named, and no d1-migrate.mjs at this commit: D1 untouched and unchecked" : "no migrations named: D1 untouched");
         assert.equal(existsSync(calls), false, `${mode} ${JSON.stringify(raw)}: node or cf ran`);
       }
       const r = step(LAST_NAMED);
