@@ -26,6 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CLOUD_KIND } from "../cloud-volume/location.ts";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -238,7 +239,7 @@ try {
   ok("FV-html-run-newer", off2 === "Run its scripts" && !(await ev(ranNow(2))), "…changed since: off again", off2);
   const CLOUD = "cloud:team";
   await ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], bytes = new TextEncoder().encode(${JSON.stringify(its(3))}), mine = R.registered.get("machine:test"), file = { path: "/report.html", kind: "file", size: bytes.length, mtime_ms: 0, version: "1" }, no = async () => { throw new Error("no"); };
-    R.registered.set(${JSON.stringify(CLOUD)}, { ...mine, id: ${JSON.stringify(CLOUD)}, label: "Team", kind: "cloud", place: undefined, recent: async () => null, list: async (d) => (d === "/" ? [file] : []), read: async () => ({ bytes, version: "1", sha256: "1" }), versions: async (ps) => ps.map((path) => ({ path, version: "1" })), writeIfUnchanged: no, create: no, rename: no }); for (const f of [...R.watchers]) f(); __heard.length = 0; return true; })()`);
+    R.registered.set(${JSON.stringify(CLOUD)}, { ...mine, id: ${JSON.stringify(CLOUD)}, label: "Team", kind: ${JSON.stringify(CLOUD_KIND)}, place: undefined, recent: async () => null, list: async (d) => (d === "/" ? [file] : []), read: async () => ({ bytes, version: "1", sha256: "1" }), versions: async (ps) => ps.map((path) => ({ path, version: "1" })), writeIfUnchanged: no, create: no, rename: no }); for (const f of [...R.watchers]) f(); __heard.length = 0; return true; })()`);
   if (!(await until(`!!${row("report.html", CLOUD)}`, 1500).catch(() => false))) await press(`[...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === ${JSON.stringify(CLOUD)})`);
   await until(`!!${row("report.html", CLOUD)}`, 5000); await press(row("report.html", CLOUD)); await until(`__heard.includes("shown")`, 10000); const cloud = await said();
   ok("FV-html-cloud", cloud === "" && !(await ev(ranNow(3))), "…the same file in a Cloud folder: off, and no button for them", cloud);
