@@ -11,7 +11,8 @@ import { withKey } from "../share-client/link-key";
 import { linkKeys, linksHere } from "../share-client/link-keys";
 import { accountHash } from "../sync-protocol/protocol";
 import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, lossAtSignOut, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
-import { accountAsked, doubtHere, DOUBT_EVENT, DOUBT_KEY, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "./signed-in";
+import { goingHere, type Going, type Typed } from "./hostlink/going";
+import { accountAsked, accountsSeen, doubtHere, DOUBT_EVENT, DOUBT_KEY, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "./signed-in";
 import { showReloadNotice } from "./notice";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -370,14 +371,14 @@ const hostsHere = (): number => { try { const l = JSON.parse(localStorage.getIte
 /** What a sign-out means for them, in words; "" with none. */
 const hostsWords = (n = hostsHere()): string => (!n ? "" : n === 1 ? "This browser forgets your computer, and anything not yet sent to it. Pair it again next time." : `This browser forgets your ${n} computers, and anything not yet sent to them. Pair them again next time.`);
 
-/** Sign out, asked first: what stays, and what this browser forgets (its hosts, paired again after). Cancel has the
+/** Sign out, asked first: what this browser forgets (its hosts, paired again after). Cancel has the
  *  focus, so the Enter that chose Sign out in the menu doesn't also answer this. */
-export function askSignOut(opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null; /** instead of "Your files and chats stay." */ stays?: string } = {}): Promise<boolean> {
+export function askSignOut(opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null; /** what stays, where something is said of it */ stays?: string } = {}): Promise<boolean> {
   return new Promise((done) => {
     const dlg = accountDialog("Sign out?", opts), hosts = hostsWords();
     dlg.classList.add("sbacct-ask");
     const say = (text: string) => dlg.append(Object.assign(document.createElement("p"), { textContent: text }));
-    say(opts.stays ?? "Your files and chats stay.");
+    if (opts.stays) say(opts.stays);
     if (hosts) say(hosts);
     // (answered at the press: the dialog's close event waits for a frame)
     const [cancel] = footOf(dlg, ["Cancel", () => dlg.close()], ["Sign out", () => { done(true); dlg.close(); }]);
@@ -385,6 +386,20 @@ export function askSignOut(opts: { parent?: HTMLElement; returnFocus?: HTMLEleme
     cancel.className = "sbacct-plain";
     dlg.showModal();
     cancel.focus();
+  });
+}
+
+/** Asks `text`, which ends with "Sign out anyway?". Stay has the focus. */
+function askLost(text: string, parent?: HTMLElement): Promise<boolean> {
+  return new Promise((done) => {
+    const dlg = accountDialog("Sign out?", { parent });
+    dlg.classList.add("sbacct-out", "sbacct-lost");
+    dlg.append(Object.assign(document.createElement("p"), { textContent: text.replace(/ ?Sign out anyway\?$/, "") }));
+    const [stay] = footOf(dlg, ["Stay", () => dlg.close()], ["Sign out anyway", () => { done(true); dlg.close(); }]);
+    dlg.addEventListener("close", () => done(false));
+    stay.className = "sbacct-plain";
+    dlg.showModal();
+    stay.focus();
   });
 }
 
@@ -625,7 +640,7 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  (askSignOut; `asks`: whether it isn't). `more`: what else the person is told.
  *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
  *  something begun here may still make this browser one of the account's. */
-type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+type PageHooks = { /** keeps what was typed a moment ago, and says how many messages this browser has no room for, so only the page has them */ words?: () => number; opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -634,6 +649,23 @@ const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch {
 export const unsavedQuestion = (n: number, then = "Sign out anyway?") =>
   `${n === 1 ? "An open file has" : `${n} open files have`} changes that aren't saved (changed elsewhere meanwhile, or the save failed). ` +
   `Leaving this page drops ${n === 1 ? "them" : "those changes"}: stay to copy or keep them. ${then}`;
+
+const cut = (name: string) => { const c = [...name.trim()]; return c.length > 60 ? `${c.slice(0, 59).join("").trimEnd()}…` : c.join(""); };
+/** What a sign-out asks when it takes what isn't sent or saved yet (hostlink/going.ts; null: that can't be told). null: it takes
+ *  nothing. A file has its folder where its name alone could be another's. */
+export function goingQuestion(g: Going | null): string | null {
+  const then = " Sign out anyway?";
+  if (!g) return "This browser can't tell whether it still holds messages you haven't sent, or text you typed in a file that isn't saved there. Signing out deletes any." + then;
+  const n = (k: number, one: string, more: string) => (k ? [k === 1 ? one : `${k} ${more}`] : []), one = (f: Typed) => g.files.filter((x) => cut(x.name) === cut(f.name)).length === 1;
+  const names = g.files.map((f) => `"${cut(f.name)}${!one(f) && f.folder ? ` in ${cut(f.folder)}` : ""}${f.on && ` on ${cut(f.on)}`}"`), rest = names.length - 5;
+  const all = [...n(g.messages, "a message", "messages"), ...n(g.sent, "a sent message with no answer yet", "sent messages with no answer yet"), ...n(g.answers, "an answer", "answers"), ...n(g.posts, "a post", "posts"), ...n(g.notes, "a note", "notes"),
+    ...(names.length ? [`what you last typed in ${list([...names.slice(0, 5), ...n(rest > 0 ? rest : 0, "1 more file", "more files")])}`] : [])];
+  const says = [...(all.length ? [`Signing out deletes what isn't sent or saved yet: ${list(all)}. To keep it, stay, and send or save it first.`] : []),
+    ...(g.boards.length ? [`${list(g.boards.map((b) => `"${cut(b)}"`))} ${g.boards.length === 1 ? "is" : "are"} still open. What was typed there last and isn't saved yet is deleted. To keep it, stay, and click outside the note.`] : []),
+    ...(g.others ? ["What was typed here with another account isn't deleted: it stays in this browser, for that account."] : [])];
+  return says.length ? says.join(" ") + then : null;
+}
+const list = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
 
 /** What a sign-out asks when changes haven't reached Cloud. */
 export const unsentQuestion = (n: number) =>
@@ -789,10 +821,10 @@ function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about bookmarks, notes and posts that go with a
  *  sign-out, as no host has them or that can't be told, and about the keys of private links. Whether to sign out. */
-export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean>; links?: () => Promise<boolean> } = {}): Promise<boolean> {
+export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; lost?: (text: string) => boolean | Promise<boolean>; ms?: number; leave?: () => Promise<boolean>; links?: () => Promise<boolean> } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
-  const ask = o.confirm ?? ((t: string) => confirm(t));
+  const ask = o.confirm ?? ((t: string) => confirm(t)), lost = o.lost ?? o.confirm ?? askLost;
   // (this browser's copies of an account's files are here, and what deletes them isn't yet)
   const opening = o.unsent ? null : hooks.opening?.() ?? null, open = opening ? await untilOpen(opening) : "on";
   if (open === "stay") return false;
@@ -800,14 +832,33 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   // (an open file's edit the flush couldn't save (refused: changed elsewhere since) is lost by the reload: asked first; or
   //  once what's open is let go of, which keeps such an edit in a copy)
   const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
+  // (what was typed and isn't sent or saved goes: named before, and again only if letting go of what's open left more of it)
+  let told: string | null = null;
+  // (My files' own question, where it's asked, is about the whiteboards open elsewhere too, and what is still open may become a
+  //  copy as its tab lets go of it: named only once that's done, if it's still kept as text)
+  let asks = !o.unsent && open !== "keep" && !!hooks.asks?.();
+  const goes = async (whole: boolean) => {
+    let only = 0;
+    try { only = hooks.words?.() ?? 0; } catch {}
+    const g = await goingHere(asks, whole).catch(() => null), text = goingQuestion(g && { ...g, messages: Math.max(g.messages, only) });
+    return text === null || text === told || lost((told = text));
+  };
   // (asked last, but before anything open is let go of)
-  const leave = async () => (await mayForget(false, ask)) && (await (o.links ?? linksMayGo)()) && (!o.leave || ((await o.leave()) && !drops()));
+  const leave = async () => (await mayForget(false, ask)) && (await (o.links ?? linksMayGo)()) && (await goes(!asks)) && (!o.leave || ((await o.leave()) && !drops() && (await goes(!asks))));
   if (!o.leave && drops()) return false;
   // (what stays here was said, and what wasn't sent)
   if (open === "keep") return leave();
   const n = unsent ? await unsent().catch(() => null) : 0;
   const asked = o.unsent ? null : hooks.signOut?.(n, leave, hostsWords());
-  if (asked) return asked;
+  if (asked) {
+    if (!(await asked)) return false;
+    if (await goes(true)) return true;
+    // (the files here are let go of by now: opened again)
+    location.reload();
+    return false;
+  }
+  // (it doesn't ask after all: nobody asks about what is open but this)
+  asks = false;
   if (!o.unsent && (await hooks.begun?.().catch(() => false)) && !ask(BEGUN_QUESTION)) return false;
   return (n === null ? ask(UNKNOWN_QUESTION) : !(n > 0) || ask(unsentQuestion(n))) && (await leave());
 }
@@ -818,20 +869,21 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
 async function signOut(leave?: () => Promise<boolean>): Promise<void | boolean> {
   // (not signed out after all: the page stays)
   if (!(await signOutGuard({ leave }))) return false;
+  await forgetAs(() => fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }));
+  location.reload();
+}
+async function forgetAs(ask: () => Promise<unknown>, keysToo = true): Promise<void> {
+  // (the computers here may still be the account's before, a moment after another one signed in: what is marked as its own stays)
+  const owner = ownerNow(), theirs = owner !== null && (await accountHash(owner)) !== accountsSeen().who;
   // (nobody is signed in here from now: no file made meanwhile is the account's (signed-in.ts))
   await setSignedInHere(null);
-  await forgetHosts(() => fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }), askSite);
+  await forgetHosts(ask, askSite, keysToo, theirs);
   await deleteDb(SITE_KEY_DB);
-  location.reload();
 }
 /** What this browser forgets once signed out: who was signed in (so every tab closes that account's files), its paired
  *  hosts (as above; the site has signed out already, so there is nothing left to ask it for, only who is signed in now),
  *  and its site keys. */
-async function forgetHere(keysToo = true): Promise<void> {
-  await setSignedInHere(null);
-  await forgetHosts(async () => {}, askSite, keysToo);
-  await deleteDb(SITE_KEY_DB);
-}
+const forgetHere = (keysToo = true): Promise<void> => forgetAs(async () => {}, keysToo);
 /** …once the account has been deleted, and its private links with it: their keys go. Any other key here is another account's, and
  *  nobody has asked about those: they stay, as when this browser can't tell whose they are. */
 async function forgetDeleted(account: string): Promise<void> {
@@ -852,7 +904,7 @@ async function everywhere(account: string, at: { parent: HTMLElement; returnFocu
   // (asked about edits and My files' changes first, as Sign out asks: before anything is signed out, devices too; not
   //  once the dialog is closed, which stops it)
   // (nor is Sign out's own question about My files asked in it: that one deletes this browser's copies, and this may stay)
-  const guarded = (go: () => Promise<boolean>) => leave(async () => (await signOutGuard({ confirm: (t) => dlg.open && confirm(t), links: async () => dlg.open && (await linksMayGo()) && dlg.open, unsent: pageHooks().unsent ?? (async () => 0) })) && (await go()));
+  const guarded = (go: () => Promise<boolean>) => leave(async () => (await signOutGuard({ confirm: (t) => dlg.open && confirm(t), lost: async (t) => dlg.open && (await askLost(t, at.parent)) && dlg.open, links: async () => dlg.open && (await linksMayGo()) && dlg.open, unsent: pageHooks().unsent ?? (async () => 0) })) && (await go()));
   const dlg: HTMLDialogElement = m.openSignOutEverywhere({ account, leave: guarded, forget: forgetHere, signedOut: async () => { await forgetHere(); location.reload(); }, dialog: (title, mayClose) => accountDialog(title, at, mayClose) });
   // (found signed out already: the dialog says so and the page isn't loaded again by it; it is once the dialog closes, if
   //  it has that account's files open)

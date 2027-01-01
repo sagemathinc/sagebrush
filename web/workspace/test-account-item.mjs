@@ -209,13 +209,13 @@ try {
   };
   const plain = await askOut();
   await shot("notebook-sign-out");
-  check(J(plain) === J({ title: "Sign out?", says: ["Your files and chats stay."], buttons: ["Cancel", "Sign out"], on: "Cancel" }), "Sign out asks first, Cancel focused", plain);
+  check(J(plain) === J({ title: "Sign out?", says: [], buttons: ["Cancel", "Sign out"], on: "Cancel" }), "Sign out asks first, Cancel focused", plain);
   await press("Escape", "Escape", 27);
   await sleep(500);
   check(await ev(`!${ASK} && window.__before === 1 && document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`) && !logouts.length, "…Escape: still signed in, the focus back on the account's button", logouts);
   await ev(`localStorage.setItem("sb-hosts-v1", JSON.stringify([{ id: "a" }, { id: "b" }]))`);
   const two = await askOut();
-  check(/^This browser forgets your 2 computers, .*Pair them again/.test(two?.says[1] ?? ""), "…with hosts paired: that they're forgotten", two);
+  check(/^This browser forgets your 2 computers, .*Pair them again/.test(two?.says[0] ?? ""), "…with hosts paired: that they're forgotten", two);
   await ev(`${ASK}.querySelector(".sbacct-foot button").click()`);
   await sleep(500);
   check(await ev(`!${ASK} && window.__before === 1 && localStorage.getItem("sb-hosts-v1") !== null`) && !logouts.length, "…Cancel: still signed in, the hosts still there", logouts);

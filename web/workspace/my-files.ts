@@ -39,6 +39,7 @@ import { Feed } from "./my-files-feed";
 import { longWait } from "./volume-following";
 import { NotWhole, ReadBack } from "./my-files-read";
 import { Room, choose, isPhone, roomOf, setting, type Coming, type Setting } from "./my-files-room";
+import { typedBeside } from "./my-files-typed";
 import { docText, myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
 import { isElsewhere } from "./row-meta";
 import { notePast, readMyFiles, readPast, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
@@ -974,7 +975,7 @@ export class MyFiles {
   // ---- the end of this browser's copy
   /** The copies here of what is in Cloud for certain (my-files-read.ts) deleted, with their history; what was never read
    *  back from there, was changed since, or isn't My files' stays, and so does Trash; so does what a tab still has open
-   *  (`open`), for what is typed there may not be in it yet. Every tab lets go of its open files first, each saved or kept in
+   *  (`open`), for what is typed there may not be in it yet, and one with typed text beside it that isn't in it (`typed`). Every tab lets go of its open files first, each saved or kept in
    *  a copy, and none syncs meanwhile, or nothing is deleted. `read`: what isn't in Cloud yet is sent first, and what wasn't
    *  read back is. Afterwards this browser is a copy that has nothing yet but what the person did and Cloud hasn't: a file
    *  they removed is still to be removed there (VolumeSync.forget). `hold`: once done, no tab goes on until this page is gone
@@ -984,8 +985,8 @@ export class MyFiles {
    *  many were looked at. `done`: false, nothing was deleted.
    *  `long`: those that stay because their names are too long to go through Trash; `trash`: the ones of them that could go
    *  if Trash were empty. */
-  async clear(o: { read?: boolean; hold?: boolean; closed?: boolean; at?: (n: number, of: number) => void } = {}): Promise<{ done: boolean; wiped: number; kept: number; open: string[]; long?: string[]; trash?: string[]; why?: "asked" | "missing" | "closed" | "page" }> {
-    const none = async () => ({ done: false, wiped: 0, kept: await this.left(), open: [] });
+  async clear(o: { read?: boolean; hold?: boolean; closed?: boolean; at?: (n: number, of: number) => void } = {}): Promise<{ done: boolean; wiped: number; kept: number; open: string[]; typed: string[]; long?: string[]; trash?: string[]; why?: "asked" | "missing" | "closed" | "page" }> {
+    const none = async () => ({ done: false, wiped: 0, kept: await this.left(), open: [], typed: [] });
     if (!this.sync || this.clearing || !(await this.only())) return none();
     let done = false;
     try {
@@ -1015,6 +1016,7 @@ export class MyFiles {
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
       const files = await read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
+      const typed = (await typedBeside(this.h.ws)).filter((p) => files.delete(p.slice(1).normalize("NFC")));
       const sure = await read.inCloud(files, (n) => o.at?.(n, files.size)).catch((e) => { console.warn("my files: is it all in Cloud?", e); return e instanceof NotWhole ? "missing" as const : e instanceof NeedsKeys || this.view.need ? "closed" as const : (e as { kind?: string })?.kind === "Unsupported" ? "page" as const : "asked" as const; });
       if (typeof sure === "string") {
         // (another account may be signed in here before the next sync)
@@ -1031,7 +1033,7 @@ export class MyFiles {
       if (wiped) await Promise.all([this.index?.drop(), this.looked?.drop()]).catch((e) => console.warn("my files: the index kept here", e));
       done = true;
       this.keepNotes([]);
-      return { done, wiped, kept: await this.left(), open: stay, ...(long.length ? { long: long.map((x) => x.path), trash: long.filter((x) => x.trash).map((x) => x.path) } : {}) };
+      return { done, wiped, kept: await this.left(), open: stay, typed, ...(long.length ? { long: long.map((x) => x.path), trash: long.filter((x) => x.trash).map((x) => x.path) } : {}) };
     } finally {
       if (!o.hold || !done) await this.goOn();
     }

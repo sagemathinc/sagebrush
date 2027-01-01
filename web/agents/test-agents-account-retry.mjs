@@ -14,7 +14,7 @@ const { ok, done } = check("agents-account-retry"), here = import.meta.dirname, 
 // ---- the page's modules, in one script that each tab runs for itself; what they only pass on to is left out
 const NONE = "() => {}", stubs = {
   "page/my-files": { browsersLook: NONE, myBrowsers: NONE, onMyFiles: NONE, setAccount: NONE },
-  "page/afresh": { asks: NONE }, "page/dom": { CLOSE_MENUS: `"x"`, hushToasts: NONE }, "page/render": { copyText: NONE }, "page/drafts": { flushDrafts: NONE },
+  "page/afresh": { asks: NONE }, "page/dom": { CLOSE_MENUS: `"x"`, hushToasts: NONE }, "page/render": { copyText: NONE }, "page/drafts": { draftsUnkept: NONE, flushDrafts: NONE },
   "page/global": { hasGlobal: NONE, reopenGlobal: NONE, shutGlobal: NONE }, "page/kept-files": { flush: NONE }, "page/questions": { keepAnswers: "() => []" },
   "page/unsent": { unsentSaid: NONE, wordsFor: NONE }, "page/host-live": { hasHostLinks: "() => !!globalThis.linked", letGoOfHosts: "() => { globalThis.linked = false; }", onNotAdmitted: "new Set()", ourHosts: NONE },
   "page/state": { draftOf: "null", editor: "{}", workspace: "null" }, "page/session": { save: "() => {}", session: "{}", state: "{ threads: [] }" }, "page/ui-flag": { uiNext: "() => !globalThis.oldPage" },
