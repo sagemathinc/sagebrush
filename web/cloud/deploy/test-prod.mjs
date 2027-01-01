@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { order, floor, artifactFloor, verifyServed } from "./prod.mjs";
 import { artifactRules, policyFor, RULE_PAGES } from "./page-rules.mjs";
+import { madeBy, note, versionsOf } from "./prod-versions.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -156,7 +157,7 @@ test("prod success record: database_read is true only when this run read every d
       return JSON.parse(r.stdout);
     };
     const { manifest_sha256, ...none } = payload();
-    assert.deepEqual(none, { cloud: M, core: M, n: 90, engine: "e1", dev_run_id: "7", run_id: "8", database_read: false }, "no step ran");
+    assert.deepEqual(none, { cloud: M, core: M, n: 90, engine: "e1", dev_run_id: "7", run_id: "8", database_read: false, versions: {} }, "no step ran");
     assert.match(manifest_sha256, /^[0-9a-f]{64}$/);
     mkdirSync(d1);
     const mark = (...names) => { for (const n of names) writeFileSync(join(d1, `${n}.ok`), ""); };
@@ -171,6 +172,65 @@ test("prod success record: database_read is true only when this run read every d
     assert.equal(payload("").database_read, false, "no folder of the run");
     writeFileSync(join(d1, "plan.json"), "{");
     assert.equal(payload().database_read, false, "a plan that can't be read");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+const RUN = "cloud-prod run 7 attempt 1", ID = (c) => `${c.repeat(8)}-${c.repeat(4)}-${c.repeat(4)}-${c.repeat(4)}-${c.repeat(12)}`;
+const dep = (id, message, at = "2026-12-28T09:00:00Z") => ({ created_on: at, ...(message ? { annotations: { "workers/message": message } } : {}), versions: [{ version_id: id, percentage: 100 }] });
+const OLDER = "2026-12-27T09:00:00Z", said = (id) => `Uploaded x (3.2 sec)\n\u2502  Current Version ID: ${id}\n`;
+/** Cloudflare's answers: deployments(name, k) at the k-th asking, a version's by its id; null is an error.  Time is counted, not waited: 1 s
+ * for an answer, `slow` s for an error. */
+const cloudflare = (deployments, versions, { slow = 1 } = {}) => {
+  let t = 0; const seen = [];
+  const fetchImpl = async (url, init) => {
+    const u = new URL(url), [, name, what] = /\/scripts\/([\w-]+)\/(.*)$/.exec(u.pathname);
+    assert.equal(u.origin, "https://api.cloudflare.com"); assert.ok(!init.method || init.method === "GET");
+    seen.push(`${name} ${what.replace(/\/.*/, "")}`);
+    const r = what === "deployments" ? deployments(name, seen.filter((x) => x === `${name} deployments`).length) : versions(what.slice("versions/".length));
+    t += (r === null ? slow : 1) * 1000;
+    return r === null ? new Response("no", { status: 500 }) : Response.json({ success: true, result: r });
+  };
+  return { how: { token: "made-up", account: "0".repeat(32), fetchImpl, now: () => t, wait: async (ms) => { t += ms; assert.ok(t < 60_000, "it ends by itself"); } }, took: () => t, seen };
+};
+test("prod versions: the one that cf reported, once Cloudflare says it's live, with that Worker's own number; anything else is unknown", async () => {
+  const A = ID("a"), B = ID("b"), old = dep(B, "cloud-prod run 6 attempt 1", OLDER);
+  const go = async (ds, { versions = (id) => ({ id, number: 12 }), log = said(A), message = RUN, slow } = {}) => {
+    const c = cloudflare(typeof ds === "function" ? ds : () => ({ deployments: ds }), versions, { slow }), v = await madeBy("site", message, log, c.how);
+    assert.ok(c.took() <= 41_000, `at most 30 s, and the last request's 10: ${c.took()}`);
+    return v;
+  };
+  const right = { id: A, number: 12 };
+  assert.deepEqual(await go([dep(A, RUN), old]), right);
+  assert.deepEqual(await go([old, dep(A)]), right, "cf's upload left the message out");
+  assert.deepEqual(await go((_, k) => ({ deployments: k < 4 ? [old] : [dep(A), old] })), right, "late in the list");
+  assert.deepEqual(await go((_, k) => (k < 3 ? null : { deployments: [dep(A), old] })), right, "errors first");
+  // (never that nothing went live: all of these are only not known)
+  for (const [what, ds] of [["the version from before", [old]], ["no answer", () => null], ["no list", () => ({})], ["an empty list", []], ["another one on top", [dep(A, "", OLDER), dep(B)]], ["the message at another version", [dep(A), dep(B, RUN, OLDER)]], ["the message twice", [dep(A, RUN), dep(A, RUN, OLDER)]], ["half of the visits", [{ ...dep(A), versions: [{ version_id: A, percentage: 50 }, { version_id: B, percentage: 50 }] }]]]) assert.equal(await go(ds), "unknown", what);
+  assert.equal(await go(() => null, { slow: 10 }), "unknown", "errors that take long");
+  // (a version that was seen live keeps its id when only its number is missing, whatever the list says later)
+  for (const n of [null, { id: A }, { id: B, number: 12 }, { id: A, number: "12" }, { id: A, number: 0 }]) assert.deepEqual(await go((_, k) => ({ deployments: k === 1 ? [dep(A), old] : [old] }), { versions: () => n }), { id: A, number: "unknown" });
+  // (cf reported none, or two: a deploy that failed may have gone out all the same)
+  for (const log of ["", "error: timed out\n", said(A) + said(B)]) assert.equal(await go([dep(A, RUN), old], { log }), "unknown");
+  for (const message of ["", "x", null, `${RUN} `]) assert.equal(await go([dep(A)], { message }), "unknown", "not a run's message");
+});
+test("prod versions: the run ends after the first Worker: its failure record and summary say which one went out, each by its own number", async () => {
+  const d = mkdtempSync(join(tmpdir(), "versions-"));
+  try {
+    const summary = join(d, "summary.md"), env = { RUNNER_TEMP: d, PROD_MESSAGE: RUN, GITHUB_STEP_SUMMARY: summary, CLOUDFLARE_API_TOKEN: "made-up", CLOUDFLARE_ACCOUNT_ID: "0".repeat(32) };
+    const failure = () => JSON.parse(spawnSync(process.execPath, [new URL("./prod.mjs", import.meta.url).pathname, "failure", M, "cf-deploy-files", "x"], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: d } }).stdout);
+    assert.deepEqual(failure().versions, {}, "nothing written down");
+    const { how } = cloudflare((name) => ({ deployments: name === "sagebrush-site" ? [dep(ID("a"))] : [dep(ID("c"))] }), (id) => ({ id, number: id === ID("a") ? 2000 : 31 })), site = { id: ID("a"), number: 2000 };
+    assert.equal(await note("site", said(ID("a")), env, how), `sagebrush-site: version 2000, ${ID("a")}`);
+    assert.deepEqual(failure().versions, { "sagebrush-site": site });
+    assert.equal(await note("files", "error: timed out\n", env, how), "sagebrush-files: which version is live isn't known");
+    const r = failure();
+    assert.deepEqual([r.deployed, r.versions], ["unknown", { "sagebrush-site": site, "sagebrush-files": "unknown" }]);
+    const text = readFileSync(summary, "utf8");
+    assert.equal(text.split("If the site doesn't answer at all").length, 2); assert.ok(text.includes(RUN) && text.indexOf("sagebrush-site") < text.indexOf("sagebrush-files"));
+    assert.ok(!text.includes("made-up"));
+    for (const bad of ["{", "[]", '{"another":"unknown"}', '{"sagebrush-site":{"id":"x","number":1}}', '{"sagebrush-site":"none"}']) {
+      writeFileSync(join(d, "prod-versions.json"), bad);
+      assert.equal(versionsOf(d), null); assert.equal(failure().versions, "unknown", bad);
+    }
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 test("prod failure record: a failed record after a verified deploy says PROD runs it; a failed deploy step, unknown; earlier, not deployed", () => {
