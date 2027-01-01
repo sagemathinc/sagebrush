@@ -1233,7 +1233,8 @@ try {
       const ready = await setUp("/T16 dir", false);
       need(ready, "its setup wasn't reached");
       await arm(["recovering"]);
-      await ev(`(() => { sagebrush.shareTest.beforeAttach = () => { sagebrush.shareTest.beforeAttach = undefined; throw new Error("test: the reopen fails"); }; window.__re = null; sagebrush.trashTest.nav.reopen().then((r) => (window.__re = r)); return 1; })()`);
+      // (it fails by itself: this page's notebooks aren't in the journal, so the one shown can't go on through it)
+      await ev(`(() => { window.__re = null; sagebrush.trashTest.nav.reopen().then((r) => (window.__re = r)); return 1; })()`);
       const r0 = await at("recovering");
       need(r0, "its seam wasn't reached");
       await trashRow("/T16 dir");

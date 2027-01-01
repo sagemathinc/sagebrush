@@ -89,6 +89,9 @@
 .sbnb .cell.dragging { opacity: .4; }
 .sbnb .addend { display: flex; justify-content: center; gap: 8px; margin: 26px 0 0; }
 .sbnb .addend button { font-size: 13px; padding: 3px 14px; border-radius: 14px; color: var(--muted); }
+.sbnb .setaside { border: 1px solid currentColor; border-radius: 6px; padding: 6px 10px; margin: 0 0 10px; font-size: 13px; }
+.sbnb .setaside[hidden] { display: none; }
+.sbnb .heldrun { font-size: 12px; opacity: .75; padding: 2px 0; }
 .sbnb.readonly .addend, .sbnb.readonly .cell .adder, .sbnb.readonly .cell .head, .sbnb.readonly .cell .runb, .sbnb.readonly .cell .n:not(.position) { display: none; }
 /* (run-only: nothing to edit, but each cell's Run and its count stay, #6276) */
 .sbnb.runonly .addend, .sbnb.runonly .cell .adder, .sbnb.runonly .cell .head { display: none; }

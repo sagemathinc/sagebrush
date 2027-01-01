@@ -227,14 +227,14 @@ export type Enabled = "on" | "off" | "reload";
 /**
  * The switch turned on in the notebook page, once the gate allowed (the correctness review's DEVSW-2, the hardening review's review of #266):
  *   1. what can fail and changes nothing (the history bundle, the DocSync, the channel): a failure, `off`;
- *   2. the notebook owned (after a session's recreation, the correctness review's DEVSW-2-R2), read-only, its saves written (a failure,
- *      `off`); then the journal's activation, the one lasting step:
+ *   2. the notebook owned (after a session's recreation, the correctness review's DEVSW-2-R2), held as a whole from then on (ownNotebook), its saves
+ *      written (a failure, `off`; what a run under way changes later goes with it in step 3); then the journal's activation, the one lasting step:
  *      refused or failed, `off` if it never began, else `reload`;
- *   3. DOC_SYNC on (the reopened notebook's load starts its synced history from it), the notebook reopened through the
- *      journal: a failure, DOC_SYNC off again and `reload`;
+ *   3. DOC_SYNC on (the reopened notebook's load starts its synced history from it), the notebook shown going on
+ *      through the journal as it stands on the page (page/session.ts reopenJournaled): a failure, DOC_SYNC off again and `reload`;
  *   4. only then the hooks, the channel's listener and the owner's DocSync, and the other tabs told (`on`).
  * The notebook's read-only is set back in a `finally` on every return and throw, from what holds then (never editable
- * with no store attached), and kept on for `reload`; only then is the notebook released.  A throw anywhere after activation was asked is `reload` if it
+ * with no store attached), and it is read-only for `reload`; only then is the notebook released.  A throw anywhere after activation was asked is `reload` if it
  * began (asked again, and if that can't be told, assumed).
  */
 export async function enableDocSync(d: EnableDeps): Promise<Enabled> {
@@ -252,9 +252,9 @@ export async function enableDocSync(d: EnableDeps): Promise<Enabled> {
     d.register("notebooks");
     d.register("boards");
     release = await d.own();
-    d.setReadOnly(true);
     d.flush();
-    await d.saved();
+    // (a run under way, its output coming without a pause: its saves so far are written, and the newest goes with the notebook below)
+    await d.saved().catch((e: any) => { if (!e?.more) throw e; });
     asked = true;
     if (!(await d.activate())) return (out = (await d.begun().catch(() => true)) ? "reload" : "off");
     mod.DOC_SYNC.on = true;

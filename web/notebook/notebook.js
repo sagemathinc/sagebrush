@@ -362,7 +362,7 @@ export function createNotebook(root, opts = {}) {
   //  switches documents counts each run against its own document, even when it ends while another one is shown.
   const runsUnderWay = new Map();
   const runBegan = (cell) => { if (!runsUnderWay.has(cell)) { runsUnderWay.set(cell, store); emit("running", true, store); } };
-  const runOver = (cell) => { if (runsUnderWay.has(cell)) { const owner = runsUnderWay.get(cell); runsUnderWay.delete(cell); emit("running", false, owner); } };
+  const runOver = (cell) => { if (runsUnderWay.has(cell)) { const owner = runsUnderWay.get(cell); runsUnderWay.delete(cell); emit("running", false, owner); queueMicrotask(() => asideRun(cell)); } };
   const isSage = () => mode === "sage";
   const isMagma = () => mode === "magma";
   const isMatlab = () => lang() === "matlab";
@@ -377,6 +377,11 @@ export function createNotebook(root, opts = {}) {
 
   root.classList.add("sbnb");
   root.replaceChildren();
+  // (another tab writes the notebook shown, and what this page had of it unsaved is set aside (`asides`): said for as long)
+  const asideNote = root.appendChild(h("div", "setaside"));
+  asideNote.setAttribute("role", "status");
+  asideNote.hidden = true;
+  const ASIDE = "Another tab writes this notebook now. What you changed or computed here isn't saved yet: it comes back once you edit here. If you close or reload this page before that, only the text you typed is kept.";
   const cellsEl = root.appendChild(h("div", "cells"));
   // (a link to a heading: shown here, the page's own address left alone; the heading's cell, if it is being edited)
   cellsEl.addEventListener("click", (e) => {
@@ -429,6 +434,48 @@ export function createNotebook(root, opts = {}) {
   const locked = () => !!(opts.readOnly || opts.runOnly);
   // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
   let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
+  // (held with a reason (lockEdits' `why`): nothing outside this component changes the document then. Everything that does
+  //  passes `asked` (the page's buttons and menus, an agent's tools): refused, told ("refused"), and thrown, so that none
+  //  goes on as if it were made. This component's own keys and buttons ask locked())
+  let heldWhy = null;
+  const asked = (f) => (...a) => { if (!heldWhy) return f(...a); emit("refused", heldWhy); throw new Error(heldWhy); };
+  // (what a program notes in the document's fields meanwhile, its share's or its file's name, is no edit to refuse: made,
+  //  and made again once this page can write the document, if another's came over it: the field as it was before)
+  let noted = [];
+  function patchMeta(patch) {
+    if (heldWhy) for (const [k, now] of Object.entries(patch)) noted.push({ id: saveKey(store), k, was: meta[k], now });
+    meta = { ...meta, ...patch };
+    gateCfg = null;
+    schedule();
+  }
+  // (a Run asked for meanwhile: waits, said in its cell, and made as the hold ends; not if another tab writes by then)
+  let waitingRuns = [];
+  const sayRun = (cell, text) => {
+    cell.el.querySelector(":scope .heldrun")?.remove();
+    if (text) cell.out.before(Object.assign(document.createElement("div"), { className: "heldrun", textContent: text }));
+  };
+  function runLater(of, go) {
+    for (const c of of) sayRun(c, "Runs in a moment: sync is being turned on.");
+    return new Promise((ok) => waitingRuns.push({ of, go: () => ok(go()), not: () => ok({ ok: false, ms: 0, stopped: true }) }));
+  }
+  function runWaiting() {
+    const l = waitingRuns;
+    waitingRuns = [];
+    for (const { of, go, not } of l) {
+      const here = of.filter((c) => c.el.isConnected);
+      for (const c of here) sayRun(c, opts.readOnly ? "Not run: another tab writes this notebook. Run it again." : null);
+      if (opts.readOnly || !here.length) not(); else go();
+    }
+  }
+  function noteAgain() {
+    if (!noted.length || !store || loading) return;
+    const id = saveKey(store), mine = noted.filter((x) => x.id === id);
+    if (!mine.length) return;
+    noted = noted.filter((x) => x.id !== id);
+    const to = { ...meta };
+    for (const { k, was, now } of mine) if (same(to[k], was)) to[k] = now;
+    if (!same(to, meta)) { meta = to; gateCfg = null; schedule(); }
+  }
   // (the numbers of a notebook loaded while it was read-only, still to be stored (load): once it can be edited)
   let renumberLater = null;
   function applyReadOnly() {
@@ -448,7 +495,7 @@ export function createNotebook(root, opts = {}) {
     lockedBefore = held;
     dropGestures();
     guard();
-    if (!ro) { const go = renumberLater; renumberLater = null; go?.(); }
+    if (!ro) { const go = renumberLater; renumberLater = null; go?.(); noteAgain(); }
     // (the page's own controls of the notebook, its title and settings, follow)
     if (changed) emit("readonly", ro);
   }
@@ -2262,6 +2309,8 @@ export function createNotebook(root, opts = {}) {
     if (cell.type === "raw") return Promise.resolve(); // raw text is not run
     // (a Run the page knows its interpreter would refuse: no cell touched, its outputs kept; the page says why instead)
     if (opts.refuseRun?.(cell)) return Promise.resolve({ ok: false, ms: 0, stopped: true });
+    if (heldWhy) return waitingRuns.some((w) => w.of.includes(cell)) ? Promise.resolve() : runLater([cell], () => run(cell, gesture, too, extra, seenThen));
+    sayRun(cell, null);
     // On a remote kernel a Run can be in flight for a round trip or more before the cell even shows it queued.
     // A person's Run of a text whose Run is already requested and not yet settled (pending, queued or running)
     // is a double click: nothing more.  A Run of any other text is their new run: it is queued behind the ones
@@ -2649,7 +2698,7 @@ export function createNotebook(root, opts = {}) {
   // one, fallback-kernel.js. In the reactive notebook the scheduler stops below a failed R cell)
   // (a blank cell, which runs nothing and is cleared (execCell), is cleared only once the group's cells before it have
   // all succeeded: one after a failed cell keeps its outputs and count, as the cells Run all doesn't reach do)
-  const runAll = (gesture = false, seen = undefined) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll({ ...(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}), stopAtFailure: true, ...(seen ? { seen } : {}) }) : seen ? runSeen(cells().filter((c) => c.type === "code"), seen, [...seen.keys()]) : runEach(mode === "r" || mode === "gnur" ? { stopGroup: `all${++runAllGroups}` } : null));
+  const runAll = (gesture = false, seen = undefined) => opts.refuseRun?.(null) ? Promise.resolve(null) : heldWhy ? runLater(cells().filter((c) => c.type === "code"), () => runAll(gesture, seen)) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll({ ...(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}), stopAtFailure: true, ...(seen ? { seen } : {}) }) : seen ? runSeen(cells().filter((c) => c.type === "code"), seen, [...seen.keys()]) : runEach(mode === "r" || mode === "gnur" ? { stopGroup: `all${++runAllGroups}` } : null));
   /** What the person sees now, for a Run that starts later: its `seen` (run, runAll, runCells). */
   const seenNow = () => new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, { code: c.version.text, version: c.version }]));
   // Cells whose Run was pressed earlier, in a notebook that isn't reactive: what each needs isn't known here, so none runs
@@ -3115,6 +3164,7 @@ export function createNotebook(root, opts = {}) {
   }
   const interrupt = () => kernel?.interrupt(STOP_MESSAGE);
   function clearOutputs() {
+    if (opts.readOnly) return;
     for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; clearTiming(c); setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
     schedule(); // (the person's, while a cell runs too)
   }
@@ -3829,6 +3879,7 @@ export function createNotebook(root, opts = {}) {
       if (!still()) return;
       const r = await images.save(u);
       if (!still()) return;
+      if (heldWhy) return images.say(`The picture wasn't put in: ${heldWhy}`);
       if (!r || !("path" in r)) { images.say(r?.refused === "noPlace" ? IMAGE_COPY.noPlace : IMAGE_COPY.refused(r?.refused ?? "other", u.length)); continue; }
       const name = r.path.slice(r.path.lastIndexOf("/") + 1);
       imageUrls.put(r.path, u);
@@ -4303,7 +4354,7 @@ export function createNotebook(root, opts = {}) {
   // A cell's metadata (nbformat's: tags, ...) is kept as it is.
   // (`timer`, for a run's own changes: something to save, at the run's end or on leaving, with no time set)
   const AFTER_RUN = -1, RESULTS_WAIT = 2000;
-  let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false, attachSeq = 0, attaching = null;
+  let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false, attachSeq = 0, attaching = null, moveOver = null;
   // The document shown, from when it is loaded until another is (or it is
   // detached): what is known of it, which its saves keep to, even one still
   // waiting its turn when another document is shown (CORR-989-1).
@@ -4784,6 +4835,7 @@ export function createNotebook(root, opts = {}) {
   function follow(last, record, s) {
     const list = record.cells;
     shown.synced = { ...syncedOf(record.rev, { ...record, cells: withCellIds(record.id, list) }), doc: baseOf(record.mode ?? mode, list) };
+    if (last.mine.joined) shown.joined = last.mine.joined;
     for (const m of new Set([last.mine, ...outstanding])) if (m === last.mine || m.followers?.has(last.mine)) (m.followers ??= new Set()).add(shown);
     // (its save failed, with none on its way: unsaved here, and tried again)
     if (!last.mine.inflight || failed.get(last.mine)?.seq === last.mine.saveSeq) sendAgain(s);
@@ -4941,6 +4993,9 @@ export function createNotebook(root, opts = {}) {
           applyRemote({ ...kept, rev: r }, true, true);
         } else if (newer) mine.synced = syncedOf(r, kept);
         saveSucceeded(mine, seq);
+        // (what was set aside is stored, with what it was joined to; the showing that follows had it from this one)
+        for (const f of mine.joined ? mine.followers ?? [] : []) if (f.joined === mine.joined) f.joined = null;
+        mine.joined = null;
         landedNow(st);
         if (mine !== shown || store !== st) return;
         // (`more`: something typed since isn't in this one: a later save of it is asked for, or due)
@@ -5050,7 +5105,8 @@ export function createNotebook(root, opts = {}) {
       if (unkept.size) throw [...unkept.values()].at(-1).error;
       if ((!timer || timer === AFTER_RUN) && !savesPending) return;
     }
-    throw new Error("changed elsewhere each time it was saved");
+    // (`more`: each save asked for was answered; changed since, typed in say)
+    throw Object.assign(new Error("changed elsewhere each time it was saved"), { more: true });
   }
   cellsEl.addEventListener("input", schedule);
   // (while a cell runs or waits to: a change in any cell's output, clock, count or Run button (Stop until the cell ends,
@@ -5082,7 +5138,8 @@ export function createNotebook(root, opts = {}) {
   // its saves finish first. Notebooks left are the page's own prompt's, as before)
   // (`lost`: the shown notebook's last save failed, or was refused with its text kept nowhere else)
   const lost = () => failed.has(shown) || unkept.has(shown);
-  const unsaved = (dirty) => typed && !!store && (!store.readOnly || lost()) && !!(savesPending || lost() || busy.size || dirty());
+  // (and what is set aside while another tab writes, of this notebook or one shown before, is in this page alone)
+  const unsaved = (dirty) => asides.size > 0 || (!!store && !!shown.joined) || typed && !!store && (!store.readOnly || lost()) && !!(savesPending || lost() || busy.size || dirty());
   root.addEventListener("input", (e) => { if (e.isTrusted) typed = true; }, true);
   // (armed at once: such a key or click may change nothing that schedules a save, so nothing else would call guard())
   for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (lost() || busy.size)) { typed = true; guard(); } }, true);
@@ -5096,6 +5153,8 @@ export function createNotebook(root, opts = {}) {
   // beforeunload listener is navigated away from more slowly, so a clean notebook's page reloads exactly as before)
   function guard() {
     if (!(savesPending || lost() || busy.size || timer)) typed = false; // (all saved: the person's typing kept)
+    const aside = !!store?.readOnly && asides.has(saveKey(store));
+    if (asideNote.hidden === aside) { asideNote.hidden = !aside; asideNote.textContent = aside ? ASIDE : ""; }
     const want = unsaved(() => timer);
     if (want === guarded) return;
     guarded = want;
@@ -5184,6 +5243,46 @@ export function createNotebook(root, opts = {}) {
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
     guard(); // (its own failed save, or none)
+  }
+  // A notebook that another tab came to write while this page had changes of it unsaved (moveTo), by its key: the document
+  // as it was here, and the store's that it was changed from.
+  const asides = new Map();
+  // Such a notebook opened again, now that this page writes it: as it was here, and the store's `doc` merged into it as a
+  // change made elsewhere, so what each changed is there, and saved.
+  function loadAside(doc, s, { doc: mine, base }) {
+    asides.delete(saveKey(s));
+    load(mine, s);
+    store = s;
+    shown.synced = base;
+    shown.back = true;
+    // (asked about before the page is left till a save that holds it has succeeded, whatever else is due or typed)
+    shown.joined = {};
+    applyRemote(doc, true, true);
+    // (a cell computed on both sides since, with other results: the merge took the other's, and this one's is kept in a
+    //  copy beside it; of a cell removed there, in its place)
+    const theirs = new Map(doc.cells.map((c) => [c.id, c]));
+    let copies = 0, prev = null;
+    for (const m of mine.cells) {
+      const key = (c) => outputKey(c?.outputs ?? []), b = base.cells.get(m.id), t = theirs.get(m.id), here = cellById(m.id);
+      if (cellType(m) === "code" && m.outputs?.length && key(m) !== (b?.outputs ?? key(null)) && !(here && outputKey(cellOutputs(here)) === key(m)) && !(t && key(t) === key(m))) {
+        const k = addCell(m.code ?? "", prev?.el.isConnected || here ? { after: (here ?? prev).el } : { first: true }, false);
+        fill(k, { ...m, id: k.id, metadata: { ...(m.metadata ?? {}), tags: [...(m.metadata?.tags ?? []), "conflict"] } });
+        emit("conflict", { id: m.id, copy: k.id });
+        copies++;
+        prev = k;
+      } else if (here) prev = here;
+    }
+    if (copies) relabel();
+    // (saved in any case, once load's and applyRemote's own steps are done)
+    Promise.resolve().then(() => { if (store === s) { lastJson = null; schedule(); guard(); } });
+    return { ...doc, ...meta };
+  }
+  // (a run still under way then, which ends while the other tab writes: its result too, if its cell is as it ran)
+  function asideRun(cell) {
+    const aside = store?.readOnly && asides.get(saveKey(store)), i = aside ? aside.doc.cells.findIndex((c) => c.id === cell.id && cellType(c) === "code") : -1;
+    if (i < 0 || !cell.el.isConnected || !sameCode(aside.doc.cells[i].code, cell.ta.value)) return;
+    const { metadata: _m, ...was } = aside.doc.cells[i], ms = timeOf(cell);
+    aside.doc.cells[i] = { ...was, ...resultOf(cell), ...(ms !== null ? { ms } : {}), ...(cell.metadata ? { metadata: cell.metadata } : {}) };
   }
   // The notebook on screen, let go and opened again (an open that failed goes back to it), a save of it having failed
   // meanwhile (`f`): shown with what that save had, as if never left, merged with the store's `doc`. The failed save goes
@@ -5610,6 +5709,29 @@ export function createNotebook(root, opts = {}) {
     applyRemote(doc, false);
     shown.synced = syncedOf(doc.rev, { ...doc, mode: doc.mode ?? mode });
   }
+  // (the changes made elsewhere to the document shown, told by its store `s`)
+  function listen(s) {
+    unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d, true, false, !!s.appliesSaves); }) ?? null;
+    // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
+    // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
+    // CoCalc's Jupyter (plan-exact-only r1): nothing to say)
+    if (s.journaled) s.onremote = async () => {
+      if (store !== s) return;
+      const rec = await s.loadRecord();
+      if (!rec || store !== s) return;
+      const { j: _j, hash: _h, rev: _r, unjournaled: _u, ...mine } = rec;
+      const { doc: merged } = await s.mergeRemote(mine);
+      // (`gapHold`, tests only: the merge done, not yet shown (test-doc-sync.mjs 12e))
+      if (s.gapHold) await s.gapHold;
+      if (store !== s) return;
+      // (the merge is not yet the record: shown against the record's own revision, the base its save then needs (a
+      // change typed meanwhile kept by applyRemote, cell by cell), and saved: after applyRemote's loading phase,
+      // marked unsaved, so even a clean remote change is saved (the correctness review's CORR-2C3-5))
+      // (fromConflict: past the check that drops a document no newer than the one shown: the record's revision is it)
+      applyRemote({ ...merged, rev: rec.rev }, true, true);
+      Promise.resolve().then(() => { if (store !== s) return; lastJson = null; schedule(); });
+    };
+  }
   // Set a cell's text, keeping the caret where it was if it is being edited.
   function setInput(cell, text, agent) {
     if (agent && cell.ta.value !== text) store?.inputJournal?.agent(agent, cell.id, cell.ta.value, text);
@@ -5879,7 +6001,7 @@ export function createNotebook(root, opts = {}) {
     get meta() { return meta; },
     get active() { return active; },
     // (run and runAll: programmatic, so with no person's consent; runAllGesture: only from a person's Run all handler)
-    cells, addCell, seenNow, leaveEdited, run: (cell, { seen } = {}) => (opts.onExplicitRun?.([cell.id], seen), seen && !reactive() ? runSeen([cell], seen) : run(cell, false, false, null, seen)), runAll: ({ seen } = {}) => (opts.onExplicitRun?.(undefined, seen), runAll(false, seen)), runAllGesture: () => runAll(true), interrupt, clearOutputs,
+    cells, addCell: asked(addCell), seenNow, leaveEdited, run: (cell, { seen } = {}) => (opts.onExplicitRun?.([cell.id], seen), seen && !reactive() ? runSeen([cell], seen) : run(cell, false, false, null, seen)), runAll: ({ seen } = {}) => (opts.onExplicitRun?.(undefined, seen), runAll(false, seen)), runAllGesture: () => runAll(true), interrupt, clearOutputs: asked(clearOutputs),
     /** A fresh interpreter; the outputs stay, marked stale until their cells run again. */
     restart() { kernel?.restart(); },
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
@@ -5894,7 +6016,7 @@ export function createNotebook(root, opts = {}) {
       budget = ms;
       if (kernel?.reactive) kernel.reactive.budget = ms;
       // (kept in the document: "always", "never" or milliseconds)
-      if (save) { meta = { ...meta, autorun: ms === Infinity ? "always" : ms <= 0 ? "never" : ms }; gateCfg = null; schedule(); }
+      if (save) patchMeta({ autorun: ms === Infinity ? "always" : ms <= 0 ? "never" : ms });
       emit("budget", ms);
     },
     setManual,
@@ -5933,16 +6055,16 @@ export function createNotebook(root, opts = {}) {
     // (programmatic: never with a person's consent)
     // (an explicit run, as run and runAll are (Run stale's, the page's): a permission widened since this interpreter
     // started starts a new one first (confinement phase 2), whose restart makes every cell stale)
-    runCells(ids, { consent: _consent, ...o } = {}) { if (opts.refuseRun?.(null)) return Promise.resolve(null); opts.onExplicitRun?.(ids, o.seen); const which = () => ids.map((id) => cellById(id)).filter(Boolean); return reactive() ? engine().run(ids, o) : o.seen ? runSeen(which(), o.seen, ids) : Promise.all(which().map((c) => run(c))); },
-    applyEdits, graph, verify, fixRedefinitions,
-    setMode, setType, setInput, renderMd, select, edit, figures, setFigures,
+    runCells(ids, { consent: _consent, ...o } = {}) { if (opts.refuseRun?.(null)) return Promise.resolve(null); if (heldWhy) return runLater(ids.map((id) => cellById(id)).filter(Boolean), () => this.runCells(ids, o)); opts.onExplicitRun?.(ids, o.seen); const which = () => ids.map((id) => cellById(id)).filter(Boolean); return reactive() ? engine().run(ids, o) : o.seen ? runSeen(which(), o.seen, ids) : Promise.all(which().map((c) => run(c))); },
+    applyEdits: async (...a) => asked(applyEdits)(...a), graph, verify, fixRedefinitions: asked(fixRedefinitions),
+    setMode: asked(setMode), setType: asked(setType), setInput: asked(setInput), renderMd, select, edit, figures, setFigures: asked(setFigures),
     /** X1: load the language's environment now, for the user's choice of it (index.html's menu). */
     warm,
     staleNow, runStale,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
-    load, snapshot, storeSnapshot, applyRemote, replace, takeBack, adopt, flush, saved,
-    setMeta(patch) { meta = { ...meta, ...patch }; gateCfg = null; schedule(); },
+    load, snapshot, storeSnapshot, applyRemote, replace: asked(replace), takeBack, adopt, flush, saved,
+    setMeta: patchMeta,
     /** Count this document's pictures in `budget` (a board's: shared by its
      * pictures, notes and code, afresh for each document shown, image-size.ts). */
     usePictures(budget) { pixels = budget; },
@@ -5955,6 +6077,7 @@ export function createNotebook(root, opts = {}) {
     async attach(s, read) {
       // (I3: an attach that a later one overtakes while it loads shows nothing: the later one decides what's shown)
       const my = ++attachSeq;
+      moveOver?.();
       let finish;
       const opening = attaching = { store: s, done: new Promise((resolve) => { finish = resolve; }) };
       endHold?.();
@@ -6013,7 +6136,9 @@ export function createNotebook(root, opts = {}) {
       const was = onScreen && !s.noteQueued && !onScreen.key.inflight && saveKey(onScreen.st) === saveKey(s) ? onScreen : null, unsaved = was && failed.get(was.key);
       const last = kept && !unsaved ? lastUnsaved(saveKey(s), doc) : null, record = doc;
       if (last) doc = { ...withLateResult(last.mine, last.mine.last ?? last.doc), rev: record.rev };
+      const aside = s.readOnly || unsaved || last ? null : asides.get(saveKey(s));
       if (unsaved) doc = loadUnsaved(doc, s, was, unsaved);
+      else if (aside) doc = loadAside(doc, s, aside);
       else load(doc, s);
       if (last) follow(last, record, s);
       store = s;
@@ -6025,27 +6150,55 @@ export function createNotebook(root, opts = {}) {
       // (`clean`, from a store that asks rather than merges: nothing here was unsaved, so what is shown is the base, however
       //  it was saved (the dialog's Overwrite isn't one of this notebook's own saves: an older base made the text it wrote
       //  a conflict, kept in a second cell))
-      unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d, true, false, !!s.appliesSaves); }) ?? null;
-      // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
-      // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
-      // CoCalc's Jupyter (plan-exact-only r1): nothing to say)
-      if (s.journaled) s.onremote = async () => {
-        if (store !== s) return;
-        const rec = await s.loadRecord();
-        if (!rec || store !== s) return;
-        const { j: _j, hash: _h, rev: _r, unjournaled: _u, ...mine } = rec;
-        const { doc: merged } = await s.mergeRemote(mine);
-        // (`gapHold`, tests only: the merge done, not yet shown (test-doc-sync.mjs 12e))
-        if (s.gapHold) await s.gapHold;
-        if (store !== s) return;
-        // (the merge is not yet the record: shown against the record's own revision, the base its save then needs (a
-        // change typed meanwhile kept by applyRemote, cell by cell), and saved: after applyRemote's loading phase,
-        // marked unsaved, so even a clean remote change is saved (the correctness review's CORR-2C3-5))
-        // (fromConflict: past the check that drops a document no newer than the one shown: the record's revision is it)
-        applyRemote({ ...merged, rev: rec.rev }, true, true);
-        Promise.resolve().then(() => { if (store !== s) return; lastJson = null; schedule(); });
-      };
+      listen(s);
       return doc;
+    },
+    /** The notebook shown goes on in `s`, a store of the same record (sync's journal, turned on under it; or the one it
+     * has, read again): its cells, the cursor and what runs stay as they are. What was typed, or came of a run, since its
+     * last save is merged with the record, as with a change made elsewhere, and saved there. If another
+     * tab writes the record by now, that is shown ("overtaken" said first, with this page's text still there). Rejects, this
+     * notebook as it was, if `s` can't be read or another is opened meanwhile (`navWon`). */
+    async moveTo(s) {
+      const was = store, key = saveKey(s), my = attachSeq;
+      if (!was || saveKey(was) !== key) throw new Error("another notebook is shown");
+      if (timer) flush();
+      while (unsettled.has(key)) await unsettled.get(key);
+      // (another opened meanwhile isn't kept waiting for this read, which may never end)
+      const doc = await Promise.race([s.load(), new Promise((r) => { moveOver = r; })]);
+      moveOver = null;
+      if (my !== attachSeq || store !== was) {
+        if (s !== was) try { await s.release?.(); } catch {}
+        throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
+      }
+      // (another tab writes it: what this page has and its store doesn't, a run's result or a picture among it, is joined
+      //  with what that one wrote once this page writes: attach)
+      if (s.readOnly && shown.synced) {
+        const mine = snapshot();
+        if (timer || failed.has(shown) || busy.has(shown) || runsUnderWay.size || JSON.stringify(mine) !== lastJson) asides.set(key, { doc: mine, base: shown.synced });
+      }
+      clearTimeout(timer);
+      timer = null;
+      // (a save refused since the record went over to `s`: what it had is here, and is saved there)
+      failed.delete(shown); busy.delete(shown); shown.busyError = null;
+      leftSettled(shown); // (and not waited for once another showing takes its place)
+      unsubscribe?.();
+      unsubscribe = null;
+      // (what was typed here and isn't saved: kept by the page (page/cells-kept.ts), and put back once this tab writes)
+      // (and it can't be edited from this step on, so that it isn't put back before)
+      if (s.readOnly) { emit("overtaken"); wantReadOnly = true; applyReadOnly(); }
+      if (s !== was) was.onHistoryCommit = null;
+      store = s;
+      for (const [cell, st] of runsUnderWay) if (st === was && s !== was) { emit("running", false, was); runsUnderWay.set(cell, s); emit("running", true, s); }
+      // (another tab writes it: shown as that has it)
+      if (s.readOnly) adopt(doc);
+      else {
+        applyRemote(doc, true, true);
+        lastJson = null;
+        Promise.resolve().then(() => { if (store === s) schedule(); }); // after applyRemote's own microtask
+      }
+      emit("attached", s, true);
+      guard();
+      listen(s);
     },
     /** A save of a document no longer shown here met a change made
      * elsewhere: `f(doc, theirs, key)` keeps `doc` (what that save had)
@@ -6081,6 +6234,10 @@ export function createNotebook(root, opts = {}) {
     /** The document shown now, as a key (a new one each time a document is shown): the `left` of what saved() rejects
      * with, when it names a notebook left. */
     get docKey() { return shown; },
+    /** Why nothing may change the document just now (lockEdits' `why`), or null. */
+    get heldWhy() { return heldWhy; },
+    /** Whether the document shown was opened with what this page had of it as another tab came to write it (loadAside). */
+    get broughtBack() { return !!shown.back; },
     /** The cells of the document shown as its store has them, as far as is known here: id, type and text; null: not known. */
     get savedCells() { return shown.synced?.doc?.cells.map(({ id, type, code }) => ({ id, ...(type ? { type } : {}), code })) ?? null; },
     // A run can start after flush() and before this version reaches TimeTravel.
@@ -6130,6 +6287,7 @@ export function createNotebook(root, opts = {}) {
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
     detach() {
       attachSeq++; attaching = null;
+      moveOver?.();
       endHold?.();
       if (timer) flush();
       // A queued departure save writes the editor's positions. The previous revision's
@@ -6148,6 +6306,7 @@ export function createNotebook(root, opts = {}) {
     discardUnsaved() {
       if (timer) { clearTimeout(timer); timer = null; }
       discarded.add(shown);
+      asides.clear(); shown.joined = null;
       for (const k of outstanding) { discarded.add(k); if (k.departure) { discarded.add(k.departure); k.release(); } }
       failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard();
     },
@@ -6156,9 +6315,11 @@ export function createNotebook(root, opts = {}) {
     setReadOnly(ro) { wantReadOnly = !!ro; applyReadOnly(); },
     /** Read-only now, as asked or while an edit lock is held ("readonly" says each change). */
     get readOnly() { return !!opts.readOnly; },
+    /** Whether a cell runs here or waits to: also one whose Run was asked for and is still being planned. */
+    get underWay() { return runsUnderWay.size > 0 || underWayHere() || !!kernel?.reactive?.busy; },
     /** Hold the editor read-only (on) or let one hold go (off), whatever setReadOnly asks meanwhile: read-only while any
      *  hold is out, then as setReadOnly last asked (#6279: a reconnect's read and a sign-out each hold it). */
-    lockEdits(on) { editLocks = Math.max(0, editLocks + (on ? 1 : -1)); applyReadOnly(); },
+    lockEdits(on, why) { editLocks = Math.max(0, editLocks + (on ? 1 : -1)); if (why) heldWhy = on ? why : null; applyReadOnly(); if (why && !on) runWaiting(); },
     /** Lock the edits (cells' text, adding, moving, deleting, retyping cells) while every run goes on as ever (#6276). */
     // (changed, every field follows it; unchanged (the page calls it right after setReadOnly each time the writer
     //  changes), a field is only ever locked again, never unlocked: one held read-only since (a field that can't take

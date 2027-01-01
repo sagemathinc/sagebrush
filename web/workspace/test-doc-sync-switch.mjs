@@ -239,7 +239,7 @@ check(J(using(/DOC_SYNC\.on = true/)) === J(["workspace/doc-sync-switch.ts"]) &&
 // `replaying` only through the setter it gives it, beside its declaration)
 const session = src(join(web, "page", "session.ts"));
 check(page.split("await recreating(").length === 3 && page.split("replaying = ").length === 3 && page.includes("let db = null, replaying = false;") && page.includes("set replaying(v) { replaying = v; }") && session.split("p.replaying = ").length === 3 && session.split("    p.replaying = true;\n").length === 2 && session.split("      p.replaying = false;\n").length === 2 && /async function recreating\(run: \(\) => Promise<any>\) \{\n    while \(p\.docSwitch\) await p\.docSwitch;\n    if \(p\.docSyncNeedsReload\) \{/.test(session), "the page's two session recreations (replay, recompute) go through recreating (web/page/session.ts), the one place replaying is set: after the switch, never once it needs a reload (astra's DEVSW-2-R2, R3)");
-check(page.split("  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);").length === 2, "the page's showWriter keeps the switch's reload read-only, and an open while the switch holds the notebook (astra's DEVSW-2-R3)");
+check(page.split("  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);").length === 2, "the page's showWriter keeps the switch's reload read-only; the switch holds it by a lock of its own (ownNotebook)");
 check(["    own: ownNotebook,", "    readOnlyNow: shownReadOnly,", "    reopen: reopenJournaled,", "    needReload: docSyncReload,", "    begun: () => w.journalBegun(),", "    setDocs: (docs) => owner.setDocs(docs),"].every((l) => page.split(l).length === 2), "the notebook page's switch uses its own read-only rule, reopen and reload (tested in test-journal.mjs), and the workspace's journalBegun");
 check(J(using(/activateJournal\(\)/).filter((p) => p !== "workspace/api.ts")) === J(["index.html"]) && new RegExp(PAGE_THEN.source + "[\\s\\S]*activate: \\(\\) => w\\.activateJournal\\(\\)").test(page), "only the page's switch activates the journal, after the gate");
 check(J(using(/followDocSync(<[^>]*>)?\(/)) === J(["board/page.ts", "workspace/doc-sync-switch.ts", "workspace/page-sync.ts"]) && /if \(!allowed\) return;\s*await followDocSync\(\{/.test(board) && /if \(!allowed\) return;\s*const \{ DocSync, pageDocKeys \} = await notebookSync\(late\);\s*await followDocSync\(\{/.test(agents) && agents.split("notebookSync(").length === 3 && /if \(!NO_SYNC\) void docSyncHere\(ws\)/.test(board), "the board page and the Agents page carry notebooks (followDocSync) only after the gate, and the Agents page fetches what carries them only then");
@@ -275,9 +275,9 @@ const lastRo = (t) => t.ro.at(-1);
 {
   const { t, run } = rig();
   const out = await run();
-  check(out === "on" && t.DOC.on === true && typeof t.DOC.saved === "function" && t.docs.length === 1 && t.onAtReopen === true && J(t.ro) === J([true, false]) && t.reload === 0 && J(t.posted) === J([{ on: true }]),
-    "enable: all well: on, DOC_SYNC on (before the reopen), one DocSync to the owner, the other tabs told, read-only only meanwhile: " + J({ out, ro: t.ro, posted: t.posted }));
-  check(J(t.log) === J(["history", "docs", "channel", "register:notebooks", "register:boards", "own", "ro:true", "flush", "saved", "activate", "reopen", "setDocs", "ro:false", "release"]) && t.released === 1, "enable: the order: what can fail and changes nothing, then the notebook owned, read-only, its saves, the activation, the reopen, the owner; restored, then released: " + J(t.log));
+  check(out === "on" && t.DOC.on === true && typeof t.DOC.saved === "function" && t.docs.length === 1 && t.onAtReopen === true && J(t.ro) === J([false]) && t.reload === 0 && J(t.posted) === J([{ on: true }]),
+    "enable: all well: on, DOC_SYNC on (before the reopen), one DocSync to the owner, the other tabs told, never read-only meanwhile: " + J({ out, ro: t.ro, posted: t.posted }));
+  check(J(t.log) === J(["history", "docs", "channel", "register:notebooks", "register:boards", "own", "flush", "saved", "activate", "reopen", "setDocs", "ro:false", "release"]) && t.released === 1, "enable: the order: what can fail and changes nothing, then the notebook owned, its saves, the activation, the reopen, the owner; restored, then released: " + J(t.log));
   t.DOC.saved("n1");
   t.ch.onmessage({ data: { kick: "n2" } });
   t.ch.onmessage({ data: { on: true } });
@@ -332,7 +332,7 @@ for (const [what, over, want, asked] of failures) {
     const tail = owned ? J(t.log.slice(-2)) === J(["ro:" + (want === "reload" ? true : roNow), "release"]) && t.released === 1 : t.released === 0 && t.ro.length === 0;
     const ro = want === "reload" ? true : roNow;
     const ok = !threw && out === want && t.log.includes("activate") === asked && t.DOC.on === false && (want !== "reload" || (t.DOC.saved === null && (t.DOC.pull ?? null) === null && (t.DOC.stoppedOf ?? null) === null)) && t.docs.length === 0 &&
-      (pre ? t.ro.length === 0 : t.ro[0] === true && lastRo(t) === ro) && t.reload === (want === "reload" ? 1 : 0) && !t.posted.some((m) => m.on) && tail;
+      (pre ? t.ro.length === 0 : t.ro.length === 1 && lastRo(t) === ro) && t.reload === (want === "reload" ? 1 : 0) && !t.posted.some((m) => m.on) && tail;
     check(ok, `enable: ${what} (read-only for its own reason: ${roNow}): ${want}${asked ? "" : ", the activation never asked"}, DOC_SYNC off, no DocSync to the owner, ${want === "reload" ? "read-only and said (reload)" : "the read-only set back"}: ` + J({ out, threw: threw && String(threw), log: t.log, ro: t.ro, on: t.DOC.on, docs: t.docs.length, reload: t.reload }));
   }
 }
@@ -347,7 +347,7 @@ for (const [what, over, want, asked] of failures) {
   const during = J(t.log);
   ended();
   const out = await p;
-  check(during === J(["history", "docs", "channel", "register:notebooks", "register:boards", "own?"]) && t.ro.length === 2 && out === "on" && t.log.at(-1) === "release", "enable: while the notebook is owned elsewhere (a session recreated), nothing read-only, flushed or activated; then on: " + during);
+  check(during === J(["history", "docs", "channel", "register:notebooks", "register:boards", "own?"]) && t.ro.length === 1 && out === "on" && t.log.at(-1) === "release", "enable: while the notebook is owned elsewhere (a session recreated), nothing read-only, flushed or activated; then on: " + during);
 }
 check(typeof DOC_SYNC_RELOAD === "string" && /reload this page/.test(DOC_SYNC_RELOAD) && docSyncChannel("ws1") === "sagebrush-docsync:ws1", "enable: the reload text, and the channel's name");
 

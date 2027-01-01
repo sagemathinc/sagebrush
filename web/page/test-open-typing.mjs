@@ -26,11 +26,10 @@
 //     by itself, and closing the page asks first until it has landed;
 //  5. the switch's reopen overtaken by an open, and an open met by the switch's reopen: both end with the notebook asked
 //     for shown and editable, and the reopen says it succeeded (else the page stays read-only until a reload); and the
-//     reopen doesn't wait for an open that was overtaken, nor for its own read once overtaken; one paused before it
-//     leaves the page never replaces a notebook opened meanwhile, and one asked for before the journal was on, and
+//     reopen doesn't wait for an open that was overtaken, nor for its own read once overtaken; it leaves the
+//     notebook shown on the page, typed in meanwhile, and a notebook asked for before the journal was on, and
 //     shown after, is saved through it;
-//  6. a notebook opened while the switch holds the notebook is read-only, its title, language and settings too, until the
-//     switch lets go.
+//  6. a notebook opened while the switch holds the notebook can't be changed until that lets go, its title, language and settings neither; and the page says why.
 // And 7, with both: the Figures choice taken back in another tab is taken back here, and an edit doesn't bring it back;
 // 8: a title stored just after its notebook was opened again isn't replaced by the older one that opening had read;
 // 9: a refusal that lands after the notebook was told of another save doesn't stand until the next edit;
@@ -205,8 +204,6 @@ try {
       say((await type(" + 6")) && (await has(() => stored(a), "+ 5 + 6")), "…and takes typing, and keeps it", await stored(a));
       const twice = await failing(b, 99);
       say(twice && (await locked()) && /couldn't be opened/.test(await bar()) && (await shown()).includes("+ 5 + 6"), "an open that fails, and the one before it too: what is left is read-only, its title too, and the page says so", { twice, bar: await bar(), shown: await shown() });
-      await ev(`${S}.trashTest.nav.inputLost?.(2)`);
-      say(/couldn't be opened/.test(await bar()) && /2 input actions/.test(await bar()) && (await ev(`document.querySelectorAll("#writerbar button").length`)) === 2, "…and still says so, with its buttons, when input made meanwhile couldn't be applied", await bar());
       await press("Try again");
       await sleep(500);
       say((await locked()) && /couldn't be opened/.test(await bar()), "…tried again, failing still: the same", await bar());
@@ -720,38 +717,49 @@ try {
     if (end !== "fails") await free();
   }
   {
-    // (the switch's reopen held before it leaves the page, and another notebook opened)
+    // (the switch's reopen: the page isn't left, so its cells are the same ones and typed in all the while)
     const a = await create(), b = await create();
     await open(a);
-    await ev(`(() => { const T = ${S}.shareTest; window.__held = false; T.beforeLeave = () => (T.beforeLeave = null, window.__held = true, new Promise((r) => { window.__go = r; })); })()`);
+    await ev(`(() => { const T = ${S}.shareTest; window.__left = false; T.beforeLeave = () => { window.__left = true; }; window.__cell = document.querySelector("#cells .cell"); })()`);
+    await hold();
     const re = ev(`${nav}.reopen()`);
-    const held = await until("window.__held");
-    await ev(`${S}.open(${J(b)}).then(() => 1)`);
-    await until(`${NB}.store?.id === ${J(b)}`);
-    await ev("window.__go()");
-    const out = await re;
-    check(held && out === true && (await until(`${NB}.store?.id === ${J(b)} && ${editable}`, 3000)) && (await type(" + 17")) && (await has(() => stored(b), "+ 17")), "the switch's reopen paused before it leaves the page, another notebook opened: that one stays, editable", { held, out, b: await ev(`${NB}.store?.id === ${J(b)}`) });
+    const held = await reached(), took = (await ev(editable)) && (await type(" + 17"));
+    await free();
+    const out = await re, left = await ev("window.__left"), same = await ev(`window.__cell === document.querySelector("#cells .cell")`);
+    await ev(`(${S}.shareTest.beforeLeave = null, 1)`);
+    check(held && took && out === true && !left && same && (await ev(`${NB}.store?.id === ${J(a)} && ${editable}`)) && (await has(() => stored(a), "x = 0 + 17")), "the switch's reopen: the notebook shown stays, typed in meanwhile, and that is stored", { held, took, out, left, same, stored: await stored(a) });
+    check((await open(b)) && (await type(" + 18")) && (await has(() => stored(b), "x = 0 + 18")), "…and another opened after it takes typing, and keeps it", await stored(b));
   }
   {
-    // 6. an open while the switch holds the notebook
+    // 6. the switch holds the notebook, and another is opened meanwhile
     const a = await create(), b = await create();
     await open(a);
-    await ev(`(async () => { window.__own = await ${nav}.own?.(); ${NB}.setReadOnly(true); })()`);
+    const said = () => ev(`document.querySelector("#saved").textContent`), WHY = "Sync is being turned on";
+    await ev(`(async () => { window.__own = await ${nav}.own?.(); })()`);
     // (the title typed in as a person does; the language, the settings and the figures' choice as their controls allow)
     const meta = async () => {
       await ev(`(() => { const t = document.querySelector("#nbname"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
       await send("Input.insertText", { text: "TITLE" });
       await ev(`document.querySelector('[data-figures="png"]').onclick()`);
-      return ev(`({ title: document.querySelector("#nbname").value.includes("TITLE"), name: String(${NB}.meta.name).includes("TITLE"), figures: ${NB}.figures() === "png", mode: !document.querySelector("#mode").disabled, repro: !document.querySelector("#ttrepro").disabled })`);
+      return ev(`({ title: document.querySelector("#nbname").value.includes("TITLE"), name: String(${NB}.meta.name).includes("TITLE"), figures: ${NB}.figures() === "png", mode: !document.querySelector("#mode").disabled, repro: !document.querySelector("#ttrepro").disabled, cell: !document.querySelector("#addmd").disabled })`);
     };
-    const none = J({ title: false, name: false, figures: false, mode: false, repro: false }), all = none.replaceAll("false", "true");
-    const before = await meta();
+    const none = J({ title: false, name: false, figures: false, mode: false, repro: false, cell: false }), all = none.replaceAll("false", "true");
+    const before = await meta(), typedBefore = await type(" + 18"), why = [await said()];
     await ev(`${S}.open(${J(b)}).then(() => 1)`);
-    const locked = !(await ev(editable)), during = await meta();
-    await ev(`(() => { window.__own?.(); ${NB}.setReadOnly(false); })()`);
-    check(locked && (await ev(editable)), "opened while the switch holds the notebook: read-only until it lets go", { locked });
-    const after = await meta();
-    check(J(before) === none && J(during) === none && J(after) === all, "…and so are its title, its language and its settings, the one shown before it too", { before, during, after });
+    const locked = !(await ev(editable)), took = await type(" + 19"), during = await meta();
+    why.push(await said());
+    await ev("window.__own?.()");
+    const freed = await ev(editable), then = await said();
+    check(locked && !typedBefore && !took && freed && !(await stored(b)).includes("19"), "opened while the switch holds the notebook: it can't be changed until that lets go, nor the one shown before it", { locked, typedBefore, took, freed });
+    check(why.every((w) => w.startsWith(WHY)) && !then.startsWith(WHY), "…and the page says why, for as long", { why, then });
+    const typed = (await type(" + 20")) && (await has(() => stored(b), "x = 0 + 20")), after = await meta();
+    check(J(before) === none && J(during) === none && J(after) === all, "…its title, its language and its settings too, the one shown before it as well, and all of them work then", { before, during, after });
+    // (a switch that hangs: let go after 10 s, and said)
+    await ev(`(async () => { window.__own = await ${nav}.own?.(); })()`);
+    const shut = !(await ev(editable)), slow = (await until(editable, 15000)) && (await said()), on = await type(" + 21");
+    await ev("window.__own?.()");
+    check(shut && String(slow).startsWith("Turning sync on takes longer") && on && (await ev(editable)) && (await has(() => stored(b), "+ 21")), "…and a switch that hangs lets go of it, and says so", { shut, slow, on });
+    check(typed && (await ev(`${NB}.saved().then(() => String(${NB}.meta.name).includes("TITLE"))`)), "…and what is typed is kept", await stored(b));
   }
   check(!errors.length, "no page error", errors);
 } catch (e) {

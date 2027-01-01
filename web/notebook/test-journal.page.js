@@ -1917,6 +1917,11 @@ async function switchFunctions(deps) {
   if (!("navLease" in deps)) deps.navLease = async () => Object.assign(() => {}, { after: null });
   // (trashTest: the page's Move to Trash test hooks (B1), none here: no pauses)
   if (!("trashTest" in deps)) deps.trashTest = {};
+  // (the notebook that goes on in the journal's store (notebook.js moveTo): here, as the test's open does)
+  if (deps.nb && !deps.nb.moveTo) deps.nb.moveTo = async (s) => { await deps.open(s); };
+  // (the hold while the switch has the notebook (notebook.js lockEdits): with real keys in web/page/test-switch-keys.mjs)
+  if (deps.nb && !deps.nb.lockEdits) deps.nb.lockEdits = () => {};
+  for (const [k, f] of Object.entries({ showWriter() {}, journalPage: pageHelpers(), kernels: new Map(), ttEl: { hidden: true }, ttRefresh() {}, historyDbReady: Promise.resolve(null), ttUnavailable: "", nbHistory: null, historyQueue: [] })) if (!(k in deps)) deps[k] = f;
   const { reopenJournaled, shownReadOnly, docSyncReload, ownNotebook, recreating } = G.pageSession(deps);
   return { reopenJournaled, shownReadOnly, docSyncReload, ownNotebook, recreating };
 }
@@ -1940,7 +1945,7 @@ async function switchReopenFails() {
   const got = await xt;
   const said = await within(prev.save({ ...d, cells: [{ id: "a", code: "after the failed reopen" }], baseRev: d.rev }), 3000);
   const rec = await rawGet(w.main, "notebooks", id);
-  check(r === false && nb.store === null && f.shownReadOnly() === true && got !== "timeout" && x.writer && !prev.writer && !made?.writer && prev.released && made?.released && !said?.v?.saved && rec.cells[0].code === "A",
+  check(r === false && nb.store === null && f.shownReadOnly() === true && got !== "timeout" && x.writer && !prev.writer && !made?.writer && prev.released && made === null && !said?.v?.saved && rec.cells[0].code === "A",
     "switch: a reopen that fails: false, no store attached (read-only), the new store and the old one let go, the next tab's store the writer, the old one saving nothing: " + J({ r, attached: !!nb.store, got: got === "timeout" ? got : "taken", x: x.writer, prev: prev.writer, made: made?.writer, said: said?.v ?? said?.e?.message ?? said, code: rec.cells[0].code }));
   await close(prev, made, x, w);
   hdb.close();
@@ -2032,7 +2037,7 @@ async function switchReplayOwns() {
   deps.replaying = false;
   endReplay();
   const out = await switched;
-  check(ro1 === true && during === "[]" && out === "on" && J(log) === J(["ro:true", "flush", "activate", "reopen", "setDocs", "ro:false"]) && deps.docSwitch === null && DOC.on === true,
+  check(ro1 === true && during === "[]" && out === "on" && J(log) === J(["flush", "activate", "reopen", "setDocs", "ro:false"]) && deps.docSwitch === null && DOC.on === true,
     "switch: a session being recreated: shownReadOnly read-only; the switch waits for it to end (nothing done meanwhile), then on, and lets the notebook go: " + J({ ro1, during, out, log }));
   // (the switch owning the notebook: the page's recreating (its replay's and recompute's) waits; released, it runs,
   // read-only meanwhile, and sets the read-only back from what holds)
@@ -2125,11 +2130,11 @@ async function switchActivationFails() {
   const b = rig({});
   const outB = await W.enableDocSync(b.d);
   const begun = await w.journalBegun(), act = await w.journalActive();
-  check(outB === "reload" && begun && !act && DOC.on === false && DOC.saved === null && b.t.docs === 0 && b.t.reopened === 0 && J(b.t.ro) === J([true, true]) && b.t.reload === 1, "switch: the activation fails after its first durable write: reload (begun, not active, never claimed undone), DOC_SYNC off, no DocSync, read-only and said: " + J({ outB, begun, act, ro: b.t.ro }));
+  check(outB === "reload" && begun && !act && DOC.on === false && DOC.saved === null && b.t.docs === 0 && b.t.reopened === 0 && J(b.t.ro) === J([true]) && b.t.reload === 1, "switch: the activation fails after its first durable write: reload (begun, not active, never claimed undone), DOC_SYNC off, no DocSync, read-only and said: " + J({ outB, begun, act, ro: b.t.ro }));
   delete w.writeFence;
   const c = rig({});
   const outC = await W.enableDocSync(c.d);
-  check(outC === "on" && (await w.journalActive()) && DOC.on === true && c.t.docs === 1 && J(c.t.ro) === J([true, false]), "switch: …the next load's activation carries it on: on");
+  check(outC === "on" && (await w.journalActive()) && DOC.on === true && c.t.docs === 1 && J(c.t.ro) === J([false]), "switch: …the next load's activation carries it on: on");
   DOC.on = false;
   w.close();
 }

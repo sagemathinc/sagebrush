@@ -940,9 +940,10 @@ import { startAll, startAllSummary, journalStartOf } from "./notebook/start-all.
 import { answerPresence, TAB } from "./shell/presence.ts";
 import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
-import { writerHandover, inputNotApplied } from "./page/handover.ts";
+import { writerHandover } from "./page/handover.ts";
+import { takingMark } from "./page/taking-over.ts";
 import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
-import { keepCells } from "./page/cells-kept.ts";
+import { keepCells, onlyHere } from "./page/cells-kept.ts";
 import { noteOffline, tellWaiting } from "./keep-offline.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
@@ -954,7 +955,7 @@ const session = pageSession({
   open: (store, id, kind, intent) => open(store, id, kind, null, intent), navIntent: (overtaken) => navIntent(overtaken), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
   navLease: () => navLease(), get opening() { return nameHold?.done; }, set journalOn(v) { journalOn = v; }, get trashTest() { return trashTest; },
   get writerBar() { return writerBar; }, writerBarHeight: () => writerBarHeight(), get statusEl() { return statusEl; },
-  get handover() { return handover; }, inputNotApplied, get notOpened() { return !!notOpenedBar; }, inputLost: (n) => inputLost(n),
+  get handover() { return handover; }, showWriter: (store, id) => showWriter(store, id), get notOpened() { return !!notOpenedBar; },
   DOC_SYNC_RELOAD, get nbName() { return nbName; }, get modeEl() { return modeEl; }, $: (q) => $(q),
   get nbHistory() { return nbHistory; }, set nbHistory(v) { nbHistory = v; },
   get historyQueue() { return historyQueue; }, set historyQueue(v) { historyQueue = v; },
@@ -963,7 +964,7 @@ const session = pageSession({
   get writerBarTimer() { return writerBarTimer; }, set writerBarTimer(v) { writerBarTimer = v; },
   get replaying() { return replaying; }, set replaying(v) { replaying = v; },
   get replayEnded() { return replayEnded; }, set replayEnded(v) { replayEnded = v; },
-  get docSwitch() { return docSwitch; }, set docSwitch(v) { docSwitch = v; },
+  get docSwitch() { return docSwitch; }, set docSwitch(v) { docSwitch = v; saySwitch(); }, switchLate() { saySwitch(true); },
   get docSyncNeedsReload() { return docSyncNeedsReload; }, set docSyncNeedsReload(v) { docSyncNeedsReload = v; },
 });
 // The first visit's notebook, Welcome or Sage, from the corpus in examples/notebook/ (as literals in the bundle:
@@ -1960,15 +1961,15 @@ const handover = writerHandover({
   quiesce: () => nb.saved(),
   hold: () => nb.setReadOnly(true),
   follow: () => { if (nb.store) showWriter(nb.store, current.id); },
-  keyOf: (f) => f.closest("#cells .cell")?.cell?.id ?? null,
-  fieldFor: (k) => [...document.querySelectorAll("#cells .cell")].find((el) => el.cell?.id === k)?.cell?.ta ?? null,
-  // (the notebook's own cells: what it saves; a cell no longer among them is gone from the document)
-  hasKey: (k) => nb.cells().some((c) => c.id === k),
-  notApplied: (n) => inputLost(n),
+  readOnly: () => nb.readOnly,
+  busy: () => nb.underWay,
+  onReadOnly: (f) => nb.on("readonly", f),
+  taking: takingMark($("#cells")),
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):
   // made as a revert is, a change made here, saved and recorded)
   shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
   replaceDoc: (doc) => nb.replace(doc, { stored: true }),
+  heldWhy: () => nb.heldWhy,
   takeBack: (was, wrote) => nb.takeBack(was, wrote),
 });
 // Images in this notebook's Markdown cells (#1872): saved in the workspace under /Attachments/nb-<its ref>, by the
@@ -2053,11 +2054,27 @@ addEventListener("scroll", () => notebookView?.changed(), { passive: true });
 nb.on("active", () => notebookView?.changed());
 const blobDbReady = openBlobDb();
 let textHashFn = null;
-nb.on("dirty", () => (savedEl.textContent = ""));
+nb.on("dirty", () => { if (beforeSwitched === null) savedEl.textContent = ""; else beforeSwitched = ""; });
+// (while sync's switch holds the notebook: why it can't be changed, said where else "saved" is; and then that, as it is by then)
+const SWITCHING = "Sync is being turned on: this notebook can be changed again in a moment.";
+// (`late`: it takes long, and holds the notebook no more)
+const SWITCH_LATE = "Turning sync on takes longer than it should (another tab of this browser may be asleep). You can go on here.";
+let beforeSwitched = null;
+function saySwitch(late = false) {
+  if (late) { beforeSwitched = null; savedEl.textContent = SWITCH_LATE; return; }
+  if (docSwitch) { beforeSwitched ??= savedEl.textContent; savedEl.textContent = SWITCHING; return; }
+  const was = beforeSwitched;
+  beforeSwitched = null;
+  if (savedEl.textContent === SWITCH_LATE) savedEl.textContent = "";
+  if (was !== null && savedEl.textContent === SWITCHING) savedEl.textContent = was;
+}
+// (a notebook opened: said at once, or, while the switch holds the page, once it lets go)
+function sayOpened() { if (beforeSwitched !== null) beforeSwitched = "opened"; else savedEl.textContent = "opened"; }
 // (what isn't saved of the notebooks left, one line each, in a place of its own: it stands until it is saved or kept,
 // whatever the status line says of the notebook shown)
 function sayUnsaved() {
-  const el = $("#unsaved"), said = nb.unsaved.join("\n");
+  const alone = onlyHere().map((name) => `What you typed last in "${name}" can't be kept in this browser, as its storage is full: it is only on this page, and is put back when you write in "${name}" here again. Don't close this page before.`);
+  const el = $("#unsaved"), said = [...nb.unsaved, ...alone].join("\n");
   if (el.textContent !== said) el.textContent = said;
   el.hidden = !said;
 }
@@ -2137,11 +2154,16 @@ if (!LOCAL) keepTyped(typedUnsaved, () => typedCells?.drafts() ?? [], () => type
 // (what is typed in one of this browser's notebooks and isn't saved as the page goes: back when it is opened again, here or
 // beside a chat: web/page/cells-kept.ts. One left for another: kept till its saves, made as it is left, are done)
 let typedCells = null, typedLeft = [];
-nb.on("attached", (s) => {
+nb.on("overtaken", () => { typedCells?.wait(); typedCells = null; });
+// (a change asked for while the notebook is held, by a button, a menu or a tool: not made, and why)
+nb.on("refused", (why) => { statusEl.textContent = why; });
+nb.on("attached", (s, moved) => {
+  // (the same notebook going on in another store, what is typed in it too: kept by the one that keeps it)
+  if (moved && typedCells) return void (typedCells.at.store = s);
   if (typedCells) typedLeft.push(typedCells);
-  const id = s?.id;
+  const id = s?.id, at = { store: s };
   typedCells = LOCAL || current.kind !== "browser" || !id || id !== current.id ? null
-    : keepCells(nb, { ref: id, name: docName, shown: () => nb.store === s && current.id === id, back: () => { statusEl.textContent = "What you typed here before, and wasn't saved, is back."; }, ask: (b) => $("#copybar").after(b) });
+    : Object.assign(keepCells(nb, { ref: id, name: docName, shown: () => nb.store === at.store && current.id === id, back: () => { statusEl.textContent = "What you typed here before, and wasn't saved, is back."; setTimeout(sayUnsaved); }, ask: (b) => $("#copybar").after(b) }), { at });
   if (!nb.leftOutstanding) typedLeave();
 });
 const typedLeave = () => { for (const t of typedLeft) t.end(t.ref !== typedCells?.ref); typedLeft = []; };
@@ -2150,8 +2172,13 @@ nb.on("left", (n) => { if (!n) typedLeave(); });
 let notLeft = "";
 nb.on("saved", (text, of) => {
   if (of?.left) return;
+  // (refused while sync's switch moves this notebook to the journal: saved there in a moment; said once the switch takes
+  //  long and holds the notebook no more (saySwitch))
+  if (docSwitch && beforeSwitched !== null && !docSyncNeedsReload && /^not saved/.test(String(text))) return;
   if (!/^not saved/.test(String(text))) notLeft = "";
-  savedEl.textContent = notLeft ? text + notLeft : text;
+  const say = notLeft ? text + notLeft : text;
+  if (beforeSwitched !== null && !/^not saved/.test(String(text))) beforeSwitched = say;
+  else savedEl.textContent = say;
 });
 // (a kept save of the notebook shown: its Files entry's last-modified time, at most every TOUCH_MS for each notebook;
 // the notebook's own record has the exact time)
@@ -2370,6 +2397,7 @@ $("#ttprev").onclick = () => { ttSlider.value = +ttSlider.value - 1; ttShowVersi
 $("#ttnext").onclick = () => { ttSlider.value = +ttSlider.value + 1; ttShowVersion(); };
 $("#ttrevert").onclick = async () => {
   if (!pageMay().history) { statusEl.textContent = "not reverted: this notebook is open for editing in another tab of this browser"; return; }
+  if (nb.readOnly) { statusEl.textContent = "not reverted: this notebook can't be changed just now"; return; }
   const vs = nbHistory.versions(), v = vs[+ttSlider.value];
   const old = nbHistory.docAt(v.time);
   let plan = null;
@@ -2947,7 +2975,6 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   ttShow(false);
   // (another document shown: what the last one's notice counted is said no more; the same one reopened (a takeover's
   // reload) keeps it)
-  if (current.id !== id || current.kind !== kind) inputNotAppliedCount = 0;
   current = { id, kind };
   unshown = store.initial && madeNow.has(store.initial) ? { id, initial: store.initial } : unshown?.id === id ? unshown : null;
   if (fbReq && fbReq.doc !== id) filesBar(false); // (another document shown: its prompt closed unanswered)
@@ -3342,7 +3369,7 @@ async function openIdHere(id, guard, intent) {
     if (!doc && unshown?.id !== id) return await openArrived(id, intent);
     const st = await storeFor(id);
     await openStore(st, id, guard, intent);
-    savedEl.textContent = "opened";
+    sayOpened();
     return true;
   } finally {
     end();
@@ -3390,7 +3417,7 @@ async function openArrived(id, intent = null) {
     if (e?.arriving) return arriving();
     throw e;
   }
-  savedEl.textContent = "opened";
+  sayOpened();
   return true;
   } finally {
     end();
@@ -3952,7 +3979,7 @@ const shareSent = {
 // trashing hook at "saved" and at "switched", so production never waits on it)
 // (test seams of B1: `pause(stage)`, null unless a test sets it; `state()`, the navigation counters, read only;
 // `nav.reopen`, the journal's reopen as sync calls it)
-const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled(), own: () => ownNotebook(), inputLost: (n) => inputLost(n) } };
+const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled(), own: () => ownNotebook() } };
 const shareTest = {
   // (tests only: the notebook's record of its link read as none, as when its save lags the publish)
   lagPublished: false,
@@ -5782,6 +5809,7 @@ $("#docinsert").onclick = () => {
   const code = docOpen ? entryExamples(docOpen) : "";
   docDlg.close();
   if (!code || docOpen.lang !== nb.mode || nb.runOnly) return;
+  if (nb.readOnly) { statusEl.textContent = "not inserted: this notebook can't be changed just now"; return; }
   const cell = nb.addCell(code, null, true);
   cell.el.scrollIntoView({ block: "center" });
   announce(`Inserted the examples of ${docOpen.name} into a new cell`);
@@ -6350,15 +6378,11 @@ const writerBar = $("#writerbar");
 let writerBarTimer = null;
 // (what notOpened says, with its buttons: in the bar until a notebook is shown)
 let notOpenedBar = null;
-const inputLost = (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); };
-// (input made in a tab taking over that couldn't be applied: counted, said in the bar until another notebook is opened;
-// never dropped without a word (web/page/handover.ts))
-let inputNotAppliedCount = 0;
 function sayWriterBar(bar) {
   // (the switch's reload: nothing else helps, whatever is opened)
   if (docSyncNeedsReload) { bar = DOC_SYNC_RELOAD; notOpenedBar = null; }
-  writerBar.hidden = !bar && !inputNotAppliedCount && !notOpenedBar;
-  writerBar.textContent = [bar, inputNotAppliedCount ? inputNotApplied(inputNotAppliedCount) : ""].filter(Boolean).join(" ");
+  writerBar.hidden = !bar && !notOpenedBar;
+  writerBar.textContent = bar ?? "";
   if (notOpenedBar) writerBar.prepend(...notOpenedBar, " ");
   writerBarHeight();
 }
@@ -6371,19 +6395,17 @@ if (typeof ResizeObserver === "function") new ResizeObserver(() => writerBarHeig
 let journalPage = { pageControls: () => ({ readOnly: false, bar: null, name: true, mode: true, repro: true, rename: true, trash: true, history: true }), switchJournal: (p, n) => (n?.journaled ? n : null), TAKEOVER: "", TAKEOVER_FAILED: "" };
 const pageMay = () => journalPage.pageControls(nb.store);
 function showWriter(store, id) {
-  inputNotAppliedCount += handover.bind(store?.journaled ? store : null);
+  handover.bind(store?.journaled ? store : null);
   const c = journalPage.pageControls(store);
   clearTimeout(writerBarTimer);
   notOpenedBar = null;
   sayWriterBar(c.bar);
   writerBarHeight();
-  // (and while the switch holds the notebook (ownNotebook): it sets this back when it is done)
-  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
+  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);
   // (a store that can't write here, the CoCalc entry's in M1 (its runOnly): its edits locked, the page's ones below
   //  too, its cells still running as ever (Run, input(), the prompts), so nothing is offered and then refused, #6276)
   const runOnly = !!store?.runOnly;
   nb.setRunOnly(runOnly);
-  for (const b of [$("#add"), $("#addmd")]) b.disabled = runOnly;
   showMay();
   if (c.readOnly && store.onTakeover) store.onTakeover(() => takeOver(store, id));
 }
@@ -6394,6 +6416,7 @@ function showMay() {
   const c = pageMay(), runOnly = !!nb.store?.runOnly, held = nb.readOnly || !!nameHold;
   nbName.readOnly = held || !c.name || runOnly;
   modeEl.disabled = held || !c.mode || runOnly;
+  for (const b of [$("#add"), $("#addmd")]) b.disabled = held || runOnly;
   $("#ttrepro").disabled = held || !c.repro;
   autorunEl.disabled = held;
   $("#ttclear").disabled = held || !c.history;
@@ -6916,7 +6939,7 @@ function wsShowFiles(on) {
         } finally {
           for (const off of offs) off();
           // (as showWriter leaves it; another notebook opened meanwhile has had its own set by open())
-          if (same()) nb.setReadOnly(!nb.store || !!pageMay().readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
+          if (same()) nb.setReadOnly(!nb.store || !!pageMay().readOnly || !!ws?.quarantined || docSyncNeedsReload);
         }
       },
       // (and saved by the notebook, after what it has yet to save: CORR-0B0-2)

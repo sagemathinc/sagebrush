@@ -117,7 +117,8 @@ export interface Notebook {
   on(event: "change" | "remote" | "saved" | "dirty" | "mode" | "conflict", f: (...args: any[]) => void): () => void;
   setReadOnly(readOnly: boolean): void;
   /** Hold the editor read-only (true) or let one hold go (false): read-only while any is held, then as setReadOnly asked. */
-  lockEdits(on: boolean): void;
+  /** `why`: nothing outside the component changes it meanwhile; refused with that reason */
+  lockEdits(on: boolean, why?: string): void;
   /** Measure every editor again (after the notebook was hidden). */
   resize(): void;
   destroy(): void;

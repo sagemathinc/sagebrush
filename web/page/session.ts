@@ -12,6 +12,10 @@ import { withCellIds } from "../notebook/nbformat.js";
 export type PageContext = Record<string, any>;
 
 export function pageSession(p: PageContext) {
+  /** how long sync's switch may hold the notebook (ownNotebook) */
+  const SWITCH_HOLD_MS = 10_000;
+  /** why it can't be changed then */
+  const SWITCHING = "Sync is being turned on: this notebook can be changed again in a moment.";
   // (a journal's store keeps its own history, T1 of its every save (notebook/journal.js): shown here, never recorded
   // from the page's changes, and let go, not closed, when another notebook opens: its saves still running finish first)
   let nbJournal: any = null, nbHistoryOff: any = null;
@@ -106,13 +110,11 @@ export function pageSession(p: PageContext) {
     else h.close();
   }
   // (a read-only tab that became the writer: reopened as it, quietly (focus takeover: the tab in use writes), the
-  // reader's place kept: the scroll, the cell that had the focus and where in it (board's 2); then what was typed
-  // meanwhile typed again there (web/page/handover.ts))
+  // reader's place kept, the scroll, and nothing of a cursor or a selection: the text may be newer (web/page/handover.ts))
   async function takeOver(store: any, id: string): Promise<void> {
     if (p.current.id !== id || p.nb.store !== store) return;
-    const ta = document.activeElement as HTMLTextAreaElement | null;
-    const at = p.anchorOf(p.nb), focused = (ta?.closest?.("#cells .cell") as any)?.cell?.id ?? null;
-    const sel = focused && ta?.tagName === "TEXTAREA" ? [ta.selectionStart, ta.selectionEnd] : null;
+    p.handover?.takes?.(store);
+    const at = p.anchorOf(p.nb);
     try { await p.open(store, id, "browser", p.navIntent?.()); } catch (e: any) {
       // (another notebook was opened meanwhile: it wins, and nothing failed. This store is let go as any left one is, by
       // the notebook shown next (startHistory) or index.html's notOpened: that one may have failed, and this be shown
@@ -122,21 +124,15 @@ export function pageSession(p: PageContext) {
       // take it, rather than held by a tab that never writes; and said (board's C))
       console.warn("notebook:", e);
       await store.release();
-      // (and the input kept for this takeover, which can't be applied now: said with it, never dropped without a word)
-      const lost = p.handover?.failed?.() ?? 0;
+      p.handover?.failed?.();
       // (the page's own bar says it, with what can be done (index.html notOpened): kept)
-      if (p.notOpened) return void p.inputLost(lost);
+      if (p.notOpened) return;
       p.writerBar.hidden = false;
-      p.writerBar.textContent = p.journalPage.TAKEOVER_FAILED + (lost && p.inputNotApplied ? " " + p.inputNotApplied(lost) : "");
+      p.writerBar.textContent = p.journalPage.TAKEOVER_FAILED;
       p.writerBarHeight();
       return;
     }
     p.restoreAnchor(p.nb, at);
-    if (focused) {
-      const back = ([...document.querySelectorAll("#cells .cell")].find((el: any) => el.cell?.id === focused) as any)?.cell?.ta as HTMLTextAreaElement | undefined;
-      back?.focus({ preventScroll: true });
-      if (back && sel) try { back.setSelectionRange(sel[0], sel[1]); } catch {}
-    }
     p.handover?.taken(store);
   }
   // (DEV's switch, after the journal's activation: the notebook shown, if one was opened before it, opened again through
@@ -153,6 +149,30 @@ export function pageSession(p: PageContext) {
     // (a notebook being opened here, by a click: waited for, never overtaken, and the one it shows is what is reopened)
     while (p.opening) await p.opening;
     if (!p.current.id || p.current.kind !== "browser" || (p.nb.store?.journaled && p.nb.store.synced)) return true;
+    // (one another tab writes: that tab starts its synced history, or this one as it takes over (takeOver, its load))
+    if (p.nb.store?.journaled && p.nb.store.readOnly === "other") return true;
+    if (p.nb.store) {
+      // (the one shown goes on through the journal as it stands on the page: typed in all the while)
+      const id = p.current.id, was = p.nb.store;
+      let st: any = null;
+      try {
+        st = was.journaled ? was : await p.storeFor(id);
+        if (!st.journaled) throw new Error("the notebook isn't open through the journal");
+        if (p.nb.store !== was) { if (st !== was) void st.release().catch(() => {}); continue; }
+        await p.nb.moveTo(st);
+        p.showWriter(st, id);
+        void startHistory(id);
+        p.handover?.taken(st);
+        return true;
+      } catch (e: any) {
+        if (e?.navWon) continue;
+        if (p.trashTest.pause) await p.trashTest.pause("recovering");
+        console.warn("sync: the notebook not taken over by the journal:", e);
+        if (p.nb.store === st || p.nb.store === was) p.nb.detach();
+        for (const x of new Set([st, was])) if (x?.journaled) try { await x.release(); } catch {}
+        return false;
+      }
+    }
     const id = p.current.id, prev = p.nb.store;
     let st: any = null, overtaken: any;
     // (another notebook opened meanwhile wins: this open is refused if it hasn't left the page yet, and not waited for
@@ -213,12 +233,18 @@ export function pageSession(p: PageContext) {
   }
   // (the notebook owned by DEV's switch from its read-only to its last restore (the correctness review's DEVSW-2-R2): it waits for a
   // session's recreation to end, and a recreation asked meanwhile waits for the switch (before it sets `replaying`);
-  // returns the release)
+  // returns the release.  Held as a whole meanwhile, one opened then too: another tab may come to write it, and what was
+  // changed here just then would be that one's or this one's; what was typed before is saved first (enableDocSync).  But not for good: a
+  // switch that takes longer, another tab of this browser asleep with a lock it waits for, goes on without the hold, and
+  // that is said; what is typed then is saved as before, or goes with the notebook (notebook.js moveTo))
   async function ownNotebook() {
     while (p.replaying || p.docSwitch) await (p.replaying ? p.replayEnded : p.docSwitch);
-    let end: any;
+    let end: any, held = true;
+    const letGo = () => { if (held) { held = false; p.nb.lockEdits(false, SWITCHING); } };
+    p.nb.lockEdits(true, SWITCHING);
     p.docSwitch = new Promise((r) => { end = r; });
-    return () => { p.docSwitch = null; end(); };
+    const late = setTimeout(() => { letGo(); p.switchLate?.(); }, SWITCH_HOLD_MS);
+    return () => { clearTimeout(late); p.docSwitch = null; letGo(); end(); };
   }
   // (the switch's `reload`: the journal's activation began and this page couldn't go on with it: the notebook and the
   // page's controls for it read-only, and said, until a reload)
