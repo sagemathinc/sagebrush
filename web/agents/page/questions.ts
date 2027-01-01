@@ -17,7 +17,7 @@ import { inShort, type Question, type ShortQuestion } from "../../workspace/host
 import { marked, markIn } from "../../workspace/hostlink/hidden";
 import type { Pressed } from "../../workspace/hostlink/press";
 import type { Stamp } from "../../workspace/hostlink/signed-words";
-import { HOST_ANSWERS, notOthers, ownerNow, pairedAt, tabOwner, withWhose } from "../../workspace/hostlink/sign-out";
+import { HOST_ANSWERS, notOthers, ownerNow, pairedAt, tabOwner, withWhose, wordsHiddenLong } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
@@ -59,7 +59,7 @@ let A: Asker | null = null;
  *  as last tried, with its id (`went`: its host took it; `lost`: its agent never had it, and its question is open again). */
 type Sent = { id: string; text: string; went?: true; lost?: true; /** its signature, the same whenever it goes */ signed?: Stamp };
 type Kept = { text: string; picks: string[]; asked: string; at: number; sent?: Sent; of?: string };
-const KEPT_MAX = 64 * 1024, KEPT_ALL = 512 * 1024, KEPT_MS = 60 * 86_400_000, OTHERS_MS = 30 * 86_400_000;
+const KEPT_MAX = 64 * 1024, KEPT_ALL = 512 * 1024, KEPT_MS = 60 * 86_400_000;
 const keyOf = (chat: string, q: string) => `${chat}/${q}`;
 // (read at every redraw: parsed again only once it has changed)
 let keptRaw: string | null = null, keptOf: string | null = null, keptWas: Readonly<Record<string, Kept>> = {};
@@ -79,7 +79,7 @@ function unshown(raw: string | null): Record<string, Kept> {
   try {
     for (const [k, x] of Object.entries(JSON.parse(raw ?? "{}") as Record<string, any>)) {
       const key = `${question(k)}${AS}${x?.of ?? ""}`;
-      if (early(x) || (typeof x?.at === "number" && !notOthers(x) && Date.now() - x.at < OTHERS_MS)) if (!(out[key]?.at > x.at)) out[key] = x;
+      if (early(x) || (typeof x?.at === "number" && !notOthers(x) && !wordsHiddenLong(x.at, String(x.of)))) if (!(out[key]?.at > x.at)) out[key] = x;
     }
   } catch {}
   return out;

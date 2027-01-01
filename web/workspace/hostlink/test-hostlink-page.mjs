@@ -521,14 +521,15 @@ try {
         const now = { lost: await N.ev(`window.lost`), owner: await owner(N), hosts: await N.ev(`h.records().length`), key: (await N.ev(`h.publicKey()`)) === k, epoch: (await N.ev(`h.epoch()`)) - e, link: await N2.ev(`!!${YES}`), said: await N2.ev(TOAST) };
         ok(paired && had && now.owner === "acct-2" && now.hosts === 1 && now.key && now.epoch === 0 && now.link && now.said === "" && now.lost === 0, "E-17: a new person signed in and paired before the sign-out's answer came: nothing of theirs goes", now);
       }
-      // (a pairing link open in another tab: said once that it was stopped)
+      // (a pairing link open in another tab: said once that it was stopped. That tab asks the site whose it is again before the
+      //  sign-out is answered, so the hosts can be forgotten a second time: without a word)
       {
-        const P = await begin(), T = await B.tab(); await go(T, pairingUrl(site, H.pairing().query)); const had = await seen(T, `!!${YES} && !h.asking()`, 5000);
+        const P = await begin(), T = await B.tab(); await go(T, pairingUrl(site, H.pairing().query)); const had = await seen(T, `!!${YES} && !h.asking()`, 5000), before = await T.ev(`h.epoch()`);
         const [p, done] = wait(); logoutWait = p; const left = await leave(P);
-        const said = await seen(T, `/Sign out was chosen/.test(${TOAST})`, 5000); await T.ev(`(${TOAST} = "", true)`);
-        const e = await T.ev(`h.epoch()`);
-        done(); await left(); await new Promise((r) => setTimeout(r, 500));
-        ok(had && said && (await T.ev(TOAST)) === "" && (await T.ev(`h.epoch()`)) === e, "E-18: a pairing link open in another tab: stopped, and said, once", { had, said, now: await T.ev(TOAST) });
+        const said = await seen(T, `/Sign out was chosen/.test(${TOAST}) && !${YES}`, 5000), stopped = (await T.ev(`h.epoch()`)) > before; await T.ev(`(${TOAST} = "", true)`);
+        done(); await left(); const over = await seen(T, `localStorage.getItem("sb-hosts-leaving") === null`, 10_000); await new Promise((r) => setTimeout(r, 500));
+        const now = { toast: await T.ev(TOAST), link: await T.ev(`!!${YES}`), owner: await owner(T), hosts: await T.ev(`h.records().length`) };
+        ok(had && said && stopped && over && now.toast === "" && !now.link && now.owner === null && now.hosts === 0, "E-18: a pairing link open in another tab: stopped, and said, once", { had, said, stopped, over, ...now });
       }
       // (the site couldn't sign them out)
       {

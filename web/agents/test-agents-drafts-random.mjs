@@ -19,7 +19,7 @@ const STUBS = {
   "./composer-size": `export const fitComposer = () => {};`,
   "./state": `export const STORE = "s", dictation = { finish() {} }, editor = T.editor, hostAgents = ${WHO ? "{ has: () => true, opening: () => false }" : "null"}; export let draftOf = ""; export const setDraftOf = (v) => { draftOf = v; T.draftOf = v; };`,
   "../../workspace/agent-chat/thread-store": `export const INDEX_KEY = "i";`,
-  "../../workspace/hostlink/sign-out": `export const DRAFTS_KEY = "drafts", DRAFTS_AT_KEY = "drafts-at", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", isHostChat = (id) => ${!!WHO} && !id.startsWith("of:"), isNewHostChat = () => false, ownerNow = () => ${JSON.stringify(WHO || null)}, tabOwner = ownerNow, othersApart = () => {}; ${MARKS}`,
+  "../../workspace/hostlink/sign-out": `export const wordsHiddenLong = (at) => at <= Date.now() - 30 * 86_400_000, DRAFTS_KEY = "drafts", DRAFTS_AT_KEY = "drafts-at", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", isHostChat = (id) => ${!!WHO} && !id.startsWith("of:"), isNewHostChat = () => false, ownerNow = () => ${JSON.stringify(WHO || null)}, tabOwner = ownerNow, othersApart = () => {}; ${MARKS}`,
 };
 const out = await Bun.build({
   entrypoints: [DRAFTS_TS], format: "cjs", target: "browser",
