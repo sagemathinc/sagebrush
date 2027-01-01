@@ -120,6 +120,11 @@ there's none. Sign in once there, as the same user: `claude auth login --claudea
 
 ## Linux without systemd
 
+**In a container** where systemd isn't running (a plain `docker run -it ubuntu`, say), the ordinary line stops at once, before
+anything is downloaded: nothing there would keep the host running, and installing systemd's package doesn't change that. It says so
+once, and names the page that shows how to add the computer itself. A container that systemd runs is installed in as any
+computer, and `--no-start` and `--start-from` work in every one.
+
 Where nothing keeps a user's services (a CoCalc project, some containers), `--start-from FILE` at the end of the install
 line has FILE start the host. FILE is a shell script that computer runs whenever it starts; in a CoCalc project that's
 `~/project_init.sh`:
