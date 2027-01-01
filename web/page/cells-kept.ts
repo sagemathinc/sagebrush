@@ -18,6 +18,8 @@ type Nb = {
   cells(): { id: string; type: string; ta: { value: string } }[];
   /** as its store has them, as far as this page knows; null: not known */
   readonly savedCells: Cell[] | null;
+  /** opened with all this page had of it as another tab came to write it, merged: its text needs no putting back */
+  readonly broughtBack?: boolean;
   readonly readOnly?: boolean;
   on(e: string, f: (...a: any[]) => void): () => void;
   applyEdits(c: { set?: Cell[]; insert?: { id?: string; type?: string; code: string; after: string | null }[] }, o: { run: false }): Promise<unknown>;
@@ -57,6 +59,8 @@ export function askBar(name: string, answer: (put: boolean) => void): HTMLElemen
 // (texts a keeper of this page waits with (`wait`) that the tab's storage had no room for: by notebook, each with whose it is;
 // `alone`: the browser had none either)
 const noRoom = new Map<string, { text: string; of: string; alone: boolean; name: string }>();
+// (the text last kept by `wait`, by notebook: what the notebook itself brings back, `broughtBack`)
+const laid = new Map<string, string>();
 const ownerOf = (k: string) => { const w = signedOutOf(k) ? null : whose(k); return w && JSON.stringify(w); };
 const unstored = (k: string) => { const v = noRoom.get(k); return v && v.of === ownerOf(k) ? v.text : null; };
 /** The notebooks, by name, whose last typed text is on this page alone, as the browser has no room for it: till it is put back. */
@@ -105,11 +109,15 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
     // (it's to be a notebook of its own, so it isn't put back here too; kept here till that's stored, for if this tab is closed first)
     if (typedOf(k)) { await typedMade; if (!on) return; if (typedOf(k) || (!mayBeLeft(k) && !inTab(k, "notebook"))) return void (owed = false); }
     // (shown before it can be written, or while another tab writes it: once it can)
-    await new Promise<void>((ok) => { const look = () => { if (!nb.readOnly) ok(); }; offs.push(nb.on("readonly", look)); look(); });
+    const canWrite = () => new Promise<void>((ok) => { const look = () => { if (!nb.readOnly) ok(); }; offs.push(nb.on("readonly", look)); look(); });
+    await canWrite();
     if (!on || !o.shown()) return;
     const put = async (text: string) => {
+      if (nb.broughtBack && laid.get(k) === text && on && o.shown()) { laid.delete(k); o.back(); return true; }
       let t: Typed | null = null;
       try { t = JSON.parse(text); } catch {}
+      // (held again meanwhile, by sync's switch: after it)
+      if (nb.readOnly) await canWrite();
       if (!on || !o.shown() || !Array.isArray(t?.cells) || !Array.isArray(t.was)) return false;
       const edits = backIn(t, only(nb.cells().map((c) => ({ id: c.id, type: c.type, code: c.ta.value }))));
       if (edits) { await nb.applyEdits(edits, { run: false }); o.back(); }
@@ -127,6 +135,8 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
       o.ask((asking = askBar(o.name(), (yes) => void (async () => { if (!yes || await put(left.text)) left.drop(); })().catch((e) => console.warn("typed text:", e)))));
       return;
     }
+    if (nb.readOnly) await canWrite();
+    if (!on || !o.shown()) return;
     const its = takeTab(k, "notebook") ?? await takeLeft(k, "notebook");
     if (!its || await put(its.text)) { owed = false; if (its) keep(); }
   })().catch((e) => console.warn("typed text:", e));
@@ -138,5 +148,5 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
     try { return !!had && backIn(JSON.parse(text), only(had)) === null; } catch { return false; }
   };
   const end = (drop: boolean) => { if (on && drop && isSaved()) { keepFile(k, null); noRoom.delete(k); } on = false; asking?.remove(); for (const f of offs.splice(0)) f(); };
-  return { ref: o.ref, end, wait() { const v = owed ? null : typed(); if (v) { keepFile(k, v, keepInTab(k, v)); flush(); const of = ownerOf(k); if (of && tabText(k)?.text !== v.text) noRoom.set(k, { text: v.text, of, alone: !isKept(k), name: o.name() }); else noRoom.delete(k); } end(!v); }, drafts: () => (on ? draftsOf(k) : []), again: keep };
+  return { ref: o.ref, end, wait() { const v = owed ? null : typed(); if (v) { laid.set(k, v.text); keepFile(k, v, keepInTab(k, v)); flush(); const of = ownerOf(k); if (of && tabText(k)?.text !== v.text) noRoom.set(k, { text: v.text, of, alone: !isKept(k), name: o.name() }); else noRoom.delete(k); } end(!v); }, drafts: () => (on ? draftsOf(k) : []), again: keep };
 }

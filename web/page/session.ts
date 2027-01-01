@@ -14,6 +14,8 @@ export type PageContext = Record<string, any>;
 export function pageSession(p: PageContext) {
   /** how long sync's switch may hold the notebook (ownNotebook) */
   const SWITCH_HOLD_MS = 10_000;
+  /** why it can't be changed then */
+  const SWITCHING = "Sync is being turned on: this notebook can be changed again in a moment.";
   // (a journal's store keeps its own history, T1 of its every save (notebook/journal.js): shown here, never recorded
   // from the page's changes, and let go, not closed, when another notebook opens: its saves still running finish first)
   let nbJournal: any = null, nbHistoryOff: any = null;
@@ -238,8 +240,8 @@ export function pageSession(p: PageContext) {
   async function ownNotebook() {
     while (p.replaying || p.docSwitch) await (p.replaying ? p.replayEnded : p.docSwitch);
     let end: any, held = true;
-    const letGo = () => { if (held) { held = false; p.nb.lockEdits(false); } };
-    p.nb.lockEdits(true);
+    const letGo = () => { if (held) { held = false; p.nb.lockEdits(false, SWITCHING); } };
+    p.nb.lockEdits(true, SWITCHING);
     p.docSwitch = new Promise((r) => { end = r; });
     const late = setTimeout(() => { letGo(); p.switchLate?.(); }, SWITCH_HOLD_MS);
     return () => { clearTimeout(late); p.docSwitch = null; letGo(); end(); };

@@ -31,7 +31,7 @@ import { analysisToWire } from ${J(join(web, "../src/analysis-wire.ts"))};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (q) => document.querySelector(q);
 window.start = async ({ ws, id, make, plans }) => {
   const w = await W.Workspace.open(ws), hdb = await W.openHistoryDb(), KIT = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
-  const slow = {}, T = (window.T = { slow, bars: [], said: [], warned: [] });
+  const slow = {}, T = (window.T = { slow, bars: [], said: [], warned: [], refused: [] });
   const slowly = (o, k, name) => { const f = o[k].bind(o); o[k] = async (...a) => { T.stage = name; await wait(slow[name] ?? 0); const r = await f(...a); await wait(slow[name] ?? 0); return r; }; return o; };
   const plainOf = (i) => slowly(new W.IdbStore(w.main, i), "save", "save");
   if (make) await new W.IdbStore(w.main, id).save({ id, name: id, mode: "python", cells: make.map(([i, code]) => ({ id: i, code })) });
@@ -43,7 +43,8 @@ window.start = async ({ ws, id, make, plans }) => {
   // (what isn't saved as the store is changed: as index.html has it)
   let typedCells = null;
   // (\`T.full\`: no room in the tab's storage, or in both, as it is overtaken)
-  nb.on("overtaken", () => { T.over = true; const set = Storage.prototype.setItem; if (T.full) Storage.prototype.setItem = function (...a) { if (T.full === "both" || this === (T.full === "tab" ? sessionStorage : localStorage)) throw new DOMException("full", "QuotaExceededError"); return set.apply(this, a); }; try { typedCells?.wait(); } finally { Storage.prototype.setItem = set; } typedCells = null; });
+  nb.on("refused", (why) => T.refused.push(why));
+  nb.on("overtaken", (of) => { T.over = true; T.results = !!of?.kept; const set = Storage.prototype.setItem; if (T.full) Storage.prototype.setItem = function (...a) { if (T.full === "both" || this === (T.full === "tab" ? sessionStorage : localStorage)) throw new DOMException("full", "QuotaExceededError"); return set.apply(this, a); }; try { typedCells?.wait(); } finally { Storage.prototype.setItem = set; } typedCells = null; });
   nb.on("attached", (s, moved) => { if (moved && typedCells) return void (typedCells.at.store = s); const was = typedCells, i = s?.id, at = { store: s }; typedCells = i && i === current.id ? Object.assign(keepCells(nb, { ref: i, name: () => i, shown: () => nb.store === at.store && current.id === i, back: () => { T.back = (T.back ?? 0) + 1; }, ask: () => {} }), { at }) : null; was?.end(was.ref !== typedCells?.ref); });
   const handover = writerHandover({ view: $("#cells"), quiesce: () => nb.saved(), hold: () => nb.setReadOnly(true), follow: () => showWriter(nb.store, current.id),
     readOnly: () => nb.readOnly, busy: () => nb.underWay, onReadOnly: (f) => nb.on("readonly", f), taking: takingMark($("#cells")) });
@@ -127,12 +128,12 @@ try {
     await A.ev("T.nb.undo?.(), 1");
   }
 
-  // ---- its title and its figures' choice changed while it is switched on, at each stage: kept
+  // ---- its title noted by a program (its file renamed) while it is switched on, at each stage: kept
   for (const stage of ["save", "activate", "load"]) {
     await A.start({ ws: "w" + ++n, id: "n" + n, make: [["a", "ab"]] }); await A.ev(`T.slow[${J(stage)}] = 400, T.focus(0, 2)`); await A.keys("c"); await A.ev("T.stage = null, T.run(), 1");
-    await A.until(`T.stage === ${J(stage)}`); await sleep(150); const during = await A.ev("!T.out && T.nb.readOnly"); await A.ev('T.nb.setMeta({ name: "TITLE" }), T.nb.setFigures("png"), 1'); await A.until("!!T.out"); const ok = await A.ev("T.saved()");
+    await A.until(`T.stage === ${J(stage)}`); await sleep(150); const during = await A.ev("!T.out && T.nb.readOnly"); await A.ev('T.nb.setMeta({ name: "TITLE" }), 1'); await A.until("!!T.out"); const ok = await A.ev("T.saved()");
     const r = await A.ev("T.named()");
-    check(during && ok === true && (await A.state()).rec[0] === "abc" && r.rec === "TITLE" && r.shown === "TITLE" && r.figures && r.shownFigures === "png", `its title changed by a program while it is switched on (${stage} slow): shown, and saved`, [during, ok, r]);
+    check(during && ok === true && (await A.state()).rec[0] === "abc" && r.rec === "TITLE" && r.shown === "TITLE", `its title changed by a program while it is switched on (${stage} slow): shown, and saved`, [during, ok, r]);
   }
 
   // ---- nothing typed, a selection kept; then an edit is one version more, and the notebook opens again as it was
@@ -206,7 +207,7 @@ try {
       if (k === "added") await by("a", "b");
       if (k === "made Markdown") await by("b", "m");
       if (k === "a picture") await t.ev(`(async () => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob("${PNG}"), (c) => c.charCodeAt(0))], "p.png", { type: "image/png" })); ${cell("e")}.ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); await new Promise((ok) => setTimeout(ok, 60)); return 1; })()`);
-      if (k === "cleared") await t.ev("T.nb.clearOutputs(), 1");
+      if (k === "cleared") await t.ev("(() => { try { T.nb.clearOutputs(); } catch {} return 1; })()");
       r[k] = (await doc()) !== was;
     }
     return r;
@@ -225,6 +226,66 @@ try {
     else { const s = await B.state(); check(s.ro && !s.writer, "...then the other tab writes", s); await B.ev("T.focus(1, 0)"); await B.press("ArrowLeft"); await B.until("T.nb.store.writer && T.nb.store.ready && !T.nb.readOnly"); }
     const after = await tries(B), ok = await B.ev("T.saved()"), same = await B.ev("T.record().then((x) => JSON.stringify(x.cells.map((c) => [c.id, c.code])) === JSON.stringify(T.nb.snapshot().cells.map((c) => [c.id, c.code])))");
     check(Object.values(after).every(Boolean) && ok === true && same, "...and all of it works after, and is saved", [after, ok, same]);
+  }
+  // ---- and asked for by the page's buttons or an agent's tools (the component's own functions): refused, and why; what a
+  // program notes of the notebook is there once this tab writes
+  for (const other of [false, true]) {
+    const two = { ws: "w" + ++n, id: "n" + n }, ASKS = { addCell: "('x')", applyEdits: "({ insert: [{ code: 'x', after: null }] }, { run: false })", replace: "({ mode: 'sage', cells: [] })", setMode: "('sage')", setType: "(T.nb.cells()[0], 'markdown')", setInput: "(T.nb.cells()[0], 'x')", setFigures: "('png')", clearOutputs: "()" };
+    await B.start({ ...two, make: [["a", "one"], ["b", "two"]] }); if (other) { await A.start(two); await A.ev("T.run(), T.done"); }
+    await B.ev("T.slow.load = 400, T.stage = null, T.run(), 1"); await B.until('T.stage === "load"');
+    const r = await B.ev(`(async () => { const out = {}, doc = () => JSON.stringify(T.nb.snapshot()); ${Object.entries(ASKS).map(([f, a]) => `{ const was = doc(), told = T.refused.length; let e = null; try { await T.nb.${f}${a}; } catch (x) { e = x.message; } out.${f} = /^Sync is being turned on/.test(e ?? "") && T.refused.length === told + 1 && doc() === was; }`).join("")} T.nb.setMeta({ name: "FILE", pkgset: "mine", share_id: "s1" }); return out; })()`);
+    await B.until("!!T.out"); if (other) { await A.ev('T.nb.setMeta({ pkgset: "theirs" }), 1'); await A.ev("T.saved()"); await B.until('T.nb.meta.pkgset === "theirs"'); await B.ev("T.focus(1, 0)"); await B.press("ArrowLeft"); await B.until("T.nb.store.writer && T.nb.store.ready && !T.nb.readOnly"); await sleep(700); }
+    await B.ev("T.saved()"); const x = await B.ev("T.record()");
+    check(Object.values(r).length === 8 && Object.values(r).every(Boolean), `asked for as the tab switches (${other ? "the other tab writes" : "it writes then"}): refused, and why`, r);
+    check(x.name === "FILE" && x.share_id === "s1" && x.pkgset === "mine" && x.cells.map((c) => c.code).join() === "one,two", "...what a program noted is there, this tab's where both changed it, as in any merge", x);
+  }
+  // ---- runs, as the other tab comes to write: one begun before goes on, and its result is there and saved once this tab writes,
+  // whether it ends before the other's is shown or after; one asked for meanwhile waits
+  const TAKES = async (t) => { await t.ev("T.focus(0, 0)"); await t.press("ArrowLeft"); await t.until("T.nb.store.writer && T.nb.store.ready && !T.nb.readOnly"); await sleep(700); await t.ev("T.saved()"); };
+  const note = (t) => t.ev('document.querySelector("#cells .heldrun")?.textContent ?? ""');
+  for (const way of ["ends as the tab switches", "ends after", "asked for meanwhile, and the other tab writes", "asked for meanwhile, and this one writes", "asked for after the hold was let go of"]) {
+    const two = { ws: "w" + ++n, id: "n" + n }, before = way.startsWith("ends"), alone = way.endsWith("this one writes");
+    await B.start({ ...two, make: [["a", "one"], ["b", "two"]] }); if (!alone) { await A.start(two); await A.ev("T.run(), T.done"); } await B.ev("T.kernel()");
+    const go = async () => { await B.ev('T.runAll(["a"])'); };
+    if (before) { await go(); await B.until("T.runs.length === 1"); }
+    await B.ev("T.slow.load = 600, T.stage = null, T.run(), 1"); await B.until('T.stage === "load"');
+    if (way.endsWith("let go of")) await B.ev(`T.nb.lockEdits(false, ${J("Sync is being turned on: this notebook can be changed again in a moment.")})`);
+    if (!before) { await go(); await sleep(50); }
+    const begun = await B.ev("T.runs.length"), said = await note(B);
+    if (way.startsWith("ends as") || way.endsWith("let go of")) await B.ev('T.ends("42"), 1');
+    await B.until("!!T.out"); await sleep(100);
+    if (way === "ends after") await B.ev('T.ends("42"), 1');
+    const results = await B.ev("!!T.results"), then = [await B.ev("T.runs.length"), await note(B)];
+    if (alone) { await B.until("T.runs.length === 1"); await B.ev('T.ends("42"), 1'); await B.ev("T.saved()"); } else { await A.ev("T.focus(1, 3)"); await A.press("k"); await A.ev("T.saved()"); await sleep(200); await TAKES(B); }
+    const r = await B.ev("T.outs()"), a = alone ? r : await A.until('/42/.test(JSON.stringify(T.nb.snapshot().cells[0].outputs ?? 0))', 2000) && (await A.ev("T.outs()"));
+    if (way.endsWith("the other tab writes")) check(begun === 0 && /^Runs in a moment/.test(said) && then[0] === 0 && /^Not run/.test(then[1]), `a run ${way}: not begun, and its cell says so`, [begun, said, then]);
+    else if (alone) check(begun === 0 && /^Runs in a moment/.test(said) && !then[1] && /42/.test(r.rec[0]) && /42/.test(r.shown[0]), `a run ${way}: begun then, its result saved`, [begun, said, then, r]);
+    else check(results && /42/.test(r.rec[0]) && /42/.test(r.shown[0]) && /42/.test(a?.shown?.[0]) && r.code.join() === "one,twok", `a run ${way}: its result there once this tab writes, saved, and in the other tab`, [results, r, a]);
+  }
+  // ---- after the hold was let go of, the switch still not done, and the other tab writes then: a picture, a cell, a move and a
+  // text are there once this tab writes
+  {
+    const two = { ws: "w" + ++n, id: "n" + n };
+    await B.start({ ...two, make: "abcdef".split("").map((c) => [c, c + "0"]) }); await A.start(two); await A.ev("T.run(), T.done");
+    await B.ev("T.slow.load = 2000, T.stage = null, T.run(), 1"); await B.until('T.stage === "load"'); await B.ev(`T.nb.lockEdits(false, "x")`);
+    await B.ev(`(async () => { T.nb.setType(T.nb.cells()[4], "markdown"); const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob("${PNG}"), (c) => c.charCodeAt(0))], "p.png", { type: "image/png" })); T.nb.cells()[4].ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); await new Promise((ok) => setTimeout(ok, 60)); await T.nb.applyEdits({ insert: [{ id: "new", code: "mine", after: "a" }], remove: ["c"] }, { run: false }); return 1; })()`);
+    await B.ev("T.focus(0, 2)"); await B.keys("xy"); await B.ev(`T.nb.cells().find((c) => c.id === "f").el.querySelector('[data-a="up"]').click(), 1`); const mine = await B.ev("T.nb.cells().map((c) => c.id + ':' + c.ta.value).join()"), early = await B.ev("!T.out");
+    await B.until("!!T.out"); const follows = await B.ev("T.nb.readOnly && T.nb.cells().map((c) => c.id).join()"); await A.ev("T.focus(3, 2)"); await A.press("k"); await A.ev("T.saved()"); await sleep(200);
+    await TAKES(B); const r = await B.ev("T.record()"), want = mine.replace("d:d0", "d:d0k"), pic = r.cells.find((c) => c.id === "e");
+    check(early && follows === "a,b,c,d,e,f" && r.cells.map((c) => c.id + ":" + c.code).join() === want && /^a:a0xy,new:mine,b:/.test(want), "changed after the hold was let go of, the other tab writing: all of it there once this tab writes, and what the other changed", [early, follows, want, r.cells]);
+    check(/attachment:/.test(pic?.code) && Object.keys(pic.attachments ?? {}).length === 1 && await A.until(`Object.keys(T.nb.cells().find((c) => c.id === "e").attachments ?? {}).length === 1`), "...the picture too, in both tabs", [pic, await A.ev("T.nb.snapshot().cells.find((c) => c.id === 'e')")]);
+    check((await B.ev("T.back")) === 1 && (await B.ev("T.nb.cells().length")) === 6, "...and nothing twice", await B.state());
+  }
+  // ---- both tabs changed and computed the same cell: both texts, and both results if they differ, one if they don't
+  for (const [way, theirs] of [["differ", "41"], ["are the same", "42"]]) {
+    const two = { ws: "w" + ++n, id: "n" + n };
+    await B.start({ ...two, make: [["a", "one"], ["b", "two"]] }); await A.start(two); await A.ev("T.run(), T.done"); await B.ev("T.kernel()"); await A.ev("T.kernel()");
+    await B.ev('T.runAll(["a"])'); await B.until("T.runs.length === 1"); await B.ev("T.slow.load = 2000, T.stage = null, T.run(), 1"); await B.until('T.stage === "load"'); await B.ev('T.ends("42"), 1');
+    await B.ev('T.nb.lockEdits(false, "x"), T.focus(1, 0)'); await B.keys("mine "); await B.until("!!T.out");
+    await A.ev('T.runAll(["a"])'); await A.until("T.runs.length === 1"); await A.ev(`T.ends("${theirs}"), T.focus(1, 3)`); await A.keys(" its"); await A.ev("T.saved()"); await sleep(300); await TAKES(B);
+    const r = await B.ev("T.record()"), out = r.cells.filter((c) => c.code === "one").map((c) => (c.outputs ?? []).map((o) => [o.text].flat().join("")).join(""));
+    check(r.cells.some((c) => c.code === "mine two its") && J(out) === J(theirs === "42" ? ["42"] : ["41", "42"]) && r.cells.length === (theirs === "42" ? 2 : 3), `both changed and computed the same cells, and the results ${way}: both texts there, ${theirs === "42" ? "the result once" : "and both results"}`, r.cells);
+    check(await A.until(`T.nb.cells().length === ${theirs === "42" ? 2 : 3}`), "...so in the other tab too", await A.state());
   }
   // ---- a switch that fails, or hangs: the notebook can be changed again
   for (const [way, how] of [["the activation fails", 'T.w.activateJournal = () => Promise.reject(new Error("no")), T.w.journalBegun = async () => false'], ["what it waits for never comes", "T.w.activateJournal = () => new Promise(() => {})"]]) {
