@@ -624,7 +624,7 @@ const d1Refusals = (text, step, refuse, token, afterCf) => {
   refuse(inStep(GUARD, "").replace("            done\n          done\n", "            done\n" + GUARD + "          done\n"), /doesn't skip each database the plan didn't write/);
   // (an empty input skipped in the shell before any node call, so an older commit without d1-migrate.mjs promotes: the
   // skip removed, or after the plan's node call; and the refusal of a commit without the script, removed or after it)
-  const SKIP = '          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi\n';
+  const SKIP = step.split("\n").find((l) => l.includes('echo "no migrations named')) + "\n";
   const PLAN = step.split("\n").find((l) => l.includes("d1-migrate.mjs plan --mode")) + "\n";
   refuse(inStep(SKIP, ""), /empty-input skip doesn't come before any node call/);
   refuse(inStep(SKIP, "").replace(PLAN, PLAN + SKIP), /empty-input skip doesn't come before any node call/);
@@ -694,13 +694,16 @@ test("PROD's D1 step: the real workflow is clean; the reviewed script in mode pr
   assert.match(prod, /\n      migrations:\n        description: "[^"\n]+"\n        type: string\n        default: ""\n/);
   // (the guard keeps the D1 token out of every other workflow)
   assert.ok(DEPLOY_SECRETS.includes("CF_PROD_D1_TOKEN"));
-  // (the header says what an empty input means: no cf call, and PROD's D1 unchecked; the check runs whenever files are named)
-  assert.match(prod, /^# {3}- EMPTY \("" or \[\]\): the step does nothing, no cf call and no use of the token/m);
-  assert.match(prod, /PROD's D1 ISN'T CHECKED/);
+  // (the header says what an empty input means: nothing applied, and D1 looked at; the check runs, files named or none)
+  assert.match(prod, /^# {3}- EMPTY \("" or \[\]\): nothing is applied, and PROD'S D1 IS LOOKED AT all the same/m);
+  // (DEV's shorter way out, which would leave PROD's D1 unchecked: refused)
+  const out = (mode) => d1StepLines(mode).find((l) => l.includes('echo "no migrations named'));
+  assert.notEqual(out("prod"), out("dev"));
+  refusesProd(pOnce(out("prod"), out("dev")), /isn't exactly the reviewed one/);
   // (the token is what Cloudflare can make it: account-scoped D1 edit, used only by this step, for PROD's ids)
   assert.match(prod, /CF_PROD_D1_TOKEN: D1 edit \(account-scoped: Cloudflare can't narrow D1 tokens per database\); used only\n# by this step and the site's list of deploys, for PROD's ids read from cloudflare\.config\.ts/);
   assert.doesNotMatch(prod, /PROD's databases only/);
-  assert.match(prod, /^# {3}- Files named: the pending-set check always runs, FAIL CLOSED\./m);
+  assert.match(prod, /^# {3}- Files named, or none: the pending-set check runs, FAIL CLOSED\./m);
 });
 test("PROD's D1 step: removed, skippable, unscanned, a pending check that can't fail, after cf deploy or before npm ci: refused", () => {
   d1Refusals(prod, PROD_D1, refusesProd, "CF_PROD_D1_TOKEN", "      - name: PROD serves the artifact's n and exactly its stamp\n");

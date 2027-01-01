@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { order, floor, artifactFloor, verifyServed } from "./prod.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -97,6 +97,36 @@ test("prod verify: a place that still answers with the old version is asked agai
     put({ ...stamp, n: 91 });
     v = await served(() => [90, stamp]);
     assert.deepEqual([v.ok, v.reads, v.reason], [false, 0, "STAMP.json isn't the artifact's release"]);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+test("prod success record: database_read is true only when this run read every database's list, before and after, and found it right", () => {
+  const d = mkdtempSync(join(tmpdir(), "record-"));
+  try {
+    const release = JSON.stringify({ n: 90, core: M }), art = join(d, "release"), d1 = join(d, "d1");
+    mkdirSync(art);
+    writeFileSync(join(art, "RELEASE.json"), release);
+    writeFileSync(join(art, "MANIFEST.json"), JSON.stringify({ cloud: M, core: M, engine: "e1", files: { "RELEASE.json": { size: Buffer.byteLength(release), sha256: createHash("sha256").update(release).digest("hex") } } }));
+    const payload = (RUNNER_TEMP = d) => {
+      const r = spawnSync(process.execPath, [new URL("./prod.mjs", import.meta.url).pathname, "payload", art, "7", "8"], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP } });
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(r.stdout);
+    };
+    const { manifest_sha256, ...none } = payload();
+    assert.deepEqual(none, { cloud: M, core: M, n: 90, engine: "e1", dev_run_id: "7", run_id: "8", database_read: false }, "no step ran");
+    assert.match(manifest_sha256, /^[0-9a-f]{64}$/);
+    mkdirSync(d1);
+    const mark = (...names) => { for (const n of names) writeFileSync(join(d1, `${n}.ok`), ""); };
+    writeFileSync(join(d1, "plan.json"), JSON.stringify({ mode: "prod", named: {} }));
+    mark("share-before", "share-after");
+    assert.equal(payload().database_read, false, "nothing planned");
+    writeFileSync(join(d1, "plan.json"), JSON.stringify({ mode: "prod", named: { share: [], fleet: [] } }));
+    mark("fleet-before");
+    assert.equal(payload().database_read, false, "one list not read after");
+    mark("fleet-after");
+    assert.equal(payload().database_read, true);
+    assert.equal(payload("").database_read, false, "no folder of the run");
+    writeFileSync(join(d1, "plan.json"), "{");
+    assert.equal(payload().database_read, false, "a plan that can't be read");
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 test("prod failure record: a failed record after a verified deploy says PROD runs it; a failed deploy step, unknown; earlier, not deployed", () => {
