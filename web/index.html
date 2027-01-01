@@ -2068,6 +2068,8 @@ function saySwitch(late = false) {
   if (savedEl.textContent === SWITCH_LATE) savedEl.textContent = "";
   if (was !== null && savedEl.textContent === SWITCHING) savedEl.textContent = was;
 }
+// (a notebook opened: said at once, or, while the switch holds the page, once it lets go)
+function sayOpened() { if (beforeSwitched !== null) beforeSwitched = "opened"; else savedEl.textContent = "opened"; }
 // (what isn't saved of the notebooks left, one line each, in a place of its own: it stands until it is saved or kept,
 // whatever the status line says of the notebook shown)
 function sayUnsaved() {
@@ -3367,7 +3369,7 @@ async function openIdHere(id, guard, intent) {
     if (!doc && unshown?.id !== id) return await openArrived(id, intent);
     const st = await storeFor(id);
     await openStore(st, id, guard, intent);
-    savedEl.textContent = "opened";
+    sayOpened();
     return true;
   } finally {
     end();
@@ -3415,7 +3417,7 @@ async function openArrived(id, intent = null) {
     if (e?.arriving) return arriving();
     throw e;
   }
-  savedEl.textContent = "opened";
+  sayOpened();
   return true;
   } finally {
     end();
