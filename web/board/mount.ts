@@ -123,6 +123,10 @@ export interface BoardTimeTravel {
   record(d: BoardDoc, base: BoardDoc | { noVersions: true }): unknown;
   /** the history's head as a board, the base of a catch-up to a newer one (none: no versions yet) */
   docOfHead?(): BoardDoc | { noVersions: true };
+  /** every version stored by now is here as well, another tab's too */
+  caughtUp?(): Promise<void>;
+  /** whether a version made since `base` is `d` exactly */
+  holds?(d: BoardDoc, base: BoardDoc | { noVersions: true }): boolean;
   versions(): Version[];
   /** who made a version, an agent's (history.ts; the versions' own `meta`) */
   metaOf?(time: string): unknown;
@@ -1646,6 +1650,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   const unsubscribe = host.store?.subscribe?.((given, note, from) => {
     let gen = -1;
     const once = async (): Promise<boolean | "again"> => {
+      // (its version, kept by whoever made it, is in this page's history first: else this page would keep the change again)
+      if (from && historyReady) await caughtUp(await historyReady);
       // (a drag goes on, and an edit being drawn is kept first: both are in the board this is put into)
       await editor.still();
       if (gen < 0) gen = loadGen;
@@ -1680,6 +1686,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       from?.shown?.();
       if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, m.base, m.theirs ?? (stays ? m.doc : doc!), !!stays);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
+      if (from?.with) { const whole = own ? m.theirs : doc; if (whole) adopted.add(whole); }
       remember(prev, m.theirs);
       if (note) say(note);
       return true;
@@ -2810,12 +2817,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // recorded; none (no board yet): the history's head.  A version not kept (`record` answers null: a host's history
   // with no merge, over a head another page moved) leaves the base where it was, and is said once on the page)
   let recordedFrom: BoardDoc | null = null, recordSkipSaid = false;
+  const adopted = new WeakSet<BoardDoc>(); // (boards as they were written elsewhere, shown here)
   const recordOne = (h: BoardTimeTravel, d: BoardDoc) => {
     // (a version not kept: answered as such ({notKept}), or a merge refused (thrown); the history (re)opening
     // ({pending}): nothing said, the base where it was, so the next version has this change too; null is "nothing
     // changed")
     let notKept = false, pending = false;
-    try { const r = h.record(d, recordedFrom ?? h.docOfHead?.() ?? { noVersions: true }) as { notKept?: boolean; pending?: boolean } | null; notKept = !!r?.notKept; pending = !!r?.pending; } catch (e) { notKept = true; console.warn("board: TimeTravel:", e); }
+    const base = recordedFrom ?? h.docOfHead?.() ?? { noVersions: true as const };
+    // (made elsewhere, and a version already: made again, it would take back what they have changed since)
+    try { if (adopted.has(d) && h.holds?.(d, base)) { recordedFrom = d; return; } } catch (e) { console.warn("board: TimeTravel:", e); }
+    try { const r = h.record(d, base) as { notKept?: boolean; pending?: boolean } | null; notKept = !!r?.notKept; pending = !!r?.pending; } catch (e) { notKept = true; console.warn("board: TimeTravel:", e); }
     if (pending) return;
     if (notKept) {
       if (!recordSkipSaid) { recordSkipSaid = true; fail(new Error("TimeTravel stopped keeping this board's versions: it changed in another tab. Reload this page to keep them again")); }
@@ -2848,6 +2859,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (g === historyGen) return h;
     }
   }
+  const caughtUp = (h: BoardTimeTravel | null) => h?.caughtUp?.().catch((e) => console.warn("board: TimeTravel:", e));
   // The bar: a slider over the versions (the newest at the right), when, Revert, ✕.
   let viewing: BoardDoc | null = null;
   let liveCode: Board["code"] = null;
@@ -2856,6 +2868,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   async function openTimeTravel() {
     const g = historyGen;
     const h = await recordNow();
+    await caughtUp(h);
     // (another document shown meanwhile: nothing more, CORR-CA3-2)
     if (g !== historyGen || destroyed) return;
     if (!h || !doc) { fail(new Error("TimeTravel is not available here (it keeps its history in this browser's storage)")); return; }
