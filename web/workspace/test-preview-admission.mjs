@@ -69,6 +69,37 @@ const png = (w, h, real = true) => {
   const atBomb = urls.made, refused = renderPreview("bomb.svg", new TextEncoder().encode(bomb + '</defs><use href="#l7"/></svg>'));
   ok(refused.el.tagName === "P" && /isn't previewed here \(it is too complex to preview\): download it/.test(refused.el.text) && urls.made === atBomb, "an SVG past the preview's budget (nested <use>): not previewed, no URL made (web/workspace/test-svg-budget.mjs)", refused.el.text);
 }
+// ---- the size a picture is shown at, and the words for one the browser can't draw
+{
+  const N = 'xmlns="http://www.w3.org/2000/svg"', enc = (s) => new TextEncoder().encode(s), style = (name, b) => { const r = renderPreview(name, b), s = r.el.style; r.dispose(); return r.el.tagName === "IMG" ? `${s.width ?? "own"} ${s.aspectRatio ?? ""}`.trim() : r.el.text; };
+  const at = (attrs, before = "") => style("a.svg", enc(`${before}<svg ${N} ${attrs}><rect width="9" height="9"/></svg>`));
+  for (const [what, got, want] of [
+    ["its own size", at('width="80" height="40"'), "own"],
+    ["sizes in em, mm", at('width="10em" height="20mm"'), "own"],
+    ["only a viewBox", at('viewBox="0 0 200 100"'), "min(300px, 100%, 60vh * 2) 300 / 150"],
+    ["a small square viewBox", at('viewBox="0 0 24 24"'), "min(150px, 100%, 60vh * 1) 150 / 150"],
+    ["per cent, after an XML head and a comment", at('width="100%" height="100%" viewBox="0,0,100,200"', '<?xml version="1.0"?>\n<!-- a > b -->\n'), "min(75px, 100%, 60vh * 0.5) 75 / 150"],
+    ["only a viewBox, after a DOCTYPE", at('viewBox="0 0 200 100"', '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'), "min(300px, 100%, 60vh * 2) 300 / 150"],
+    ["the window's units", at('width="50vw" height="20vh"'), "min(300px, 100%, 60vh * 2) 300 / 150"],
+    ["a width and a viewBox", at('width="80" viewBox="0 0 200 100"'), "min(80px, 100%, 60vh * 2) 80 / 40"],
+    ["half a pixel", at('width="0.5" height="0.5"'), "min(16px, 100%, 60vh * 1) 16 / 16"],
+    ["a PNG of 2 x 1", style("a.png", png(2, 1)), "min(16px, 100%, 60vh * 2) 16 / 8"],
+    ["a PNG of 16 x 1", style("a.png", png(16, 1)), "own"],
+  ]) ok(got === want, `shown at a size: ${what}`, got);
+  const broken = (name, text) => { const r = renderPreview(name, enc(text)); let put = null; r.el.replaceWith = (x) => { put = x; }; r.el.onerror(); r.dispose(); return put?.text; };
+  ok(/can't be drawn here \(its <svg> has no xmlns=/.test(broken("a.svg", '<svg width="80" height="40"/>')), "an SVG without its xmlns, which no browser draws: said in words");
+  ok(/can't be drawn here \(it isn't a well-formed SVG\): download it/.test(broken("a.svg", `<svg ${N} width="80" height="40"><g a="1" a="2"/></svg>`)), "one that isn't well-formed: said in words");
+}
+// ---- the same in the Agents page's view of a file (file-show.ts)
+{
+  const { MIME, renderShownFile } = await import("./file-show.ts");
+  const show = (name, text) => { const box = new El("div"), bytes = new TextEncoder().encode(text); renderShownFile(box, { path: "/" + name, name, bytes, mime: MIME.svg, size: bytes.length, mtime: 0 }, (x) => x); return box.find("IMG"); };
+  const icon = show("a.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>');
+  ok(icon.style.width === "min(150px, 100%)" && icon.src.startsWith("blob:"), "a file's view: an SVG with only a viewBox at its size, an <img> of a blob: URL", icon.style);
+  const bad = show("b.svg", '<svg width="80" height="40"/>'); let put = null;
+  bad.replaceWith = (x) => { put = x; }; bad.onerror();
+  ok(/can't be drawn here/.test(put.text), "…and one the browser can't draw: said in words", put.text);
+}
 // ---- closed while its file is read: nothing made after, no URL left behind
 {
   const before = { ...urls };

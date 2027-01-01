@@ -16,6 +16,7 @@ import { keepChunks } from "../keep-chunk.js";
 import { restoreServerVersion, serverVersionBytes, serverVersions } from "./server-versions";
 import { PixelBudget, imageSizeOf } from "../image-size";
 import { svgPreviewWhy } from "./svg-budget";
+import { drawPicture } from "./picture";
 import { versionLine } from "./author";
 import { uiNextOn } from "./ui-next-read";
 // (the LaTeX editor's define: true only in a build with it, web/build.ts; false or absent, its hook folds away)
@@ -197,8 +198,8 @@ export function renderPreview(name: string, bytes: Uint8Array): { el: HTMLElemen
     const why = ext === ".svg" ? null : new PixelBudget().take(imageSizeOf(IMAGES[ext], bytes));
     if (why) return { el: note(`This picture can't be previewed here (${why}): download it.`), dispose: () => {} };
     // (an <img>, never inline: an SVG's scripts don't run in one)
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: IMAGES[ext] }));
-    const img = h("img", { src: url, alt: name });
+    const img = h("img", { alt: name });
+    const url = drawPicture(img, IMAGES[ext], bytes, (w) => note(`This picture can't be drawn here (${w}): download it.`), "60vh");
     return { el: img, dispose: () => URL.revokeObjectURL(url) };
   }
   if (kind === "none") return { el: note("No preview for this kind of file: download it, or open it from code."), dispose: () => {} };

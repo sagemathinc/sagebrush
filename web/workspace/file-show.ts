@@ -5,6 +5,7 @@
 // is content an agent may have written: shown, never run.
 import { filterOutputs } from "./review/outputs";
 import { colorBlock } from "../agents/code-color";
+import { drawPicture } from "./picture";
 
 export type ShownFile = { path: string; name: string; bytes: Uint8Array; mime: string; size: number; mtime: number };
 
@@ -71,7 +72,7 @@ export function renderShownFile(box: HTMLElement, f: ShownFile, md: (src: string
   if (/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(f.mime)) {
     const img = el("img", "host-img");
     img.alt = f.name;
-    img.src = URL.createObjectURL(new Blob([f.bytes as BlobPart], { type: f.mime }));
+    drawPicture(img, f.mime, f.bytes, (w) => el("p", "muted", `This picture can't be drawn here (${w}): download it.`));
     box.append(img);
     return "";
   }

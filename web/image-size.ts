@@ -31,8 +31,10 @@ export function imageSizeOf(type: string, b: Uint8Array): { w: number; h: number
     return null;
   }
   if (type === "image/webp") {
-    if (b.length < 30 || ascii(0, 4) !== "RIFF" || ascii(8, 4) !== "WEBP") return null;
+    // (each kind's own header: a lossless picture that is all transparent is a file of 28 bytes)
+    if (b.length < 25 || ascii(0, 4) !== "RIFF" || ascii(8, 4) !== "WEBP") return null;
     const kind = ascii(12, 4);
+    if (kind !== "VP8L" && b.length < 30) return null;
     if (kind === "VP8 " && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
     if (kind === "VP8L" && b[20] === 0x2f) return { w: 1 + (b[21] | ((b[22] & 0x3f) << 8)), h: 1 + ((b[22] >> 6) | (b[23] << 2) | ((b[24] & 0x0f) << 10)) };
     if (kind === "VP8X") return { w: 1 + le24(24), h: 1 + le24(27) };
@@ -131,7 +133,7 @@ export function svgAspect(text: string): string {
 }
 
 // (an SVG's root <svg>'s attributes, the first of each name; null if its root isn't an <svg>)
-function svgRoot(text: string): Map<string, string> | null {
+export function svgRoot(text: string): Map<string, string> | null {
   // (before the root: a BOM, an XML declaration, comments and white space; a DOCTYPE is refused)
   let t = text.replace(/^\uFEFF/, "").slice(0, 65536);
   for (;;) {
