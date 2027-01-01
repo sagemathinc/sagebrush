@@ -86,9 +86,6 @@ C.integral(lambda x, _: cosh(x), 0, 1)
 L = LieAlgebras(ZZ).FiniteDimensional().WithBasis().example()
 L.an_element() in ZZ
 
-#@ coercion i26229_3
-type(sage.arith.misc.binomial(x,2))
-
 #@ coercion i27933_1
 P.<sP> = PolynomialRing(QQ)
 F = P.fraction_field(); sF = F.gen()
@@ -276,10 +273,6 @@ matrix.diagonal((0,0,0)).norm(p='frob')
 R.<x>=QQ[]
 M=matrix(2,2,[x,x,0,x]);
 M.hermite_form()
-
-#@ linalg i23576_2
-B = Matrix(ZZ,[1])
-x*B , B*x
 
 #@ linalg i23715_1
 matrix(ZZ,2,range(4)).echelon_form(transformation=True)
@@ -553,9 +546,6 @@ a.quo_rem(x)
 g = FractionField(PolynomialRing(QQ, ['x']))
 parent(g.zero().numerator())
 
-#@ polynomials i19130_3
-x.subs({x:RDF(1)}).parent()
-
 #@ polynomials i20722_1
 R = PolynomialRing(GF(4), ('x', 'y'))
 x, y = R.gens()
@@ -660,10 +650,6 @@ G = F.submodule([F([0])])
 vec = F([1])
 vec in G
 
-#@ symbolic i6862_2
-x.conjugate()
-x.conjugate().simplify()
-
 #@ symbolic i9555_1
 sqrt(x).series(x,0)
 sqrt(x).series(x,1)
@@ -702,13 +688,11 @@ a, b, t = var('a b t')
 f(a,b,t) = sin(t)^2/(a + b*cos(t))^2
 integrate(f(3/2,1,t), (t,0,2*pi))
 
-#@ symbolic i12302_3
-v(x, y) = [x+y, x-y]
-type(v)
-vx = v(y=0); vx
-type(vx)
-
 #@ symbolic i12809_1
+var('x y')
+solve(cos(x)*sin(y)==1/2, x+y==0,x,y)
+
+#@ symbolic i12809_2
 var('x y')
 solve(cos(x)*sin(y)==1/2, x+y==0,x,y)
 
@@ -875,9 +859,6 @@ g_Algebra(QQ, M1, M2, ['x','y','z'])
 f = sin(x*I)+I*x^2+cos(exp(I))
 f.subs(I=0)
 
-#@ symbolic i24211_2
-arctan2(sin(x), cos(x)).simplify_full()
-
 #@ symbolic i24299_1
 sinh(CIF(1))
 asinh(CIF(1))
@@ -923,10 +904,6 @@ N(exp_polar(I))
 N(exp_polar(I*pi))
 N(exp_polar(-I*pi))
 
-#@ symbolic i28434_3
-B(x) = matrix([[x, 0], [0, 0]])
-B(12)
-
 #@ symbolic i29059_2
 var('x,y,z')
 assume(x<1,x>-1) # Complains otherwise
@@ -938,6 +915,14 @@ b = a.simplify(); b
 bool(a), bool(b)  # correct
 bool(b == 0), bool(b != 0)  # correct
 bool(a == 0), bool(a != 0)
+
+#@ symbolic i29142_2
+R.<x>=RR[]
+f=-15.7724132052927*x^3 + 275.964230612533*x^2 - 1609.26342508113*x + 3127.78392476122
+g=2.34170721896176*x^3 - 41.4239781372561*x^2 + 244.135506079109*x - 479.217021253382
+t0=5.7642108710894
+t=5.764766515597
+numerical_integral(sqrt(diff(f)^2+diff(g)^2),t0,t)
 
 #@ symbolic i29616_1
 var('m');

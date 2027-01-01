@@ -12,7 +12,7 @@ Clean room: only the user-visible input (the `sage:` lines) and the reported beh
 is reduced to its exception type: traceback lines quote Sage's source, which is never read or stored. Linked PRs,
 comments and diffs are never fetched (see fetch.py).
 """
-import ast, builtins, io, json, os, re, sys, tokenize
+import ast, builtins, io, json, keyword, os, re, sys, tokenize
 
 if sys.version_info < (3, 12):
     # (code_lines relies on the tokenizer's f-string rules, which changed in Python 3.12)
@@ -83,7 +83,9 @@ def mostly_source(body):
 def sessions(body):
     """[steps] per session, each step [prompt, output lines]: a fenced code block, or a run of prompt/output lines
     outside fences.
-    Continuation lines (....:) join their prompt. The session's case ends at its LAST prompt that shows output."""
+    Continuation lines (....:) join their prompt. The session's case ends at its LAST prompt that shows output.
+    An issue usually goes on from one block to the next, so a session that uses a name only an earlier block defines
+    starts with the earlier prompts that define it (`missing_setup`)."""
     blocks, cur, fenced = [], [], False
     for line in body.replace("\r\n", "\n").split("\n"):
         if FENCE.match(line) or line.strip() in ("{{{", "}}}"):
@@ -103,7 +105,7 @@ def sessions(body):
             cur.append(line)
     if cur:
         blocks.append(cur)
-    out = []
+    out, earlier = [], []
     for block in blocks:
         steps = []  # [prompt, [output lines]]
         for line in block:
@@ -117,8 +119,117 @@ def sessions(body):
                 steps[-1][1].append(line.rstrip())
         last = max((i for i, (_, o) in enumerate(steps) if any(l.strip() for l in o)), default=None)
         if last is not None:
-            out.append(steps[:last + 1])
+            session = steps[:last + 1]
+            out.append([[p, []] for p in missing_setup([p for p, _ in session], earlier)] + session)
+        earlier += [p for p, o in steps if not raised(o, p)]
     return out
+
+
+GENS = re.compile(r"^(\s*\w+)\s*\.\s*<([\w\s,]*)>\s*=(?!=)")  # R.<x, y> = ...
+
+
+def names_of(prompt):
+    """(uses, binds, changes): the names a prompt reads from outside itself, the names it defines, and the names whose
+    object it changes in place (M[0] = 1, a.b = 1, n += 1, assume(x > 0)). None if it can't be tokenized."""
+    lines = code_lines(prompt)
+    if lines is None:
+        return None
+    # (R.<x, y> = A reads as R, x, y = A)
+    src = "\n".join(GENS.sub(lambda m: "%s, %s =" % (m.group(1), m.group(2)), l) for l in lines)
+    try:
+        toks = [t for t in tokenize.generate_tokens(io.StringIO(src + "\n").readline)
+                if t.type not in (tokenize.NL, tokenize.COMMENT, tokenize.INDENT, tokenize.DEDENT)]
+    except (tokenize.TokenError, SyntaxError):
+        return None
+    uses, binds, changes, local = set(), set(), set(), set()
+    statement = []
+    for t in toks:
+        if t.type in (tokenize.NEWLINE, tokenize.ENDMARKER) or t.string == ";":
+            if statement:
+                u, b, c, l = statement_names(statement)
+                uses |= u - binds
+                binds |= b
+                changes |= c
+                local |= l
+            statement = []
+        else:
+            statement.append(t)
+    return uses - local, binds, changes
+
+
+def statement_names(toks):
+    """(uses, binds, changes, local) of one statement's tokens; local: parameters, comprehension and lambda variables."""
+    depth, parts, cur, augmented, loop = 0, [], [], False, None
+    uses, binds, changes, local = set(), set(), set(), set()
+    used_by = []  # per target: the names it reads
+    words = [t.string for t in toks]
+    for i, t in enumerate(toks):
+        if t.string in ("(", "[", "{"):
+            depth += 1
+        elif t.string in (")", "]", "}"):
+            depth -= 1
+        if t.type == tokenize.NAME and not keyword.iskeyword(t.string) and (i == 0 or words[i - 1] != "."):
+            if loop:
+                (binds if loop == "for" and toks[0].string == "for" and depth == 0 else local).add(t.string)
+            elif not (depth and words[i + 1:i + 2] == ["="]):  # (not a keyword argument)
+                uses.add(t.string)
+        if t.string in ("for", "lambda"):
+            loop = t.string
+        elif t.string == ("in" if loop == "for" else ":"):
+            loop = None
+        if depth == 0 and t.type == tokenize.OP and (t.string == "=" or re.fullmatch(r"[^=<>!]+=", t.string)):
+            augmented = augmented or t.string != "="
+            parts.append(cur)
+            used_by.append(uses)
+            cur, uses = [], set()
+        else:
+            cur.append(t)
+    if words[0] in ("def", "class") and len(words) > 1:
+        if words[0] == "def":  # (its parameters: the names after "(" or "," at depth 1)
+            depth = 0
+            for i, w in enumerate(words[:-1]):
+                depth += (w in ("(", "[", "{")) - (w in (")", "]", "}"))
+                if depth == 1 and w in ("(", ",", "*", "**") and words[i + 1].isidentifier():
+                    local.add(words[i + 1])
+        return uses - {words[1]}, {words[1]}, set(), local
+    if words[0] in ("import", "from"):
+        after = words[words.index("import") + 1:] if "import" in words else []
+        return set(), {w for k, w in enumerate(after)
+                       if w.isidentifier() and w != "as" and after[k + 1:k + 2] != ["as"]}, set(), set()
+    for target, used in zip(parts, used_by):  # (everything left of an "=" at depth 0)
+        names = [t.string for t in target if t.type == tokenize.NAME and not keyword.iskeyword(t.string)]
+        plain = all(t.type == tokenize.NAME or t.string in ("(", ")", ",", "*") for t in target)
+        if names and plain and not augmented:  # (a = ..., a, b = ..., and Sage's f(x) = ..., which also makes x)
+            binds |= set(names)
+            continue
+        uses |= used
+        if names:
+            changes.add(names[0])
+    if words[:2] == ["var", "("] and len(toks) > 2 and toks[2].type == tokenize.STRING:
+        binds |= set(re.findall(r"\w+", toks[2].string.lstrip("rRbBuU")))
+    if words[:2] == ["assume", "("]:
+        changes |= uses - {"assume"}
+    return uses, binds, changes, local
+
+
+def missing_setup(prompts, earlier):
+    """The prompts of earlier blocks that a session needs, in their order: each one that defines a name the session
+    uses before defining it, what those need in turn, and the changes made to those names in place."""
+    need, bound = set(), set()
+    for p in prompts:
+        n = names_of(p)
+        if n:
+            need |= (n[0] | n[2]) - bound
+            bound |= n[1]
+    picked = []
+    for p in reversed(earlier):
+        n = names_of(p)
+        if n and (n[1] | n[2]) & need:
+            picked.append((p, n))
+            need = (need - n[1]) | n[0]
+    picked.reverse()
+    # (a change to a name no earlier block defines, such as assume(x > 0) for Sage's own x, is kept too)
+    return [p for p, _ in picked]
 
 
 def names_in(prompt):
@@ -253,25 +364,17 @@ def unsafe(prompt):
 
 
 def pari_ok(toks):
-    """Whether every pari(...) call takes exactly one number token (optionally signed) and nothing else (anything else
-    may be a string, which PARI evaluates as GP code), and no method is called on pari itself, however it is
-    parenthesized or split over lines."""
+    """Whether the name pari is only ever called, on exactly one number token (optionally signed): anything else may
+    reach PARI with a string, which it evaluates as GP code."""
     code = [t for t in toks if t.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT, tokenize.INDENT,
                                               tokenize.DEDENT, tokenize.ENDMARKER)]
     for i, t in enumerate(code):
-        if t.type != tokenize.NAME or t.string != "pari":
-            continue
-        k = i + 1
-        while k < len(code) and code[k].string == ")":
-            k += 1
-        after = [x.string for x in code[k:k + 3]]
-        if after[:1] == ["."] and after[2:] == ["("] or k > i + 1 and after[:1] == ["("]:
-            return False  # pari.method(, (pari).method(, (pari)(
-        if after[:1] == ["("]:
-            rest = code[i + 2:]
-            if rest and rest[0].type == tokenize.OP and rest[0].string in "+-":
-                rest = rest[1:]
-            if not (len(rest) >= 2 and rest[0].type == tokenize.NUMBER and rest[1].string == ")"):
+        if t.type == tokenize.NAME and t.string == "pari":
+            call = code[i + 1:i + 5]
+            if len(call) > 1 and call[1].string in ("+", "-"):
+                del call[1]
+            if not (len(call) >= 3 and call[0].string == "(" and call[1].type == tokenize.NUMBER
+                    and call[2].string == ")"):
                 return False
     return True
 
