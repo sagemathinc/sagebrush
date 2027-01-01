@@ -301,6 +301,18 @@ export function policyOrigins(urls: Iterable<string>): string[] {
   return [...out].sort();
 }
 
+// The frame a person's own .html file is shown in (/page-frame/, web/page-frame/index.html): the file is in a frame of its
+// own inside it, which inherits this. No address at all, neither to nor from; what it draws with is in the file (inline,
+// data:, blob:). 'unsafe-inline' is the file's, whose scripts run only where the inner frame's sandbox lets them. base-uri
+// about: alone, for links to a place in the file itself. A script could still send something
+// out, so it waits for the person (web/agents/page/html-page.ts). The page has the same as a meta tag, and doesn't show a file without.
+const PAGE_FRAME = [
+  "default-src 'none'", "script-src 'unsafe-inline' 'unsafe-eval' data: blob:", "style-src 'unsafe-inline' data:", "img-src data: blob:", "font-src data: blob:", "media-src data: blob:",
+  "worker-src blob:", "connect-src 'none'", "frame-src 'none'", "object-src 'none'", "manifest-src 'none'", "form-action 'none'", "base-uri about:", "webrtc 'block'",
+];
+export const pageFrameMeta = (): string => PAGE_FRAME.join("; ");
+export const pageFramePolicy = (): string => [...PAGE_FRAME, "sandbox allow-scripts", "frame-ancestors 'self'"].join("; ");
+
 // The frame other sites show a board in (/frame/board/; design/frame.md): a
 // downloaded board's page, served by this site, sandboxed without
 // allow-same-origin, so that it has an opaque origin however a page embeds

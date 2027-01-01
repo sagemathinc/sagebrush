@@ -43,6 +43,7 @@ import { addTab, type OpenInto, placeFor, type TabArt, type TabHow, pinTab, thre
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { boardFrame, mergeBoards } from "./place-board";
+import { htmlPage } from "./html-page";
 import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead, tooLargeOver } from "./place-views";
 import { mountSpaceView, spaceFilesOf } from "./space-view";
 import { spaceOffered } from "../../workspace/space-gate";
@@ -67,7 +68,7 @@ export function bootCloudFromAddress(ws: Workspace) {
   import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href).then((m) => m.bootCloud(ws, { search: location.search })).catch((e) => console.warn("cloud:", e));
 }
 
-const TEXT_KINDS = new Set(["md", "markdown"]);
+const TEXT_KINDS = new Set(["md", "markdown"]), PAGE_KINDS = new Set(["html", "htm"]);
 const extOf = (p: string) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] ?? "").toLowerCase();
 // (shown as they are, never read as text: pictures and PDFs)
 const SHOWN = /^(png|jpe?g|gif|webp|svg|pdf)$/;
@@ -780,6 +781,12 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   let path = a.path!, name = path.split("/").pop() || path, ext = extOf(path); // (this browser's own: another once it's moved, h.moved)
   const isMd = a.kind === "markdown" || TEXT_KINDS.has(ext);
   const toggle = head.toggle, saved = head.status;
+  // (an .html: the page it is, or its source, as every other text. Its scripts: only of these two kinds of places, the person's own; others may write to a
+  //  Cloud folder)
+  const asCode = (t: string) => { const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); return pre; };
+  const page = !isMd && PAGE_KINDS.has(ext) ? htmlPage({ asks: loc.kind === "browser" || loc.kind === "machine", source: () => asCode(doc.text()) }) : null;
+  const sourceB = page ? Object.assign(document.createElement("button"), { type: "button", className: "mode-toggle", textContent: "Source", hidden: true }) : null;
+  let source = false;
   let mode: "view" | "edit" = "view";
   let timer = 0;
   let closing = false;
@@ -811,7 +818,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const pictures = picturesOf(following(loc), () => path, () => { if (ed) ed.refresh(); else if (isMd && !shownAsIs && !large) drawView(doc.text()); });
   const drawView = (t: string) => {
     if (isMd) { view.className = "doc board-text place-view"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); }
-    else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }
+    else if (page && !source) { view.className = "place-view place-page"; if (page.el.parentNode !== view) view.replaceChildren(page.el); page.show(t); }
+    else { view.className = "place-view"; view.replaceChildren(asCode(t)); }
   };
   // (a line of it asked for with its address: in code and plain text)
   const linesOf = () => lineView(threadId, loc.id, path, () => (isMd || shownAsIs || large || !doc.holds() ? null : mode === "edit" ? ta : view.querySelector<HTMLElement>("pre.code-view")));
@@ -971,7 +979,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const wayOf = () => loc.onChange(() => { if (!gone && !closing) paintState(); });
   let offWay = wayOf();
   let held: Promise<boolean> | null = null; // (its file is being renamed or moved)
-  const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
+  const letGo = () => { gone = true; page?.end(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
   function show(focus = true, tried = false) {
@@ -994,7 +1002,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
       format.show();
     } else if (mode === "edit") { ta.value = doc.text(); paint(hl, ta.value + "\n"); box.replaceChildren(wrap); fit(); if (focus) ta.focus(); }
     else { drawView(doc.text()); inPlace(box, view, was); }
+    if (sourceB) sourceB.hidden = mode === "edit" || !doc.holds();
   }
+  if (sourceB) { toggle.after(sourceB); sourceB.onclick = () => { if (closing || mode === "edit") return; source = !source; sourceB.textContent = source ? "Page" : "Source"; show(); }; }
   // (a file of this browser's opens as the person last left it: web/doc-mode.ts)
   let left: string | null = null;
   toggle.onclick = () => { if (!closing) turned(() => ed, () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; if (left) rememberMode(left, mode); show(); }); };
@@ -1022,6 +1032,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     // (not text after all (a data file): shown as it is, read only)
     if (st.kind === "gone" && st.why === "not a text file" && !shownAsIs) {
       toggle.hidden = true;
+      if (sourceB) sourceB.hidden = true;
       head.reloadB.hidden = true;
       unsavedDocs.delete(isUnsaved);
       shownAsIs = mountShownFile(box, { loc: following(loc), path, head });
@@ -1037,6 +1048,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (bd) bd.allow(doc.writable() || doc.waits(), st.kind === "gone" ? `This whiteboard is ${st.why}.` : "This whiteboard can only be read here.");
     if (bd) note.textContent = bd.hasCode() ? "Runs in this browser" : "";
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
+    if (sourceB) sourceB.hidden = mode === "edit" || !doc.holds();
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
     saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "clean" && bd?.noteChanged() ? SAY.conflict : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && doc.unsaved() ? SAY.saving : st.kind === "clean" && found() ? savedIn() : st.kind === "clean" && went ? went : SAY[st.kind];
     if (st.kind === "clean" || st.kind === "saving") saved.textContent += stay(); else saved.title = "";

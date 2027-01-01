@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--SB:policy-->
+<title>A page from a file</title>
+<style>html, body { margin: 0; height: 100%; } iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; color-scheme: light; }</style>
+</head>
+<body>
+<script>
+// The frame that a person's .html file is shown in (web/agents/page/html-page.ts). The file is a stranger: it gets a
+// frame of its own inside this one, of an opaque origin, under this page's policy, which it inherits (web/csp-policy.mts
+// pageFramePolicy): nothing comes from or goes to any address. This page takes one file, once, from the page around it, and
+// says no more than the words below. Its own scripts run only where the page around it was told so by the person.
+(() => {
+  const say = (is, more) => parent.postMessage({ sb: "page-frame", is, ...more }, "*");
+  // (whether the policy holds, asked by one try that it must refuse: a copy of this page kept or passed on without it shows nothing)
+  const holds = async () => {
+    if (self.origin !== "null") return false;
+    const refused = new Promise((r) => { addEventListener("securitypolicyviolation", (e) => r(/^connect-src/.test(e.effectiveDirective || e.violatedDirective)), { once: true }); setTimeout(r, 2000, false); });
+    try { await fetch("/page-frame/?refused", { mode: "no-cors" }); return false; } catch { return refused; }
+  };
+  // (every element under it, a template's own among them)
+  const each = function* (root) { for (const e of root.querySelectorAll("*")) { yield e; if (e.localName === "template" && e.content) yield* each(e.content); } };
+  // What tells an address of the file being opened though nothing is fetched (a connection made ahead, a name looked up), and
+  // what takes the page elsewhere by itself: out, as elements, never by a pattern in the text. Frames too, unless its
+  // scripts run: they'd bring the same back.
+  const out = (doc, scripts) => {
+    let n = 0;
+    for (const e of [...each(doc)]) {
+      const t = e.localName;
+      const plain = t === "link" && /^\s*(stylesheet|icon)\s*$/i.test(e.getAttribute("rel") || "") && /^\s*data:/i.test(e.getAttribute("href") || "");
+      if ((t === "link" && !plain) || t === "base" || (t === "meta" && e.hasAttribute("http-equiv")) || (!scripts && /^(iframe|frame|object|embed|portal|fencedframe|applet)$/.test(t))) { e.remove(); n++; continue; }
+      if (t === "a" || t === "area") {
+        e.removeAttribute("ping");
+        const to = e.getAttribute("href") ?? e.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+        // (one to another page opens nothing here, rather than taking this page away)
+        if (to !== null && !/^\s*#/.test(to)) e.setAttribute("target", "_blank");
+        else e.removeAttribute("target");
+      }
+    }
+    return n;
+  };
+  // A browser also reads ahead in the text, by simpler rules than those the page is made by: what is a style's words or a
+  // comment can be a link to it. So these three stand in the text only where there is such an element.
+  const LIKE = /<(?=link|meta|base)/i, TAG = /<(?:link|meta|base)(?=[\t\n\f\r \/>])/gi;
+  const apart = (doc) => {
+    let n = 0;
+    for (const e of [...each(doc)]) {
+      const t = e.localName;
+      if (!/^(style|script|noembed|noframes|xmp|plaintext)$/.test(t) || !LIKE.test(e.textContent)) continue;
+      n++;
+      // (the same to a style, in its strings and its comments, the only places where it can mean anything)
+      if (t === "style") e.textContent = e.textContent.replace(new RegExp(LIKE, "gi"), "\\3c ");
+      else if (t === "xmp" || t === "plaintext") {
+        const pre = doc.createElement("pre");
+        for (const a of e.attributes) pre.setAttributeNode(a.cloneNode());
+        pre.textContent = e.textContent;
+        e.replaceWith(pre);
+      } else e.remove();
+    }
+    for (const root of [doc, ...[...each(doc)].flatMap((e) => (e.localName === "template" && e.content ? [e.content] : []))]) {
+      const w = doc.createTreeWalker(root, NodeFilter.SHOW_COMMENT), gone = [];
+      while (w.nextNode()) if (LIKE.test(w.currentNode.data)) gone.push(w.currentNode);
+      for (const c of gone) { c.remove(); n++; }
+    }
+    return n;
+  };
+  const same = (doc, text) => [...each(doc)].filter((e) => /^(link|meta|base)$/.test(e.localName)).length === (text.match(TAG) || []).length;
+  // (a frame's srcdoc is never read in quirks mode, whatever it begins with: so it's read here as it will be there)
+  const whole = (doc) => "<!doctype html>" + doc.documentElement.outerHTML;
+  // (as text again. A first line break of these is dropped by whoever reads it, so one more is written)
+  const written = (doc) => {
+    for (const e of each(doc)) if (/^(pre|listing|textarea)$/.test(e.localName) && e.firstChild?.nodeType === 3 && e.firstChild.data[0] === "\n") e.firstChild.data = "\n" + e.firstChild.data;
+    return whole(doc);
+  };
+  // HTML that's read, written and read again can say something else: what was a style's text is an element then. So the
+  // frame gets only a text that was itself read, with nothing found to take out, and that is written as it was read.
+  const drawn = (html, scripts) => {
+    for (let i = 0, text = html; i < 8; i++) {
+      const doc = new DOMParser().parseFromString(text, "text/html"), n = out(doc, scripts) + (scripts ? 0 : apart(doc)), now = written(doc);
+      if (!n && now === text) {
+        const base = doc.createElement("base");
+        base.setAttribute("href", "about:srcdoc");
+        doc.head.prepend(base);
+        // (the line breaks above are in it by now)
+        const last = whole(doc);
+        return scripts || same(doc, last) ? last : null;
+      }
+      text = now;
+    }
+    return null;
+  };
+  // What the person is told of the file: whether it has pictures or styles from outside it, which don't come, and whether
+  // there is nothing to see in it before its scripts have run. Asked of the file as it is, before anything is taken out.
+  const about = (html, scripts) => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const from = (a) => !!a?.trim() && !/^\s*(data:|blob:|about:|#)/i.test(a);
+    const css = (t) => { const s = t.replace(/\/\*[^]*?\*\//g, " ").replace(/@namespace[^;]*;/gi, " "); return [...s.matchAll(/\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))|@import\s+(?:"([^"]*)"|'([^']*)')/gi)].some((m) => from(m.slice(1).find((x) => x !== undefined))); };
+    const here = [...doc.querySelectorAll("*")].filter((e) => !scripts || !e.closest("noscript"));
+    const left = here.some((e) => {
+      const t = e.localName, a = (n) => e.getAttribute(n), set = a("srcset");
+      return (/^(img|source|video|audio|input)$/.test(t) && from(a("src"))) || (scripts && t === "script" && from(a("src"))) || (t === "video" && from(a("poster"))) || from(a("background"))
+        || (set !== null && /^(img|source)$/.test(t) && set.split(/,\s+|\s+/).some((x) => x && !/^[\d.]+[wx],?$/.test(x) && from(x)))
+        || (/^(image|use|feImage)$/.test(t) && from(a("href") ?? a("xlink:href"))) || (t === "link" && /(^|\s)stylesheet(\s|$)/i.test(a("rel") ?? "") && from(a("href")))
+        || (t === "style" && css(e.textContent)) || (e.hasAttribute("style") && css(a("style")));
+    });
+    if (scripts || !(doc.querySelector('script:not([type*="json" i])') || doc.body?.hasAttribute("onload"))) return { left, blank: false };
+    for (const e of doc.querySelectorAll("script, style, template, noscript")) e.remove();
+    return { left, blank: !doc.body?.textContent.trim() && !doc.querySelector("img, picture, svg, canvas, video, audio, input, textarea, select, button, meter, progress, hr, frameset") };
+  };
+  let taken = false;
+  addEventListener("message", (e) => {
+    if (taken || e.source !== parent || e.data?.sb !== "page-frame" || typeof e.data.html !== "string") return;
+    taken = true;
+    const scripts = e.data.scripts === true, text = drawn(e.data.html, scripts), more = about(e.data.html, scripts);
+    if (text === null) return say("cannot");
+    const f = document.createElement("iframe");
+    let n = 0;
+    f.setAttribute("sandbox", scripts ? "allow-scripts" : "");
+    f.title = "The page";
+    // (loaded a second time: it went elsewhere, or tried to)
+    f.onload = () => { if (++n > 1) { f.remove(); say("left"); } else say("shown", more); };
+    f.srcdoc = text;
+    document.body.append(f);
+  });
+  void holds().then((yes) => say(yes ? "ready" : "open"));
+})();
+</script>
+</body>
+</html>

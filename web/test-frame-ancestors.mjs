@@ -107,12 +107,13 @@ const SCRIPT_SRC = {
   // fallbackPolicy (/fallback/*): the two pinned runtime directories, the only script hosts (connect-src also allows
   // webR's package repository; FALLBACK_POLICY below pins every directive)
   fallback: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:", "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"],
+  file: ["'unsafe-inline'", "'unsafe-eval'", "data:", "blob:"], // pageFramePolicy (/page-frame/*, a person's .html file: PAGE_FRAME_POLICY below pins every directive)
   srcdoc: ["'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // web/notebook/files-runner.js's meta
   preview: ["'self'", "blob:", "'unsafe-eval'", "'wasm-unsafe-eval'"], // web/preview/worker.mjs SCRIPT_POLICY
 };
 const HASHED = ["page", "runner", "frame", "fallback"];
 // (a _headers rule's policy: by its path, as web/csp.ts chooses it)
-const kindOf = (pattern) => (pattern.startsWith("/examples/") ? "data" : pattern === "/frame/*" ? "frame" : pattern === "/fallback/*" ? "fallback" : pattern === "/runner/*" || pattern === "/engine/*" ? "runner" : pattern === "/shell/worker-boot.js" ? "shell" : "page");
+const kindOf = (pattern) => (pattern.startsWith("/examples/") ? "data" : pattern === "/frame/*" ? "frame" : pattern === "/page-frame/*" ? "file" : pattern === "/fallback/*" ? "fallback" : pattern === "/runner/*" || pattern === "/engine/*" ? "runner" : pattern === "/shell/worker-boot.js" ? "shell" : "page");
 export function scriptSrcProblems(kind, csp) {
   const d = csp.split(";").map((x) => x.trim()).filter((x) => /^script-src\b/i.test(x));
   // (the examples gallery's pages, data only (csp-policy.mts examplesPolicy): no script-src, default-src 'none')
@@ -151,7 +152,7 @@ export function nosniffProblems(rules, urls) {
 // The sandbox allow- tokens a rule may carry, by its policy: the runtime frames' own (framePolicy, fallbackPolicy), and
 // the examples gallery's one, allow-downloads (its Download (ZIP) link, csp-policy.mts examplesPolicy); no other
 // rule has any
-const ALLOW = { frame: "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads", fallback: "sandbox allow-scripts" };
+const ALLOW = { frame: "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads", fallback: "sandbox allow-scripts", file: "sandbox allow-scripts" };
 export function allowProblems(policies) {
   return policies.flatMap(([p, v]) => {
     const tokens = (v.match(/\ballow-[a-z-]+/g) ?? []).join(" "), sandbox = v.split(";").map((d) => d.trim()).filter((d) => /^sandbox\b/.test(d));
@@ -176,6 +177,12 @@ function checkSite(dir, label) {
   const text = headersFor(dir), n = policiesOf(text).length, w = scriptWrong(text);
   for (const p of w.slice(0, 20)) console.log(`     ${label} ${p}: ${scriptSrcProblems(kindOf(p), policiesOf(text).find(([q]) => q === p)[1]).join("; ")}`);
   ok(n > 0 && w.length === 0, `${label}: all ${n} policies' script-src exactly as allowed, no other site's (${w.length} wrong)`);
+  if (existsSync(join(dir, "page-frame", "index.html"))) {
+    const p = policiesOf(text).filter(([p]) => p === "/page-frame/*").map(([, v]) => v), wrong = p.length === 1 ? exactly(p[0], PAGE_FRAME_POLICY) : [`${p.length} policies for /page-frame/*`];
+    ok(wrong.length === 0, `${label}: the frame of a person's .html file: its whole policy exactly as allowed, no address in it (${wrong.join("; ") || "ok"})`);
+    const own = parseHeaders(text).filter(([p]) => p === "/page-frame/*").flatMap(([, h]) => h.filter(([n]) => n === "document-isolation-policy").map(([, v]) => v));
+    ok(own.join() === "isolate-and-require-corp", `${label}: …in a process of its own (${own.join() || "no Document-Isolation-Policy"})`);
+  }
   // (a site with the fallback frame: exactly one policy for it, exactly as allowed)
   if (!existsSync(join(dir, "fallback", "index.html"))) return;
   const fb = policiesOf(text).filter(([p]) => p === "/fallback/*").map(([, v]) => v);
@@ -195,6 +202,12 @@ const FALLBACK_POLICY = [
   "sandbox allow-scripts",
   "frame-ancestors 'self'",
 ];
+// The frame a person's .html file is shown in (/page-frame/*, pageFramePolicy): every directive exactly
+const PAGE_FRAME_POLICY = [
+  "default-src 'none'", "script-src 'unsafe-inline' 'unsafe-eval' data: blob:", "style-src 'unsafe-inline' data:", "img-src data: blob:", "font-src data: blob:", "media-src data: blob:", "worker-src blob:",
+  "connect-src 'none'", "frame-src 'none'", "object-src 'none'", "manifest-src 'none'", "form-action 'none'", "base-uri about:", "webrtc 'block'", "sandbox allow-scripts", "frame-ancestors 'self'",
+];
+const exactly = (csp, want) => { const got = csp.split(";").map((x) => x.trim()).filter(Boolean); return [...got.filter((d) => !want.includes(d)).map((d) => `unexpected: ${d}`), ...want.filter((d) => !got.includes(d)).map((d) => `missing: ${d}`)]; };
 export function fallbackProblems(csp) {
   const got = csp.split(";").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean).map((d) => (/^script-src /.test(d) ? d.split(" ").filter((t) => !/^'sha256-[A-Za-z0-9+/]+=*'$/.test(t)).join(" ") : d));
   return [...got.filter((d) => !FALLBACK_POLICY.includes(d)).map((d) => `unexpected: ${d}`), ...FALLBACK_POLICY.filter((d) => !got.includes(d)).map((d) => `missing: ${d}`)];
@@ -225,7 +238,7 @@ const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].s
 const fx = mkdtempSync(join(tmpdir(), "frame-anc-"));
 try {
   const page = (p) => { mkdirSync(dirname(join(fx, p)), { recursive: true }); writeFileSync(join(fx, p), "<!doctype html><html><head><title>t</title></head><body><p>x</p></body></html>"); };
-  for (const p of ["index.html", "agents/index.html", "agents/help.html", "board/index.html", "s/index.html", "w/index.html", "frame/board/index.html", "runner/index.html", "about.html", "examples/index.html", "examples/notebook/n/index.html", "examples/latex/index.html", "examples/latex/d/index.html", "examples/latex/d/preview.html"]) page(p);
+  for (const p of ["index.html", "agents/index.html", "agents/help.html", "board/index.html", "s/index.html", "w/index.html", "frame/board/index.html", "page-frame/index.html", "runner/index.html", "about.html", "examples/index.html", "examples/notebook/n/index.html", "examples/latex/index.html", "examples/latex/d/index.html", "examples/latex/d/preview.html"]) page(p);
   mkdirSync(join(fx, "shell"));
   writeFileSync(join(fx, "shell", "worker-boot.js"), "// worker\n");
   checkSite(fx, "fixture");
@@ -249,7 +262,7 @@ try {
   {
     const m = await mutated((s) => once(s, "    `frame-ancestors ${frameAncestors}`,\n", ""), "(frame-ancestors out of pagePolicy)");
     const { urls, wrong } = wrongOf(fx, m.headersFor);
-    const want = urls.filter((u) => !u.startsWith("/frame/") && !u.startsWith("/runner/") && !u.startsWith("/examples/"));
+    const want = urls.filter((u) => !u.startsWith("/frame/") && !u.startsWith("/page-frame/") && !u.startsWith("/runner/") && !u.startsWith("/examples/"));
     ok(want.length > 0 && JSON.stringify(wrong.map(([u]) => u)) === JSON.stringify(want), `control: without frame-ancestors in pagePolicy, exactly its ${want.length} URLs fail (${wrong.length} did)`);
     m.done();
   }

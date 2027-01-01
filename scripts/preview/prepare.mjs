@@ -8,7 +8,7 @@ import { installPreviewNotice } from '../../web/preview/notice.js';
 //  fallbackPolicy) whose script-src takes no /preview-config.js and no inline banner script: published as built, never
 //  given the preview's script and banner; web/test-frame-ancestors.mjs holds this list equal to csp.ts's routes, and
 //  the examples gallery's, whose pages run no script at all (no script-src: web/csp-policy.mts examplesPolicy))
-export const UNINJECTED_DIRS = Object.freeze(["engine", "runner", "frame", "fallback", "examples"]);
+export const UNINJECTED_DIRS = Object.freeze(["engine", "runner", "frame", "fallback", "examples", "page-frame"]);
 const UNINJECTED = new RegExp(`^(${UNINJECTED_DIRS.join("|")})/`);
 export const MAX_OBJECTS = 3000;
 export const MAX_BYTES = 200 * 1024 * 1024;

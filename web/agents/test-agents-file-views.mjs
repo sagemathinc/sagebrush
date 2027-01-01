@@ -26,6 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CLOUD_KIND } from "../cloud-volume/location.ts";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -52,7 +53,9 @@ let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const origin = `http://127.0.0.1:${port}`;
 const profile = mkdtempSync(join(tmpdir(), "sb-agents-fileviews-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+// (a headless Chrome on a machine without a mouse says "(hover: none)": it's started as beside one)
+const MOUSE = "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2";
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", MOUSE, "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 let code = 1;
 try {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
@@ -216,6 +219,38 @@ try {
   await press(row("data.bin"));
   await until(`/8 bytes, not shown here/.test(${shown}?.textContent ?? "") && !!${shown}.querySelector('.place-head .host-dl')`, 10000);
   ok("FV-binary", (await tabs()).length === 2, "anything binary: its size and Download, in the preview tab");
+  // (an .html: the page it is, in the frame that has no way out (test-html-page.mjs tries them), under a bar of ours; its
+  //  source by a press; edited as any text, and drawn anew when it changes there)
+  await ev(`(() => { window.__heard = []; addEventListener("message", (e) => { if (e.data?.sb === "page-frame") __heard.push(e.data.is); }); const l = window.__testLoc; l.files.set("/report.html", { b: new Uint8Array(), v: 1 }); l.theirs("/report.html", "<!doctype html><title>r</title><h1>Report</h1><p style='color:teal'>42 rows</p><script>document.body.append('ran')</script>"); return true; })()`);
+  await until(`!!${row("report.html")}`, 10000);
+  await press(row("report.html"));
+  await until(`__heard.includes("shown") && !!${shown}?.querySelector(".html-page iframe")`, 10000);
+  const htm = () => ev(`(() => { const h = ${shown}, b = [...h.querySelectorAll("button")].filter((x) => x.checkVisibility()).map((x) => x.textContent), f = h.querySelector(".html-page iframe"), r = f?.getBoundingClientRect(); return { b, bar: h.querySelector(".html-page-bar")?.innerText, sandbox: f?.getAttribute("sandbox"), high: r && Math.round(r.height), code: !!h.querySelector("pre.code-view") }; })()`);
+  let page = await htm();
+  ok("FV-html", page.sandbox === "allow-scripts" && page.high > 300 && /A page from this file, not from Sagebrush/.test(page.bar) && page.b.includes("Source") && !page.code, "an .html of a place's: the page it is, under a bar that says whose", page);
+  await shot("12h-html-page");
+  await ev(`(__heard.length = 0, window.__testLoc.theirs("/report.html", "<h1>Newer</h1>"), true)`);
+  ok("FV-html-newer", await until(`__heard.includes("shown")`, 8000), "…changed there: drawn anew");
+  const byHand = async (x) => { await until(`!!${x}`, 8000); for (let i = 0; i < 20; i++) { const [px, py] = await ev(`(window.__had = 0, window.__hears ??= (addEventListener("pointerdown", () => { window.__had = 1; }, true), 1), ((r) => [r.x + r.width / 2, r.y + r.height / 2])(${x}.getBoundingClientRect()))`); for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: px, y: py, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 }); if (await ev("window.__had")) return; await sleep(50); } throw new Error("the press never came: " + x); };
+  // (its scripts: by one press, for exactly this text; in a Cloud folder, which others may write to, there's none)
+  {
+  const its = (n) => `<h1>Report</h1><script>parent.parent.postMessage('ran ${n}', '*')</script>`, ranNow = (n) => `(window.__said ?? []).includes("ran ${n}")`, BTN = `[...${shown}.querySelectorAll(".html-page-bar button")].find((b) => b.checkVisibility())`, said = async () => { await sleep(400); return ev(`${BTN}?.textContent ?? ""`); };
+  const put = async (n) => { await ev(`(window.__said ??= [], window.__listens ??= (addEventListener("message", (e) => { if (typeof e.data === "string") __said.push(e.data); }), 1), __heard.length = 0, window.__testLoc.theirs("/report.html", ${JSON.stringify(its(n))}), true)`); await until(`__heard.includes("shown")`, 8000); return said(); };
+  const off1 = await put(1), still = !(await ev(ranNow(1))); await byHand(BTN); const ran = await until(ranNow(1), 5000), on = await said(), off2 = await put(2);
+  ok("FV-html-run", off1 === "Run its scripts" && still && ran && on === "Stop its scripts", "its scripts run by one press, not before", { off1, still, ran, on });
+  ok("FV-html-run-newer", off2 === "Run its scripts" && !(await ev(ranNow(2))), "…changed since: off again", off2);
+  const CLOUD = "cloud:team";
+  await ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], bytes = new TextEncoder().encode(${JSON.stringify(its(3))}), mine = R.registered.get("machine:test"), file = { path: "/report.html", kind: "file", size: bytes.length, mtime_ms: 0, version: "1" }, no = async () => { throw new Error("no"); };
+    R.registered.set(${JSON.stringify(CLOUD)}, { ...mine, id: ${JSON.stringify(CLOUD)}, label: "Team", kind: ${JSON.stringify(CLOUD_KIND)}, place: undefined, recent: async () => null, list: async (d) => (d === "/" ? [file] : []), read: async () => ({ bytes, version: "1", sha256: "1" }), versions: async (ps) => ps.map((path) => ({ path, version: "1" })), writeIfUnchanged: no, create: no, rename: no }); for (const f of [...R.watchers]) f(); __heard.length = 0; return true; })()`);
+  if (!(await until(`!!${row("report.html", CLOUD)}`, 1500).catch(() => false))) await press(`[...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === ${JSON.stringify(CLOUD)})`);
+  await until(`!!${row("report.html", CLOUD)}`, 5000); await press(row("report.html", CLOUD)); await until(`__heard.includes("shown")`, 10000); const cloud = await said();
+  ok("FV-html-cloud", cloud === "" && !(await ev(ranNow(3))), "…the same file in a Cloud folder: off, and no button for them", cloud);
+  await ev("(__heard.length = 0, true)"); await press(row("report.html")); await until(`__heard.includes("shown") && !!${shown}?.querySelector(".html-page iframe")`, 10000);
+  }
+  await press(`[...${shown}.querySelectorAll("button")].find((b) => b.textContent === "Source")`);
+  await until(`!!${shown}?.querySelector("pre.code-view")`, 5000); page = await htm();
+  ok("FV-html-source", page.code && page.sandbox === undefined && page.b.includes("Page"), "…its source by a press, and back", page);
+  await ev(`(window.__testLoc.files.delete("/report.html"), true)`);
   // (code, a preview beside the kept tab: in colour)
   await press(row("code.py"));
   await until(`!!${shown}?.querySelector('pre.code-view span')`, 10000);
@@ -825,6 +860,24 @@ try {
   ok("FV-md-plain-picture", l0 && await wide(".mb", 3) && !!(await ev(`${shown}.querySelector('.mb').textContent.includes("End")`)), "the plain editor: a picture read again after its text is the new one", l0);
   await look("off.md"); if (!(await ev(`!!${shown}.querySelector('.mb-edit textarea')`))) await edit(".mb-edit textarea");
   ok("FV-md-off", await ev(`!!${shown}.querySelector('.mb-edit textarea') && !${shown}.querySelector('.me') && ${plain}.hidden`), "?editor=plain: a file's plain editor too");
+
+  // ---- an .html's script without an end: a notebook and a board beside it go on, while it runs and once it's stopped. (All
+  // the site's sandboxed frames would share one process with it, but for its Document-Isolation-Policy, web/csp.ts)
+  await fresh(1440, "&ui=next"); await register(); await make("loop.html", "<p>loop</p><script>setTimeout(()=>{for(;;);},300)</script>"); await make("runs.ipynb", nb([["r1", "print(6 * 7)"]]));
+  {
+  const button = (t) => `[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(t)} && b.checkVisibility())`;
+  const runsNow = async () => { await press(row("runs.ipynb")); await until(`!!${shown}?.querySelector('[data-nb=runall]') && !!${shown}.querySelector('.nb-root .cell')`, 10000); await ev(`(${shown}.querySelectorAll(".cell .out").forEach((e) => e.replaceChildren()), true)`); await press(`${shown}.querySelector('[data-nb=runall]')`); return until(`/42/.test(${shown}.innerText)`, 10000).catch(() => false); };
+  // (whether a frame of ours still answers, asked as the browser's own tools ask it)
+  const answers = async (part) => { const all = (await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json())).filter((t) => t.type === "iframe" && t.url.includes(part)); const got = await Promise.all(all.map(async (t) => { const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); const yes = new Promise((r) => { ws.onmessage = () => r(true); }); ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: "1" } })); const said = await Promise.race([yes, sleep(2000).then(() => false)]); ws.close(); return said; })); return got.length > 0 && got.every(Boolean); };
+  const beside = async () => ({ notebook: await answers("/runner/"), board: await answers("/frame/board") });
+  const first = await runsNow(); await dbl(row("runs.ipynb")); await press(row("plan.board.json")); await until(`!!${shown}?.querySelector('iframe.board-frame')`, 8000); await dbl(row("plan.board.json"));
+  for (let i = 0; i < 100 && !(await answers("/frame/board")); i++) await sleep(100);
+  const before = await beside();
+  await press(row("loop.html")); await byHand(button("Run its scripts")); await until(`!!${button("Stop its scripts")}`, 5000); await sleep(1500);
+  const during = await beside(); await byHand(button("Stop its scripts")); await until(`!${button("Stop its scripts")}`, 5000); await sleep(500);
+  const after = await beside(), again = await runsNow(), all = { first, before, during, after, again };
+  ok("FV-html-loop", first && again && [before, during, after].every((x) => x.notebook && x.board), "an .html's script without an end: a notebook and a whiteboard beside it answer while it runs and after Stop, and the notebook runs", all);
+  }
 
   // ---- the classic UI: its pane head as it was
   await fresh(1440, "&ui=classic");
