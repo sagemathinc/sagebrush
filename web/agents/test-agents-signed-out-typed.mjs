@@ -140,11 +140,14 @@ try {
   await T.look();
   await seen(T, `!!${NOTICE}`, 6000);
   await sleep(700);
+  // (and two of this chat that were sent: one without an answer yet, whose words are in what is typed there as well, and one
+  // that came back to the box: that's the message typed)
+  await T.ev(`((m) => { localStorage.setItem("sb-host-sent-v1", JSON.stringify([...JSON.parse(localStorage.getItem("sb-host-sent-v1") ?? "[]"), { ...m, id: "sent-1", text: "half a thought", doubt: m.at }, { ...m, id: "sent-2", text: "the rest" }])); return true; })({ of: "acct-1", host: ${JSON.stringify(H.transport.keys.id)}, chat: ${JSON.stringify(chat)}, at: Date.now() })`);
   asks.length = 0;
   await T.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
   await seen(T, `!${NOTICE}`, 8000);
   const q = asks.filter((a) => /Remove the copies/.test(a));
-  ok(q.length === 1 && /This goes too, not sent or saved yet: a message, an answer and your changes to plan\.txt\./.test(q[0]), "Remove these chats from this browser: one question, which names the message, the answer and the file", asks);
+  ok(q.length === 1 && /This goes too, not sent or saved yet: a message, a sent message with no answer yet, an answer and your changes to plan\.txt\./.test(q[0]), "Remove these chats from this browser: one question, which names the message, the one sent, the answer and the file", asks);
   ok(await T.ev(FILES) === 0 && !(await T.ev(`/half a thought|Call it/.test(JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "…then nothing of them is left", await T.ev(FILES));
 
   // ---- another account, and a tab that was on another page meanwhile: with a host of its own, and with the same one
