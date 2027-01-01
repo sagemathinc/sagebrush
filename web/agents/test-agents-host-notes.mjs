@@ -72,9 +72,9 @@ try {
   //  repeats all it was given, may have moved the message out above; a line opened out of view moves what's over it, as the
   //  browser holds still what is in view)
   await P.ev(`(${G}[0].closest(".user").scrollIntoView({ block: "center", behavior: "instant" }), true)`); await sleep(200);
-  const t0 = await top(), at = await P.ev(`(() => { const s = ${G}[0].querySelector("summary"), r = s.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, log = document.querySelector("#log").getBoundingClientRect(); return ${t0} >= log.top && r.bottom <= log.bottom && document.elementFromPoint(x, y) === s ? [x, y] : null; })()`);
-  ok(!!at, "HN-sent-in-view: (the message and its line are in view as it's pressed)", t0);
-  if (at) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+  const t0 = await top(), spot = await P.ev(`(() => { const s = ${G}[0].querySelector("summary"), r = s.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, log = document.querySelector("#log").getBoundingClientRect(); return ${t0} >= log.top && r.bottom <= log.bottom && document.elementFromPoint(x, y) === s ? [x, y] : null; })()`);
+  ok(!!spot, "HN-sent-in-view: (the message and its line are in view as it's pressed)", t0);
+  if (spot) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: spot[0], y: spot[1], button: "left", clickCount: 1 });
   ok(await seen(`/It starts cold\\./.test(${G}[0].innerText) && /needs oil/.test(${G}[0].innerText) && !${G}[0].querySelector("img") && !window.bad`) && Math.abs((await top()) - t0) < 1, "HN-sent-open: opens in place to what was given, as plain text, and what's above it stays", [t0, await top(), await P.ev(`${G}[0].innerText`)]);
   await shot("sent");
   await send("m2", "thanks");
