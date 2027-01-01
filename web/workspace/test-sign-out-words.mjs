@@ -141,6 +141,18 @@ try {
     ok(heard > 0 && /new\.py/.test(left) && /a new answer/.test(left), `${k}: a tab hears late of the sign-out, ${next === "ada" ? "the same account" : "another one"} in again: what was typed since stays`, [heard, left]);
     await Q.send("Page.navigate", { url: "about:blank" });
   });
+  for (const [k, next] of [["C8", "bob"], ["C9", "ada"]]) await row(k, async (P) => {
+    // (a tab asleep as ada signs out; the next one in types in a computer's file that isn't saved; then the tab wakes)
+    const ID = "abcdefghijklmnopqrstuvwxyz", lab = (o) => [["localStorage", "sb-hosts-v1", [{ id: ID, name: "lab", key: "B".repeat(43), port: 9, paired: 1 }]], ["localStorage", "sb-hosts-owner", o]];
+    await put(P, lab("ada")); const Q = await B.tab(); await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: SLEEP }); await load(Q); await sleep(300);
+    await signOut(P); await out(P); await sleep(300);
+    await as(P, next); await sleep(300); await put(P, [...lab(next), file("machine:" + ID, "/srv/new.sh", "d-dddddddddddd", { text: "typed by " + next })]);
+    const get = () => P.ev(`takeLeft("sb-location-unsaved:" + ${J(J(["machine:" + ID, "/srv/new.sh"]))}, "text") ?? null`), before = await kept(P);
+    await Q.ev(`wake()`); await sleep(1500);
+    const heard = await Q.ev(`heardAt`), left = await kept(P), aside = await P.ev(`aside()`);
+    ok(before.length === 1 && left.length === 1 && !aside.length, `${k}: a tab hears late, ${next} typed in a computer's file since: it stays where it is`, { heard, before, left, aside, names: await P.ev(`Object.keys(localStorage).filter((x) => x.startsWith("sb-host-aside"))`), his: await get() });
+    await Q.send("Page.navigate", { url: "about:blank" });
+  });
   // (a word of this version, and one that says only when: a page open since before has it so)
   for (const [k, word] of [["X11", (t) => `forget ${t}-0.5 ada ${ada}`], ["X12", (t) => `forget ${t}-0.5`]]) await row(k, async (P) => {
     await P.until(`localStorage.getItem("sb-hosts-owner") === "ada"`, 8000);
@@ -320,6 +332,22 @@ try {
     await P.ev(`(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(v).includes('"saw":') && !window.late) { window.late = 1; const at = JSON.parse(v).saw + 1; o.call(localStorage, "sb-host-file-kept:" + JSON.stringify(["browser", "/late.py", "d-dddddddddddd"]), JSON.stringify({ text: "late", base: null, at, of: ${J(ada)} })); } return o.call(this, k, v); }; return true; })()`);
     await press(P, "Sign out anyway"); await out(P); const left = await kept(P);
     ok(J(left) === J(["sb-host-file-kept:" + J(["browser", "/late.py", "d-dddddddddddd"])]), "T5: what is typed after the last look stays, for its account", left);
+  });
+  await row("T7", async (P) => {
+    // (…in a computer's file too, which doesn't say whose it is: another account that has the same computer isn't named it or offered it.
+    //  In the tab that signs out, and in another one)
+    const ID = "abcdefghijklmnopqrstuvwxyz", lab = (o) => [["localStorage", "sb-hosts-v1", [{ id: ID, name: "lab", key: "B".repeat(43), port: 9, paired: 1 }]], ["localStorage", "sb-hosts-owner", o]], offered = (T, name) => T.ev(`takeLeft("sb-location-unsaved:" + ${J(J(["machine:" + ID, name]))}, "text") ?? null`);
+    await put(P, [...lab("ada"), file("machine:" + ID, "/srv/first.sh", "d-aaaaaaaaaaaa", {})]); const Q = await B.tab(); await load(Q); await signOut(P); await asked(P);
+    await put(Q, [file("machine:" + ID, "/srv/tab.sh", "d-eeeeeeeeeeee", { text: "late in the tab", at: Date.now() + 60_000 }, "sessionStorage")]);
+    await P.ev(`(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(v).includes('"saw":') && !window.late) { window.late = 1; const at = JSON.parse(v).saw + 1; o.call(localStorage, "sb-host-file-kept:" + JSON.stringify(["machine:${ID}", "/srv/late.sh", "d-dddddddddddd"]), JSON.stringify({ text: "late words", base: null, at })); } return o.call(this, k, v); }; return true; })()`);
+    await press(P, "Sign out anyway"); const gone = await out(P); await sleep(1200);
+    const left = await kept(P), tab = await kept(Q), aside = await P.ev(`aside()`);
+    ok(gone && !left.length && !tab.length && aside.length >= 1 && aside.every((x) => J(x) === J(["ada", "file"])), "T7: typed in a computer's file after the last look: set aside for its account, in both tabs", { left, tab, aside });
+    await as(P, "bob"); await P.until(`window.whose === "in"`, 6000); await put(P, lab("bob"), bob); await load(P); await sleep(500);
+    const g = await P.ev(`goingHere()`), his = await offered(P, "/srv/late.sh"); ok(!g?.files.length && g?.others === true && his === null, "T7: …another account with the same computer isn't named it or offered it", { g, his });
+    await as(P, "ada"); await put(P, lab("ada")); await load(P); await sleep(700);
+    const back = await offered(P, "/srv/late.sh"); ok(/late words/.test(J(back)), "T7: …and its own account is, once it's signed in again", { back, left: await kept(P) });
+    await Q.send("Page.navigate", { url: "about:blank" });
   });
   await row("T6", async (P) => {
     // (the other tabs are told the time of the last look, not that of the press: here no two looks at the clock are the same)

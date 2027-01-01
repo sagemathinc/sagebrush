@@ -275,13 +275,17 @@ function wordsAside(of: string | null, mine: string | null, host: string | undef
       if (!k.startsWith(prefix)) continue;
       const t = typedIn(k, prefix, s);
       if (!t.read || t.of || !(at(t.place) || at(t.from)) || (!tabs && s === sessionStorage && !t.only)) continue;
-      const id = typeof t.id === "string" ? t.id : "apart", name = FILE_KEPT_PREFIX + JSON.stringify([t.place, t.path, id]), when = typeof t.at === "number" ? t.at : Date.now();
-      // (in its file since, or let go of)
-      if (Number(localStorage.getItem(DRAFT_SETTLED + draftTag(id, name)) ?? 0) >= when) continue;
-      const { page: _, only: _o, ...v } = JSON.parse(s.getItem(k)!);
-      setAside(s, k, who, "file", name, { at: when, v: { ...v, at: when, on: 1 } });
+      fileAside(s, k, who, t);
     }
   } catch {}
+}
+/** The text `k` of a computer's file is set aside for `who`. */
+function fileAside(s: Storage, k: string, who: string, t: ReturnType<typeof typedIn>): void {
+  const id = typeof t.id === "string" ? t.id : "apart", name = FILE_KEPT_PREFIX + JSON.stringify([t.place, t.path, id]), when = typeof t.at === "number" ? t.at : Date.now();
+  // (in its file since, or let go of)
+  if (Number(localStorage.getItem(DRAFT_SETTLED + draftTag(id, name)) ?? 0) >= when) return;
+  const { page: _, only: _o, ...v } = JSON.parse(s.getItem(k)!);
+  setAside(s, k, who, "file", name, { at: when, v: { ...v, at: when, on: 1 } });
 }
 /** Of what was set aside, what has been out of sight for its 30 days goes: asked before whoever is back counts as signed in. */
 function wordsOver(): void { try { for (const x of asideHere()) if (wordsHiddenLong(x.at, x.of)) x.s.removeItem(x.k); } catch {} }
@@ -397,6 +401,14 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
       // (another tab's sign-out: an account's own text that only this tab has wasn't named there, and stays, for that account)
       const t = typedIn(k, UNSAVED_PREFIX, sessionStorage);
       if (typedGoes(t, at, out, by) && !(how === "heard" && t.of && t.only)) sessionStorage.removeItem(k);
+    }
+  } catch {}
+  // (a sign-out: what was typed in a computer's file after it was last asked about stays, and waits for who typed it. Heard late,
+  //  with somebody signed in since, what all tabs share is theirs: `tab`)
+  if (out && host === undefined && by.until !== undefined) try {
+    for (const [s, prefix, who] of [[localStorage, FILE_KEPT_PREFIX, tab || (owner && owner !== by.of) ? null : by.of], [sessionStorage, UNSAVED_PREFIX, mine]] as const) if (who) for (const k of Object.keys(s)) if (k.startsWith(prefix)) {
+      const t = typedIn(k, prefix, s);
+      if (t.read && !t.of && (at(t.place) || at(t.from))) fileAside(s, k, who, t);
     }
   } catch {}
 }
@@ -722,7 +734,7 @@ function forgetNow(id?: string) {
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
-    try { for (const x of asideHere()) if (x.of === who) x.s.removeItem(x.k); } catch {}
+    try { for (const x of asideHere()) if (x.of === who && !(by.until !== undefined && x.at > by.until)) x.s.removeItem(x.k); } catch {}
     // (another account's stay, for it alone; a record that can't be read, too)
     editor(false)(HOST_SENT, (v) => (Array.isArray(v) ? v.filter((x) => (others(x) || since(x)) && !x.done) : v));
     copySettled(); links.unmarked = undefined;
