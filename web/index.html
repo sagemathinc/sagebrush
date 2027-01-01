@@ -1962,6 +1962,7 @@ const handover = writerHandover({
   hold: () => nb.setReadOnly(true),
   follow: () => { if (nb.store) showWriter(nb.store, current.id); },
   readOnly: () => nb.readOnly,
+  busy: () => nb.underWay,
   onReadOnly: (f) => nb.on("readonly", f),
   taking: takingMark($("#cells")),
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):

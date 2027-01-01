@@ -717,6 +717,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       hold: () => comp.setReadOnly(true),
       follow: () => showWriter(comp),
       readOnly: () => comp.readOnly,
+      busy: () => comp.underWay,
       onReadOnly: (f) => comp.on("readonly", f),
       taking: takingMark(nbRoot),
       // (a whole write of the notebook asked of this pane while it writes it (an agent's workspace_write, through any page

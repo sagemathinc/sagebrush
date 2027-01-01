@@ -29,7 +29,7 @@ window.start = (texts, writer) => {
   view.addEventListener("input", () => inputs++);
   for (const t of ["keydown", "paste", "cut"]) view.addEventListener(t, () => pageKeys++);
   const st = { id: "n" + Math.random(), journaled: true, kind: { lockPrefix: "t:" }, readOnly: writer ? null : "other", writer: !!writer, ready: !!writer, enqueue: async () => {}, yieldLock: async (quiesce) => { await quiesce(); return new Promise((r) => { yielded = r; }); } };
-  handover = writerHandover({ view, quiesce: async () => {}, hold: () => setRO(true), follow: () => { handover.bind(st); setRO(!st.writer); }, readOnly: () => ro, onReadOnly: (f) => { if (!shown) window.early = true; told = f; return () => { told = () => {}; }; }, taking: takingMark(view) });
+  handover = writerHandover({ view, quiesce: async () => {}, hold: () => setRO(true), follow: () => { handover.bind(st); setRO(!st.writer); }, readOnly: () => ro, busy: () => window.T.busy, onReadOnly: (f) => { if (!shown) window.early = true; told = f; return () => { told = () => {}; }; }, taking: takingMark(view) });
   shown = true; // (its notebook is there only now, as on the notebook page)
   handover.bind(st);
   const end = () => ({ texts: fields().map((f) => f.value), inputs, pageKeys, at: (() => { const f = document.activeElement; return [fields().indexOf(f), f?.selectionStart ?? null, f?.selectionEnd ?? null]; })(),
@@ -40,7 +40,12 @@ window.start = (texts, writer) => {
     writes: (texts, late) => { const now = texts ?? fields().map((f) => f.value); st.readOnly = null; st.writer = st.ready = true; put(now); handover.bind(st); if (!late) setRO(false); handover.taken(st); return end(); },
     editable: () => setRO(false), failed: () => { st.readOnly = null; st.writer = false; handover.failed(); return end(); }, other: () => { handover.bind({ ...st, id: "other" }); return end(); }, use: () => { handover.use(); return end(); },
     // (another tab, used now, asks this one, which writes; then it lets go, or keeps it)
-    asked: () => { const c = (T.c = new BroadcastChannel("t:" + st.id)), at = Date.now() + 1000; c.onmessage = (e) => { if (e.data.t === "who-wants" && e.data.q) c.postMessage({ t: "want", tab: "x", at, q: e.data.q }); }; c.postMessage({ t: "want", tab: "x", at }); },
+    asked: (front) => { const c = (T.c = new BroadcastChannel("t:" + st.id)), at = Date.now() + 1000; c.onmessage = (e) => { if (e.data.t === "who-wants" && e.data.q) c.postMessage({ t: front ? "front" : "want", tab: "x", at, q: e.data.q }); }; c.postMessage({ t: front ? "front" : "want", tab: "x", at }); },
+    // (the tab that writes: what it says to a tab in front (nothing, as an older page does; busy; or who-wants, about to
+    // let go), and what it is asked)
+    peer: (says) => { const c = (T.p = new BroadcastChannel("t:" + st.id)); const asks = (T.asks = []); c.onmessage = (e) => { asks.push(e.data.t); T.who = e.data.tab; if (says && e.data.t === "front" && !e.data.q) c.postMessage({ t: says, tab: "x", to: e.data.tab, q: "1" }); }; return 1; },
+    // (another tab in front asks this one: what it answers)
+    front: (busy) => { T.busy = busy; const c = new BroadcastChannel("t:" + st.id), got = []; c.onmessage = (e) => got.push([e.data.t, e.data.to ?? null]); c.postMessage({ t: "front", tab: "x", at: Date.now() + 1000 }); return new Promise((r) => setTimeout(() => { c.close(); T.busy = false; r(got); }, 150)); },
     both: () => view.classList.contains("taking-over") && fields().some((f) => !f.readOnly), raw: () => { for (const f of fields()) f.readOnly = false; },
     // (kept after all: looked at as soon as the page has gone on, before anything is painted)
     keeps: async () => { T.c.close(); yielded(false); for (let i = 0; i < 20; i++) await null; return end(); },
@@ -94,7 +99,7 @@ try {
   await start("x"); await ev(`(() => { const t = document.querySelector("#title"); t.value = "act"; t.focus(); t.select(); })()`); await press("Ctrl+c");
   const all = ["q", "Backspace", "Delete", "Enter", "Tab", "Ctrl+v", "Ctrl+x", "Ctrl+z", "Ctrl+s", "Ctrl+Backspace", "Ctrl+Delete", "ArrowRight", "Home", "r"];
   for (const [how, enter] of Object.entries({
-    "a click": () => click(0, 0), "a key": () => press("k"), "a paste": () => press("Ctrl+v"), "its coming to the front": away, "an agent's edit": () => ev("T.use()"), "the lock granted unasked": () => ev("T.granted()"),
+    "a click": () => click(0, 0), "a key": () => press("k"), "a paste": () => press("Ctrl+v"), "its coming to the front": async () => { await ev("T.peer('who-wants')"); await away(); await until("T.end().marked"); }, "an agent's edit": () => ev("T.use()"), "the lock granted unasked": () => ev("T.granted()"),
   })) {
     await start("old text", "b"); await sel(0, 0, 3); const before = await end(); await enter(); const first = await end();
     check(open(before) && closed(first), `${how}: the cells can't be edited from that moment, and say so`, [before, first]);
@@ -103,6 +108,23 @@ try {
     await ev("T.editable()"); await sleep(60); const o = await end(); check(open(o) && o.at[0] === -1, `${how}: then they can, and none has the focus`, o);
     await keys("z"); await click(0, 30); await press("End"); await keys("Y"); check(J((await end()).texts) === J(["NEWER old textY", "b"]), `${how}: a key before the click goes nowhere; after it, where it was clicked`, await end());
   }
+  // ---- brought to the front while the tab that writes runs a cell (or is an older page, which doesn't know the question): it
+  // follows, its cells as they were, till it is used
+  for (const says of ["", "busy"]) { await start("ab"); await ev(`T.peer("${says}")`); await away(); check(await until("T.asks.includes('front')") && await until("!T.end().marked"), `in front, ${says || "no answer"}: its cells as they were`); await sleep(300); { const r = await end(), asks = await ev("T.asks"); check(open(r) && !asks.includes("want"), "...and nothing asked for but that", [r, asks]); } await click(0, 0); await sleep(50); check(closed(await end()) && (await ev("T.asks")).includes("want"), "...then clicked: asked for", await ev("T.asks")); }
+  await ev("start(['mine'], true)"); { const r = [await ev("T.front(true)"), await ev("T.front(false)")]; check(J(r[0]) === J([["busy", "x"]]) && r[1].length && r[1].every(([t]) => t === "who-wants"), "asked by a tab in front: busy while a cell runs, else about to let go", r); }
+  // (the answer late, or never done: the tab looked at gives up, and a click asks as ever)
+  await start("ab"); await ev("T.peer('')"); await away(); await sleep(2300); await ev("T.asks.length = 0, T.p.postMessage({ t: 'who-wants', q: '2' })"); await sleep(100); check(open(await end()) && !(await ev("T.asks.length")), "an answer after two seconds: nothing asked for", await ev("T.asks"));
+  await start("ab"); await ev("T.peer('who-wants')"); await away(); { const shut = await until("T.end().marked"); await sleep(3000); const still = (await end()).marked, gone = (await until("!T.end().marked")) || (await until("!T.end().marked")) || (await until("!T.end().marked")), asks = await ev("T.asks"); check(shut && still && gone && asks.at(-1) === "bye", "about to let go (its saves are slow): waited for; never done: after a while it follows as before", [shut, still, gone, asks.at(-1)]); await click(0, 0); check(closed(await end()), "...and a click asks for it", await end()); }
+  // (granted the lock, and not loaded yet: shown as changing tabs till it is, though it's left and come back to, seen without the
+  // focus, or told late that the other is busy)
+  for (const [what, then] of [["left and come back to", away], ["without the focus for a moment", async () => { await ev("(document.hasFocus = () => false, 1)"); await sleep(300); await ev("delete document.hasFocus"); }], ["busy said late", async () => { await ev("T.p.postMessage({ t: 'busy', tab: 'x', to: T.who })"); await sleep(100); }]]) {
+    await start("ab"); await sel(0, 0); await ev("T.peer('who-wants')"); await away(); const shut = await until("T.end().marked"); await ev("T.granted()"); await then(); const r = await end(); await sel(0, 0); await press("k"); const note = (await writes(["ab"])).note;
+    check(shut && closed(r) && note === SAID, `in front, the lock granted, then ${what}: still shown as changing tabs, and a key said as not kept`, [shut, r, note]);
+  }
+  // (followed for now, and then an agent's edit here asks for it: shown again from that step)
+  for (const says of ["", "busy"]) { await start("ab"); await sel(0, 0); await ev(`T.peer("${says}")`); await away(); const off = await until("T.asks.includes('front')") && await until("!T.end().marked"), r = await ev("T.use()"); await press("k"); await ev("T.granted()"); const note = (await writes(["ab"])).note; check(off && closed(r) && note === SAID, `${says || "no answer"}, then an agent's edit: shown as changing tabs, and a key said as not kept`, [off, r, note]); }
+  // (this tab writes, and a cell runs: kept from a tab looked at, not from one used)
+  for (const front of [true, false]) { await ev("start(['mine'], true)"); await ev(`(T.busy = true, T.asked(${front}), 1)`); const gone = await (front ? sleep(900).then(() => ev("T.handing()")) : until("T.handing()")); check(gone === !front, `a cell runs, and another tab ${front ? "in front" : "clicked in"} asks: ${front ? "kept" : "let go"}`, gone); await ev("(T.busy = false, T.c.close(), 1)"); }
   // ---- the tab that lets go: the same look while it does, then it follows quietly; if it keeps the document, its cursor stays
   for (const go of [true, false]) {
     await ev("start(['mine', 'b'], true)"); await sel(0, 1, 3); await ev("T.asked()"); const asked = await until("T.handing()"), r = await end(); await keys("q"); const x = await ev(`T.lets(${go})`);

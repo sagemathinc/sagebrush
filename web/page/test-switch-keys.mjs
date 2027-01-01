@@ -3,7 +3,8 @@
 // session.ts reopenJournaled, notebook.js moveTo): in headless Chromium with real keys (CDP Input), the notebook
 // component, the workspace and both kinds of stores the real ones, each stage made slow in turn.  The notebook is typed in
 // before, during and after: every letter once, in order, in its cell, shown and saved; the cursor where it was; what runs
-// goes on.  Two tabs: one writes, and what the other's cells had taken is put back as that one writes.  The built page: web/workspace/test-sync-first-visit.mjs.
+// goes on.  Two tabs: one writes, and what the other's cells had taken is put back as that one writes; one runs a cell, and the other is
+// looked at, or used.  The built page: web/workspace/test-sync-first-visit.mjs.
 //   CHROME=google-chrome bun web/page/test-switch-keys.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -25,14 +26,17 @@ import { takingMark } from ${J(join(web, "page/taking-over.ts"))};
 import { keepCells, onlyHere } from ${J(join(web, "page/cells-kept.ts"))};
 import { pageSession } from ${J(join(web, "page/session.ts"))};
 import { enableDocSync } from ${J(join(web, "workspace/doc-sync-switch.ts"))};
+import { analyzeCell } from ${J(join(web, "../src/dataflow.ts"))};
+import { analysisToWire } from ${J(join(web, "../src/analysis-wire.ts"))};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (q) => document.querySelector(q);
-window.start = async ({ ws, id, make }) => {
+window.start = async ({ ws, id, make, plans }) => {
   const w = await W.Workspace.open(ws), hdb = await W.openHistoryDb(), KIT = N.journalClasses({ IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore });
   const slow = {}, T = (window.T = { slow, bars: [], said: [], outs: [] });
   const slowly = (o, k, name) => { const f = o[k].bind(o); o[k] = async (...a) => { T.stage = name; await wait(slow[name] ?? 0); const r = await f(...a); await wait(slow[name] ?? 0); return r; }; return o; };
   const plainOf = (i) => slowly(new W.IdbStore(w.main, i), "save", "save");
   if (make) await new W.IdbStore(w.main, id).save({ id, name: id, mode: "python", cells: make.map(([i, code]) => ({ id: i, code })) });
-  const nb = createNotebook($("#cells"), { mode: "python" });
+  // (\`plans\`: runs are planned from what the cells read and write, and that is known once \`T.planned\` is settled)
+  const nb = createNotebook($("#cells"), { mode: "python", ...(plans ? { reactive: true, analyzer: { rename: async () => null, analyze: async (c, mode) => { await T.planned; return analysisToWire(analyzeCell(c, "c", { mode })); } } } : {}) });
   T.took = ""; document.addEventListener("input", (e) => { if (e.isTrusted && e.data) T.took += e.data; }, true); // (what the cells took)
   nb.on("saved", (t) => T.said.push(String(t?.saved ?? t)));
   let docSwitch = null, current = { id, kind: "browser" }, docSyncNeedsReload = false;
@@ -42,7 +46,7 @@ window.start = async ({ ws, id, make }) => {
   nb.on("overtaken", () => { T.over = true; const set = Storage.prototype.setItem; if (T.full) Storage.prototype.setItem = function (...a) { if (T.full === "both" || this === (T.full === "tab" ? sessionStorage : localStorage)) throw new DOMException("full", "QuotaExceededError"); return set.apply(this, a); }; try { typedCells?.wait(); } finally { Storage.prototype.setItem = set; } typedCells = null; });
   nb.on("attached", (s, moved) => { if (moved && typedCells) return void (typedCells.at.store = s); const was = typedCells, i = s?.id, at = { store: s }; typedCells = i && i === current.id ? Object.assign(keepCells(nb, { ref: i, name: () => i, shown: () => nb.store === at.store && current.id === i, back: () => { T.back = (T.back ?? 0) + 1; }, ask: () => {} }), { at }) : null; was?.end(was.ref !== typedCells?.ref); });
   const handover = writerHandover({ view: $("#cells"), quiesce: () => nb.saved(), hold: () => nb.setReadOnly(true), follow: () => showWriter(nb.store, current.id),
-    readOnly: () => nb.readOnly, onReadOnly: (f) => nb.on("readonly", f), taking: takingMark($("#cells")) });
+    readOnly: () => nb.readOnly, busy: () => nb.underWay, onReadOnly: (f) => nb.on("readonly", f), taking: takingMark($("#cells")) });
   const showWriter = (store, i) => {
     handover.bind(store?.journaled ? store : null);
     const c = N.pageControls(store);
@@ -65,6 +69,11 @@ window.start = async ({ ws, id, make }) => {
     same: () => T.fields.every((c, i) => c === document.querySelectorAll("#cells .cell")[i]), open: async (i) => p.open(await p.storeFor(i), i),
     state: async () => { const r = await new W.IdbStore(w.main, current.id).loadRecord(); const a = document.activeElement; return { shown: nb.cells().map((c) => c.ta.value), rec: r?.cells.map((c) => c.code), at: [nb.cells().findIndex((c) => c.ta === a), a?.selectionStart, a?.selectionEnd], ro: nb.readOnly, journaled: !!nb.store?.journaled, writer: !!nb.store?.writer, synced: !!nb.store?.synced,
       back: T.back ?? 0, alone: onlyHere(), said: T.said.filter((x) => /^not saved/.test(x)).length, last: T.said.at(-1) ?? null, unsaved: nb.unsaved }; },
+    // (an interpreter whose runs end when the test says: a cell run, and the first run under way ended with \`text\`)
+    kernel: () => { T.runs = []; nb.setKernel({ on() {}, execute(_c, o, s) { if (!o.cell) return s.done(0, {}); T.runs.push({ cell: o.cell, s }); if (T.runs.length === 1) s.start(); } }, { stale: false }); return 1; },
+    runAll: (ids) => { for (const i of ids) void nb.runCells([i]); return 1; },
+    ends: (text) => { const { s } = T.runs.shift(); s.out(text); s.done(5, {}); T.runs[0]?.s.start(); return 1; },
+    outs: async () => { const r = await new W.IdbStore(w.main, current.id).loadRecord(), text = (l) => l.map((c) => (c.outputs ?? []).map((o) => [o.text].flat().join("")).join("")); return { rec: text(r.cells), shown: text(nb.snapshot().cells), code: r.cells.map((c) => c.code), writer: !!nb.store?.writer, ro: nb.readOnly }; },
     kept: () => [localStorage, sessionStorage].reduce((n, l) => n + Object.keys(l).filter((k) => /"as":"notebook"/.test(l.getItem(k))).length, 0),
     saved: () => nb.saved().then(() => true, (e) => String(e)), nb, w,
     run: () => { T.out = null; T.done = enableDocSync({ loadHistory: async () => ({ DOC_SYNC: N.DOC_SYNC }), makeDocs: () => ({ kick() {} }), makeChannel: () => null, register: W.registerJournalWriter,
@@ -78,7 +87,8 @@ try {
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
   if (!b.success) throw new Error(b.logs.map(String).join("\n").slice(0, 800));
   server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (q) => (new URL(q.url).pathname === "/all.js" ? new Response(Bun.file(join(site, "all.js")), { headers: { "content-type": "text/javascript" } }) : new Response('<!doctype html><body><div id="cells"></div><script type="module" src="/all.js"></script>', { headers: { "content-type": "text/html" } })) });
-  chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
+  // (no page kept by the browser once it is left: each start here is a page of its own, and the one before is gone)
+  chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--disable-features=BackForwardCache", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
   const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome }), errors = [];
   /** A tab of its own. */
   const tab = async () => {
@@ -168,6 +178,67 @@ try {
     if (later) check((await B.ev("[!!T.over, T.back]")).join() === "true,1" && !(await B.state()).alone.length, "...those typed as its record was read put back, once", await B.state());
     check(took.join("").length > (away ? 3 : later ? 2 : 10) && count(all, "one:") === 1 && count(all, "two:") === 1, "...none of it twice over", [took, r.rec]);
   }
+  // ---- a cell runs in the tab that writes, and another waits, as the person looks at the other tab: that one takes nothing,
+  // whenever they end; once nothing runs, it writes as soon as it is in front; and used (a key), it writes as ever
+  const front = async (t) => { for (const x of [A, B]) await x.send("Emulation.setFocusEmulationEnabled", { enabled: false }); await t.send("Page.bringToFront"); await t.send("Emulation.setFocusEmulationEnabled", { enabled: true }); };
+  const WRITES = "T.nb.store.writer && T.nb.store.ready && !T.nb.readOnly";
+  const use = async (t) => { await t.ev("T.focus(1, 0)"); await t.press("ArrowLeft"); return t.until(WRITES); };
+  for (const way of ["both end meanwhile", "one ends meanwhile, one once back", "both end once back", "used while they run"]) {
+    const two = { ws: "w" + ++n, id: "n" + n };
+    await front(A); await A.start({ ...two, make: [["a", "one"], ["b", "two"]] }); await A.ev("T.run(), T.done"); await B.start(two); await B.ev("T.run(), T.done"); await A.ev("T.kernel()");
+    await use(A); await A.ev('T.runAll(["a", "b"])'); await A.until("T.runs.length === 2"); await sleep(300);
+    await front(B); await sleep(700);
+    { const a = await A.ev("T.outs()"), b = await B.ev("T.outs()"); check(a.writer && !a.ro && !b.writer && !(await B.ev('!!document.querySelector(".taking-over, .taking-over-note")')), `${way}: the other tab in front, and the one that runs still writes, nothing said`, [a, b]); }
+    if (way.startsWith("used")) { check(await use(B) && await A.until("T.nb.readOnly"), `${way}: that one writes`, await B.ev("T.outs()")); await B.ev("T.focus(1, 0)"); await B.keys("X"); await B.ev("T.saved()"); await A.ev('T.ends("new1"), T.ends("new2")'); check(await A.until('T.nb.cells()[1].ta.value === "Xtwo"') && J((await B.ev("T.outs()")).code) === J(["one", "Xtwo"]), "...and what is typed there is saved, and shown in both", await A.ev("T.outs()")); continue; }
+    if (!way.startsWith("both end once")) await A.ev('T.ends("new1")'); if (way.startsWith("both end mean")) await A.ev('T.ends("new2")');
+    await sleep(700);
+    if (way.startsWith("both end mean")) check(await B.until('T.nb.snapshot().cells[1].outputs?.length === 1'), `${way}: shown in the tab looked at`, await B.ev("T.outs()"));
+    await front(A); await sleep(200); while (await A.ev("T.runs.length")) await A.ev(`T.ends(T.runs.length === 2 ? "new1" : "new2")`);
+    await sleep(700); await A.ev("T.saved()"); const r = await A.ev("T.outs()"); check(r.writer && J(r.rec) === J(["new1", "new2"]) && J(r.shown) === J(r.rec), `${way}: back, both results shown and saved`, r);
+    await front(B); check(await B.until(WRITES) && J((await B.ev("T.outs()")).shown) === J(r.rec), `${way}: nothing runs any more, and the other tab in front writes at once`, await B.ev("T.outs()"));
+  }
+  // ---- a Run asked for and still being planned, no cell marked as waiting yet: the same
+  for (const way of ["one cell", "all cells"]) {
+    const two = { ws: "w" + ++n, id: "n" + n, plans: true };
+    await front(A); await A.start({ ...two, make: [["a", "1"], ["b", "2"]] }); await A.ev("T.run(), T.done"); await B.start(two); await B.ev("T.run(), T.done"); await A.ev("T.kernel()");
+    await use(A); await sleep(300); await A.ev("T.planned = new Promise((ok) => (T.plan = ok)), 1"); await A.ev("T.focus(0, 1)"); await A.press("3"); await A.ev("T.saved()");
+    await A.ev(way === "one cell" ? 'void T.nb.runCells(["a"])' : "void T.nb.runAll()"); await sleep(200);
+    check(await A.ev('T.runs.length === 0 && T.nb.reactive.busy && !document.querySelector("#cells .cell.queued, #cells .cell.running")'), `${way}, still planned: asked for, and nothing sent or marked yet`, await A.ev("[T.runs.length, T.nb.reactive?.busy, [...document.querySelectorAll('#cells .cell')].map((c) => c.className)]"));
+    await front(B); await sleep(700);
+    { const a = await A.ev("T.outs()"), b = await B.ev("T.outs()"); check(a.writer && !a.ro && !b.writer, `${way}, still planned: the other tab in front, and the one that runs still writes`, [a, b]); }
+    await A.ev("T.plan(), 1"); await A.until("T.runs.length"); await A.ev('T.ends("new1")'); if (way === "all cells") { await A.until("T.runs.length"); await A.ev('T.ends("new2")'); }
+    await sleep(700); await A.ev("T.saved()"); const r = await A.ev("T.outs()"), want = way === "one cell" ? ["new1", ""] : ["new1", "new2"]; check(J(r.rec) === J(want) && J(r.shown) === J(want) && r.code[0] === "13", `${way}, still planned: then it runs, and its result is shown and saved`, r);
+    check(await B.until(`${WRITES} || T.nb.snapshot().cells[0].outputs?.length === 1`) && J((await B.ev("T.outs()")).shown) === J(want), `${way}, still planned: and shown in the tab looked at`, await B.ev("T.outs()"));
+  }
+  // ---- nothing runs: the other tab shows that it takes over in the very step that it comes to the front, so that no key before
+  // that goes unsaid; and a writer that only works out what its cells read (nothing was run) is waited for, with no click
+  {
+    const two = { ws: "w" + ++n, id: "n" + n, plans: true }, spy = `(() => { const l = (T.log = []), on = () => document.querySelector("#cells").classList.contains("taking-over"); T.opens = 0; T.nb.on("readonly", (ro) => { if (!ro) T.opens++; }); for (const t of ["focus", "visibilitychange"]) (t === "focus" ? window : document).addEventListener(t, () => { if (document.hasFocus() && document.visibilityState === "visible") l.push([t, on(), T.opens]); }); window.addEventListener("keydown", () => l.push(["key", on(), T.opens]), true); return 1; })()`;
+    await front(A); await A.start({ ...two, make: [["a", "1"], ["b", "2"]] }); await A.ev("T.run(), T.done"); await B.start(two); await B.ev("T.run(), T.done"); await A.ev("T.kernel()"); await B.ev("T.kernel()"); await use(A); for (const x of [A, B]) await x.ev(spy);
+    const bad = []; let turn = 0;
+    for (const gap of [0, 10, 20, 40, 60, 0, 10, 20, 40, 60]) { const x = turn++ % 2 ? A : B; await x.ev("T.log.length = T.opens = 0, 1"); await front(x); if (gap) await sleep(gap); await x.press("k"); const wrote = await x.until(WRITES); await sleep(150); const l = await x.ev("T.log"); if (!wrote || !l.some(([t]) => t === "key") || l.some(([, on, opens]) => !on && !opens)) bad.push([gap, wrote, l]); }
+    check(!bad.length, "in front, and a key 0 to 60 ms later: shown as changing tabs from the first step till it writes", bad);
+    await use(A); await sleep(300); await A.ev("T.planned = new Promise((ok) => (T.plan = ok)), 1"); await A.ev("T.focus(0, 1)"); await A.press("3"); await A.ev("T.saved()"); await A.ev('void T.nb.reactive.plan(["b"], ["a"])'); await sleep(100);
+    const busy = await A.ev("T.nb.underWay"); await front(B); await sleep(500); const kept = await A.ev("T.nb.store.writer"); await A.ev("T.plan(), 1");
+    check(busy && kept && await B.until(WRITES, 3000), "the writer only works out what its cells read: waited for, then the tab in front writes", [busy, kept, await B.state()]);
+  }
+  // ---- a cell runs; the other tab looked at for a moment, and back; and then the run ends: the tab looked at last still writes
+  {
+    const two = { ws: "w" + ++n, id: "n" + n };
+    await front(A); await A.start({ ...two, make: [["a", "one"], ["b", "two"]] }); await A.ev("T.run(), T.done"); await B.start(two); await B.ev("T.run(), T.done"); await A.ev("T.kernel()"); await use(A);
+    const lost = []; for (const gap of [50, 200, 500]) { await A.ev('T.runAll(["a"])'); await A.until("T.runs.length === 1"); await front(B); await sleep(gap); await front(A); await A.ev(`T.ends("new${gap}")`); await sleep(1000); const r = await A.ev("T.outs()"); if (!r.writer || r.ro || r.rec[0] !== "new" + gap) { lost.push([gap, r]); await use(A); } }
+    check(!lost.length, "looked at for a moment, and back: that one still writes", lost);
+  }
+  // ---- a run ended just now, its result not saved yet, as the person looks at the other tab: saved before that one writes
+  {
+    const two = { ws: "w" + ++n, id: "n" + n };
+    await front(A); await A.start({ ...two, make: [["a", "one"]] }); await A.ev("T.run(), T.done"); await B.start(two); await B.ev("T.run(), T.done"); await A.ev("T.kernel()");
+    await A.ev("T.focus(0, 0)"); await A.press("ArrowLeft"); await A.until(WRITES); await A.ev('T.runAll(["a"])'); await A.until("T.runs.length === 1"); await sleep(300); await A.ev("T.saved()");
+    for (const x of [A, B]) await x.send("Emulation.setFocusEmulationEnabled", { enabled: x === B });
+    const unsaved = await A.ev('T.ends("new1"), T.outs()'); await front(B);
+    check(!unsaved.rec[0] && await B.until(WRITES) && J((await B.ev("T.outs()")).rec) === J(["new1"]) && await B.until('T.nb.snapshot().cells[0].outputs?.length === 1'), "a run ended just before: its result saved first, then the other tab writes", [unsaved, await B.ev("T.outs()")]);
+  }
+  for (const t of [A, B]) await t.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   check(!errors.length, "no page error", errors);
 } catch (e) { fails.push("it threw: " + (e?.stack ?? e)); }
 finally {

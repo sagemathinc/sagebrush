@@ -3,6 +3,9 @@
 // writerLock's enqueue and passOn, the store's yieldLock).  One channel per document, named as its lock is:
 //   want {tab, at, q?}: this tab was used (`at`: when) and doesn't write the document: the writer hands it over, once
 //     the want answers its question (`q`, below);
+//   front {tab, at, q?}: the same of a tab only brought to the front, not used yet: not while a cell runs or waits at the
+//     writer's, which says so (`busy`); a writer that doesn't know it says nothing, and keeps its turn;
+//   busy {tab, to}: no, something runs here (the tab asks on for a moment, as that may only be planned, then follows);
 //   writer {tab}: this tab writes it now (its want answered);
 //   who-wants {q?}: a writer back from being frozen or hidden, or about to let go (`q`: its question's id): a used tab
 //     still waiting asks again, with that id (a want sent while it was frozen may never have reached it; the lock is
@@ -15,7 +18,8 @@
 // editable, and one line says so (`taking`, page/taking-over.ts), until they can be edited.  Then the newest text is shown,
 // no cell has the focus, and the person clicks where they want to write: nothing of a cursor, a selection or a key from
 // before is used, as the text may have changed under it.  There is one way in (`begins`) and one out (`ends`), however the
-// tab comes to write: a click or a key in it, its coming to the front, an agent's edit, or the lock granted to it unasked.
+// tab comes to write: a click or a key in it, its coming to the front (only while no cell of the writer's runs or waits),
+// an agent's edit, or the lock granted to it unasked.
 // A click, or coming to the front, asks for the lock already, so it is mostly there before the first key.
 
 import { docValue, ENVELOPE, showsRecord } from "../workspace/notebook-form";
@@ -32,6 +36,8 @@ export type HandoverPage = {
   follow(): void;
   /** Whether the cells can't be edited now. */
   readOnly(): boolean;
+  /** Whether a cell runs here or waits to: another tab's only coming to the front doesn't take the document then. */
+  busy(): boolean;
   /** `f` called each time that changes, in the very step that changes it; gives what ends that. */
   onReadOnly(f: () => void): () => void;
   /** The document is changing tabs: the page shows that its cells can't be edited for a moment, and that what is typed isn't
@@ -50,6 +56,8 @@ export type HandoverPage = {
 
 /** The bounds of the whole writes a tab answers: requests kept (answered ones for WRITE_KEEP_MS), how long a `ready`
  * waits for its commit, and a document's cells and size. */
+// (a tab only brought to the front: how long it asks for the document, and waits for one being let go)
+const LOOK_MS = 2000, LET_GO_MS = 10_000;
 const WRITE_MAX = 64, WRITE_KEEP_MS = 60_000, READY_MS = 5000, DOC_CELLS = 10_000, DOC_CHARS = 32 * 2 ** 20;
 /** A document as a whole write gives it: {cells: [...]} of cells each {type?, code?, ...}, bounded. */
 function docOk(d: any): boolean {
@@ -73,8 +81,9 @@ export function writerHandover(page: HandoverPage) {
   // missed the message, answers then).  Always with when this tab was really last used: the last tab used wins, so a
   // want another tab's use overtook never takes the lock from the tab being typed in; it waits until this tab is used
   // again (a later `at`) or the writer lets go)
-  let reask: ReturnType<typeof setInterval> | null = null, lastPost = 0;
-  const want = (q?: string) => { lastPost = Date.now(); post({ t: "want", tab, at: lastUse, ...(q ? { q } : {}) }); };
+  // (`looked`: only brought to the front so far, at `inFront`, not used)
+  let reask: ReturnType<typeof setInterval> | null = null, lastPost = 0, looked = false, inFront = 0;
+  const want = (q?: string) => { lastPost = Date.now(); post({ t: looked ? "front" : "want", tab, at: lastUse, ...(q ? { q } : {}) }); };
   // (`byAgent`: an agent's edit asks for it, beside the person or alone: that one stays when the person leaves)
   let byAgent = false;
   const startWanting = () => {
@@ -90,17 +99,38 @@ export function writerHandover(page: HandoverPage) {
       if (follows()) want();
     }, 1000);
   };
-  const stopWanting = () => { wanting = byAgent = false; if (reask) clearInterval(reask); reask = null; };
+  // (`backAt`: when this tab itself last came to the front: a tab only looked at before that is no longer the one looked at)
+  let backAt = 0;
+  const stopWanting = () => { wanting = byAgent = looked = false; if (reask) clearInterval(reask); reask = null; clearInterval(looking); };
+  // (only looked at: shown as changing tabs at once, so that no key before it does goes unsaid, and no more once the writer
+  // says it's busy, or says nothing for a moment; asked on till LOOK_MS, then followed)
+  let looking: ReturnType<typeof setInterval> | undefined, heardAt = 0;
+  const look = () => {
+    looked = true;
+    lastUse = inFront = Date.now(); heardAt = 0;
+    startWanting();
+    clearInterval(looking);
+    looking = setInterval(() => {
+      if (!looked || !wanting) return clearInterval(looking);
+      if (!document.hasFocus()) return left();
+      if (!follows()) return;
+      const now = Date.now();
+      // (a writer that lets go may take a while to save first: waited for)
+      if (heardAt ? now - heardAt > LET_GO_MS : now - inFront > LOOK_MS) { post({ t: "bye", tab }); stopWanting(); return ends(); }
+      if (!heardAt && now - inFront > 250) ends();
+      want();
+    }, 100);
+  };
   // (other tabs' wants not yet answered: tab -> when it was used (`at`) and when its want was last heard; and those this
   // tab already passed the lock on for)
   // (`q`: the question the want answered, if it answered one)
-  const wants = new Map<string, { at: number; heard: number; q: string | null }>(), passed = new Set<string>();
+  const wants = new Map<string, { at: number; heard: number; q: string | null; front: boolean }>(), passed = new Set<string>();
   // (each want heard, told to whoever waits for the answer to a question: asked again before letting go, below)
   const onWant = new Set<() => void>();
   // (a want used later than this tab's own last use: only that one takes the lock from this tab; and only while it is
   // still being asked (heard in the last 2.5 s: one is asked again every second): a tab that died with a want left
   // can't hold the lock away for ever)
-  const later = (w: { at: number }) => w.at > lastUse;
+  const later = (w: { at: number; front: boolean }) => w.at > lastUse && !(w.front && (page.busy() || w.at < backAt));
   const fresh = (w: { heard: number }) => Date.now() - w.heard < 2500;
   const standing = () => [...wants.values()].some((w) => later(w) && fresh(w));
   const post = (m: object) => { try { ch?.postMessage(m); } catch {} };
@@ -139,9 +169,10 @@ export function writerHandover(page: HandoverPage) {
     // (a want that answers no question keeps the answer its tab gave before: the same tab, still wanting (each tab's
     //  messages come in order, so it is newer than that answer), typed in again while this one saved; a tab that moved
     //  on said bye, which forgets it)
-    if (m.t === "want" && typeof m.at === "number") { wants.set(m.tab, { at: m.at, heard: Date.now(), q: typeof m.q === "string" ? m.q : wants.get(m.tab)?.q ?? null }); for (const f of [...onWant]) f(); void handOver(); }
+    if ((m.t === "want" || m.t === "front") && typeof m.at === "number") { wants.set(m.tab, { at: m.at, heard: Date.now(), q: typeof m.q === "string" ? m.q : wants.get(m.tab)?.q ?? null, front: m.t === "front" }); if (m.t === "front" && writes() && page.busy()) post({ t: "busy", tab, to: m.tab }); for (const f of [...onWant]) f(); void handOver(); }
     else if (m.t === "writer" || m.t === "bye") wants.delete(m.tab);
-    else if (m.t === "who-wants" && wanting) want(typeof m.q === "string" ? m.q : undefined);
+    else if (m.t === "who-wants" && wanting) { if (looked && typeof m.q === "string") { heardAt ||= Date.now(); begins(); } want(typeof m.q === "string" ? m.q : undefined); }
+    else if (m.t === "busy" && m.to === tab && looked && follows()) { heardAt = 0; ends(); }
   }
   // (a want asked again before the lock is let go for it: who-wants posted with a new question id, and a want that
   // answers it (the same id) within 500 ms, from a tab used later than this one.  A tab still waiting answers at once; a
@@ -203,10 +234,12 @@ export function writerHandover(page: HandoverPage) {
   // tab opened in the background isn't a use; one brought to the front is, below)
   function used(ev: Event) {
     if (!ev.isTrusted || !document.hasFocus()) return;
+    const was = looked;
     lastUse = Date.now();
+    looked = false;
     if (handing) usedHanding = true;
     // (used again while it still wants it: asked again now with the new time, at most every quarter second)
-    else if (follows()) { if (!wanting) startWanting(); else if (Date.now() - lastPost > 250) want(); }
+    else if (follows()) { if (!wanting) startWanting(); else if (was || Date.now() - lastPost > 250) { begins(); want(); } }
   }
   // (the document changing tabs, `on`: shown, and no key reaches the page's cells meanwhile)
   let usedHanding = false, refused = false, on = false, takes = true, settling: ReturnType<typeof setTimeout> | null = null;
@@ -258,12 +291,16 @@ export function writerHandover(page: HandoverPage) {
   // (back from being frozen, or shown again: a want sent meanwhile may not have arrived)
   const again = () => { if (writes()) post({ t: "who-wants" }); };
   listen(document, "resume", again);
-  // (this tab brought to the front: a use of it, once it has the focus, so the lock is there before the first key.  A tab
-  // opened in front has none: it only follows until it is used)
+  // (this tab brought to the front: as a use of it, once it has the focus, so the lock is there before the first key; but the
+  // writer keeps its turn while it runs a cell.  A tab opened in front has none: it only follows until
+  // it is used)
   let front = false;
-  const fronted = (ev: Event) => { if (!front || !ev.isTrusted || !document.hasFocus()) return; front = false; if (follows()) { lastUse = Date.now(); if (!wanting) startWanting(); else want(); } };
-  listen(document, "visibilitychange", (ev) => { front = document.visibilityState === "visible"; if (front) { again(); fronted(ev); } });
+  const fronted = (ev: Event) => { if (!front || !ev.isTrusted || !document.hasFocus()) return; front = false; backAt = Date.now(); if (!follows()) return; if (wanting && !looked) { lastUse = Date.now(); want(); } else look(); };
+  listen(document, "visibilitychange", (ev) => { front = document.visibilityState === "visible"; if (front) { again(); fronted(ev); } else left(); });
   listen(globalThis, "focus", fronted);
+  // (left again before it was used: no longer asked for; once the lock is granted, it takes over all the same)
+  const left = () => { if (looked && follows() && !document.hasFocus()) { post({ t: "bye", tab }); stopWanting(); ends(); } };
+  listen(globalThis, "blur", left);
   listen(globalThis, "pagehide", () => post({ t: "bye", tab }));
 
   // A whole write of the document asked by a page of this browser (Workspace.write under sync's journal, design r3),
@@ -439,8 +476,9 @@ export function writerHandover(page: HandoverPage) {
       lastUse = Date.now();
       if (!follows()) return;
       byAgent = true;
+      looked = false;
       if (!wanting) startWanting();
-      else want();
+      else { begins(); want(); }
     },
     /** This tab's takeover failed (it couldn't be opened as the writer): it asks no more, until it is used again. */
     failed(): void { stopWanting(); ends(); },

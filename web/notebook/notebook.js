@@ -6203,6 +6203,8 @@ export function createNotebook(root, opts = {}) {
     setReadOnly(ro) { wantReadOnly = !!ro; applyReadOnly(); },
     /** Read-only now, as asked or while an edit lock is held ("readonly" says each change). */
     get readOnly() { return !!opts.readOnly; },
+    /** Whether a cell runs here or waits to: also one whose Run was asked for and is still being planned. */
+    get underWay() { return runsUnderWay.size > 0 || underWayHere() || !!kernel?.reactive?.busy; },
     /** Hold the editor read-only (on) or let one hold go (off), whatever setReadOnly asks meanwhile: read-only while any
      *  hold is out, then as setReadOnly last asked (#6279: a reconnect's read and a sign-out each hold it). */
     lockEdits(on) { editLocks = Math.max(0, editLocks + (on ? 1 : -1)); applyReadOnly(); },
