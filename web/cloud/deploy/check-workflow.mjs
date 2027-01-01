@@ -336,18 +336,20 @@ export function check(text, { enabled = false } = {}) {
 // as CLOUDFLARE_API_TOKEN, with SCAN_NAMES: CLOUDFLARE_API_TOKEN; the input only as MIGRATIONS; and exactly the
 // reviewed script (d1StepLines): set -o pipefail, echo d1-migrate to the step file, the plan in its mode, then for each
 // phase (before, apply, after) every database in turn, so no database is changed unless all of them passed before;
-// an empty input exits before any node call (an older commit, without d1-migrate.mjs, still promotes), and a commit
-// without the script is refused when files are named; the lists against the full flat dir, apply against <db>-apply (only that
+// an empty input exits before any node call (DEV: always; PROD: only at an older commit, without d1-migrate.mjs, which
+// still promotes: any other is looked at), and a commit without the script is refused when files are named; the lists against the full flat dir, apply against <db>-apply (only that
 // database's named files, so cf can't apply an unnamed one) and not at all when the plan wrote no such dir; cf's stdout
 // and stderr logged apart (only stdout is parsed), both scanned by scan-log.mjs before tail prints either; cf's failure
 // an exit; then d1-migrate.mjs check of that phase on the stdout log, alone on its line, so nothing (|| true, ;) can
-// swallow it: the pending check fails closed.  Nothing named, the plan has no database and the loop's
+// swallow it: the pending check fails closed.  Nothing named, DEV's plan has no database and the loop's
 // `[ -f "$D/$db.id" ] || continue` skips every one: no cf call, no token use.  lines: the job's lines.
 export const d1StepLines = (mode) => [
   "          set -o pipefail",
   '          echo d1-migrate > "$RUNNER_TEMP/step"',
   "          M=$(printf '%s' \"${MIGRATIONS:-}\" | tr -d '[:space:]')",
-  '          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi',
+  mode === "prod"
+    ? '          if [ ! -f web/cloud/deploy/d1-migrate.mjs ] && { [ -z "$M" ] || [ "$M" = "[]" ]; }; then echo "no migrations named, and no d1-migrate.mjs at this commit: D1 untouched and unchecked"; exit 0; fi'
+    : '          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi',
   '          [ -f web/cloud/deploy/d1-migrate.mjs ] || { echo "::error::d1-migrate.mjs is not in ${COMMIT:-the commit deployed}: promote a commit that has it"; exit 1; }',
   '          D="$RUNNER_TEMP/d1"',
   `          node web/cloud/deploy/d1-migrate.mjs plan --mode ${mode} "$D"`,
@@ -516,8 +518,8 @@ export function checkD1Step(lines, { mode, token, input, after }) {
 //     steps' comparisons;
 //   - the input migrations (a string, default "") reaches only the D1 migrations step, as MIGRATIONS;
 //   - the D1 migrations step (checkD1Step, mode prod): after the artifact's check and the cf CLI's npm ci, before cf
-//     deploy, never skipped, SCAN_NAMES beside the token, exactly the reviewed script (nothing named: no cf call, no
-//     token use, PROD's D1 unchecked; files named: the pending check runs and fails closed).
+//     deploy, never skipped, SCAN_NAMES beside the token, exactly the reviewed script (files named or none: the
+//     pending check runs and fails closed; none named: none may be pending).
 // (the look at PROD's settings: reads with the Worker token by one script of the workflow's own commit, its sum checked; the
 // same sum stands in cf deploy's step.  Nothing else runs in it, and nothing of the promoted commit)
 export const prodLookStep = (sum) => ["      - name: PROD's settings read and compared, before anything changes (only for the one commit named; writes nothing)", "        env:",

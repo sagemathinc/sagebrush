@@ -163,17 +163,18 @@ A track gets current pins by merging master, whose CI alone commits them:
   narrow D1 tokens per database); used only by this step, for PROD's ids read from cloudflare.config.ts, and scanned
   for in cf's stdout and stderr before either is printed.  The dispatch input `migrations` names the
   files: `[{"name": "<full path>", "sha256": "<hex>"}]`; William's approval of the run is his OK of each.  Empty (`""`
-  or `[]`): the step does nothing, no cf call and no use of the token, and PROD's D1 isn't checked at all (decided in
-  the shell before any node call, so a commit from before `d1-migrate.mjs` still promotes; with files named such a
-  commit is refused).  Every database's pending list is checked before any is applied.  Whenever
-  files are named the pending-set check runs and fails closed: each sha256 must be the file's own at the commit;
+  or `[]`): nothing is applied, and PROD's D1 is looked at all the same: a migration of the commit that it hasn't got stops
+  the run before a Worker is deployed.  (A commit from before `d1-migrate.mjs` still promotes with nothing named, unchecked,
+  and so does one whose own `d1-migrate.mjs` plans nothing for an empty input; with files named the first is refused.)
+  The record of a deploy says `database_read: true` only if that run read every list, before and after, and found it right.
+  Every database's pending list is checked before any is applied.  The pending-set check fails closed: each sha256 must be the file's own at the commit;
   PROD's pending list must be exactly the named files, or nothing is applied and nothing deployed; apply runs on a
   dir holding only the named files of that database (cf can't apply anything else), and not at all on a database
   with none named; after the apply the list must be `[]`.  The list is read from cf's stdout only, and only when
   exactly one JSON list is in it (cf's `d1 migrations list` has no JSON output flag).  The fleet database is migrated once `FLEET_DB_ID.prod` is set; until then a named fleet file is
   refused.
 - **Tables that have to be there before the Worker.** On every site, DEV, PROD or one's own: apply the migration first,
-  then deploy.  Since PROD's D1 isn't checked when `migrations` is empty, look at this list before a promotion:
+  then deploy.  PROD's deploy stops where one is missing; a Worker deployed by hand doesn't:
   - `web/cloud/share/migrations/*_ended_sessions.sql`: without it deleting an account fails.
 
 ## The keys Worker

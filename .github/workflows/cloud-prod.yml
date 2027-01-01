@@ -18,11 +18,11 @@ name: cloud-prod
 # apart and both scanned for it by scan-log.mjs before a line of either is printed): the input `migrations` is "" (none)
 # or JSON [{"name": "<full path>", "sha256": "<hex>"}], the shape of cloud-dev.yml's migrations_applied, and William's
 # approval of the run is his OK of each file it names.
-#   - EMPTY ("" or []): the step does nothing, no cf call and no use of the token ("no migrations named: D1
-#     untouched"), and PROD's D1 ISN'T CHECKED: a pending migration there goes unnoticed by this run.  The shell
-#     decides this before any node call, so a commit from before d1-migrate.mjs still promotes; with files named, such
-#     a commit is refused ("d1-migrate.mjs is not in <commit>").
-#   - Files named: the pending-set check always runs, FAIL CLOSED.  The databases are read from
+#   - EMPTY ("" or []): nothing is applied, and PROD'S D1 IS LOOKED AT all the same: a migration of this commit that it
+#     hasn't got stops the run before a Worker is deployed.  (At a commit from before d1-migrate.mjs, the shell leaves the
+#     step before any node call, and nothing is checked; with files named, such a commit is refused ("d1-migrate.mjs is
+#     not in <commit>").  A commit whose own d1-migrate.mjs plans nothing for an empty input isn't checked either.)
+#   - Files named, or none: the pending-set check runs, FAIL CLOSED.  The databases are read from
 #     web/cloud/site/cloudflare.config.ts at the commit: the share database (its migrations, web/share and
 #     web/cloud/share's, merged into one flat dir) and the fleet database once FLEET_DB_ID.prod is set (until then a
 #     named fleet file is refused).  Each named file's sha256 must be its own at the commit; PROD's pending list (cf d1
@@ -43,7 +43,7 @@ on:
         type: string
         required: true
       migrations:
-        description: "the PROD D1 migrations to apply first: JSON [{name, sha256}], exactly PROD's pending files (full paths); empty: D1 untouched and unchecked"
+        description: "the PROD D1 migrations to apply first: JSON [{name, sha256}], exactly PROD's pending files (full paths); empty: none may be pending, and nothing of ours is applied"
         type: string
         default: ""
 
@@ -193,7 +193,7 @@ jobs:
           set -o pipefail
           echo d1-migrate > "$RUNNER_TEMP/step"
           M=$(printf '%s' "${MIGRATIONS:-}" | tr -d '[:space:]')
-          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi
+          if [ ! -f web/cloud/deploy/d1-migrate.mjs ] && { [ -z "$M" ] || [ "$M" = "[]" ]; }; then echo "no migrations named, and no d1-migrate.mjs at this commit: D1 untouched and unchecked"; exit 0; fi
           [ -f web/cloud/deploy/d1-migrate.mjs ] || { echo "::error::d1-migrate.mjs is not in ${COMMIT:-the commit deployed}: promote a commit that has it"; exit 1; }
           D="$RUNNER_TEMP/d1"
           node web/cloud/deploy/d1-migrate.mjs plan --mode prod "$D"

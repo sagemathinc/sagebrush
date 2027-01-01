@@ -1,13 +1,18 @@
 // The hosted service's D1 migrations, applied by a deploy job before its Workers are deployed: DEV's
 // (cloud-dev.yml's deploy, Environment dev) and PROD's (cloud-prod.yml's deploy, Environment prod, William's approval of
 // the run his OK of each file named).
-//   - an empty input ("" or []): nothing to do.  No database is planned, so the step makes no cf call and never uses its
-//     token: "no migrations named: D1 untouched".  (DEV: plan.mjs's D1 gate already stops a deploy when new migration
-//     files arrived since the baseline unnamed.  PROD: an empty input means PROD's D1 isn't checked at all.)  The step's
-//     shell decides this before calling this script, so a commit from before it still deploys with nothing named.
+//   - an empty input ("" or []): nothing is applied.  DEV: no database is planned, so the step makes no cf call and never
+//     uses its token: "no migrations named: D1 untouched" (plan.mjs's D1 gate already stops a deploy when new migration
+//     files arrived since the baseline unnamed), and the step's shell decides it before calling this script.  PROD: every
+//     database is planned with nothing named, so a file of this commit that it hasn't got stops the deploy.  (At a commit
+//     from before this script the shell leaves PROD's step too.)
+//     Asking for the list can create cf's own table, d1_migrations, in a database that has none yet.  A change that the
+//     database has and this commit doesn't know stops nothing here.  A revert keeps every migration file all the same:
+//     DEV's gate refuses a commit without one (gates.mjs ackRefusal).  A change that takes away what the served version
+//     still reads belongs after the deploy, never in its migrations (none does yet).
 //   - the step runs every database's before, then the applies, then every after: nothing is changed unless every
 //     database passed its before check.
-// Whenever a file is named, every database of the mode is checked, and each step fails closed:
+// Whenever a file is named, and always for PROD, every database of the mode is checked, and each step fails closed:
 //   - the input (MIGRATIONS): "" or JSON [{"name": "<full path>", "sha256": "<hex>"}], the shape of cloud-dev.yml's
 //     migrations_applied; each name a .sql file in one of the migration dirs, each once; each sha256 must be the file's
 //     own at the commit deployed (the job's checkout);
@@ -31,8 +36,9 @@
 // output flag: its --help, cf v1.0.0-beta.12, lists only --dir, --pattern and --table besides the global flags).
 //   node web/cloud/deploy/d1-migrate.mjs plan --mode dev|prod <dir>    (env MIGRATIONS; run at the repository's root:
 //     writes <dir>/plan.json, and for each database it migrates <dir>/<db>/ (the full flat dir), <dir>/<db>.id and, when
-//     a file of it is named, <dir>/<db>-apply/ (those files only): none when nothing is named)
-//   node web/cloud/deploy/d1-migrate.mjs check <dir> <db> before|apply|after <stdout log>   (already scanned)
+//     a file of it is named, <dir>/<db>-apply/ (those files only): none for DEV when nothing is named)
+//   node web/cloud/deploy/d1-migrate.mjs check <dir> <db> before|apply|after <stdout log>   (already scanned; one that
+//     passed leaves <dir>/<db>-<phase>.ok, which listsRead reads)
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -225,7 +231,7 @@ export function pendingRefusal(mode, phase, want, listed) {
   if (!MODES.includes(mode)) return `no mode ${mode}`;
   if (phase === "before") {
     if (listed === null) return "cf's list of pending migrations isn't a JSON list of {name}: refused (fail closed)";
-    if (!fits(listed)) return `the pending migrations are ${JSON.stringify(sorted(listed))}, not ${rule} ${JSON.stringify(sorted(want))}`;
+    if (!fits(listed)) return `the pending migrations are ${JSON.stringify(sorted(listed))}, not ${rule} ${JSON.stringify(sorted(want))}${want.length ? "" : ": this commit has files that the database hasn't got, and none was named"}`;
     return null;
   }
   if (phase === "apply") {
@@ -242,13 +248,24 @@ export function pendingRefusal(mode, phase, want, listed) {
   return `no phase ${phase}`;
 }
 
-// The plan, at the repository's root: { mode, dbs: { db: { id, files, named } } } or { reason }.  Nothing named: no
-// database at all (dbs {}), so the step calls no cf and uses no token.
+/** Whether a step that ran in <dir> read every planned database's list and found it as it has to be, before and after: each
+ * check that passed leaves <db>-<phase>.ok there, and plan empties <dir> first.  For the deploy's record (prod.mjs payload):
+ * nothing planned, a check that's missing, or a <dir> that can't be read is "no". */
+export function listsRead(dir) {
+  try {
+    const dbs = Object.keys(JSON.parse(readFileSync(join(dir, "plan.json"), "utf8")).named);
+    return dbs.length > 0 && dbs.every((db) => ["before", "after"].every((phase) => existsSync(join(dir, `${db}-${phase}.ok`))));
+  } catch { return false; }
+}
+
+// The plan, at the repository's root: { mode, dbs: { db: { id, files, named } } } or { reason }.  Nothing named: for DEV no
+// database at all (dbs {}), so the step calls no cf and uses no token; for PROD each of them, with none named: its list is asked for and
+// nothing of ours is applied.
 export function plan(root, mode, raw) {
   const p = parseNamed(raw);
   if (p.reason) return { reason: p.reason };
   if (!MODES.includes(mode)) return { reason: `no mode ${mode} (dev or prod)` };
-  if (!p.named.length) return { mode, dbs: {} };
+  if (!p.named.length && mode !== "prod") return { mode, dbs: {} };
   const ids = dbIds(readFileSync(join(root, CONFIG), "utf8"), mode);
   if (ids.reason) return { reason: ids.reason };
   const read = (f) => (existsSync(join(root, f)) ? readFileSync(join(root, f)) : null);
@@ -292,8 +309,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const [, dir, db, phase, log] = args;
       const pl = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
       if (!Array.isArray(pl.named?.[db])) throw new Error(`no database ${db} in the plan`);
+      rmSync(join(dir, `${db}-${phase}.ok`), { force: true });
       const r = pendingRefusal(pl.mode, phase, pl.named[db], parseList(readFileSync(log, "utf8")));
       if (r) throw new Error(`${pl.mode} ${db} ${phase}: ${r}`);
+      writeFileSync(join(dir, `${db}-${phase}.ok`), "");
       console.log(`${pl.mode} ${db} ${phase}: ok`);
     } else throw new Error("usage: d1-migrate.mjs plan --mode dev|prod <dir> | check <dir> <db> before|apply|after <log>");
   } catch (e) {
