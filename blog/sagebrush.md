@@ -43,7 +43,7 @@ Wrapping existing systems is what I did with Sage. I'm proud of that approach an
 A rewrite lets the same code run in three places:
 
 - **A browser.** The engines compile to WebAssembly, so a notebook is a web page, and sharing your work means sending a link.
-- **A computer.** `pip install sagebrush` or `npx sagebrush`.
+- **A computer.** `npx sagebrush`, or one executable with nothing else to install.
 - **A server.** Self-hosting with file sync and publishing, for companies and institutions that need to run Sagebrush themselves.  This part is commercial; together with the hosted service, it's how Sagebrush may pay for itself.
 
 And where something isn't implemented yet, or isn't proven, you get a precise error, not a wrong answer.  Ask for the rank of the first rank 3 elliptic curve, of conductor 5077:
