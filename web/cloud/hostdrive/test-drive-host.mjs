@@ -584,9 +584,9 @@ if (process.getuid?.() !== 0) {
   writeFileSync(key, secret, { mode: 0o600 });
   const big = await startStore(join(root, "parts"), {}, ["--admin-key-file", key]), vol = await big.volume();
   const budget = async (b) => { const t = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ volume: vol.volume, ...(b === undefined ? {} : { b }) }); const r = await fetch(`${big.url}/v1/budget`, { method: "POST", body, headers: { "x-sb-time": t, authorization: `SBAdmin ${createHmac("sha256", secret).update(`sb-admin-budget\n${t}\n${createHash("sha256").update(body).digest("hex")}`).digest("base64url")}` } }); if (!r.ok) throw new Error(`the budget: ${r.status} ${await r.text()}`); return r.json(); };
-  const MB = 1e6, MARGIN = 2 * MB, site = { room: 0, part: 4 * MB, whose: "account", parts: true, asked: [], given: [] };
+  const MB = 1e6, MARGIN = 2 * MB, site = { room: 0, part: 4 * MB, whose: "account", parts: true, asked: [], given: [], on: [] };
   const web = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
-    const body = await req.json(); site.asked.push(body);
+    const body = await req.json(); site.asked.push(body); site.on.push(d.status());
     const has = (await budget()).stored.bytes, may = Math.max(0, Math.min(site.part, site.room - has));
     if (site.parts) await budget(has + may + MARGIN);
     const access = await big.mint(vol);
@@ -605,7 +605,8 @@ if (process.getuid?.() !== 0) {
   d.on({ folder: W, site: at, volume: vol.volume, grant, git: false, skip: [], rate: 0 });
   await until(() => d.status().state === "saved" || d.status().state === "stopped", 30_000);
   ok(d.status().state === "saved" && d.status().saved.files === 4 && !d.status().mixed && site.given.length >= 3 && site.asked.every((b) => b.parts === true), "12 MB of new files with 4 MB of room at a time: the next part is asked for at once, and one save has it all", [d.status(), site.given]);
-  ok(said.some((s) => s.mixed && s.state === "saving") && !JSON.parse(readFileSync(join(dir, "drive", "drive.json"), "utf8")).drive?.mixed, "…on the way it's known that the copy isn't finished, and at the end that it is");
+  // (as it is when the next part is asked for: the host tells of a change twice a second at most, and a fast computer is done by then)
+  ok(!site.on[0].mixed && site.on.slice(1).some((s) => s.mixed && s.state === "saving") && !JSON.parse(readFileSync(join(dir, "drive", "drive.json"), "utf8")).drive?.mixed, "…on the way it's known that the copy isn't finished, and at the end that it is");
   // (no part left, in the middle)
   site.room = (await budget()).stored.bytes + 5 * MB; site.given.length = 0; said.length = 0;
   files(3, 4);
