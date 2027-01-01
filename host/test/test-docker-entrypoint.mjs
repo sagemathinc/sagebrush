@@ -95,6 +95,13 @@ chmod +x "$4/bin/start"
   const open = sock.filter((a) => !/sockets.*SB_RIGHTS=any/.test(may(...a, ...Array(3 - a.length).fill(""), { SB_FOLDERS: "any" })));
   ok(!open.length && may("/x", "/tmp", "", { SB_RIGHTS: "any" }) === "", "nor one where programs of the computer keep their sockets: that's SB_RIGHTS=any's alone", open);
 }
+// (what isn't a disk, but the kernel's own view of the computer: by its name, and one that has no name there by its size. /proc plays that one)
+{
+  const start = new URL("../docker/start.sh", import.meta.url).pathname;
+  const kernels = (kind, f) => Bun.spawnSync(["sh", start, "check-kind", kind, f], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim() === "the kernel's";
+  const open = ["proc", "sysfs", "efivarfs", "bpf", "pstore", "binfmt_misc", "fusectl", "hugetlbfs"].filter((k) => !kernels(k, "/")), disks = ["ext4", "xfs", "btrfs", "nfs4", "tmpfs", "fuse.sshfs", "virtiofs"].filter((k) => kernels(k, "/"));
+  ok(!open.length && !disks.length && kernels("one-to-come", "/proc") && !kernels("fuse.other", "/proc"), "the kernel's own kinds are told from disks, also one that isn't named", { open, disks });
+}
 // (what may be mounted, whatever the words, by the kernel's record: docker/start.sh check-mounts)
 {
   const start = new URL("../docker/start.sh", import.meta.url).pathname, h = tempHome("sbdock-"), file = join(h, "record"), id = "0123456789abcdef".repeat(4);
@@ -142,6 +149,18 @@ chmod +x "$4/bin/start"
     ["/sys/firmware", swap("/sys/firmware", "35 24 0:26 /user /sys/firmware ro - tmpfs tmpfs rw")],
   ].map(([name, record, own]) => [name, listed(record, own), (writeFileSync(file, record), Bun.spawnSync(["sh", start, "check-mounts", file], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }).stdout.toString())]);
   ok(theirs.every(([name, got, never]) => got === name && never === ""), "the computer's own /proc, /sys, /dev and what lies in them aren't taken for Docker's, by their kind", theirs);
+  // (Docker's -v brings along what's mounted below: with the computer's /proc, /sys or /dev that's refused, or named, once, for the outer one.
+  //  And with the computer's /dev, what Docker lays over parts of /proc is that one's null)
+  const along = [
+    ["/x", `${DOCKERS}50 20 0:24 / /x ro - proc proc rw\n51 50 0:34 / /x/sys/fs/binfmt_misc ro - autofs systemd-1 rw\n`],
+    ["/x", `${DOCKERS}50 20 0:21 / /x rw - sysfs sysfs rw\n51 50 0:22 / /x/fs/cgroup rw - cgroup2 cgroup2 rw\n52 50 8:1 /home/al/a /x/a rw - ext4 /dev/sda1 rw\n`],
+    ["/dev", DOCKERS.replace("22 20 0:52 / /dev rw - tmpfs tmpfs rw", "22 20 0:7 / /dev rw - devtmpfs devtmpfs rw").replace("34 21 0:52 /null /proc/kcore rw - tmpfs tmpfs rw", "34 21 0:7 /null /proc/kcore rw - devtmpfs devtmpfs rw")],
+  ].map(([name, record]) => [name, listed(record), Bun.spawnSync(["sh", start, "check-mounts", file], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }).stdout.toString()]);
+  ok(along.every(([name, got, never]) => got === name && never === ""), "what comes along with the computer's /proc, /sys or /dev isn't taken for a folder in another", along);
+  // (but a name that looks alike is one of its own, and a folder within a folder stays refused beside them)
+  const beside = `${DOCKERS}50 20 0:24 / /x ro - proc proc rw\n51 20 8:1 /home/al/a /xy rw - ext4 /dev/sda1 rw\n`;
+  const both = `${beside}52 51 8:1 /home/al/b /xy/b rw - ext4 /dev/sda1 rw\n`;
+  ok(listed(beside) === "/x /xy" && /^\/xy\/b lies in \/xy,/.test((writeFileSync(file, both), Bun.spawnSync(["sh", start, "check-mounts", file], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }).stdout.toString())), "…and other folders beside them are looked at as ever", listed(beside));
   // (with sudo on: a program that has its owner's rights, in a folder or by itself; and a folder that can't be looked through)
   const d = join(h, "has"), by = (f) => Bun.spawnSync(["sh", start, "check-bits", f, join(h, "errors")], { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
   mkdirSync(join(d, "in"), { recursive: true }); writeFileSync(join(d, "it"), ""); writeFileSync(join(d, "plain"), "");

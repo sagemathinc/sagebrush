@@ -34,7 +34,6 @@ itself. The second half waits for Sagebrush and prints the pairing link; if the 
 | Internet, your network and this computer's services | `-e SB_NETWORK=open` | also a NAS, a printer, a database or a model server at home, and what listens on this computer. `--network host` works with it too |
 | Any folder or file | `-e SB_FOLDERS=any` | a whole home folder, folders of keys, settings or programs, or single files, if mounted |
 | More rights | `-e SB_RIGHTS=any` | possibly everything on the computer: what `--privileged`, `--cap-add`, `--device`, `--pid host`, `--ipc host`, a mounted socket, or `/tmp` and a runtime folder with the sockets in them give. Docker's own socket gives everything for certain |
-
 | sudo inside | `-e SB_SUDO=on`, and some more changes to the line: `--cap-drop MKNOD --cap-drop SETFCAP --cap-drop FSETID` in place of `--security-opt no-new-privileges`, and the list of system calls below | root in the container, so `apt-get` works. See below |
 
 Each is supported. Without its word, what it's for is refused at the start, in one sentence that names the word, so nothing opens by a
@@ -57,7 +56,7 @@ can open files outside the folders. And **a socket that a program of yours puts 
 `SB_SUDO=on` lets agents use `sudo` without a password. It's off at first, because with it none of the sentences about walls holds: not
 "only the folders you choose", and not "internet only". Before you turn it on:
 
-- **Some packages don't install**, those that insist on a program with its owner's rights.
+- **Some packages don't finish installing**, `postgresql`, `redis` and `chromium` among them: those that need a program with its owner's rights.
 - **Root in there reads and changes every file in the folders you share, as this computer's root**, also those that belong to other users.
 - **With ordinary Docker, a fault in Docker or in the system's kernel gives away the whole computer**, not only the shared folders.
 
@@ -78,8 +77,10 @@ docker run --rm IMAGE sudo-calls | docker run -d --name sagebrush --restart unle
   To look for such programs all the same, on the computer itself: `find FOLDER -xdev -type f \( -perm -4000 -o -perm -2000 \) -ls`
 - A folder that has such a program in it already is refused, and so is such a program shared by itself, unless it's shared to be read only:
   root inside could change what the program does. So is a folder that can't be looked through whole. Don't put one there later either.
-- So a package that insists on such a program doesn't install, and says so: `mariadb-server`, for one. It may stay half done, and apt speaks
-  of it each time until it's taken out (`sudo apt-get purge` and its name). 32-bit programs don't run.
+- So a package that insists on such a program, or brings one along, doesn't finish. Of 19 usual ones 13 installed, `build-essential`, `nodejs`,
+  `r-base`, `octave`, `ffmpeg` and `default-jdk` among them. Six stayed half done: `mariadb-server`, `redis`, `postgresql`, `cron`, `emacs-nox`
+  and `chromium`. The next package installs all the same; apt speaks of the half done one each time until it's taken out (`sudo apt-get
+  purge` and its name). 32-bit programs don't run.
 - `sudo` itself gets no upgrades inside: a newer image brings them.
 - Files that root inside makes in a shared folder are root's on the computer too.
 - To run something in the container later: `docker exec -u agent sagebrush ...`. Without `-u agent` it starts as root, and agents may have

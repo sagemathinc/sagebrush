@@ -15,7 +15,7 @@
 #   4. writes what is open to /run/sagebrush/container.json (root's, for the host to show; container.sh), and becomes `agent`.
 # `start.sh sudo-calls`: the list of system calls for SB_SUDO=on, for the person's line.
 # `start.sh check-folder NAME [PLACE KIND]`, `check-mounts RECORD` and `check-bits NAME FILE` say why it's refused, if it is, and
-# `check-listed RECORD` what in it isn't Docker's own, `check-addresses VALUE` what is taken of SB_ADDRESSES: for the test.
+# `check-listed RECORD` what in it isn't Docker's own, `check-addresses VALUE` what is taken of SB_ADDRESSES, `check-kind KIND NAME` whether it's the kernel's: for the test.
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -94,6 +94,17 @@ public() {
     case $a in 0.* | 10.* | 127.* | 169.254.* | 192.168.* | 192.0.0.* | 168.63.129.16 | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].* | 100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].* | 198.1[89].* | 22[4-9].* | 23[0-9].* | 24[0-9].* | 25[0-5].* | '') ;; *) echo "$a" ;; esac
   done
 }
+# (is $2, of a disk of the kind $1, no disk at all, but the kernel's own view of this computer: its processes, devices, settings? These by their
+#  names; and a kind that isn't named here by having no size, which disks have. What others serve may not say its size)
+KERNELS='proc|sysfs|devtmpfs|devpts|cgroup|cgroup2|debugfs|tracefs|securityfs|configfs|mqueue|nsfs|efivarfs|bpf|pstore|binfmt_misc|fusectl|hugetlbfs|selinuxfs'
+kernels() {
+  case "|$KERNELS|" in *"|$1|"*) return 0 ;; esac
+  case $1 in
+    tmpfs | fuse* | 9p | virtiofs | fakeowner) return 1 ;;
+  esac
+  [ "$(stat -f -c %b "$2" 2>/dev/null)" = 0 ]
+}
+if [ "${1-}" = check-kind ]; then ! kernels "$2" "$3" || echo "the kernel's"; exit; fi
 if [ "${1-}" = check-addresses ]; then named "$2"; named "$2" | sed -n 's/^is //p' | public | sed 's/^/public /'; exit; fi
 if [ "${1-}" = check-folder ]; then w=$(judge "$2" "${3-}" "${4-}"); [ -n "$w" ] || ! ours "$2" || w="this image needs its own there"; printf '%s' "$w"; exit; fi
 MI=/proc/self/mountinfo
@@ -104,15 +115,17 @@ mount_of() {
     sed -E 's#^([^ ]* [^ ]* [^ ]* )(/run/host_mark|/host_mnt|/@rootfs|/@)(/|$)#\1/#; s#^([^ ]* [^ ]* [^ ]* )/@home#\1/home#; s#^([^ ]* [^ ]* [^ ]* )//#\1/#'
 }
 
-# What's mounted beside Docker's own and the two volumes, a line each: its name in here, its disk's number, its place on that. Docker's own
+# What's mounted beside Docker's own and the two volumes, a line each: its name in here, its disk's number, its place on that, its kind. Docker's own
 # are told by name and kind, as the computer's may lie under the same names: /proc is this container's ($OWN, looked at below), and what
 # Docker lays over parts of it is read only and the same one, or an empty one; /dev is in memory; its pts are this container's, where
 # anybody may open ptmx (the computer's say ptmxmode=000), its shm is called shm; /sys and the control groups are read only. And three files
 # in /etc, from Docker's folder for this container; and --init's.
+# One can't be told apart: the computer's own message queues, mounted at /dev/mqueue, look like the container's. They're neither refused
+# nor named there; under any other name they are.
 OWN=1
 listed() {
   awk -v own="$OWN" '
-    { for (i = 7; i < NF && $i != "-"; i++); kind = $(i + 1); ro = $6 ~ /^ro(,|$)/; mask = kind == "tmpfs" && ($4 == "/null" || ro && $4 == "/") }
+    { for (i = 7; i < NF && $i != "-"; i++); kind = $(i + 1); ro = $6 ~ /^ro(,|$)/; mask = $4 == "/null" && kind ~ /^(dev)?tmpfs$/ || kind == "tmpfs" && ro && $4 == "/" }
     $5 ~ /^\/(home\/agent|var\/lib\/sagebrush)?$/ { next }
     $5 ~ /^\/etc\/(resolv\.conf|hostname|hosts)$/ && $4 ~ /\/containers\/[0-9a-f]+\/(resolv\.conf|hostname|hosts)$/ { next }
     $5 ~ /^\/(usr\/)?sbin\/docker-init$/ && ro { next }
@@ -123,7 +136,14 @@ listed() {
     $5 == "/dev/mqueue" && kind == "mqueue" { next }
     $5 == "/dev/shm" && kind == "tmpfs" && $(i + 2) == "shm" { next }
     $5 ~ /^\/sys(\/|$)/ && (kind ~ /^(sysfs|cgroup2?)$/ && ro || mask) { next }
-    { print $5, $3, $4 }' "$MI"
+    { print $5, $3, $4, kind }' "$MI"
+}
+# The same without what lies below one of the kernel's own: that came along with it (the computer's /proc has others in it), and the outer one
+# is refused, or named, for itself. Of two at one name the last counts, as it lies on top.
+apart() {
+  listed | awk -v kernels="^($KERNELS)\$" '
+    { line[NR] = $0; name[NR] = $1; kind[$1] = $4 }
+    END { for (i = 1; i <= NR; i++) { along = 0; for (n in kind) if (kind[n] ~ kernels && index(name[i], n "/") == 1) along = 1; if (!along) print line[i] } }'
 }
 # Why what's mounted can't be so, whatever the words, or nothing. By the record alone.
 mounts() {
@@ -139,7 +159,7 @@ mounts() {
   ! listed | awk '{ print $1 }' | sed 's/\\040//g' | grep -q '\\' || { echo "A folder with a tab, a line's end or a backslash in its name can't be shared yet. That's missing on our side."; return; }
   # (folders lie beside each other, never one in another, whatever the words: by their names in here, and by their places on the
   #  same disk, as the two may differ. Big and small letters count as the same, as on most Macs)
-  listed | awk '
+  apart | awk '
     # (/proc, /dev and /sys aside, where the computer'"'"'s come with others in them: each of those is refused or named for itself)
     function within(a, b) { a = tolower(a); b = tolower(b); return a != b && (b == "/" || index(a, b "/") == 1) }
     { name[NR] = $1; disk[NR] = $2; place[NR] = $3 }
@@ -158,7 +178,7 @@ bits() {
 }
 case ${1-} in
   check-mounts) MI=$2; mounts; exit ;;
-  check-listed) MI=$2 OWN=${3-1}; listed | awk '{ print $1 }'; exit ;;
+  check-listed) MI=$2 OWN=${3-1}; apart | awk '{ print $1 }'; exit ;;
   check-bits) bits "$2" "$3"; exit ;;
 esac
 
@@ -199,7 +219,7 @@ if [ "$SB_NETWORK" = closed ]; then
   # (the computer's own network has its card, or Docker's bridge; one of its own has neither, and nobody listens in it yet but
   #  Docker's name server at 127.0.0.11. It's looked at before any rule is made: rules in the computer's would be its own)
   for i in /sys/class/net/*; do
-    [ ! -e "$i/device" ] && [ ! -d "$i/bridge" ] || refuse "It has the computer's own network (--network host). $may"
+    [ ! -e "$i/device" ] && [ ! -d "$i/bridge" ] || refuse "It has the computer's own network (--network host), or the computer's own /sys, which shows that network. $may"
   done
   [ -z "$(awk '$4 == "0A" && $2 !~ /^0B00007F:/' /proc/net/tcp /proc/net/tcp6 2>/dev/null)" ] || refuse "It shares a network where programs listen already (--network). $may"
 fi
@@ -207,7 +227,7 @@ fi
 read -r n _ </proc/self/stat && [ "$n" = "$$" ] || OWN=''
 w=$(mounts)
 [ -z "$w" ] || refuse "$w"
-mounted=$(listed | awk '!had[$1]++ { print $1 }' | sed 's/\\040/ /g')
+mounted=$(apart | awk '!had[$1]++ { print $1 }' | sed 's/\\040/ /g')
 NL='
 '
 folders='' others='' owner='' first='' all='' ro='' places='' yours='' ro_owner=''
@@ -223,15 +243,19 @@ while IFS= read -r f; do
   m=${m#* * } rw=${m%% *} place=${m#* }
   # (a name that isn't the end of its place, nor the same, is said with its place: src= and dst= differ, or a link led elsewhere)
   # (the kernel's, and what lies in memory, have no place on the disk)
-  case $kind$place:$f in proc/* | sysfs/* | cgroup/* | cgroup2/* | dev*fs/* | devpts/* | mqueue/* | tmpfs/:* | *:*"$place") ;; *) places="$places${places:+$NL}$f	$place" ;; esac
+  k=''
+  ! kernels "$kind" "$f" || k=1
+  case $k$kind$place:$f in 1* | tmpfs/:* | *:*"$place") ;; *) places="$places${places:+$NL}$f	$place" ;; esac
   case $f in /dev | /dev/* | /proc | /proc/* | /sys | /sys/*)
     [ "$SB_RIGHTS" = any ] || refuse "Something of this computer's is mounted at $f, among the container's own. To allow it, add -e SB_RIGHTS=any: agents may then reach everything on this computer."
     others="$others${others:+$NL}$f"; continue ;;
   esac
   # (the kernel's own view of the computer, under whatever name)
-  case $kind in proc | sysfs | devtmpfs | devpts | cgroup | cgroup2 | debugfs | tracefs | securityfs | configfs | mqueue | nsfs)
-    [ "$SB_RIGHTS" = any ] || refuse "$f shows this computer's own processes, devices or settings ($kind). To allow it, add -e SB_RIGHTS=any: agents may then reach everything on this computer." ;;
-  esac
+  if [ -n "$k" ]; then
+    [ "$SB_RIGHTS" = any ] || refuse "$f shows this computer's own processes, devices or settings ($kind). To allow it, add -e SB_RIGHTS=any: agents may then reach everything on this computer."
+    # (no folder of the person's: nobody's number is taken from it, and nothing is tried in it)
+    others="$others${others:+$NL}$f"; continue
+  fi
   if [ -S "$f" ]; then
     # (Docker's own answers as Docker does, whatever it's called in here)
     if curl -s -m 5 --unix-socket "$f" http://docker/version 2>/dev/null | grep -q '"ApiVersion"'; then

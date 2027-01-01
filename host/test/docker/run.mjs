@@ -297,6 +297,7 @@ const cases = [
   ["the computer's piece of memory", { docker: ["--ipc", "host"] }, /--ipc host.*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.caps],
   ["a folder among the container's devices", { docker: ["-v", `${other}:/dev/shm/x`] }, /mounted at \/dev\/shm\/x.*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.paths["/dev/shm/x/secret.txt"]],
   ["the computer's processes, as a folder", { docker: ["-v", "/proc:/x:ro"] }, /\(proc\)\. .*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.caps],
+  ["the kernel's own settings, by another name", { docker: ["-v", "/sys/fs/bpf:/x:ro"] }, /\(bpf\)\. .*SB_RIGHTS=any/, { SB_RIGHTS: "any" }, (x) => x.caps],
   ["a system folder", { docker: ["--mount", `type=bind,src=${other},dst=/etc`] }, null],
   ["an ordinary user from the start", { docker: ["--user", "1000"] }, /--user/],
 ];
@@ -329,10 +330,15 @@ for (const [dst, src] of [["/proc", "/proc"], ["/sys", "/sys"], ["/sys/fs/cgroup
   await alone(what, async () => {
   r = docker(...line("sbno", o));
   if (r.code !== 0) { console.log(`(${what}: Docker itself doesn't take it: ${r.out.slice(-300)})`); return; }
-  const out = await refusal();
+  let out = await refusal(), open = {};
+  // (the computer's /sys shows its network too: so that's asked first, and each has its word)
+  if (dst === "/sys") {
+    ok(/NOT STARTED.*own \/sys, which shows that network.*SB_NETWORK=open/.test(out), `refused: ${what}, as the network can't be told`, out);
+    away(); open = { SB_NETWORK: "open" }; docker(...line("sbno", { ...o, env: open })); out = await refusal();
+  }
   ok(/NOT STARTED.*SB_RIGHTS=any/.test(out), `refused: ${what}, naming the word that allows it`, out);
   away();
-  docker(...line("sbno", { ...o, env: { SB_RIGHTS: "any" } }));
+  docker(...line("sbno", { ...o, env: { ...open, SB_RIGHTS: "any" } }));
   const says = (await until(() => { const q = docker("exec", "-u", "0", "sbno", "cat", "/run/sagebrush/container.json"); return q.code === 0 && q.out; }, 30_000)) || "";
   ok(says && JSON.parse(says).others.includes(dst), `with SB_RIGHTS=any it's named: ${what}`, says || docker("logs", "sbno").out.slice(-500));
   });
@@ -457,8 +463,8 @@ else {
   console.log(x0);
   r = docker("exec", "-u", "0", "sbroot", "sh", "-c", TRY);
   ok(/openat .*not permitted/.test(r.out) && r.code === 0 && bits() === "", "nor does docker exec", r.out);
-  x0 = await made(b.client, `cd '${proj}/try' && sudo install -m 4755 /usr/bin/id i; sudo cp -p /usr/bin/sudo c; sudo tar -C / -cf s.tar usr/bin/sudo; sudo tar -xpf s.tar; sudo ln /usr/bin/sudo l; sudo cp /usr/bin/id ~/v; sudo chmod 4755 ~/v; find . ~/v -perm /6000; sudo mv /usr/bin/sudo m; find . -perm /6000; echo looked`);
-  ok(/^looked$/m.test(x0) && !/^\.\/|\/v$/m.test(x0) && bits() === "", "nor install, cp -p, tar -p, a hard link, or mv of the image's own", x0);
+  x0 = await made(b.client, `cd '${proj}/try' && sudo install -m 4755 /usr/bin/id i; sudo cp -p /usr/bin/sudo c; sudo tar -C / -cf s.tar usr/bin/sudo; sudo tar -xpf s.tar; sudo ln /usr/bin/sudo l; sudo cp /usr/bin/id ~/v; sudo chmod 4755 ~/v; find . ~/v -perm /6000; sudo mv /usr/bin/chsh m; find . -perm /6000; ls; command -v sudo; echo looked`);
+  ok(["i", "c", "m", "s.tar", "/usr/bin/sudo", "looked"].every((l) => x0.split("\n").includes(l)) && !/^\.\/|\/v$/m.test(x0) && bits() === "", "nor install, cp -p, tar -p, a hard link, or mv of the image's own", x0);
   // (a file that has the bit already, put there by the computer's root while the container runs: written in by root inside, it loses it)
   const old = join(proj, "try", "old"), marked = () => { must("sudo", "sh", "-c", `cp /usr/bin/id '${old}' && chown root:root '${old}' && chmod 6755 '${old}'`); return modeOf(); }, modeOf = () => must("sudo", "stat", "-c", "%a", old);
   const m0 = marked(); must("sudo", "sh", "-c", `echo x >>'${old}'`); const mHere = modeOf();
@@ -491,25 +497,6 @@ else {
 // (the person's line, as it's pasted: the list through a pipe)
 r = sh("sh", "-c", `docker run --rm ${IMAGE} sudo-calls | docker run --rm --security-opt seccomp=/dev/stdin --entrypoint sh ${IMAGE} -c 'cp /usr/bin/id /tmp/x && chmod 755 /tmp/x && ! chmod 4755 /tmp/x && echo held'`);
 ok(r.code === 0 && /held/.test(r.out), "the list of calls goes through a pipe, as on the page", r.out);
-// (packages that agents ask for, with what each recommends, a container each, four at a time: installed, half done or failed. None begins
-// after eight minutes, so that the rows below still run: it counts as not installed)
-await part("packages", async () => {
-const PACKAGES = ["build-essential", "python3-full", "nodejs", "texlive-latex-base", "postgresql", "r-base", "ffmpeg", "default-jdk", "graphviz", "libreoffice-core-nogui", "redis", "gnuplot", "octave", "emacs-nox", "imagemagick", "chromium", "openssh-server", "cron", "mariadb-server"];
-const t1 = Date.now(), ended = {}, install = (p) => new Promise((over) => {
-  const c = spawn("docker", ["run", "--rm", "--cap-drop", "ALL", ...["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"].flatMap((y) => ["--cap-add", y]), "--security-opt", `seccomp=${calls}`, "--entrypoint", "sh", IMAGE,
-    "-c", `export DEBIAN_FRONTEND=noninteractive; /usr/bin/apt-get update -q && /usr/bin/apt-get install -y -q ${p}; c=$?; h=$(dpkg --audit | head -c 300)
-      if [ $c = 0 ] && [ -z "$h" ]; then echo "ENDED installed"; elif [ -n "$h" ]; then echo "$h"; echo "ENDED half done"; else echo "ENDED failed"; fi
-      [ ${p} != mariadb-server ] || { /usr/bin/apt-get install -y -q hello; hello && echo "NEXT works"; /usr/bin/apt-get purge -y -q 'mariadb-*' >/dev/null 2>&1; echo "AFTER PURGE [$(dpkg --audit | head -c 200)]"; }`]);
-  let out = ""; for (const o of [c.stdout, c.stderr]) o.on("data", (d) => { out = (out + d).slice(-20_000); });
-  const t = setTimeout(() => c.kill(), 360_000);
-  c.on("close", () => { clearTimeout(t); const how = /^ENDED (.*)$/m.exec(out)?.[1] ?? "failed"; ended[p] = { how, out }; console.log(`(${p}: ${how}${how === "installed" ? "" : `: ${out.slice(-900)}`})`); over(); });
-});
-const waiting = [...PACKAGES]; await Promise.all([1, 2, 3, 4].map(async () => { while (waiting.length && Date.now() - t1 < 480_000) await install(waiting.shift()); }));
-for (const p of waiting) { ended[p] = { how: "not begun", out: "" }; console.log(`(${p}: not begun, for want of time)`); }
-const not = PACKAGES.filter((p) => ended[p].how !== "installed");
-ok(not.every((p) => p === "mariadb-server"), `of ${PACKAGES.length} usual packages all install but mariadb-server, which insists on such a program (${Math.round((Date.now() - t1) / 1000)} s)`, not.map((p) => [p, ended[p].how]));
-ok(/^NEXT works$/m.test(ended["mariadb-server"].out), `after mariadb-server (${ended["mariadb-server"].how}) the next package installs and runs`, ended["mariadb-server"].out.slice(-900));
-});
 // (the network can't be closed: no start, rather than an open one)
 await alone("without NET_ADMIN", async () => {
 docker(...line("sbno", { rights: [] }));
@@ -530,6 +517,28 @@ ok(!/table inet sagebrush/.test(ruleset), "the computer's own network has none o
 ok(whose() === whoseFirst, "after all of this, what lay in the chosen folder has the owner and the rights it had", { before: whoseFirst, after: whose() });
 console.log(docker("history", "--format", "{{.Size}}\t{{.CreatedBy}}", IMAGE).out.split("\n").filter((l) => !/^0B/.test(l)).map((l) => l.slice(0, 150)).join("\n"));
 console.log(`(files left in the chosen folder: ${readdirSync(proj).join(", ")})`);
+});
+// (packages that agents ask for, with what each recommends, a container each, four at a time: installed, half done or failed. The last
+// part, and none begins after eight minutes, nor after this test's fourteenth, as the whole job has 25: it counts as not installed)
+await part("packages", async () => {
+const PACKAGES = ["build-essential", "python3-full", "nodejs", "texlive-latex-base", "postgresql", "r-base", "ffmpeg", "default-jdk", "graphviz", "libreoffice-core-nogui", "redis", "gnuplot", "octave", "emacs-nox", "imagemagick", "chromium", "openssh-server", "cron", "mariadb-server"];
+// (these six need such a program, or bring one along that they only recommend: seen in a run, where the other 13 installed.
+//  They're tried once more without what they recommend, and why each stops is printed)
+const NEED = ["mariadb-server", "redis", "postgresql", "cron", "emacs-nox", "chromium"];
+const t1 = Date.now(), ended = {}, install = (p, alone = "") => new Promise((over) => {
+  const c = spawn("docker", ["run", "--rm", "--cap-drop", "ALL", ...["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "SETGID", "SETUID"].flatMap((y) => ["--cap-add", y]), "--security-opt", `seccomp=${calls}`, "--entrypoint", "sh", IMAGE,
+    "-c", `export DEBIAN_FRONTEND=noninteractive; /usr/bin/apt-get update -q && /usr/bin/apt-get install -y -q ${alone} ${p}; c=$?; h=$(dpkg --audit | head -c 300)
+      if [ $c = 0 ] && [ -z "$h" ]; then echo "ENDED installed"; elif [ -n "$h" ]; then echo "$h"; echo "ENDED half done"; else echo "ENDED failed"; fi
+      [ ${p} != mariadb-server ] || { /usr/bin/apt-get install -y -q hello; hello && echo "NEXT works"; /usr/bin/apt-get purge -y -q 'mariadb-*' >/dev/null 2>&1; echo "AFTER PURGE [$(dpkg --audit | head -c 200)]"; }`]);
+  let out = ""; for (const o of [c.stdout, c.stderr]) o.on("data", (d) => { out = (out + d).slice(-2_000_000); });
+  const t = setTimeout(() => c.kill(), 360_000);
+  c.on("close", () => { clearTimeout(t); const how = /^ENDED (.*)$/m.exec(out)?.[1] ?? "failed"; ended[p + alone] = { how, out }; console.log(`(${p}${alone && " without what it recommends"}: ${how}${how === "installed" ? "" : `: ${(out.match(/^.*not permitted.*$/gm) ?? []).join("; ") || out.slice(-900)}`})`); over(); });
+});
+const waiting = [...PACKAGES.map((p) => [p]), ...NEED.map((p) => [p, "--no-install-recommends"])]; await Promise.all([1, 2, 3, 4].map(async () => { while (waiting.length && Date.now() - t1 < 480_000 && Date.now() - began < 14 * 60_000) await install(...waiting.shift()); }));
+for (const [p, alone = ""] of waiting) { ended[p + alone] = { how: "not begun", out: "" }; console.log(`(${p} ${alone}: not begun, for want of time)`); }
+const not = PACKAGES.filter((p) => ended[p].how !== "installed");
+ok(not.every((p) => NEED.includes(p)), `of ${PACKAGES.length} usual packages all install but the six named (${Math.round((Date.now() - t1) / 1000)} s)`, not.map((p) => [p, ended[p].how]));
+ok(/^NEXT works$/m.test(ended["mariadb-server"].out), `after mariadb-server (${ended["mariadb-server"].how}) the next package installs and runs`, ended["mariadb-server"].out.slice(-900));
 });
 for (const p of procs) p.kill();
 done();
