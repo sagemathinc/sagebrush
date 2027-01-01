@@ -155,12 +155,12 @@ export class Editor {
   inDrawer: () => boolean = () => false;
 
   // (edits are to the page shown: pg(d) is it, within the whole document d)
-  constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: EditSource) => Promise<void>,
+  constructor(private board: Board, private doc: () => BoardDoc | null, private change: (d: BoardDoc, by?: EditSource, typing?: boolean) => Promise<void>,
     private pg: (d: BoardDoc) => BoardPage = (d) => d as BoardPage) {
     // (a change is drawn, then kept: keepWriting waits for those under way. One whose drawing failed isn't kept: held
     //  here until it is, or a later change of the person's is, made on the board without it)
-    this.change = (d, by) => {
-      const p = change(d, by), n = ++this.made;
+    this.change = (d, by, typing) => {
+      const p = change(d, by, typing), n = ++this.made;
       this.pending++;
       const ended = p.then(() => { if (this.failed && this.failed.n < n) this.failed = null; }, (error) => { this.failed = { n, d, by, at: this.doc(), error }; }).finally(() => { this.pending--; });
       this.changing = Promise.all([this.changing, ended]);
@@ -265,7 +265,7 @@ export class Editor {
    * and its checked attempt (answering is not editing the board's design). `by`: whose change it is, for the approval of
    * the board's code (capability.ts): the person's, or "elsewhere" (an agent's edit, a file opened as the board), whose
    * result is never approved by being made. */
-  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: EditSource = "person"): Promise<boolean | null> {
+  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: EditSource = "person", typing = false): Promise<boolean | null> {
     if (this.leaving) return null;
     if (!this.on && !outside) return null;
     const cur = this.doc();
@@ -293,7 +293,7 @@ export class Editor {
     else if (this.undos.at(-1)!.doc === after) { this.undos.pop(); stepped = false; }
     if (this.undos.length > 200) this.undos.shift();
     this.redos = [];
-    await this.change(d, by);
+    await this.change(d, by, typing);
     this.selectEdge(this.edgeSel);
     this.gone();
     return stepped;
@@ -333,6 +333,10 @@ export class Editor {
   get unkept() {
     return this.pending > 0 || !!this.failed;
   }
+  /** What is typed in the open item, kept now (`all`: its code too); it stays open. */
+  keepTyped(all = false) { this.inplace?.keep(all); }
+  /** an item written in was left */
+  onWritten: (() => void) | null = null;
   /** Whether something is being written where it is. */
   get noteChanged() { return !!this.inplace?.typed; }
   get writing() {
@@ -450,7 +454,7 @@ export class Editor {
   /** What is being written in an item that isn't on the incoming page (deleted elsewhere): the item as it was, to stay; null: none. */
   writingGone(page: BoardPage): DocNode | null {
     const w = this.inplace, cur = this.doc();
-    if (!w?.active || !w.typed || !cur || find(page, w.id)) return null;
+    if (!w?.active || !(w.typed || w.wrote) || !cur || find(page, w.id)) return null;
     return find(this.pg(cur), w.id)?.node ?? null;
   }
   // (the settings undo leaves as they are: the toolbar's tools)
@@ -1372,6 +1376,7 @@ export class Editor {
     const s: InPlace = new InPlace(this.host, id, fresh, () => {
       if (this.inplace !== s) return;
       this.inplace = null;
+      this.onWritten?.();
       this.select(this.selected); // (its resize handle back)
     });
     if (!s.start(at)) return;
@@ -1385,8 +1390,9 @@ export class Editor {
       board: this.board,
       doc: () => this.doc(),
       node: (d, id) => (find(this.pg(d), id)?.node as DocNote | DocGroup | undefined) ?? null,
-      commit: (f, merge) => this.commit(f, merge, true, "inplace"),
+      commit: (f, merge, typing) => this.commit(f, merge, true, "inplace", "person", typing),
       remove: (d, id) => remove(this.pg(d), id),
+      moving: () => this.moving,
       run: (id) => this.onRun?.(id),
       highlight: (id) => this.highlight?.(id) ?? null,
       complete: (mode, before) => this.complete?.(mode, before) ?? Promise.resolve(null),

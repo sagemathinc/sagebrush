@@ -1614,7 +1614,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }).catch(fail);
 
   // editing, and keeping what was edited
-  const editor = new Editor(board, () => doc, async (d, by = "person") => {
+  const editor = new Editor(board, () => doc, async (d, by = "person", typing = false) => {
     // (an edit, an agent's say, while a version is looked at: the board as it is)
     closeTimeTravel(false);
     notice = "";
@@ -1628,6 +1628,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         if (host.noVersions?.()) return;
         if (!remembered && prev && prev !== replaced) toRecord.push(prev);
         remembered = true;
+        owed = false;
         toRecord.push(kept);
       }
       return;
@@ -1636,7 +1637,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // host's images; not kept, said, HARD-7F9-1)
     try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); }
     if (!unkept && (prev?.title ?? "") !== (doc!.title ?? "")) host.titleEdited?.(doc!.title ?? "");
-    remember(prev);
+    remember(prev, undefined, typing);
   }, (d) => pageOf(d, pageIx));
   editor.isActive = mine;
   editor.which = () => loadGen;
@@ -2834,11 +2835,15 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     }
     recordedFrom = d;
   };
-  function remember(prev?: BoardDoc | null, between?: BoardDoc) {
+  // (`typing`: kept at a pause in an item still being written in: one version, once it's left)
+  let owed = false;
+  function remember(prev?: BoardDoc | null, between?: BoardDoc, typing = false) {
     if (host.noVersions?.()) return;
+    owed = typing;
     if (!remembered && prev && prev !== replaced) toRecord.push(prev);
     remembered = true;
     if (between) toRecord.push(between);
+    if (typing) return;
     if (doc) toRecord.push(doc);
     if (!recordFrame) recordFrame = requestAnimationFrame(() => setTimeout(() => { recordFrame = 0; if (toRecord.length) recordNow().catch((e) => console.warn("board: TimeTravel:", e)); }, 0));
   }
@@ -2849,9 +2854,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     return ready.then((h) => { if (h) for (const d of list) recordOne(h, d); return h; });
   }
   // (and when the page goes away or out of sight: recorded, CORR-CA3-3)
-  const recordPending = () => { if (toRecord.length) recordNow().catch((e) => console.warn("board: TimeTravel:", e)); };
-  on(window, "pagehide", recordPending);
-  on(document, "visibilitychange", () => { if (document.visibilityState === "hidden") recordPending(); });
+  editor.onWritten = () => { if (owed) remember(); };
+  const recordPending = () => { if (owed && !destroyed) remember(); if (toRecord.length) recordNow().catch((e) => console.warn("board: TimeTravel:", e)); };
+  on(window, "pagehide", () => { editor.keepTyped(true); recordPending(); });
+  on(document, "visibilitychange", () => { if (document.visibilityState === "hidden") { editor.keepTyped(); recordPending(); } });
   // (the history of the document shown, its versions recorded; another shown meanwhile: its)
   async function currentHistory(): Promise<BoardTimeTravel | null> {
     for (;;) {

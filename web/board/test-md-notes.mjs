@@ -51,7 +51,8 @@ try {
   eq("left: the text as it was", (await node("a")).text, MD);
   // typing, bold by the key, then a press outside: kept, one undo step
   await twice(await word("last")); await inNew(); await press("Control+End", "~ and ", "Control+b", "~bold", "Control+b"); await sleep(50);
-  eq("nothing is kept while writing", (await node("a")).text, MD);
+  for (let i = 0; i < 100 && (await node("a")).text === MD; i++) await sleep(50);
+  eq("kept a moment later, and still being written", [(await node("a")).text, (await state()).on], [MD + " and **bold**", "a"]);
   await outside();
   eq("kept", (await node("a")).text, MD + " and **bold**");
   await press("Control+z"); await sleep(150);

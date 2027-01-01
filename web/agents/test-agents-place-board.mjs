@@ -181,6 +181,7 @@ try {
     });
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], put = () => { R.registered.set("machine:test", make()); for (const f of [...R.watchers]) f(); };
     window.__host = { writes: 0, text: (p) => files.has(p) ? new TextDecoder().decode(files.get(p).b) : null, put: (p, t) => { files.set(p, { b: enc.encode(t), v: ++gen }); tell(); }, theirs: (p, t, quiet) => { const f = files.get(p); f.b = enc.encode(t); f.v = ++gen; if (!quiet) tell(); },
+      cut: (p, t) => { const f = files.get(p), b = enc.encode(t); f.b = b.slice(0, b.findIndex((x) => x > 0xbf) + 1); f.v = ++gen; tell(); },
       // (away and back: registered anew, as a host that reconnects is)
       line: (on) => { away = !on; tell(); },
       away: (on) => { away = on; if (!on) put(); else for (const f of [...R.watchers]) f(); tell(); }, readOnly: (on) => { ro = on; put(); tell(); } };
@@ -383,15 +384,15 @@ try {
     await send("Input.insertText", { text: " Typed now." });
     return until(`window.sagebrush.board && document.activeElement !== document.body`, 3000, inBoard);
   })();
-  await sleep(700);
-  ok("PB-writing", typed && (await file()).nodes.find((x) => x.id === "b").text === "By the agent, again.", "(a note open, its words not in the file yet)");
-  ok("PB-not-saved", await until(`${shown}.querySelector(".place-head .saved").textContent === "Not saved"`, 4000), "the header says Not saved while the note has unshared words", await line());
+  ok("PB-writing", typed && (await inFile(`d.nodes.find((n) => n.id === "b").text === "By the agent, again. Typed now."`)) && (await inBoard(`!!document.querySelector(".board-editing")`)), "a note being written, and not left: its words are in the computer's file a moment later", (await file()).nodes);
+  ok("PB-saved-open", await until(`${shown}.querySelector(".place-head .saved").textContent === "Saved"`, 4000), "…and the header says Saved", await line());
   await shot("3-typing");
+  await send("Input.insertText", { text: " And closed." });
   await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
-  ok("PB-close", await inFile(`/Typed now/.test(d.nodes.find((n) => n.id === "b").text)`), "the tab closed in the middle of a note: its words are in the file", (await file()).nodes);
+  ok("PB-close", await inFile(`/Typed now\\. And closed\\./.test(d.nodes.find((n) => n.id === "b").text)`), "the tab closed in the middle of a note: its words are in the file", (await file()).nodes);
 
   // (a note being written as the file is, for a moment, no board: half of what an agent is writing, read; then whole)
-  const write = async (id, words) => {
+  const write = async (id, words, then = () => sleep(700)) => {
     if (!(await inBoard(`document.querySelector('[data-sbb="edit"]').getAttribute("aria-pressed") === "true"`))) await inBoard(`(document.querySelector('[data-sbb="edit"]').click(), true)`);
     await sleep(500);
     const at = await inBoard(`(() => { const t = ${node(id)}.text.trim(), e = [...document.querySelectorAll('#board *')].reverse().find((x) => x.textContent.trim() === t); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
@@ -400,9 +401,38 @@ try {
     await sleep(700);
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35, modifiers: 2 });
     await send("Input.insertText", { text: words });
-    await sleep(700);
+    await then();
     return inBoard(`document.activeElement !== document.body`);
   };
+  // (an agent writes the file in two pieces, its change in it: as the note is typed in, so that the pause's save comes while
+  //  the file is half; as that save has come to the page and isn't written yet; and once it's in the file)
+  let met;
+  const arrived = async () => met = await until(`/^Saving/.test(${shown}?.querySelector(".place-head .saved")?.textContent ?? "")`, 1500);
+  for (const [what, words, then, half, letter = ""] of [["as the note is typed in", " Typed first.", async () => {}, arrived], ["as the note is typed in, the first piece ending within a letter", " Cut in a letter.", async () => {}, arrived, "é"], ["as its save is on its way", " On its way.", arrived, () => sleep(600)], ["just after its save", " Just saved.", () => inFile(`d.nodes.find((n) => n.id === "b").text.includes("Just saved.")`), () => sleep(600)]]) {
+    await dbl("plan.board.json"); await sleep(500); await editable();
+    await until(`${node("b")}?.text`, 8000, inBoard);
+    met = null;
+    const began = await write("b", words, then), bars = [], theirs = "An agent:" + letter + words;
+    await ev(`(() => { const d = JSON.parse(window.__host.text("/plan.board.json")); d.nodes.find((n) => n.id === "c").text = ${JSON.stringify(theirs)}; window.__whole = JSON.stringify(d, null, 2); ${letter ? `window.__host.cut("/plan.board.json", window.__whole)` : `window.__host.theirs("/plan.board.json", window.__whole.slice(0, 80))`}; return true; })()`);
+    await half();
+    await ev(`(window.__host.theirs("/plan.board.json", window.__whole), true)`);
+    const both = await inFile(`d.nodes.find((n) => n.id === "b").text.includes(${JSON.stringify(words.trim())}) && d.nodes.find((n) => n.id === "c").text === ${JSON.stringify(theirs)}`);
+    bars.push(await ev(`document.querySelector('.pane-bar')?.innerText ?? ""`), await inBoard(`!!document.querySelector(".board-editing")`));
+    ok("PB-two-pieces", began && both && !bars[0] && bars[1], `an agent writes the file in two pieces ${what}: its change and the note's words are in the file, nothing is asked, and the note stays open`, { began, met, both, bars, file: await ev(`window.__host.text("/plan.board.json").slice(0, 900)`) });
+    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
+    await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`, 12000);
+  }
+  {
+    await dbl("plan.board.json"); await sleep(500); await editable();
+    await until(`${node("b")}?.text`, 8000, inBoard);
+    const began = await write("b", " Shut under way.", arrived);
+    await ev(`(window.__host.readOnly(true), true)`); await sleep(1200);
+    const shut = (await file()).nodes.find((n) => n.id === "b").text;
+    await ev(`(() => { const d = JSON.parse(window.__host.text("/plan.board.json")); d.nodes.find((n) => n.id === "c").text = "An agent, meanwhile."; window.__host.theirs("/plan.board.json", JSON.stringify(d, null, 2)); window.__host.readOnly(false); return true; })()`);
+    ok("PB-shut", began && (await inFile(`d.nodes.find((n) => n.id === "b").text.includes("Shut under way.") && d.nodes.find((n) => n.id === "c").text === "An agent, meanwhile."`)), "the place takes no changes as a note's save is on its way, and an agent changes the file meanwhile: both are in it", { began, shut, file: (await file()).nodes.map((n) => n.text), bar: await ev(`document.querySelector('.pane-bar')?.innerText ?? ""`) });
+    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
+    await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`, 12000);
+  }
   for (const [what, words, off, on] of [["the file no board for a moment", " Half read.", `window.__host.theirs("/plan.board.json", window.__whole.slice(0, 80))`, `window.__host.theirs("/plan.board.json", window.__whole)`],
     ["the place taking no changes for a moment", " Shut out.", `window.__host.readOnly(true)`, `window.__host.readOnly(false)`]]) {
     await dbl("plan.board.json"); await sleep(500); await editable();

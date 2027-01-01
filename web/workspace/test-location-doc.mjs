@@ -56,6 +56,7 @@ function stand(files = {}, o = {}) {
     async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async mkdir() { throw new Error("no"); }, async unlink() {},
     // (test helpers: a change made elsewhere)
     async theirs(p, t) { if (t === null) f.delete(p); else { const x = f.get(p); if (x) { x.bytes = enc.encode(t); x.v = ++gen; } else f.set(p, { bytes: enc.encode(t), v: ++gen }); } tell(); },
+    async cut(p, t, n) { const x = f.get(p); x.bytes = enc.encode(t).slice(0, n); x.v = ++gen; tell(); },
     now: (p) => (f.has(p) ? dec.decode(f.get(p).bytes) : null),
     poke: () => tell(),
     subs: () => subs.size,
@@ -1493,6 +1494,57 @@ for (const [what, there] of [["the same there", "abc\n\nd\n"], ["a line more the
   const { d: e } = open(L, "/s.txt");
   ok(e.from(d) === false, "…but not from one with unsaved text: that is put back, as after a reload");
   d.dispose(); e.dispose();
+}
+
+// a file that reads as half of one for a moment, as another writes it in two pieces (DocEvents.whole): read again before
+// anything is decided, and what was typed before or meanwhile put together with the whole one
+{
+  const join = (b, m, t) => joinTexts("/h.txt", b, m, t), A = "[a\n\nb\n\nc]", HALF = "[a\n\nb", WHOLE = "[a\n\nb\n\nC]", BOTH = "[A\n\nb\n\nC]", MINE = "[A\n\nb\n\nc]";
+  const start = async () => {
+    const L = stand({ "/h.txt": A }), kinds = [], shown = [];
+    const d = new LocationDoc(L, "/h.txt", { text: (t) => { shown.push(t); if (!t.endsWith("]")) d.cantShow(); }, state: () => kinds.push(d?.state().kind), merge: join, whole: (t) => t.endsWith("]") });
+    await until(() => d.state().kind === "clean");
+    return { L, d, kinds, shown };
+  };
+  for (const [what, first] of [["typed just before it, not written yet", true], ["typed while it is half", false]]) {
+    const { L, d, kinds, shown } = await start();
+    if (first) d.edit(MINE);
+    await L.theirs("/h.txt", HALF); await sleep(50);
+    if (!first) d.edit(MINE);
+    void d.save(); await sleep(300);
+    const then = L.now("/h.txt");
+    await L.theirs("/h.txt", WHOLE);
+    const good = await until(() => L.now("/h.txt") === BOTH && d.state().kind === "clean", 5000);
+    ok(good && then === HALF && !kinds.includes("conflict") && !shown.includes(HALF), `half of a file for a moment, ${what}: nothing asked, nothing written over it, and both are in the whole one`, { then, now: L.now("/h.txt"), kinds, shown });
+    d.dispose();
+  }
+  // (cut within a letter: no text at all)
+  for (const [letter, typed] of [["é", true], ["é", false], ["\u{1F600}", true], ["\u{1F600}", false]]) {
+    const { L, d, kinds } = await start(), W = `[${letter}\n\nb\n\nC]`, M = typed ? "[a\n\nb2\n\nc]" : A, want = typed ? `[${letter}\n\nb2\n\nC]` : W;
+    if (typed) d.edit(M);
+    await L.cut("/h.txt", W, 2); await sleep(50);
+    if (typed) void d.save();
+    await sleep(300); await L.theirs("/h.txt", W);
+    const good = await until(() => d.text() === want && L.now("/h.txt") === want && d.state().kind === "clean", 5000);
+    ok(good && !kinds.some((k) => k === "conflict" || k === "gone"), `…cut within ${letter}, ${typed ? "with text typed" : "nothing typed"}: waited for too`, { now: L.now("/h.txt"), text: d.text(), kinds });
+    d.dispose();
+  }
+  const { L, d, shown } = await start();
+  await L.theirs("/h.txt", HALF);
+  ok(await until(() => shown.at(-1) === HALF, 8000), "…and one that stays so is shown as it is", shown);
+  await L.theirs("/h.txt", WHOLE); await until(() => shown.at(-1) === WHOLE);
+  const many = shown.length;
+  await L.theirs("/h.txt", HALF); await sleep(300); await L.theirs("/h.txt", A); await until(() => shown.at(-1) === A);
+  ok(shown.length === many + 1 && shown.at(-1) === A, "…whole again, and half once more: waited for as the first time", shown.slice(many));
+  await L.theirs("/h.txt", HALF); await until(() => shown.at(-1) === HALF, 8000);
+  await L.theirs("/h.txt", WHOLE); await until(() => shown.at(-1) === WHOLE);
+  d.edit(WHOLE.replace("a", "A")); await L.theirs("/h.txt", HALF);
+  ok((await until(() => d.state().kind === "conflict", 8000)) && L.now("/h.txt") === HALF && d.text() === WHOLE.replace("a", "A"), "…asked then, with text typed here, which is kept, and nothing is written over the file", d.state());
+  d.dispose();
+  const { L: M, d: e } = await start();
+  e.edit(MINE); await M.theirs("/h.txt", HALF); await sleep(50); await M.theirs("/h.txt", "[theirs\n\nb\n\nc]");
+  ok((await until(() => e.state().kind === "conflict", 5000)) && e.text() === MINE && M.now("/h.txt") === "[theirs\n\nb\n\nc]", "…and the same words changed by both, once it's whole: asked, as ever", e.state());
+  e.dispose();
 }
 
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);
