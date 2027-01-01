@@ -411,6 +411,11 @@ try {
   UsageBook.prototype.get = get;
   await pick("*"); await press("range 30"); await press("range 7");
   await until(`document.querySelectorAll("${D} .use-table.chats tbody tr").length > 5`);
+  // (open over more days than its range, and nothing used: it goes on, without the chart)
+  const had = await cols(), thrown = exceptions.length;
+  await clock(NOW + 8 * DAY); await pick(H.transport.keys.id); await pick("*"); await sleep(200);
+  ok("US-days-later", had === 7 && (await cols()) === 0 && await ev(`document.querySelector("${D} .use-place").value === "*" && !!document.querySelector("${D} .use-subs")`) && exceptions.length === thrown, "left open till none of the days it knows is in its range: it is drawn all the same", { had, now: await cols(), exceptions: exceptions.slice(thrown, thrown + 2) });
+  await clock();
 
   // ---- how much of the subscriptions is used, as the host was told it
   {

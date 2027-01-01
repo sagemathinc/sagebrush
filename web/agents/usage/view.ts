@@ -104,6 +104,8 @@ export function mountUsage(o: ViewOptions): View {
     if (days.length < 2) return null;
     // (a separate bar for each amount, side by side)
     const amounts: [string, string, (s: Sums) => number][] = [["paid", "Paid", (s) => s.spent], ["api", "API price", apiOf], ["apart", "Payment unknown", (s) => s.apart]], all = unit === "usd" ? amounts.filter(([, , f]) => days.some((d) => f(d.sums))) : [["api", "Tokens", tokens] as (typeof amounts)[number]];
+    // (the days it was last told of are over, and the new ones aren't known yet: no day here has anything)
+    if (!all.length) return null;
     const up = ticks(Math.max(...days.flatMap((d) => all.map(([, , f]) => f(d.sums))))), top = up[up.length - 1], year = days[0].from.slice(0, 4) !== days[days.length - 1].to.slice(0, 4);
     const axis = (x: number) => (unit === "usd" ? `$${x >= 10_000 ? compact.format(x) : x.toLocaleString("en", { maximumFractionDigits: 6, minimumFractionDigits: x && top < 10 ? 2 : 0 })}` : few(x));
     const span = (d: { from: string; to: string }) => (d.from === d.to ? words(d.from, year) : `${words(d.from, year)} – ${words(d.to, year)}`);
