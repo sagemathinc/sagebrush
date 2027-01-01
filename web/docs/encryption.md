@@ -1,7 +1,7 @@
 <!-- description: What end-to-end encrypted sync hides from Sagebrush's server, what the server can still see, what isn't end-to-end encrypted, and what to do if you need more. -->
 # What end-to-end encryption hides, and what the server can still see
 
-Sync is always end-to-end encrypted: there's no other kind. Your devices encrypt what they sync before it leaves them. Sagebrush's server stores and forwards what they send, but can't read it. Your browsers and computers can, and so can the programs and agents that run there as you, and the people you share with.
+Sync is end-to-end encrypted. Your devices encrypt what they sync before it leaves them. Sagebrush's server stores and forwards what they send, but can't read it. Your browsers and computers can, and so can the programs and agents that run there as you, and the people you share with.
 
 That doesn't make everything invisible. Each change is encrypted on its own, so the server still sees how many there are, how big each one is, when it was made, and which device sent it. We chose this deliberately, to keep sync simple and fast. This page lists what's hidden and what isn't.
 
@@ -9,7 +9,7 @@ That doesn't make everything invisible. Each change is encrypted on its own, so 
 
 sagebrush.space doesn't offer sync yet, and nothing syncs there. Once you're signed in, its Storage panel says that sync isn't available; signed out, it asks you to sign in. Sync is being tested on dev.sagebrush.space, the test site. A self-hosted site doesn't sync.
 
-An earlier test version of sync wasn't end-to-end encrypted. This version never uses what that one stored, but it stays on the server, and the server can read it, until it's deleted. When you turn sync on, your files go up again, encrypted, and each notebook goes up again, with its history, from a browser that has it. If one of your browsers had changes that no other has yet, sync says that they aren't here until you open Sagebrush in that browser once.
+An earlier test version of sync wasn't end-to-end encrypted. This version never uses what that one stored, which can include files from your chats and folder names made from their first words. It stays on the server, and we can read it. When you turn sync on, your files go up again, encrypted, and each notebook goes up again, with its history, from a browser that has it. If one of your browsers had changes that no other has yet, sync says that they aren't here until you open Sagebrush in that browser once.
 
 ## What's hidden from the server {#hidden}
 
@@ -37,7 +37,7 @@ An attacker who got a copy of the server's stored sync records would learn the s
 - **What you publish as a link:** Sagebrush's server can read it, and so can the people who run the server ([Sharing](sharing#publish)).
 - **Your account's details:** the list above says which. Sagebrush's administrators can see them.
 
-Your chats with agents are kept in your browser, or on the computer that runs the agent.
+Your chats with agents are kept in your browser, or on the computer that runs the agent. Files in a chat are kept like your other files.
 
 ## The limits {#limits}
 
