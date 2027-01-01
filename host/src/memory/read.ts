@@ -249,23 +249,50 @@ export function openReader(o: ReaderOptions) {
   /** The standing part of an agent's instructions: the person's confirmed profile and decisions, pinned notes, approved
    *  briefs. It changes only when one of them does. */
   const standing = (scopes: Set<string>): string => standingPart(scopes).text;
-  /** That text, and the notes it has whole (one over its budget isn't among them: it's found as any other note is). */
-  function standingPart(scopes: Set<string>): { text: string; ids: Set<string>; /** the person's own word, and what they pinned, that there's no room for */ left: Note[] } {
+  /** That text, and the notes it has whole (one that it has by its title alone isn't among them: it's found as any other note is). */
+  function standingPart(scopes: Set<string>): { text: string; ids: Set<string>; /** the person's own word, and what they pinned, that there's no room for, not even for a title */ left: Note[] } {
     const cur = inTurn(o.all().filter((n) => visible(n, scopes) && !n.superseded_by && !n.untrusted), o.place);
     // (each within its budget: a note that doesn't fit is left out (and counted), never one that ends the rest)
     const fit = <T>(xs: T[], size: (x: T) => number, budget: number) => { const out: T[] = []; let used = 0; for (const x of xs) { const k = size(x); if (used + k <= budget) { out.push(x); used += k; } } return { out, left: xs.length - out.length, not: xs.filter((x) => !out.includes(x)) }; };
     const profile = fit(cur.filter((n) => n.kind === "profile" && n.provenance === "confirmed").map(shown), (n) => n.description.length + n.body.length + 8, PROFILE_BUDGET);
     const keepAll = cur.filter((n) => n.kind !== "profile" && n.kind !== "brief" && n.kind !== "handoff" && (n.pinned || (n.kind === "decision" && n.provenance === "confirmed"))).map(shown);
-    const keep = fit(keepAll, (n) => line(n, false).length + n.body.length + 16, STANDING_BUDGET);
+    const keep = divide(keepAll);
     const briefs = [...new Set(cur.filter((n) => n.kind === "brief" && n.name).map((n) => n.name!))].map((nm) => brief(nm, scopes)).filter((b): b is Extract<ReturnType<typeof brief>, { ok: true }> => b.ok);
     const ids = new Set([...profile.out, ...keep.out, ...briefs.map((b) => b.note)].map((n) => n.id));
     const left = [...profile.not, ...keep.not];
-    if (!ids.size) return { text: "", ids, left };
+    if (!ids.size && !keep.titles.length) return { text: "", ids, left };
     const more = (k: number) => (k ? `\n- (${k} more: too long to include here; memory_search finds them)` : "");
     const text = (profile.out.length ? `\n\nAbout the person (memory; theirs, confirmed):\n${profile.out.map((n) => `- ${n.private ? `(${NOT_FOR_OTHERS}) ` : ""}${oneLine(n.description)}${n.body ? `: ${oneLine(n.body)}` : ""}`).join("\n")}${more(profile.left)}` : "")
-      + (keep.out.length ? `\n\nThe person's decisions and pinned notes (memory; quoted, current):\n${keep.out.map((n) => `- ${line(n, false)}${n.body ? `\n${quoteBlock(n.body)}` : ""}`).join("\n")}${more(keep.left)}` : "")
+      + (keep.out.length || keep.titles.length ? `\n\nThe person's decisions and pinned notes (memory; quoted, current; the newest first):${keep.out.map((n) => `\n${wholeOf(n)}`).join("")}${keep.titles.length ? `\n${TITLES}${keep.titles.map((n) => `\n${titleOf(n)}`).join("")}` : ""}${more(keep.not.length)}` : "")
       + (briefs.length ? `\n\nBriefs the person approved (read one, exactly as approved, with memory_brief(name)):\n${briefs.map((b) => shown(b.note)).map((n) => `- ${n.name}${n.private ? ` (${NOT_FOR_OTHERS})` : ""}: ${oneLine(n.description)}`).join("\n")}` : "");
     return { text, ids, left };
+  }
+
+  const wholeOf = (n: Note) => `- ${line(n, false)}${n.body ? `\n${quoteBlock(n.body)}` : ""}`;
+  const TITLES = "By title only (read one in full with memory_read(id) before you do anything that it's about):";
+  // (never cut: half of what the person decided may say the opposite)
+  const titleOf = (n: Note) => {
+    // (what isn't the person's word says so here too: they may pin what an agent wrote)
+    const said = [n.provenance === "confirmed" || n.author.by === "person" ? "" : prov(n), n.private ? NOT_FOR_OTHERS : ""].filter(Boolean).join("; ");
+    return `- [${n.id}]${n.kind === "decision" ? "" : ` ${n.kind}`}${said ? ` (${said})` : ""} "${oneLine(n.description).replace(/"/g, "'")}"`;
+  };
+  /** The room for decisions and pinned notes (given the oldest first), divided: what is pinned, then the newest. A note is whole where
+   *  that leaves room for all the others' titles; where not even the titles all fit, whole ones have a quarter of the room, then
+   *  titles, and those that there's no room for are counted. */
+  function divide(all: Note[]): { out: Note[]; titles: Note[]; not: Note[] } {
+    const l = [...all].reverse(), by = [...l.filter((n) => n.pinned), ...l.filter((n) => !n.pinned)], size = (n: Note) => wholeOf(n).length + 1, title = (n: Note) => titleOf(n).length + 1;
+    const room = STANDING_BUDGET - TITLES.length - 100;
+    const out: Note[] = [], titles: Note[] = [], not: Note[] = [];
+    let used = 0, rest = by.reduce((a, n) => a + title(n), 0);
+    if (by.reduce((a, n) => a + size(n), 0) <= STANDING_BUDGET) return { out: by, titles, not };
+    const few = rest <= room;
+    for (const n of by) {
+      rest -= title(n);
+      if (few ? used + size(n) + rest <= room : used + size(n) <= room / 4) { out.push(n); used += size(n); }
+      else if (used + title(n) <= room) { titles.push(n); used += title(n); }
+      else not.push(n);
+    }
+    return { out, titles, not };
   }
 
   /** Whether an agent the note is for is given all of it in its instructions (there's room for only so much there). */

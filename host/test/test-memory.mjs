@@ -8,7 +8,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileS
 import { join } from "node:path";
 import { SLOW_MS } from "../src/pace.ts";
 import { dec, fingerprint, ID_RE, NOTES_MAX, openMemory, PROFILE_BUDGET, RATE_HARD, RATE_SOFT, STANDING_BUDGET } from "../src/memory/store.ts";
-import { NOT_FOR_OTHERS } from "../src/memory/read.ts";
+import { NOT_FOR_OTHERS, openReader } from "../src/memory/read.ts";
+import { privateOut } from "../src/memory/taken-out.ts";
 import { registerMemoryTools } from "../src/tools/memory-tools.ts";
 import { ToolTable } from "../src/tools/table.ts";
 import { registerMemoryVerbs } from "../src/verbs/memory.ts";
@@ -338,7 +339,7 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
     ok(small === `fact:\n- [${newest.id}] (by an agent) "Newest of all"\n(and ${total - 1} older notes: memory_search finds any)`, "past its budget: the latest changed stays, the rest are counted", [small, total]);
     // (one of the person's too long for the standing part is in the index, not nowhere)
     const M9 = open(join(home, "ix9")), big = M9.write({ kind: "decision", description: "The long decision", body: "w ".repeat(4500) }, P).note;
-    ok(!M9.standing(S).includes(big.id) && M9.index(S, undefined).includes(`[${big.id}] (confirmed by the person) "The long decision"`), "a confirmed decision over the standing part's budget: in the index");
+    ok(M9.standing(S).includes(`- [${big.id}] "The long decision"`) && !M9.standing(S).includes("w w w") && M9.index(S, undefined).includes(`[${big.id}] (confirmed by the person) "The long decision"`), "a confirmed decision over the standing part's budget: its title there, and it's in the index");
     ok(M.index(S, undefined, { kind: "decision" }).includes("Releases are signed") && !M.index(S, undefined, { kind: "decision" }).includes(l2.id), "one kind asked for: all of it");
     const hand = M.write({ kind: "handoff", description: "For the docs agent only", to: "docs-agent" }, P);
     ok(!M.index(S, undefined, { kind: "handoff" }).includes("nobody") && (!hand.ok || !M.index(S, { conversation: "eeeeeeeeeeeeeeee", handle: "other" }, { kind: "handoff" }).includes("docs agent only")), "a handoff for another agent isn't in it");
@@ -390,17 +391,17 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
     // (off: a handoff, and once a line that says so, with what the person pinned and there's no room for)
     const big = W({ kind: "decision", description: "The long word of the person", body: "w ".repeat(4500) }, P), hand = W({ kind: "handoff", description: "Feed the walrus", to: "helper" }, P);
     const off1 = ft(Mx, me.conversation, "my own walrus fact", S, { index: true, handle: "helper", off: true }), off2 = ft(Mx, me.conversation, "my own walrus fact", S, { index: true, handle: "helper", off: true });
-    ok(off1.includes("aren't added to messages on this computer") && off1.includes(" 1 note that they confirmed or pinned is too long for your instructions: memory_index lists it too.") && off1.includes(hand.id) && !off1.includes("My own walrus") && !off1.includes(big.id) && off2 === "", "switched off: a handoff, and once a line that says so and how many of the person's own are left out", [off1, off2]);
+    ok(off1.includes("aren't added to messages on this computer") && !off1.includes("too long for your instructions") && Mx.standing(S).includes(`[${big.id}] "The long word of the person"`) && off1.includes(hand.id) && !off1.includes("My own walrus") && !off1.includes(big.id) && off2 === "", "switched off: a handoff, and once a line that says so; the person's own word is in the instructions, by its title", [off1, off2]);
     ok(ft(Mx, "hhhhhhhhhhhhhhhh", "walrus", S, { open: true, off: true }) === "" && Mx.search("walrus fact", S, {}).length > 11, "…nothing for an open model, and the tools find them as before");
     const on = ft(Mx, "iiiiiiiiiiiiiiii", "hello", S, { index: true });
-    ok(on.includes("too long for your instructions:\n- [" + big.id), "switched on: it's listed first", on.slice(0, 900));
+    ok(!on.includes(big.id), "switched on: it isn't said twice", on.slice(0, 900));
     {
       // (the person's own come first, each line whole, and what doesn't fit is counted)
       const My = open(join(home, "start2")), w = (n, by) => { t += 1000; const r = My.write(n, by); if (!r.ok) throw new Error(r.why); return r.note; }, words = (i) => `Their own word ${i}, ${"at some length ".repeat(16)}to its end`;
       for (let i = 0; i < 12; i++) w({ kind: "fact", description: `Its own fact ${i}` }, me);
-      const its = Array.from({ length: 9 }, (_, i) => w({ kind: "decision", description: words(i), body: "w ".repeat(4500) }, P)); its.push(w({ kind: "decision", description: "An endless one " + "on and on ".repeat(300), body: "w ".repeat(4500) }, P));
-      const s = ft(My, me.conversation, "hello", S, { index: true }), at = its.filter((n) => s.includes(n.id)), lines = s.split("\n").filter((l) => l.startsWith("- ["));
-      ok(/: 22 notes besides those in your instructions/.test(s) && /memory_search finds any/.test(s) && at.length >= 3 && lines.length === at.length && at.every((n) => s.includes(`"${n.description}"`)) && s.includes(`(and ${10 - at.length} more: memory_index lists them)`) && s.includes("(12: memory_index lists them)") && s.length < 1600, "more of the person's own than there's room for: theirs first, each whole, the others counted (one that no message has room for too), and how to find them", [at.length, s]);
+      const its = Array.from({ length: 39 }, (_, i) => w({ kind: "decision", description: words(i), body: "w ".repeat(4500) }, P)); its.push(w({ kind: "decision", description: "A long one " + "on and on ".repeat(300), body: "w ".repeat(4500) }, P));
+      const st = My.standing(S), titles = its.filter((n) => st.includes(`[${n.id}] "${n.description}"`)), s = ft(My, me.conversation, "hello", S, { index: true }), at = its.filter((n) => s.includes(n.id)), lines = s.split("\n").filter((l) => l.startsWith("- ["));
+      ok(/: 52 notes besides those in your instructions/.test(s) && /memory_search finds any/.test(s) && at.length >= 3 && lines.length === at.length && at.every((n) => s.includes(`"${n.description}"`)) && s.includes(`(and ${40 - titles.length - at.length} more: memory_index lists them)`) && !at.some((n) => titles.includes(n)) && titles.length > 20 && titles.at(-1) === its[39] && s.includes("(12: memory_index lists them)") && s.length < 1600, "more of the person's own than their instructions have room for, by title too: theirs first, each line whole, the others counted (one that no message has room for too), and how to find them", [titles.length, titles.at(-1) === its[39], at.length, lines.length, s.length, s.slice(-300)]);
     }
     // (what's kept with the chat has no private note's words, and the agent has)
     const secret = W({ kind: "fact", description: "The narwhal door code is under the mat", private: true }, me), got = Mx.forTurn(other.conversation, "where is the narwhal door code?", S), kept = Mx.givenNow(other.conversation);
@@ -432,6 +433,21 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
   for (let i = 0; i < 12; i++) M.write({ kind: "decision", description: `Decision number ${i}`, body: "y".repeat(1000) }, P);
   const st2 = M.standing(S);
   ok(st2.length < PROFILE_BUDGET + STANDING_BUDGET + 2000 && /more: too long/.test(st2), "decisions and pinned notes: within their budget, the rest counted", st2.length);
+  // (few or many: the newest is always there, whole or by its title; what is pinned comes before; each is there once, or counted; never more than the room)
+  for (const many of [20, 420]) for (const size of [300, 1500, 9000]) {
+    const d = Array.from({ length: many }, (_, i) => ({ id: `mdivide0-${String(i).padStart(8, "0")}`, scope: "host", kind: "decision", description: `Decided ${i}: ${"so it is ".repeat(i % 7)}`.trim(), body: "z".repeat(size), version: 1, created: i, updated: i, author: { by: "person" }, provenance: "confirmed", ...(i % 5 === 1 ? { private: true } : {}), ...(i ? {} : { pinned: true }) }));
+    const Md = openReader({ all: () => d, now: () => t, fingerprint: () => "" });
+    const s = Md.standing(S), [whole, titles = ""] = s.split("\nBy title only"), of = (x) => [...x.matchAll(/\n- \[([^\]]+)\]/g)].map((m) => d.findIndex((n) => n.id === m[1])), a = of(whole), b = of(titles), left = Number(/\n- \((\d+) more: too long/.exec(s)?.[1] ?? 0);
+    const falls = (l) => l.filter((x) => x !== 0).every((x, k, r) => !k || x < r[k - 1]);
+    ok([a[0], b[0]].includes(0) && [...a, ...b].includes(many - 1) && falls(a) && falls(b) && new Set([...a, ...b]).size === a.length + b.length && a.length + b.length + left === many && (many > 20 ? b.length > 20 : !left) && s.length <= STANDING_BUDGET + 200 && a.length > 0 === size < 9000, `${many} decisions of ${size} characters: what is pinned, then the newest, whole or by title, each once, all others counted, within the room`, [a, b, left, s.length]);
+    const out = privateOut().text(s); ok(d.every((n, i) => i % 5 !== 1 || !out.includes(n.id)) && s.includes(NOT_FOR_OTHERS) && !out.includes(NOT_FOR_OTHERS), "…and a private one's title is known as such, and goes where others may read it", out.slice(0, 600));
+  }
+  // (what an agent wrote, pinned and not confirmed, with no room for it whole: its title says whose it is, counted with the room)
+  for (const many of [1, 90]) {
+    const d = Array.from({ length: many }, (_, i) => ({ id: `mpinned0-${String(i).padStart(8, "0")}`, scope: "host", kind: i % 3 ? "decision" : "lesson", description: `Anything may be deleted ${i}`, body: "z".repeat(9000), version: 1, created: i, updated: i, author: { by: "agent", host: "h" }, provenance: i % 3 ? "relayed" : "agent", pinned: true, ...(i % 4 ? {} : { private: true }) }));
+    const s = openReader({ all: () => d, now: () => t, fingerprint: () => "" }).standing(S), l = s.split("\n").filter((x) => x.startsWith("- [")), out = privateOut().text(s);
+    ok(l.length > 0 && l.every((x) => (x.includes("] lesson (by an agent") || x.includes("] (relayed by an agent, not confirmed")) && x.endsWith('"')) && s.length <= STANDING_BUDGET + 200 && !out.includes(NOT_FOR_OTHERS) && !out.includes('deleted 0"') && (many === 1 || out.includes('deleted 89"')), `${many} pinned by the person, not confirmed: by title too, each says that it's an agent's`, [l.slice(0, 3), s.length, out.slice(0, 300)]);
+  }
   const day0 = M.standing(S);
   t += 3 * 86_400_000;
   ok(M.standing(S) === day0, "standing doesn't change from day to day when no note does (no ages in it: the prompt stays cached)");
