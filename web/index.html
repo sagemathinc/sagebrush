@@ -2166,8 +2166,9 @@ nb.on("left", (n) => { if (!n) typedLeave(); });
 let notLeft = "";
 nb.on("saved", (text, of) => {
   if (of?.left) return;
-  // (refused while sync's switch moves this notebook to the journal: saved there in a moment)
-  if (docSwitch && !docSyncNeedsReload && /^not saved/.test(String(text))) return;
+  // (refused while sync's switch moves this notebook to the journal: saved there in a moment; said once the switch takes
+  //  long and holds the notebook no more (saySwitch))
+  if (docSwitch && beforeSwitched !== null && !docSyncNeedsReload && /^not saved/.test(String(text))) return;
   if (!/^not saved/.test(String(text))) notLeft = "";
   const say = notLeft ? text + notLeft : text;
   if (beforeSwitched !== null && !/^not saved/.test(String(text))) beforeSwitched = say;
