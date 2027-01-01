@@ -204,13 +204,38 @@ try {
   ok("FS-at-once", J(atOnce) === '["c5","c5b"]' && !(await A.ev("notes()")).length, "a cell is noted at once, also while another's files wait", atOnce);
 
   // ---- a file written again while it is being saved: the first is saved, the second waits
-  await cell(A, "nb1", "c5", [["/u.txt", "one"]], 0); await A.until("begun() > 0");
+  const n00 = await A.ev("begun()");
+  await cell(A, "nb1", "c5", [["/u.txt", "one"]], 0); await A.until(`begun() > ${n00}`);
   const n0 = await A.ev("begun()");
   await cell(A, "nb1", "c5", [["/u.txt", "two"]], 0);
   await A.ev("(gos.at(-2)(), true)"); await A.until(`begun() > ${n0}`); await sleep(150);
   const twice = (await A.ev("notes()")).flatMap((x) => JSON.parse(x).cells.flatMap((c) => c[1].map((p) => p[0])));
   await A.ev("letGo().then(() => true)");
   ok("FS-twice", J(twice) === '["/u.txt"]' && !(await A.ev("notes()")).length, "written again while it is being saved: noted until the second is saved", twice);
+
+  // ---- this browser's copies deleted while a page still has changes that can't be saved any more
+  await cell(A, "nb1", "c5", [["/z1.txt", "1"], ["/z2.txt", "2"], ["/z3.txt", "3"]], 1); await A.until(`begun() > ${await A.ev("begun()")} || there(["/z1.txt"]).then((l) => l.length)`); await sleep(150);
+  const had = (await A.ev("notes()")).length;
+  await A.ev(`(window.forgetFilesOf({ of: "ada", workspace: "w1" }), true)`);
+  const none = (await A.ev("notes()")).length;
+  await A.ev(`(window.running = false, letGo().then(() => true))`); await sleep(150);
+  const back = await A.ev("notes()");
+  await A.ev(`(window.running = true, end("nb1"), true)`);
+  ok("FS-forgotten", had === 1 && none === 0 && !back.length, "the copies deleted while changes wait: no note of them is written again", [had, none, back]);
+
+  // ---- a page that isn't in view, whose timers are held back: what comes after the first is noted all the same
+  const woken = await A.ev(`(async () => {
+    const was = performance.now, timer = setTimeout; let t = 0;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); performance.now = () => t; window.setTimeout = () => 0;
+    const named = () => notes().flatMap((x) => JSON.parse(x).cells.flatMap((c) => c[1].map((p) => p[0])));
+    cell("nb1", [["/v1.txt", "1"]], 0, "c5"); cell("nb1", [["/v2.txt", "2"]], 0, "c5");
+    const first = named(); t = 6;
+    for (let i = 0; i < 20; i++) { const c = new MessageChannel(); await new Promise((r) => { c.port1.onmessage = r; c.port2.postMessage(0); }); c.port1.close(); }
+    const then = named();
+    delete document.hidden; performance.now = was; window.setTimeout = timer;
+    await letGo(); return [first, then];
+  })()`);
+  ok("FS-hidden", J(woken) === '[["/v1.txt"],["/v1.txt","/v2.txt"]]', "in a page that isn't in view, without its timers", woken);
 
   // ---- no room for the note
   await A.ev("(window.full = (s) => s === localStorage, true)");

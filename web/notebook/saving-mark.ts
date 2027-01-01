@@ -42,6 +42,8 @@ export class SavingNote {
   private cells = new Set<string | null>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private there = false;
+  /** When it was last written. */
+  private at = 0;
   private last = 0;
   private asked = false;
   private ended = false;
@@ -114,6 +116,11 @@ export class SavingNote {
     this.last = performance.now();
     const all = stores();
     this.cells = new Set();
+    // (taken away since, with this browser's copies of the files (forgetFilesOf, in any tab): what it named isn't again)
+    if (this.there && !all.some((s) => { try { return s.getItem(this.key) !== null; } catch { return true; } })) {
+      for (const [p, r] of this.rows) if (r.t <= this.at) { this.rows.delete(p); if (r.waits) this.waiting--; }
+      this.there = false;
+    }
     if (!this.rows.size) { if (this.there) for (const s of all) try { s.removeItem(this.key); } catch {} this.there = false; return; }
     const cells = new Map<string | null, OfCell>();
     for (const [p, r] of this.rows) {
@@ -121,7 +128,7 @@ export class SavingNote {
       if (c[1].length < NAMES) c[1].push([p, r.what]); else c[2]++;
     }
     this.cells = new Set(cells.keys());
-    const note: Note = { ...this.whose, at: Date.now(), cells: [...cells.values()] };
+    const note: Note = { ...this.whose, at: (this.at = Date.now()), cells: [...cells.values()] };
     const put = (s: Storage | undefined, n: Note) => { try { s!.setItem(this.key, JSON.stringify(n)); return true; } catch { return false; } };
     this.there = put(all[0], note) || put(all[1], note) || put(all[0], { ...note, cells: note.cells.map(([c, paths, more]) => [c, [], paths.length + more]) });
   }
