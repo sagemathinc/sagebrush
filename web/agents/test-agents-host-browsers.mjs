@@ -108,18 +108,20 @@ try {
   {
     const on = () => P.ev(`document.activeElement?.closest(".hp-b")?.querySelector("span").firstChild.textContent ?? document.activeElement?.className ?? ""`), extra = [];
     for (const [i, name] of ["Third", "Second", "First"].entries()) { await sleep(20); extra.push(await pair(name)); await n(4 + i); }
-    const order = (await rows()).map((x) => x.split(",")[0]), mid = order.indexOf("Second"), after = order[mid + 1];
-    await press("Second"); await n(5); await sleep(200);
+    // (by its last use, a browser just paired can stand anywhere among them: so the one removed is one of these that has
+    //  another after it as it's pressed, looked up and pressed in one go)
+    const { order, gone, after } = await P.ev(`(() => { const r = [...${D}.querySelectorAll(".hp-b")], order = r.map((x) => x.querySelector("span").firstChild.textContent.split(",")[0]), i = ["Second", "Third"].map((x) => order.indexOf(x)).find((i) => i > 0 && i < r.length - 1), b = r[i].querySelector("button"); b.focus(); b.click(); return { order, gone: order[i], after: order[i + 1] }; })()`);
+    const five = await n(5) && await seen(`document.activeElement?.closest(".hp-b")`);
     const then = await on();
-    await pair("Newcomer"); await n(6); await sleep(200);
-    ok(mid > 1 && then.startsWith(after) && (await on()).startsWith(after), "HB-keys: the keyboard is on the next one's Remove, and stays on it as another browser is paired", { order, after, then, now: await on() });
+    await pair("Newcomer"); const six = await n(6) && (await rows()).some((x) => x.startsWith("Newcomer")) && await seen(`document.activeElement?.closest(".hp-b")`);
+    ok(five && six && then.startsWith(after) && (await on()).startsWith(after), "HB-keys: the keyboard is on the next one's Remove, and stays on it as another browser is paired", { order, gone, after, five, then, six, now: await on() });
     // (gone already as the question is answered)
     const key = devs().find((d) => d.name === "First").key;
     at["device.remove"] = async () => { H.transport.sessions.removeHere(key); };
     await press("First"); await seen(`${D}.querySelector(".hp-paired-note").textContent !== ""`);
     ok((await note()) === "Nothing was changed: First isn't in lite's list any more as it was shown here. Look at the list as it is now.", "HB-already: one that went elsewhere while the question was open: said so, and never that this removed it", await note());
     delete at["device.remove"];
-    for (const x of ["Third", "Newcomer"]) H.transport.sessions.removeHere(devs().find((d) => d.name === x).key);
+    for (const x of [gone === "Third" ? "Second" : "Third", "Newcomer"]) H.transport.sessions.removeHere(devs().find((d) => d.name === x).key);
     await n(3);
   }
 
