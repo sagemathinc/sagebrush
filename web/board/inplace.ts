@@ -10,7 +10,8 @@
 // A small toolbar floats above it (on a phone, above the keyboard): run,
 // { } (hide the code), + image, + code, + detail, + link, color, delete.
 // There is no Cancel: leaving (a click outside, Esc) keeps what was written,
-// and a whole visit is one undo step.  A part left empty is taken off.
+// and a whole visit is one undo step.  What is typed is kept a moment after the
+// last key too, but for code, which would run.  A part left empty is taken off.
 
 import type { Board } from "./board";
 import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
@@ -56,8 +57,10 @@ export interface InPlaceHost {
   /** the item's node, in the page shown of a document */
   node(d: BoardDoc, id: string): DocNote | DocGroup | null;
   /** apply a change (one undo step; with `merge`, one step with the one before): whether an undo step now holds it (null: nothing changed) */
-  commit(f: (d: BoardDoc) => void, merge: boolean): Promise<boolean | null>;
+  commit(f: (d: BoardDoc) => void, merge: boolean, typing?: boolean): Promise<boolean | null>;
   remove(d: BoardDoc, id: string): void;
+  /** whether an item is being dragged or resized */
+  moving(): boolean;
   /** run a code item (as its code is in the document) */
   run(id: string): void;
   /** the board's code highlighter (its language), once the notebook is loaded */
@@ -97,7 +100,8 @@ export interface InPlaceHost {
 const phone = () => innerWidth < 600 || matchMedia("(pointer: coarse)").matches;
 
 // (what is written here of an item)
-const FIELDS = ["title", "text", "color", "image", "code", "hideCode", "detail", "ref"];
+const FIELDS = ["title", "text", "color", "image", "code", "hideCode", "detail", "ref"], CODE = ["code", "hideCode"];
+const PAUSE_MS = 500; // (after the last key)
 
 export class InPlace {
   el!: HTMLElement;
@@ -173,7 +177,7 @@ export class InPlace {
     this.listen();
     this.fit();
     if (!(this.text instanceof BlockEditor)) this.text.settled();
-    this.known(n);
+    this.known(n, false);
     // the field to write in: the one double-clicked, where it was; else a
     // code item's code, a new or untitled note's title, or the end of its text
     let first: HTMLElement;
@@ -260,7 +264,7 @@ export class InPlace {
   // there: it is fetched when an item is first written in, and takes over what is being written in the blocks meanwhile.
   private textEditor(value: string, past?: string[]): BlockEditor | MdText {
     const { board } = this.host, placeholder = this.group ? "Text (Markdown)" : "Text: Markdown, with math: $x^2$";
-    const wanted = !!this.host.mdEditor && mdWanted(), changed = () => { this.fit(); this.place(); };
+    const wanted = !!this.host.mdEditor && mdWanted(), changed = () => { this.fit(); this.place(); this.soon(); };
     if (wanted && !mdModule) this.host.mdEditor!().then((m) => { mdModule = m; this.takeOver(); }, () => {}); // (offline: the blocks stay)
     this.past = [value];
     let t: BlockEditor | MdText;
@@ -897,7 +901,7 @@ export class InPlace {
     on(this.el, "paste", (e: ClipboardEvent) => this.paste(e), true);
     on(this.el, "keydown", keys);
     on(this.bar, "keydown", keys);
-    on(this.el, "input", () => { this.fit(); this.place(); });
+    on(this.el, "input", () => { this.fit(); this.place(); this.soon(); });
     // (the new editor puts its caret just after it has the focus)
     on(this.el, "focusin", (e: FocusEvent) => { if ((e.target as Element).closest(".me")) requestAnimationFrame(() => this.reveal()); else this.reveal(); });
     for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => { this.composing = t === "compositionstart"; if (!this.composing) setTimeout(() => this.takeOver(), 0); });
@@ -969,10 +973,12 @@ export class InPlace {
 
   // What the fields say, written into its node: over the node as it was opened; what was changed elsewhere since stays,
   // and a text changed on both sides has both (take.ts).
-  private apply(d: BoardDoc, n: any) {
+  private apply(d: BoardDoc, n: any, typing: boolean) {
     const now = { ...n };
     this.fill(d, n);
+    if (typing) for (const k of CODE) if (now[k] === undefined) delete n[k]; else n[k] = now[k];
     for (const k of FIELDS) {
+      if (typing && CODE.includes(k)) continue;
       const typed = n[k];
       const prior = this.apart.get(k);
       let change = prior;
@@ -996,9 +1002,11 @@ export class InPlace {
     }
   }
   private fields() { const o: any = {}; this.fill({} as BoardDoc, o); return o; }
-  private known(n: any) {
+  private known(n: any, typing: boolean) {
+    const { said } = this;
     this.had = JSON.parse(JSON.stringify(n));
     this.said = this.fields();
+    if (typing) for (const k of CODE) if (said[k] === undefined) delete this.said[k]; else this.said[k] = said[k];
   }
   /** Whether something was typed or changed in it that isn't kept yet. */
   get typed() { return JSON.stringify(this.fields()) !== JSON.stringify(this.said); }
@@ -1022,12 +1030,43 @@ export class InPlace {
   private codeNow() { return this.hasCode ? this.code!.value.replace(/\s+$/, "") : ""; }
 
   /** Keep what is written: the visit's undo step, or part of it. */
-  private async save() {
-    const r = await this.host.commit((d) => {
+  private async save(typing = false) {
+    // (one after another: the second joins the first one's step)
+    while (this.saving) await this.saving;
+    const { had, said } = this, apart = new Map(this.apart);
+    const p = this.host.commit((d) => {
       const n = this.host.node(d, this.id);
-      if (n) { this.apply(d, n); this.known(n); }
-    }, this.fresh || this.stepped);
-    if (r !== null) this.stepped = r;
+      if (n) { this.apply(d, n, typing); this.known(n, typing); }
+    }, this.fresh || this.stepped, typing);
+    const done = (this.saving = p.then(() => {}, () => {}));
+    try {
+      const r = await p;
+      if (r !== null) this.stepped = r;
+    } catch (e) {
+      // (not drawn, so not in the board: it's still to be kept)
+      Object.assign(this, { had, said, apart });
+      throw e;
+    } finally { if (this.saving === done) this.saving = null; }
+  }
+  private saving: Promise<void> | null = null;
+  private timer = 0;
+  /** Whether anything was typed or changed in this visit, kept by now or not. */
+  wrote = false;
+  private soon() {
+    clearTimeout(this.timer);
+    if (!this.ended) this.timer = window.setTimeout(() => this.keep(), PAUSE_MS);
+  }
+  /** Keep what is typed and go on writing. `all`: the page goes, so its code too. Where someone else changed this item
+   * meanwhile it waits for the end: both texts kept at each pause would be put together again and again. */
+  keep(all = false) {
+    clearTimeout(this.timer);
+    if (this.ended || !this.typed) return;
+    // (a save draws the board, which would end a drag)
+    if (!all && (this.composing || this.saving || this.host.moving())) return this.soon();
+    const d = this.host.doc(), n: any = d && this.host.node(d, this.id);
+    if (!n || (!all && (this.apart.size || FIELDS.some((k) => n[k] !== this.had[k])))) return;
+    this.wrote = true;
+    void this.save(!all).catch((e) => console.warn("board: what is typed isn't kept yet:", e));
   }
 
   /** Run its code as it is written (Shift+Enter, ▶): kept, then run. */
@@ -1069,6 +1108,7 @@ export class InPlace {
   private close() {
     if (!(this.text instanceof BlockEditor)) { this.text.settle(); this.text.el.inert = true; } // (what an input method has goes in; no more is taken)
     this.ended = true;
+    clearTimeout(this.timer);
     for (const f of this.off) f();
     this.off = [];
     this.bar.remove();

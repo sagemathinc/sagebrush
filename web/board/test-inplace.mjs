@@ -105,7 +105,7 @@ try {
   await ev("(() => { const t = document.querySelector('.board-editing .mb-edit textarea'); t.setSelectionRange(t.value.length, t.value.length); return 1; })()");
   await type(" and more");
   check(await ev("document.querySelector('.board-editing .mb-edit pre').textContent === 'Some *text* with $x^2$ and more\\n'"), "the text is its Markdown, highlighted as it is typed");
-  check((await node("a")).title === "Alpha", "nothing is kept while writing");
+  check(await until("window.sagebrush.board.snapshot().doc.nodes.find((x) => x.id === 'a').title === 'Alpha one'", 5000) && (await editing()) === "a", "a moment later it's in the board, and still being written");
   await outside();
   check(!(await editing()) && await ev("!document.querySelector('.ip-bar')"), "a click outside leaves it, and its toolbar goes");
   let a = await node("a");
