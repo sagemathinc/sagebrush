@@ -238,6 +238,21 @@ function matrixProblems(f, code) {
   return problems;
 }
 
+// A suite that is run in parts (env=PART=1/2, env=A14_PART=1/2: any variable whose name ends in PART, with K/N) has each part of
+// one N in exactly one of its header lines: a part left out would be cases that no job runs, and the others pass without them.
+function partProblems(file, found) {
+  const by = new Map();
+  for (const e of found.flatMap((h) => h.env ?? [])) {
+    const m = /^(\w*PART)=(.*\/.*)$/.exec(e);
+    if (m) by.set(m[1], [...(by.get(m[1]) ?? []), m[2]]);
+  }
+  return [...by].flatMap(([name, parts]) => {
+    const n = Number(/^[1-9][0-9]*\/([1-9][0-9]{0,2})$/.exec(parts[0])?.[1] ?? 0);
+    const want = Array.from({ length: n }, (_, i) => `${i + 1}/${n}`);
+    return n > 0 && [...parts].sort().join() === [...want].sort().join() ? [] : [`${file}: ${name} is ${parts.join(", ")}: want each of ${n > 0 ? want.join(", ") : "1/N, ..., N/N"} once`];
+  });
+}
+
 export function check(all, workflows) {
   const problems = [];
   const ran = new Map();
@@ -264,6 +279,7 @@ export function check(all, workflows) {
       problems.push(
         `${file}: no "// ci:" header in its first ${HEAD_LINES} lines`,
       );
+    problems.push(...partProblems(file, found));
     const kinds = new Set(found.map((h) => h.kind));
     if (kinds.has("none") && kinds.size > 1)
       problems.push(`${file}: "ci: none" with other headers`);
@@ -305,8 +321,9 @@ export function check(all, workflows) {
 // web-artifacts-hosts.1 (a host's notebooks, and the two longest suites of web-hosts.1, which passed its 20 minutes
 // with them: signed out, and a host's files; each suite with its own host, site and
 // temporary profile) runs two at a time for the same reason. web-sync.5 runs test-sync-client-ref in two halves at once
-// (PART): whole it takes 28 of the job's 40 minutes.
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts-files.1": 2, "web-artifacts-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3, "web-sync.5": 2 };
+// (PART): whole it takes 28 of the job's 40 minutes. web-artifacts.3 (the long tier's) runs the reconnect cases of
+// test-agents-artifacts in two halves at once (A14_PART): one after another they took 15 minutes of the nightly run of Dec 30.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts.3": 2, "web-artifacts-files.1": 2, "web-artifacts-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3, "web-sync.5": 2 };
 
 // Seconds of a target's longest suites, on CI: its shards are dealt by time, the longest first, each to the shard with the
 // least so far, so a suite is always in exactly one.  other: one that isn't listed, as a new or a renamed one is.  Only the

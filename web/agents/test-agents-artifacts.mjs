@@ -1,12 +1,14 @@
 // ci: web-browser/remote-preview order=40 runner=bun chrome
 // ci: web-artifacts.2 order=10 runner=bun chrome env=AGENTS_LATEX=1
-// ci: web-artifacts.3 order=10 runner=bun chrome env=AGENTS_LATEX=0
+// ci: web-artifacts.3 order=10 runner=bun chrome env=AGENTS_LATEX=0 env=A14_PART=1/2
+// ci: web-artifacts.3 order=10 runner=bun chrome env=AGENTS_LATEX=0 env=A14_PART=2/2 env=ONLY=reconnect
 // The artifacts' pane in the agents chat (web/agents; the artifacts plan r2 + r2.1): what the person does with a notebook,
 // a LaTeX document, a file or a board there: opened, edited, saved, let go, closed; the way to its own page; the chat
 // that is resumed after a reload. What the agent does to a notebook there: test-agents-artifacts-agent.mjs. Both on
 // test-artifacts-kit.mjs: the built page in headless Chromium, paired with a stand-in for sagebrush-agent.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-artifacts.mjs
-//   (AGENTS_LATEX=0, a build without LaTeX: A14's cases run to their end too)
+//   (AGENTS_LATEX=0, a build without LaTeX: A14's cases run to their end too, in two halves at once: A14_PART. The rest of the
+//   suite is in the first)
 import { runA14 } from "./a14-cases.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
