@@ -21,6 +21,12 @@ import { startSite, startStore, workshop } from "./drive-kit.mjs";
 const { ok, done } = check("drive-host");
 const root = mkdtempSync(join(tmpdir(), "sbdriveh-"));
 const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(root);
+/** What a host's own folder `drive` holds (folders too) besides the note of how much room the disk has, which the host makes as it starts; and which files there, that note among them, have one of `words` in them. Both [] where nothing of saving folders is kept */
+const keptBy = (dir, words) => {
+  const at = join(dir, "drive"), all = existsSync(at) ? readdirSync(at, { recursive: true }).map(String) : [], file = (n) => statSync(join(at, n)).isFile();
+  return { besides: all.filter((n) => n !== "disk-free.json" || !file(n)), told: all.filter((n) => file(n) && words.some((w) => w.length < 20 || readFileSync(join(at, n)).includes(w))) };
+};
+const nothing = (k) => !k.besides.length && !k.told.length;
 {
   const home = join(root, "home"), dir = join(home, ".sagebrush-host"), W = join(home, "work"), logs = [];
   mkdirSync(home); put(W, "one.txt", "one\n");
@@ -63,7 +69,8 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
     d.close();
   }
   const dead = await call("drive.on", { ...on, site: "http://127.0.0.1:1" }), ungiven = await call("drive.on", { ...on, grant: "hd_" + "z".repeat(43) });
-  ok(/can't reach http:\/\/127\.0\.0\.1:1/.test(dead.error?.message ?? "") && /refused/.test(ungiven.error?.message ?? "") && (await status()).state === "off" && !existsSync(join(dir, "drive")), "turned on for a site that isn't reached, or with a grant it doesn't take: said, nothing on and nothing kept", [dead, ungiven]);
+  const k1 = keptBy(dir, [on.grant, "z".repeat(43)]);
+  ok(/can't reach http:\/\/127\.0\.0\.1:1/.test(dead.error?.message ?? "") && /refused/.test(ungiven.error?.message ?? "") && (await status()).state === "off" && (await status()).on === false && nothing(k1), "turned on for a site that isn't reached, or with a grant it doesn't take: said, nothing on and nothing kept", [dead, ungiven, k1]);
   other.stop(true);
   await call("drive.on", on);
   const s1 = await state("saved");
@@ -139,7 +146,8 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
   const bs = async () => (await B.call("drive.status", {})).result;
   const r1 = await until(async () => { const x = (await bs())?.restore; return x && x.state !== "running" ? x : null; }, 20_000);
   ok(r1?.state === "done" && r1.done.files === 6 && r1.done.settings === 0 && readFileSync(join(into, "sub", "two.txt"), "utf8") === "two, again\n" && (await bs()).on === false, "a copy put back on another host: its files are there, and nothing is saved from there unasked", r1);
-  ok(!JSON.stringify(await bs()).includes(acc.password) && !JSON.stringify(await bs()).includes(rg) && !JSON.stringify(B.notes).includes(rg) && !readdirSync(join(dir2)).some((n) => n === "drive"), "neither what opens it nor the grant is told, or kept there");
+  const k2 = keptBy(dir2, [acc.password, rg]);
+  ok(!JSON.stringify(await bs()).includes(acc.password) && !JSON.stringify(await bs()).includes(rg) && !JSON.stringify(B.notes).includes(rg) && (await bs()).on === false && nothing(k2), "neither what opens it nor the grant is told, or kept there", k2);
   const last = (await call("drive.access")).result, now = (await copyOf(vol, acc.password)).snap.time_ms;
   ok(last.at === now && (await refusedR({ at: "now" }))?.code === ERR.BAD_PARAMS, "the host tells the time inside the version it saved last", [last.at, now]);
   await B.call("drive.restore", { ...order, folder: join(home, "older"), at: last.at + 1 });
