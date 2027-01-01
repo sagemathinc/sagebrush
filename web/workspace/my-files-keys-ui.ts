@@ -514,7 +514,7 @@ export class KeysUI {
       let made: Awaited<ReturnType<typeof m.DeviceKeys.create>>;
       try {
         made = await b.signedIn("Setting up…", () => m.DeviceKeys.create(browserName(), id),
-          "Have your files in every browser you use, encrypted so that only you can open them. Sign in again to set it up.", "Not now");
+          "Have your files in every browser you approve, encrypted before they're sent. We can't read them. Your browsers and computers can, and so can the programs and agents that run there as you, and the people you share with. Sign in again to set it up.", "Not now");
       } catch (e) {
         // (another of the person's browsers did, a moment ago)
         if (codeOf(e) !== "exists") throw e;

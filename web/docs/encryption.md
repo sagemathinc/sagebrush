@@ -1,7 +1,7 @@
 <!-- description: What end-to-end encrypted sync hides from Sagebrush's server, what the server can still see, what isn't end-to-end encrypted, and what to do if you need more. -->
 # What end-to-end encryption hides, and what the server can still see
 
-Sync is always end-to-end encrypted: there's no other kind. Your devices encrypt what they sync before it leaves them, and only your devices hold the keys. Sagebrush's server stores and forwards what they send, but can't read it.
+Sync is always end-to-end encrypted: there's no other kind. Your devices encrypt what they sync before it leaves them. Sagebrush's server stores and forwards what they send, but can't read it. Your browsers and computers can, and so can the programs and agents that run there as you, and the people you share with.
 
 That doesn't make everything invisible. Each change is encrypted on its own, so the server still sees how many there are, how big each one is, when it was made, and which device sent it. We chose this deliberately, to keep sync simple and fast. This page lists what's hidden and what isn't.
 
@@ -37,7 +37,7 @@ An attacker who got a copy of the server's stored sync records would learn the s
 - **What you publish as a link:** Sagebrush's server can read it, and so can the people who run the server ([Sharing](sharing#publish)).
 - **Your account's details:** the list above says which. Sagebrush's administrators can see them.
 
-Your chats with agents aren't on this list, because Sagebrush's server keeps no copy of them that it can read. They're kept in your browser, or on the computer that runs the agent.
+Your chats with agents are kept in your browser, or on the computer that runs the agent.
 
 ## The limits {#limits}
 
