@@ -14419,7 +14419,7 @@ _CALL_POS_NAMES = frozenset((
     "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin "
-    "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent "
+    "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix KernelMatrix Saturation IsConsistent "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup NumberOfClasses Nclasses Evaluate NumberField IsSquare IsUnit Sqrt"
     " Sort ParallelSort Prune Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition "
@@ -20780,6 +20780,7 @@ _P1 = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 # (a vector given where a matrix goes: Magma reads it as a matrix of one
 # row, Determinant(A[1]) is "not square", not modelled: refused in words)
 _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isinstance(x, _MFFVec) for x in a) else False)
+_M1V = lambda a: len(a) == 1 and isinstance(a[0], (_MFFMat, _MFFVec))
 # Let the block and system operations diagnose different coefficient rings.
 _M2 = lambda a: (len(a) == 2 and all(isinstance(x, (_smat.Matrix, _MFFMat)) for x in a)) or None
 # Each intrinsic taught these structures, with what it takes: True if the
@@ -20805,7 +20806,7 @@ _FF_SIGS = {
     "Valuation": lambda a: (len(a) == 2 and isinstance(a[0], (_MFFPoly, _MFunRatElt)) and isinstance(a[1], _MFFPoly)) or None,
     "IsUnit": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFMat)) or None,
     "Matrix": _ff_matrix_sig,
-    "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1,
+    "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1V, "KernelMatrix": _M1V, "Saturation": _M1V,
     "Submatrix": lambda a: len(a) == 5 and isinstance(a[0], _MFFMat),
     "Minors": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat),
     "BlockMatrix": lambda a: len(a) == 3 and isinstance(a[2], MSeq) and isinstance(_held(2), _MFFMat),
@@ -20959,6 +20960,16 @@ def Adjoint(A):
 def NullspaceMatrix(A):
     import _magma_matrix
     return _magma_matrix.NullspaceMatrix(A)
+
+
+def KernelMatrix(A):
+    import _magma_matrix
+    return _magma_matrix.NullspaceMatrix(A, "KernelMatrix")
+
+
+def Saturation(A):
+    import _magma_matrix
+    return _magma_matrix.Saturation(A)
 
 
 def IsConsistent(A, B):

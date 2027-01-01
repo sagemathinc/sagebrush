@@ -1171,6 +1171,46 @@
     ]
   },
   {
+    "name": "KernelMatrix",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "A matrix whose rows form a basis of the solutions of v * A = 0, also called NullspaceMatrix.",
+    "examples": [
+      {
+        "code": "KernelMatrix(Matrix(Integers(),2,2,[1,3,2,6]));",
+        "expected": "[ 2 -1]\n"
+      }
+    ],
+    "differs": [
+      "The basis can be another one than Magma's; the kernel is the same."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Saturation",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "A matrix whose rows form a basis of the integer vectors in the rational row space of A.",
+    "examples": [
+      {
+        "code": "Saturation(Matrix(Integers(),2,3,[2,4,6,0,3,3]));",
+        "expected": "[1 2 3]\n[0 1 1]\n"
+      }
+    ],
+    "differs": [
+      "When dividing each row by its content isn't enough, the basis is the Hermite form and can be another one than Magma's; the lattice is the same."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
     "name": "Adjoint",
     "kind": "function",
     "signature": "(<Mtrx> A) -> Mtrx",
