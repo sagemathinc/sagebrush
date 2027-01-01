@@ -1530,7 +1530,9 @@
   /* ==== the next UI under a finger: what is pressed is as large as a finger needs, and nothing is only a pointer's or a
      keyboard's */
   @media (pointer: coarse) {
-    /* (an iPhone enlarges the page for a field whose words are smaller; not code, drawn twice at one size) */
+    /* (an iPhone enlarges the page for a field whose words are smaller, and leaves it so. A file's code is drawn twice, and
+       as large while it's only read: nothing moves as Edit is pressed) */
+    .pane-body .file-body pre.code-view, .pane-body .code-wrap pre.code-hl, .pane-body .code-wrap .code-edit { font-size: 16px; }
     body.ui-next :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea:not(.code-edit, .xterm-helper-textarea)) { font-size: 16px !important; }
   }
   /* (on its side: the search over the chats takes no more than it did, so that what it found has its room) */

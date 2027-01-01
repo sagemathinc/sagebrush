@@ -14,6 +14,7 @@ export const CSS = `
 .sb-cm-sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 60vh; overflow: auto; background: #fff; border-top: 1px solid #ccc; box-shadow: 0 -2px 8px rgba(0,0,0,.2); padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); z-index: 2147483000; font: 14px/1.4 system-ui, sans-serif; }
 .sb-cm-pop { position: absolute; z-index: 20; width: 260px; max-width: calc(100vw - 24px); background: #fff; border: 1px solid #c8ccc9; border-radius: 8px; padding: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.2); font: 13px system-ui, sans-serif; }
 .sb-cm-pop textarea, .sb-cm-sheet textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: 13px/1.4 system-ui, sans-serif; }
+@media (pointer:coarse) { .sb-cm-pop textarea, .sb-cm-sheet textarea { font-size: 16px } }
 .sb-cm-row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 .sb-cm-row button, .sb-cm-go { min-height: 32px; padding: 0 10px; }
 .sb-cm-go { position: absolute; z-index: 1000; border-radius: 6px; border: 1px solid #c8a33a; background: #fff4cc; font: 13px system-ui, sans-serif; cursor: pointer; }

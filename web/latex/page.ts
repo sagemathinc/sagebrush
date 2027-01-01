@@ -491,15 +491,17 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const pref = (k: string, lo: number, hi: number, d: number) => { let v = d; try { v = Number(localStorage.getItem(k) ?? d); } catch {} return Number.isInteger(v) && v >= lo && v <= hi ? v : d; };
   const keep = (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch {} };
   setBanner();
-  let fontPx = pref(FONT.key, FONT.min, FONT.max, FONT.def), zoomPct = pref(ZOOM.key, ZOOM.min, ZOOM.max, ZOOM.def);
+  // (under a finger never below 16: an iPhone enlarges the page for a field whose letters are smaller, and leaves it so)
+  const fontMin = matchMedia("(pointer:coarse)").matches ? 16 : FONT.min;
+  let fontPx = Math.max(fontMin, pref(FONT.key, FONT.min, FONT.max, FONT.def)), zoomPct = pref(ZOOM.key, ZOOM.min, ZOOM.max, ZOOM.def);
   const applyView = () => {
     page.style.setProperty("--tex-src-fs", fontPx + "px");
     // (at 100% no zoom is set at all: the default view is the preview as it was)
     if (zoomPct === ZOOM.def) preview.style.removeProperty("zoom"); else preview.style.setProperty("zoom", String(zoomPct / 100));
     zShow.textContent = zoomPct + "%";
-    fsDown.disabled = fontPx <= FONT.min; fsUp.disabled = fontPx >= FONT.max; zOut.disabled = zoomPct <= ZOOM.min; zIn.disabled = zoomPct >= ZOOM.max;
+    fsDown.disabled = fontPx <= fontMin; fsUp.disabled = fontPx >= FONT.max; zOut.disabled = zoomPct <= ZOOM.min; zIn.disabled = zoomPct >= ZOOM.max;
   };
-  const font = (d: number) => { fontPx = Math.min(FONT.max, Math.max(FONT.min, fontPx + d)); keep(FONT.key, fontPx); applyView(); };
+  const font = (d: number) => { fontPx = Math.min(FONT.max, Math.max(fontMin, fontPx + d)); keep(FONT.key, fontPx); applyView(); };
   const zoom = (d: number) => { zoomPct = Math.min(ZOOM.max, Math.max(ZOOM.min, zoomPct + d)); keep(ZOOM.key, zoomPct); applyView(); };
   fsDown.onclick = () => font(-1); fsUp.onclick = () => font(1); zOut.onclick = () => zoom(-ZOOM.step); zIn.onclick = () => zoom(ZOOM.step);
   applyView();
