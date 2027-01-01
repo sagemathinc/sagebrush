@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { getPriority } from "node:os";
 import { Room, choose, speed } from "../src/drive/room.ts";
 import { startHost } from "../src/main.ts";
+import { ownEntries } from "../src/release/own.ts";
 import { registerRoomTools } from "../src/tools/room-tools.ts";
 import { ToolTable } from "../src/tools/table.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -202,7 +203,10 @@ if (process.getuid?.() !== 0) { const t = room([F("/h/a", 300), F("/h", 400), EN
   ok(lineOf(await tool(b, { folder: join(at, "in") }), join(at, "in")), "…asked for one in it: that");
   ok(!/clos|cloud/i.test(x + y + held + JSON.stringify(H.tools.list().find((t) => t.name === "disk_room"))), "no word, in the answers or the tool's own, on what can't be done here");
   client.close?.(); await H.stop();
-  ok(existsSync(join(home, "host/drive/room-free.json")), "the disk's room is kept in the host's own folder");
+  ok(existsSync(join(home, "host/drive/disk-free.json")), "the disk's room is kept in the host's own folder");
+  // (the host's own word on a disk that's nearly full is kept in that folder too: neither is the other's, and uninstall knows both)
+  for (const f of ["room.json", "speeds.json", "speeds.json.part"]) { ok(!existsSync(join(home, "host/drive", f)), `no ${f} by it`); writeFileSync(join(home, "host/drive", f), "{}"); }
+  const there = readdirSync(join(home, "host/drive")); ok(there.includes("disk.json") && ownEntries(join(home, "host")).other.length === 0, "…what was found in files of its own, each of them known to uninstall", [there, ownEntries(join(home, "host")).other]);
   const M = startHost({ dir: join(home, "mac"), name: "mac", work: house, home: house, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, system: "darwin", log: () => {} });
   ok(M.tools.list().length > 10 && !M.tools.list().some((t) => t.name === "disk_room") && !readdirSync(join(home, "mac"), { recursive: true }).some((f) => /room/.test(f)), "on a Mac no agent is offered it, and nothing about the disk is kept", M.tools.list().map((t) => t.name)); await M.stop(); }
 

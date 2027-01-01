@@ -755,7 +755,8 @@ export function startHost(o: HostOptions) {
       };
       const free = (): Sample | undefined => { try { const f = statfsSync(home); return { at: Date.now(), free: f.bavail * f.bsize, total: f.blocks * f.bsize, files: f.files, filesFree: f.ffree }; } catch { return undefined; } };
       const it = room = new Room({
-        file: join(o.dir, "drive", "room.json"), log: (s) => log(`[room] ${s}`), walker: ownProgram("drive-room", "room-walk.ts"), held: heldTo, space: free,
+        // (not room.json: that one is drive/short-room.ts's)
+        file: join(o.dir, "drive", "disk.json"), log: (s) => log(`[room] ${s}`), walker: ownProgram("drive-room", "room-walk.ts"), held: heldTo, space: free,
         job: () => ({ roots: [...new Set([home, ...(work ? [work] : [])])].filter((p) => existsSync(p)), skip: [o.dir], again: [...REMADE], disk: home }),
         agents: (l) => { const all = ch.list().filter((m) => m.folder).map((m) => ({ at: at(m.folder!), name: messages?.handleOf(m.id) ? `@${messages.handleOf(m.id)}` : ch.titleOf(m.id), last: m.running ? null : m.updated })); return l.map((p) => all.filter((a) => under(a.at, p)).map(({ name, last }) => ({ name, last }))); },
         done: (chats, why) => { for (const c of chats) try { watches?.wakeSaved(c, why === null ? "[disk_room] The look at this disk is done: ask again for what it found." : `[disk_room] The look at this disk ended early: ${quote(why, 300)}. disk_room begins another.`, `room-${Date.now()}`); } catch (e) { log(`[room] ${(e as Error).message}`); } },
