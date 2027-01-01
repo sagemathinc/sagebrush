@@ -5,12 +5,13 @@
 //
 //   POST <S>/v1/volumes   {}  -> {volume, ownerKey, endpoint, bucket, region}             (open; rate-limited per IP)
 //   POST <S>/v1/tokens    {volume, mode, host?, role?, ttlSec?}  (host: needed to write bases/ records)  Authorization: SBOwner …   -> S3 credentials
+//   POST <S>/v1/held      {volume, do, …}                       Authorization: SBAdmin …   -> a volume nobody may write or delete (held.ts)
 //   GET  <S>/v1/usage?volume=…&day=YYYY-MM-DD                   Authorization: SBOwner …   -> the day's usage
 //   <S>/s3/<bucket>/<key>  an S3 subset (SigV4): GET (Range), HEAD, PUT (If-None-Match: *, If-Match), DELETE,
 //                          ListObjectsV2, DeleteObjects; every rule in web/cloud/store/policy.ts enforced here.
 // The account side's requests are signed by the volume's owner key, or by the admin key when one is set.
 
-import { BadBody, b64uDecode, b64uEncode, xmlEsc, xmlUnesc, type Backend, type Body, type RangeReq } from "./backend.ts";
+import { BadBody, b64uDecode, b64uEncode, xmlEsc, xmlUnesc, type Backend, type GetResult, type Body, type RangeReq } from "./backend.ts";
 import {
   amzDateSeconds, checkOwnerSigRing, checkToken, claimBucket, KEY_ID_RE, type Keyring, claimPrefixes, DEFAULT_BUCKET, hmac, mintToken, ownerKeyFor,
   parseAuthorization, safeEq, secretFor, sha256hex, sigV4, volumePrefix, type Claims, type Mode,
@@ -20,6 +21,7 @@ import { RateLimiter, ReadCounts, emptyDay, usageKey, utcDay, type DayRecord } f
 import { errorLine } from "./log.ts";
 import { MemLedgers, type Ledger } from "./ledger.ts";
 import { checkPlace, recordPlace, type Jurisdiction } from "./jurisdiction.ts";
+import { heldDo, heldList, HOLD_RE, isHeldNow, isHeldOf } from "./held.ts";
 
 export interface Env {
   /** base64url of 32 random bytes: signs every token and owner key */
@@ -52,6 +54,8 @@ export interface Env {
   PUBLIC_URL?: string;
   /** "1": trust X-Forwarded-Host/-Proto/-For/-Prefix from a front proxy */
   TRUST_FORWARDED?: string;
+  /** "1": a write may come without the SHA-256 of its body ("UNSIGNED-PAYLOAD"). Else it's refused: nothing would show that it arrived whole */
+  UNSIGNED_BODIES?: string;
   MAX_BODY_BYTES?: string | number;
   QUOTA_BYTES?: string | number;
   QUOTA_OBJECTS?: string | number;
@@ -65,7 +69,13 @@ export interface Env {
   now?: () => number;
 }
 
-export interface Ctx { waitUntil?(p: Promise<unknown>): void; clientIp?: string }
+export interface Ctx {
+  waitUntil?(p: Promise<unknown>): void;
+  clientIp?: string;
+  /** the request came by a way that only the store's own site has (../folder-store/src/index.ts): the admin's, unsigned */
+  admin?: boolean;
+}
+const adminsOwn = new WeakSet<Request>();
 
 const num = (v: string | number | undefined, d: number) => (v === undefined || v === "" ? d : Number(v));
 const conf = (env: Env) => ({
@@ -201,6 +211,7 @@ const unquote = (s: string) => s.trim().replace(/^W\//, "").replace(/^"(.*)"$/, 
 export async function handle(req: Request, env: Env, ctx: Ctx = {}): Promise<Response> {
   const st = state(env);
   const now = env.now ?? Date.now;
+  if (ctx.admin === true) adminsOwn.add(req);
   let resp: Response;
   try {
     resp = await route(req, env, ctx, st);
@@ -251,6 +262,8 @@ async function route(req: Request, env: Env, ctx: Ctx, st: State): Promise<Respo
   if (path === "/v1/epoch" && req.method === "POST") return bumpEpoch(req, env, st);
   if (path === "/v1/budget" && req.method === "POST") return setBudget(req, env, st);
   if (path === "/v1/inventory" && req.method === "POST") return inventory(req, env, st);
+  if (path === "/v1/compare" && req.method === "POST") return compare(req, env, st);
+  if (path === "/v1/held" && req.method === "POST") return held(req, env, st);
   if (path === "/v1/tokens" && req.method === "POST") return mint(req, env, st, publicUrl);
   if (path === "/v1/usage" && req.method === "GET") return usage(req, env, st, u);
   if (path === "/" || path === "/v1/health") return jsonResp({ ok: true, service: "sb-store" });
@@ -288,7 +301,7 @@ export function exactLength(body: ReadableStream<Uint8Array> | null, size: numbe
       ctl.enqueue(chunk);
     },
     flush(ctl) {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       if (n !== size) { bad = true; ctl.error(new BadBody("IncompleteBody", `the body has ${n} bytes, not its Content-Length ${size}`)); }
     },
   }));
@@ -341,8 +354,9 @@ function adminKey(env: Env, id: string | undefined): Uint8Array | null {
 }
 const ADMIN_AUTH = /^SBAdmin (?:([A-Za-z0-9]{1,8}):)?([A-Za-z0-9_-]{43})$/;
 
-/** An admin-signed request (`SBAdmin b64u(HMAC(ADMIN_KEY, "<what>\n<time>\n<hex SHA-256 of the body>"))`): null if it holds. */
+/** An admin-signed request (`SBAdmin b64u(HMAC(ADMIN_KEY, "<what>\n<time>\n<hex SHA-256 of the body>"))`), or one of Ctx.admin: null if it holds. */
 async function checkAdmin(req: Request, env: Env, what: string, raw: Uint8Array): Promise<Response | null> {
+  if (adminsOwn.has(req)) return null;
   const t = req.headers.get("x-sb-time") ?? "";
   const now = Math.floor((env.now ?? Date.now)() / 1000);
   if (!/^\d{1,12}$/.test(t) || Math.abs(now - Number(t)) > 300) return jsonErr(403, "AccessDenied", "X-SB-Time missing or more than 300 s from the store's clock");
@@ -396,7 +410,8 @@ async function bumpEpoch(req: Request, env: Env, st: State): Promise<Response> {
  * The admin sets a volume's budget: q (the logical size it's authorized for), b (the funded physical ceiling), l (the
  * current snapshot's logical size, as the admin measured it) and snapshot (that snapshot's id). Each is optional; null
  * clears it. Answers the budget, the ceiling admission uses, and what's stored (with `open`: the writes admitted whose
- * outcome isn't settled yet).
+ * outcome isn't settled yet; `line` and `n`: which count this is, n rising with each change of it; `unsettled`: open, and
+ * the keys still to be looked at, as after a delete. 0: nothing is on its way).
  */
 async function setBudget(req: Request, env: Env, st: State): Promise<Response> {
   const raw = await readCapped(req, 65536);
@@ -415,7 +430,7 @@ async function setBudget(req: Request, env: Env, st: State): Promise<Response> {
   const led = st.ledger(bucket, volume);
   const budget = await led.setBudget({ q: b.q, b: b.b, l: b.l, snapshot: b.snapshot });
   const s = await led.state();
-  return jsonResp({ volume, bucket, budget, ceiling: s.ceiling, stored: { bytes: s.bytes, objects: s.objects, outstanding: s.outstanding, open: s.open } });
+  return jsonResp({ volume, bucket, budget, ceiling: s.ceiling, stored: { bytes: s.bytes, objects: s.objects, outstanding: s.outstanding, open: s.open, line: s.line, n: s.n, unsettled: s.open + s.checking } });
 }
 
 /**
@@ -444,6 +459,71 @@ async function inventory(req: Request, env: Env, st: State): Promise<Response> {
   return jsonResp({ volume, bucket, prefix, seen: page.objects.length, adopted, ...(page.truncated && page.cursor ? { cursor: page.cursor } : {}) });
 }
 
+/**
+ * The admin compares a volume's records with a listing of its bucket, a part at a time: {volume, line, n, after?, items:
+ * [[key, size], …], last}. The keys are those after vols/<volume>/, at most 1000, in the order of their bytes, and all there
+ * are from `after` (the last key of the part before) to the last of them, or with `last` to the volume's end. What differs is
+ * looked at by the ledger itself within minutes; no total is ever set from here. Answers {marked}; 409 "Changed", with nothing
+ * marked, when the count isn't (line, n) any more.
+ */
+async function compare(req: Request, env: Env, st: State): Promise<Response> {
+  const raw = await readCapped(req, 2 ** 21);
+  const bad = await checkAdmin(req, env, "sb-admin-compare", raw);
+  if (bad) return bad;
+  let b: any;
+  try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { return jsonErr(400, "InvalidArgument", "body is not JSON"); }
+  const volume = b?.volume, bucket = b?.bucket ?? DEFAULT_BUCKET;
+  if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
+  if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(bucket) || (env.backend.hasBucket && !env.backend.hasBucket(bucket))) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
+  if (typeof b.line !== "string" || !Number.isSafeInteger(b.n)) return jsonErr(400, "InvalidArgument", "line and n: as the budget's answer gave them");
+  if (typeof b.last !== "boolean" || (b.after !== undefined && !validKey(b.after)) || !Array.isArray(b.items) || b.items.length > 1000 || (!b.last && !b.items.length)) return jsonErr(400, "InvalidArgument", "after, items (at most 1000) and last: a part of a listing");
+  const bytes = (s: string) => new TextEncoder().encode(s), before = (x: Uint8Array, y: Uint8Array) => { for (let i = 0; ; i++) { if (i >= x.length || i >= y.length) return x.length < y.length; if (x[i] !== y[i]) return x[i] < y[i]; } };
+  let prev = b.after === undefined ? null : bytes(b.after);
+  for (const it of b.items) {
+    if (!Array.isArray(it) || typeof it[0] !== "string" || !validKey(it[0]) || !Number.isSafeInteger(it[1]) || it[1] < 0) return jsonErr(400, "InvalidArgument", "items: [key, size] each");
+    const k = bytes(it[0]);
+    if (prev && !before(prev, k)) return jsonErr(400, "InvalidArgument", "items: in the order of the keys' bytes, each once");
+    prev = k;
+  }
+  const wrong = await misplaced(env, st, bucket, volume, true);
+  if (wrong) return jsonErr(409, "WrongJurisdiction", wrong);
+  const prefix = volumePrefix(volume);
+  const marked = await st.ledger(bucket, volume).compare({ line: b.line, n: b.n, prefix, last: b.last, ...(b.after === undefined ? {} : { after: prefix + b.after }), items: b.items.map(([key, size]: [string, number]) => ({ key: prefix + key, size })) });
+  if (marked === null) return jsonErr(409, "Changed", "the volume has changed since that count: list it again");
+  return jsonResp({ volume, bucket, marked });
+}
+
+/**
+ * The admin holds a volume, makes that final, takes it back, or looks (held.ts): {volume, bucket?, do, hold?, head?, of?, from?}.
+ * Answers {held}: what is written of it, or null; with do: "list" {volumes, cursor?}, a page of all that something is written of. 409 with the reason in `error`, and `held` beside it, when it can't be.
+ */
+async function held(req: Request, env: Env, st: State): Promise<Response> {
+  const raw = await readCapped(req, 65536);
+  const bad = await checkAdmin(req, env, "sb-admin-held", raw);
+  if (bad) return bad;
+  let b: any;
+  try { b = JSON.parse(new TextDecoder().decode(raw)); } catch { return jsonErr(400, "InvalidArgument", "body is not JSON"); }
+  const volume = b?.volume, bucket = b?.bucket ?? DEFAULT_BUCKET;
+  if (typeof bucket !== "string" || !/^[a-z0-9][a-z0-9.-]{0,61}[a-z0-9]$/.test(bucket) || (env.backend.hasBucket && !env.backend.hasBucket(bucket))) return jsonErr(400, "NoSuchBucket", "this store doesn't serve that bucket");
+  if (b?.do === "list") return b.cursor === undefined || typeof b.cursor === "string" ? jsonResp({ bucket, ...(await heldList(env.backend, bucket, b.cursor)) }) : jsonErr(400, "InvalidArgument", "cursor: a string");
+  if (typeof volume !== "string" || !VOLUME_RE.test(volume)) return jsonErr(400, "InvalidArgument", "volume: letters, digits, - and _ (at most 64)");
+  if (!["look", "hold", "final", "take", "drop"].includes(b.do)) return jsonErr(400, "InvalidArgument", 'do: "look", "hold", "final", "take" or "drop"');
+  if (["hold", "final", "take"].includes(b.do) && (typeof b.hold !== "string" || !HOLD_RE.test(b.hold))) return jsonErr(400, "InvalidArgument", "hold: 32 hex digits");
+  if (b.do === "hold" && (typeof b.head !== "string" || !b.head || b.head.length > 128 || !isHeldOf(b.of))) return jsonErr(400, "InvalidArgument", "head: the HEAD's ETag; of: host, folder, account, created and signs");
+  if (b.do === "take" && b.from !== "begun" && b.from !== "final") return jsonErr(400, "InvalidArgument", 'from: "begun" or "final"');
+  const wrong = await misplaced(env, st, bucket, volume, true);
+  if (wrong) return jsonErr(409, "WrongJurisdiction", wrong);
+  const led = st.ledger(bucket, volume);
+  const r = await heldDo(env.backend, { fence: () => led.fence(), unsettled: async () => { const s = await led.state(); return s.open + s.checking; } }, bucket, volume, b, (env.now ?? Date.now)());
+  return jsonResp({ volume, bucket, ...("no" in r ? { error: r.no, message: HELD_NO[r.no] } : {}), held: r.held }, "no" in r ? 409 : 200);
+}
+const HELD_NO = {
+  Held: "the volume is held by another hold, or still held", Ended: "that hold has ended", NotHeld: "the volume isn't held by that",
+  State: "the hold isn't in that state", Head: "the volume's HEAD isn't the one that was named", Unsettled: "writes or deletes from before are still on their way; try again",
+  Changed: "it was changed at the same moment; look again", Unclear: "what is written of the hold can't be read: it stays held",
+};
+const HELD = "the volume is held: nothing of it is written or deleted";
+
 /** The admin re-issues a volume's owner key under the current store key (after a rotation). */
 async function reissueOwnerKey(req: Request, env: Env, st: State): Promise<Response> {
   const raw = await readCapped(req, 65536);
@@ -459,8 +539,9 @@ async function reissueOwnerKey(req: Request, env: Env, st: State): Promise<Respo
   return jsonResp({ volume, ownerKey: await ownerKeyFor(st.ring.current.key, volume), keyId: st.ring.current.id });
 }
 
-/** The owner's (or admin's) signed request: null if it holds, else the refusal. */
+/** The owner's (or admin's) signed request, or one of Ctx.admin: whose it is, else the refusal. */
 async function checkSigned(req: Request, env: Env, st: State, volume: string, ownerMsg: (t: string) => string, adminMsg: (t: string) => string): Promise<{ admin: boolean } | Response> {
+  if (adminsOwn.has(req)) return { admin: true };
   const t = req.headers.get("x-sb-time") ?? "";
   const now = Math.floor((env.now ?? Date.now)() / 1000);
   if (!/^\d{1,12}$/.test(t) || Math.abs(now - Number(t)) > 300) return jsonErr(403, "AccessDenied", "X-SB-Time missing or more than 300 s from the store's clock");
@@ -531,6 +612,8 @@ async function mint(req: Request, env: Env, st: State, publicUrl: string): Promi
   if (bucket !== DEFAULT_BUCKET) claims.b = bucket;
   const epoch = (await st.ledger(bucket, volume).state()).epoch;
   if (epoch > 0) claims.n = epoch;
+  // (after the epoch was read, held.ts: one that is held from now on is of a later epoch)
+  if (mode !== "ro" && (await isHeldNow(env.backend, bucket, volume))) return jsonErr(409, "Held", HELD);
   if (prefixes.length !== 1 || prefixes[0] !== volumePrefix(volume)) claims.p = prefixes;
   const t = await mintToken(st.ring, claims);
   return jsonResp({ ...t, endpoint: publicUrl + "/s3", bucket, region: "auto", prefix: prefixes[0], prefixes, expires, ...(b.role ? { role: b.role } : {}) });
@@ -671,6 +754,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     if (method === "POST" && q.has("delete")) {
       const led = st.ledger(bucket, vol);
       if (!(await led.current(claims.n ?? 0))) return s3Error(403, "AccessDenied", "the token predates the volume's current epoch; mint a new one", method);
+      if (await isHeldNow(env.backend, bucket, vol)) return s3Error(403, "AccessDenied", HELD, method);
       return deleteObjects(req, env, claims, bucket, scoped, payloadHash, led);
     }
     return s3Error(405, "MethodNotAllowed", "not on the bucket", method);
@@ -706,6 +790,9 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
     if (/^[0-9a-f]{64}$/.test(payloadHash)) sha256 = payloadHash;
     else if (payloadHash.startsWith("STREAMING-")) return s3Error(501, "NotImplemented", "aws-chunked uploads aren't supported", method);
     else if (payloadHash !== "UNSIGNED-PAYLOAD") return s3Error(400, "InvalidArgument", "x-amz-content-sha256: a hex SHA-256 or UNSIGNED-PAYLOAD", method);
+    else if (env.UNSIGNED_BODIES !== "1") return s3Error(400, "InvalidArgument", "a write says the SHA-256 of its body here (x-amz-content-sha256)", method);
+    // (what replaces another; a new object beside the others takes nothing away)
+    if (d.as !== "create" && (await isHeldNow(env.backend, bucket, vol))) { await req.body?.cancel().catch(() => {}); return s3Error(403, "AccessDenied", HELD, method); }
     // (admitted by the volume's ledger before any byte is sent: its stored bytes, every write on its way, and this one)
     const led = st.ledger(bucket, vol);
     // (a bases/<client>.json record belongs to the host that first wrote it)
@@ -743,6 +830,7 @@ async function s3(req: Request, env: Env, st: State, u: URL, routed: string, fwd
   if (method === "DELETE") {
     const d = decideDelete(claims.m, rel, isLegacyPrefix(prefix));
     if (!d.ok) return s3Error(403, "AccessDenied", d.why, method);
+    if (await isHeldNow(env.backend, bucket, vol)) return s3Error(403, "AccessDenied", HELD, method);
     const led = st.ledger(bucket, vol);
     const d2 = await removeKey(env, led, bucket, key, rel, claims);
     if ("why" in d2) return s3Error(d2.status, d2.code, d2.why, method);
@@ -771,7 +859,7 @@ async function read(req: Request, env: Env, bucket: string, key: string, method:
     return new Response(null, { status: 304, headers });
   }
   if ("unsatisfiable" in g && g.unsatisfiable) return s3Error(416, "InvalidRange", "the range isn't satisfiable", method, { "content-range": `bytes */${g.size}` });
-  const r = "range" in g ? g.range : undefined;
+  const r: GetResult["range"] = "range" in g ? (g as GetResult).range : undefined;
   if (r) {
     headers["content-range"] = `bytes ${r.start}-${r.end}/${g.size}`;
     headers["content-length"] = String(r.end - r.start + 1);

@@ -21,13 +21,20 @@ import type { Watches } from "../watches/watches.ts";
 import { invisibleIn, type Sensors } from "../sensors/sensors.ts";
 
 const refused = (why: string): never => { throw new VerbError(ERR.BAD_PARAMS, why); };
+type HeldWakes = ReturnType<Watches["held"]>[number];
 const only = (o: Record<string, unknown>, keys: string[]) => { for (const k of Object.keys(o)) if (!keys.includes(k)) refused(`there's no field ${k.slice(0, 40)}`); };
 
-export function registerSensorVerbs(t: VerbTable, ws: Watches, budget: WakeBudget, ends: ((id: string) => boolean)[] = [], changed = () => {}) {
+export function registerSensorVerbs(t: VerbTable, ws: Watches, budget: WakeBudget, ends: ((id: string) => boolean)[] = [], changed = () => {}, /** what waits outside of `ws`, by agent (messages/program-queue.ts) */ more: () => { conversation: string; n: number; oldest: number }[] = () => []) {
+  /** What's held, with what waits before it can be: one entry for an agent. */
+  function held(): HeldWakes[] {
+    const l = ws.held(), also = more();
+    return [...l.map((h) => { const x = also.find((x) => x.conversation === h.conversation); return x ? { ...h, n: h.n + x.n, oldest: Math.min(h.oldest, x.oldest) } : h; }),
+      ...also.filter((x) => !l.some((h) => h.conversation === x.conversation)).map((x): HeldWakes => (ws.isPaused() ? { ...x, why: "wake-ups are paused", reason: "paused" } : { ...x, why: "waiting to be sent", reason: "soon" }))];
+  }
   t.register({
     name: "sensor.list",
     params: (raw) => { only(obj(raw), []); return {}; },
-    handler: () => ({ items: ws.overview(), paused: ws.isPaused(), held: ws.held(), budget: budget.view(), wakes: budget.times() }),
+    handler: () => ({ items: ws.overview(), paused: ws.isPaused(), held: held(), budget: budget.view(), wakes: budget.times() }),
   });
   t.register({
     name: "sensor.end",

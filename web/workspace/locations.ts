@@ -89,6 +89,14 @@ export interface FileLocation {
   /** its files come from a saved copy now, the place itself being out of reach (a host's folder saved in Cloud): when it
    *  was saved. Read only; `status` stays "offline". Of `path`: whether what was read of it last came from there */
   copied?(path?: string): { time: number } | null;
+  /** …and why the one that's offered now isn't: it's "older" than one seen here before, or "unsaid" whose it is, since an older
+   *  host wrote it, or its key "waits" to be sealed again since a browser was removed; or this browser is "barred", as it isn't one of the account's
+   *  devices. Nothing is read from it. */
+  notShown?(): false | "older" | "unsaid" | "waits" | "barred";
+  /** …the "older" one: which, when it was saved, and when the newest one was that's known of here (ms; each where it's known) */
+  older?(): { snapshot: string; time?: number; seen?: number; unsaid?: true } | null;
+  /** …read all the same, that one alone, as the person said so; false: it isn't the one that's offered any more */
+  openOlder?(snapshot: string): Promise<boolean>;
   /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe.
    *  `path`: the file that's open, for a place that tells only of folders it has been asked about. */
   onChange(cb: () => void, path?: string): () => void;

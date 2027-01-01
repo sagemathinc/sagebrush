@@ -10,7 +10,7 @@ import { settings } from "./settings.ts";
 export const FILE_MAX = 64 << 20;
 /** More files than this aren't saved: their list alone would be too much for a browser to open. */
 export const FILES_MAX = 300_000;
-const DEPTH_MAX = 200, NAMED = 20;
+const DEPTH_MAX = 200, NAMED = 20, BIGS = 50, EACH = 50;
 /** What the list of one folder may take, its files' and folders' names, times and pieces: the core's limit for one
  *  (cloud-core/src/pack.rs TREE_LIMIT), which is a reader's too, with a little left over. Some 300,000 files. */
 export const LIST_MAX = 63 << 20;
@@ -73,18 +73,25 @@ export type Found = { path: string; size: number; mtimeMs: number; ctimeMs: numb
 /** Which file or folder it is, whatever it's called: its inode, and when that was made, since the number of one that was
  *  deleted is given to the next. ("": not known.) */
 export const idOf = (s: { ino: number; birthtimeMs: number }) => (s.ino ? `${s.ino} ${s.birthtimeMs}` : "");
+/** .git; a folder that a program makes again; by the person's own rule; a home folder's settings; the host's own folder; a desktop's
+ *  own files; a link or another thing that isn't a file; what can't be read; a folder with too many files for its list */
+export type LeftWhy = "git" | "made" | "rule" | "setting" | "own" | "junk" | "other" | "unreadable" | "full";
 export type Left = {
-  /** files over FILE_MAX: how many, their bytes, and the first ones' names */
-  big: number; bigBytes: number;
+  /** files over FILE_MAX: how many, their bytes, and the largest (an older host doesn't say) */
+  big: number; bigBytes: number; bigs?: { path: string; size: number }[];
   /** links and other things that aren't files */
   other: number;
   /** files and folders that couldn't be read */
   unreadable: number;
-  /** folders left out by a rule */
-  folders: number;
+  /** folders left out by a rule; and how many of them are .git (an older host doesn't say) */
+  folders: number; git?: number;
   /** folders whose own files, with the folders in them, are more than a folder's list can have (LIST_MAX): those files are left
    *  out, and how many that is; the folders in them are saved */
   full: number; fullFiles: number;
+  /** everything that's left out but the files over FILE_MAX, by reason: how many, and the first ones' names (an older host doesn't say) */
+  out?: { why: LeftWhy; n: number; paths: string[] }[];
+  /** folders with nothing in them, when a copy has no room for them all: how many (else they're saved) */
+  empty?: number;
   /** (the full folders first) */
   names: { path: string; why: "big" | "other" | "unreadable" | "full" }[];
 };
@@ -158,6 +165,10 @@ export type WalkOptions = {
   file?: (f: Found) => void;
   /** each folder walked, with its path from the top and which one it is */
   folder?: (abs: string, rel: string, id: string) => void;
+  /** each file or folder left out by a rule (the person's, or one of this file's), all of them: not what can't be read or saved */
+  ruledOut?: (path: string) => void;
+  /** each folder with nothing at all in it, when there's room for them */
+  empty?: (rel: string) => void;
   ms?: number; max?: number; list?: number; signal?: AbortSignal;
   /** go on past what can be saved, and give how many files of that are right in each folder */
   own?: (rel: string, files: number) => void;
@@ -169,12 +180,17 @@ export type WalkOptions = {
 export async function walk(root: string, rules: Rules, o: WalkOptions = {}): Promise<Walked> {
   const out: Walked = { files: 0, bytes: 0, left: noneLeft(), stopped: null, counted: true, full: new Map(), wide: [], folders: 0, unknown: new Set(), unknownIds: new Set(), big: new Map() };
   const skip = matcher(rules.skip), end = o.ms ? Date.now() + o.ms : Infinity, max = o.max ?? FILES_MAX, most = o.list ?? LIST_MAX;
-  const note = (path: string, why: Left["names"][number]["why"]) => { if (out.left.names.length < NAMED) out.left.names.push({ path, why }); };
+  /** (kept to twice as many, now and then cut to the largest) */
+  const large: { path: string; size: number }[] = [], cut = (n: number) => { if (large.length > n) { large.sort((a, b) => b.size - a.size); large.length = BIGS; } };
+  const big = (path: string, size: number) => { large.push({ path, size }); cut(2 * BIGS); };
+  const why = new Map<LeftWhy, { why: LeftWhy; n: number; paths: string[] }>();
+  const say = (path: string, w: LeftWhy, n = 1) => { let x = why.get(w); if (!x) why.set(w, (x = { why: w, n: 0, paths: [] })); x.n += n; if (x.paths.length < EACH) x.paths.push(path); if (w !== "other" && w !== "unreadable" && w !== "full") o.ruledOut?.(path); };
+  const note = (path: string, why: Left["names"][number]["why"]) => { if (why !== "big") say(path, why); if (out.left.names.length < NAMED) out.left.names.push({ path, why }); };
   const lookAt = (abs: string) => { try { return idOf(lstatSync(abs)); } catch { return ""; } };
   const unknown = (rel: string, id: string) => { out.unknown.add(rel); if (id) out.unknownIds.add(id); };
   /** a folder (after the one it's in): how long its list is, its own files' part of that, how many and how big they are, and
    *  themselves, where they're asked for and may be saved */
-  type Dir = { rel: string; up: Dir | null; list: number; own: number; n: number; bytes: number; files: Found[]; some: boolean };
+  type Dir = { rel: string; up: Dir | null; list: number; own: number; n: number; bytes: number; files: Found[]; some: boolean; /** nothing at all is in it; it has nothing to save but folders like that; what these take in its list */ empty: boolean; bare: boolean; more: number };
   const dirs: Dir[] = [];
   /** files in folders that have room for them, whatever is in those below */
   let sure = 0;
@@ -189,21 +205,30 @@ export async function walk(root: string, rules: Rules, o: WalkOptions = {}): Pro
   };
   /** What there is to save in the folders seen: from the last, so that what's below one is known before it is. */
   const ended = (counted: boolean): Walked => {
-    const full: Left["names"] = [];
-    let has = 0;
+    const full: Left["names"] = [], empty: string[] = [];
+    let has = 0, bare = 0, wide = false;
     for (let i = dirs.length - 1; i >= 0; i--) {
       const d = dirs[i];
       if (d.n && d.list > most) {
-        out.full.set(d.rel, d.n); out.left.full++; out.left.fullFiles += d.n; full.push({ path: d.rel || ".", why: "full" });
+        out.full.set(d.rel, d.n); out.left.full++; out.left.fullFiles += d.n; full.push({ path: d.rel || ".", why: "full" }); say(d.rel || ".", "full");
         d.list -= d.own; d.n = d.bytes = 0; d.files = [];
       }
       if (d.list > most) out.wide.push(d.rel);
-      if (d.up && (d.n || d.some)) { has++; d.up.some = true; d.up.list += folderEntry(d.rel.slice(d.rel.lastIndexOf("/") + 1)); }
+      const entry = folderEntry(d.rel.slice(d.rel.lastIndexOf("/") + 1));
+      if (d.empty) empty.push(d.rel);
+      if (d.up && (d.n || d.some)) { has++; d.up.some = true; d.up.list += entry; }
+      else if (d.up && (d.empty || d.bare)) { bare++; d.up.bare = true; d.up.more += entry; }
+      if (d.list + d.more > most) wide = true;
       out.files += d.n; out.bytes += d.bytes;
     }
+    if (why.size) out.left.out = [...why.values()];
+    if (large.length) { cut(BIGS); out.left.bigs = large.sort((a, b) => b.size - a.size); }
     out.left.names = [...full.reverse(), ...out.left.names].slice(0, NAMED);
     out.counted = counted;
     out.stopped = out.files > max || out.files + has > 2 * max || out.wide.length ? "files" : counted ? null : "time";
+    // (they never keep a file from being saved)
+    if (empty.length && (wide || out.files + has + bare > 2 * max)) out.left.empty = empty.length;
+    else if (out.stopped !== "files") for (const d of empty.reverse()) o.empty?.(d);
     for (const d of dirs) { if (d.n) o.own?.(d.rel, d.n); if (out.stopped !== "files") for (const f of d.files) o.file?.(f); }
     return out;
   };
@@ -216,33 +241,35 @@ export async function walk(root: string, rules: Rules, o: WalkOptions = {}): Pro
       if (up && !id && (e as NodeJS.ErrnoException).code !== "ENOENT") unknown(up.dir.rel, up.id);
       out.left.unreadable++; unknown(rel, id); note(rel, "unreadable"); continue;
     }
-    if (rules.never.some((n) => under(real, n))) continue;
+    if (rules.never.some((n) => under(real, n))) { say(rel || ".", "own"); continue; }
     let names;
     try { names = readdirSync(abs, { withFileTypes: true }); } catch (e) {
       if (!rel) throw e;
       out.left.unreadable++; unknown(rel, id); note(rel, "unreadable"); continue;
     }
-    if (rel && names.some((e) => e.name === "CACHEDIR.TAG") && marked(abs)) { out.left.folders++; continue; }
+    if (rel && names.some((e) => e.name === "CACHEDIR.TAG") && marked(abs)) { out.left.folders++; say(rel, "made"); continue; }
     // (a virtual environment, whatever it's called)
-    if (rel && names.some((e) => e.name === "pyvenv.cfg")) { out.left.folders++; continue; }
+    if (rel && names.some((e) => e.name === "pyvenv.cfg")) { out.left.folders++; say(rel, "made"); continue; }
     out.folders++;
     o.folder?.(abs, rel, id);
     const inHome = rules.homes.some((h) => under(real, h) && under(h, real));
     names.sort((a, b) => (a.name < b.name ? 1 : -1));
-    const dir: Dir = { rel, up: up?.dir ?? null, list: 0, own: 0, n: 0, bytes: 0, files: [], some: false };
+    const dir: Dir = { rel, up: up?.dir ?? null, list: 0, own: 0, n: 0, bytes: 0, files: [], some: false, empty: !!rel && !names.length, bare: false, more: 0 };
+    // (one with nothing but what's never saved isn't empty)
+    if (rel && names.length && names.every((e) => JUNK.test(e.name) && !e.isDirectory())) out.left.folders++;
     dirs.push(dir);
     let below = 0;
     for (const e of names) {
       const path = rel ? `${rel}/${e.name}` : e.name;
       if (await late()) return ended(false);
-      if (inHome && settings(join(real, e.name), rules.homes)) { if (e.isDirectory()) out.left.folders++; continue; }
-      if (JUNK.test(e.name) || skip(path, e.name)) { if (e.isDirectory()) out.left.folders++; continue; }
-      if (e.name === ".git" && !rules.git) { out.left.folders++; continue; }
+      if (inHome && settings(join(real, e.name), rules.homes)) { if (e.isDirectory()) out.left.folders++; say(path, "setting"); continue; }
+      if (JUNK.test(e.name) || skip(path, e.name)) { if (e.isDirectory()) out.left.folders++; say(path, JUNK.test(e.name) ? "junk" : "rule"); continue; }
+      if (e.name === ".git" && !rules.git) { out.left.folders++; out.left.git = (out.left.git ?? 0) + 1; say(path, "git"); continue; }
       // (a name that isn't UTF-8 reads back with the replacement character: it can't be told from another)
       if (e.name.includes("\ufffd")) { out.left.unreadable++; note(path, "unreadable"); continue; }
       if (e.isDirectory()) {
         if (o.only) continue;
-        if (REMADE.has(e.name)) { out.left.folders++; continue; }
+        if (REMADE.has(e.name)) { out.left.folders++; say(path, "made"); continue; }
         if (depth >= DEPTH_MAX) { out.left.unreadable++; note(path, "unreadable"); continue; }
         stack.push({ rel: path, depth: depth + 1, up: { id, dir } }); below += folderEntry(e.name);
         continue;
@@ -260,7 +287,7 @@ export async function walk(root: string, rules: Rules, o: WalkOptions = {}): Pro
       if (!st.isFile()) continue;
       const f: Found = { path, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, id: idOf(st), mode: st.mode & 0o7777 };
       if (o.only) { o.only.each(f); continue; }
-      if (st.size > FILE_MAX) { out.left.big++; out.left.bigBytes += st.size; out.big.set(path, { id: f.id, ctimeMs: st.ctimeMs }); note(path, "big"); continue; }
+      if (st.size > FILE_MAX) { out.left.big++; out.left.bigBytes += st.size; out.big.set(path, { id: f.id, ctimeMs: st.ctimeMs }); note(path, "big"); big(path, st.size); continue; }
       dir.n++; dir.bytes += st.size; dir.own += fileEntry(e.name, st.size);
       // (more than that, and they're left out, or it's more than can be saved: either way none of them is asked for)
       if (o.file && dir.own <= most && dir.n <= max) dir.files.push(f); else dir.files = [];

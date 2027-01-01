@@ -43,7 +43,7 @@ import type { WatchReach } from "./reach.ts";
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 /** A backstop against a runaway agent, not a quota: watches and sensors on one host, together. */
-export const BACKSTOP = 2000;
+export const BACKSTOP = 10_000;
 /** A watch's longest life (an agent may ask for less); a reminder that repeats ends then too. */
 export const MAX_DAYS = 30;
 export const KINDS = ["pr", "repo", "time", "file"] as const;
@@ -52,15 +52,19 @@ export const PR_EVENTS = ["head", "checks", "closed", "comment", "label"] as con
 export const REPO_EVENTS = ["issue", "pr", "release", "push"] as const;
 /** one wake's line, at most */
 export const WAKE_CHARS = 32_000;
-const PAGE = 100, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500, MAX_TAKEN = 5000, MAX_TRIES = 4;
+const PAGE = 100, MESSAGE_CHARS = 56_000, MAX_HELD = 2000, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500, MAX_TAKEN = 5000, MAX_TRIES = 4;
 /** One conversation's live watches at most (one agent's runaway can't use the host's backstop alone). */
-export const PER_CONVERSATION = 200;
+export const PER_CONVERSATION = 1000;
 
+/** how long GitHub can't be read before a watch's agent is told */
+const BLIND_MS = 30 * 60_000;
 export type Watch = {
   id: string; chat: string; kind: WatchKind; created: number; until: number | null;
   state: "armed" | "ended"; ended?: string;
   spec: Record<string, any>; seen?: Record<string, any>;
   last?: { at: number; what: string }; fired?: number[];
+  /** since when GitHub couldn't be read for it; told: its agent knows */
+  blind?: { since: number; told?: true };
 };
 /** from: the watch it's from, when it says what was read (asked again as it goes: reach.ts) */
 type From = { watch: string; kind: WatchKind; path?: string };
@@ -80,7 +84,8 @@ type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; 
   asked?: Record<string, Held[]> };
 type Sent = { id: string; lines: Held[]; lost?: number };
 /** What may go into a running turn: what a watch says, a reminder too, and what its sender says may. (What went into one already has a turn of its own.) */
-const joins = (h: Held) => (!!h.into || !!h.job || !!h.from) && !h.fresh && !h.again;
+// (a program's message too that an older version held for the turn's end: it may have waited for hours)
+const joins = (h: Held) => (!!h.into || !!h.job || !!h.from || h.key.startsWith("program-")) && !h.fresh && !h.again;
 /** Of what's held, what goes into a running turn now: nothing goes past an earlier line of the same watch, sensor or job that waits. */
 const goInto = (all: Held[], may: (h: Held) => boolean): Held[] => {
   const waits = new Set<string>(), of = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor|job) (\w+)/.exec(h.line)?.[1] ?? h.key;
@@ -163,7 +168,9 @@ export type WatchesOptions = {
   fits?: (chat: string, key: string) => boolean;
   /** what a conversation's wakes wait for in the ordinary way: the turn that runs, or the host's own
    *  restart; refused: its provider refuses whatever it's asked, and the person knows that they wait */
-  waits?: (chat: string) => "turn" | "restart" | "refused" | null;
+  waits?: (chat: string) => "turn" | "restart" | "refused" | /** its turns come together now (chats/turn-rate.ts) */ "many" | null;
+  /** …and when the next one may begin */
+  turnAt?: (chat: string) => number;
   budget?: WakeBudget;
   /** the turn a conversation's agent runs, by its id; and what became of one: over, however it ended, cut off by the host's
    *  own end, or null: it runs yet, or isn't known */
@@ -270,6 +277,8 @@ export function openWatches(o: WatchesOptions) {
     return any;
   }
   const checks = new Map<string, { at: number; ok: boolean; error?: string }>();
+  /** the first looks of new watches that are under way */
+  const first = new Map<string, Promise<void>>();
   const sources: (() => WakeSource[])[] = [];
   // (stopped: nothing more is checked, sent or written (a poll still under way finds it and drops what it read), but
   //  for the one save stop makes)
@@ -572,6 +581,7 @@ export function openWatches(o: WatchesOptions) {
       if (!lines.some((h) => may.has(h))) { all = [...may, ...all.filter((h) => !may.has(h))]; lines = batch(all); }
     }
     if (!into && !lines[0].fresh && o.waits?.(chat) === "refused") return false;
+    if (!into && o.waits?.(chat) === "many") return false;
     // (one counted already, going again after a stop, isn't held for the budget it was counted in)
     const id = idOf(lines);
     if (o.budget && !(pend && o.budget.paid(chat, id))) {
@@ -636,6 +646,9 @@ export function openWatches(o: WatchesOptions) {
     if (stopped || !st.held[chat]?.length || !st.sent?.[chat]) return;
     setTimeout(() => { if (sendHeld(chat)) changed(); }, 0);
   }
+  /** A conversation's turn has ended: what waits for it goes now, not at the next tick, or whatever comes within those seconds
+   *  begins the next turn before it, each time again with an agent that much is written to. */
+  function turnOver(chat: string) { if (!stopped && st.held[chat]?.length && sendHeld(chat)) changed(); }
   /** Held wakes sent where they can go now (on resume, as a turn ends, as the budget's window rolls). */
   function release() {
     settle();
@@ -651,6 +664,16 @@ export function openWatches(o: WatchesOptions) {
   // (a new watch's first look is read fresh, never an older cached read: its baseline is what's there as it's armed)
   const ghJson = (argv: string[], ms: number, fresh = false) => o.checker.ghJson(argv, fresh ? 0 : o.every?.read ?? Math.max(0, ms - 1000));
   const halted = () => stopped || st.paused || !!o.halted?.();
+  /** How a look at GitHub went. One that hasn't worked for BLIND_MS is told to its agent, once till one works again: it would
+   *  go on waiting for what nobody sees. */
+  function looked(w: Watch, error?: string) {
+    checks.set(w.id, error === undefined ? { at: now(), ok: true } : { at: now(), ok: false, error });
+    if (error === undefined) { if (w.blind) { delete w.blind; saveSoon(); } return; }
+    if (!w.blind) { w.blind = { since: now() }; saveSoon(); }
+    if (w.blind.told || now() - w.blind.since < BLIND_MS) return;
+    w.blind.told = true; saveSoon();
+    wake(w.chat, `[watch ${w.id}] ${what(w)}: it hasn't been able to look since ${utc(w.blind.since)}: ${quote(error, 200)}. It goes on trying, and says nothing more of that. Look yourself if you wait for it.`, fromOf(w));
+  }
   // (a timer's poll is skipped while one runs; pollNow waits for it, then polls itself, so what it asks for is read
   //  after it was asked)
   let prsBusy: Promise<void> | null = null, reposBusy: Promise<void> | null = null;
@@ -673,8 +696,8 @@ export function openWatches(o: WatchesOptions) {
       checkReach();
       for (const w of ws) {
         if (w.state !== "armed") continue;
-        if (r.status !== "ok" || !isObj(r.json)) { checks.set(w.id, { at: now(), ok: false, error: r.status === "ok" ? "gh's answer wasn't an object" : r.error }); continue; }
-        checks.set(w.id, { at: now(), ok: true });
+        if (r.status !== "ok" || !isObj(r.json)) { looked(w, r.status === "ok" ? "gh's answer wasn't an object" : r.error); continue; }
+        looked(w);
         prSeen(w, r.json);
       }
     }
@@ -767,7 +790,7 @@ export function openWatches(o: WatchesOptions) {
         const ev: string[] = w.spec.events, b = w.spec.branch ?? w.seen?.branch;
         const keys = [...(ev.includes("issue") ? ["issues"] : []), ...(ev.includes("pr") ? ["pulls"] : []), ...(ev.includes("release") ? ["releases"] : []), ...(ev.includes("push") ? [b ? `branch:${b}` : "repo"] : [])];
         const bad = keys.filter((k) => failed[k] !== undefined);
-        checks.set(w.id, bad.length ? { at: now(), ok: false, error: `${bad.join(", ")}: ${failed[bad[0]]}` } : { at: now(), ok: true });
+        looked(w, bad.length ? `${bad.join(", ")}: ${failed[bad[0]]}` : undefined);
         repoSeen(w, repo, got);
       }
     }
@@ -956,7 +979,7 @@ export function openWatches(o: WatchesOptions) {
     /** A new watch for a conversation, validated; or why not. Written before it's armed. */
     add(chat: string, spec: unknown): { ok: true; watch: Watch; text: string } | { ok: false; why: string } {
       const live = armed().length + (o.others?.() ?? 0);
-      if (live >= BACKSTOP) return { ok: false, why: `this computer has ${BACKSTOP} watches and sensors, a backstop against a runaway agent (not a quota). End ones you no longer need (watches lists yours), or ask the person` };
+      if (live >= BACKSTOP) return { ok: false, why: `this computer has ${BACKSTOP} watches and sensors, a backstop against a runaway agent (not a quota). End ones you no longer need (watches lists yours)` };
       if (armed().filter((w) => w.chat === chat).length >= PER_CONVERSATION) return { ok: false, why: `this conversation has ${PER_CONVERSATION} live watches; end ones you no longer need (watches lists them)` };
       // (GitHub its agent may not read: that is said first, not what else is amiss)
       let given = spec;
@@ -987,11 +1010,18 @@ export function openWatches(o: WatchesOptions) {
       // (the baseline at once, so what happens from now on is seen; while the person pauses, nothing is read: the
       //  first look comes after they resume)
       if (!st.paused) {
-        if (w.kind === "pr") void pollPrs([`${w.spec.repo}#${w.spec.number}`]);
-        if (w.kind === "repo") void pollRepos([w.spec.repo]);
+        const look = w.kind === "pr" ? pollPrs([`${w.spec.repo}#${w.spec.number}`]) : w.kind === "repo" ? pollRepos([w.spec.repo]) : undefined;
+        if (look) first.set(w.id, look.catch(() => {}).finally(() => first.delete(w.id)));
         if (w.kind === "file" && missing) fileSeen(w);
       }
       return { ok: true, watch: w, text: `Watching: ${describe(w)}. You'll get a message from Sagebrush when it fires; you don't need to check.${missing ? ` There's no file there now: every line counts once it appears. If you meant another file, unwatch this and give its ${names ? "address" : "path"}.` : ""}` };
+    },
+    /** Why a new watch's first look at GitHub didn't work, once that's known, `ms` at most; "": it did, or it isn't known yet. */
+    async cantLook(id: string, ms = 8000): Promise<string> {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([first.get(id), new Promise((r) => { t = setTimeout(r, ms); })]); clearTimeout(t);
+      const c = checks.get(id);
+      return c && !c.ok ? c.error ?? "it isn't known why" : "";
     },
     /** End a watch: an agent its own conversation's (chat), the person any (chat null). Written before it ends. */
     cancel(chat: string | null, id: string): boolean {
@@ -1036,7 +1066,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved, hasWake, given, shown, news, readOn,
+    wake, wakeSaved, hasWake, given, shown, news, readOn, turnOver,
     /** Whether that wake is on its way: not when the person paused them, or a provider refuses the conversation's messages. */
     waking: (chat: string, key: string) => !st.paused && !!st.held[chat]?.some((h) => h.key === key) && o.waits?.(chat) !== "refused",
     isPaused: () => st.paused,
@@ -1067,6 +1097,7 @@ export function openWatches(o: WatchesOptions) {
         if (spent) return is("limit", spent.why, { limit: { of: spent.of, used: spent.used, limit: spent.limit } });
         if (wait === "restart") return is("restart", WAITING);
         if (f) return is("failing", f.saving ? `delivery failed: ${SAVE_FAILED}, trying again` : "delivery failed; trying again", { since: f.since, error: f.error });
+        if (wait === "many") return is("later", WAITING, { until: o.turnAt?.(conversation) || now() });
         return wait === "turn" ? is("busy", WAITING, !st.sending[conversation] && !st.sent?.[conversation] && o.into && o.takes?.(conversation) && l.every(joins) ? { minute: true } : {}) : until > now() ? is("later", WAITING, { until }) : free ? is("later", WAITING, { until: free, turns: FILE_WAKES_PER_HOUR, ...(frees.some((t) => t > free) ? { first: true as const } : {}) }) : is("soon", WAITING);
       });
     },

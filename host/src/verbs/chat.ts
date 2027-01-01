@@ -106,13 +106,19 @@
 //   chat.clear {conversation, stop?}                       -> {cleared}   (its agent starts afresh at the next message;
 //                                                             the log stays, with a chat.cleared event; stop: a running
 //                                                             turn is stopped first, else it's refused while one runs)
-//   chat.afresh {conversation, turn, again?}               -> {cleared}   (one whose `stopped` has `afresh`: cleared, and its
+//   chat.afresh {conversation, turn, again?, note?, signed?, tz?} -> {cleared, why?}   (one whose `stopped` has `afresh`: cleared, and its
 //                                                             agent asked to go on. turn: that stopped one, as the person
-//                                                             saw it; again: with the messages it had; false: it's no
-//                                                             longer so)
-//   chat.back {conversation, turn}                          -> {back, soon?}   (one whose `stopped`, or `refused`, has `back`:
+//                                                             saw it; again: with the messages it had; note: the
+//                                                             person's own words to begin with, a message of theirs with
+//                                                             the id note-<turn> (signed: as chat.send's, for that id);
+//                                                             false: it's no longer so. why: "done" already, a "newer"
+//                                                             turn began, or it's "gone")
+//   chat.afreshNote {conversation, turn}                    -> {note}   (a beginning for that note, from the log: files,
+//                                                             names, times and numbers, nothing that was said. "": none)
+//   chat.back {conversation, turn, to?}                     -> {back, soon?, why?}   (one whose `stopped`, or `refused`, has `back`:
 //                                                             its agent's context is that of the end of that earlier turn
-//                                                             again. turn, false: as chat.afresh. soon: once the turn that
+//                                                             again. to: another of those it offers (`earlier`).
+//                                                             turn, false, why: as chat.afresh. soon: once the turn that
 //                                                             runs has ended, before the next message is given; it doesn't
 //                                                             if that one ends well, and one that is to be tried
 //                                                             again is, first)
@@ -148,7 +154,7 @@ import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
 import { AccountError } from "../agents/accounts.ts";
 import { type CallContext, int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
-import { MAX_MESSAGE, TurnOver } from "../chats/chats.ts";
+import { MAX_MESSAGE, noteId, TurnOver } from "../chats/chats.ts";
 import { CHAT_ALL, QUERY_MAX, type ChatIndex } from "../chats/search-index.ts";
 import type { ListChanges } from "../chats/list-changes.ts";
 import type { Models } from "../agents/models.ts";
@@ -222,7 +228,7 @@ export const listed = (chats: Chats) => {
 };
 
 export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null, /** the device that calls, from its connection */ by: (ctx: CallContext) => By | undefined = () => undefined, lists?: ListChanges,
-  /** what else archiving one stops, and whether it can have its name again */ archive?: { running(chat: string): { watches: number; sensors: number; jobs: number }; returning(chat: string, handle?: string): { ok: true } | { ok: false; why: string } },
+  /** what else archiving one stops, and whether it can have its name again */ archive?: { running(chat: string): { watches: number; sensors: number; jobs: number }; returning(chat: string, handle?: string): { ok: true } | { ok: false; why: string }; /** why a Stop may not hold over a restart */ unstopped?(chat: string): string | null },
   /** this host, as a browser signs for it, and the signing keys of the device that calls (xchat/signed.ts) */ signing?: { host: string; hostKey: string; keys: (ctx: CallContext) => string[] }) {
   const stamp = (ctx: CallContext, chat: string, m: { id: string; text: string }, s: unknown) => { const x = signing && s !== undefined ? keepStamp({ host: signing.host, hostKey: signing.hostKey, chat, id: m.id }, m.text, s, signing.keys(ctx)) : undefined; return x ? { stamp: x, ...(x === "wrong" ? {} : { stampHost: [signing!.host, signing!.hostKey] as [string, string] }) } : {}; };
   const known = (c: string) => { const l = chats.get(c); if (!l && chats.archivedAt(c) !== undefined) throw new VerbError(ERR.NOT_ALLOWED, "this chat is archived: take it back out first"); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation here"); return l; };
@@ -366,7 +372,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   t.register({
     name: "chat.interrupt",
     params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }) }; },
-    handler: (p) => { known(p.conversation); return { interrupted: chats.interrupt(p.conversation, p.turn) }; },
+    handler: (p) => { known(p.conversation); const interrupted = chats.interrupt(p.conversation, p.turn), why = archive?.unstopped?.(p.conversation); if (why) throw new Error(why); return { interrupted }; },
   });
   t.register({
     name: "chat.retry",
@@ -421,29 +427,38 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       try { return { cleared: await chats.clear(p.conversation, p.stop) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
     },
   });
+  // (a note is a message of the person's: whoever may not call chat.send may not call this either. test-goes-back.mjs holds the two together)
   t.register({
     name: "chat.afresh",
     params: (raw) => {
       const o = obj(raw);
       if (typeof o.turn !== "string" || !o.turn || o.turn.length > 64) throw new VerbError(ERR.BAD_PARAMS, "turn: the stopped turn's id");
       if (o.again !== undefined && typeof o.again !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "again: true or false");
-      return { conversation: convOf(o), turn: o.turn, again: o.again === true };
+      const note = o.note === undefined ? "" : str(o, "note", { max: MAX_MESSAGE, def: "" });
+      return { conversation: convOf(o), turn: o.turn, again: o.again === true, note: note.trim() ? note : undefined, tz: o.tz, signed: o.signed };
     },
-    handler: async (p) => {
+    handler: async (p, ctx) => {
       known(p.conversation);
-      try { return { cleared: await chats.clearAndGoOn(p.conversation, p.turn, p.again) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
+      const note = p.note === undefined ? undefined : { text: p.note, by: by(ctx), ...stamp(ctx, p.conversation, { id: noteId(p.turn), text: p.note }, p.signed), ...inZone(ctx, p.tz) };
+      try { return await chats.clearAndGoOn(p.conversation, p.turn, p.again, note) ? { cleared: true } : { cleared: false, why: chats.whyNot(p.conversation, p.turn) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
     },
+  });
+  t.register({
+    name: "chat.afreshNote",
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: str(o, "turn", { max: 64 }) }; },
+    // (a help, never in the way of clearing)
+    handler: (p) => { known(p.conversation); try { return { note: chats.afreshNote(p.conversation, p.turn) }; } catch { return { note: "" }; } },
   });
   t.register({
     name: "chat.back",
     params: (raw) => {
       const o = obj(raw);
       if (typeof o.turn !== "string" || !o.turn || o.turn.length > 64) throw new VerbError(ERR.BAD_PARAMS, "turn: the stopped turn's id");
-      return { conversation: convOf(o), turn: o.turn };
+      return { conversation: convOf(o), turn: o.turn, to: o.to === undefined ? undefined : str(o, "to", { max: 64 }) };
     },
     handler: async (p) => {
       known(p.conversation);
-      try { return (await chats.backTo(p.conversation, p.turn).then((r) => (r === "soon" ? { back: true, soon: true } : { back: r }))); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
+      try { const r = await chats.backTo(p.conversation, p.turn, p.to); return r === "soon" ? { back: true, soon: true } : r ? { back: true } : { back: false, why: chats.whyNot(p.conversation, p.turn) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
     },
   });
   t.register({

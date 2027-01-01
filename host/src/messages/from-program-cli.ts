@@ -16,7 +16,7 @@ export async function fromProgramCli(argv: string[]): Promise<void> {
   if (odd) usage(`there's no option ${odd.split("=")[0]}`);
   if (twice) usage(`${twice} is there twice`);
   // (never taken for less than it says)
-  if (got["--now"]) usage("--now isn't there yet: an agent in a turn gets a program's message as the turn ends");
+  if (got["--now"]) usage("there's no --now: an agent at work gets a program's message within its turn");
   if (names.length !== 1) usage("one list of names, with commas");
   if (Number(stdin) + Number(got["--file"] !== undefined) + Number(got["--text"] !== undefined) !== 1) usage("the message: --file, --text or -, one of them");
   const wait = Number(got["--wait"] ?? 20);

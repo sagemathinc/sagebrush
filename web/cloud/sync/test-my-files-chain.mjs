@@ -100,7 +100,7 @@ try {
   };
   ok(J(await call(s, "GET", "/api/sync/v1/e2e/volume-key")) === J({ status: 200, volumes: [] }), "no volume has a key in the chain yet");
   const kept = await store(made.vid);
-  ok(kept.status === 201 && J((await call(s, "GET", "/api/sync/v1/e2e/volume-key")).volumes) === J([{ vid: made.vid, epoch: 0 }]), `its key stored: listed, with the epoch it is sealed for (${kept.status} ${kept.message ?? ""})`);
+  ok(kept.status === 201 && J((await call(s, "GET", "/api/sync/v1/e2e/volume-key")).volumes) === J([{ vid: made.vid, epoch: 0, key_gen: 1, unsealed: [] }]), `its key stored: listed, with the epoch it is sealed for (${kept.status} ${kept.message ?? ""})`);
   ok(J((await call(await drive.signIn(B), "GET", "/api/sync/v1/e2e/volume-key")).volumes) === "[]", "another account sees none of them");
   await age(16 * 60_000);
   const late = await call(s, "PUT", "/api/sync/v1/e2e/volume-key/" + made.vid, {});

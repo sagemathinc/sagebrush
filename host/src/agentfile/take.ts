@@ -123,7 +123,7 @@ export function openImport(o: {
       return at;
     },
     /** `u`: what the reading process wrote. */
-    async finish(id: string, u: Pick<Unpacked, "events" | "messages" | "asked" | "files" | "context" | "cleared" | "summary" | "end">): Promise<Taken> {
+    async finish(id: string, u: Pick<Unpacked, "events" | "messages" | "asked" | "files" | "context" | "cleared" | "summary" | "end" | "held">): Promise<Taken> {
       const p = pending.get(id);
       if (!p) throw new Error("that import isn't under way here any more: start it again");
       const { asked: a, at } = p, now = Date.now(), title = line(a.title) || "An imported agent";
@@ -152,7 +152,7 @@ export function openImport(o: {
           try { linkSync(s, join(at.files, f)); } catch (e) { if ((e as NodeJS.ErrnoException).code === "EEXIST") throw e; await copyFile(s, join(at.files, f), constants.COPYFILE_EXCL); }
         }
         rmSync(its, { recursive: true, force: true });
-        o.chats.adopt(at.chat, meta, u.asked);
+        o.chats.adopt(at.chat, meta, u.asked, !!u.held);
       } catch (e) { try { undo(id); } finally { drop(id); } throw e; }
       clearTimeout(p.timer); pending.delete(id);
       const unnamed = name(id), mine = o.messages.handleOf(id);

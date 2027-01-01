@@ -8,11 +8,12 @@
 // this browser's device signs it (POST token).  Errors are CloudError: the HTTP status, the route's code, and on a 409 from
 // commit the volume's current generation and snapshot (ConflictHead), so a caller knows what to pull before it merges.
 
-export type Head = { snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string };
+/** `key_gen`: the number of the key it is under (none: the volume's first), and `before` the list of what was before that key */
+export type Head = { snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string; key_gen?: number; before?: string };
 /** What a stale commit's 409 carries: the volume's current generation and snapshot, and nothing more (pull it whole
  *  with head() for the rest). */
 export type ConflictHead = { generation: number; snapshot: string | null };
-export type ObjectKind = "data" | "index" | "snapshots" | "keys";
+export type ObjectKind = "data" | "index" | "snapshots" | "keys" | "before";
 export type Commit = {
   push_id: string;
   base_generation: number;
@@ -23,6 +24,8 @@ export type Commit = {
   locator?: unknown;
   declared_bytes: number;
   on_conflict?: string;
+  key_gen?: number;
+  before?: string;
 };
 
 export type Full = { what: "stored" | "commits" | "day"; used: number; max: number; again_ms?: number };
@@ -34,6 +37,8 @@ export class CloudError extends Error {
   fromToken = false;
   /** the account's limits have no room for this push (code "full"): which one, what is used of it, and when a day's begins anew */
   full?: Full;
+  /** the index files a commit named that Cloud hasn't got (code "gone") */
+  absent?: string[];
   constructor(status: number, code: string, message: string, head?: ConflictHead) {
     super(message);
     this.name = "CloudError";
@@ -112,7 +117,7 @@ export class CloudClient {
 
   private async parse(r: Response): Promise<unknown> {
     if (r.ok) return r.json();
-    let e: { error?: { code?: string; message?: string; full?: Full }; head?: Head } = {};
+    let e: { error?: { code?: string; message?: string; full?: Full; absent?: unknown }; head?: Head } = {};
     try {
       e = (await r.json()) ?? {};     // (`null` is JSON too: #13440)
     } catch {
@@ -120,6 +125,7 @@ export class CloudClient {
     }
     const error = new CloudError(r.status, e.error?.code ?? "http", e.error?.message ?? `HTTP ${r.status}`, e.head);
     if (e.error?.full) error.full = e.error.full;
+    if (Array.isArray(e.error?.absent)) error.absent = e.error.absent.filter((x) => typeof x === "string");
     throw error;
   }
 
@@ -206,7 +212,7 @@ export class CloudClient {
   // ---- a push: its lease, its staged objects, its commit
   /** A lease to stage objects against base_generation.  The route grants it whatever the volume's generation is: a stale
    *  base is found at commit (a 409 carrying the current generation and snapshot). */
-  async push(vid: string, base_generation: number, o: { bytes?: number; deletes?: boolean } = {}): Promise<{ push_id: string; lease_ms: number; stored?: number; stored_max?: number }> {
+  async push(vid: string, base_generation: number, o: { bytes?: number; deletes?: boolean; key_gen?: number } = {}): Promise<{ push_id: string; lease_ms: number; stored?: number; stored_max?: number }> {
     return (await this.parse(await this.call("POST", `volumes/${CloudClient.vid(vid)}/pushes`, { json: { base_generation, ...o } }))) as { push_id: string; lease_ms: number; stored?: number; stored_max?: number };
   }
 
@@ -253,6 +259,6 @@ export class CloudClient {
     const said = r.status === 206 ? /^bytes (\d+)-(\d+)\/(\d+)$/.exec(r.headers.get("content-range") ?? "") : null;
     if (!said) { void r.body?.cancel().catch(() => {}); throw new CloudError(0, "invalid", "an object's length wasn't said"); }
     if ((await r.arrayBuffer()).byteLength !== 1) throw new CloudError(0, "invalid", "one byte was asked for");
-    return Number(said[1]) === last && Number(said[3]) === bytes;
+    return Number(said[1]) === last && Number(said[2]) === last && Number(said[3]) === bytes;
   }
 }

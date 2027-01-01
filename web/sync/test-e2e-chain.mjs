@@ -212,7 +212,7 @@ function account(id) {
 
 await section("the switch", async () => {
   const s = await enabled(A, "https://off.test");
-  for (const [m, path] of [["GET", "/api/sync/v1/e2e/chain"], ["POST", "/api/sync/v1/e2e/chain"], ["GET", "/api/sync/v1/e2e/wrapper?kind=recovery"], ["GET", "/api/sync/v1/e2e/keyring/1"], ["POST", `/api/sync/v1/e2e/enroll/${newId()}/1`]])
+  for (const [m, path] of [["GET", "/api/sync/v1/e2e/chain"], ["POST", "/api/sync/v1/e2e/chain"], ["GET", "/api/sync/v1/e2e/wrapper?kind=recovery&code=stays"], ["GET", "/api/sync/v1/e2e/keyring/1"], ["POST", `/api/sync/v1/e2e/enroll/${newId()}/1`]])
     ok((await (m === "GET" ? get(s, A, path, "https://off.test") : post(s, A, path, {}, "https://off.test"))).status === 404, `off: ${m} ${path.split("?")[0]} is a 404`);
 });
 
@@ -233,9 +233,11 @@ await section("the chain: genesis, add, remove", async () => {
   ok(wd.status === 200 && wd.wrapper === g.body.wrappers[0] && wd.epoch === 0, "the device's wrapper for epoch 0");
   const got = await E.openWrapper({ hpke, state: stA, ctx: WA.ctx, bytes: new TextEncoder().encode(wd.wrapper), me: { kind: "device", id: g.d.id, recipient: g.d.kem }, seen: () => false });
   ok(Buffer.from(got.S).equals(Buffer.from(g.ep.S)), "and it opens on the device to the epoch's secret");
-  const wr = await answer(await get(sA, A, "/api/sync/v1/e2e/wrapper?kind=recovery"));
+  const wr = await answer(await get(sA, A, "/api/sync/v1/e2e/wrapper?kind=recovery&code=stays"));
   ok(wr.status === 200 && wr.wrapper === g.body.wrappers[1], "the recovery key's wrapper, by account alone");
-  ok((await get(sA, A, `/api/sync/v1/e2e/wrapper?kind=recovery&id=${WA.ctx.account}`)).status === 400, "a caller's id for the recovery key is refused");
+  const older = await get(sA, A, "/api/sync/v1/e2e/wrapper?kind=recovery"), said = await older.json();
+  ok(older.status === 409 && said.error === "reload" && !("wrapper" in said), "a page that doesn't say it knows that a code stays gets none of it, and has to be loaded again", said);
+  ok((await get(sA, A, `/api/sync/v1/e2e/wrapper?kind=recovery&code=stays&id=${WA.ctx.account}`)).status === 400, "a caller's id for the recovery key is refused");
   ok((await get(sA, A, `/api/sync/v1/e2e/wrapper?kind=device&id=${newId()}`)).status === 404, "no wrapper for a device that isn't current");
   ok((await get(sA, A, "/api/sync/v1/e2e/wrapper?kind=device&id=x")).status === 400, "a malformed device id is refused");
 
@@ -339,7 +341,7 @@ await section("concurrency and restart", async () => {
   const wrappersBefore = (await seam(A, {})).e2e_wrappers;
   ok((await post(sA, A, "/api/sync/v1/e2e/chain", rp.body)).status === 201, "(the recovery code replaced)");
   stA = rp.next;
-  ok((await seam(A, {})).e2e_wrappers === wrappersBefore && (await answer(await get(sA, A, "/api/sync/v1/e2e/wrapper?kind=recovery"))).wrapper === rp.body.wrappers[0], "the new recovery key's wrapper replaces the old one's (one row per recipient)");
+  ok((await seam(A, {})).e2e_wrappers === wrappersBefore && (await answer(await get(sA, A, "/api/sync/v1/e2e/wrapper?kind=recovery&code=stays"))).wrapper === rp.body.wrappers[0], "the new recovery key's wrapper replaces the old one's (one row per recipient)");
   // the object restarts: its cache is gone, and the next append replays from storage
   await (await objectOf(A)).crash().catch(() => {});
   await until(async () => (await get(sA, A, "/api/sync/v1/e2e/chain")).status === 200);
@@ -767,7 +769,7 @@ await section("deleting the synced data keeps the chain; deleting the account do
   const s2 = await enabled(P);
   const ch = await answer(await get(s2, P, "/api/sync/v1/e2e/chain"));
   ok(ch.head?.seq === 1 && ch.head.hash === ad.next.head, "sync on again (a new generation): the same chain and head, so every device's pin still holds");
-  ok((await get(s2, P, "/api/sync/v1/e2e/wrapper?kind=recovery")).status === 200, "and recovery's wrapper is still there");
+  ok((await get(s2, P, "/api/sync/v1/e2e/wrapper?kind=recovery&code=stays")).status === 200, "and recovery's wrapper is still there");
   // CoCalc deletes the account: every E2E row goes
   const rid = crypto.randomUUID();
   ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: P, request_id: rid }))).status === 202, "(CoCalc deletes the account)");

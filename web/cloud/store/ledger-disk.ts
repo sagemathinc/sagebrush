@@ -35,9 +35,10 @@ export class FileLedgers {
       async get<T>(k: string) { const r = get.get(vol, k); return r ? (JSON.parse(r.v) as T) : undefined; },
       async put(k: string, v: unknown) { put.run(vol, k, JSON.stringify(v)); },
       async delete(k: string) { del.run(vol, k); },
-      async list<T>(prefix: string) {
+      async list<T>(prefix: string, after?: string, to?: string) {
         const m = new Map<string, T>();
-        for (const r of list.all(vol, prefix, prefix + "￿")) m.set(r.k, JSON.parse(r.v) as T);
+        // (no key holds a control character, so "\u0001" after one is before any other key)
+        for (const r of list.all(vol, after === undefined ? prefix : prefix + after + "\u0001", to === undefined ? prefix + "￿" : prefix + to + "\u0001")) m.set(r.k, JSON.parse(r.v) as T);
         return m;
       },
     };
@@ -69,6 +70,7 @@ export class FileLedgers {
       reserve: (o) => this.run(bucket, volume, (c) => c.reserve(o)),
       setBudget: (b) => this.run(bucket, volume, (c) => c.setBudget(b)),
       adopt: (items) => this.run(bucket, volume, (c) => c.adopt(items)),
+      compare: (o) => this.run(bucket, volume, (c) => c.compare(o)),
       commit: (o, key) => this.run(bucket, volume, (c) => c.commit(o, key)),
       abandon: (id, refused) => this.run(bucket, volume, (c) => c.abandon(id, refused)),
       deleting: (key, epoch, alone) => this.run(bucket, volume, (c) => c.deleting(key, epoch, alone)),

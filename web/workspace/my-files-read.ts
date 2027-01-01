@@ -101,7 +101,7 @@ export class ReadBack {
       const head = await client.head(sync.vid);
       if (!head.snapshot) return;
       const repo = await open(), fetch = keepParts(volumeFetch(client, sync.vid));
-      await repo.loadIndex(head.index, fetch);
+      await repo.loadIndex(head.index, fetch, head);
       const snap = await repo.snapshot(head.snapshot, fetch);
       for (const [p, sha] of todo) {
         const here = await files.peek(p);
@@ -117,8 +117,8 @@ export class ReadBack {
   /** Those of `files` that Cloud can give back now, asked of its store itself, whatever was read back or is kept here: HEAD, no
    *  older than this browser has seen it, the index files and the snapshot it names, read and opened; in that each file with
    *  its bytes; and every pack that holds it, there and as long as the index says. One of these isn't there: NotWhole. Cloud
-   *  didn't answer, or not with that: any other error. */
-  async inCloud(files: ReadonlyMap<string, string>): Promise<Map<string, string>> {
+   *  didn't answer, or not with that: any other error. `at`: told how many of them were looked at. */
+  async inCloud(files: ReadonlyMap<string, string>, at?: (n: number) => void): Promise<Map<string, string>> {
     const { sync, client, open } = this.o, base = sync.agreed(), out = new Map<string, string>();
     if (!base) return out;
     let late: ReturnType<typeof setTimeout> | undefined, over = false, stop = (_: Error) => {};
@@ -136,14 +136,19 @@ export class ReadBack {
       if (!head.snapshot || !head.index.length) { if (base.snapshot || files.size) throw new NotWhole("HEAD names nothing"); return; }
       const read = volumeFetch(client, sync.vid), fetch = keepParts((key, range) => answer(read(key, range)));
       const repo = await answer(open());
-      await repo.loadIndex(head.index, fetch);
+      await repo.loadIndex(head.index, fetch, head);
       const snap = await repo.snapshot(head.snapshot, fetch), sizes = new Map<string, number>();
+      let n = 0;
       for (const [p, sha] of files) {
-        again(); // (what this browser has to do itself takes its time)
+        again(); // (what this browser has to do itself takes its time: again after each step)
+        at?.(n++);
         const here = await this.o.files.peek(p), packs = here?.sha === sha ? await repo.packs(snap, p, fetch) : null;
         if (!here || !packs) continue;
+        again();
+        const same = (await sha256(here.bytes)) === sha;
+        again();
         // (a document's text here isn't the volume's bytes, which are read)
-        if (!((await sha256(here.bytes)) === sha ? await repo.holds(snap, p, here.bytes, fetch) : (await sha256(await repo.read(snap, p, fetch))) === sha)) continue;
+        if (!(same ? await repo.holds(snap, p, here.bytes, fetch) : (await sha256(await repo.read(snap, p, fetch))) === sha)) continue;
         for (const x of packs) sizes.set(x.id, x.bytes);
         out.set(p, sha);
       }

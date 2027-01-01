@@ -7,7 +7,7 @@
 // - A read credential (readCredential): R2's temporary credential, signed locally (Cloudflare's local signing of R2
 //   temporary credentials: an HS256 JWT over the parent secret naming the bucket, the exact S3 actions and the exact
 //   paths), for GetObject and HeadObject only, on one volume's canonical objects only (its data/, index/, snapshots/,
-//   keys/ and sbx/ prefixes, its config and its HEAD), at most 15 minutes.  No write, no delete, no list, no staging,
+//   keys/, before/ and sbx/ prefixes, its config and its HEAD), at most 15 minutes.  No write, no delete, no list, no staging,
 //   no other volume: R2 refuses anything else.  The same scheme as the GPU control plane's storage mints
 //   (sagebrush-gpu packages/control/src/r2.ts).
 // - A read URL (presignGet): one SigV4 presigned GET per canonical object of one volume, at most 10 minutes, only
@@ -84,7 +84,7 @@ export function checksumHeader(name) {
 export function readPaths(vid) {
   if (!VID.test(vid)) throw new RangeError("a volume id");
   const p = `v/${vid}/`;
-  return { prefixPaths: ["data/", "index/", "snapshots/", "keys/", "sbx/"].map((d) => p + d), objectPaths: [p + "config", p + "HEAD"] };
+  return { prefixPaths: ["data/", "index/", "snapshots/", "keys/", "before/", "sbx/"].map((d) => p + d), objectPaths: [p + "config", p + "HEAD"] };
 }
 
 /** The endpoint's host: <account>.r2.cloudflarestorage.com. */
@@ -199,14 +199,14 @@ export async function presignPut(c, vid, push, name, size, now = Date.now(), not
   return { url, headers: { "x-amz-checksum-sha256": checksum }, expires_ms: signedAt + life * 1000 };
 }
 
-/** The canonical keys a read URL may name: an object of the volume's data/, index/, snapshots/ or keys/, a locator shard, or its config. */
+/** The canonical keys a read URL may name: an object of the volume's data/, index/, snapshots/, keys/ or before/, a locator shard, or its config. */
 export function readKey(vid, kind, id) {
   if (!VID.test(vid)) throw new RangeError("a volume id");
   if (kind === "config" && id === undefined) return `v/${vid}/config`;
   if (kind === "locator" && LOC_SHARD.test(id ?? "")) return `v/${vid}/sbx/loc/${id}`;
   if (!HEX64.test(id ?? "")) throw new RangeError("an object id");
   if (kind === "data") return `v/${vid}/data/${id.slice(0, 2)}/${id}`;
-  if (kind === "index" || kind === "snapshots" || kind === "keys") return `v/${vid}/${kind}/${id}`;
+  if (kind === "index" || kind === "snapshots" || kind === "keys" || kind === "before") return `v/${vid}/${kind}/${id}`;
   throw new RangeError("an object kind");
 }
 

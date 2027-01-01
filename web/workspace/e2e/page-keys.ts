@@ -10,7 +10,7 @@
 // enrollAtStart signs nothing and approve() throws (r12.2), which is the safe side.
 import type { DeviceInfo, PageKeys, PendingEnrollment, RefusedWhy, RemovalLeft, StartIntent, TokenUsedWarning } from "./page-keys-interface.ts";
 import { sameOrigin, type ChainDevice, type DeviceKeys, type Transport } from "./device-keys.ts";
-import { sealAgain } from "./volume-keys.ts";
+import { removeBrowser, sealAgain } from "./volume-keys.ts";
 import { fleetCore } from "../fleet/install.ts";
 import { LABELS } from "./labels.ts";
 
@@ -22,6 +22,7 @@ export const TOKEN_USED_TEXT = "A different machine tried to use this machine's 
 /** …with that device still there: the server wants a sign-in confirmed lately for a removal, or it couldn't be made now. */
 export const TOKEN_USED_SIGN_IN = "A different machine tried to use this machine's token. It is still one of your devices: confirm that it's you, then remove it. Stop this machine and start a new one.";
 export const TOKEN_USED_FAILED = "A different machine tried to use this machine's token. It is still one of your devices, because it couldn't be removed: try again. Stop this machine and start a new one.";
+export const TOKEN_USED_KEYS = "A different machine tried to use this machine's token. It is still one of your devices, and nothing was changed: the keys of some of your files couldn't be brought along. Try again, or remove it in Browsers and recovery, in your account's menu. Stop this machine and start a new one.";
 export const TOKEN_USED_NONE = "A different machine tried to use this machine's token. Don't approve it.";
 
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -176,7 +177,7 @@ export class PageKeysImpl implements PageKeys {
   async removeDevice(id: string, opts: { rotate: boolean; reason: "person" | "reservation-retired" | "token-used" }): Promise<RemovalLeft | null> {
     // (a removal always starts a new epoch, so the removed key gets nothing new: rotate false is refused, r3)
     if (opts?.rotate !== true) throw Object.assign(new Error("a removal always rotates the epoch"), { code: "bad_form" });
-    await this.#keys.removeDevice(id);
+    await removeBrowser(this.#keys, id);
     return this.finishRemoval();
   }
 
@@ -199,16 +200,16 @@ export class PageKeysImpl implements PageKeys {
     // (every current match is removed: N signs one key, so there is at most one, but more must not survive either)
     let left: RemovalLeft | null = null, there = false;
     try {
-      for (const { device: d } of atStart) if (d.removed === null) await this.#keys.removeDevice(d.id);
+      for (const { device: d } of atStart) if (d.removed === null) await removeBrowser(this.#keys, d.id);
     } catch (e) {
       // (the person is warned all the same, and told that it is still there)
       const code = (e as { code?: string })?.code;
-      if (code !== "device_unknown") { there = true; left = code === "sign_in" ? "sign_in" : "failed"; }
+      if (code !== "device_unknown") { there = true; left = code === "sign_in" || code === "keys_left" ? code : "failed"; }
     }
     if (atStart.length && !there) left = await this.finishRemoval();
     // (a report delivered again after the removal is on the chain, to this page or another: the same words, nothing signed)
     const hit = there ? null : atStart[0]?.device.id ?? null;
-    const text = there ? (left === "sign_in" ? TOKEN_USED_SIGN_IN : TOKEN_USED_FAILED) : hit ? TOKEN_USED_TEXT : TOKEN_USED_NONE;
+    const text = there ? (left === "sign_in" ? TOKEN_USED_SIGN_IN : left === "keys_left" ? TOKEN_USED_KEYS : TOKEN_USED_FAILED) : hit ? TOKEN_USED_TEXT : TOKEN_USED_NONE;
     const w: TokenUsedWarning = Object.freeze({ reservation, removed: hit, text, ...(left ? { left } : {}) });
     for (const cb of this.#usedCbs) cb(w);
     return w;

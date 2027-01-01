@@ -55,6 +55,29 @@ read: nothing is allowed because of it.
 - **A host put back to a version from before modes** leaves such a conversation closed, and its log says to upgrade: its
   `meta.json` is version 2. The others open as ever.
 
+### Web pages an agent wrote
+
+A web page (.html) opened beside a chat runs its scripts at once, or waits for the person's press. This host says which
+(`fs.runs`, `src/files/page-runs.ts`), since an agent that is held back can read more than it can send. A page waits:
+
+- in a folder where an agent on any mode but the default, or an open model, can write, or ever could since this host began to
+  keep a list of those (`state/page-writers.json`); in the temporary folders; and among the chats' attachments;
+- if the host's own tools wrote it for such an agent, wherever it is;
+- if it's older than that list, is reached through a link, or has a second name;
+- if any of that can't be told. Where the list can't be written, every page waits until the host has started again.
+
+The answer holds for one content: it comes with the SHA-256 of the bytes it was said of, and the page runs no others.
+
+A version from before this list (0.1.38) neither answers `fs.runs` nor adds to the list. After going back to one and updating
+again, the folders of the conversations that are there then are added at the start; a conversation that was begun on the older
+version and deleted there, or released from its mode, is missed. To have every page that's there by then wait, remove
+`state/page-writers.json` before the update: a new list is begun.
+
+Not seen: a page that the person, or an agent with full access, moved or copied out of such a folder (with git too); one a
+held agent wrote elsewhere with a command the person allowed, or Claude Code on Plan or Auto, which run some commands without
+asking; and what a program did that something other than this host held back. "At once" says where a page didn't come from, as
+far as is known here. It says nothing about what the page does.
+
 ## Turns
 
 A driver turns the program's output into the page's turn events (`src/agents/turn.ts`):
@@ -158,7 +181,13 @@ with no end in the log is one the host was killed in: the host never says that t
 it had received none. Another agent's message, a watch and a schedule never end a running turn: the message goes into it,
 the others wait for its end.
 
-**Another agent's message** goes into the turn its recipient runs, at once: its agent has it at its next step (Claude
+**When another agent's message is given** goes by its `priority` (`SOON` in `src/chats/chats.ts`). `urgent`: at once, also into a
+running turn. `normal`, or none: as the turn that runs ends; after 15 minutes it goes into that turn, with all else that waits, as
+one, under a line that says when they were sent and that none is urgent. `low`: with the next message, or into a running turn
+after 30 minutes; it wakes an agent that does nothing only after 2 hours. The person's words, wakes and what goes on by itself
+never wait for one of these. What a host before 0.1.39 sends has no `priority`, and is `normal`.
+
+**One that goes into a turn**: its agent has it at its next step (Claude
 Code, Codex, open models), quoted as ever and said to be that agent's, not the person's words. It's written down as on its
 way before it's given. Several can be on their way, in the order they were sent, up to 56,000 characters; the rest wait,
 and go in as those are read. None goes in while the agent waits for the person's permission, or before the turn takes

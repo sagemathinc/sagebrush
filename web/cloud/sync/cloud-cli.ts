@@ -58,7 +58,7 @@ export const CLI_ROUTES: readonly (readonly [method: string, path: RegExp])[] = 
   ["GET", new RegExp(`^device/volume-key/${V}$`)],
   ["GET", /^own$/],
   ["GET", new RegExp(`^volumes/${V}/(head|keys)$`)],
-  ["GET", new RegExp(`^volumes/${V}/objects/(config|(data|index|snapshots|keys)/${H})$`)],
+  ["GET", new RegExp(`^volumes/${V}/objects/(config|(data|index|snapshots|keys|before)/${H})$`)],
   ["POST", new RegExp(`^volumes/${V}/(pushes|commit|credentials|read-urls)$`)],
   ["POST", new RegExp(`^volumes/${V}/pushes/${V}/(renew|upload-urls)$`)],
   ["PUT", new RegExp(`^volumes/${V}/pushes/${V}/objects/${H}$`)],

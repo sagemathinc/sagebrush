@@ -1,7 +1,7 @@
 // ci: web-sync.1 order=65 runner=bun
 // A volume's key on a device (web/workspace/e2e/volume-wrap.ts; the Cloud drive's interfaces, §7): the vector the page,
 // the host and the CLI share, opened here with the page's own code; a key sealed for one epoch and again for the next;
-// and what a device refuses, whatever the server answers: another key generation, a commitment other than the first
+// and what a device refuses, whatever the server answers: a key no epoch has asked for yet, a commitment other than the first
 // seen, a wrap of another key, one made for another row, and the encoding before this one.
 //   bun web/workspace/test-volume-wrap.mjs
 import { readFileSync } from "node:fs";
@@ -18,7 +18,8 @@ const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + 
 const hex = (b) => Buffer.from(b).toString("hex"), un = (s) => new Uint8Array(Buffer.from(s, "hex"));
 const why = async (f) => { try { await f(); return "opened"; } catch (e) { return e.why ?? `${e.name}: ${e.message}`; } };
 /** This device's record of first-seen commitments, in memory. */
-const firstSeen = (init = {}) => { const m = new Map(Object.entries(init)); return { m, get: async (v) => m.get(v) ?? null, keep: async (v, c) => { if (!m.has(v)) m.set(v, c); return m.get(v); } }; };
+const firstSeen = (init = {}) => { const m = new Map(Object.entries(init)); return { m, get: async (v, n = 1) => m.get(at(v, n)) ?? null, keep: async (v, c, n = 1) => { if (!m.has(at(v, n))) m.set(at(v, n), c); return m.get(at(v, n)); } }; };
+const at = (v, n) => (n === 1 ? v : `${v}/${n}`);
 
 // (opened as the current epoch's, unless a case says which epoch is current)
 const openVolumeKey = (p) => openAt({ currentEpoch: p.keys.n, ...p });
@@ -90,6 +91,7 @@ const signed = async (account, b, over = {}) => verifyStrict(dev.raw, await volu
   const open = (seen, o = {}) => why(() => openAt({ keys: k0, currentEpoch: 7, vid, rows: [rowOf(c0)], seen, ...o }));
   const never = firstSeen();
   ok(await open(never) === "older_epoch_unseen" && never.m.size === 0, "an older epoch's row, for a volume this device never saw: refused, nothing kept");
+  ok(await open(firstSeen(), { heldSince: c0.epoch }) === "opened" && await open(firstSeen(), { heldSince: c0.epoch + 1 }) === "older_epoch_unseen" && await open(firstSeen(), { heldSince: Infinity }) === "older_epoch_unseen", "…but where nobody who had that epoch's keys has left since: it opens; an epoch too early for that is refused as before");
   ok(await open(firstSeen({ [vid]: c0.commitment })) === "opened", "(its control) a device that saw the volume before opens it, to seal it again");
   ok(await open(firstSeen({ [vid]: c0.commitment.replace(/^./, "_") })) === "other_commitment", "…unless it is another key than it saw");
   ok(await open(firstSeen(), { rows: [rowOf(c0), rowOf(c1)] }) === "older_epoch_unseen" && await open(firstSeen(), { keys: k7, rows: [rowOf(c0), rowOf(c1)] }) === "opened", "with the current epoch's row there too, that one opens and the older still doesn't");
@@ -113,12 +115,39 @@ const signed = async (account, b, over = {}) => verifyStrict(dev.raw, await volu
   ok(await why(() => store({ seen: s4, server: server([], (b) => ({ ...b, sealed: b64(new Uint8Array(93).fill(1)) })) })) === "wont_open" && s4.m.size === 0, "a stored row that doesn't open is found at once, nothing kept");
 }
 
+// ---- the next epochs' keys, each with its number
+{
+  const e1 = await deriveEpochKeys(new Uint8Array(32).fill(3), c0.account, 1), e2 = await deriveEpochKeys(new Uint8Array(32).fill(4), c0.account, 2);
+  const one = un(c0.mk), two = new Uint8Array(64).fill(2), seen = firstSeen(), row = (keys, mk, number) => put(keys, mk, firstSeen(), { number });
+  const rows = [rowOf(c0), await row(e1, one, 1), await row(e1, two, 2)], open = (number, keys = e1, r = rows, s = seen) => openVolumeKey({ keys, vid, rows: r, number, seen: s });
+  ok(rows[2].key_gen === 2 && rows[2].commitment !== await volumeKeyCommitment(c0.account, vid, two), "the second key's row says its number, and its commitment is bound to it");
+  ok(hex(await open(1)) === c0.mk && hex(await open(undefined)) === c0.mk && hex(await open(2)) === hex(two) && seen.m.size === 2, "each opens by its number, and each number's first commitment is kept by itself");
+  ok(await why(() => row(k0, two, 2)) === "other_generation" && await why(() => row(e1, two, 3)) === "other_generation" && await why(() => row(e1, two, 0)) === "other_generation", "no key is made whose epoch hasn't begun");
+  // (as whoever was removed when epoch 1 began could seal it, with the server)
+  const early = { ...rows[2], recipient_id: "0" };
+  ok(await why(() => open(2, e1, [rowOf(c0), early])) === "other_generation", "key 2 sealed for epoch 0 is refused, whatever else is in the answer");
+  ok(await why(() => open(1, e1, [...rows, { ...rows[2], key_gen: 9, recipient_id: "9" }])) === "other_generation", "nor does an epoch that the chain doesn't have make a later number good");
+  ok(await why(() => open(2, e1, [...rows.slice(0, 2), { ...rows[1], key_gen: 2 }], firstSeen())) === "wont_open", "the first key's row under the second's number doesn't open");
+  const three = new Uint8Array(64).fill(6), other = await row(e1, three, 2), otherwise = other.commitment;
+  ok(await why(() => open(2, e1, [...rows.slice(0, 2), other])) === "other_commitment" && await why(() => open(1, e1, [...rows, { ...other, recipient_id: "2" }])) === "other_commitment", "another key for a number already seen, or two for one number, is refused");
+  // (this browser was once given another first or second key than the others have: a later key, which the chain asks for now, opens
+  //  all the same, for its list says which was right; nothing else does)
+  { const last = await row(e2, three, 3), of = { [vid]: c0.commitment, [`${vid}/2`]: otherwise }, all = [...rows, await row(e2, two, 2), last], late = (n, currentEpoch = 2) => why(() => openAt({ keys: e2, currentEpoch, vid, rows: all, number: n, seen: firstSeen(of) }));
+    ok(await late(3) === "opened", "a later key opens where an earlier one isn't as this browser saw it first");
+    ok(await late(2) === "other_commitment" && await late(1) === "other_commitment", "an earlier one doesn't, nor one beside it");
+    ok(await why(() => openAt({ keys: e2, currentEpoch: 3, vid, rows: all, number: 3, seen: firstSeen({ ...of, [`${vid}/3`]: last.commitment }) })) === "other_commitment", "nor a later one that the chain has gone past"); }
+  // (a removal since: the second key is known here, or it isn't)
+  const later = (s) => why(() => openAt({ keys: e1, currentEpoch: 2, vid, rows, number: 2, seen: s }));
+  ok(await later(seen) === "opened" && await later(firstSeen({ [vid]: c0.commitment })) === "older_epoch_unseen", "a key of an epoch that is over opens only where that very key was seen");
+  ok(hex(await openVolumeKey({ keys: e2, vid, rows: [...rows, await row(e2, two, 2)], number: 2, seen: firstSeen() })) === hex(two), "sealed again for the next epoch it opens for a new browser too");
+}
+
 // ---- what a device refuses
 const other = new Uint8Array(64).fill(9), otherCommit = await volumeKeyCommitment(c0.account, vid, other);
 const otherRow = { ...rowOf(c0), sealed: b64(await wrapKey(k0.wrap, volumeKeyContext(c0.account, vid, 0), other)), commitment: otherCommit };
 {
   const open = (rows, seen = firstSeen()) => why(() => openVolumeKey({ keys: k0, vid, rows, seen }));
-  ok(await open([rowOf(c0, { key_gen: 2 })]) === "other_generation", "a row of key generation 2 is refused");
+  ok(await open([rowOf(c0, { key_gen: 2 })]) === "other_generation", "in epoch 0 a row of key 2 is refused");
   ok(await open([rowOf(c0), rowOf(c0, { key_gen: 2, recipient_id: "9" })]) === "other_generation", "and so is an answer that holds one beside a good row");
   ok(await open([rowOf(c0, { key_gen: "1" })]) === "other_generation", "a key generation that isn't a number is refused");
   const seen = firstSeen({ [vid]: c0.commitment });

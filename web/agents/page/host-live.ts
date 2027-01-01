@@ -16,6 +16,9 @@
 // moments of its own (never all of them at once), seldom while the page is in the background, and right away when the
 // network is back, the page is looked at again or the computer wakes. Not one that refused this browser, until the person
 // asks for it or pairs it again; nor one forgotten; nor so that the browser would ask the person something.
+// (first, as the modules that add to these may start before this one is through: told.ts)
+export { breaks, drops, onOurs, onRefused, openings, sayRefused } from "./told";
+import { breaks, drops, onOurs, onRefused, openings, sayRefused } from "./told";
 import { HOSTS_CHANGED, hostRecords, keepPort, metAs, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
 import { knowOwner } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
@@ -95,7 +98,12 @@ export type HostLink = {
   /** …and why, in one word (host/src/sessions.ts); no: what the person can do about it, where it's the account that knows,
    *  and that in a few words */
   why?: string;
-  no?: { text: string; short: string };
+  /** it said no, and what the account knows of that isn't here yet (page/host-follow.ts): till then there's nothing to say of it
+   *  but that it's being connected, and `down` isn't set; the host's own words meanwhile */
+  unsure?: string;
+  /** …and whether it takes a word of who this browser is in the account, as it said with its no */
+  takes?: boolean;
+  no?: { text: string; short: string; /** its program is too old to let this browser in */ update?: true; /** the browser that added it */ by?: string };
   /** forgotten (dropLink): never opened again; a host paired again gets a new link */
   dropped: boolean;
 };
@@ -108,8 +116,7 @@ const each = <A extends unknown[]>(fs: Set<(...a: A) => void>, ...a: A) => { for
 // (whose this browser's hosts are comes first (hostlink/sign-out.ts): the last person here may have been somebody else.
 //  Till the site has said who is signed in, or hasn't answered, no host is listed on the page, nothing kept of one is
 //  shown, and none is dialed)
-/** Told once that is known. */
-export const onOurs = new Set<() => void>();
+// (`onOurs`: told once that is known)
 let asking = false, anew = false;
 /** This browser's hosts; null while it isn't known whose they are (asked by this). With none, nobody is asked. */
 export function ourHosts(): HostRecord[] | null {
@@ -159,8 +166,8 @@ export function linkOf(record: HostRecord): HostLink {
   return l;
 }
 
-/** Told of each opening, a move to another way too; and as one that wasn't the relay's broke, after how long. */
-export const openings = new Set<(L: HostLink) => void>(), /** …and of one forgotten */ drops = new Set<(L: HostLink) => void>(), breaks = new Set<(L: HostLink, lived: number) => void>();
+// (`openings`: told of each opening, a move to another way too; `breaks`: as one that wasn't the relay's broke, after how long;
+//  `drops`: of one forgotten)
 /** How long calls wait for the relay when a better way broke, before anybody is told. */
 const QUIET_MS = 4000;
 /** A connection moved from is closed once its calls are answered, this long after at the least and at the most. */
@@ -198,13 +205,13 @@ export function connection(L: HostLink) {
         mine = c; clearTimeout(L.timer);
         const ended = readOver(said.over);
         L.lockedOut = false; L.held = { client: c, others: said.others === true, ...(ended ? { over: ended } : {}) };
-        L.down = "waits for your yes"; L.refused = false; L.tries = 0;
+        L.down = "waits for your yes"; L.refused = false; L.no = L.unsure = undefined; L.tries = 0;
         yes = () => { yes = null; if (L.held?.client !== c || L.dropped) return; L.held = undefined; if (!it.take(c, w, { ...hello, result: { ...said, answered: true } } as Reply)) over(L, c.ended!); tellTried(L); };
         return true;
       }
       const was = L.client, quiet = L.quiet;
       mine = c;
-      L.client = c; L.way = w; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = L.lockedOut = false; L.why = L.no = undefined; clearTimeout(L.timer);
+      L.client = c; L.way = w; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = L.lockedOut = false; L.why = L.no = L.unsure = undefined; clearTimeout(L.timer);
       L.port = portOf(hello);
       L.direct = directOf(hello);
       L.identities = (hello.result as { identities?: unknown } | undefined)?.identities === 1;
@@ -242,11 +249,14 @@ async function sameKey(L: HostLink, channel: Uint8Array) {
   L.refused = true; L.why = "copy"; L.down = "a copy of this browser uses that computer now. Reload the page to use it here";
   each(L.state);
 }
+/** A host that can't ask the site just now which browsers were removed, and doesn't know this one yet: it may, soon. */
+const UNSURE = "chain-unsure";
 /** There's none: why, and tried again later, but for a host that let this browser go. */
 function over(L: HostLink, c: { code: number; reason: string }, why = L.away ?? (c.reason || `closed (${c.code})`)) {
   L.down = why;
   // (4403: this browser was let go there; or a relay's own, which says what it doesn't admit now, and may later)
-  L.refused = c.code === 4403 && !/^(not admitted|signed out$)/.test(c.reason);
+  // (nor what a host says of the account's list of browsers (host/src/sessions.ts chainEnds): asked again, it says more)
+  L.refused = c.code === 4403 && !/^(not admitted|signed out$|the site's list of your browsers |your account's keys were begun anew)/.test(c.reason);
   L.why = L.refused ? "removed" : undefined;
   L.stopped = !L.away && c.code === 4410;
   if (c.code === 4403 && c.reason === REMOVED) letGo(L);
@@ -308,11 +318,14 @@ const letGo = (L: HostLink) => { L.removed = true; hostFiles().drop(L.record.id,
 /** how it says so as it closes the connection (host/src/transport.ts) */
 const REMOVED = "this device was removed";
 
-/** Told of each host's no to this browser; `takes`: it takes a word of who this browser is in the account
- *  (page/host-follow.ts). */
-export const onRefused = new Set<(L: HostLink, takes: boolean) => void>();
-/** What there is to say of that no (HostLink.no); nothing: the host's own words. */
-export const sayRefused: { of?: (L: HostLink) => HostLink["no"] } = {};
+/** It is known now, or won't be. */
+export function nowSure(L: HostLink) {
+  if (L.unsure === undefined) return;
+  L.no = sayRefused.of?.(L); L.down = L.no?.text ?? L.unsure; L.unsure = undefined;
+  tellTried(L);
+}
+/** Why a place's files can't be had till its host is updated, in words; "": it doesn't need that. */
+export const placeNeeds = (id: string): string => { const r = id.startsWith("machine:") && hostRecords().find((x) => `machine:${x.id}` === id), no = r && !linkOf(r).client && linkOf(r).no; return no && no.update ? no.text : ""; };
 /** Try a host that refused this browser once more: something changed. */
 export function tryAgain(L: HostLink) { if (!L.refused || L.dropped) return; L.refused = false; L.tries = 0; retry(L); }
 
@@ -355,7 +368,7 @@ async function open(L: HostLink, quiet: boolean, both = false): Promise<void> {
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { if ("client" in h) { try { h.client.close(1000, "forgotten"); } catch {} } return; }
     L.skipped = "failed" in h && skipped;
-    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; L.why = h.reason; if (h.removed) letGo(L); if (L.refused) each(onRefused, L, !!h.takes); L.no = L.refused ? sayRefused.of?.(L) : undefined; L.down = L.no?.text ?? L.down; admitted(h.failed); again(L); return; }
+    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused && h.reason !== UNSURE; L.why = h.reason; L.takes = !!h.takes; if (h.removed) letGo(L); if (L.refused) each(onRefused, L, L.takes); L.no = L.refused ? sayRefused.of?.(L) : undefined; L.unsure = L.refused && !L.no && !L.away && sayRefused.soon?.(L) ? L.down : undefined; L.down = L.unsure !== undefined ? undefined : L.no?.text ?? L.down; admitted(h.failed); again(L); return; }
     // (closed as it was opened)
     if (!take(h.client, "port" in h.way ? "near" : "relay", h.hello)) over(L, h.client.ended!);
   })().finally(() => { L.opening = null; tellTried(L); });

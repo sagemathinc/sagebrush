@@ -132,6 +132,9 @@ export function protectHost(log: (s: string) => void = () => {}) {
   if (given) log(division ? "[share] the programs Sagebrush runs have their own part of the CPU and the memory" : "[share] this computer's cgroup can't be divided: its programs run with a lower priority only");
 }
 
+/** Is there memory kept for the host that no program it runs can take? Then more of them may run at once. */
+export const roomKept = () => division !== null && division.memoryMax !== null;
+
 /** Why nothing more is started now that can wait: the programs have all the processes and threads they may. null: there's room.
  *  (`d`: tests) */
 export function tooMany(d: Division | null = division): string | null {

@@ -105,6 +105,7 @@ fn change(path: &str, bytes: Option<Vec<u8>>) -> Change {
         mode: Some(0o640),
         from: None,
         of: None,
+        folder: None,
         bytes,
     }
 }
@@ -836,6 +837,7 @@ fn same_bytes_under_other_chunk_boundaries_is_no_change() {
         mode: Some(mode),
         from: None,
         of: None,
+        folder: None,
     };
     let same = run(core.edit(Some(&id), vec![rewrite(data.clone())], "", 1, &mut fetch));
     save(root, &same);
@@ -900,6 +902,7 @@ fn from_moves_without_the_contents() {
         mode: None,
         from: Some(from.into()),
         of: None,
+        folder: None,
         bytes: None,
     };
     let big = pattern(3 << 20, 5);
@@ -1494,4 +1497,208 @@ fn many_index_files_made_one() {
         .unwrap()
         .is_ok()
         .unwrap();
+}
+
+// The packs of every file of a folder are told from one reading of its list, and by turns with another folder's or another
+// version's they are each one's own.
+#[test]
+fn the_packs_of_a_folders_files_are_told_from_one_reading() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (mut core, _, _) = fresh_core(b"packs");
+    let asked = Cell::new(0);
+    let mut fetch = async |key: String| {
+        asked.set(asked.get() + 1);
+        disk(root, &key)
+    };
+    let write = |at: &str, seed: u32| -> Vec<Change> {
+        let of = |i: u32| change(&format!("{at}/f{i}"), Some(pattern(300, seed + i)));
+        (0..1500).map(of).collect()
+    };
+    let first = run(core.edit(None, write("a/b", 0), "", 1, &mut fetch));
+    save(root, &first);
+    let changes = write("a/b", 5000)
+        .into_iter()
+        .chain(write("c", 9000))
+        .collect();
+    let second = run(core.edit(Some(&first.snapshot), changes, "", 2, &mut fetch));
+    save(root, &second);
+    run(core.load_index(second.index.clone(), &mut fetch));
+    let (one, two) = (first.snapshot.as_str(), second.snapshot.as_str());
+    let whole: Vec<_> = (0..1500)
+        .map(|i| run(core.packs(two, &format!("a/b/f{i}"), &mut fetch)).unwrap())
+        .collect();
+    assert!(asked.get() < 40, "{} parts", asked.get());
+    for i in [0, 7, 1499] {
+        let p = format!("a/b/f{i}");
+        // (another folder's read in between: nothing of this one's is kept)
+        assert_eq!(run(core.packs(two, "c/none", &mut fetch)), None);
+        assert_eq!(
+            run(core.packs(two, &p, &mut fetch)).as_ref(),
+            Some(&whole[i])
+        );
+        assert_ne!(
+            run(core.packs(one, &p, &mut fetch)).as_ref(),
+            Some(&whole[i])
+        );
+        assert_eq!(run(core.packs(one, &format!("c/f{i}"), &mut fetch)), None);
+        assert_eq!(run(core.packs(two, &format!("{p}/x"), &mut fetch)), None);
+    }
+}
+
+fn folder(path: &str, there: bool) -> Change {
+    Change {
+        folder: Some(there),
+        mode: None,
+        ..change(path, None)
+    }
+}
+
+// Folders with nothing in them: made and taken out by a change of their own, kept by any other, read by rustic, and
+// brought back by it.
+#[test]
+fn empty_folders() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (mut core, config, key_file) = fresh_core(b"empty-folders");
+    fs::write(root.join("config"), &config).unwrap();
+    fs::create_dir_all(root.join("keys")).unwrap();
+    fs::write(root.join("keys").join(hash(&key_file)), &key_file).unwrap();
+    let mut fetch = async |key: String| disk(root, &key);
+    let mut now = 0;
+    let mut edit = |core: &mut Repo, base: Option<&str>, changes: Vec<Change>| {
+        let mut fetch = async |key: String| disk(root, &key);
+        now += 1;
+        let s = run(core.edit(base, changes, "", now, &mut fetch));
+        save(root, &s);
+        run(core.load_index(s.index.clone(), &mut fetch));
+        s.snapshot
+    };
+    let names = |core: &Repo, id: &str, dir: &str| -> Vec<String> {
+        let mut fetch = async |key: String| disk(root, &key);
+        let mut l: Vec<String> = run(core.list(id, dir, &mut fetch))
+            .iter()
+            .map(|n| {
+                format!(
+                    "{}{}",
+                    n["name"].as_str().unwrap(),
+                    if n["type"] == "dir" { "/" } else { "" }
+                )
+            })
+            .collect();
+        l.sort();
+        l
+    };
+    let a = edit(
+        &mut core,
+        None,
+        vec![
+            folder("r/refs/heads", true),
+            folder("r/refs/tags", true),
+            change("r/HEAD", Some(b"x".to_vec())),
+            folder("alone", true),
+        ],
+    );
+    assert_eq!(names(&core, &a, ""), ["alone/", "r/"]);
+    assert!(names(&core, &a, "alone").is_empty());
+    assert_eq!(names(&core, &a, "r"), ["HEAD", "refs/"]);
+    assert_eq!(names(&core, &a, "r/refs"), ["heads/", "tags/"]);
+    // (the same said again is no other version; a file beside them leaves them)
+    let same = edit(
+        &mut core,
+        Some(&a),
+        vec![folder("alone", true), folder("r/refs", true)],
+    );
+    let tree = |core: &Repo, id: &str| {
+        let mut fetch = async |key: String| disk(root, &key);
+        run(core.snapshot(id, &mut fetch))["tree"].clone()
+    };
+    assert_eq!(tree(&core, &a), tree(&core, &same));
+    // its last file gone: the folder goes, unless it's said to stay, whatever the order
+    let f = edit(
+        &mut core,
+        Some(&a),
+        vec![change("d/x", Some(vec![1])), change("e/x", Some(vec![1]))],
+    );
+    let g = edit(
+        &mut core,
+        Some(&f),
+        vec![folder("d", true), change("d/x", None), change("e/x", None)],
+    );
+    assert_eq!(names(&core, &g, ""), ["alone/", "d/", "r/"]);
+    // taken out: only an empty one, and what's left empty above it; one that isn't there, or has something, is as it was
+    let h = edit(
+        &mut core,
+        Some(&g),
+        vec![
+            folder("r/refs/heads", false),
+            folder("r/refs/tags", false),
+            folder("d", false),
+            folder("r", false),
+            folder("no/such", false),
+        ],
+    );
+    assert_eq!(names(&core, &h, ""), ["alone/", "r/"]);
+    assert_eq!(names(&core, &h, "r"), ["HEAD"]);
+    let up = edit(
+        &mut core,
+        Some(&g),
+        vec![
+            folder("r/refs/heads", false),
+            folder("r/refs/tags", false),
+            folder("r/refs", true),
+        ],
+    );
+    assert_eq!(names(&core, &up, "r"), ["HEAD", "refs/"]);
+    // a file where a folder was, and a folder where a file was, in one batch each
+    let i = edit(
+        &mut core,
+        Some(&h),
+        vec![
+            change("alone", Some(vec![2])),
+            folder("alone", false),
+            folder("r/HEAD", true),
+            change("r/HEAD", None),
+        ],
+    );
+    assert_eq!(names(&core, &i, ""), ["alone", "r/"]);
+    assert_eq!(names(&core, &i, "r"), ["HEAD/"]);
+    // refused: over a file that stays, a file over a folder that stays, and a folder with what only a file has
+    for batch in [
+        vec![folder("alone", true)],
+        vec![folder("alone/in", true)],
+        vec![change("r/HEAD", Some(vec![1]))],
+        vec![Change {
+            folder: Some(true),
+            ..change("n", Some(vec![1]))
+        }],
+        vec![folder("", true)],
+        vec![folder("a/..", true)],
+    ] {
+        let refused = std::pin::pin!(core.edit(Some(&i), batch, "", 99, &mut fetch))
+            .poll(&mut Context::from_waker(Waker::noop()));
+        assert!(matches!(refused, Poll::Ready(Err(Error::Unsupported))));
+    }
+    // rustic reads all of it, and makes them
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password("empty-folders"))
+        .unwrap();
+    repo.check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+    let indexed = repo.to_indexed().unwrap();
+    let node = indexed.node_from_snapshot_path(&a, |_| true).unwrap();
+    let ls = indexed.ls(&node, &LsOptions::default()).unwrap();
+    let to = tempdir().unwrap();
+    let dest = LocalDestination::new(to.path().to_str().unwrap(), true, false).unwrap();
+    let opts = RestoreOptions::default();
+    let plan = indexed
+        .prepare_restore(&opts, ls.clone(), &dest, false)
+        .unwrap();
+    indexed.restore(plan, &opts, ls, &dest).unwrap();
+    for d in ["alone", "r/refs/heads", "r/refs/tags"] {
+        assert!(to.path().join("volume").join(d).is_dir(), "{d}");
+    }
 }

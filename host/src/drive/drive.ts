@@ -18,31 +18,45 @@ import { FolderWatch } from "./folder-watch.ts";
 import type { Creds } from "./s3.ts";
 import { CACHED } from "./cached.ts";
 import type { Restored } from "./restore.ts";
-import type { Full, SaveCode, Saved } from "./save.ts";
+import type { Trimmed, TrimJob } from "./trim.ts";
+import { AWAY_MS, type Away, type AwayAnswer, type Full, type SaveCode, type Saved } from "./save.ts";
 import type { Looked } from "./look.ts";
 import type { Order, Refusal } from "./saver.ts";
-import { settings } from "./settings.ts";
+import { nothingIn, settings } from "./settings.ts";
+import { accessLine, CHALLENGE_RE, keyed, type HostKey } from "./signed.ts";
+import { isLocal, siteOrigin } from "./site.ts";
 import { skipRule, SKIP_MAX, type Left, type Rules } from "./walk.ts";
+import { roomOf } from "../../../web/workspace/cloud-room.ts";
 
+/** Whether the core that goes with this program takes old versions out of a copy (Repo.trim). */
+const OLD_VERSIONS: boolean = false;
 export const VOLUME_RE = /^[A-Za-z0-9_-]{1,64}$/, GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/, READ_GRANT_RE = /^hr_[A-Za-z0-9_-]{43}$/;
 export const RATE_DEFAULT = 1_000_000, RATE_MIN = 50_000, RATE_MAX = 1_000_000_000;
 /** A copy is put back at most this fast: the person waits for it, and others share the line. */
 export const RESTORE_RATE = 5_000_000;
-const TIMES = { quiet: 60_000, gap: 300_000, longest: 600_000, every: 6 * 3600_000, unwatched: 900_000, retry: 30_000, retryMost: 1800_000, full: 6 * 3600_000, start: 60_000, site: 20_000, reach: 5_000, look: 20_000 };
+const TIMES = { quiet: 60_000, gap: 300_000, longest: 600_000, every: 6 * 3600_000, unwatched: 900_000, retry: 30_000, retryMost: 1800_000, full: 6 * 3600_000, start: 60_000, away: AWAY_MS, goes: 600_000, site: 20_000, reach: 5_000, look: 20_000 };
 export type Times = typeof TIMES;
 
-/** What stops saving until something changes: the save's own reasons, the site's (the grant has ended), a full place */
-export type Stop = SaveCode | "ended" | "full";
-/** Those a later try may find gone by itself (a disk mounted again, room made). */
-const LATER: Stop[] = ["gone", "empty", "full", "many", "room"];
+/** What stops saving until something changes: the save's own reasons, the site's (the grant has ended; the account has no
+ *  plan now, so its copy is only read; it doesn't take this computer's signature), a full place */
+export type Stop = SaveCode | "ended" | "reading" | "key" | "full";
+/** Those a later try may find gone by itself (a disk mounted again, room made, a plan again). */
+const LATER: Stop[] = ["gone", "empty", "full", "many", "room", "reading", "key"];
 
 type Kept = {
   on: boolean; paused: boolean;
   folder: string; site: string; volume: string; grant: string | null; password: string;
   git: boolean; skip: string[]; rate: number;
-  saved: { time: number; files: number; bytes: number; left: Left; generation?: number; at?: number } | null;
+  saved: { time: number; files: number; bytes: number; left: Left; generation?: number; at?: number; /** its name */ snapshot?: string } | null;
   /** folders this same copy was being put back into, and isn't whole in yet */
   back?: string[];
+  /** nothing is saved till a browser says that what opens the copy is kept for the person's account (sealed()). Its grant is here till
+   *  then, and `grant` is null: nothing that reads this file, and doesn't know of the wait, has one to save with. (`true`: as an earlier version wrote it, with the grant in its place) */
+  waits?: { grant: string | null } | true;
+  /** the copy has a version that isn't finished: some of what changed is in it, the rest isn't yet */
+  mixed?: true;
+  /** what's gone from the folder and still in the copy, by the last look; and the person's word on it, until a save has done it */
+  away?: Away; answer?: AwayAnswer;
 };
 const FORMAT: StateFormat<{ drive: Kept | null }> = {
   name: "drive", version: 1, initial: () => ({ drive: null }),
@@ -57,20 +71,34 @@ export type Status = {
   on: boolean;
   /** off; paused; saving; saved (nothing to do); changed (a save is on its way); offline (it'll be tried again); stopped */
   state: "off" | "paused" | "saving" | "saved" | "changed" | "offline" | "stopped";
-  /** ("restore": this copy isn't back whole in the folder yet, so nothing is saved from there) */
-  why?: Stop | "error" | "restore";
+  /** ("restore": this copy isn't back whole in the folder yet, so nothing is saved from there; "seal": it waits for `drive.sealed`) */
+  why?: Stop | "error" | "restore" | "seal";
+  /** this host can wait for that (drive.on's `seal`) */
+  seals: true;
   /** ("many": the folders in it that have too many files, where these are why) */
   full?: Full[];
+  /** ("full", where the site says it: the account's room, or the person's own limit for this computer) */
+  whose?: "account" | "computer";
+  /** ("key", where the site says it: its own address, if that's another than the one saved to) */
+  address?: string;
+  /** the copy isn't finished: some files in it are new, and others still from before */
+  mixed?: true;
+  /** gone from the folder, and still in the copy (`answered`: the person has said what's to be done, and the next save does it) */
+  away?: Away & { answered?: true };
   folder?: string; site?: string; volume?: string;
   saved?: Kept["saved"]; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number };
   git?: boolean; skip?: string[]; rate?: number;
   /** a copy being put back into a folder here, or the last one that was, since the host started */
   restore?: Restoring;
 };
-export type Restoring = { folder: string; state: "running" | "done" | "stopped"; why?: SaveCode | "ended" | "offline" | "error"; progress?: Status["progress"]; done?: Restored };
+export type Restoring = { folder: string; state: "running" | "done" | "stopped"; why?: SaveCode | "ended" | "offline" | "error"; /** ("older": which copy it is that isn't the newest known, by its name and its own time, and whose) */ asks?: { snapshot: string; time?: number; volume: string }; progress?: Status["progress"]; done?: Restored };
 export type DriveOptions = {
   /** the host's own folder, and its id */
   dir: string; host: string;
+  /** the key that its id is made of, which signs for its access (without it, as an older host does: the grant alone) */
+  key?: HostKey;
+  /** its name, which the saved copy says, sealed */
+  name?: string;
   home?: string;
   log: (s: string) => void;
   changed?: (s: Status) => void;
@@ -81,6 +109,8 @@ export type DriveOptions = {
   restoreRate?: number;
   /** tests only: before the host's own folder is flushed; it may throw, as the disk would */
   disk?: (dir: string) => void;
+  /** whether old versions are taken out of a copy here (OLD_VERSIONS); tests have it on */
+  oldVersions?: boolean;
   /** the saving process's command (default: this program's own) */
   saver?: { command: string; args: string[] };
 };
@@ -90,14 +120,7 @@ function ownSaver() {
   const packaged = Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:\\~BUN\\/.test(Bun.main);
   return { command: process.execPath, args: packaged ? ["drive-saver"] : [join(import.meta.dir, "saver.ts")] };
 }
-/** Whether an address is this computer itself. */
-const isLocal = (host: string) => /^(.+\.)?localhost\.?$|^127(\.\d+){3}$|^0\.0\.0\.0$|^\[::1?\]$|^\[::ffff:(7f|0:0\])/.test(host);
-/** A site's address as kept: https, or this computer itself. */
-export function siteOrigin(s: unknown): string | null {
-  if (typeof s !== "string" || s.length > 300 || !URL.canParse(s)) return null;
-  const u = new URL(s);
-  return (u.protocol === "https:" || (u.protocol === "http:" && isLocal(u.hostname))) && !u.username && !u.password ? u.origin : null;
-}
+export { siteOrigin };
 
 /** It ends now, also one that stands still (agents/freeze.ts): that takes nothing in before it's woken. */
 const quit = (c: ChildProcess | null) => { if (c?.kill("SIGTERM")) c.kill("SIGCONT"); };
@@ -114,10 +137,14 @@ export class Drive {
   private stop: Stop | "error" | null = null;
   /** the folders for which the last save ended ("many") */
   private full: Full[] = [];
+  private whose: Status["whose"]; private address: string | undefined; private needs: number | undefined;
   private offline = false; private failures = 0; private tryAt = 0;
   private progress: Status["progress"];
   /** the next save may take an empty folder as it is */
   private emptied = false;
+  /** …and takes out of the copy at once what's gone: when the person said so. It ends with the first look, which notes the files;
+   *  and by itself, as one much later (no network) would find other files gone than they meant */
+  private goes = 0;
   private closed = false;
   private putter: ChildProcess | null = null; private putting: Restoring | undefined;
   /** look once more, soon: a folder has been watched only since the last save walked it */
@@ -136,7 +163,7 @@ export class Drive {
     if (this.active) { this.tryAt = Date.now() + this.t.start; this.firstChange = this.lastChange = Date.now(); this.plan(); }
   }
   private get state() { return join(this.o.dir, "drive"); }
-  private get active() { return !!this.kept?.on && !this.kept.paused && !!this.kept.grant; }
+  private get active() { return !!this.kept?.on && !this.kept.paused && !this.kept.waits && !!this.kept.grant; }
   /** This copy isn't whole yet in the folder that's saved, or in one that has it or is in it. */
   private get held() { const k = this.kept, at = k?.back?.length ? realpathSafe(k.folder) : ""; return !!at && k!.back!.some((b) => { const r = realpathSafe(b); return under(r, at) || under(at, r); }); }
   /** (written once it's on the disk for certain. Else it throws, and which of the two is there then isn't known) */
@@ -146,11 +173,11 @@ export class Drive {
   status(): Status {
     const k = this.kept;
     const restore = this.putting ? { restore: this.putting } : {};
-    if (!k) return { on: false, state: "off", ...restore };
-    const held = this.held;
-    const state: Status["state"] = !k.on ? "off" : k.paused ? "paused" : this.child ? "saving" : held || this.stop ? "stopped" : this.offline ? "offline" : this.firstChange || !k.saved ? "changed" : "saved";
+    if (!k) return { on: false, state: "off", seals: true, ...restore };
+    const held = this.held, waits = !!k.waits;
+    const state: Status["state"] = !k.on ? "off" : k.paused ? "paused" : waits ? "stopped" : this.child ? "saving" : held || this.stop ? "stopped" : this.offline ? "offline" : this.firstChange || !k.saved ? "changed" : "saved";
     return {
-      on: k.on, state, ...(state === "stopped" ? { why: held ? "restore" as const : this.stop!, ...(!held && this.stop === "many" && this.full.length ? { full: this.full } : {}) } : {}), folder: k.folder, site: k.site, volume: k.volume, saved: k.saved,
+      on: k.on, state, seals: true, ...(state === "stopped" ? { why: waits ? "seal" as const : held ? "restore" as const : this.stop!, ...(!waits && !held && this.stop === "key" && this.address ? { address: this.address } : {}), ...(!waits && !held && this.stop === "many" && this.full.length ? { full: this.full } : {}), ...(!waits && !held && this.stop === "full" && this.whose ? { whose: this.whose } : {}) } : {}), ...(k.mixed ? { mixed: true as const } : {}), ...(k.away ? { away: { ...k.away, ...(k.answer ? { answered: true as const } : {}) } } : {}), folder: k.folder, site: k.site, volume: k.volume, saved: k.saved,
       ...(state === "saving" && this.progress ? { progress: this.progress } : {}), git: k.git, skip: k.skip, rate: k.rate, ...restore,
     };
   }
@@ -198,11 +225,13 @@ export class Drive {
       return r.status === 401 ? await noGrant(r) : (void r.body?.cancel().catch(() => {}), false);
     } catch { return false; }
   }
-  /** on(), once the site has taken the grant from here: until then nothing is kept, and what was on goes on. */
+  /** on(), once the site has taken the grant from here: until then nothing is kept, and what was on goes on. A copy that is to
+   *  wait for sealed(): the site is only reached, and no access to write is asked for. */
   async turnOn(o: Parameters<Drive["on"]>[0]): Promise<Status> {
     this.folderOf(o.folder);
-    const mine = ++this.asked, r = await this.credsFrom(o.site, o.grant);
-    if ("refused" in r) throw new FsError(r.refused.code === "ended" ? `${o.site} refused: nothing is saved` : `Sagebrush can't reach ${o.site}, so nothing is saved`);
+    const mine = ++this.asked, k = this.kept, waits = o.seal || (!!k?.waits && k.volume === o.volume && k.site === o.site);
+    const r = waits ? ((await this.reach(o.site)) ? null : "away") : await this.credsFrom(o.site, o.grant, o.volume), no = r === "away" ? r : r && "refused" in r ? r.refused.code : null;
+    if (no) throw new FsError(no === "ended" ? `${o.site} refused: nothing is saved` : no === "reading" ? "your account has no plan now, so nothing new is saved in Cloud" : no === "key" ? keyWords(o.site, (r as { refused: Refusal }).refused.address) : no === "busy" ? `${o.site} was asked too often just now: try again in a minute` : `Sagebrush can't reach ${o.site}, so nothing is saved`);
     if (this.asked !== mine) throw new FsError("something else was asked for since, so this wasn't turned on", "conflict");
     return this.on(o);
   }
@@ -221,16 +250,35 @@ export class Drive {
       return { ...(r.done as Looked), folder };
     } finally { if (this.looker === mine) this.looker = null; }
   }
-  /** Turn it on. The same volume goes on with its password; another starts afresh. */
-  on(o: { folder: string; site: string; volume: string; grant: string; git: boolean; skip: string[]; rate: number }): Status {
+  /** Turn it on. The same volume goes on with its password; another starts afresh. `seal`: nothing is saved before sealed();
+   *  a copy that waits for that goes on waiting, however it's turned on again. */
+  on(o: { folder: string; site: string; volume: string; grant: string; git: boolean; skip: string[]; rate: number; seal?: boolean }): Status {
     const folder = this.folderOf(o.folder), was = this.kept, same = !!was && was.volume === o.volume && was.site === o.site;
     this.endSave();
     if (!same) this.forgetLists();
-    this.write({ on: true, paused: false, folder, site: o.site, volume: o.volume, grant: o.grant, password: same ? was.password : randomBytes(32).toString("base64url"), git: o.git, skip: o.skip, rate: o.rate, saved: same ? was.saved : null, ...(same && was.back ? { back: was.back } : {}) });
+    this.write({ on: true, paused: false, folder, site: o.site, volume: o.volume, grant: o.seal || (same && was.waits) ? null : o.grant, password: same ? was.password : randomBytes(32).toString("base64url"), git: o.git, skip: o.skip, rate: o.rate, saved: same ? was.saved : null, ...(o.seal || (same && was.waits) ? { waits: { grant: o.grant } } : {}), ...(same && was.mixed ? { mixed: true as const } : {}), ...(same && was.back ? { back: was.back } : {}), ...(same && was.away ? { away: was.away } : {}), ...(same && was.answer ? { answer: was.answer } : {}) });
     // (another folder may well be empty: that's the person's choice, not a lost disk)
-    this.emptied = !!was && was.folder !== folder;
-    this.o.log("[drive] on: Sagebrush's folder is saved to the person's cloud");
+    this.emptied = !!was && was.folder !== folder; this.goes = 0;
+    this.o.log(`[drive] on: Sagebrush's folder is saved to the person's cloud${this.kept!.waits ? ", once what opens the copy is kept for their account" : ""}`);
     this.now();
+    this.tell();
+    return this.status();
+  }
+  /** What opens the copy `volume` is kept for the person's account now, as their browser says: saving begins, if it waited for that. `grant`:
+   *  a newer one, as the site forgets one that isn't used for a while: taken also once the first save ended for that. */
+  sealed(volume: string, grant?: string): Status {
+    const { waits, ...k } = this.need();
+    if (k.volume !== volume) throw new FsError("another copy is saved here now", "conflict");
+    if (waits) {
+      this.write({ ...k, grant: grant ?? (waits === true ? k.grant : waits.grant) });
+      this.o.log("[drive] what opens the copy is kept for the person's account: saving begins");
+      this.now();
+      this.tell();
+    } else if (grant && !k.saved && this.stop === "ended") {
+      this.write({ ...k, grant });
+      this.now();
+      this.tell();
+    }
     return this.status();
   }
   set(o: { paused?: boolean; git?: boolean; skip?: string[]; rate?: number }): Status {
@@ -246,35 +294,46 @@ export class Drive {
   saveNow(emptied: boolean): Status {
     const k = this.need();
     if (k.paused) throw new FsError("saving is paused");
+    if (k.waits) throw new FsError("what opens the copy isn't kept for your account yet: finish that in the browser first", "conflict");
     if (this.held) {
       if (!emptied) throw new FsError("the saved copy isn't back whole in this folder: restore the rest, or say that what isn't there isn't wanted", "conflict");
       if (this.putter) throw new FsError("a copy is being put back: wait for it, or stop it", "conflict");
       const { back: _b, ...rest } = k;
       this.write(rest);
     }
-    this.emptied ||= emptied;
+    this.emptied ||= emptied; if (emptied) this.goes = Date.now();
     this.now();
+    return this.status();
+  }
+  /** The person's word on what's gone from the folder and still in the copy: it stays there, or goes. (`n`: the question they were
+   *  shown, as another may have come since) */
+  answer(a: AwayAnswer): Status {
+    const k = this.need();
+    if (a.kept ? a.keep || !k.away?.kept : a.n === undefined || !k.away?.asks || k.away.n !== a.n) throw new FsError("what's gone has changed since: look again", "conflict");
+    this.write({ ...k, answer: a.kept ? { keep: false, kept: true } : { keep: a.keep, n: a.n } });
+    if (!k.paused) this.now();
+    this.tell();
     return this.status();
   }
   /** For a browser of the person's: where the copy is, what opens it, and which version this host saved last, by its
    *  number and by the time inside it (an older one that the site gives is no news to it). */
-  access(): { site: string; volume: string; password: string; folder: string; home: string; generation: number; at?: number } {
+  access(): { site: string; volume: string; password: string; folder: string; home: string; generation: number; at?: number; snapshot?: string } {
     const k = this.kept;
     if (!k) throw new FsError("the folder isn't saved", "not_found");
-    return { site: k.site, volume: k.volume, password: k.password, folder: k.folder, home: this.o.home ?? homedir(), generation: k.saved?.generation ?? 0, ...(k.saved?.at === undefined ? {} : { at: k.saved.at }) };
+    return { site: k.site, volume: k.volume, password: k.password, folder: k.folder, home: this.o.home ?? homedir(), generation: k.saved?.generation ?? 0, ...(k.saved?.at === undefined ? {} : { at: k.saved.at, ...(k.saved.snapshot ? { snapshot: k.saved.snapshot } : {}) }) };
   }
   off(): Status {
     this.asked++;
     this.endSave(); this.watch.close(); this.watching = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null; this.stop = null; this.offline = false; this.firstChange = 0; this.lookAgain = false;
-    if (this.kept) { this.write({ ...this.kept, on: false, grant: null }); this.o.log("[drive] off"); }
+    if (this.kept) { this.write({ ...this.kept, on: false, grant: null, ...(this.kept.waits ? { waits: { grant: null } } : {}) }); this.o.log("[drive] off"); }
     this.tell();
     return this.status();
   }
   /** Put a copy (this host's or another's, as the person's browser gives it) back into a folder here. Nothing that's
    *  there is replaced. */
-  restore(o: { folder: string; site: string; volume: string; grant: string; password: string; generation: number; at?: number; rate: number }): Status {
+  restore(o: { folder: string; site: string; volume: string; grant: string; password: string; generation: number; at?: number; /** the name of the version of that time, where the browser had it */ snapshot?: string; /** put back this very version though it's older: the person says so */ older?: string; rate: number }): Status {
     this.notNow();
     if (this.putter) throw new FsError("a copy is being put back already: wait for it, or stop it", "conflict");
     const abs = absOf(o.folder), real = realish(abs);
@@ -283,6 +342,7 @@ export class Drive {
     const homes = this.homes();
     if (settings(real, homes)) throw new FsError("nothing is restored into a home folder's settings: choose another folder", "denied");
     try { if (!statSync(abs).isDirectory()) throw new FsError("not a folder", "not_a_folder"); } catch (e) { if (e instanceof FsError) throw e; if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw new FsError("that folder can't be used", "denied"); }
+    if (o.older !== undefined && !nothingIn(abs)) throw new FsError("an older copy is put back only into a new or an empty folder: choose another", "conflict");
     // (this host's own copy, by whatever address its site is reached: until it's whole there, that folder isn't saved.
     //  Kept, so also after a restart)
     const k = this.kept, own = !!k && k.volume === o.volume;
@@ -293,9 +353,11 @@ export class Drive {
     let mine: ChildProcess | null = null;
     // (…and this host knows itself which version it saved last)
     const last = own ? k.saved : null, at = Math.max(o.at ?? -Infinity, last?.at ?? -Infinity), most = this.o.restoreRate ?? RESTORE_RATE;
-    const job = { folder: abs, password: o.password, never: this.never(), homes, generation: Math.max(o.generation, last?.generation ?? 0), ...(at === -Infinity ? {} : { at }) };
+    // (a number counts only where its version's time isn't known, and a name for the newest time)
+    const bare = Math.max(o.at === undefined ? o.generation : 0, last && last.at === undefined ? last.generation ?? 0 : 0), names = [o.at === at ? o.snapshot : undefined, last?.at === at ? last.snapshot : undefined].filter((x) => x !== undefined);
+    const job = { folder: abs, password: o.password, never: this.never(), homes, generation: bare, ...(at === -Infinity ? {} : { at }), ...(names.length ? { names } : {}), ...(o.older === undefined ? {} : { older: o.older }) };
     void this.run({ restore: job, volume: o.volume, rate: o.rate > 0 ? Math.min(o.rate, most) : most }, {
-      started: (c) => { mine = this.putter = c; }, creds: () => this.credsFrom(o.site, o.grant),
+      started: (c) => { mine = this.putter = c; }, creds: () => this.credsFrom(o.site, o.grant, o.volume),
       progress: (p) => { if (this.putter === mine && this.putting) { this.putting = { ...this.putting, progress: p }; this.tell(); } },
     }).then((r) => {
       if (this.closed) return;
@@ -308,8 +370,8 @@ export class Drive {
       if (!last) return;
       if ("done" in r) this.putting = { folder: abs, state: "done", done: r.done as Restored };
       else {
-        const known = ["gone", "many", "password", "broken", "room", "ended"].includes(r.failed.code);
-        this.putting = { folder: abs, state: "stopped", why: known ? (r.failed.code as Restoring["why"]) : r.failed.status !== undefined ? "offline" : "error" };
+        const known = ["gone", "many", "password", "broken", "room", "ended", "older", "moved"].includes(r.failed.code);
+        this.putting = { folder: abs, state: "stopped", why: known ? (r.failed.code as Restoring["why"]) : r.failed.status !== undefined ? "offline" : "error", ...(r.failed.asks ? { asks: { ...r.failed.asks, volume: o.volume } } : {}) };
         this.o.log(`[drive] a copy not put back whole: ${r.failed.message}`);
       }
       this.tell();
@@ -352,7 +414,7 @@ export class Drive {
     this.lastChange = t;
     if (!this.child) this.plan();
   }
-  private now() { this.stop = null; this.offline = false; this.failures = 0; this.tryAt = 0; this.lastEnd = 0; this.firstChange = this.lastChange = 1; if (this.child) this.rerun = true; else this.plan(); }
+  private now() { this.stop = null; this.needs = undefined; this.offline = false; this.failures = 0; this.tryAt = 0; this.lastEnd = 0; this.firstChange = this.lastChange = 1; if (this.child) this.rerun = true; else this.plan(); }
   private rerun = false;
   private plan() {
     if (this.timer) clearTimeout(this.timer);
@@ -376,20 +438,26 @@ export class Drive {
     if (!this.active || this.child || this.held || this.o.halted?.()) return;
     const since = Date.now();
     this.firstChange = 0; this.progress = undefined;
-    const emptied = this.emptied;
+    const emptied = this.emptied, said = this.goes, goes = said > 0 && Math.abs(Date.now() - said) < this.t.goes, answer = k.answer;
+    const asked = !!(k.away?.asks || k.away?.kept), heard = () => { if (this.goes === said) this.goes = 0; };
+    if (!goes) heard();
     this.tell();
     let mine: ChildProcess | null = null;
     // (whatever goes wrong here is said, and tried again: nothing waits for this)
     let r: { done: unknown } | { failed: Refusal };
-    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } } }); } catch (e) { r = wrong(e); }
+    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied, ...(k.saved?.at === undefined ? {} : { last: k.saved.at }), goes, asked, away: this.t.away, ...(answer ? { answer } : {}), about: { name: (this.o.name ?? "").slice(0, 80).toWellFormed(), folder: k.folder, home: this.o.home ?? homedir() } }, volume: k.volume, rate: k.rate, ...(this.needs === undefined ? {} : { needs: this.needs }) }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } }, mixed: () => { if (this.child === mine && this.kept && !this.kept.mixed) { this.write({ ...this.kept, mixed: true }); this.tell(); } }, away: (a) => { if (this.child !== mine || !this.kept) return; heard(); if (JSON.stringify(a ?? undefined) === JSON.stringify(this.kept.away)) return; const { away: _a, ...rest } = this.kept; this.write({ ...rest, ...(a ? { away: a } : {}) }); this.tell(); } }); } catch (e) { r = wrong(e); }
     // (it was ended for another: what it says is of no use)
     if (this.child !== mine || this.closed) return;
     this.child = null; this.progress = undefined; this.lastEnd = Date.now();
     const again = this.rerun; this.rerun = false;
     if ("done" in r) try {
       const d = r.done as Saved;
-      this.write({ ...this.kept!, saved: { time: d.time, files: d.files, bytes: d.bytes, left: d.left, generation: d.generation, at: d.at } });
-      this.stop = null; this.offline = false; this.failures = 0; this.tryAt = 0; this.emptied = false;
+      const { mixed: _m, answer: _w, ...rest } = this.kept!;
+      this.write({ ...rest, ...(this.kept!.answer && this.kept!.answer !== answer ? { answer: this.kept!.answer } : {}), saved: { time: d.time, files: d.files, bytes: d.bytes, left: d.left, generation: d.generation, at: d.at, ...(d.snapshot ? { snapshot: d.snapshot } : {}) } });
+      this.stop = null; this.offline = false; this.failures = 0; this.tryAt = 0; this.needs = undefined;
+      // (asked for while this one ran: the next one's)
+      if (emptied) this.emptied = false;
+      heard();
       this.watching = this.watch.set(realpathSafe(k.folder), d.folders);
       // (changed between the walk and the watch: nobody heard it)
       this.lookAgain = this.watching && this.watch.fresh;
@@ -400,24 +468,51 @@ export class Drive {
     if (again) this.now(); else this.plan();
     this.tell();
   }
+  // ---- old versions (trim.ts)
+  /** Old versions taken out of the copy, by the choice that the site has; or, with a list's `id`, the last look at what's to be deleted.
+   *  It has the saving's place: neither runs beside the other, and what stops a save stops it. Null: not now. Nothing is while the
+   *  folder isn't saved, for whatever reason: what opens the copy isn't kept for the account yet, this copy isn't whole again in the
+   *  folder, it's paused, all is stopped; or the last save didn't end well. `lists`: the site's, asked once HEAD was read. */
+  async oldVersions(o: Pick<TrimJob, "keep" | "n" | "why"> | { id: string }, lists: () => Promise<unknown>): Promise<{ done: unknown } | { failed: Refusal } | null> {
+    const k = this.kept;
+    if (!(this.o.oldVersions ?? OLD_VERSIONS) || this.closed || !k || !this.active || this.child || this.held || this.stop || this.offline || k.mixed || !k.saved || this.o.halted?.()) return null;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    let mine: ChildProcess | null = null;
+    const both = { volume: k.volume, host: this.o.host, password: k.password };
+    const r = await this.run({ trim: "id" in o ? { ...both, id: o.id } : { ...both, state: this.state, ...o }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, lists });
+    // (it was ended for another: HEAD says what came of it)
+    if (this.child !== mine || this.closed) return null;
+    this.child = null;
+    const again = this.rerun, head = "done" in r ? (r.done as Trimmed).head : undefined;
+    this.rerun = false;
+    if (head && this.kept?.saved) try { this.write({ ...this.kept, saved: { ...this.kept.saved, ...head } }); } catch {}
+    if (again) this.now(); else this.plan();
+    this.tell();
+    return r;
+  }
   private failed(f: Refusal) {
     this.failures++;
     // (still to be saved)
     if (!this.firstChange) this.firstChange = this.lastChange = Date.now() - this.t.quiet;
-    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended", "room"];
+    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended", "reading", "key", "room"];
     this.stop = null; this.offline = false;
     let wait = Math.min(this.t.retry * 2 ** Math.min(this.failures - 1, 10), this.t.retryMost);
-    if (f.code === "QuotaExceeded") { this.stop = "full"; wait = this.t.full; }
+    this.whose = f.whose; this.needs = f.needs; this.address = f.address;
+    // (room that's given in parts is asked about at each try, which sends nothing while there's none)
+    if (f.code === "QuotaExceeded") { this.stop = "full"; wait = f.whose ? this.t.retryMost : this.t.full; }
     else if (f.code === "moved") { /* (once more: it reads HEAD anew) */ }
     else if (stops.includes(f.code as Stop)) { this.stop = f.code as Stop; wait = Math.max(wait, Math.min(600_000, this.t.retryMost)); }
     else if (f.status !== undefined) this.offline = true;
     else this.stop = "error";
+    // (asked too often: as long as the site says)
+    if (f.wait) wait = Math.max(wait, Math.min(f.wait * 1000, 3600_000));
     this.tryAt = Date.now() + wait; this.full = f.full ?? [];
     this.o.log(`[drive] not saved: ${f.message}${this.stop && this.stop !== "error" && !LATER.includes(this.stop) ? "" : `; again in ${Math.max(1, Math.round(wait / 60_000))} min`}`);
   }
 
   /** Run the saving process to its end. */
-  private run(order: Order, o: { started?: (c: ChildProcess) => void; creds?: () => ReturnType<Drive["creds"]>; progress?: (p: Status["progress"]) => void } = {}): Promise<{ done: unknown } | { failed: Refusal }> {
+  private run(order: Order, o: { started?: (c: ChildProcess) => void; creds?: () => ReturnType<Drive["creds"]>; lists?: () => Promise<unknown>; progress?: (p: Status["progress"]) => void; mixed?: () => void; away?: (a: Away | null) => void } = {}): Promise<{ done: unknown } | { failed: Refusal }> {
     if (this.o.halted?.()) return Promise.resolve({ failed: { code: "error", message: "everything on this computer is stopped" } });
     return new Promise((resolve) => {
       const s = this.o.saver ?? ownSaver(), e = process.env;
@@ -432,11 +527,15 @@ export class Drive {
       c.stdout!.on("data", (d: string) => {
         buf += d;
         for (let i; (i = buf.indexOf("\n")) >= 0; ) {
-          let m: { want?: string; fresh?: boolean; progress?: Status["progress"]; done?: unknown; failed?: Refusal };
+          let m: { want?: string; fresh?: boolean; progress?: Status["progress"]; mixed?: true; away?: Away | null; done?: unknown; failed?: Refusal };
           try { m = JSON.parse(buf.slice(0, i)); } catch { m = {}; }
           buf = buf.slice(i + 1);
           if (m.want === "creds") void (o.creds ? o.creds() : this.creds()).catch(() => ({ refused: { code: "site", message: "the site can't be reached", status: 0 } })).then(send);
+          else if (m.want === "lists") void (o.lists ? o.lists().then((lists) => ({ lists })) : Promise.reject()).catch(() => ({ refused: { code: "site", message: "the site can't be reached", status: 0 } })).then(send);
           else if (m.progress) o.progress?.(m.progress);
+          // (this host's own disk may have no room to note it: the save goes on, and that is said with the next one's end)
+          else if (m.away !== undefined) { try { o.away?.(m.away); } catch {} }
+          else if (m.mixed) { try { o.mixed?.(); } catch {} }
           else if ("done" in m) last = { done: m.done };
           else if (m.failed) last = { failed: m.failed };
         }
@@ -451,15 +550,38 @@ export class Drive {
   /** Short-lived write credentials, from the site, for the grant. */
   private async creds() {
     const k = this.kept;
-    return k?.grant ? this.credsFrom(k.site, k.grant) : { refused: { code: "ended", message: "it was turned off" } };
+    return k?.grant ? this.credsFrom(k.site, k.grant, k.volume) : { refused: { code: "ended", message: "it was turned off" } };
   }
-  private async credsFrom(site: string, grant: string): Promise<{ creds: Creds } | { refused: Refusal }> {
-    const no = (code: string, message: string, status?: number) => ({ refused: { code, message, ...(status === undefined ? {} : { status }) } });
+  /** For the grant to save into `volume` this computer signs, where it has its key: the site is shown the grant's other form,
+   *  gives a challenge, and is asked again with the signature. A site from before that knows no such grant, and only
+   *  then, and only before it gave a challenge, is it asked with the grant alone. */
+  private async credsFrom(site: string, grant: string, volume?: string): Promise<{ creds: Creds } | { refused: Refusal }> {
+    const no = (code: string, message: string, status?: number, more: Partial<Refusal> = {}) => ({ refused: { code, message, ...(status === undefined ? {} : { status }), ...more } });
+    const ask = (bearer: string, proof = {}) => fetch(`${site}/api/drive/v1/token`, { method: "POST", headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: JSON.stringify({ parts: true, ...proof }), redirect: "error", signal: AbortSignal.timeout(this.t.site) });
+    const key = volume !== undefined && GRANT_RE.test(grant) ? this.o.key : undefined;
     let r: Response, v: Partial<Creds>;
     try {
-      r = await fetch(`${site}/api/drive/v1/token`, { method: "POST", headers: { authorization: `Bearer ${grant}`, "content-type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(this.t.site) });
-      // (the site's own word only: a sign-in page or a proxy in front of it ends nothing)
-      if (r.status === 401 && (await noGrant(r))) return no("ended", "the site ended Sagebrush's access");
+      r = await ask(key ? keyed(grant) : grant);
+      for (let signed = 0; r.status === 401; signed++) {
+        // (the site's own word only: a sign-in page or a proxy in front of it ends nothing)
+        const a = await said(r);
+        if (a?.error === "no such grant") {
+          if (key && !signed) { r = await ask(grant); if (r.status !== 401) break; if ((await said(r))?.error !== "no such grant") return no("site", "the site answered 401", 401); }
+          return no("ended", "the site ended Sagebrush's access");
+        }
+        if (!key || a?.code !== "sign" || typeof a.challenge !== "string" || !CHALLENGE_RE.test(a.challenge)) return no("site", "the site answered 401", 401);
+        // (another challenge: this one came late, or was used. At once a few times, then as for any trouble)
+        if (signed === 3) return no("site", "the site took none of this computer's signatures in time", 401);
+        r = await ask(keyed(grant), { pub: key.pub, challenge: a.challenge, sig: key.sign(accessLine({ site, host: this.o.host, volume: volume!, grant }, a.challenge)) });
+      }
+      if (r.status === 429) { const s = Number(r.headers.get("retry-after")); await r.body?.cancel().catch(() => {}); return no("busy", "the site was asked too often", 429, { wait: Number.isFinite(s) && s > 0 ? s : 60 }); }
+      if (r.status === 403 && key) {
+        const a = await said(r), address = siteOrigin(a?.site);
+        if (a?.code === "key") return no("key", "the site doesn't take this computer's signature", 403, address && address !== site ? { address } : {});
+        return no("site", "the site answered 403", 403);
+      }
+      // (the grant stays: once there's a plan again, a later try saves what has changed)
+      if (r.status === 503 && (await readingOnly(r))) return no("reading", "the account has no plan now: its copy is only read", 503);
       if (!r.ok) { await r.body?.cancel().catch(() => {}); return no("site", `the site answered ${r.status}`, r.status); }
       v = ((await r.json()) ?? {}) as Partial<Creds>;
     } catch { return no("site", "the site can't be reached", 0); }
@@ -467,12 +589,21 @@ export class Drive {
     if (![v.accessKeyId, v.secretAccessKey, v.sessionToken ?? "-", v.bucket, v.region].every(text) || !Number.isFinite(v.expires) || !siteOrigin(v.endpoint)) return no("site", "the site's answer isn't one Sagebrush understands", 502);
     // (a site elsewhere never has this host send to its own computer's ports)
     if (isLocal(new URL(v.endpoint!).hostname) && !isLocal(new URL(site).hostname)) return no("site", "the site's answer isn't one Sagebrush understands", 502);
-    return { creds: { accessKeyId: v.accessKeyId!, secretAccessKey: v.secretAccessKey!, ...(v.sessionToken ? { sessionToken: v.sessionToken } : {}), endpoint: v.endpoint!.replace(/\/+$/, ""), bucket: v.bucket!, region: v.region!, expires: v.expires! } };
+    return { creds: { accessKeyId: v.accessKeyId!, secretAccessKey: v.secretAccessKey!, ...(v.sessionToken ? { sessionToken: v.sessionToken } : {}), endpoint: v.endpoint!.replace(/\/+$/, ""), bucket: v.bucket!, region: v.region!, expires: v.expires!, ...(Number.isSafeInteger(v.may_add) && v.may_add! >= 0 ? { may_add: v.may_add!, ...(v.full === "account" || v.full === "computer" ? { full: v.full } : {}) } : {}) } };
   }
 }
+/** What a refusal says, in the site's own form: an object. A page or anything else says nothing. */
+async function said(r: Response): Promise<Record<string, unknown> | null> {
+  try { const a: unknown = await r.json(); return a && typeof a === "object" && !Array.isArray(a) ? (a as Record<string, unknown>) : null; } catch { return null; }
+}
+const keyWords = (site: string, address?: string) => address ? `${site} is another address of ${address}: open Sagebrush there and turn saving on, as this computer signs for the site's own address. Nothing is saved` : `${site} doesn't take this computer's signature: nothing is saved`;
 /** Whether a refusal is the site's own that it has no such grant, in its own form: a page that has the words isn't. */
 async function noGrant(r: Response): Promise<boolean> {
   try { return ((await r.json()) as { error?: unknown } | null)?.error === "no such grant"; } catch { return false; }
+}
+/** Whether a refusal says, in the site's own form, that the account's copies are only read now. */
+async function readingOnly(r: Response): Promise<boolean> {
+  try { return roomOf(((await r.json()) as { room?: unknown } | null)?.room)?.reading_only === true; } catch { return false; }
 }
 /** The host's own folder couldn't be written, as what a process answers. */
 const wrong = (e: unknown): { failed: Refusal } => { const code = (e as { code?: string })?.code ?? "it failed"; return { failed: { code: ["ENOSPC", "EDQUOT"].includes(code) ? "room" : "error", message: `Sagebrush's own folder: ${code}` } }; };

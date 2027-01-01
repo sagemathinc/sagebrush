@@ -26,6 +26,11 @@ export type Followed = { account: string; hosts: Record<string, Known>; /** host
   base?: Base;
   /** what this browser wrote, noted before it did, with the number of that write, till a list says what became of it */
   sent?: { n: number; list: Base }[];
+  /** the list was changed by a browser that was removed since, after this one had last read it, or before it was here (by its version):
+   *  what that one left out isn't known, which the person is told once */
+  short?: { v: number; told?: true };
+  /** while this browser is new to the list, from its first one at `since` on: whose lists it took, by browser, each with the version */
+  took?: { since: number; by: Record<string, number> };
   /** what is still to be put in place here; there only while that is done, or if it was cut short */
   doing?: Doing };
 /** Each with what was there before, so that what the person changed since stays: the hosts that came, the names by host, the
@@ -78,6 +83,26 @@ export function adopt(account: string, h: ListedHost, me: string): boolean {
 }
 /** …or not wanted, in any of the person's browsers. */
 export function setNo(account: string, host: string) { const f = followed(account); if (f) put(HOSTS_ACCOUNT, { ...f, no: [...(f.no ?? []).filter((x) => x !== host), host] }); }
+
+/** The version `v` of the list may leave out hosts: noted till the person was told of it. */
+export function setShort(account: string, v: number) { const f = followed(account); if (f && f.short?.v !== v) put(HOSTS_ACCOUNT, { ...f, short: { v } }); }
+export const shortOf = (account: string): boolean => { const s = followed(account)?.short; return !!s && !s.told; };
+export function toldShort(account: string) { const f = followed(account); if (f?.short) put(HOSTS_ACCOUNT, { ...f, short: { v: f.short.v, told: true } }); }
+
+/** This browser took over the version `v` of the list, by the browser `by`; `first`: it had none before. */
+export function noteTook(account: string, by: string, v: number, first: boolean, now: number) {
+  const f = followed(account), had = first ? { since: now, by: {} } : f?.took;
+  if (f && had) put(HOSTS_ACCOUNT, { ...f, took: { since: had.since, by: { ...had.by, [by]: v } } });
+}
+/** What the browsers for which `gone` holds left out of the lists taken from them isn't known either. That counts while this browser
+ *  is new to the list (`forMs`); one that has followed it for longer knew what there was. */
+export function shortBy(account: string, gone: (by: string) => boolean, now: number, forMs: number) {
+  const f = followed(account);
+  if (!f?.took) return;
+  const { took, ...rest } = f, of = Object.entries(took.by).filter(([by]) => gone(by));
+  if (Math.abs(now - took.since) > forMs) put(HOSTS_ACCOUNT, rest);
+  else if (of.length) put(HOSTS_ACCOUNT, { ...f, took: { ...took, by: Object.fromEntries(Object.entries(took.by).filter(([by]) => !gone(by))) }, short: { v: Math.max(...of.map(([, v]) => v)) } });
+}
 
 const asBase = ({ hosts, here, pins, gone, found, wrote }: AccountList): Base => ({ hosts, here, pins, gone, found, wrote });
 /** What tells this browser's own changes: the list last put together with what is here, or, where `theirs` has what this
@@ -248,6 +273,8 @@ export function settle(account: string, base: AccountList | null, theirs: Accoun
   next.base = { ...asBase(theirs), gone: m.list.gone };
   const sent = f?.sent?.filter((x) => x.n > (theirs.wrote[me] ?? 0));
   if (sent?.length) next.sent = sent;
+  if (f?.short) next.short = f.short;
+  if (f?.took) next.took = f.took;
   // (pins before the hosts that go: a host's go with it)
   const pins = map(HOST_CHAT_PINS), want = new Set(doing.stay);
   for (const p of [...(base?.pins ?? []), ...mine.pins]) if (!want.has(p.chat) && p.chat in pins) doing.pins[p.chat] = pins[p.chat];

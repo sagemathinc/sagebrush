@@ -159,6 +159,11 @@ impl Key {
         Ok(key)
     }
 
+    /// The same for a key the volume wasn't made with, which its config says nothing of.
+    pub fn alone(master: &[u8]) -> Result<Self> {
+        Ok(Key(Zeroizing::new(master.try_into().map_err(|_| BadKey)?)))
+    }
+
     /// The master key itself, for that caller.
     pub fn master(&self) -> Zeroizing<Vec<u8>> {
         Zeroizing::new(self.0.to_vec())

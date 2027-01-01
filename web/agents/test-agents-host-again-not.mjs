@@ -5,9 +5,10 @@
 // for now is another thing); nor one the browser would ask the person about, unasked. On a held clock (host-line.mjs).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-again-not.mjs
 import { check } from "../../host/test/kit.mjs";
+import { ERR } from "../../host/src/protocol.ts";
 import { OFF, ON, withHostLine } from "./host-line.mjs";
 
-const { ok, done } = check("agents-host-again-not");
+const { ok, done } = check("agents-host-again-not"), MOST = 16_000;
 await withHostLine(async (T) => {
   const during = async (f) => { const n = (await T.tries()).length; await f(); return (await T.tries()).length - n; };
   /** all that would have a host tried: time, the network, a look, a sleep */
@@ -32,6 +33,26 @@ await withHostLine(async (T) => {
   const ended = await T.seen(OFF) && await T.ended();
   await T.run(1250, ON);
   ok(ended === `4403 ${why}` && await T.seen(ON), "a relay ends it for now: tried again by itself", ended);
+
+  // ---- a host that can't ask the site which of the account's browsers were removed: it may soon, so it's tried again; one
+  //      that can't go by the site's list lets nobody in: said, and not tried by itself
+  const no = (reason, message) => { T.at.hello = async () => ({ error: { code: ERR.NOT_ALLOWED, message, data: { identities: 1, reason } } }); };
+  no("chain-unsure", "that computer can't ask the site just now");
+  T.relayEnds(4403, "the site's list of your browsers can't be relied on");
+  ok(await T.seen(OFF), "(ended for that)");
+  const unsure = await during(() => T.run(20_000));
+  delete T.at.hello;
+  await T.run(MOST, ON);
+  ok(unsure >= 2 && await T.seen(ON), "a host that can't ask just now: tried again by itself, and in once it can", unsure);
+  no("chain-bad", "the site's list of your browsers isn't one it can rely on");
+  T.relayEnds(4403, "the site's list of your browsers can't be relied on");
+  await T.seen(OFF);
+  await T.run(20_000);
+  const bad = await during(() => T.run(60_000));
+  ok(bad === 0, "one that lets nobody in: not tried over and over", bad);
+  delete T.at.hello;
+  await T.load();
+  ok(await T.seen(ON), "…and in again once the person loads the page after it's right");
 
   // ---- forgotten: never dialed again
   T.cut(true);

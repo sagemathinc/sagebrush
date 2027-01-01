@@ -155,7 +155,7 @@ function whole(l: AccountList, first: ReadonlySet<string> = new Set()): { list: 
   const all = [...mapOf(l.hosts, byId).values()].filter(stays).sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || a.at - b.at || (a.id < b.id ? -1 : 1));
   const hosts = all.slice(0, LIST.hosts).sort((a, b) => (a.id < b.id ? -1 : 1)), here = new Set(hosts.map(byId)), any = new Set(all.map(byId));
   return {
-    list: { ...spread({ ...l, hosts }), gone, found: lastOf(l.found.filter((h) => !any.has(h.id) && stays(h)), byId, LIST.found), pins: lastOf(l.pins.filter((p) => here.has(p.host) && p.at > to.pin(p)), pinKey, LIST.pins), vouchers: lastOf(l.vouchers.filter((v) => here.has(v.host)), vKey, LIST.vouchers), signers: lastOf(fewOf(l.signers), sKey, LIST.signers), wrote: wroteOf(l.wrote) },
+    list: { ...spread({ ...l, hosts }), gone, found: lastOf(l.found.filter((h) => !any.has(h.id) && stays(h)), byId, LIST.found + LIST.hosts - hosts.length), pins: lastOf(l.pins.filter((p) => here.has(p.host) && p.at > to.pin(p)), pinKey, LIST.pins), vouchers: lastOf(l.vouchers.filter((v) => here.has(v.host)), vKey, LIST.vouchers), signers: lastOf(fewOf(l.signers), sKey, LIST.signers), wrote: wroteOf(l.wrote) },
     left: all.slice(LIST.hosts),
   };
 }
@@ -245,6 +245,17 @@ export function fromEarlier(last: AccountList, its: AccountList): AccountList {
   const has = new Set(last.hosts.map(byId)), to = last.gone?.pinsTo ?? 0, pinned = new Set(last.pins.map(pinKey));
   const there = { ...its, gone: goneIn(its.gone, goneNone()), hosts: its.hosts.filter((h) => has.has(h.id)), found: [...its.found, ...its.hosts.filter((h) => !has.has(h.id))], pins: its.pins.filter((p) => pinned.has(pinKey(p)) || p.at > to) };
   return mergeLists(null, there, last).list;
+}
+
+/** …where the version there is by a browser that was removed since: of `its`, the hosts that `last` doesn't have, to be asked about, and
+ *  nothing else. What it says is gone, whom it lets in and what it says of a host known here has no weight. `stays`: whether a browser that
+ *  stays signed for one: where there's no room for all, those come first. */
+export function fromRemoved(last: AccountList, its: AccountList, stays: (h: ListedHost) => boolean = () => false): AccountList {
+  const has = new Set([...last.hosts, ...last.found].map(byId));
+  // (what was there to be asked about before isn't put out by what it has)
+  const room = Math.max(0, LIST.found + LIST.hosts - last.hosts.length - last.found.length), all = lastOf([...its.found, ...its.hosts].filter((h) => !has.has(h.id) && h.at > goneTo(last.gone).host(h.id)), byId, Infinity);
+  const first = lastOf(all.filter(stays), byId, room), more = [...first, ...lastOf(all.filter((h) => !stays(h)), byId, room - first.length)];
+  return whole({ ...last, found: [...last.found, ...more] }).list;
 }
 
 /** The list with one section (a host's id, or "browser": the browser's own chats) moved before another (null: to the end).

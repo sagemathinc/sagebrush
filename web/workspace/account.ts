@@ -3,6 +3,8 @@
 // in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
 // them, Sign out, Sign out everywhere… where the site offers it, and Delete account… where the page has it too); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
+import { closingFrom, closingWords, staysClosed, KEEP, keepAccount, KEEPING, KEPT, NOBODY_IN, OTHER_IN, NOT_KEPT, NOT_KNOWN, OUT, TITLE as CLOSED, type Closing } from "./account-closing";
+import { lookAtClosed } from "./closed-key";
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { withKey } from "../share-client/link-key";
@@ -21,7 +23,7 @@ export const ACCOUNT_READ = "sagebrush:account-read";
 /** Sign out asks the server to sign out (a POST here), then reloads the page, whether or not that request succeeded. */
 export const SIGN_OUT_URL = "/auth/logout";
 
-export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean; deletable?: true; /** from before what is known here, which names the same account: its name may be an old one */ older?: true };
+export type AccountState = { state: "none"; /** signed in to an account that is closed and can still be kept: no answer to anything but the card that says so */ closing?: Closing } | { state: "out" } | { state: "in"; name: string; email: string; id: string; everywhere: boolean; deletable?: true; /** a closed account can be kept for so many days */ days?: number; /** from before what is known here, which names the same account: its name may be an old one */ older?: true };
 
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
@@ -32,7 +34,7 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
     if (r.status === 401) return { state: "out" };
     if (r.status === 404) noAccounts(asked);
     if (!r.ok) return { state: "none" };
-    return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null);
+    return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown; delete_after_days?: unknown; closing?: unknown } | null);
   } catch {
     return { state: "none" };
   }
@@ -106,13 +108,15 @@ export async function lookUp(first?: AccountState, asked = Date.now()): Promise<
   }
 }
 
-const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null): AccountState => {
+const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown; delete_after_days?: unknown; closing?: unknown } | null): AccountState => {
+  const closing = closingFrom(a?.closing, a?.account_id);
+  if (closing) return { state: "none", closing };
   const email = typeof a?.email === "string" ? a.email : "";
   const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || NO_NAME;
   // (the server's own id for the signed-in account, shown only to that account, in Account…)
   const id = typeof a?.account_id === "string" ? a.account_id : "";
   // (whether this site offers "Sign out everywhere…": only when its server says so)
-  return { state: "in", name, email, id, everywhere: a?.sign_out_everywhere === true && !!id, ...(a?.delete_account === true && id ? { deletable: true as const } : {}) };
+  return { state: "in", name, email, id, everywhere: a?.sign_out_everywhere === true && !!id, ...(a?.delete_account === true && id ? { deletable: true as const, ...(typeof a.delete_after_days === "number" && a.delete_after_days > 0 ? { days: a.delete_after_days } : {}) } : {}) };
 };
 
 /** The account, from the page's own sharing check of the same endpoint (bounded by shareStatus's own timeout): an
@@ -154,6 +158,8 @@ export interface AccountHost {
 export interface DeleteHost {
   account: string;
   email: string;
+  /** for so many days it is only closed, and can be kept; absent: it's deleted at once */
+  days?: number;
   /** the account's dialog, empty but for its title; `mayClose` is asked before the person closes it. In the page's body: the
    *  account's own place is drawn anew once nobody is signed in. It goes then too, but for one that STAYS */
   dialog(title: string, mayClose: () => boolean): HTMLDialogElement;
@@ -175,6 +181,7 @@ const CSS = `
 .sbacct[hidden] { display: none; }
 .sbacct-in { display: inline-flex; align-items: center; font-size: 13.5px; padding: 4px 11px; border-radius: 8px; text-decoration: none; white-space: nowrap;
   border: 1px solid var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
+button.sbacct-in { font: inherit; font-size: 13.5px; cursor: pointer; }
 .sbacct-in:hover, .sbacct-in:focus-visible { filter: brightness(1.08); }
 .sbacct-btn { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 0; cursor: pointer; display: inline-grid; place-items: center;
   font: 600 14px/1 system-ui, sans-serif; background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
@@ -334,6 +341,29 @@ function footOf(dlg: HTMLDialogElement, ...buttons: [string, () => void][]): HTM
   return made;
 }
 
+let closedCard: HTMLDialogElement | null = null, closedSaid = false;
+/** The card of a closed account that can still be kept. Escape or the backdrop closes it, and the button in the account's place opens it again. */
+function openClosed(c: Closing, out: () => void, returnFocus: HTMLElement): void {
+  if (closedCard?.open) return;
+  let busy = false;
+  const dlg = (closedCard = accountDialog(CLOSED, { returnFocus }, () => !busy)), said = Object.assign(document.createElement("p"), { className: "sbacct-said" });
+  said.setAttribute("role", "status");
+  dlg.classList.add("sbacct-ask");
+  dlg.append(...closingWords(c).map((textContent) => Object.assign(document.createElement("p"), { textContent })), said);
+  const [leave, keep] = footOf(dlg, [OUT, () => { dlg.close(); out(); }], [KEEP, async () => {
+    busy = leave.disabled = keep.disabled = true;
+    said.textContent = KEEPING;
+    const is = await keepAccount(c.account, async () => { const a = await readAccount(AbortSignal.timeout(10_000)); return a.state === "none" && a.closing ? { is: "closing", account: a.closing.account } : { is: a.state, ...(a.state === "in" && a.id ? { account: a.id } : {}) }; });
+    if (is === "kept") { said.textContent = KEPT; location.reload(); return; }
+    busy = leave.disabled = keep.disabled = false;
+    said.textContent = is === "not" ? NOT_KEPT : is === "out" ? NOBODY_IN : is === "other" ? OTHER_IN : NOT_KNOWN;
+    keep.focus();
+  }]);
+  leave.className = "sbacct-plain";
+  dlg.showModal();
+  keep.focus();
+}
+
 /** How many hosts this browser is paired with. */
 const hostsHere = (): number => { try { const l = JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]"); return Array.isArray(l) ? l.length : 0; } catch { return 0; } };
 
@@ -342,12 +372,12 @@ const hostsWords = (n = hostsHere()): string => (!n ? "" : n === 1 ? "This brows
 
 /** Sign out, asked first: what stays, and what this browser forgets (its hosts, paired again after). Cancel has the
  *  focus, so the Enter that chose Sign out in the menu doesn't also answer this. */
-export function askSignOut(opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): Promise<boolean> {
+export function askSignOut(opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null; /** instead of "Your files and chats stay." */ stays?: string } = {}): Promise<boolean> {
   return new Promise((done) => {
     const dlg = accountDialog("Sign out?", opts), hosts = hostsWords();
     dlg.classList.add("sbacct-ask");
     const say = (text: string) => dlg.append(Object.assign(document.createElement("p"), { textContent: text }));
-    say("Your files and chats stay.");
+    say(opts.stays ?? "Your files and chats stay.");
     if (hosts) say(hosts);
     // (answered at the press: the dialog's close event waits for a frame)
     const [cancel] = footOf(dlg, ["Cancel", () => dlg.close()], ["Sign out", () => { done(true); dlg.close(); }]);
@@ -443,8 +473,22 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     }
   };
   const draw = (a: AccountState) => {
+    const page = globalThis as { __sbEverywhere?: () => void };
+    delete page.__sbEverywhere;
     slot.replaceChildren();
-    slot.hidden = a.state === "none";
+    const closing = a.state === "none" && a.closing;
+    slot.hidden = a.state === "none" && !closing;
+    if (closing) {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "sbacct-in", textContent: "Account closed" });
+      const card = () => openClosed(closing, () => void askSignOut({ returnFocus: b, stays: staysClosed(closing) }).then((yes) => (yes ? navigate(signOut, false) : undefined)), b);
+      b.onclick = card;
+      slot.append(b);
+      // (shown once by itself: the page asks again by and by, and draws this anew)
+      if (!closedSaid) { closedSaid = true; card(); }
+      return;
+    }
+    // (kept, in another browser)
+    if (a.state === "in" && closedCard?.open) closedCard.close();
     if (a.state === "out") {
       const link = document.createElement("a");
       link.className = "sbacct-in";
@@ -516,8 +560,9 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     // (asked first, here or by My files, whose question it is where it has copies here; and what's open let go of once the
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
-    if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
-    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget: () => mayForget(true, confirm), forget: () => forgetDeleted(a.id), dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
+    // (My files' windows offer it too, where a browser of the person's is in other hands: my-files-keys-ui.ts)
+    if (a.everywhere) item("Sign out everywhere…", (page.__sbEverywhere = () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate)));
+    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, ...(a.days ? { days: a.days } : {}), leave: (go) => navigate(go), mayForget: () => mayForget(true, confirm), forget: () => forgetDeleted(a.id), dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       if (browsers) browsers.hidden = !host.browsers!();
@@ -557,6 +602,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     const a = await askSite(first, begun);
     if (!gone) draw(a);
     if (a.state !== "none") void followLock(true);
+    void lookAtClosed(a.state === "in" && a.id && !a.older ? a.id : null).catch((e) => console.warn("a closed account's key:", e));
     return a;
   });
   void askOwner(askSite, ready).then((w) => (w === "in" && !gone ? othersKeys() : undefined)).catch(() => {});

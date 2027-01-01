@@ -164,7 +164,7 @@ What was made at one place and comes by way of others, whichever they are, is at
 
 **When a share is full**, the oldest in it that says nothing any more goes, by the records' own order. A note that was put away (unless it replaced another), or a thread that has ended, goes whole, if all of it came from that host, so what is left never says anything it didn't say before. Of other notes and ended threads only the versions, claims and answers in between go. The copy writes down which went. They go from that host's memory and from the page's other tabs too, and aren't taken again until something more is said of the same note or thread. No copy goes by what another let go. What still holds never goes for something new, and nothing of the person's or made here goes at all. A copy that is full takes no more until there is room.
 
-Between two hosts: 300 calls at once, then 120 a minute, at most 512 KB each; one connection each way; 32 linked hosts.
+Between two hosts: 300 calls at once, then 600 a minute (each says at hello how many it takes; one that doesn't, 120), at most 512 KB each; one connection each way; 32 linked hosts.
 
 This and the clearing out below are two lists. What went to make room was refused a place; what is cleared out below is over in every copy. Of a thread that is cleared out, only its end may still go to make room.
 

@@ -71,6 +71,8 @@ const EVENTS: Record<string, Record<string, Kind>> = {
   "chat.notice": { text: "s" },
   "chat.cleared": {},
   "chat.back": { to: "s", at: "n" },
+  // (its provider's filter had stopped it, and nobody had seen to that: only the person's words are given to it, there too)
+  "chat.held": { turn: "s" },
   "chat.ask": { id: "s", text: "s", title: "s", options: "l", multiple: "b", turn_id: "s" },
   "chat.dismiss": { question: "s", by: "s", theirs: "b" },
   "turn.event": { turn_id: "s", agent: "s", event: "o", messages: "l" },
@@ -79,7 +81,7 @@ const TURN: Record<string, Record<string, Kind>> = {
   turn_started: { notTaken: "s" }, turn_info: { model: "s", effort: "s" }, message_revised: { message: "s", revision: "n" }, text_delta: { message: "s", revision: "n", text: "s" }, message_truncated: { message: "s", revision: "n" },
   thinking_delta: { text: "s" }, tool_call_started: { call: "s", tool: "s", name: "s", summary: "s", input: "s" },
   tool_call_finished: { call: "s", status: "s", summary: "s", duration_ms: "n", body: "s", body_cut: "b", diff: "o", picture: "o" }, turn_meta: { subject: "s", priority: "s" },
-  turn_error: { code: "s", message: "s" }, turn_finished: { outcome: "s" },
+  turn_error: { code: "s", message: "s" }, turn_finished: { outcome: "s", refused: "b" },
 };
 const IS: Record<Kind, (v: unknown) => boolean> = { s: (v) => typeof v === "string", n: (v) => typeof v === "number" && Number.isFinite(v), b: (v) => typeof v === "boolean", o: (v) => !!v && typeof v === "object" && !Array.isArray(v), l: Array.isArray };
 const pick = (o: Record<string, unknown>, k: Record<string, Kind>) => Object.fromEntries(Object.entries(k).filter(([f, is]) => IS[is](o[f])).map(([f]) => [f, o[f]]));
@@ -105,6 +107,7 @@ export function eventOf(x: any): Event | null {
     if (p.event.picture) { p.event.picture = pick(p.event.picture, { path: "s", w: "n", h: "n" }); if (!p.event.picture.path) delete p.event.picture; }
     if (p.event.diff) p.event.diff = pick(p.event.diff, { path: "s", before: "s", after: "s" });
     if (ev.type === "turn_finished" && !["completed", "interrupted", "error"].includes(ev.outcome)) p.event.outcome = "completed";
+    if (ev.type === "turn_finished" && ev.kind === "filter") p.event.refused = true;
     if (p.messages) { if (ev.type === "turn_started") p.messages = p.messages.filter(ID); else delete p.messages; }
     if (!["claude", "codex", "open"].includes(p.agent)) delete p.agent;
   }

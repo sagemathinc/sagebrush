@@ -238,8 +238,15 @@ const anyRequest = async (headers = {}) => (await dispatch(mf, `${SITE}/api/flee
   const fleetDir = "web/cloud/fleet/";
   const isTest = (f) => /(^|\/)test[-/]|\/test-[^/]*$|harness/.test(f);
   // (the fleet tables' SQL lives only in the fleet Worker's own files)
-  const sqlOutside = files.filter((f) => !f.startsWith(fleetDir) && !isTest(f) && /\bfleet_(hosts|host_liveness)\b/.test(read(f)));
+  // (two places outside name them and read nothing: the night's list of what is kept, by the tables' names alone, and the
+  //  put-back's one statement, which revokes every computer. Each in exactly these words, once; anything else there counts)
+  const SAID = { "web/cloud/records/marks.ts": [" fleet_hosts: true,", " fleet_host_liveness: true,"], "web/cloud/records/putback.ts": ['  fleet.run("UPDATE fleet_hosts SET revoked = 1");\n'] };
+  const names = (f, t) => { for (const x of SAID[f] ?? []) t = t.replace(x, () => ""); return /\bfleet_(hosts|host_liveness)\b/.test(t); };
+  const sqlOutside = files.filter((f) => !f.startsWith(fleetDir) && !isTest(f) && names(f, read(f)));
   ok(sqlOutside.length === 0, "L-7: no code outside web/cloud/fleet reads the fleet tables", sqlOutside);
+  const more = ['"SELECT revoked FROM fleet_hosts WHERE host = ?"', '"SELECT 1 FROM fleet_host_liveness"', "fleet_hosts: true,", 'fleet.run("UPDATE fleet_hosts SET revoked = 1");'];
+  ok(Object.entries(SAID).every(([f, l]) => l.every((x) => read(f).split(x).length === 2) && more.every((x) => names(f, `${read(f)}\n${x}\n`))) && names("web/cloud/records/night.ts", SAID["web/cloud/records/marks.ts"][0]),
+    "L-7: (control) a read of them there, or the same words once more or elsewhere, is refused");
   // (and outside it, only server.ts's handleFleet is reached, whose first step is the sweep)
   //  (person.ts's shareSession is the one exception: the session resolver the mounts pass in, which never reads FLEET_DB)
   const named = (f) => [...read(f).matchAll(/import\s*(type\s*)?\{([^}]*)\}\s*from\s*"[^"]*fleet\/(store|writers|person|pairing)(\.ts)?"/g)]

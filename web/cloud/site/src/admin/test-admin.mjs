@@ -40,19 +40,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (V, B: the signer origin's share pieces, which cloud/share/server.ts imports (its cookies, kind sets and sign-in
 // context), and the route table they read (web/cloud/keys/allow.ts))
 // (T, U, W, D: the relay for agent hosts, which cloud/share/server.ts imports for the purge, with its tokens, its wire format and sourceOf)
-// (Z, F, M: hosts' folders saved in the cloud, imported there for the purge too, and the store's files it signs with)
+// (Z, DT, F, M: hosts' folders saved in the cloud, imported there for the purge too, and the store's files it signs with)
+// (PB: whether the site was put back from an earlier time, which that asks)
 // (SP, WP: cloud/hostdrive/server.ts takes accountHash from the first, which imports the second)
 // (Y, FR, SF, SC: an account's deletion there: its fleet, the recent sign-in it needs, and which shares are shown)
 // (PD: which accounts have paid, which the grants, the share server and the relay token ask)
 // (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
-const FILES = { G: "cloud/share/grants.ts", PD: "cloud/share/paid.ts", SH: "cloud/share/shown.ts", BB: "cloud/billing/block.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", T: "cloud/hostrelay/server.ts", U: "cloud/hostrelay/tokens.ts", W: "../host/src/relay/wire.ts", D: "cloud/share/source.ts", L: "cloud/site/src/relay-token.ts" , N: "cloud/site/src/admin/lti.ts", J: "cloud/auth/fresh-grant.ts", O: "cloud/linux/src/ticket.ts", Z: "cloud/hostdrive/server.ts", F: "cloud/store/auth.ts", M: "cloud/store/backend.ts", Y: "cloud/fleet/purge.ts", FR: "cloud/auth/fresh.ts", SF: "share/files.ts", SC: "share/server.ts", BL: "cloud/site/src/admin/block.ts", SP: "sync-protocol/protocol.ts", WP: "workspace/paths.ts" };
+// (MO, EN: whether the account's files are on, which the relay and the hosts' folders ask; AW: what the site says about one folder to the Worker that writes the records)
+const FILES = { CS: "cloud/records/stands.ts", CD: "cloud/records/signed.ts", G: "cloud/share/grants.ts", PD: "cloud/share/paid.ts", SH: "cloud/share/shown.ts", BB: "cloud/billing/block.ts", C: "cloud/share/classes.ts", V: "cloud/share/signer.ts", B: "cloud/keys/allow.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", E: "cloud/site/src/admin/test-entry.ts", H: "cloud/share/server.ts", A: "cloud/site/src/admin/activity.ts", P: "cloud/share/periods.ts", X: "cloud/remote/server.ts", I: "share/identity/workos.ts", K: "share/identity/seal.ts", T: "cloud/hostrelay/server.ts", U: "cloud/hostrelay/tokens.ts", W: "../host/src/relay/wire.ts", D: "cloud/share/source.ts", L: "cloud/site/src/relay-token.ts" , N: "cloud/site/src/admin/lti.ts", J: "cloud/auth/fresh-grant.ts", O: "cloud/linux/src/ticket.ts", Z: "cloud/hostdrive/server.ts", PB: "cloud/share/put-back.ts", DT: "cloud/sync/device-token.ts", F: "cloud/store/auth.ts", M: "cloud/store/backend.ts", Y: "cloud/fleet/purge.ts", FR: "cloud/auth/fresh.ts", SF: "share/files.ts", SC: "share/server.ts", BL: "cloud/site/src/admin/block.ts", SP: "sync-protocol/protocol.ts", WP: "workspace/paths.ts", MO: "cloud/sync/my-files-on.ts", EN: "sync/env.ts", AW: "cloud/records/away.ts" };
 function build(subs = []) {
   const root = mkdtempSync(join(tmpdir(), "sb-admin-")), dir = join(root, "web");
   for (const f of Object.values(FILES)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
   // (every relative import of a copied file is copied too, so the list can't go stale silently: a module that starts
   // importing another file fails here, by name, not as bun's unresolved import (the review's F1, CI 41300928357))
+  // (a whole statement of types, "import type" or "export type", is nothing to copy: bun leaves it out)
   const copied = new Set(Object.values(FILES)), missing = [];
-  for (const f of copied) for (const m of readFileSync(join(dir, f), "utf8").matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s+"(\.{1,2}\/[^"]+)"/gm)) {
+  for (const f of copied) for (const m of readFileSync(join(dir, f), "utf8").matchAll(/^\s*(?:import(?! type\b)|export(?! type\b))\b[^;]*?\bfrom\s+"(\.{1,2}\/[^"]+)"/gm)) {
     const t = relative(dir, resolve(dirname(join(dir, f)), m[1]));
     if (!copied.has(t)) missing.push(`${f} imports ${m[1]}`);
   }
@@ -77,7 +80,7 @@ const LISTS = { SYNC_TEST_ACCOUNTS: `${L_TEST}, f0000000-0000-4000-8000-00000000
 async function start(script, { admins = ADMIN_ACCOUNTS, unset = false } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "site", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB", "EMPTY_DB"], r2Buckets: ["SHARE_BUCKET"],
-      bindings: { SESSION_KEY, AUTH_PROVIDER: "workos", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", ...(unset ? {} : { ADMIN_ACCOUNTS: admins }), ...LISTS } }],
+      bindings: { SESSION_KEY, AUTH_PROVIDER: "workos", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", COPY_KEY: "A".repeat(43) + "=", ...(unset ? {} : { ADMIN_ACCOUNTS: admins }), ...LISTS } }],
   }));
   const db = await mf.getD1Database("SHARE_DB"), empty = await mf.getD1Database("EMPTY_DB");
   for (const { path: m } of shareMigrations())
@@ -232,11 +235,16 @@ async function T4() {
   await site("/admin/health", { cookie: u.cookie });
   const n1 = (await R.db.prepare("SELECT COUNT(*) AS n FROM admin_views WHERE admin_id = ?1").bind(u.account).first()).n;
   c("one-row", n1 - n0 === 1, `a view wrote ${n1 - n0} rows`);
+  // (asked after that one view: the views below leave rows of their own)
+  const st = await (await dispatch(R.mf, SITE + "/__test/stats")).json();
+  c("before-render", st.beforeRender?.view === "health" && st.beforeRender.rows >= 1, "the row was there before rendering: " + JSON.stringify(st.beforeRender));
+  // (the second copy: how it stands, once its word came, was silent, or named faults)
+  const copy = async (heard, faults) => { for (const [k, v] of [["copy_word", heard], ["copy_faults", faults]]) await R.db.prepare("INSERT INTO meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, String(v)).run(); return (await site("/admin/health", { cookie: u.cookie })).text; };
+  const none = (await site("/admin/health", { cookie: u.cookie })).text, good = await copy(Date.now() - 3600_000, 0), silent = await copy(Date.now() - 27.5 * 3600_000, 0), bad = await copy(Date.now() - 3600_000, 2);
+  c("second-copy", /second copy<\/td><td>nothing heard yet</.test(none) && /second copy<\/td><td>good</.test(good) && /<b>the second copy has said nothing for 27 hours<\/b>/.test(silent) && /<b>the second copy is missing 2 volumes or files of the last night<\/b>/.test(bad), [none, good, silent, bad].map((x) => x.slice(x.indexOf("second copy"), x.indexOf("second copy") + 90)).join(" | "));
   // (factor_at and fresh_until: NULL, admission being the ADMIN_ACCOUNTS list; never a zero or any other value)
   const fr = await R.db.prepare("SELECT factor_at, fresh_until FROM admin_views WHERE admin_id = ?1 ORDER BY id DESC").bind(u.account).first();
   c("no-factor", fr != null && fr.factor_at === null && fr.fresh_until === null, "the row's factor_at and fresh_until are NULL: " + JSON.stringify(fr));
-  const st = await (await dispatch(R.mf, SITE + "/__test/stats")).json();
-  c("before-render", st.beforeRender?.view === "health" && st.beforeRender.rows >= 1, "the row was there before rendering: " + JSON.stringify(st.beforeRender));
   const t = "d0000000-0000-4000-8000-000000000001";
   await R.db.prepare("INSERT INTO accounts (account_id, created) VALUES (?1, ?2)").bind(t, T0).run();
   await site(`/admin/account/${t}`, { cookie: u.cookie });

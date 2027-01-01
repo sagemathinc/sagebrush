@@ -1,7 +1,7 @@
 // Build with node scripts/build-cloud-core.mjs. All repository bytes and
 // secret material are interpreted by the same Rust code as the native tests.
-import { CoreError, MAX_FILE_BYTES, MIN_KDF, type Bytes, type Core, type Fetch,
-  type DiffEntry, type Node, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
+import { OLDER_DAMAGED, CoreError, MAX_FILE_BYTES, MIN_KDF, otherKey, type Bytes, type Change, type Core, type Fetch, type Less, type Lost, type PackRoom, type Trimmed,
+  type DiffEntry, type KeyPrint, type Node, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -105,9 +105,39 @@ async function instance() {
   };
 }
 
-function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
+function repository(call: Awaited<ReturnType<typeof instance>>, which?: KeyPrint & { known?: (older: KeyPrint[], under: number) => Promise<void> }): Repo {
+  let key = which?.number ?? 1;
+  const walked = new Map<string, { key: number; parent: string | undefined }>();
   return {
-    async loadIndex(ids, fetch) { await call({ op: "loadIndex", ids }, fetch); },
+    get key() { return key; },
+    async loadIndex(ids, fetch, head) {
+      const there = head?.key_gen ?? 1;
+      if (head && there !== key) throw otherKey(there, key);
+      const { meta } = await call<{ before?: KeyPrint[] } | null>({ op: "loadIndex", ids, ...(head?.snapshot && key > 1 ? { newest: head.snapshot } : {}) }, fetch);
+      if (meta?.before?.length) await which?.known?.(meta.before, key);
+    },
+    async turn(next, was, newest, fetch) {
+      // (every older snapshot, as far back as they are kept, or to those that are under an older key already. Only one that is no
+      //  longer there ends it: one that comes damaged, or doesn't come, stops the turn, which is tried again, as it and those
+      //  before it would be left out of the list for good. What was read stays known for that)
+      const snapshots: string[] = [];
+      for (let id = newest?.id; id; ) {
+        snapshots.push(id);
+        let is = walked.get(id);
+        if (!is) try {
+          const { meta } = await call<Snapshot>({ op: "snapshot", id }, fetch);
+          walked.set(id, (is = { key: meta.key ?? 1, parent: meta.parent }));
+        } catch (e) {
+          if (e instanceof CoreError && e.kind === "MissingBlob") break;
+          if (e instanceof CoreError && e.kind === "CorruptBlob") throw new CoreError("CorruptBlob", OLDER_DAMAGED);
+          throw e;
+        }
+        if (is.key < key) break;
+        id = is.parent;
+      }
+      await call({ op: "turn", number: next.number, print: next.print, was, snapshots }, undefined, [next.key]);
+      key = next.number;
+    },
     async mergeIndex(ids, fetch) { return (await call({ op: "mergeIndex", ids }, fetch)).bytes[0]; },
     async snapshot(id, fetch) { return (await call<Snapshot>({ op: "snapshot", id }, fetch)).meta; },
     async list({ id }, dir, fetch) {
@@ -121,16 +151,29 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
       const { meta } = await call<DiffEntry[]>({ op: "diff", base: base?.id, head: head.id }, fetch);
       return meta.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
     },
+    async look(ids, fetch) { return (await call<PackRoom[]>({ op: "look", ids }, fetch)).meta; },
+    async less(of, other, fetch) { return (await call<Less>({ op: "less", of, other }, fetch)).meta; },
+    async lost(go, newest, oldest, fetch) { return (await call<Lost[]>({ op: "lost", go, newest, oldest }, fetch)).meta; },
+    async trim(stays, fetch, { rewrite = [], ...opts }) {
+      const { meta, bytes } = await call<Trimmed>({ op: "trim", stays, rewrite, ...opts }, fetch);
+      meta.objects.forEach((o, i) => { o.bytes = bytes[i]; });
+      return meta;
+    },
     async edit(base, changes, fetch, opts) {
       const args: Bytes[] = [];
       // (the last change per path wins: superseded ones are never sent, so they can't refuse the batch.  A final delete
       //  of a path this batch wrote first goes with an empty write of that path just before it: the core then knows the
       //  delete only undoes the batch's own file, and over a directory leaves the directory, as the stand-in does, #13581.
-      //  That write is superseded there, never applied, so it can't refuse the batch either)
-      const last = new Map(changes.map((c, i) => [c.path, i]));
-      const wroteBefore = new Set(changes.filter((c, i) => (c.bytes !== null || c.from !== undefined) && last.get(c.path) !== i).map((c) => c.path));
-      const rows = changes.filter((c, i) => last.get(c.path) === i).flatMap(({ path, bytes, from, of, mtime_ms, mode }): Record<string, unknown>[] => {
+      //  That write is superseded there, never applied, so it can't refuse the batch either.
+      //  A folder's change is beside a file's of the same path.)
+      const key = (c: Change) => (c.folder === undefined ? c.path : c.path + "/"), last = new Map(changes.map((c, i) => [key(c), i]));
+      const wroteBefore = new Set(changes.filter((c, i) => (c.bytes !== null || c.from !== undefined) && last.get(key(c)) !== i).map((c) => c.path));
+      const rows = changes.filter((c, i) => last.get(key(c)) === i).flatMap(({ path, bytes, from, of, folder, mtime_ms, mode }): Record<string, unknown>[] => {
         const c = { path, mtime_ms, mode };
+        if (folder !== undefined) {
+          if (bytes !== null || from !== undefined) throw new CoreError("Unsupported", `${path}: a folder has no bytes`);
+          return [{ ...c, folder }]; // (no `write`, as below)
+        }
         if (from !== undefined) {
           if (bytes !== null) throw new CoreError("Unsupported", `${path}: both bytes and another file's`);
           return [{ ...c, from, of }]; // (no `write`: a core that doesn't know `from` refuses the row, where false would delete the path)
@@ -186,9 +229,10 @@ export const wasmCore: Core = {
     const { bytes: [config, key] } = await (await instance())({ op: "make" });
     return { config, key };
   },
-  async openWithKey(config, key) {
-    const call = await instance();
-    await call({ op: "openMaster" }, undefined, [key, config]);
-    return repository(call);
+  olderKeys: true,
+  async openWithKey(config, key, which) {
+    const call = await instance(), later = which && which.number > 1;
+    await call({ op: "openMaster", ...(later ? { number: which.number, print: which.print } : {}) }, undefined, [key, config]);
+    return repository(call, which);
   },
 };

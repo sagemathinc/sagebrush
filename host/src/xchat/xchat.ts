@@ -89,9 +89,10 @@ function render(all: Text[], known: readonly string[]): { out: string; shown: nu
   return { out, shown };
 }
 /** The end of a conversation, quoted, from the person's last `turns` messages on. Only what its agent knows: nothing from
- *  before it was cleared, nor of a sensor's new sessions, nor what never reached it. */
+ *  before it was cleared, nor of a sensor's new sessions, nor what never reached it; nor of a turn that a provider's filter
+ *  refused: this is text that the program itself gives an agent. */
 export function endOf(texts: Text[], cleared: number, turns: number, known: readonly string[]): string {
-  const all = texts.filter((x) => x.who !== TOOL && x.seq > cleared && !x.fresh && !x.unsent);
+  const all = texts.filter((x) => x.who !== TOOL && x.seq > cleared && !x.fresh && !x.unsent && !x.refused);
   let from = all.length;
   for (let n = 0; from > 0 && n < turns; ) if ([THEIRS, "the person"].includes(all[--from].who)) n++;
   return render(all.slice(from), known).out.trimEnd();

@@ -344,7 +344,7 @@ try {
   // ---- recovery: what is there is taken and written again before the lost browsers are removed
   await minute();
   const six = await open();
-  r = await six.run(`let early; const r = await K.DeviceKeys.recover(${J(made.ok.code)}, "six", acct, async (reader) => { early = await told(await new R.AccountRecord(reader, aud, R.keptRecord).read({ orOlder: true })); }); await r.confirm();
+  r = await six.run(`let early; await K.DeviceKeys.recover(${J(made.ok.code)}, "six", acct, async (reader) => { early = await told(await new R.AccountRecord(reader, aud, R.keptRecord).read({ orOlder: true })); });
     const wait = await look(), w = await (await rec()).write((x) => x.data, { orOlder: true }); await w.took(); return { early: early.data, wait: wait.why, now: await look() }`);
   ok(is(r, { early: "moved", wait: "waiting" }) && is({ ok: r.ok.now }, { usable: true, data: "moved", old: false, current: true }), "a recovered browser takes the list that is there, and writes it again as its own", r);
   r = await six.run(`const k = await load(); for (const d of [${J(ONE)}, ${J(THREE)}]) await (await load()).removeDevice(d); return look()`);

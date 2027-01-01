@@ -47,7 +47,12 @@ export function registerWatchTools(t: ToolTable, ws: Watches, another: (chat: st
     ...told("host"),
     told: (chat) => told(ws.files(chat), ws.reminderMinutes(chat)),
     // (what the calling conversation's agent may not read is refused here, whatever it was told: watches.ts add)
-    handler: (chat, a) => { const r = ws.add(chat, a); return r.ok ? r.text : `Not watching: ${r.why}`; },
+    handler: async (chat, a) => {
+      const r = ws.add(chat, a);
+      if (!r.ok) return `Not watching: ${r.why}`;
+      const why = r.watch.kind === "pr" || r.watch.kind === "repo" ? await ws.cantLook(r.watch.id) : "";
+      return why ? `It's set, but it can't look: ${JSON.stringify(why.replace(/\s+/g, " ").slice(0, 300))}. It goes on trying, and tells you once if that lasts for half an hour. Don't rely on it until "watches" says it checked: look yourself.\n${r.text}` : r.text;
+    },
     uses: WATCH_USES,
   });
   t.register({

@@ -18,6 +18,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { CHANNELS } from "../src/release/key.ts";
 import { FORMAT, VERSION_RE, compareVersions, type Manifest } from "../src/release/upgrade.ts";
+import { releaseProgram } from "./own-bun.ts";
 
 /** The version published in the channel's release folder `url`: null if nothing is (a 404); throws if that can't be
  *  established. Its signature isn't checked here (the build has no key): this is only about ordering. */
@@ -69,6 +70,8 @@ if (import.meta.main) {
   try { const have = await checkNewer(arg("--version") ?? "", published, arg("--channel") ?? ""); console.log(have ? `published: ${have}` : "nothing published yet in this channel"); }
   catch (e: any) { die(e.message); }
   if (!existsSync(join(out, "install.sh"))) die(`no ${join(out, "install.sh")} (release/install-sh.ts makes it)`);
+  // (none made with somebody's own Bun)
+  try { for (const f of Object.values(files)) if (existsSync(f)) releaseProgram(basename(f), readFileSync(f)); } catch (e: any) { die(e.message); }
   let m: Manifest;
   try { m = unsignedManifest({ version: arg("--version") ?? die("--version 0.1.N"), channel: arg("--channel") ?? die("--channel dev|stable"), validDays: Number(arg("--valid-days") ?? 45), files, commit: argv.includes("--commit") ? arg("--commit") ?? "" : undefined, script: readFileSync(join(out, "install.sh")) }); }
   catch (e: any) { die(e.message); throw e; }

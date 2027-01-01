@@ -42,11 +42,11 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port,
   workers: [
     { name: "front", modules: true, script: FRONT, compatibilityDate: "2026-10-01", serviceBindings: { SITE: "site", STORE: "store" } },
-    { name: "site", ...site, bindings: { ...vars, ...drive, DRIVE_ACCOUNTS: A }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" }, ratelimits: { DRIVE_LIMIT: { namespace_id: "4112", simple: { limit: 3, period: 60 } } } },
+    { name: "site", ...site, bindings: { ...vars, ...drive, DRIVE_OLD_HOSTS: "1", DRIVE_ACCOUNTS: A }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" }, ratelimits: { DRIVE_LIMIT: { namespace_id: "4112", simple: { limit: 3, period: 60 } }, DRIVE_HOST_LIMIT: { namespace_id: "4114", simple: { limit: 1000, period: 60 } } } },
     // (the site with this turned off, its store still bound)
     { name: "off", ...site, bindings: { ...vars, ...drive }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" } },
     // (the site with its own sign-in, for a sign-out everywhere)
-    { name: "signin", ...site, bindings: { ...vars, ...drive, DRIVE_ACCOUNTS: A, AUTH_PROVIDER: "workos" }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" }, ratelimits: { DRIVE_LIMIT: { namespace_id: "4113", simple: { limit: 3, period: 60 } } } },
+    { name: "signin", ...site, bindings: { ...vars, ...drive, DRIVE_OLD_HOSTS: "1", DRIVE_ACCOUNTS: A, AUTH_PROVIDER: "workos" }, serviceBindings: { ASSETS: "assets", DRIVE_STORE: "store" }, ratelimits: { DRIVE_LIMIT: { namespace_id: "4113", simple: { limit: 3, period: 60 } }, DRIVE_HOST_LIMIT: { namespace_id: "4115", simple: { limit: 1000, period: 60 } } } },
     // (the site as it is before anything of this is bound)
     { name: "unbound", ...site, bindings: vars, serviceBindings: { ASSETS: "assets" } },
     { name: "store", modules: true, script: siteBundle(join(here, "../store/worker.ts")), compatibilityDate: "2026-10-01", r2Buckets: ["BUCKET"], durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
@@ -103,16 +103,21 @@ ok(were.join() === "200,200" && went.join() === "200,0" && (await asHost(back1.g
 cookie = await signIn(A);
 
 // (the daily job, with a copy left half removed)
-await db.prepare("UPDATE host_drives SET deleting = 1").run();
+await db.prepare("UPDATE host_drives SET deleting = 1, put_back = '1'").run();
 const bucket = await mf.getR2Bucket("BUCKET", "store"), objects = async (v = made.volume) => (await bucket.list({ prefix: `vols/${v}/` })).objects.length;
 const before = await objects();
+// (begun before the database was set back: it stands still)
+await db.prepare("UPDATE host_drives SET put_back = NULL").run();
 await (await mf.getWorker("site")).scheduled({ cron: "0 3 * * *" });
-ok(before > 4 && (await objects()) === 0 && (await db.prepare("SELECT COUNT(*) AS n FROM host_drives").first()).n === 0, "a copy left to be removed: the site's daily job removes every object, and then its row", [before, await objects()]);
+const stood = await objects();
+await db.prepare("UPDATE host_drives SET put_back = '1'").run();
+await (await mf.getWorker("site")).scheduled({ cron: "0 3 * * *" });
+ok(before > 4 && stood === before && (await objects()) === 0 && (await db.prepare("SELECT COUNT(*) AS n FROM host_drives").first()).n === 0, "a copy left to be removed: the site's daily job removes every object, and then its row; not one that had begun before the database was set back", [before, stood, await objects()]);
 
 // (turned off for the site: no routes, and what was to be removed still is, whatever its objects are called)
 const more = await (await post("/api/drive/v1/hosts", { host: HOST }, { cookie })).json(), off = await mf.getWorker("off");
 await bucket.put(`vols/${more.volume}/repo/notes&plans`, "x");
-await db.prepare("UPDATE host_drives SET deleting = 1, grant_hash = NULL, account_id = '', host = ''").run();
+await db.prepare("UPDATE host_drives SET deleting = 1, put_back = '1', grant_hash = NULL, account_id = '', host = ''").run();
 const closed = (await off.fetch(`${base}/api/drive/v1/hosts`, { headers: { cookie } })).status, there = await objects(more.volume);
 await off.scheduled({ cron: "0 3 * * *" });
 ok(closed === 404 && there === 1 && (await objects(more.volume)) === 0 && (await db.prepare("SELECT COUNT(*) AS n FROM host_drives").first()).n === 0, "turned off for the site: its routes are 404, and a deleted account's copy is still removed", [closed, there, await objects(more.volume)]);

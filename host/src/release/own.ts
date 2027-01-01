@@ -22,27 +22,35 @@ const SENSOR_FILE = /^\.?s[0-9a-f]{8}(\.[0-9a-f]{64})?\.json(\.[0-9a-f]{12}\.tmp
 const THREAD_FILE = /^t[0-9a-f]{10}\.json$|^\.t[0-9a-f]{10}\.json\.[0-9a-f]{12}\.tmp$/;
 /** In global/records/: a record, also half written. */
 const RECORD_FILE = /^\.?[0-9a-f]{40}\.json(\.[0-9a-f]{12}\.tmp)?$/;
+/** In messages/more/: a message that waits, also half written. */
+const MORE_FILE = /^\.?\d{12}\.json(\.[0-9a-f]{12}\.tmp)?$/;
+/** In jobs/queued/: a job that waits for its turn, also half written. */
+const QUEUED_FILE = /^\.?j[0-9a-f]{8}-[a-z0-9]{1,40}\.json(\.[0-9a-f]{12}\.tmp)?$/;
+/** In jobs/dropped/: the commands of some that didn't start, also half written. */
+const DROPPED_FILE = /^\.?j[0-9a-f]{8}-[a-z0-9]{1,40}\.txt(\.[0-9a-f]{12}\.tmp)?$/;
 /** Its folders, and what of theirs is the host's. */
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && every(p, (c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
   bin: (n, p) => (/^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null) || (/^start(\.tmp-[0-9a-f]{8})?$|^\.start\.tmp-[0-9a-f]{8}\.[0-9a-f]{12}\.tmp$/.test(n) && starterIsOurs(p)),
   // (running.json, stopped-without-warning.txt: what's known of a run that ended without warning, trace.ts)
-  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || (/^(running\.json|stopped-without-warning\.txt)(\.new)?$/.test(n) && isFile(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig", KEPT)(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)) || (n === "empty" && isRealFolder(p) && every(p, () => false)) || (/^(before|newer)-/.test(n) && isRealFolder(p) && allKept(dirname(dirname(p)), n)),
+  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || (/^(running\.json|stopped-without-warning\.txt)(\.new)?$/.test(n) && isFile(p)) || files("admin.json", "page-writers.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig", KEPT)(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)) || (n === "empty" && isRealFolder(p) && every(p, () => false)) || (/^(before|newer)-/.test(n) && isRealFolder(p) && allKept(dirname(dirname(p)), n)),
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   global: (n, p) => files("clock.json", "gone.json", "ages.json")(n, p) || (n === "records" && isFolder(p) && every(p, (c) => RECORD_FILE.test(c) && isFile(join(p, c)))),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
-  messages: files("agents.json", "names.json", "rates.json", "ends.json", "ends-2.json"),
+  // (more/: what waits past what agents.json lists, messages/more.ts)
+  messages: (n, p) => files("agents.json", "names.json", "rates.json", "turns.json", "ends.json", "ends-2.json")(n, p) || (n === "more" && isFolder(p) && every(p, (c) => MORE_FILE.test(c) && isFile(join(p, c)))),
   board: (n, p) => files("told.json", "person.json", "reads.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   usage: files("usage.db", "usage.db-wal", "usage.db-shm", "usage.db-journal"),
   watches: files("watches.json", "budget.json"),
   // (what the agents' jobs are, and what each printed: jobs/jobs.ts)
-  jobs: (n, p) => files("jobs.json")(n, p) || (/^j[0-9a-f]{8}\.log$/.test(n) && isFile(p)),
+  jobs: (n, p) => files("jobs.json")(n, p) || (/^j[0-9a-f]{8}\.log$/.test(n) && isFile(p)) || (/^(queued|dropped)$/.test(n) && isFolder(p) && every(p, (c) => (n === "queued" ? QUEUED_FILE : DROPPED_FILE).test(c) && isFile(join(p, c)))),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && every(p, (c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => (TMP_RE.test(n) ? isRealFolder(p) && every(p, (c) => TMP_FILES.includes(c) && isFile(join(p, c))) : /^(claude|codex)-\d|^\.install-/.test(n) ? isFolder(p) : /^(claude|codex)\.yes$|^\.(claude|codex)-\d+\.\d+\.\d+\.tgz\.part$/.test(n) ? isFile(p) : /^sagebrush-\d+\.\d+\.\d+$/.test(n) && placeOf(p) === "own"),
   accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
-  programs: (n, p) => /^\d{1,10}-[0-9a-f]{8}\.json(\.part)?$/.test(n) && isFile(p),
+  // (lists of what runs, and messages from the person's programs that wait: messages/program-queue.ts)
+  programs: (n, p) => /^\d{1,10}-[0-9a-f]{8}\.json(\.part)?$|^\.?\d{12}\.json(\.[0-9a-f]{12}\.tmp)?$/.test(n) && isFile(p),
   logs: files("host.log"),
   // (a summary waiting for its clone's first turn, also half written)
   clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),

@@ -23,7 +23,7 @@ const LOG = process.env.STUB_LOG = join(home, "stub.log");
 Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "cc"), CODEX_HOME: join(home, "cx"), STUB_STRICT_RESUME: "1" });
 const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const start = () => startHost({ dir, name: "attic", home, work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.0.0-dev", service: false }, log: () => {} });
-const pair = async (H) => (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
+const device = newDevice(), pair = async (H) => (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device }, { kind: "browser", code: H.pairingLink().code })).client;
 let H = start(), client = await pair(H);
 const call = async (m, p = {}) => { const r = await client.call(m, p); return r.error ? { error: r.error.message, code: r.error.code } : r.result; };
 const cli = async (...a) => { const p = Bun.spawn(["bun", CLI, "agent", ...a, "--dir", dir], { stdout: "pipe", stderr: "pipe", env: { ...process.env, HOME: home } }); const [out, err] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()]; return { code: await p.exited, out, err }; };
@@ -267,6 +267,15 @@ try {
   ok(held.slice(0, 4).every((h) => h.id) && /other agents' files are on their way/.test(held[4].error) && ownEntries(dir).other.length === 0, "at most four at once; uninstall knows them for the host's", [held, ownEntries(dir).other]);
   H.stop(); H = start(); client = await pair(H);
   ok(!readdirSync(join(dir, "incoming")).some((f) => /^(up|out)-/.test(f)), "what was half way at a restart is gone", readdirSync(join(dir, "incoming")));
+
+  // ================= one that its provider's filter stopped, and nobody has seen to: so it is where it goes
+  {
+    H.chats.holdCopy(A); const f = join(home, "held.sbagent"), x = await cli("export", A, f), y = await cli("import", f, "--mine", "--copy", "--again"), C = newest("Numbats");
+    ok(x.code === 0 && y.code === 0 && C !== A && H.chats.stopHeld(C), "a held one's file: held where it's taken in", [x, y]);
+    await H.stop(); H = start(); client = await pair(H); ok(H.chats.stopHeld(C) && H.chats.stopHeld(A), "…also after a restart");
+    await say(A, "hello"); await say(C, "hello"); ok(!H.chats.stopHeld(C) && !H.chats.stopHeld(A), "…till the person writes to it");
+    const g = join(home, "free.sbagent"); await cli("export", C, g); const w = await unzip(g); ok(!/chat\.held/.test(w["log.jsonl"].toString()), "…and its own file then says nothing of that"); H.chats.remove(C);
+  }
 } finally { H.stop(); }
 process.exitCode = 0;
 done();

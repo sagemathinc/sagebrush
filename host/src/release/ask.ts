@@ -12,6 +12,7 @@
 //     user's own files say, that there is one, its process and its version (bin/current).
 //   - An answer: its numbers are numbers in range, its versions versions, its link an http(s) link of the shape
 //     link/pair-link.ts makes, and its texts are cut to a length with no control characters in them.
+import type { ChainState } from "../link/account-chain.ts";
 import type { AgentLine, Made as MadeAgent } from "../agents/make-agents.ts";
 import type { SentAll } from "../messages/from-program.ts";
 import type { TakenIn } from "../agentfile/files.ts";
@@ -129,7 +130,7 @@ export function checkDone(x: unknown): Done {
   if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
   return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }), ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }), ...(a.stopped === true ? { stopped: true as const } : {}) };
 }
-export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number; /** signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true; /** nobody has said yet that it's the person's: it can do nothing here */ unanswered?: true; /** …and it asks no more, till it's told to ask again */ asksNoMore?: true };
+export type PairedBrowser = { code: string; name: string; kind: string; added: number; lastUsed: number; /** signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true; /** nobody has said yet that it's the person's: it can do nothing here */ unanswered?: true; /** …and it asks no more, till it's told to ask again */ asksNoMore?: true; /** let in by a link made on this computer */ link?: true; /** …or by the one with this code */ by?: string };
 export type LetInNow = { ok: true; name: string; kind: string; code: string } | { ok: false; error: string };
 export function checkAnswered(x: unknown): LetInNow {
   const a = map(x);
@@ -141,8 +142,13 @@ export function checkBrowsers(x: unknown): PairedBrowser[] {
   const l = map(x).browsers;
   return (Array.isArray(l) ? l : bad("browsers")).map((v) => {
     const b = map(v);
-    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.unanswered === true ? { unanswered: true as const } : {}), ...(b.asksNoMore === true ? { asksNoMore: true as const } : {}), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) };
+    return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), added: int(b.added, "time"), lastUsed: int(b.lastUsed, "time"), ...(b.unanswered === true ? { unanswered: true as const } : {}), ...(b.asksNoMore === true ? { asksNoMore: true as const } : {}), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}), ...(b.link === true ? { link: true as const } : typeof b.by === "string" && CODE_RE.test(b.by) ? { by: b.by } : {}) };
   });
+}
+/** What the host hears from the site of browsers that were removed: how it is with that, since when, and when it last did. */
+export function checkChain(x: unknown): ChainState {
+  const a = map(x), state = (["off", "ok", "other", "silent", "shut"] as const).find((s) => s === a.state) ?? bad("state");
+  return { state, ...(a.why === undefined ? {} : { why: plain(a.why, 200) }), ...(a.since === undefined ? {} : { since: int(a.since, "time") }), ...(a.fault === "token" || a.fault === "answer" ? { fault: a.fault } : {}), ...(a.heard === undefined ? {} : { heard: int(a.heard, "time") }) };
 }
 /** Of an agent's file (agentfile/): what was made, or what it became. This user's own host said it, over its own socket. */
 export type FileAnswer = { ok: true; made?: Made; taken?: TakenIn } | { ok: false; error: string };
@@ -193,7 +199,7 @@ export function checkStop(x: unknown): StopSaid {
   const is = <K extends string>(k: K) => (a[k] === true ? { [k]: true } as { [P in K]: true } : {});
   return { ok: true, paused: typeof a.paused === "boolean" ? a.paused : bad("state"), ...is("already"), ...is("nothing"), ...is("newer"), ...is("site"), ...(a.left === undefined ? {} : { left: int(a.left, "number of programs") }) };
 }
-const CHECKS = { pause: checkStop, resume: checkStop, subscriptions: checkSubscriptions, agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, answer: checkAnswered, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
+const CHECKS = { pause: checkStop, resume: checkStop, subscriptions: checkSubscriptions, agentfile: checkFile, agents: checkAgents, send: checkSent, browsers: checkBrowsers, chain: checkChain, answer: checkAnswered, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };
 
 /** The host running on `dir`, asked; null: none answers there, or not as one would. */

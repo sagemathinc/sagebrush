@@ -22,7 +22,7 @@ const NONCE_RE = /^[A-Za-z0-9_-]{16,128}$/;
 
 export type Closed = { code: number; reason: string };
 export type Reply = { result?: any; error?: { code: number; message: string; data?: any }; closed?: Closed };
-export type HostCall = { /** within: ms from now until which it may be begun there (beat.ts); later, it's refused and not done */ call(method: string, params?: unknown, within?: number): Promise<Reply>; close(code?: number, reason?: string): void; closed: Promise<Closed> };
+export type HostCall = { /** how many calls it says it takes in a minute */ calls?: number; /** within: ms from now until which it may be begun there (beat.ts); later, it's refused and not done */ call(method: string, params?: unknown, within?: number): Promise<Reply>; close(code?: number, reason?: string): void; closed: Promise<Closed> };
 export type DialOptions = { relay: { url: string; token?: string }; keys: HostKeys; to: { id: string; key: string }; onNote: (method: string, params: any) => void; /** for the way in to open, hello in it */ openMs?: number; /** for an answer */ answerMs?: number };
 
 /** Connected, or why not. refused: that host answered, and said no. */
@@ -86,5 +86,6 @@ export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Clo
   clearTimeout(slow);
   if (ended) return { failed: ended };
   if (h.error || h.result?.host?.id !== o.to.id) { end(1000, "refused"); return { failed: { code: 4401, reason: h.error?.message ?? "another computer answered" }, refused: true }; }
-  return { call, close: (code = 1000, reason = "") => end(code, reason), closed };
+  const calls = h.result.calls;
+  return { ...(Number.isSafeInteger(calls) && calls > 0 ? { calls } : {}), call, close: (code = 1000, reason = "") => end(code, reason), closed };
 }

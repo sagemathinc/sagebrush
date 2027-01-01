@@ -23,7 +23,7 @@ import { E2EError, exactKeys, fail } from "./base.mjs";
 import { apply, currentDevice, epochAt, ringMeta } from "./chain.mjs";
 import { parse, seal } from "./envelope.mjs";
 import { checkRingMeta, epochCommit } from "./keyring.mjs";
-import { recoveryKeys, seedOfCode } from "./recovery.mjs";
+import { currentRecovery, seedOfCode } from "./recovery.mjs";
 
 export const TYPE = "sb.e2e-wrap.v1";
 const AAD = enc("sagebrush.e2e.wrap.v1");
@@ -173,8 +173,8 @@ export async function openRecovery({ hpke, state, ctx, typed, wrapper, seen }) {
   let seed;
   try {
     seed = seedOfCode(typed);
-    const keys = await recoveryKeys(seed, state.account, ctx.aud);
-    if (keys.sign.key !== state.recovery.signKey || (await keyId("x25519", keys.kem.publicRaw)) !== state.recovery.kemKey) fail("recovery_failed", RECOVERY_FAILED);
+    const keys = await currentRecovery(seed, state, ctx.aud);
+    if (!keys) fail("recovery_failed", RECOVERY_FAILED);
     const r = await openWrapper({ hpke, state, ctx, bytes: wrapper, me: { kind: "recovery", id: state.account, recipient: keys.kem }, seen });
     return { sign: keys.sign, kem: keys.kem, ...r };
   } catch {

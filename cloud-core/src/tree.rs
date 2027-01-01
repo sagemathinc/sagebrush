@@ -1,6 +1,7 @@
 use crate::{
     Error::*,
     Fetch, Key, Result,
+    keys::{FIRST, Keys, Said},
     pack::{self, Cache, Index, Kind, MIB, Small, Staged, Writer},
     valid_id,
 };
@@ -113,12 +114,16 @@ pub struct Change {
     pub from: Option<String>,
     #[serde(default)]
     pub of: Option<String>,
+    // The path is a folder's, not a file's: true, it's there, with nothing in it unless other changes or the base put
+    // something there; false, it goes, if nothing is in it.
+    #[serde(default)]
+    pub folder: Option<bool>,
     #[serde(skip)]
     pub bytes: Option<Vec<u8>>,
 }
 impl Change {
     fn writes(&self) -> bool {
-        self.bytes.is_some() || self.from.is_some()
+        self.bytes.is_some() || self.from.is_some() || self.folder == Some(true)
     }
 }
 
@@ -129,6 +134,7 @@ struct Snapshot {
     parent: Option<String>,
     paths: Vec<String>,
     summary: Option<Summary>,
+    sagebrush_key: Option<Said>,
 }
 #[derive(Deserialize)]
 struct Summary {
@@ -202,37 +208,74 @@ fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+// What's in a folder, and the tree blobs down to it.
+type Beside = Arc<(Tree, Vec<String>)>;
 pub struct Repo {
-    key: Key,
+    keys: Keys,
     index: Index,
     // The folder a file was read of last: its snapshot, its path, and what's in it. A folder's list is one blob, however
     // many files it has: read again for each of them, a large folder's would take days. (A snapshot never changes, so it's
     // never out of date.)
-    last: Mutex<Option<(String, String, Arc<Tree>)>>,
+    last: Mutex<Option<(String, String, Beside)>>,
     // …and the small packs its files were in.
     small: Mutex<Small>,
 }
 impl Repo {
     pub fn new(key: Key) -> Self {
+        Self::with(Keys::first(key))
+    }
+    /// A volume by one of its later keys. (`print`: what the caller knows that key by)
+    pub fn numbered(key: Key, number: u64, print: String) -> Result<Self> {
+        Ok(Self::with(Keys::numbered(key, number, print)?))
+    }
+    fn with(keys: Keys) -> Self {
         Self {
-            key,
+            keys,
             index: Index::default(),
             last: Mutex::default(),
             small: Mutex::default(),
         }
     }
+    /// The volume's newest snapshot, before its index files: which of them, and of the older snapshots, are under which of
+    /// its older keys. (One with its first key alone has none, and needs no asking.)
+    pub async fn newest(&mut self, id: &str, fetch: &mut impl Fetch) -> Result<()> {
+        self.keys.newest(id, fetch).await
+    }
+    /// The number of the key that what is written is sealed with, and the older ones with their prints.
+    pub fn numbers(&self) -> (u64, Vec<(u64, String)>) {
+        let before = self.keys.before().map(|(n, p)| (n, p.to_owned()));
+        (self.keys.number(), before.collect())
+    }
+    /// From the next edit on, what is written is under `key`: with the first one goes the list of what was before.
+    /// `snapshots`: every older one still to be read, as many as weren't under an older key already.
+    pub fn turn(
+        &mut self,
+        key: Key,
+        number: u64,
+        print: String,
+        was: &str,
+        snapshots: &[String],
+    ) -> Result<()> {
+        self.keys
+            .turn(key, number, print, was, &self.index.ids, snapshots)
+    }
     pub async fn load_index(&mut self, ids: Vec<String>, fetch: &mut impl Fetch) -> Result<()> {
+        self.keys.ready()?;
         held(&self.last).take();
         *held(&self.small) = Small::default();
-        self.index = Index::load(&self.key, fetch, ids).await?;
+        self.index = Index::load(&self.keys, fetch, ids).await?;
         Ok(())
     }
     /// These index files as one: its bytes, for the caller to store and name in their place.
     pub async fn merge_index(&self, ids: &[String], fetch: &mut impl Fetch) -> Result<Vec<u8>> {
-        Index::merge(&self.key, fetch, ids).await
+        Index::merge(&self.keys, fetch, ids).await
     }
     async fn load(&self, id: &str, fetch: &mut impl Fetch) -> Result<Snapshot> {
-        let s: Snapshot = pack::metadata(&self.key, fetch, "snapshots", id).await?;
+        self.keys.ready()?;
+        let number = self.keys.of_snapshot(id);
+        let key = self.keys.numbered_key(number)?;
+        let s: Snapshot = pack::metadata(key, fetch, "snapshots", id).await?;
+        self.keys.check(number, s.sagebrush_key.as_ref())?;
         if !valid_id(&s.tree) || s.parent.as_ref().is_some_and(|p| !valid_id(p)) {
             return Err(CorruptBlob);
         }
@@ -248,12 +291,16 @@ impl Repo {
         if let Some(parent) = s.parent {
             out["parent"] = json!(parent);
         }
+        let number = self.keys.of_snapshot(id);
+        if number != FIRST {
+            out["key"] = json!(number);
+        }
         Ok(out)
     }
 
     async fn tree(&self, id: &str, fetch: &mut impl Fetch, cache: &mut Cache) -> Result<Tree> {
         let bytes = cache
-            .get(&self.key, &self.index, fetch, Kind::Tree, id)
+            .get(&self.keys, &self.index, fetch, Kind::Tree, id)
             .await?;
         let file: TreeFile = serde_json::from_slice(&bytes)?;
         let mut tree = Tree::new();
@@ -286,16 +333,19 @@ impl Repo {
         tree["volume"].dir_id()?;
         Ok(tree)
     }
-    // What's in a folder: nothing when there's none; None when something on the way to it is no folder.
+    // What's in a folder: nothing when there's none; None when something on the way to it is no folder. `way`: the tree blobs
+    // read down to it.
     async fn folder(
         &self,
         id: &str,
         path: &str,
         fetch: &mut impl Fetch,
         cache: &mut Cache,
+        way: &mut Vec<String>,
     ) -> Result<Option<Tree>> {
         let s = self.load(id, fetch).await?;
         let root = self.root(&s, fetch, cache).await?;
+        way.extend([s.tree.clone(), root["volume"].dir_id()?.into()]);
         let mut tree = self.tree(root["volume"].dir_id()?, fetch, cache).await?;
         if !path.is_empty() {
             check(path)?;
@@ -306,6 +356,7 @@ impl Repo {
                 if n.kind != "dir" {
                     return Ok(None);
                 }
+                way.push(n.dir_id()?.into());
                 tree = self.tree(n.dir_id()?, fetch, cache).await?;
             }
         }
@@ -318,7 +369,7 @@ impl Repo {
         fetch: &mut impl Fetch,
         cache: &mut Cache,
     ) -> Result<Tree> {
-        self.folder(id, path, fetch, cache)
+        self.folder(id, path, fetch, cache, &mut Vec::new())
             .await?
             .ok_or(Unsupported)
     }
@@ -329,7 +380,7 @@ impl Repo {
         path: &str,
         fetch: &mut impl Fetch,
         cache: &mut Cache,
-    ) -> Result<Option<Arc<Tree>>> {
+    ) -> Result<Option<Beside>> {
         if let Some((of, at, tree)) = &*held(&self.last)
             && of == id
             && at == path
@@ -337,7 +388,9 @@ impl Repo {
             return Ok(Some(tree.clone()));
         }
         held(&self.last).take(); // (let go of before the next one comes)
-        let tree = self.folder(id, path, fetch, cache).await?.map(Arc::new);
+        let mut way = Vec::new();
+        let tree = self.folder(id, path, fetch, cache, &mut way).await?;
+        let tree = tree.map(|t| Arc::new((t, way)));
         if let Some(tree) = &tree {
             *held(&self.last) = Some((id.into(), path.into(), tree.clone()));
         }
@@ -362,7 +415,7 @@ impl Repo {
             .beside(id, dir, fetch, &mut cache)
             .await?
             .ok_or(Unsupported)?;
-        let n = tree.get(name).ok_or(MissingBlob)?;
+        let n = tree.0.get(name).ok_or(MissingBlob)?;
         if n.kind != "file" {
             return Err(Unsupported);
         }
@@ -386,7 +439,7 @@ impl Repo {
         let Some(tree) = self.beside(id, dir, fetch, &mut cache).await? else {
             return Ok(false);
         };
-        let Some(n) = tree.get(name) else {
+        let Some(n) = tree.0.get(name) else {
             return Ok(false);
         };
         if n.kind != "file" || n.size != bytes.len() as u64 {
@@ -415,24 +468,21 @@ impl Repo {
         fetch: &mut impl Fetch,
     ) -> Result<Option<Vec<Value>>> {
         check(path)?;
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
         let mut cache = Cache::default();
-        let s = self.load(id, fetch).await?;
-        let mut packs = BTreeMap::from([self.index.pack(Kind::Tree, &s.tree)?]);
-        let root = self.root(&s, fetch, &mut cache).await?;
-        let mut dir = root["volume"].dir_id()?.to_string();
-        let mut parts = path.split('/').peekable();
-        while let Some(part) = parts.next() {
-            packs.extend([self.index.pack(Kind::Tree, &dir)?]);
-            let tree = self.tree(&dir, fetch, &mut cache).await?;
-            match tree.get(part) {
-                Some(n) if n.kind == "dir" && parts.peek().is_some() => dir = n.dir_id()?.into(),
-                Some(n) if n.kind == "file" && parts.peek().is_none() => {
-                    for id in n.content.iter().flatten() {
-                        packs.extend([self.index.pack(Kind::Data, id)?]);
-                    }
-                }
-                _ => return Ok(None),
-            }
+        let Some(beside) = self.beside(id, dir, fetch, &mut cache).await? else {
+            return Ok(None);
+        };
+        let (tree, way) = &*beside;
+        let Some(n) = tree.get(name).filter(|n| n.kind == "file") else {
+            return Ok(None);
+        };
+        let mut packs = BTreeMap::new();
+        for id in way {
+            packs.extend([self.index.pack(Kind::Tree, id)?]);
+        }
+        for id in n.content.iter().flatten() {
+            packs.extend([self.index.pack(Kind::Data, id)?]);
         }
         let row = |(id, bytes)| json!({"id": id, "bytes": bytes});
         Ok(Some(packs.into_iter().map(row).collect()))
@@ -462,7 +512,7 @@ impl Repo {
                 continue;
             }
             let part = cache
-                .next(&self.key, &self.index, fetch, Kind::Data, &ids[i..])
+                .next(&self.keys, &self.index, fetch, Kind::Data, &ids[i..])
                 .await?;
             if out.len() + part.len() > size as usize {
                 return Err(CorruptBlob);
@@ -603,8 +653,9 @@ impl Repo {
             )
         };
         // One final change per path (the last wins), then every delete before every
-        // write, so the result never depends on the order of distinct paths.
-        let mut last: BTreeMap<String, usize> = BTreeMap::new();
+        // write, so the result never depends on the order of distinct paths. A folder's
+        // are beside the file's: one may go for the other to come.
+        let mut last: BTreeMap<(String, bool), usize> = BTreeMap::new();
         // (paths this batch wrote before its final change to them: a final delete of one undoes the batch's own
         // file, so over a directory it leaves the directory alone, sagebrush#13581)
         let mut wrote_before: BTreeSet<String> = BTreeSet::new();
@@ -613,17 +664,21 @@ impl Repo {
             if c.mode.is_some_and(|m| m > 0o7777) {
                 return Err(Unsupported);
             }
-            if let Some(&j) = last.get(&c.path) {
-                if changes[j].writes() {
+            if c.folder.is_some() && (c.bytes.is_some() || c.from.is_some() || c.mode.is_some()) {
+                return Err(Unsupported);
+            }
+            let at = (c.path.clone(), c.folder.is_some());
+            if let Some(&j) = last.get(&at) {
+                if c.folder.is_none() && changes[j].writes() {
                     wrote_before.insert(c.path.clone());
                 }
             }
-            last.insert(c.path.clone(), i);
+            last.insert(at, i);
         }
         let mut changes: Vec<(usize, Change)> = changes
             .into_iter()
             .enumerate()
-            .filter(|(i, c)| last[&c.path] == *i)
+            .filter(|(i, c)| last[&(c.path.clone(), c.folder.is_some())] == *i)
             .collect();
         changes.sort_by_key(|(i, c)| (c.writes(), *i));
         // What each `from` names, looked up before anything is changed: a batch may delete the file, write it anew, or
@@ -667,6 +722,8 @@ impl Repo {
             tree: Tree,
             dirty: bool,
             removed: bool,
+            // (there by a change of its own, whatever was taken out of it)
+            stays: bool,
         }
         let mut dirs = vec![
             Branch {
@@ -675,6 +732,7 @@ impl Repo {
                 tree: root,
                 dirty: false,
                 removed: false,
+                stays: false,
             },
             Branch {
                 parent: 0,
@@ -682,12 +740,16 @@ impl Repo {
                 tree: volume,
                 dirty: base.is_none(),
                 removed: false,
+                stays: false,
             },
         ];
         'changes: for (_, c) in changes {
             let writes = c.writes();
             let mut parts = c.path.split('/');
-            let name = parts.next_back().unwrap();
+            let name = match c.folder {
+                Some(_) => "",
+                None => parts.next_back().unwrap(),
+            };
             let mut at = 1;
             for part in parts {
                 if !dirs[at].tree.contains_key(part) {
@@ -720,8 +782,23 @@ impl Repo {
                     tree,
                     dirty: false,
                     removed: false,
+                    stays: false,
                 });
                 at = next;
+            }
+            if let Some(there) = c.folder {
+                let dir = &mut dirs[at];
+                if there {
+                    dir.stays = true;
+                    // (new, so it has no tree yet)
+                    let parent = dir.parent;
+                    let name = dir.name.clone();
+                    let new = dirs[parent].tree[&name].subtree.is_none();
+                    dirs[at].dirty |= new;
+                } else if dir.tree.is_empty() {
+                    dir.removed = true;
+                }
+                continue;
             }
             // A directory this batch emptied may become a file; any other directory may not.  Emptied counts
             // nested directories too: what's left in it is only directories this batch emptied (sagebrush#13615).
@@ -731,7 +808,7 @@ impl Repo {
             fn hollow(dirs: &[Branch], i: usize) -> bool {
                 let mut stack = vec![i];
                 while let Some(i) = stack.pop() {
-                    if dirs[i].tree.is_empty() && !dirs[i].removed {
+                    if dirs[i].stays || (dirs[i].tree.is_empty() && !dirs[i].removed) {
                         return false;
                     }
                     for n in dirs[i].tree.values() {
@@ -795,6 +872,7 @@ impl Repo {
         for i in (2..dirs.len()).rev() {
             let (parent, name) = (dirs[i].parent, dirs[i].name.clone());
             if dirs[i].removed
+                && !dirs[i].stays
                 && dirs[i].tree.is_empty()
                 && dirs[parent].tree.get(&name).and_then(|n| n.child) == Some(i)
             {
@@ -810,7 +888,9 @@ impl Repo {
                     node.content = Some(
                         bytes
                             .chunks(MIB)
-                            .map(|chunk| writer.push(&self.key, &self.index, Kind::Data, chunk))
+                            .map(|chunk| {
+                                writer.push(self.keys.current(), &self.index, Kind::Data, chunk)
+                            })
                             .collect::<Result<_>>()?,
                     );
                 }
@@ -843,7 +923,7 @@ impl Repo {
                 nodes: tree.into_values().collect(),
             })?;
             bytes.push(b'\n');
-            let id = writer.push(&self.key, &self.index, Kind::Tree, &bytes)?;
+            let id = writer.push(self.keys.current(), &self.index, Kind::Tree, &bytes)?;
             if dirs.is_empty() {
                 break id;
             }
@@ -855,8 +935,11 @@ impl Repo {
         if let Some(id) = base {
             snapshot["parent"] = json!(id);
         }
+        if let Some(said) = self.keys.say() {
+            snapshot["sagebrush_key"] = json!(said);
+        }
         writer.finish(
-            &self.key,
+            &self.keys,
             &mut self.index,
             &serde_json::to_vec(&snapshot)?,
             size,

@@ -272,7 +272,9 @@ try {
   ok(await seen(`${vers}.length === 3 && /Nothing older is kept\\./.test(${dlg}.querySelector('.sb-hosts-msg').textContent) && !${inDlg("Try again")}`) && sofar < 3, "…which goes on from there", [sofar, await ev(`${dlg}?.textContent`)]);
   await press(inDlg("Close"));
   // (more of them than are looked for at a time)
-  for (let i = 0; i < 19; i++) { const was = await copyNow(); writeFileSync(join(home, "proj", "other.txt"), `${"x".repeat(i + 1)}\n`); await until(async () => (await copyNow()) !== was, 20_000); }
+  const missed = [];
+  for (let i = 0; i < 19; i++) { const was = await copyNow(); writeFileSync(join(home, "proj", "other.txt"), `${"x".repeat(i + 1)}\n`); if (!(await until(async () => (await copyNow()) !== was, 20_000))) missed.push([i + 1, H.drive.status().state]); }
+  ok(!missed.length, "nineteen changes, one right after the other: each is saved", missed);
   await menu(row("other.txt")); await pick("Earlier versions…");
   ok(await seen(`!!${inDlg("Look further back")} && ${vers}.length === 20`), "twenty at first, and Look further back", await ev(`${vers}.length`));
   await press(inDlg("Look further back"));
@@ -344,7 +346,7 @@ try {
   checks = await doubt(); closed = await ev(gone);
   await pressKept("Saved in Cloud…"); await sleep(500);
   const saw = await ev(`!!${dlg}`);
-  if (saw) { await press(inDlg("Delete the copy")); await press(inDlg("Delete it for good")); await sleep(1500); }
+  if (saw) { await press(inDlg("Delete the copy")); await press(inDlg("Delete it")); await sleep(1500); }
   ok(checks && closed && !saw && !deleted() && (await drives()) === 1 && H.drive.status().on, "a host's menu open as it does: Saved in Cloud, pressed then, opens nothing, and the copy stays", [checks, closed, saw, deleted(), await drives(), H.drive.status().on]);
   await ev(`(${dlg}?.close(), true)`);
   await settled();
@@ -352,8 +354,8 @@ try {
   await press(inDlg("Delete the copy"));
   await ev(`(window.items = [...${dlg}.querySelectorAll('button')], true)`);
   checks = await doubt(); closed = !(await ev(`!!${dlg}`));
-  await pressKept("Delete it for good"); await sleep(1500);
-  ok(checks && closed && !deleted() && (await drives()) === 1 && H.drive.status().on, "the dialog open, its last question asked: closed, and Delete it for good, pressed as it goes, deletes nothing", [checks, closed, deleted(), await drives(), H.drive.status().on]);
+  await pressKept("Delete it"); await sleep(1500);
+  ok(checks && closed && !deleted() && (await drives()) === 1 && H.drive.status().on, "the dialog open, its last question asked: closed, and Delete it, pressed as it goes, deletes nothing", [checks, closed, deleted(), await drives(), H.drive.status().on]);
   ok(await settled(), "…and all of it is back", await line());
 
   // ---- paused, and turned off
@@ -380,6 +382,77 @@ try {
     await press(inDlg("Cancel"));
     [D.status, D.look] = was; H.transport.notify("drive.changed", D.status());
     await seen(`/saved in Cloud/.test((${place})?.textContent ?? "") && !/not saved/.test((${place})?.textContent ?? "")`);
+  }
+  {
+    // (the account's room, and its plan ended: as the site and the host would say it)
+    const D = H.drive, was = D.status, GB = 1e9, room = { max: 5 * GB, used: 3 * GB, parts: { files: GB, computers: 2 * GB, links: 0 } };
+    const says = (r) => ev(`(() => { window.fetch1 ??= fetch; const add = ${JSON.stringify(r)}; window.fetch = async (u, o) => { const a = await fetch1(u, o); if (!String(u?.url ?? u).endsWith("/api/drive/v1/hosts") || (o?.method ?? "GET") !== "GET" || !a.ok) return a; const v = await a.json(); return Response.json({ ...v, room: add, hosts: v.hosts.map((h) => ({ ...h, bytes: ${GB} })) }); }; return true; })()`);
+    const at = (sel) => `(${dlg}?.querySelector(${JSON.stringify(sel)})?.textContent ?? "")`, tell = (more) => { D.status = () => ({ ...was.call(D), ...more }); H.transport.notify("drive.changed", D.status()); };
+    ok(!(await ev(`!!document.querySelector(".sb-drive-room, .sb-drive-reading")`)), "a site that says nothing of the room: nothing is said of it");
+    await says({ ...room, max: 256 * 2 ** 20, reading_only: true });
+    tell({ state: "stopped", why: "reading" });
+    const stopped = await seen(`/^.*saved in Cloud .*, nothing new since: your account has no plan now/.test((${place})?.textContent ?? "")`), its = await line();
+    await menu(place); await pick("Saved in Cloud…");
+    const plain = await seen(`${at(".sb-drive-reading")} === "Your account has no plan now, so nothing new is saved. You can still open the saved copy, restore it or delete it. What changes on lab box stays there, and is saved by itself once you have a plan again."`);
+    ok(stopped && plain && await ev(`!!${inDlg("Restore…")} && !${inDlg("Restore…")}.disabled && !!${inDlg("Delete the copy")}`), "no plan now: the host's line and the dialog say so, and that the copy stays, to be restored or deleted", [its, await ev(at(".sb-drive-reading"))]);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-reading.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    await press(inDlg("Another folder…"));
+    ok(await seen(`/no plan now, so nothing new is saved/.test(${at(".sb-drive-size")})`) && await ev(`${inDlg("Save in Cloud")}.disabled`), "…another folder is counted, and can't be saved", await ev(at(".sb-drive-size")));
+    await press(inDlg("Cancel"));
+    // (an older host says only that it has no access just now)
+    tell({ state: "offline", why: undefined });
+    ok(await seen(`/nothing new since: your account has no plan now/.test((${place})?.textContent ?? "")`), "a host that doesn't know why: the page says it", await line());
+    // (a save that ran out of room in the middle; there's a plan again, which the page asks the site for once the host says so)
+    await says(room);
+    tell({ state: "stopped", why: "reading" });
+    await seen(`/no plan now/.test((${place})?.textContent ?? "")`);
+    tell({ state: "stopped", why: "full", whose: "account", mixed: true });
+    ok(await seen(`/not finished in Cloud: Cloud is full/.test((${place})?.textContent ?? "")`), "a save cut short for want of room: not finished, never saved", await line());
+    tell({ state: "stopped", why: "full", whose: "computer" });
+    ok(await seen(`/not saved in Cloud: it has reached the most you set for its computer/.test((${place})?.textContent ?? "")`), "the person's own limit for this computer: that's said, not that Cloud is full", await line());
+    const left = { ...crowd.left, folders: 3, git: 2, full: 0, fullFiles: 0, names: [] };
+    tell({ state: "offline", mixed: true, saved: { ...was.call(D).saved, left } });
+    ok(await seen(`/not finished in Cloud yet: trying again/.test((${place})?.textContent ?? "")`), "…offline in the middle of one, the same", await line());
+    await menu(place); await pick("Saved in Cloud…");
+    ok(await seen(`/some files in it are new, and others are still from before/.test(${at(".sb-drive-mixed")})`) && (await ev(at(".sb-drive-left"))) === "Left out: 2 .git folders, 1 folder a program makes again or you left out.", "the dialog says what that means; and .git folders left out are named as such", await ev(`${dlg}?.textContent`));
+    await press(inDlg("Close"));
+    // (files deleted by hand, and what isn't in the copy)
+    const answers = [], answer = D.answer, away = { n: 77, asks: { files: 20, bytes: 1.2e9, folders: [{ path: "big", files: 20, bytes: 1.2e9 }] } };
+    D.answer = (a) => { answers.push(a); return D.status(); };
+    const large = { ...left, big: 60, bigBytes: 9e9, bigs: [{ path: "films/<b>one</b>.mov", size: 5e9 }, { path: "two.iso", size: 2e8 }], out: [{ why: "git", n: 1, paths: [".git"] }, { why: "rule", n: 70, paths: ["a.tmp", "b.tmp"] }] };
+    tell({ state: "saved", away, saved: { ...was.call(D).saved, left: large } });
+    ok(await seen(`/saved in Cloud .*, but 20 files are gone from the folder \\(without 60 files over 64 MB\\)/.test((${place})?.textContent ?? "")`), "much deleted by hand: the host's line says so, and that large files aren't in the copy", await line());
+    await menu(place); await pick("Saved in Cloud…");
+    ok(await seen(`${at(".sb-drive-gone")} === "20 files (1.12 GB) in big/ are no longer in this folder. Your saved copy still has them."`), "the dialog says what's gone, and that the copy has it", await ev(at(".sb-drive-gone")));
+    ok(await ev(`${at(".sb-drive-big summary")} === "60 files aren't in the copy: too large (over 64 MB each), 8.38 GB in all." && ${at(".sb-drive-big")}.includes("films/<b>one</b>.mov, 4.66 GB") && ${at(".sb-drive-big")}.endsWith("and 58 more")`), "files too large to be saved: a line of their own, by name and size", await ev(at(".sb-drive-big")));
+    ok(await ev(`${at(".sb-drive-left summary")} === "Not in the copy: 1 .git folder, 70 files and folders you left out." && ${at(".sb-drive-left")}.endsWith("a.tmpb.tmpand 68 more")`), "all else that's left out: by reason and by name", await ev(at(".sb-drive-left")));
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-gone.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    await press(inDlg("Remove them from the copy"));
+    const sure = "Remove: only its earlier versions have them then";
+    ok(await ev(`!!${inDlg(sure)}`) && !answers.length, "Remove them: asked again first", answers);
+    await ev(`(${inDlg(sure)}.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 })), true)`); await new Promise((r) => setTimeout(r, 100));
+    ok(!answers.length && (await ev(`!!${inDlg(sure)}`)), "…and a double click is one press, not both", answers);
+    await press(inDlg(sure)); await until(() => answers.length === 1);
+    await press(inDlg("Keep them in Cloud")); await until(() => answers.length === 2);
+    ok(JSON.stringify(answers) === JSON.stringify([{ keep: false, n: 77 }, { keep: true, n: 77 }]), "either word reaches the host, with the question's number", answers);
+    tell({ state: "saved", away: { ...away, answered: true } });
+    ok(await seen(`/What you chose is done with the next save\\.$/.test(${at(".sb-drive-gone")})`) && !(await ev(`!!${inDlg("Keep them in Cloud")}`)), "answered: said, and not asked again");
+    tell({ state: "saved", away: { kept: away.asks } });
+    ok(await seen(`${at(".sb-drive-kept")} === "Only in Cloud, as you chose: 20 files (1.12 GB) in big/. Restore brings them back."`) && await seen(`!/gone from the folder/.test((${place})?.textContent ?? "gone from the folder")`), "kept in Cloud: said, with the way back, and the line in Files asks no more", [await ev(at(".sb-drive-kept")), await line()]);
+    await press(inDlg("Restore…"));
+    ok(await seen(`${dlg}?.querySelector("input")?.value === "~/proj"`), "…and Restore goes into the folder itself", await ev(`${dlg}?.querySelector("input")?.value`));
+    await press(inDlg("Cancel")); await press(inDlg("Close"));
+    D.answer = answer;
+    D.status = was; H.transport.notify("drive.changed", D.status());
+    await seen(`/saved in Cloud/.test((${place})?.textContent ?? "") && !/no plan/.test((${place})?.textContent ?? "")`);
+    await menu(place); await pick("Saved in Cloud…");
+    ok(await seen(`${at(".sb-drive-room")} === "3 GB of your 5 GB in Cloud are used: My files 1 GB, computers' folders 2 GB, shared links 0 B. This copy takes 1 GB."`) && !(await ev(`!!${dlg}.querySelector(".sb-drive-reading")`)), "a plan again: how much of the room is used, by what, and by this copy", await ev(`${dlg}?.textContent`));
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-room.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    await says({ max: 5 * GB });
+    await press(inDlg("Close")); await menu(place); await pick("Saved in Cloud…");
+    ok(await seen(`/^Your room in Cloud is 5 GB\\. How much of it is used isn't known right now\\./.test(${at(".sb-drive-room")})`), "how much is used isn't known: said, and no number in its place", await ev(at(".sb-drive-room")));
+    await press(inDlg("Close"));
+    await ev(`(window.fetch = fetch1, true)`);
   }
   await menu(place);
   await pick("Saved in Cloud…");
@@ -408,6 +481,15 @@ try {
   H.drive.turnOn = async (o) => { await sleep(17_000); return turnOn(o); };
   await press(inDlg("Save in Cloud"));
   ok(await seen(`/~\\/proj: saved in Cloud just now/.test(${dlg}?.textContent ?? "")`, 40_000) && (await drives()) === 1 && (await isOn()) === true && H.drive.status().state !== "stopped", "the host answers late: on, and nothing was ended meanwhile", [await ev(`${dlg}?.textContent`), await drives(), await isOn(), H.drive.status()]);
+  // (on, and another one chosen: the site refuses, then the host does. What was on goes on, and that's said)
+  await again();
+  for (const [what, why, refuse] of [["site", "not for now", () => ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { if (o?.method === "POST" && String(u).endsWith("/drive/v1/hosts")) { window.fetch = f; return new Response('{"error":"not for now"}', { status: 403 }); } return f(u, o); }; return true; })()`)], ["host", "the operation failed", () => { H.drive.turnOn = async () => { throw new Error("no"); }; }]]) {
+    await refuse();
+    await press(inDlg("Save in Cloud"));
+    ok(await seen(`${msg} === "Nothing was changed: ~/proj is still being saved. ${why}."`) && (await isOn()) === true && "creds" in (await H.drive.creds()), `the ${what} refuses another choice: what was on goes on, and the dialog says so`, [await ev(msg), await isOn()]);
+  }
+  await ev(`(${dlg}?.close(), true)`);
+  await menu(place); await pick("Saved in Cloud…");
   // (it did it, and the answer never came)
   H.drive.turnOn = async (o) => { await turnOn(o); stop(); return new Promise(() => {}); };
   await again();
@@ -418,7 +500,7 @@ try {
   ok(await seen(`/saved in Cloud/.test((${place})?.textContent ?? "")`, 40_000) && H.drive.status().state !== "stopped", "…and the host goes on saving once it's back", [await line(), H.drive.status()]);
   await menu(place); await pick("Saved in Cloud…");
   // (off, while the site doesn't say: the host is off all the same, and it's said)
-  await ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { if (!o?.method && String(u).endsWith("/drive/v1/hosts")) { window.fetch = f; return new Response("{}", { status: 503 }); } return f(u, o); }; return true; })()`);
+  await ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { if (String(u).endsWith("/drive/v1/hosts/off")) { window.fetch = f; return new Response("{}", { status: 503 }); } return f(u, o); }; return true; })()`);
   await press(inDlg("Turn off"));
   ok(await seen(`${msg}.includes("The site didn't answer") && !!${inDlg("Turn off")}`) && H.drive.status().on === false, "turned off while the site doesn't answer: the host stops, and it's said", await ev(`${dlg}?.textContent`));
   await press(inDlg("Turn off"));
@@ -435,6 +517,13 @@ try {
   await press(inDlg("Restore"));
   ok(await seen(`/Restored to ~\\/proj restored: 4 files\\./.test(${dlg}?.textContent ?? "")`), "restored, and the dialog says so", await ev(`${dlg}?.textContent`));
   ok(readFileSync(join(home, "proj restored", "notes.txt"), "utf8") === `${SECRET}\n` && readFileSync(join(home, "proj restored", "sub", "deep.txt"), "utf8") === "deep down\n" && readFileSync(join(home, "proj", "other.txt"), "utf8") === newest, "the files are there, and the folder itself is as it was");
+  {
+    // (a copy that an older program saved: once it's back, what it didn't keep is said, and what was made again)
+    const is = H.drive.status(), done = { files: 4, bytes: 20, had: 0, kept: 0, missing: 0, names: [], settings: 0 }, words = () => ev(`${dlg}?.querySelector('.sb-drive-back')?.textContent`), whole = await words();
+    const told = async (more) => { const t = setInterval(() => H.transport.notify("drive.changed", { ...is, restore: { folder: join(home, "proj restored"), state: "done", done: { ...done, ...more } } }), 100); await until(async () => (await words()) !== whole); const w = await words(); clearInterval(t); H.transport.notify("drive.changed", is); await until(async () => (await words()) === whole); return w; };
+    const all = [whole, await told({ bare: true }), await told({ bare: true, mended: 2 }), await told({ bare: true, partial: 1, part: "lost/.git" }), await told({ mended: 1 }), await told({ unfinished: true, partial: 1, part: "lost/.git" })], says = " This copy may have been saved without its empty folders.";
+    ok(all.join("|") === [whole, whole + says, `${whole + says} Those a repository needs were made again, in 2 repositories.`, `${whole + says} 1 repository not complete in the copy, left as saved, the first: lost/.git.`, `${whole} Empty folders that a repository needs were made again, in 1 repository.`, `${whole} The last save of this copy wasn't finished: files may be missing. 1 repository not complete in the copy, left as saved, the first: lost/.git.`].join("|") && !whole.includes("empty"), "a copy without its empty folders: said once it's back, with what was made again and what isn't complete; of one that has them nothing is said", all);
+  }
   // (the folder's own copy not whole there: nothing of it is saved till it is, or till the person says to leave the rest out)
   const saveNow = H.drive.saveNow.bind(H.drive), was = H.drive.status(), saves = [];
   H.drive.saveNow = (emptied) => { saves.push(emptied); return H.drive.status(); };
@@ -454,7 +543,7 @@ try {
   stop();
   ok(await seen(`/offline · read only copy/.test((${place})?.textContent ?? "")`), "…and still opens while the host is off", await line());
   await press(inDlg("Delete the copy"));
-  ok((await drives()) === 1 && (await ev(`!!${inDlg("Delete it for good")}`)), "Delete the copy asks again before it does");
+  ok((await drives()) === 1 && (await ev(`!!${inDlg("Delete it")}`)), "Delete the copy asks again before it does");
   await press(`${dlg}.querySelector('.row button:last-child')`);
 
   // ---- a picture open from the host, whose saved copy is an older one
@@ -573,7 +662,10 @@ try {
   ok(await seen(`/Delete its saved copy too\?/.test(${dlg}?.textContent ?? "")`), "the host forgotten: whether to delete its saved copy too is asked");
   ok(await seen(`indexedDB.databases().then((x) => !x.some((d) => d.name === "sagebrush-host-copies-v1"))`) && (await drives()) === 1, "…nothing here opens it any more, and it isn't deleted unasked", await isDb());
   await press(inDlg("Delete it"));
-  ok(await seen(`!${dlg}`) && (await drives()) === 0 && objects() === 0, "Delete it: gone from the site, its objects too");
+  const day = /It will be deleted on .+\. Until then you can keep it\./;
+  ok(await seen(`${day}.test(${dlg}?.textContent ?? "")`) && (await drives()) === 1 && objects() > 0, "Delete it: it goes on a day that is said, and is there till then", await ev(`${dlg}?.textContent ?? ""`));
+  await press(inDlg("Keep it"));
+  ok(await seen(`/The copy stays\\./.test(${dlg}?.textContent ?? "")`) && (await drives()) === 1 && objects() > 0, "Keep it: it stays");
 } catch (e) {
   ok(false, "the suite ran to its end", String(e?.stack ?? e).slice(0, 600));
 } finally {

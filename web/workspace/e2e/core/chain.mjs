@@ -129,7 +129,8 @@ function checkPop(p) {
 }
 
 /** `n` is the epoch this entry must start (null: any from 1 on, when a checkpoint is loaded without its predecessor). */
-function checkEpoch(ep, n, minSuite, prev, seq) {
+/** (`by`: the device that began it, for what a page says; a recovery's is the one it let in) */
+function checkEpoch(ep, n, minSuite, prev, seq, by) {
   if (!exactKeys(ep, ["n", "suite", "commit", "keyring"])) fail("bad_form", "a bad epoch");
   if (n === null ? !(Number.isSafeInteger(ep.n) && ep.n >= 1) : ep.n !== n) fail("bad_epoch", "not the next epoch");
   if (Number.isSafeInteger(ep.suite) && ep.suite > MAX_SUITE) newer("a suite");
@@ -142,7 +143,7 @@ function checkEpoch(ep, n, minSuite, prev, seq) {
     if (!exactKeys(ep.keyring, ["hash"])) fail("bad_form", "a bad keyring");
     unb64(ep.keyring.hash, 32);
   }
-  return Object.freeze({ n: ep.n, suite: ep.suite, commit: ep.commit, keyring: ep.keyring && Object.freeze({ hash: ep.keyring.hash }), seq, prev });
+  return Object.freeze({ n: ep.n, suite: ep.suite, commit: ep.commit, keyring: ep.keyring && Object.freeze({ hash: ep.keyring.hash }), seq, prev, by });
 }
 
 function copy(s) {
@@ -236,14 +237,15 @@ export async function apply(state, bytes, ctx) {
       //  any remove, came in with that code)
       by: op === "add" ? signer.id : null, code: op === "add" ? next.devices.get(signer.id).code : BY_RECOVERY.has(op) }));
   };
+  // (`from`: since which entry the code may be the one it is now, and `by`: the device that made it. A recovery's key may be of the same code)
   const setRecovery = async (r) => {
     const k = checkRecovery(r);
     await fresh("ed25519", k.sign);
     await fresh("x25519", k.kem);
-    next.recovery = Object.freeze({ sign: k.sign, signKey: await keyId("ed25519", k.sign), kem: k.kem, kemKey: await keyId("x25519", k.kem), seq });
+    next.recovery = Object.freeze({ sign: k.sign, signKey: await keyId("ed25519", k.sign), kem: k.kem, kemKey: await keyId("x25519", k.kem), seq, prev: body.prev, from: op === "recover" ? state.recovery.from : seq, by: op === "recover" ? state.recovery.by : op === "replace-recovery" ? signer.id : body.device.id });
   };
   const startEpoch = (ep) => {
-    next.epoch = checkEpoch(ep, state ? state.epoch.n + 1 : 0, state ? state.minSuite : 1, body.prev, seq);
+    next.epoch = checkEpoch(ep, state ? state.epoch.n + 1 : 0, state ? state.minSuite : 1, body.prev, seq, body.device?.id ?? signer.id);
     next.epochs.push(next.epoch);
   };
 
@@ -329,8 +331,8 @@ export async function loadAnchored(bytes, ctx, anchor) {
   const k = checkDevice(body.device), r = checkRecovery(body.recovery);
   for (const [alg, key] of [["ed25519", k.sign], ["x25519", k.kem], ["ed25519", r.sign], ["x25519", r.kem]]) next.used.add(`${alg}:${await keyId(alg, key)}`);
   next.devices.set(body.device.id, Object.freeze({ id: body.device.id, name: body.device.name, kind: body.device.kind, sign: k.sign, signKey: await keyId("ed25519", k.sign), kem: k.kem, kemKey: await keyId("x25519", k.kem), added: seq, removed: null, provisioned: null, by: null, code: true }));
-  next.recovery = Object.freeze({ sign: r.sign, signKey: await keyId("ed25519", r.sign), kem: r.kem, kemKey: await keyId("x25519", r.kem), seq });
-  next.epoch = checkEpoch(body.epoch, null, body.min_suite, body.prev, seq);
+  next.recovery = Object.freeze({ sign: r.sign, signKey: await keyId("ed25519", r.sign), kem: r.kem, kemKey: await keyId("x25519", r.kem), seq, prev: body.prev, from: seq, by: body.device.id });
+  next.epoch = checkEpoch(body.epoch, null, body.min_suite, body.prev, seq, body.device.id);
   next.epochs.push(next.epoch);
   return Object.freeze(next);
 }

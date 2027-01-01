@@ -116,14 +116,15 @@ export class HostWhiteboards {
   private async runItem(chat: string, a: Args, { abs, addr }: { abs: string; addr: string }, room: number): Promise<string> {
     const { id, mode, cells } = runOf(this.read(abs, addr).board, a), language = LANGUAGE_NAMES[mode] ?? mode;
     if (NOT_RUN.has(mode)) return `${addr}: [${id}] is ${language}, which isn't run here: its code is unchecked. The person can run it on the whiteboard.`;
-    if (this.o.held(chat)) throw new FsError(`the person holds back what you may do here, so run it yourself: sagebrush board run '${abs.replaceAll("'", "'\\''")}' --json --timeout ${ITEM_S}`);
+    const may = () => { if (this.o.held(chat)) throw new FsError(`the person holds back what you may do here, so run it yourself: sagebrush board run '${abs.replaceAll("'", "'\\''")}' --json --timeout ${ITEM_S}`); };
+    may();
     const run = this.o.run();
     if (!run) throw new FsError("code isn't run on this computer just now");
     const tmp = mkdtempSync(join(tmpdir(), "sb-whiteboard-run-"));
     try {
       const file = join(tmp, "run.board.json"), items = cells.map((code, i) => ({ id: `run${i + 1}`, code }));
       writeFileSync(file, boardText({ format: "sagebrush-board", version: 1, mode, nodes: items, edges: [] } as any), { mode: 0o600 });
-      const r = await run.run(chat, ["board", "run", file, "--json", "--timeout", String(ITEM_S)], tmp, tmp);
+      const r = await run.run(chat, ["board", "run", file, "--json", "--timeout", String(ITEM_S)], tmp, tmp, may);
       let j: any = null;
       try { j = JSON.parse(r.out); } catch {}
       const list: any[] = Array.isArray(j?.items) ? j.items : [], last = list.find((x) => x?.id === `run${cells.length}`);

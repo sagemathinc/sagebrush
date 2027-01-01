@@ -3,7 +3,8 @@
 //   bun web/cloud/hostdrive/test-drive-restore.mjs
 // ci: checks.3 order=60 runner=bun
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { plainName, restore } from "../../../host/src/drive/restore.ts";
@@ -29,6 +30,144 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
   };
   const r = await restore({ folder: T, password: PASS, never: [], homes: [], generation: 0 }, { store: source, core }).catch((error) => ({ error }));
   ok(r.files === 2 && packs === 1 && readFileSync(join(T, "a")).equals(a) && readFileSync(join(T, "b")).equals(b), "two parts restored from one fetch of their pack", [packs, r.error?.kind ?? r]);
+}
+
+{
+  // folders with nothing in them, and repositories, from a copy that has them and from one that an older program saved
+  const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.org", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.org" };
+  const git = (d, ...a) => { const r = spawnSync("git", ["-C", d, ...a], { env, encoding: "utf8" }); return `${r.status} ${(r.stdout + r.stderr).trim()}`; };
+  const W = join(root, "repos"), dir = (p) => mkdirSync(join(W, p), { recursive: true });
+  dir("packed"); git(join(W, "packed"), "init", "-q", "-b", "main"); put(W, "packed/f", "1\n"); git(join(W, "packed"), "add", "."); git(join(W, "packed"), "commit", "-qm", "one"); git(join(W, "packed"), "tag", "v1"); git(join(W, "packed"), "gc", "-q");
+  dir("fresh"); git(join(W, "fresh"), "init", "-q", "-b", "main");
+  git(W, "clone", "-q", "--bare", "packed", "bare.git"); git(join(W, "bare.git"), "gc", "-q");
+  dir("lost"); git(join(W, "lost"), "init", "-q"); put(W, "lost/.git/packed-refs", "# pack-refs with: peeled fully-peeled sorted\n"); dir("plain/none"); put(W, "notes/HEAD", "ref: refs/heads/main\n");
+  const names = ["packed", "fresh", "bare.git"], state = (d) => names.map((n) => [n === "bare.git" ? "" : git(join(d, n), "status", "--short"), git(join(d, n), "log", "--oneline", "--all"), git(join(d, n), "tag"), git(join(d, n), "fsck", "--full")].join("|")).join("\n"), want = state(W);
+  const back = async (v, T, o = {}) => restore({ folder: T, password: PASS, never: [], homes: [], generation: 0, ...o.job }, { store: await volumeStore(v, "ro"), core }).catch((e) => ({ error: e }));
+  const v = await store.volume(), T = join(root, "repos-new"), s = await saveIn(v, W, { rules: { git: true } }), r = await back(v, T);
+  ok(!s.error && !r.missing && r.bare === undefined && r.mended === undefined && state(T) === want && !/fatal/.test(want) && existsSync(join(T, "plain/none")) && existsSync(join(T, "packed/.git/refs/heads")), "an empty folder and repositories, also without a loose file or a commit, come back as they were", [s.error?.message, r, state(T)]);
+  put(T, "packed/g", "2\n"); git(join(T, "packed"), "add", "."); ok(git(join(T, "packed"), "commit", "-qm", "two").startsWith("0"), "…and take a commit");
+  // (as an older program left it: none of those folders, and no mark)
+  const O = join(root, "repos-old"), v2 = await store.volume(); cpSync(W, O, { recursive: true, preserveTimestamps: true });
+  const strip = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) strip(join(d, e.name)); if (!readdirSync(d).length) rmSync(d, { recursive: true }); }; strip(O);
+  await saveIn(v2, O, { rules: { git: true } });
+  { const s = await volumeStore(v2), h = await s.get("HEAD"), x = JSON.parse(new TextDecoder().decode(h.body)); delete x.empty; await s.swap("HEAD", new TextEncoder().encode(JSON.stringify(x)), h.etag); }
+  const T2 = join(root, "repos-mended"), r2 = await back(v2, T2);
+  ok(r2.bare === true && r2.mended === 3 && r2.partial === 1 && r2.part === "lost/.git" && state(T2) === want && !existsSync(join(T2, "lost/.git/refs")) && !existsSync(join(T2, "notes/refs")) && !existsSync(join(T2, "plain")), "from an older copy: the folders a repository needs are made and that's said; one with more missing is left, and named", [r2, state(T2)]);
+  // (only what's never saved is in some of those folders: they aren't empty, and not in the copy, whatever it says)
+  const J = join(root, "repos-junk"), v3 = await store.volume(); cpSync(join(W, "packed"), join(J, "packed"), { recursive: true, preserveTimestamps: true }); for (const d of ["heads", "tags"]) writeFileSync(join(J, "packed/.git/refs", d, ".DS_Store"), "x");
+  await saveIn(v3, J, { rules: { git: true } }); const TJ = join(root, "repos-junk-back"), rj = await back(v3, TJ);
+  ok(rj.bare === undefined && rj.mended === 1 && !git(join(TJ, "packed"), "status").includes("fatal"), "…also where the copy has its empty folders, and these had something in them that isn't saved", rj);
+  // (a save that's cut off after each of its steps in turn, and goes on: a repository with loose refs, one packed, one of an older program's copy, and some between. Each
+  //  copy is brought back as it is, and as a program without the marks would have left it)
+  const plain = async (v) => { const s = await volumeStore(v, "ro"), get = s.get.bind(s); s.get = async (k) => { const r = await get(k); if (k !== "HEAD") return r; const { empty: _e, unfinished: _u, ...h } = JSON.parse(new TextDecoder().decode(r.body)); return { ...r, body: new TextEncoder().encode(JSON.stringify(h)) }; }; return s; };
+  await Promise.all(["loose", "packed", "older", "packed and loose", "detached", "two packs"].map(async (kind) => {
+    const G = join(root, `repos-cut-${kind.replaceAll(" ", "-")}`), P = join(G, "p"), g = "p/.git", said = [], v = await store.volume(), state = `${G}-state`, own = (d) => (existsSync(d) ? readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length : 0);
+    mkdirSync(P, { recursive: true }); git(P, "init", "-q", "-b", "main"); for (const n of [1, 2]) { put(G, `p/f${n}`, `${n}\n`); git(P, "add", "."); git(P, "commit", "-qm", `c${n}`); if (n === 1 && kind === "packed and loose") git(P, "gc", "-q"); if (n === 1 && kind === "detached") git(P, "checkout", "-q", "--detach"); if (kind === "two packs") git(P, "repack", "-dq"); }
+    if (kind === "two packs") git(P, "pack-refs", "--all"); if (kind === "packed and loose") git(P, "branch", "side"); if (["packed", "older"].includes(kind)) git(P, "gc", "-q");
+    // (fewer files that say nothing: each step is a copy brought back twice)
+    const few = !["loose", "packed", "older"].includes(kind); if (few) rmSync(join(P, ".git/hooks"), { recursive: true, force: true });
+    if (kind === "older") { const from = `${G}-from`; cpSync(G, from, { recursive: true, preserveTimestamps: true }); strip(from); await saveIn(v, from, { rules: { git: true } }); const s = await volumeStore(v), h = await s.get("HEAD"), x = JSON.parse(new TextDecoder().decode(h.body)); delete x.empty; await s.swap("HEAD", new TextEncoder().encode(JSON.stringify(x)), h.etag); }
+    for (let i = 0; i < (few ? 3 : 12); i++) put(G, `zz/${i}`, `${i}\n`);
+    const real = git(P, "log", "--oneline", "--all");
+    for (let k = 1, over = false; !over && k < 30; k++) {
+      const s = await volumeStore(v), swap = s.swap.bind(s); let n = 0; s.swap = async (...a) => { if (a[0] === "HEAD" && ++n > 1) throw new Error("cut"); return swap(...a); };
+      over = !(await saveIn(v, G, { rules: { git: true }, state, step: { files: few ? 3 : 5 }, store: s })).error;
+      const h = JSON.parse(new TextDecoder().decode((await s.get("HEAD")).body)), D = `${G}-back-${k}`, r = await back(v, D), D2 = `${D}-plain`, q = await restore({ folder: D2, password: PASS, never: [], homes: [], generation: 0 }, { store: await plain(v), core });
+      const whole = own(join(D, g)) === own(join(G, g));
+      said.push([k, over, whole, h.empty, h.unfinished, !!r.unfinished, !!r.bare, r.mended ?? 0, q.mended ?? 0, !q.mended || (whole && git(join(D2, "p"), "log", "--oneline", "--all") === real), !over || git(join(D, "p"), "log", "--oneline", "--all") === real]);
+    }
+    ok(said.length > 3 && said.at(-1)[1] && said.every(([, over, , empty, un, tells, bare, made, , fine, last]) => (over ? empty === 1 && un === undefined && !tells : empty === 0 && un === 1 && tells) && !bare && !made && fine && last) && said.some((x) => !x[2]) === (kind !== "older") && said.some((x) => x[8]) === ["packed", "older", "two packs"].includes(kind), `cut off after any step, ${kind}: the copy says that its save isn't over, till it is; nothing is made in a repository then; and without that word only where all its files are back`, said);
+  }));
+  {
+    // (copies in which files of a repository are missing, though it has packed refs, or a commit in HEAD, and objects; and the same whole. As a program without the marks left them)
+    const made = async (name, f, cut) => {
+      const G = join(root, `named-${name}`), P = join(G, "p"), g = join(P, ".git"); mkdirSync(P, { recursive: true }); git(P, "init", "-q", "-b", "main"); const commit = (n) => { put(G, `p/f${n}`, `${n}\n`); git(P, "add", "."); git(P, "commit", "-qm", `c${n}`); }; commit(1); commit(2);
+      f((...a) => git(P, ...a), commit, g); const was = [git(P, "log", "--oneline", "--all"), git(P, "log", "--oneline"), git(P, "fsck")].join("|"), out = [];
+      for (const how of [null, cut]) {
+        how?.(g); strip(G); const v = await store.volume(); await saveIn(v, G, { rules: { git: true } }); const D = join(root, `named-${name}-${how ? "cut" : "all"}`), r = await restore({ folder: D, password: PASS, never: [], homes: [], generation: 0 }, { store: await plain(v), core });
+        out.push(r.mended ?? 0, r.partial ?? 0); if (!how) out.push([git(join(D, "p"), "log", "--oneline", "--all"), git(join(D, "p"), "log", "--oneline"), git(join(D, "p"), "fsck")].join("|") === was);
+      }
+      return out;
+    };
+    const packs = (g, x) => readdirSync(join(g, "objects/pack")).filter((n) => n.endsWith(x)).map((n) => join(g, "objects/pack", n)), loose = (g) => readdirSync(join(g, "objects")).filter((n) => /^[0-9a-f]{2}$/.test(n)).map((n) => join(g, "objects", n)), rm = (p) => rmSync(p, { recursive: true, force: true });
+    const pack = (run) => { run("repack", "-dq"); run("pack-refs", "--all"); }, two = (run, commit) => { run("repack", "-dq"); commit(3); pack(run); };
+    const rows = await Promise.all([
+      ["a branch that its log says is further on", (run, commit) => { run("gc", "-q"); commit(3); pack(run); }, (g) => writeFileSync(join(g, "packed-refs"), readFileSync(join(g, "packed-refs"), "utf8").replace(/^[0-9a-f]{40}(?= refs\/heads\/main$)/m, readFileSync(join(g, "logs/HEAD"), "utf8").split("\n")[1].slice(41, 81)))],
+      ["a branch that only a log has", (run) => { run("branch", "side"); run("pack-refs", "--all"); }, (g) => writeFileSync(join(g, "packed-refs"), readFileSync(join(g, "packed-refs"), "utf8").replace(/^.* refs\/heads\/side\n/m, ""))],
+      ["the commit in HEAD, with no pack", (run) => { run("checkout", "-q", "--detach"); run("pack-refs", "--all"); rm(join(root, "named-2/p/.git/logs")); }, (g) => { const id = readFileSync(join(g, "HEAD"), "utf8").trim(); rm(join(g, "packed-refs")); rm(join(g, "objects", id.slice(0, 2), id.slice(2))); }],
+      ["a pack without its list, beside a whole one", two, (g) => { rm(packs(g, ".idx")[0]); rm(join(g, "objects/info/packs")); }],
+      ["a list without its pack", two, (g) => { rm(packs(g, ".pack")[0]); rm(join(g, "objects/info/packs")); }],
+      ["a pack that's noted and isn't there", (run, commit) => { two(run, commit); run("update-server-info"); }, (g) => { const p = packs(g, ".pack")[0]; for (const x of ["pack", "idx", "rev"]) rm(p.replace(/pack$/, x)); }],
+    ].map(async ([what, f, cut], i) => [what, ...(await made(String(i), f, cut))]));
+    for (const [what, ...x] of rows) ok(x.join() === "1,0,true,0,1", `a repository in a copy without the marks: made whole when all of it is there; not without ${what}`, x);
+  }
+  {
+    // (a submodule's repository is in that of the one it's in; and one with a staged file and no commit)
+    const S = join(root, "repos-sub"), O = join(S, "outer"); mkdirSync(O, { recursive: true }); git(O, "init", "-q", "-b", "main"); git(O, "-c", "protocol.file.allow=always", "submodule", "add", "-q", join(W, "packed"), "in"); git(O, "commit", "-qm", "with one"); git(O, "gc", "-q"); git(join(O, "in"), "remote", "set-head", "origin", "-d"); git(join(O, "in"), "gc", "-q");
+    mkdirSync(join(S, "staged")); git(join(S, "staged"), "init", "-q", "-b", "main"); put(S, "staged/a", "a\n"); git(join(S, "staged"), "add", ".");
+    const sees = (d) => [git(join(d, "outer"), "status", "--short"), git(join(d, "outer"), "submodule", "status"), git(join(d, "outer/in"), "log", "--oneline", "--all"), git(join(d, "outer/in"), "fsck")].join("|"), was = sees(S);
+    strip(S); const vs = await store.volume(); await saveIn(vs, S, { rules: { git: true } }); const D = join(root, "repos-sub-back"), r = await restore({ folder: D, password: PASS, never: [], homes: [], generation: 0 }, { store: await plain(vs), core });
+    ok(existsSync(join(D, "outer/.git/modules/in/refs/heads")) && r.mended === 2 && r.partial === 1 && r.part === "staged/.git" && sees(D) === was && !was.includes("fatal"), "a submodule's repository is made whole like any other; one with a staged file and no commit is said not to be complete", [r, was, sees(D)]);
+  }
+  {
+    // (what's done in a folder between the look at it and the reading: `at`, one for each time that HEAD is read; `then`, as the first look comes to its end)
+    const during = async (v, at, then) => { const s = await volumeStore(v), get = s.get.bind(s), swap = s.swap.bind(s); let n = 0, w = 0; s.get = async (k) => { const r = await get(k); if (k === "HEAD") at[n++]?.(); return r; }; s.swap = async (...a) => { const r = await swap(...a); if (a[0] === "HEAD" && !w++) then?.(); return r; }; return { s, looks: () => n }; };
+    const headOf = async (v) => JSON.parse(new TextDecoder().decode((await (await volumeStore(v)).get("HEAD")).body));
+    const made = (name) => { const G = join(root, name), P = join(G, "p"); mkdirSync(P, { recursive: true }); git(P, "init", "-q", "-b", "main"); for (const n of [1, 2]) { put(G, `p/f${n}`, `${n}\n`); git(P, "add", "."); git(P, "commit", "-qm", `c${n}`); } return { G, P }; };
+    const same = (P, D) => ["log --oneline --all", "fsck --full", "status --short"].every((c) => { const [a, b] = [P, join(D, "p")].map((d) => git(d, ...c.split(" "))); return a === b && a.startsWith("0"); });
+    {
+      const { G, P } = made("packs-1"), v = await store.volume(), { s, looks } = await during(v, [() => git(P, "gc", "-q", "--prune=now")]), r = await saveIn(v, G, { rules: { git: true }, store: s }), h = await headOf(v), D = join(root, "packs-1-back"), b = await back(v, D);
+      ok(!r.error && looks() === 2 && h.empty === 1 && h.unfinished === undefined && !b.unfinished && !b.partial && same(P, D), "git packs a repository while it's saved: the save looks once more, and all of it is there", [r, looks(), h, b, git(join(D, "p"), "log", "--oneline", "--all")]);
+    }
+    {
+      const { G, P } = made("packs-2"), v = await store.volume(), state = join(root, "packs-2-state"), pack = () => git(P, "gc", "-q", "--prune=now");
+      const { s, looks } = await during(v, [pack, pack], () => { put(G, "p/f3", "3\n"); git(P, "add", "."); git(P, "commit", "-qm", "c3"); }), r = await saveIn(v, G, { rules: { git: true }, state, store: s }), h = await headOf(v), b = await back(v, join(root, "packs-2-back"));
+      const next = await saveIn(v, G, { rules: { git: true }, state }), h2 = await headOf(v), D = join(root, "packs-2-next"), b2 = await back(v, D);
+      ok(!r.error && r.again && looks() === 2 && h.unfinished === 1 && h.empty === 0 && b.unfinished && !b.mended, "…and again meanwhile: the copy says that the save isn't over", [r, looks(), h, b]);
+      ok(!next.error && h2.unfinished === undefined && h2.empty === 1 && !b2.unfinished && same(P, D), "…till the next one, which has all of it", [next, h2, b2]);
+    }
+    // (…and what's done while the look goes through the folders: `f`, once in each look, as it comes to `dir`.  A look begins at the top `G`, in which no file is)
+    const asLooked = (G, dir, f) => { let on = false; const l = []; l.some = (is) => { if (is(G) && !is(join(G, "p"))) on = true; else if (on && is(dir)) { on = false; f(); } return false; }; return l; };
+    const commit = (G, P, n) => { put(G, `p/g${n}`, `${n}\n`); git(P, "add", "."); git(P, "commit", "-qm", `more ${n}`); };
+    for (const [name, twice, how] of [["a pack made, with a commit, after the look came to the packs", 1, "walk"], ["refs packed after the look came to them", 1, "refs"], ["a commit between the look and the reading", 1, "read"]].flatMap(([n, , h]) => [[n, false, h], [n, true, h]])) {
+      const at = `during-${how}-${twice}`, { G, P } = made(at), v = await store.volume(), state = join(root, `${at}-state`); let k = 0;
+      git(P, "branch", "other");
+      const act = () => { if (k++ > (twice ? 1 : 0)) return; if (how !== "refs") commit(G, P, k); else { git(P, "update-ref", `refs/heads/new${k}`, "HEAD~1"); git(P, "pack-refs", "--all", "--prune"); } if (how === "walk") git(P, "repack", "-dq"); };
+      const { s, looks } = await during(v, how === "read" ? [act, act] : [], twice && how === "read" ? () => commit(G, P, "between") : undefined), rules = { git: true, ...(how === "read" ? {} : { never: asLooked(G, join(P, ".git/refs"), act) }) };
+      const r = await saveIn(v, G, { rules, state, store: s }), h = await headOf(v), D = join(root, `${at}-back`), b = await back(v, D), next = twice && (await saveIn(v, G, { rules: { git: true }, state })), h2 = await headOf(v), D2 = join(root, `${at}-next`), b2 = twice && (await back(v, D2));
+      if (!twice) ok(!r.error && looks() === 2 && h.empty === 1 && h.unfinished === undefined && !b.unfinished && !b.partial && same(P, D), `${name}: looked at once more, and all of it is there`, [r, looks(), h, b, git(join(D, "p"), "log", "--oneline", "--all"), git(join(D, "p"), "fsck")]);
+      else ok(!r.error && r.again && looks() === 2 && h.unfinished === 1 && b.unfinished && !b.mended && !next.error && h2.unfinished === undefined && !b2.unfinished && same(P, D2), `…twice: the copy says that the save isn't over, till the next one`, [how, r, looks(), h, b, next, h2, b2]);
+    }
+    {
+      const { G, P } = made("during-pack"), v = await store.volume(); let k = 0;
+      const { s, looks } = await during(v, []), r = await saveIn(v, G, { rules: { git: true, never: asLooked(G, join(P, ".git/refs"), () => { if (!k++) git(P, "repack", "-q"); }) }, store: s }), h = await headOf(v), D = join(root, "during-pack-back"); await back(v, D);
+      ok(!r.error && looks() === 2 && h.unfinished === undefined && readdirSync(join(D, "p/.git/objects/pack")).some((n) => n.endsWith(".pack")) && same(P, D), "a new pack alone, all else as it was: looked at once more, and it's there", [r, looks(), h]);
+    }
+    {
+      // (the clock was two hours ahead as git wrote all this, and is right now)
+      const { G, P } = made("clock-ahead"), v = await store.volume(), late = () => Date.now() - 2 * 3600_000; git(P, "pack-refs", "--all"); const { s, looks } = await during(v, []), r = await saveIn(v, G, { rules: { git: true }, store: s, now: late }), h = await headOf(v), D = join(root, "clock-ahead-back"), b = await back(v, D);
+      ok(!r.error && looks() === 1 && h.unfinished === undefined && !b.unfinished && same(P, D), "a repository written while the clock was ahead: no second look, and the save is over", [r, looks(), h, b]);
+      let k = 0; const w = await store.volume(), y = await during(w, [() => { if (!k++) commit(G, P, "ahead"); }]), r2 = await saveIn(w, G, { rules: { git: true }, store: y.s, now: late }), h2 = await headOf(w), D2 = join(root, "clock-ahead-2"); await back(w, D2);
+      ok(!r2.error && y.looks() === 2 && h2.unfinished === undefined && same(P, D2), "…but a commit between the look and the reading is seen all the same", [r2, y.looks(), h2]);
+    }
+    {
+      // (refs in tables, as git has them from 2.45 on; this git may be older: the files alone)
+      const G = join(root, "tables"), g = "p/.git", v = await store.volume(); for (const [p, t] of [["HEAD", "ref: refs/heads/.invalid\n"], ["config", "[core]\n\trepositoryformatversion = 1\n[extensions]\n\trefstorage = reftable\n"], ["refs/heads", "this repository uses the reftable format\n"], ["reftable/tables.list", "one.ref\n"], ["reftable/one.ref", "one\n"], [`objects/ab/${"c".repeat(38)}`, "x\n"]]) put(G, `${g}/${p}`, t);
+      const { s, looks } = await during(v, [() => { put(G, `${g}/reftable/two.ref`, "two\n"); put(G, `${g}/reftable/tables.list`, "two.ref\n"); rmSync(join(G, g, "reftable/one.ref")); }]), r = await saveIn(v, G, { rules: { git: true }, store: s }), h = await headOf(v), D = join(root, "tables-back"), b = await back(v, D);
+      ok(!r.error && looks() === 2 && h.unfinished === undefined && !b.mended && !b.partial && !b.bare && readFileSync(join(D, g, "reftable/two.ref"), "utf8") === "two\n" && !existsSync(join(D, g, "reftable/one.ref")), "a repository with its refs in tables: looked at once more when they change, and nothing is said of it", [r, looks(), h, b]);
+    }
+    {
+      const G = join(root, "comes-and-goes"), v = await store.volume(), tmp = (n) => put(G, `t/${n}`, `${n}\n`), out = (n) => () => rmSync(join(G, `t/${n}`)); put(G, "a", "a\n"); put(G, "t/kept", "kept\n"); tmp("one");
+      const { s, looks } = await during(v, [out("one"), out("two")], () => tmp("two")), r = await saveIn(v, G, { store: s }), h = await headOf(v), b = await back(v, join(root, "comes-and-goes-back"));
+      ok(!r.error && looks() === 2 && h.unfinished === undefined && h.empty === 1 && b.files === 2 && !b.unfinished, "a folder in which files come and go all the time: looked at once more, and the save is over", [r, looks(), h, b]);
+    }
+  }
+  // (an older program saved after a newer one: no mark, and they're in it)
+  { const s = await volumeStore(v), h = await s.get("HEAD"), x = JSON.parse(new TextDecoder().decode(h.body)); delete x.empty; await s.swap("HEAD", new TextEncoder().encode(JSON.stringify(x)), h.etag);
+    const TU = join(root, "repos-unmarked"), ru = await back(v, TU); ok(ru.bare === true && !ru.mended && existsSync(join(TU, "plain/none")) && state(TU) === want, "a copy that has them, without the mark: they come back", ru); }
+  const T3 = join(root, "repos-part"); put(T3, "packed/.git/config", "another\n"); const far = join(root, "repos-far"); mkdirSync(far); mkdirSync(join(T3, "bare.git")); symlinkSync(far, join(T3, "bare.git/refs"));
+  const r3 = await back(v2, T3);
+  ok(r3.mended === 1 && r3.partial === 3 && !existsSync(join(T3, "packed/.git/refs")) && readdirSync(far).length === 0, "a file of one isn't back, or a link is in the way: nothing is made there", r3);
 }
 
 {
@@ -166,7 +305,7 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
     const edge = Array.from({ length: 64 }, (_, i) => Number(statSync(join(D, `f${i}`), { bigint: true }).mtimeNs % 1_000_000n)).filter((n) => n < 400_000 || n > 600_000);
     ok(off.length === 0 && edge.length === 0, "64 files' times, each of another millisecond: all of them as they were saved, far from the next", [off.slice(0, 5), edge.slice(0, 5)]);
   }
-  ok((await back(join(root, "b2"), { generation: g + 1 })).error?.code === "broken" && (await back(join(root, "b3"), { password: "q".repeat(43) })).error?.code === "password" && !existsSync(join(root, "b2")) && !existsSync(join(root, "b3")), "an older copy than the last known, another's password: refused, nothing made");
+  ok((await back(join(root, "b2"), { generation: g + 1 })).error?.code === "older" && (await back(join(root, "b3"), { password: "q".repeat(43) })).error?.code === "password" && !existsSync(join(root, "b2")) && !existsSync(join(root, "b3")), "an older copy than the last known, another's password: refused, nothing made");
   {
     // the number on a version is the site's word; its time is inside it, and later than that of the one before
     const vo = await store.volume(), D = join(root, "older"), state = join(root, "older-state"), st = await volumeStore(vo);
@@ -181,7 +320,17 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
     ok(await st.swap("HEAD", new TextEncoder().encode(JSON.stringify({ ...first, generation: three.generation + 5 })), now.etag), "(the first version again, under a newer number)");
     const put3 = (folder, o) => restore({ folder, password: PASS, never: [], homes: [], generation: three.generation, ...o }, { store: st, core }).catch((e) => ({ error: e }));
     const e = (await put3(join(root, "older-back"), { at: three.at })).error;
-    ok(e?.code === "broken" && !existsSync(join(root, "older-back")), "an older version under a newer number: refused, nothing made", e?.message);
+    ok(e?.code === "older" && e.snapshot === first.snapshot && e.time === one.at && !existsSync(join(root, "older-back")), "an older version under a newer number: refused, nothing made, and which one it is", [e?.message, e?.snapshot]);
+    // the person's yes: for that one, and only where nothing is
+    const E1 = join(root, "older-new"), E2 = join(root, "older-empty"), E3 = join(root, "older-full"); mkdirSync(E2); put(E3, "mine.txt", "mine\n");
+    const y1 = await put3(E1, { at: three.at, older: first.snapshot }), y2 = await put3(E2, { at: three.at, older: first.snapshot }), y3 = await put3(E3, { at: three.at, older: first.snapshot }), y4 = await put3(join(root, "older-x"), { at: three.at, older: three.snapshot });
+    ok(y1.files === 1 && y2.files === 1 && [E1, E2].every((d) => readFileSync(join(d, "a.txt"), "utf8") === "one\n") && y3.error?.code === "gone" && readdirSync(E3).join() === "mine.txt" && y4.error?.code === "moved" && !existsSync(join(root, "older-x")), "that one with the person's yes: into a new or an empty folder, not beside anything; and a yes for another one opens nothing", [y1, y2, y3, y4].map((r) => r.error?.message ?? r.files));
+    // a number says nothing where the time is known; and one of the same time is another one by its name
+    const f = async (n, o) => { const r = await put3(join(root, n), o); return r.error?.code ?? r.files; };
+    ok(JSON.stringify([await f("n1", { at: one.at, generation: 0 }), await f("n2", { at: one.at, generation: 0, names: [first.snapshot] }), await f("n3", { at: one.at, generation: 0, names: [three.snapshot] }), await f("n4", { generation: three.generation + 6 })]) === JSON.stringify([1, 1, "older", "older"]), "the same time under its own name is that version, under another it's asked about; a number counts where no time is known");
+    // saved on from there: later than all that this host saved, also with a clock that is back where it was
+    const on = await saveIn(vo, D, { state: join(root, "older-anew"), last: three.at, now: () => 1000 });
+    ok(on.at === three.at + 1 && (await copyOf(vo)).snap.time_ms === on.at, "the store put back to an earlier version, and the clock too: the next save is later than the host's own last", [on.at, three.at, on.error?.message]);
   }
   ok((await back(join(T, "sub", "in"), { never: [join(T, "sub")] })).error?.code === "gone", "the host's own folder: refused");
   {

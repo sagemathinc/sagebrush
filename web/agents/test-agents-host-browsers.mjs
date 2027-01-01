@@ -98,6 +98,46 @@ try {
     await n(4); asked.length = 0; calls.length = 0;
   }
 
+  // ---- a phone that's lost: it goes with all that it let in, but for this browser and what this one let in
+  {
+    const S = H.transport.sessions, W = await pair("Lost phone"), wk = keyOf(W.device), letIn = (by, name) => { const k = keyOf(newDevice()); S.requestAdd(by, k, { name }); S.confirmAdd(by, k, S.list().waiting.find((w) => w.key === k).fingerprint); return k; };
+    const its = () => P.ev(`[...${D}.querySelectorAll(".hp-its")].map((b) => b.closest(".hp-b").querySelector("span").firstChild.textContent.split(",")[0] + ": " + b.textContent)`);
+    await n(5); const none = await its(), one = letIn(wk, "Its first"); await n(6); const first = await its(), two = letIn(one, "Its second"); await n(7);
+    ok(!none.length && first.join() === "Lost phone: Remove with the one it let in" && (await its()).sort().join() === "Its first: Remove with the one it let in,Lost phone: Remove with the 2 it let in", "HB-its: a second button, only where one let in others, with how many", [none, first, await its()]);
+    await P.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(200);
+    ok(await P.ev(`(() => { const d = ${D}; return d.scrollWidth <= d.clientWidth && [...d.querySelectorAll(".hp-b button")].every((b) => { const x = b.getBoundingClientRect(); return x.right <= innerWidth && x.width > 0; }); })()`), "HB-its-phone: on a phone nothing is cut off");
+    await shot("its-phone"); await P.send("Emulation.clearDeviceMetricsOverride"); await sleep(200); await shot("its");
+    const go = () => P.ev(`([...${D}.querySelectorAll(".hp-its")].find((b) => b.closest(".hp-b").textContent.startsWith("Lost phone")).click(), true)`), here = (k) => devs().some((d) => d.key === k);
+    yes = false; await go();
+    ok(/^Remove Lost phone, .* from lite, and with it all that it let in: Its (first|second), .* and Its (first|second), .*\? They're disconnected at once .*Agents' work goes on\. This browser stays\.$/.test(asked.at(-1)) && [wk, one, two].every(here), "HB-its-asked: it asks first, naming each; no: nothing changes", asked.at(-1));
+    yes = true; await go();
+    ok(await n(4) && /^Removed Lost phone, and with it Its (first|second)[^()]* \([A-Z2-7-]{19}\) and Its (first|second)[^()]* \([A-Z2-7-]{19}\)\. If it's lost, remove it from your account too: this was for lite alone\.$/.test(await note()) && ![wk, one, two].some(here), "HB-its-removed: yes: all of them are gone, and it says which", await note());
+    // (a host from before doesn't know it: no such button)
+    const G = await pair("Another phone"), gk = keyOf(G.device); letIn(gk, "Its own"); await n(6);
+    at["device.list"] = at["host.facts"] = async (raw, real) => { const r = await real(); delete r.result.its; return r; };
+    await P.ev(`(${D}.close(), true)`); await open(); await sleep(600);
+    ok((await rows()).length === 6 && !(await its()).length, "HB-its-older: a host from before that: no such button", await its());
+    delete at["device.list"]; delete at["host.facts"];
+    // (what the host knows of the account's own list of browsers, where that's not as it should be; each of them is in it)
+    const chain = async (c) => { at["device.list"] = at["host.facts"] = async (raw, real) => { const r = await real(); r.result.chain = c; r.result.devices = r.result.devices.map((d) => ({ ...d, identity: d.identity ?? "x" })); return r; }; await P.ev(`(${D}.close(), true)`); await open(); await sleep(600); return P.ev(`${D}.querySelector(".hp-chain")?.textContent ?? ""`); };
+    const fine = await chain({ state: "ok" }), mute = await chain({ state: "silent", why: "x", since: Date.now() - 3600e3 }); await shot("chain-silent");
+    ok(fine === "" && /^lite asks the site which of your browsers you removed, and has had no answer since .+\. The browsers below can still connect\. A new one can't until the site answers\.$/.test(mute), "HB-chain-silent: the site gives no answer: said above the browsers, and who can still connect", [fine, mute]);
+    const token = await chain({ state: "silent", why: "x", since: Date.now() - 60e3, fault: "token", heard: Date.now() - 3600e3 }), odd = await chain({ state: "silent", why: "x", since: Date.now() - 60e3, fault: "answer" }); await shot("chain-fault");
+    ok(/^The site refuses the relay token on lite, so lite doesn't hear .+\. The last it heard was .+\. Remove them here too, or give lite a new token: the command sagebrush-host browsers, run on it, says how\./.test(token) && /^lite asks the site .+, and can't use its answer\. Remove them here too\./.test(odd), "HB-chain-fault: the site refuses the token, or its answer can't be used: said as what it is, not as no answer", [token, odd]);
+    const other = await chain({ state: "other" });
+    ok(/^The relay token on lite belongs to another account than the browsers below\. .*lite isn't told: remove it here too, or give lite a token of your own account\.$/.test(other), "HB-chain-other: the site answers for another account than these browsers': said so", other);
+    const bad = await chain({ state: "shut", why: "bad", since: 1 }), anew = await chain({ state: "shut", why: "anew", since: 1 });
+    ok(/^The site's list of your browsers isn't one lite can rely on, so no browser .* make a new link on lite itself and open it in your browser\.$/.test(bad) && /^Your account's keys were begun anew, .* make a new link on lite itself/.test(anew), "HB-chain-shut: nobody gets in from elsewhere: why, and the way on", [bad, anew]);
+    // (one that hasn't said which of the account's browsers it is: removed from the account, it would still get in)
+    const whose = async (state, named) => { at["device.list"] = at["host.facts"] = async (raw, real) => { const r = await real(); r.result.chain = { state }; r.result.devices = r.result.devices.map(({ identity: _, ...d }) => (named(d) ? { ...d, identity: "x" } : d)); return r; }; await P.ev(`(${D}.close(), true)`); await open(); await sleep(600); return P.ev(`[...${D}.querySelectorAll(".hp-chain")].map((p) => p.textContent).join("|")`); };
+    const all = await whose("ok", () => true), lost = await whose("ok", (d) => d.name !== "Another phone"), me = await whose("ok", (d) => !d.current), off = await whose("off", () => false), both = await whose("other", (d) => !/^(Another phone|Its own)$/.test(d.name));
+    ok(all === "" && off === "" && /^lite can't tell which of your account's browsers this one is: Another phone \([A-Z2-7-]{19}\)\. If you remove it from your account, lite still lets it in\. Open Sagebrush in it, signed in to your account and approved there, and lite knows\. Or remove it here: with a new link made on lite it can be paired again\.$/.test(lost), "HB-nameless: a browser without a name in the account: said which, and the way on; none, or a host that doesn't ask: nothing", [all, off, lost]);
+    ok(/: this browser\. .*Sign in to your account here, and lite knows\.$/.test(me) && /^The relay token .*\|lite can't tell which of your account's browsers these are: .*, .*Open Sagebrush in each of them/.test(both), "HB-nameless-more: this browser itself, and more than one", [me, both]);
+    delete at["device.list"]; delete at["host.facts"];
+    for (const d of devs()) if (/^(Another phone|Its own)$/.test(d.name)) S.removeHere(d.key);
+    await n(4); await P.ev(`(${D}.close(), true)`); await open(); await sleep(300); asked.length = 0; calls.length = 0;
+  }
+
   // ---- asked first
   yes = false; await press("Firefox");
   ok(/^Remove Firefox on a laptop, last used .*, paired .*, code [A-Z2-7-]{19}, from lite\? It's disconnected at once and has to be paired again to come back; notebooks and terminals only it uses there end, a shared terminal stays open\. Agents' work goes on\.$/.test(asked[0] ?? "") && asked[0].includes(codeOf("Firefox on a laptop")) && !calls.includes("device.remove") && (await rows()).length === 4, "HB-asks: Remove asks first, and says what it does; no: nothing is done", asked);

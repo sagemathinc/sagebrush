@@ -161,7 +161,7 @@ await part("another agent's message goes to the new session with the turn, and t
   [c, other].forEach((x, i) => H.messages.setAgent(x, { handle: ["plot", "hut"][i], tags: ["t"] }));
   await say(H, c, "earlier words"); const its = session(H, c); H.stop();
   await env({ STUB_THINK_MS: "3000", STUB_NO_SESSION: its, STUB_NO_SESSION_MS: "500" }, async () => {
-    H = start("stop"); H.chats.send(c, { id: `p${++n}`, text: "go on" }); H.messages.send(other, "plot", "by the way");
+    H = start("stop"); H.chats.send(c, { id: `p${++n}`, text: "go on" }); H.messages.send(other, "plot", "by the way", undefined, undefined, undefined, { priority: "urgent" });
     await until(() => told().slice(from).some((x) => x.includes("by the way")), 10_000, 5);
     H.chats.interrupt(c); await until(() => !H.chats.isRunning(c), 15_000);
   });
@@ -200,7 +200,7 @@ for (const its of [["done"], ["done", "the build failed"]]) for (const has of [f
   const from = told().length, states = () => log(H, c).filter((e) => e.method === "chat.message" && e.params.author === "agent").map((m) => log(H, c).filter((e) => e.method === "chat.receipt" && (e.params.ids ?? [e.params.id]).includes(m.params.id)).at(-1)?.params.state).join(), all = [];
   await env({ STUB_THINK_MS: "1200", STUB_NO_SESSION: old, STUB_NO_SESSION_MS: "500" }, async () => {
     H = start(d); H.chats.send(c, { id: "s", text: "continue" }); await until(() => H.chats.takesWake(c), 10_000, 5);
-    H.chats.takesMore = () => false; for (const x of its) H.messages.send(o, "plot", x); delete H.chats.takesMore; H.chats.feed(c);
+    H.chats.takesMore = () => false; for (const x of its) H.messages.send(o, "plot", x, undefined, undefined, undefined, { priority: "urgent" }); delete H.chats.takesMore; H.chats.feed(c);
     await until(() => told().length > from + (has ? 1 : 0), 15_000, 5);
     const l = H.chats.get(c), append = l.append; l.append = function (m, ...r) { const x = append.call(l, m, ...r); if (m === "chat.stop") cpSync(join(home, d), join(home, `${d}-after`), { recursive: true }); return x; };
     H.chats.interrupt(c); await until(() => !H.chats.isRunning(c), 15_000); all.push(states()); H.stop();

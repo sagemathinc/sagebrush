@@ -53,7 +53,7 @@ export class StillSaved extends Error { constructor(public path: string) { super
 export type InCloud = { top: string[]; agents: string[] | null };
 export async function namesIn(repo: Repo, head: Head, fetch: Fetch): Promise<InCloud | null> {
   if (!head.snapshot) return null;
-  await repo.loadIndex(head.index, fetch);
+  await repo.loadIndex(head.index, fetch, head);
   const snap = await repo.snapshot(head.snapshot, fetch), top = await repo.list(snap, "", fetch), agents = top.find((n) => n.name === "Agents");
   return { top: top.map((n) => n.name), agents: !agents ? [] : agents.type === "dir" ? (await repo.list(snap, "Agents", fetch)).map((n) => n.name) : null };
 }

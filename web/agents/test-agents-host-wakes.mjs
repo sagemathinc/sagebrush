@@ -58,7 +58,7 @@ try {
   await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
 
   await open();
-  ok(await seen(`${box}?.value === "2000" && !${box}.disabled`), "HK-value: under Details, how many wakes a day, with the control", await text());
+  ok(await seen(`${box}?.value === "20000" && !${box}.disabled`), "HK-value: under Details, how many wakes a day, with the control", await text());
   ok(await said(/0 used in the last 24 hours/) && await said(/Each wake starts a turn, which uses your subscription or costs money\. A higher number breaks nothing\./), "HK-words: how many were used, and in plain words what the limit is for", await text());
   ok(!/Usual number/.test(await text()), "HK-usual-not: the host's own number holds: nothing to give back");
   for (const [w, h, where] of [[1280, 900, "wide"], [390, 844, "phone"]]) {
@@ -71,7 +71,7 @@ try {
   for (const bad of ["0", "100001", "many", "1.5", "1,5", "100,0", "1,0000", ""]) { await type("5"); await type(bad || " "); await press("Set"); if (!(await said(/whole number from 1 to 100,000/)) || (await budget()).daily !== null) { ok(false, `HK-bad: ${bad || "nothing"} is refused`, await text()); } }
   ok((await budget()).daily === null, "HK-bad: what isn't a number of wakes is refused, and the limit stays");
   await enter("Escape", 27);
-  ok(await seen(`!!${D} && ${box}.value === "2000"`), "HK-escape: Escape gives back the number that holds, and the window stays open");
+  ok(await seen(`!!${D} && ${box}.value === "20000"`), "HK-escape: Escape gives back the number that holds, and the window stays open");
   await type("3500"); await enter();
   ok(await said(/Saved: 3,500/) && (await budget()).daily === 3500, "HK-set: a number of the person's, by Enter: the host has it", [await text(), await budget()]);
   await type("5,000"); await enter();
@@ -80,7 +80,7 @@ try {
   await press("1,000 more for 24 hours");
   ok(await said(/of 4,500: 1,000 more are allowed for now/) && (await budget()).limit === 4500 && (await P.ev(`${box}.value`)) === "3500", "HK-more: 1,000 more for a day, said apart from the number a day", [await text(), await budget()]);
   await press("Usual number");
-  ok(await seen(`${box}.value === "2000"`) && (await budget()).daily === null, "HK-usual: given back", await budget());
+  ok(await seen(`${box}.value === "20000"`) && (await budget()).daily === null, "HK-usual: given back", await budget());
 
   // ---- each chat on a paid model
   const paid = `${W}.querySelector(".hp-wakes-paid input")`, had = (await budget()).limit;

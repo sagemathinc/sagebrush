@@ -5,8 +5,8 @@
 //
 // - The code: 32 bytes from the CSPRNG, shown once as 52 lowercase base32 characters (the last one carries 1 bit and 4
 //   zero bits), in groups of four.
-// - siteRecoveryKey(seed, aud, purpose, context) = HKDF-SHA256(ikm = seed, salt = "sagebrush.site-recovery.v1\n" + aud,
-//   info = purpose + "\n" + context, 32 bytes): one 32-byte key seed per purpose. The salt binds the site (a DEV code
+// - siteRecoveryKey(seed, aud, purpose, context, after) = HKDF-SHA256(ikm = seed, salt = "sagebrush.site-recovery.v1\n" + aud,
+//   info = purpose + "\n" + context, and for the purposes "after" + "\n" + after, 32 bytes): one 32-byte key seed per purpose. The salt binds the site (a DEV code
 //   gives unrelated keys on PROD); the info binds the purpose and the fleet or account the key is for.
 // - `aud` is exactly one of the E2E core's AUDIENCES, never normalized (a trailing slash is refused, not trimmed), so
 //   a typo can't give another site's keys. Purposes are a closed list; a context is a fleet or account id, 1 to 64
@@ -19,12 +19,15 @@ import { crypto } from "./fleet/core/crypto.mjs";
 import { AUDIENCES } from "./e2e/core/base.mjs";
 
 export const SITE_LABEL = "sagebrush.site-recovery.v1";
-/** The keys a site code derives, each for its own context: the fleet id, or the E2E account id. */
-export const PURPOSES = Object.freeze(["fleet-recovery", "e2e-recovery-sign", "e2e-recovery-kem"]);
+/** The keys a site code derives, each for its own context: the fleet id, or the E2E account id; the two "after"
+ * also for the entry of the account's key chain that a recovery follows, by its hash. */
+export const PURPOSES = Object.freeze(["fleet-recovery", "e2e-recovery-sign", "e2e-recovery-kem", "e2e-recovery-sign-after", "e2e-recovery-kem-after"]);
 export const SEED_BYTES = 32;
 export const CODE_LENGTH = 52; // (256 bits in 5-bit characters: 51 full characters, then 1 bit and 4 zero bits)
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 const CONTEXT = /^[A-Za-z0-9_-]{1,64}$/;
+/** a SHA-256 in base64url, in its one spelling */
+const ENTRY = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const FAILED = "that recovery code doesn't open this account";
 
 export class SiteRecoveryError extends Error {
@@ -76,13 +79,15 @@ export function readSiteCode(typed) {
   return out;
 }
 
-/** The 32-byte key seed for one purpose of a site code. The caller makes its key from it and zeroes it. */
-export async function siteRecoveryKey(seed, aud, purpose, context) {
+/** The 32-byte key seed for one purpose of a site code. The caller makes its key from it and zeroes it. `after`: the entry's hash,
+ * for the purposes "after" and no other. */
+export async function siteRecoveryKey(seed, aud, purpose, context, after) {
   if (!(seed instanceof Uint8Array) || seed.length !== SEED_BYTES) fail("bad_form", "a seed is 32 bytes");
   if (!AUDIENCES.includes(aud)) fail("bad_form", "not a site's audience");
   if (!PURPOSES.includes(purpose)) fail("bad_form", "not a recovery purpose");
-  // (the context is a fleet or account id: 1 to 64 ASCII letters, digits, "-" or "_", so purpose + "\n" + context reads
-  //  back one way, in every implementation)
+  // (the context is a fleet or account id: 1 to 64 ASCII letters, digits, "-" or "_", and an entry's hash is 43 of them: purpose +
+  //  "\n" + context, and "\n" + after where there is one, reads back one way, in every implementation)
   if (typeof context !== "string" || !CONTEXT.test(context)) fail("bad_form", "not a recovery context");
-  return crypto().hkdf(seed, enc(`${SITE_LABEL}\n${aud}`), enc(`${purpose}\n${context}`), 32);
+  if (purpose.endsWith("-after") ? typeof after !== "string" || !ENTRY.test(after) : after !== undefined) fail("bad_form", "not the entry a recovery follows");
+  return crypto().hkdf(seed, enc(`${SITE_LABEL}\n${aud}`), enc(`${purpose}\n${context}${after === undefined ? "" : `\n${after}`}`), 32);
 }

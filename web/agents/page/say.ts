@@ -2,6 +2,9 @@
 // failed or stopped, asks something, or its host is gone or back. (The answer itself is in the page, to be read there.)
 // What a chat has as it's opened, or while it's still being read, is there to be read: nothing of it is said; nor is
 // what happens in it while Home or the board is shown.
+// (first, as the modules that add to these may start before this one is through: told.ts)
+export { sayWhileReading } from "./told";
+import { given } from "./told";
 import { errorLine } from "../../workspace/agent-chat/events";
 import { creditWords } from "../../workspace/agent-chat/credit-help";
 import type { Thread, Turn } from "../../workspace/agent-chat/events";
@@ -34,8 +37,7 @@ function say(text: string) {
 
 const stop = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 /** Whether a chat is still being read (its kept copy, then its host's): host-agents.ts. */
-let reading = (_chat: string) => false;
-export const sayWhileReading = (f: typeof reading) => { reading = f; };
+const reading = (chat: string) => given.reading(chat);
 
 /** What was known of the chat shown when it was last drawn: its messages and turns (a turn's: whether it ran), and the
  *  permission prompts of its turns. */

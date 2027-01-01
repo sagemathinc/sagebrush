@@ -145,9 +145,8 @@ agent to leave that task alone and removes it from future retries. If all five t
 carries the earlier request. If the agent never received the task, the next message comes first with the
 unanswered request quoted below it until Stop or a day after the last try. If it had begun on the task, the next message
 lists the steps it took and asks it to look at what is there first. A request sent again before any answer is given once.
-Once a provider's filter has refused a turn, Claude Code and Codex aren't given the earlier requests again with the next message:
-their words may be what set it off. An open model's session doesn't keep a request it never answered, so the host goes on
-giving it. (A turn that failed for another reason is different: what it was given goes with the next one, for every agent.)
+Once a provider's filter has refused a turn, its agent isn't given that turn's requests again with the next message: their words
+may be what set it off. (A turn that failed for another reason is different: what it was given goes with the next one.)
 After **Go back to before this** none of it is given again, nor after **Clear context and go on**, unless the
 person ticked that.
 A missing sign-in keeps that work waiting across a restart. While wake-ups are paused, a sign-in starts neither the
@@ -277,8 +276,9 @@ chat.retry {conversation, turn, install?, agent?, model?}   -> {retried}        
 chat.folder {folder}                                         -> {folder}
 chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}
 chat.clear {conversation, stop?}                            -> {cleared}
-chat.afresh {conversation, turn, again?}                    -> {cleared}   (one whose `stopped` has `afresh`: cleared, and gone on)
-chat.back {conversation, turn}                              -> {back, soon?} (one whose `stopped`, or `refused`, has `back`)
+chat.afresh {conversation, turn, again?, note?}             -> {cleared, why?} (one whose `stopped` has `afresh`: cleared, and gone on)
+chat.afreshNote {conversation, turn}                        -> {note}      (a beginning for that note)
+chat.back {conversation, turn, to?}                         -> {back, soon?, why?} (one whose `stopped`, or `refused`, has `back`)
 chat.archiving {conversation}                               -> {turn, queued, yours, seen, watches, sensors, jobs}
 chat.archive {conversation, seen?}                          -> {archived, changed?}
 chat.unarchive {conversation, handle?}                      -> {unarchived, name?}
@@ -293,17 +293,39 @@ written in has `last` 0.)
 agent so, asks it to look at its notes and its folder, and says how many steps the last turn had begun. With `again: true`
 that turn is given the messages the last one had, and the steps it had begun. The `chat.cleared` event names the turn it goes on
 with (`goes`), so a host stopped just then still begins it. `turn` is the last one as the person saw it: `cleared` is false once
-another has begun.
+another has begun, and `why` says so: `newer`, or `done` (it was cleared or went back already), or `gone`.
+`note` is what the person gives the agent to begin with: it's sent as a message of theirs, with the id `note-<turn>`, and begins
+that turn in place of the host's own line. It's kept until it's in the log, so a host killed in between still sends it, once;
+as long as it can't be written there, the chat has `noteWaits: true` in `chat.list`. Whoever may call this may call `chat.send`.
+`chat.afreshNote` gives a page a beginning for it, which the person changes as they like and which is never sent by itself:
+files, names, times and numbers from the log (`src/chats/went-back.ts`), and nothing that was said; `""` if there's nothing.
 Clearing empties the agent's context, not the files it can read: one that may run commands can find this chat's log on the disk.
+
+A chat whose turn a provider's filter refused is **held** (`src/chats/turnends.ts`): its agent is given nothing but the person's
+own words until it went back to before that, its context was cleared, or a turn the person began got past the filter. What other
+agents, watches, sensors, schedules and queued jobs have for it waits, in order, also over a restart; senders are told so.
+`chat.list` has `filterHeld: {turn, at, waits, from}`: how many wait, and who sent what the refused turn was given, by name alone.
+
+Where nothing of the person's was in the refused turn, nor came since the turn it would go back to, the agent goes back **by
+itself** first, before anything that waits is given to it: once, and then not again until a turn of the chat has ended well.
+Refused again before that, or with nowhere to go back to, the chat is held. The `chat.back` event then has `itself` (the refused
+turn) and `from`; a notice in the chat says it; the agents whose messages were in that turn are told, without their words.
 
 `chat.back` is for a chat whose provider's filter refused the last turn: what was refused stays in what its agent sends, so
 each message after it can be refused too. `stopped` then has `back: {turn, at, further?}` if there is an earlier turn that
 ended well which the agent can go back to: from then on its context is as it was at the end of that turn, in a new session
 (Claude Code), a new thread (Codex) or the session as it was kept then (an open model). Nothing that was refused is sent
-again, and files stay as they are. The log keeps everything, with a `chat.back` event: `{to, at}`, the turn it went back to and
-when that ended. The agent is told so with its next message, till it has done something. The host keeps the last 8 such places
-of a chat; clearing it forgets them. `further`: it went back already and was refused twice since, so this is the turn before
-that place. `turn` is the refused one as the person saw it, and `back` is false once another has begun. While its program looks
+again, and files stay as they are. (What an open model was refused before it had answered or made a step isn't in its record
+afterwards at all, also without going back: its next message says that something is missing.) The log keeps everything, with a `chat.back` event: `{to, at}`, the turn it went back to and
+when that ended. The agent is told so with its next message, till it has done something, with what the host's log has of what it
+had done since then: files by path, messages by whom to and when, numbers of commands and jobs, and no text
+(`src/chats/went-back.ts`). The host keeps the last 8 such places
+of an agent in a chat, and of those before the last of each hour for a day and of each day before that, 40 in all; clearing it
+forgets them. `further`: it went back already and was refused since, so that place didn't help, and this is the turn before it.
+(With none before it, the same one is offered once more, without `further`; refused twice, none is.) `back` then has `earlier`
+too, the places before that one, the latest first, 20 at most: `[{turn, at, yours?}]`, `at` being when that turn began. `chat.back`
+goes to one of them with `to`. `yours`, also in `back` itself: the agent's program made a summary before that place that keeps the
+person's own messages word for word (Codex's does), so what is refused may be in there still. `turn` is the refused one as the person saw it, and `back` is false once another has begun. While its program looks
 for the place, messages wait. A message that waited begins the next turn at once, often refused too: while that one runs, the
 chat has `refused: {turn, back, soon?}` in `chat.list`, with the same `back`. Pressed then, `chat.back` answers `soon`: the agent
 goes back once that turn has ended, before it's given anything else that waits, unless that one ended well. If it can't, the

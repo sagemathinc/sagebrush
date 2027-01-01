@@ -12,6 +12,7 @@
 // the same gate, their writes also need a same-origin POST, a re-authentication within 5 minutes and a single-use form
 // token, and the audit row is written before the tool (the LTI Worker's LtiAdmin entrypoint, over the LTI_ADMIN service
 // binding) is asked, or the account changed.
+import { copyStands } from "../../../records/stands.ts";
 import { activityBody, activityDetail, activityRoute, type ActivityView } from "./activity.ts";
 import { localMode, sessionOf, sha256Hex, workosMode, type Ctx, type D1, type ShareEnv } from "../../../share/server.ts";
 import { EMAIL_SQL, ORDER, SQL, type Sort } from "./queries.ts";
@@ -285,7 +286,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
       body = await activityBody(v, (q, a, b) => all<Record<string, unknown>>(stmt[q]().bind(a, b)));
     } else {
       title = "Health";
-      body = html.health(opts.build, env.CF_VERSION_METADATA ?? null);
+      body = html.health(opts.build, env.CF_VERSION_METADATA ?? null, await copyStands(env as Parameters<typeof copyStands>[0]));
     }
   } catch {
     return refuse(503, "D1 couldn't be read; try again");

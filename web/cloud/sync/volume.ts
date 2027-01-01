@@ -22,7 +22,7 @@ import type { MyFilesEnv } from "./my-files-on.ts";
 /** The account object's methods called here (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
 /** what a volume asks of its account's object: what a device is to it now (and, for the feed, its session; with
  *  `feed`, the account calls feedCheck here when either may have ended), to know a volume is gone, and to tell its sockets of a new HEAD */
-type VolumeAccount = { cloudDevice(a: { device: string }): Promise<"session" | "current" | "none">; cloudFeed(a: { device: string; session: string; feed?: { vid: string; until: number } }): Promise<boolean>; volumeGone(a: { vid: string }): Promise<void>; volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
+type VolumeAccount = { cloudDevice(a: { device: string }): Promise<"session" | "current" | "none">; cloudKey(a: { owner: string; device: string; vid: string; number: number; since: number | null }): Promise<{ is: "session" | "current" | "none"; epoch: number | null; has: boolean; late: boolean }>; cloudFeed(a: { device: string; session: string; feed?: { vid: string; until: number } }): Promise<boolean>; volumeGone(a: { vid: string }): Promise<void>; volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
 
 export const VOLUME = {
   /** a push's lease, renewed while it uploads */
@@ -135,12 +135,31 @@ export interface VolumeEnv extends MyFilesEnv, LimitsEnv {
   R2_PARENT_SECRET_ACCESS_KEY?: string;
   /** the bucket those are for, where it isn't DEV's (r2-auth.mjs) */
   CLOUD_BUCKET_NAME?: string;
+  /** From when on a save is refused under an older key than its account's epoch asks for (key_needed): a time,
+   *  2027-01-31T12:00:00Z, and only epochs begun after it count. Unset: no save is refused for that. Not before the command line
+   *  (sb-cloud) sends the number of its key too: a save that says none counts as under the first key, and would be refused in
+   *  every account with a later epoch. */
+  CLOUD_KEY_NEEDED_FROM?: string;
 }
+/** …in ms; null: off, also for what isn't such a time, which the log says. */
+function keyNeededFrom(env: VolumeEnv): number | null {
+  const t = env.CLOUD_KEY_NEEDED_FROM;
+  if (t === undefined || t === "") return null;
+  const ms = typeof t === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(t) ? Date.parse(t) : NaN;
+  if (Number.isFinite(ms)) return ms;
+  console.log("CLOUD_KEY_NEEDED_FROM isn't a time like 2027-01-31T12:00:00Z: off");
+  return null;
+}
+/** The number of a volume's first key. The next ones are each an epoch's number and one more (web/sync/e2e-chain.ts). */
+const FIRST_KEY = 1;
 
-type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string; leave?: unknown };
-/** HEAD's JSON (§3); generation 0 has no snapshot yet */
-export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: Locator | null; sealed_meta: string };
-export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 413 | 429 | 503 | 507; code: string; message: string; head?: { snapshot: string | null; generation: number }; full?: Full } };
+type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string; leave?: unknown; key_gen?: unknown; before?: unknown };
+/** HEAD's JSON (§3); generation 0 has no snapshot yet. `key_gen`: the number of the key it is under, and `before`: the sealed list
+ *  of what was before that key. Left out where there is nothing to say: the volume's first key, and no list. */
+export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: Locator | null; sealed_meta: string; key_gen?: number; before?: string };
+/** what a refusal says of HEAD as it is now */
+export type HeadNow = { snapshot: string | null; generation: number; key_gen?: number; before?: string };
+export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 413 | 429 | 503 | 507; code: string; message: string; head?: HeadNow; full?: Full; absent?: string[]; needed?: number } };
 export type VolResult<T> = { ok: T } | VolErr;
 /** a delete's progress: every object listed gone, or call again (stuck: a batch left an object; status: R2's answer to it) */
 export type Deleted = { state: "deleted" } | { state: "deleting"; stuck: boolean; status?: number };
@@ -173,6 +192,13 @@ export async function firstRefused<T, R>(items: T[], f: (x: T) => Promise<R | nu
   if (threw) throw (threw as { e: unknown }).e;
   return bad;
 }
+/** A key's number as a client sends it (none: the first), or null for what is none. */
+const keyNumber = (v: unknown): number | null => (v === undefined ? FIRST_KEY : Number.isSafeInteger(v) && (v as number) >= FIRST_KEY ? (v as number) : null);
+/** …and what HEAD says of its key, as it is answered: nothing for the first. */
+const keyOf = (h: Head) => ({ ...(h.key_gen === undefined ? {} : { key_gen: h.key_gen }), ...(h.before === undefined ? {} : { before: h.before }) });
+const headNow = (h: Head): HeadNow => ({ snapshot: h.snapshot, generation: h.generation, ...keyOf(h) });
+/** The refusal of a save under a key older than `needed`, for a page; the command line has words of its own (cloud-route.ts). */
+const olderKey = (code: "key_needed" | "key_lower", status: 400 | 403, needed: number): VolErr => ({ error: { status, code, message: "Reload this page, or update sb-cloud. My files have a new key, and what you changed here waits until then.", needed } });
 const hexOf = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 export const keys = {
   volume: (vid: string) => `v/${vid}/`,
@@ -181,6 +207,7 @@ export const keys = {
   data: (vid: string, id: string) => `v/${vid}/data/${id.slice(0, 2)}/${id}`,
   index: (vid: string, id: string) => `v/${vid}/index/${id}`,
   snapshot: (vid: string, id: string) => `v/${vid}/snapshots/${id}`,
+  before: (vid: string, id: string) => `v/${vid}/before/${id}`,
   staging: (vid: string, push: string) => `up/${vid}/${push}/`,
   key: (vid: string, id: string) => `v/${vid}/keys/${id}`,
   keys: (vid: string) => `v/${vid}/keys/`,
@@ -571,12 +598,12 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return { ok: { keys: ids.slice(0, VOLUME.keysListMax) } };
   }
 
-  async head(a: { owner: string }): Promise<VolResult<{ snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string }>> {
+  async head(a: { owner: string }): Promise<VolResult<{ snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string; key_gen?: number; before?: string }>> {
     const o = this.own(a.owner);
     if ("error" in o) return o;
     const h = await this.readHead(o.ok);
     if (!h) return err(404, "missing", "no such volume");
-    return { ok: { snapshot: h.head.snapshot, generation: h.head.generation, etag: h.etag, index: h.head.index, locator: locatorOf(h.head), sealed_meta: h.head.sealed_meta } };
+    return { ok: { snapshot: h.head.snapshot, generation: h.head.generation, etag: h.etag, index: h.head.index, locator: locatorOf(h.head), sealed_meta: h.head.sealed_meta, ...keyOf(h.head) } };
   }
 
   /** What the volume takes in storage: every object of it, as stored (sealed), with the versions it keeps. Listed once for
@@ -741,13 +768,30 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
   /** A push in progress (§3): its staging prefix is writable while its lease lives, at most leaseCapMs in all.  `bytes`: of all it
    *  will upload, and no more is taken; `deletes`: it only deletes files.  Refused when the account's limits (cloud-limits.ts)
-   *  have no room for it; where what it uses can't be counted, it goes on. */
-  async push(a: { owner: string; device: string; base_generation: number; bytes?: number; deletes?: boolean }): Promise<VolResult<{ push_id: string; lease_ms: number; stored?: number; stored_max?: number }>> {
+   *  have no room for it; where what it uses can't be counted, it goes on.  `key_gen`: the number of the key it is sealed under
+   *  (none: the first), so that one that would be refused as it is committed uploads nothing.
+   *  `cli`: a command-line device asks. */
+  async push(a: { owner: string; device: string; base_generation: number; bytes?: number; deletes?: boolean; key_gen?: unknown; cli?: boolean }): Promise<VolResult<{ push_id: string; lease_ms: number; stored?: number; stored_max?: number }>> {
     const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
     if (a.bytes !== undefined && (!Number.isSafeInteger(a.bytes) || a.bytes < 0)) return err(400, "invalid", "bytes");
-    const device = a.device, said = a.bytes ?? null, deletes = a.deletes === true;
+    const device = a.device, said = a.bytes ?? null, deletes = a.deletes === true, number = keyNumber(a.key_gen), from = keyNeededFrom(this.env);
+    if (number === null) return err(400, "invalid", "key_gen");
+    // (one under a key older than HEAD's could never be committed: 409, as for any base that HEAD has left, and a page makes it
+    // again under HEAD's; a command line that knows no later key can't, and is told so. HEAD is read only for that answer, and
+    // what is noted here is never more than HEAD's own number: commit() decides)
+    const under = Number(this.get("key_gen") ?? FIRST_KEY);
+    if (number < under) {
+      if (a.cli) return olderKey("key_lower", 400, under);
+      const cur = await this.readHead(o.ok);
+      return err(409, "conflict", "HEAD has moved, to a newer key", cur ? headNow(cur.head) : undefined);
+    }
+    if (from !== null) {
+      const is = await this.accountKey(a.owner, device, o.ok, number, from);
+      if ("error" in is) return is;
+      if (is.ok.late) return is.ok.late;
+    }
     return this.asking(async () => {
       // (a volume from before this was counted: once, and no commit beside it)
       if (!this.noted("counted", () => this.use.counted))
@@ -845,6 +889,24 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return run;
   }
   private commitTail: Promise<void> = Promise.resolve();
+  /** (the site's object, "site:trims") Which life of the site's database this is, by the value its setting has now: every other value
+   *  than the last one begins a new life, also one that was there before. It lives here, where setting the database back to an earlier
+   *  time doesn't reach. */
+  async siteLife(a: { value: string }): Promise<string> {
+    if (this.get("life_of") !== a.value) {
+      // (since when, in seconds: the first life has no beginning)
+      this.set("life_at", this.get("life") === undefined ? "0" : String(Math.ceil(Date.now() / 1000)));
+      this.set("life", String(Number(this.get("life") ?? 0) + 1));
+      this.set("life_of", a.value);
+      console.log(JSON.stringify({ code: "site_life", life: this.get("life"), value: a.value }));
+    }
+    return this.get("life")!;
+  }
+  /** …and since when, in seconds: what was asked for before that was asked for in another life. */
+  async siteLifeSince(a: { value: string }): Promise<{ life: string; at: number }> {
+    return { life: await this.siteLife(a), at: Number(this.get("life_at") ?? 0) };
+  }
+
   private async commitNow(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
     const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
@@ -853,7 +915,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!ids(a.index, VOLUME.indexMax)) return err(400, "invalid", "index");
     if (!ids(a.packs, VOLUME.packsMax)) return err(400, "invalid", "packs");
     // (one object, one role: its canonical key is chosen by the role, so a name in two roles would be readable in one only)
-    const roles = [a.snapshot, ...a.index, ...a.packs];
+    const number = keyNumber(a.key_gen), before = a.before ?? null;
+    if (number === null) return err(400, "invalid", "key_gen");
+    if (before !== null && (typeof before !== "string" || !HEX64.test(before))) return err(400, "invalid", "before");
+    const roles = [a.snapshot, ...a.index, ...a.packs, ...(before === null ? [] : [before])];
     if (new Set(roles).size !== roles.length) return err(400, "invalid", "the snapshot, index files and packs name distinct objects");
     if (!Number.isSafeInteger(a.declared_bytes) || a.declared_bytes < 0) return err(400, "invalid", "declared_bytes");
     if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
@@ -870,12 +935,26 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (notIts) return notIts;
     const cur = await this.readHead(vid);
     if (!cur) return err(404, "missing", "no such volume");
-    const now = (h: Head) => ({ snapshot: h.snapshot, generation: h.generation });
-    if (a.base_generation !== cur.head.generation) return err(409, "conflict", "HEAD has moved", now(cur.head));
+    if (a.base_generation !== cur.head.generation) return err(409, "conflict", "HEAD has moved", headNow(cur.head));
     // (a push's base is the generation its snapshot was made from, said when it was opened, and it can't be renamed to
     // the newest one: the same objects sent again under HEAD's number after a 409 would replace the other device's
     // change with nothing said, #22836's loss for a whole volume. 409, as a stale base: pull, merge, open a push on HEAD)
-    if (push.base_generation !== a.base_generation) return err(409, "conflict", "this push was opened on another generation", now(cur.head));
+    if (push.base_generation !== a.base_generation) return err(409, "conflict", "this push was opened on another generation", headNow(cur.head));
+    // (the key: never an older one than HEAD's. A newer one is the account's, stored for this volume, and comes with the list of
+    // what was before it, by which the older files are found; under the same key that list stays as it is)
+    const under = cur.head.key_gen ?? FIRST_KEY, from = keyNeededFrom(this.env);
+    if (number < under) return olderKey("key_lower", 400, under);
+    const asks = number > under || from !== null;
+    let late: VolErr | null = null;
+    if (asks) {
+      const is = await this.accountKey(a.owner, a.device, vid, number, from);
+      if ("error" in is) return is;
+      late = is.ok.late;
+      if (number > under && !(is.ok.has && is.ok.epoch !== null && number <= is.ok.epoch + 1)) return err(400, "key_unknown", "the account has no such key for this volume: nothing was committed");
+    }
+    if (number > under && cur.head.snapshot !== null && before === null) return err(400, "before_missing", "a newer key comes with the list of what was before it: nothing was committed");
+    if (number === under && before !== (cur.head.before ?? null)) return err(400, "before_differs", "under the same key the list of what was before it stays as it is: nothing was committed");
+    if (late) return late;
     // ("keep": HEAD's set as it is now, which a compaction may have replaced since this push was opened, for the index
     // files this commit still names)
     const had = keep ? locatorOf(cur.head) : null, covers = (had?.covers ?? []).filter((id) => a.index.includes(id));
@@ -903,9 +982,16 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (wrong) return wrong;
     // (what the commit names: staged now, or already canonical)
     // (every pack the snapshot's index files name: the commit lists them, since the server can't read the sealed index)
-    const named = [{ what: "the snapshot", id: a.snapshot, key: keys.snapshot(vid, a.snapshot) }, ...a.index.map((id) => ({ what: "an index file", id, key: keys.index(vid, id) })), ...a.packs.map((id) => ({ what: "a pack", id, key: keys.data(vid, id) }))];
-    const absent = await firstRefused(named.filter((x) => !staged.has(x.id)), async (x) => ((await b.head(x.key)) ? null : err(410, "gone", `${x.what} isn't staged or stored: its staging may have expired; nothing was committed`)));
+    const named = [{ what: "the snapshot", id: a.snapshot, key: keys.snapshot(vid, a.snapshot) }, ...a.index.map((id) => ({ what: "an index file", id, key: keys.index(vid, id) })), ...a.packs.map((id) => ({ what: "a pack", id, key: keys.data(vid, id) })), ...(before === null || before === cur.head.before ? [] : [{ what: "the list of what was before", id: before, key: keys.before(vid, before) }])];
+    // (index files, all of them that aren't here: one the store has lost is sent again by a browser that kept it)
+    const lost: string[] = [];
+    const absent = await firstRefused(named.filter((x) => !staged.has(x.id)), async (x) => {
+      if (await b.head(x.key)) return null;
+      if (x.what === "an index file") { lost.push(x.id); return null; }
+      return err(410, "gone", `${x.what} isn't staged or stored: its staging may have expired; nothing was committed`);
+    });
     if (absent) return absent;
+    if (lost.length) return { error: { status: 410, code: "gone", message: "an index file isn't staged or stored: its staging may have expired; nothing was committed", absent: lost } };
     // (a pack the client forgot to name would be lost with staging, and HEAD would name an index file whose pack is gone.
     // What is left can't be told from a shard here, so it is refused, unless the client says it means to: the push goes on)
     const left = staged.size - names.length;
@@ -916,7 +1002,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const index = new Set(a.index);
     try {
       const lost = await firstRefused(names, async (name) => {
-        const to = name === a.snapshot ? keys.snapshot(vid, name) : index.has(name) ? keys.index(vid, name) : keys.data(vid, name);
+        const to = name === a.snapshot ? keys.snapshot(vid, name) : index.has(name) ? keys.index(vid, name) : name === before ? keys.before(vid, name) : keys.data(vid, name);
         return (await copyStaged(b, prefix + name, to, name, (n) => void this.noted("copied", () => this.use.copied(a.push_id, n)))) ? null : err(410, "gone", "a staged object expired during the commit; nothing was committed");
       });
       if (lost) return lost;
@@ -926,23 +1012,26 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
     // (the swap: HEAD as read, or nothing)
     await this.gate("swap");
-    // (the device again, at the swap: one removed while its commit was copying publishes nothing. Asked before the lease,
-    // so that nothing is awaited between the lease's check and the swap)
-    const still = await this.stillDevice(a.owner, a.device);
-    if (still) return still;
+    // (the device again, at the swap: one removed while its commit was copying publishes nothing; and in the same answer
+    // whether its key is still the one to save under, as a removal begins an epoch. Asked before the lease, so that nothing is
+    // awaited between the lease's check and the swap)
+    const still: VolResult<{ late: VolErr | null }> | null = asks ? await this.accountKey(a.owner, a.device, vid, number, from) : await this.stillDevice(a.owner, a.device);
+    if (still && "error" in still) return still;
+    if (still?.ok.late) return still.ok.late;
     // (the lease again, at the swap: a commit slower than its lease publishes nothing)
     if (!this.livePush(a.push_id, a.device)) return err(410, "gone", "this push's lease ended during the commit: nothing was committed");
-    const next: Head = { v: 1, snapshot: a.snapshot, generation: a.base_generation + 1, device: a.device, time_ms: Date.now(), declared_bytes: a.declared_bytes, index: a.index, locator, sealed_meta: cur.head.sealed_meta };
+    const next: Head = { v: 1, snapshot: a.snapshot, generation: a.base_generation + 1, device: a.device, time_ms: Date.now(), declared_bytes: a.declared_bytes, index: a.index, locator, sealed_meta: cur.head.sealed_meta, ...(number > FIRST_KEY ? { key_gen: number } : {}), ...(before === null ? {} : { before }) };
     if (own) this.closeSet(a.push_id);
     const put = await b.put(keys.head(vid), JSON.stringify(next), { onlyIf: { etagMatches: cur.etag } }).catch((e) => { this.feedLost(); throw e; });
     if (!put) {
       const again = await this.readHead(vid);
-      return err(409, "conflict", "HEAD has moved", again ? now(again.head) : undefined);
+      return err(409, "conflict", "HEAD has moved", again ? headNow(again.head) : undefined);
     }
     this.pushEnds(a.push_id, a.device);
     this.noted("committed", () => this.use.committed(Date.now()));
     const told = this.tellUse(a.owner, vid);
     this.set("declared_bytes", String(a.declared_bytes));
+    if (number > FIRST_KEY) this.set("key_gen", String(number));
     this.feedTell(next);
     // (the account's sockets are told; a failure to tell is a later pull's, never the commit's)
     try {
@@ -1072,9 +1161,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       if (notIts) return notIts;
       const cur = await this.readHead(o.ok);
       if (!cur) return err(404, "missing", "no such volume");
-      const now = (h: Head) => ({ snapshot: h.snapshot, generation: h.generation });
       const has = new Set(cur.head.index), covers = l.covers.filter((id) => has.has(id));
-      if (!covers.length || covers.length < (locatorOf(cur.head)?.covers.length ?? 0)) return err(409, "conflict", "HEAD's locator covers as much without this set", now(cur.head));
+      if (!covers.length || covers.length < (locatorOf(cur.head)?.covers.length ?? 0)) return err(409, "conflict", "HEAD's locator covers as much without this set", headNow(cur.head));
       await this.gate("swap");
       // (the device, then the lease, at the swap: as a commit's)
       const still = await this.stillDevice(a.owner, a.device);
@@ -1237,6 +1325,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     await Promise.all(this.feedOpen().map((ws) => this.feedLive(ws)));
   }
 
+  /** What the account says of key `number` of volume `vid`, in the answer that says whether `device` is one of its own; or the
+   *  refusal of one that isn't, or of an account that can't say. `late`: the refusal of a key older than the one that an epoch
+   *  begun after `from` asks for. */
+  private async accountKey(owner: string, device: string, vid: string, number: number, from: number | null): Promise<VolResult<{ epoch: number | null; has: boolean; late: VolErr | null }>> {
+    const ns = this.accounts();
+    const r = ns ? await ns.get(ns.idFromName("acct:" + owner)).cloudKey({ owner, device, vid, number, since: from }).catch(() => null) : null;
+    if (r === null) return err(503, "unavailable", "the account's keys couldn't be checked; nothing was committed");
+    if (r.is === "none") return err(403, "removed", "this device isn't one of the account's now: nothing was committed");
+    const late: VolErr | null = !r.late || r.epoch === null ? null : olderKey("key_needed", 403, r.epoch + 1);
+    return { ok: { epoch: r.epoch, has: r.has, late } };
+  }
   /** Null if `device` is still one of account `owner`'s; else the refusal (also when its account can't say). */
   private async stillDevice(owner: string, device: string): Promise<VolErr | null> {
     const ns = this.accounts();

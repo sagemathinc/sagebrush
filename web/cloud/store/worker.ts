@@ -8,6 +8,7 @@
 //   LEDGER        Durable Object namespace: VolumeLedger (ledger-do.ts), one per (bucket, volume)
 //   BUCKET_JURISDICTIONS   var: {"<bucket>": "eu" | "us" | "fedramp" | "none"} for every bucket served, "sb" included; a
 //                 bucket that isn't listed isn't served (jurisdiction.ts)
+//   UNSIGNED_BODIES   var: "1" lets a write come without the SHA-256 of its body
 //   BASE_PATH, PUBLIC_URL, MAX_BODY_BYTES, QUOTA_BYTES, QUOTA_OBJECTS, RATE_RPS, RATE_BURST, CREATE_PER_MIN,
 //   MINT_PER_MIN  vars, optional (see handler.ts)
 
@@ -22,7 +23,7 @@ export { VolumeLedger } from "./ledger-do.ts";
 
 interface LedgerNamespace { idFromName(name: string): unknown; get(id: unknown): VolumeLedger; jurisdiction(j: string): LedgerNamespace }
 
-type WorkerEnv = Omit<Env, "backend"> & { BUCKET: R2Bucket; LEDGER: LedgerNamespace } & Record<string, unknown>;
+export type WorkerEnv = Omit<Env, "backend"> & { BUCKET: R2Bucket; LEDGER: LedgerNamespace } & Record<string, unknown>;
 
 // (one Env per isolate: the handler keeps its rate limits and read counts not handed over yet per Env object)
 let wired: { from: WorkerEnv; env: Env } | undefined;
@@ -66,6 +67,7 @@ function wire(w: WorkerEnv): Env {
       reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean; role?: string }) => stub().reserve({ ...o, bucket: b }),
       setBudget: (x) => stub().setBudget(x),
       adopt: (items) => stub().adopt(items, b),
+      compare: (o) => stub().compare(o),
       commit: (o, key) => stub().commit(o, key),
       abandon: (id, refused) => stub().abandon(id, refused),
       deleting: (key, epoch, alone) => stub().deleting(key, epoch, alone, b),
@@ -83,14 +85,18 @@ function wire(w: WorkerEnv): Env {
   return env;
 }
 
+/** Answer a request. `admin`: it came by a way of its own that nobody but the site has, said by the code of that entrypoint
+ *  and by no setting or header (../folder-store/src/index.ts): then what the admin may do needs no signature. */
+export async function serve(req: Request, w: WorkerEnv, ctx: { waitUntil(p: Promise<unknown>): void }, o: { admin?: boolean } = {}): Promise<Response> {
+  const problem = configProblem(w);
+  if (problem) {
+    console.error("sb-store: refusing to serve: " + problem);
+    return new Response(JSON.stringify({ error: "Misconfigured", message: "the store is misconfigured" }), { status: 500, headers: { "content-type": "application/json" } });
+  }
+  // (Cloudflare sets CF-Connecting-IP itself: a client can't choose it here)
+  return handle(req, wire(w), { waitUntil: (p) => ctx.waitUntil(p), clientIp: req.headers.get("cf-connecting-ip") ?? undefined, ...(o.admin === true ? { admin: true } : {}) });
+}
+
 export default {
-  fetch(req: Request, w: WorkerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
-    const problem = configProblem(w);
-    if (problem) {
-      console.error("sb-store: refusing to serve: " + problem);
-      return new Response(JSON.stringify({ error: "Misconfigured", message: "the store is misconfigured" }), { status: 500, headers: { "content-type": "application/json" } });
-    }
-    // (Cloudflare sets CF-Connecting-IP itself: a client can't choose it here)
-    return handle(req, wire(w), { waitUntil: (p) => ctx.waitUntil(p), clientIp: req.headers.get("cf-connecting-ip") ?? undefined });
-  },
+  fetch: (req: Request, w: WorkerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) => serve(req, w, ctx),
 };

@@ -28,14 +28,14 @@ const codeOf = async (f) => { try { await f(); return null; } catch (e) { return
   for (const v of F.vectors) {
     const seed = unhex(v.seed);
     if (SR.codeOfSeed(seed) === v.code && hex(SR.readSiteCode(SR.showCode(v.code))) === v.seed) codes++;
-    const k = await SR.siteRecoveryKey(seed, v.aud, v.purpose, v.context);
+    const k = await SR.siteRecoveryKey(seed, v.aud, v.purpose, v.context, v.after);
     if (hex(k) === v.key) keys++;
-    const pub = v.purpose === "e2e-recovery-kem" ? (await E.kemFromSeed(k)).publicRaw : (v.purpose === "fleet-recovery" ? (await keyFromSeed(k)).raw : (await E.ed25519FromSeed(k)).raw);
+    const pub = v.purpose.startsWith("e2e-recovery-kem") ? (await E.kemFromSeed(k)).publicRaw : (v.purpose === "fleet-recovery" ? (await keyFromSeed(k)).raw : (await E.ed25519FromSeed(k)).raw);
     if (hex(pub) === v.public) pubs++;
   }
-  ok(F.vectors.length === 36 && keys === 36, `every vector's key seed is HKDF-SHA256 as specified (${keys} of ${F.vectors.length})`);
-  ok(pubs === 36, `every vector's public key: the fleet's keyFromSeed, E2E's ed25519FromSeed and kemFromSeed (${pubs} of 36)`);
-  ok(codes === 36, `every seed's code, and the code read back to the seed (${codes} of 36)`);
+  ok(F.vectors.length === 60 && keys === 60, `every vector's key seed is HKDF-SHA256 as specified (${keys} of ${F.vectors.length})`);
+  ok(pubs === 60, `every vector's public key: the fleet's keyFromSeed, E2E's ed25519FromSeed and kemFromSeed (${pubs} of 60)`);
+  ok(codes === 60, `every seed's code, and the code read back to the seed (${codes} of 60)`);
 }
 
 // ---- independence: per site, per purpose, per context (no two vectors share a key)
@@ -55,9 +55,9 @@ const codeOf = async (f) => { try { await f(); return null; } catch (e) { return
 // ---- the closed lists: audiences exactly as the core lists them, purposes, contexts
 {
   const seed = unhex(F.vectors[0].seed);
-  for (const r of F.refused) ok((await codeOf(() => SR.siteRecoveryKey(seed, r.aud, r.purpose, r.context))) === r.code, `refused (${r.code}): ${r.what}`);
+  for (const r of F.refused) ok((await codeOf(() => SR.siteRecoveryKey(seed, r.aud, r.purpose, r.context, r.after))) === r.code, `refused (${r.code}): ${r.what}`);
   ok((await codeOf(() => SR.siteRecoveryKey(new Uint8Array(16), "https://sagebrush.space", "fleet-recovery", "x"))) === "bad_form", "refused: a 16-byte seed (the old fleet code's size)");
-  ok(Object.isFrozen(SR.PURPOSES) && SR.PURPOSES.length === 3, "the purposes are a closed, frozen list of three");
+  ok(Object.isFrozen(SR.PURPOSES) && SR.PURPOSES.length === 5, "the purposes are a closed, frozen list of five");
 }
 
 // ---- the reader: one spelling per code, one uniform refusal

@@ -10,7 +10,7 @@
 // copied into another row doesn't open there. The encoding before this one (LABELS.volumeKeyWrap, 92 bytes, no format
 // byte) is never accepted.
 //
-// The commitment is fixed when a volume's key is first stored: every later row of that key carries the same one, and a
+// The commitment is fixed when a volume's key of one number is first stored: every later row of that key carries the same one, and a
 // device that opens a wrap checks what it opened against it, so a wrap of another key (a buggy client's, or a
 // compromised device's) is caught by the devices themselves, whatever the server stores.
 //
@@ -36,9 +36,14 @@ export const VOLUME_ID = /^[a-z2-7]{26}$/;
 export const HOST_VOLUME_ID = /^v_[a-z2-7]{22}$/;
 /** either: what a key is stored for */
 export const KEYED_VOLUME_ID = /^(?:[a-z2-7]{26}|v_[a-z2-7]{22})$/;
-/** The one key generation there is. Another can't be accepted before a signed chain entry names it: until then a device
- * has no way to tell a new generation from one the server made up. */
+/** The number of the key a volume is made with. Each new epoch of the account's key chain asks for a new one, whose number
+ * is the epoch's and one more (epochs count from 0): so which is needed a device reads from the chain's signatures, and
+ * never from the server. */
 export const VOLUME_KEY_GENERATION = 1;
+/** The number of the key that what is written in epoch `n` is under.
+ * @param {number} n
+ * @returns {number} */
+export const keyNumberOf = (n) => n + VOLUME_KEY_GENERATION;
 /** the wrap's format (WRAP_ALGS.AES256GCM_V1): the first byte of the sealed key, and a column of its own */
 export const VOLUME_KEY_ALG = 1;
 /** a sealed volume key: the format byte, the nonce, the 64-byte key and the tag */

@@ -43,21 +43,27 @@ const PAIR_FROM = W_NORM.indexOf("export async function pairHost("), PAIR_TO = W
 ok(PAIR_FROM >= 0 && PAIR_TO > PAIR_FROM, "G3-1: pairHost is found in writers.ts (the pairing exemption's window)", { PAIR_FROM, PAIR_TO });
 
 // ---- every write to a binding table, with the statement text that follows it (to the next statement)
-const writes = [];
-for (const f of files) {
-  const t = norm(read(f));
+const census = (f, text) => {
+  const t = norm(text), writes = [];
   for (const m of t.matchAll(WRITE)) {
     const rest = t.slice(m.index + m[0].length);
     const next = rest.search(NEXT);
     writes.push({ file: f, at: m.index, verb: m[1].toUpperCase(), table: m[2].toLowerCase(), text: m[0] + (next < 0 ? rest : rest.slice(0, next)) });
   }
-}
+  return writes;
+};
+const writes = files.flatMap((f) => census(f, read(f)));
+// (putting the site back from a night's records: no computer that was in them is let in. This one statement, in this one
+//  file, which the person runs by hand and no Worker serves)
+const PUT_BACK = "web/cloud/records/putback.ts", PUT_BACK_ENDS = 'UPDATE fleet_hosts SET revoked = 1"); ';
+const putBack = (w) => w.file === PUT_BACK && w.text.startsWith(PUT_BACK_ENDS);
 // (an UPDATE's SET list, to its WHERE)
 const setList = (w) => (/ SET (.*?)(?: WHERE |$)/i.exec(w.text) ?? [, ""])[1];
 
 /** Why a write may bind without the guard, or that it is decided with it; null: neither (a failure). */
 function why(w) {
   if (w.verb === "DELETE FROM") return "narrowing (a delete)";
+  if (putBack(w)) return "narrowing (every computer revoked, as the site is put back)";
   // (a revocation sets revoked = 1 and nothing else: one that also moves fleet, host, agent or account is a rebind)
   if (w.verb === "UPDATE" && /^revoked = 1$/.test(setList(w).trim())) return "narrowing (a revocation)";
   if (w.verb === "UPDATE" && w.table === "lease_pending" && /^acked = 1$/.test(setList(w).trim())) return "narrowing (an ack)";
@@ -74,7 +80,14 @@ ok(writes.length >= 12, "G3-1: the census finds the binding writes", writes.map(
 const undecided = writes.filter((w) => why(w) === null);
 ok(undecided.length === 0, "G3-1: every write to a host-binding table is decided with the gpu-course guard, or is a narrowing or a new id",
   undecided.map((w) => `${w.file}: ${w.text.slice(0, 160)}`));
-ok(writes.every((w) => w.file.startsWith("web/cloud/fleet/")), "G3-1: only the fleet Worker writes them", writes.filter((w) => !w.file.startsWith("web/cloud/fleet/")).map((w) => w.file));
+const elsewhere = (l) => l.filter((w) => !w.file.startsWith("web/cloud/fleet/") && !putBack(w));
+ok(elsewhere(writes).length === 0 && writes.filter(putBack).length === 1, "G3-1: only the fleet Worker writes them, and the put-back its one line", elsewhere(writes).map((w) => `${w.file}: ${w.text.slice(0, 160)}`));
+{ // (controls: any other write in that file, or that one in another, is found)
+  const P = read(PUT_BACK), line = 'fleet.run("UPDATE fleet_hosts SET revoked = 1");', found = (f, t) => elsewhere(census(f, t)).length;
+  const others = ['fleet.run("UPDATE fleet_hosts SET revoked = 0");', 'fleet.run("UPDATE fleet_hosts SET revoked = 1, fleet = ?");', 'fleet.run("UPDATE fleet_hosts SET revoked = 1 WHERE host = ?");', 'fleet.run("INSERT INTO fleet_hosts (host) VALUES (?)");', 'fleet.run("UPDATE fleet_grants SET revoked = 1");', 'fleet.run("DELETE FROM fleet_hosts");'];
+  ok(P.split(line).length === 2 && found(PUT_BACK, P) === 0 && others.every((x) => found(PUT_BACK, P.replace(line, x)) === 1 && found(PUT_BACK, P.replace(line, `${line} ${x}`)) === 1) && found("web/cloud/records/marks.ts", line) === 1,
+    "G3-1: (control) another write there, or this one elsewhere, is refused", others.map((x) => found(PUT_BACK, P.replace(line, x))));
+}
 
 // ---- the two decisions hold the guard, before their "ok"
 {

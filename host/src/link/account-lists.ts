@@ -46,6 +46,15 @@ export class AccountLists {
   constructor(private path: string) { this.f = readState(path, LISTS); }
   /** The account's browsers by the last list taken here, or null when none ever was. */
   last(account: string | undefined): ReadonlySet<string> | null { const l = this.f.lists.find((l) => l.account === account); return l ? new Set(l.now) : null; }
+  /** All that were taken, and one more that link/account-chain.ts has checked; and some let go. */
+  all(): readonly Taken[] { return this.f.lists; }
+  keep(t: Taken) {
+    const had = this.f.lists.find((l) => l.account === t.account);
+    if (had?.head === t.head) return;
+    this.write([...this.f.lists.filter((l) => l.account !== t.account), t].slice(-KEPT));
+  }
+  forget(accounts: string[]) { if (accounts.length) this.write(this.f.lists.filter((l) => !accounts.includes(l.account))); }
+  private write(lists: Taken[]) { writeState(this.path, LISTS, { lists }); this.f = { lists }; }
   /** The browsers on the last lists of the other accounts here. */
   elsewhere(account: string | undefined): ReadonlySet<string> { return new Set(this.f.lists.flatMap((l) => (l.account === account ? [] : l.now))); }
   /** Look at the list `entries` of the account `of` (`account`: accountOf) from its browser `me` (`byCode`: let in by a code
@@ -67,9 +76,7 @@ export class AccountLists {
     if (!goesOn()) return null;
     return { now: new Set(now), goesOn, keep: () => {
       if (!goesOn() || had()?.seq === state.seq) return;
-      const lists = [...this.f.lists.filter((l) => l.account !== account), { account, generation: state.generation, seq: state.seq, head: state.head, recovery: b64u(state.recovery.sign), now }].slice(-KEPT);
-      writeState(this.path, LISTS, { lists });
-      this.f = { lists };
+      this.write([...this.f.lists.filter((l) => l.account !== account), { account, generation: state.generation, seq: state.seq, head: state.head, recovery: b64u(state.recovery.sign), now }].slice(-KEPT));
     } };
   }
 }

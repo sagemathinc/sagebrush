@@ -920,6 +920,55 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     await acct.setFailRevoke({ on: false });
   }
 
+  // O1: the others signed out: the asking session's socket stays open and is answered, the others' are closed at once, one
+  // signed in during a round and one signed in after the last round among them
+  {
+    const X = crypto.randomUUID();
+    const x1 = await wsession(db, X), x2 = await wsession(db, X);
+    await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_factor = 'magic' WHERE token_hash = ?1").bind(sessionHash(x1), Date.now()).run();
+    ok((await post(x1, "/api/sync/v1/enable", {})).status === 200, "(O1 sync on)");
+    const acct = ns.get(ns.idFromName("acct:" + hashOf(X)));
+    const a = await socket(x1), b = await socket(x2);
+    await hello(a, "device-o1-aaaa");
+    await hello(b, "device-o1-bbbb");
+    await gs("logout-everywhere-round", true);
+    await gs("logout-everywhere-final", true);
+    const pending = post(x1, "/auth/logout-others", {});
+    await atGate("logout-everywhere-round", pending);
+    const mid = await wsession(db, X), m = await socket(mid);
+    await hello(m, "device-o1-mmmm");
+    await gs("logout-everywhere-round", false);
+    await atGate("logout-everywhere-final", pending);
+    const late = await wsession(db, X), n = await socket(late);
+    await hello(n, "device-o1-nnnn");
+    await gs("logout-everywhere-final", false);
+    const r = await pending, said = await r.json();
+    await revokedAtResponse(acct, "O1", x2, mid, late);
+    await atOnce(b, m, n);
+    const [own] = await acct.testRevocations([sessionHash(x1)]);
+    const rows = (await db.prepare("SELECT token_hash FROM sessions WHERE account_id = ?1").bind(X).all()).results;
+    ok(r.status === 200 && said.ended === "others" && said.sessions === 3 && rows.length === 1 && rows[0].token_hash === sessionHash(x1), `O1 the others signed out, with two signed in meanwhile: three ended, the asking one left (${r.status}, ${JSON.stringify(said)}, ${rows.length})`);
+    ok(b.closed === 4401 && m.closed === 4401 && n.closed === 4401, `O1 their sockets are closed at once (${b.closed}, ${m.closed}, ${n.closed})`);
+    await sleep(RECHECK + 300);
+    ok(!own.recorded && a.closed === null && (await a.ask({ t: "pull_index", after: 0 }))?.t === "index", `O1 the asking session's socket stays open and is answered, past its next check too (${JSON.stringify(own)}, ${a.closed})`);
+  }
+
+  // O2: the asking session ended by somebody else meanwhile: the others aren't ended, and it isn't said
+  {
+    const X = crypto.randomUUID();
+    const x1 = await wsession(db, X), x2 = await wsession(db, X);
+    await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_factor = 'magic' WHERE token_hash = ?1").bind(sessionHash(x1), Date.now()).run();
+    ok((await post(x1, "/api/sync/v1/enable", {})).status === 200, "(O2 sync on)");
+    await gs("logout-everywhere-final", true);
+    const pending = post(x1, "/auth/logout-others", {});
+    await atGate("logout-everywhere-final", pending);
+    await db.prepare("DELETE FROM sessions WHERE token_hash = ?1").bind(sessionHash(x1)).run();
+    await gs("logout-everywhere-final", false);
+    const r = await pending, said = await r.json();
+    const rows = (await db.prepare("SELECT token_hash FROM sessions WHERE account_id = ?1").bind(X).all()).results;
+    ok(r.status === 401 && !said.ok && said.ended === undefined && rows.length === 1 && rows[0].token_hash === sessionHash(x2), `O2 the asking session gone meanwhile: 401, and the other isn't ended (${r.status}, ${JSON.stringify(said)}, ${rows.length})`);
+  }
+
   // D1: a disable revokes every session's socket at once, then disables; D2: with sync unreachable, the disable still
   // happens (D1's disable is the stop), and the sockets end at their next recheck
   {

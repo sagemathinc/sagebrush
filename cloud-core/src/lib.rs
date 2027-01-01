@@ -3,6 +3,7 @@
 //! from a to b of one, both included, `<key>#<a>-<b>`. No filesystem or
 //! transport.
 mod crypto;
+mod keys;
 mod pack;
 mod tree;
 #[cfg(target_arch = "wasm32")]
@@ -18,6 +19,8 @@ pub enum Error {
     BadKey,
     CorruptBlob,
     MissingBlob,
+    // Sealed with another key of the volume than it should be, or with one that isn't known here.
+    OtherKey,
     TooLarge,
     Unsupported,
     WeakKey,

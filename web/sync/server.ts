@@ -281,16 +281,19 @@ export async function handleSync(req: Request, env: Env): Promise<Response | nul
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 1 << 20 });
       let b: Record<string, unknown>;
       try {
-        b = fields(JSON.parse(text), ["entry", "keyring", "wrappers"], "append");
+        b = fields(JSON.parse(text), ["entry", "keyring", "wrappers", "volume_keys"], "append");
       } catch {
-        return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
+        return err(400, "invalid", { message: "send {entry, keyring?, wrappers, volume_keys?}" });
       }
       // (fresh: this server's sessions don't record when a sign-in was last confirmed, so it can't ask for a recent one;
       // the site's own server does, web/cloud/sync/server.ts)
-      return answer(await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: true }), (v) => json(v, 201));
+      return answer(await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, volume_keys: b.volume_keys, fresh: true }), (v) => json(v, 201));
     }
     if (p === "/api/sync/v1/e2e/wrapper" && m === "GET") {
       const kind = url.searchParams.get("kind"), id = url.searchParams.get("id");
+      // (a page from before a code went on working after its use would call the right one wrong: it gets nothing for one, and has
+      //  to be loaded again. It says that it didn't work, not that the code is wrong)
+      if (kind === "recovery" && url.searchParams.get("code") !== "stays") return err(409, "reload", { message: "load the page again" });
       return answer(await stub.e2eWrapper({ account: who.id, bind, kind, ...(id !== null ? { id } : {}) }), json);
     }
     const kr = p.match(/^\/api\/sync\/v1\/e2e\/keyring\/(\d{1,15})$/);

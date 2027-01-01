@@ -45,10 +45,11 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 |---|---|
 | `src/files/place.ts` | the files: read, write (atomic, etag-guarded), list and pages in the tree's order, move, copy, the Trash, search; the host's folder refused by real path |
 | `src/files/noreplace.ts` | a rename that never replaces anything, in one step where the system has it (Linux `renameat2`, macOS `renameatx_np`, through Bun's FFI) |
+| `src/files/page-runs.ts` | whether a web page here may run as soon as it's opened, or waits for a press: where agents that are held back may have written |
 | `src/files/watch.ts` | folder watches: one OS watch a folder, capped per connection and per host, ended with the connection |
 | `src/files/agent-path.ts` | a path as an agent writes it, for the tools that keep one |
 | `src/files/edit.ts` | revisions (a file's SHA-256) and exact edits, so an agent never writes over a change it hasn't read |
-| `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
+| `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.runs`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
 | `src/term/terms.ts`, `src/verbs/term.ts` | the person's terminals on this host, for their paired browsers only: `term.open`, `term.attach`, `term.input`, `term.ack`, `term.resize`, `term.close`, `term.end`, `term.list`; `term.data` and `term.exit` to the pages attached ([docs/terminal.md](docs/terminal.md)) |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
 | `src/tools/check-tools.ts` | the agents' `latex_build`, `notebook_check` and `open`: a .tex built and seen, a notebook's cells run, a file shown beside the chat ([docs/tools.md](docs/tools.md)) |

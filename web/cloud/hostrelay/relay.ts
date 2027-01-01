@@ -12,6 +12,8 @@
 //             that token's host for good (tokens.ts bindHost). Another gets {"t":"refused","why":"other-host"}, then 4429.
 //             One live registration: a newer one, proved again, replaces the older (4409); but while a registered one that named
 //             another run of the host's program ("run") says that it's there, the new one is closed with 4410.
+//             After that it's sent {"t":"open","pipe"} for each pipe, and, if it said "look":1 as it registered,
+//             {"t":"look"} when its account's key chain has changed.
 //   /accept   the host's side of one pipe: {"t":"accept","id","sig"} over acceptText(origin, pipe).
 //   /connect  a client's side: {"t":"connect"[,"token"]}. A browser on the site is admitted by its session (the Worker
 //             checked it: x-hr-account); a terminal or app client by a relay token; an agent outside by its key
@@ -68,11 +70,14 @@ export const HOST_RELAY_LIMITS: Limits = {
   /** a host's registration with no pipe open is looked at again this often: every pipe asked of it looks at its token
    *  first, so meanwhile it admits nothing it shouldn't */
   hostRecheckMs: 900_000,
+  /** a host is told that its account's key chain has changed this often at most, the last change always */
+  lookMs: 10_000,
 };
 
 // (`by`: the deadline of a socket that must say something (register, connect, accept) or of a pipe the host must take,
 // in ms; the alarm enforces it)
-type HostAtt = { k: "host"; state: "new" | "checking" | "registered" | "closed"; id: string; nonce: string; origin: string; by?: number; opened?: number; pub?: string; account?: string; tokenId?: string; seen?: number; tried?: number; /** which run of the host's program it is (wire.ts RUN_RE) */ run?: string };
+type HostAtt = { k: "host"; state: "new" | "checking" | "registered" | "closed"; id: string; nonce: string; origin: string; by?: number; opened?: number; pub?: string; account?: string; tokenId?: string; seen?: number; tried?: number;
+  /** when it was last told to look at its account's key chain, and when it's due to be told again */ looked?: number; look?: number; /** it said that it takes that word */ looks?: true; /** which run of the host's program it is (wire.ts RUN_RE) */ run?: string };
 type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; /** for one that comes with its key: the host it asks for, and what it's to sign */ id?: string; nonce?: string; /** the key named beside a token */ key?: string; by?: number; ip?: string; session?: string; sid?: string; pipe?: string; account?: string; hostToken?: string; clientToken?: string; taken?: boolean; openedAt?: number; last?: number; seen?: number; tried?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number; rest?: Rest; reads?: { client?: boolean; host?: boolean }; flow?: { up: Flow; down: Flow }; owed?: number };
 type AcceptAtt = { k: "accept"; state: "new" | "taken" | "closed"; id: string; origin: string; by?: number; pipe: string; rest?: Rest; owed?: number };
 // (`reads`: the sides that say what they've read, `flow`: how much each way (host/src/relay/marks.ts); `owed`: what a side
@@ -173,6 +178,29 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     for (const { w, r } of this.resting()) if (matches(r) && (any || r.clientToken === tokenId || r.hostToken === tokenId)) this.drop(w);
   }
 
+  /** The account's key chain has changed (server.ts chainMoved): its host here, if it's registered, is told to ask for it,
+   *  now or once lookMs have passed since it last was (the alarm). Nothing but that is said: what changed it reads for itself,
+   *  and checks. Only a host that said it takes that */
+  async chainMoved(account: string) {
+    const now = Date.now();
+    for (const w of this.live("host")) {
+      const a = this.att(w) as HostAtt;
+      if (!account || a.state !== "registered" || a.account !== account || !a.looks || a.look !== undefined) continue;
+      const due = (a.looked ?? -Infinity) + this.L.lookMs;
+      if (due <= now) this.tellLook(w, a, now);
+      else {
+        this.set(w, { ...a, look: due });
+        // (an alarm that's running sets the next one as it ends: it goes by this)
+        this.watched = Math.min(this.watched, due);
+        await this.arm(due);
+      }
+    }
+  }
+  tellLook(w: WebSocket, a: HostAtt, now: number) {
+    this.set(w, { ...a, looked: now, look: undefined });
+    try { w.send(JSON.stringify({ t: "look" })); } catch {}
+  }
+
   /** this host's row under a token being taken out (dropToken): a registration waits for it before it writes the row */
   dropping: Promise<unknown> | null = null;
   /** Take this host's row under a token out of its list (relay_token_hosts), unless something here still hangs on the
@@ -265,6 +293,10 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (url.pathname === "/end") {
       const { which, reason } = (await req.json()) as { which: Ending; reason: string };
       await this.end(which, reason);
+      return new Response("ok");
+    }
+    if (url.pathname === "/chain-moved") {
+      await this.chainMoved(req.headers.get("x-hr-account") ?? "");
       return new Response("ok");
     }
     if (url.pathname === "/drop-token") {
@@ -441,7 +473,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     const newer = gone.size ? this.registered() : undefined;
     if (newer && !gone.has(newer)) { await this.fail(ws, now2, 4409, "replaced by a newer registration"); return; }
     for (const old of this.live("host")) if (old !== ws && this.att(old).state === "registered") { this.set(old, { ...(this.att(old) as HostAtt), state: "closed" }); close(old, 4409, "replaced by a newer registration"); }
-    this.set(ws, { ...a, state: "registered", by: undefined, pub: b64u(pub), account: who.account, tokenId: who.id, seen: Date.now(), ...(run ? { run } : {}) });
+    this.set(ws, { ...a, state: "registered", by: undefined, pub: b64u(pub), account: who.account, tokenId: who.id, seen: Date.now(), ...(r.look === 1 ? { looks: true as const } : {}), ...(run ? { run } : {}) });
     ws.send(JSON.stringify({ t: "ok", id }));
     const t = Math.floor(Date.now() / 1000);
     this.ctx.waitUntil(this.env.SHARE_DB!.prepare("UPDATE relay_tokens SET last_used = ?1, last_host = ?2 WHERE id = ?3").bind(t, id, who.id).run().catch(() => {}));
@@ -783,6 +815,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
         else if (stop !== Infinity) next = Math.min(next, stop, this.look(now));
         continue;
       }
+      if (a.k === "host" && a.look !== undefined) { if (a.look <= now) this.tellLook(w, a, now); else next = Math.min(next, a.look); }
       if (a.by === undefined) continue;
       if (a.by > now) { next = Math.min(next, a.by); continue; }
       if (a.k === "connect" && a.state === "open") await this.endPipe(a.pipe!, 4408, "the host didn't answer");

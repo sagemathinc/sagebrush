@@ -60,7 +60,7 @@ await mountAccount(document.getElementById("slot"), { beforeNavigate: async () =
 window.ready = true;</script>`;
 // (what the page asks: `log`, the posts that end or change something; `lie`, the answers that differ from the server's)
 let cookie = null, log = [];
-const honest = { offer: true, me: null, sign: null, chainPost: null, chainGet: null, seal: null, status: null };
+const honest = { offer: true, me: null, sign: null, chainPost: null, chainGet: null, seal: null, status: null, none: 0 };
 const lie = { ...honest };
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
@@ -68,8 +68,12 @@ const server = createServer(async (req, res) => {
   if (!/^\/(api|auth)\//.test(u.pathname)) return res.writeHead(200, { "content-type": "text/html" }).end(html);
   const chunks = [];
   for await (const c of req) chunks.push(c);
+  if (lie.seal && u.pathname === "/api/sync/v1/e2e/chain" && req.method === "POST") { const { volume_keys: _, ...x } = JSON.parse(Buffer.concat(chunks)); chunks.splice(0, chunks.length, Buffer.from(J(x))); } // (a removal that doesn't bring them)
   const isChain = u.pathname === "/api/sync/v1/e2e/chain", post = req.method === "POST";
   if (post && (isChain || u.pathname.startsWith("/auth/"))) log.push(u.pathname);
+  // (no volumes with keys are listed, till this many changes of the chain were asked for)
+  if (lie.none && isChain && post) lie.none--;
+  if (lie.none && u.pathname === "/api/sync/v1/e2e/volume-key") return res.writeHead(200, { "content-type": "application/json" }).end(`{"volumes":[]}`);
   const send = () => site.fetchAt(site.url, u.pathname + u.search, { method: req.method, headers: { ...(cookie ? { cookie } : {}), origin: site.url, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
   const said = isChain ? await (post ? lie.chainPost : lie.chainGet)?.(send) : u.pathname === "/auth/logout-everywhere" ? await lie.sign?.() : req.method === "PUT" && u.pathname.startsWith("/api/sync/v1/e2e/volume-key/") ? await lie.seal?.() : null;
   // (an answer of the server's own, given later)
@@ -595,6 +599,13 @@ try {
     await P.until(`idle() && dlg().innerText.includes("Try again")`, 15000);
     const all = [await look(), await link()];
     ok([one, all].every(([v, to]) => v.text.includes(W.SIGN_IN) && to === "_blank" && v.names.length === 2) && !log.includes("/auth/logout-everywhere") && log.length === 2, "the sign-in has to be confirmed first: said, with where to, for one and for all of them, asked once each time, and nobody is signed out", { one, all, log });
+    // (the site refuses the entry with the files' keys: it isn't sent without them)
+    lie.chainPost = () => Response.json({ error: "invalid" }, { status: 400 });
+    log = [];
+    await P.ev(`click("Try again")`);
+    await P.until(`idle() && dlg().innerText.includes(${J(W.KEYS_LEFT)})`, 15000);
+    const kept = await look();
+    ok(kept.names.length === 2 && kept.text.includes(W.KEYS_LEFT) && log.length === 1 && !log.includes("/auth/logout-everywhere"), "the files' keys can't be brought along: nothing is changed, it's said where to go on, and nobody is signed out", { kept, log });
     lie.chainPost = null;
     await P.ev(`(dlg().querySelector("input").click(), true)`);
     lie.seal = () => Response.json({ error: "fresh_auth_required" }, { status: 401 });
@@ -669,6 +680,7 @@ try {
 
     // (a longer outage: nothing can be read till the person checks again)
     lose(Infinity);
+    lie.seal = () => 503;
     await P.ev(`click("Sign out…")`);
     await P.until(`idle() && dlg().innerText.includes("It isn't known")`, 20000);
     v = await look();
@@ -700,10 +712,17 @@ try {
     // (as in a browser that never opened them: what this one remembers of the volume's key is gone)
     const forgot = await P.ev(`new Promise((ok, no) => { const q = indexedDB.open("sagebrush-volume-seen-v1"); q.onerror = () => no(q.error); q.onsuccess = () => { const tx = q.result.transaction("commitments", "readwrite"), o = tx.objectStore("commitments"), all = o.getAllKeys(); let n = 0; all.onsuccess = () => { for (const k of all.result) if (String(k).endsWith("/" + "c".repeat(26))) { n++; o.delete(k); } }; tx.oncomplete = () => { q.result.close(); ok(n); }; }; })`);
     const s = await open(A8);
+    // (and a removal is unfinished since before: one of this browser's own would open them first)
+    await device("before");
+    // (made without the volume's key, which would be opened here for it)
+    lie.none = 1;
+    await P.ev(`(async () => { const K = await import("/sagebrush-e2e.js"), k = await K.DeviceKeys.load(e2eAccountOf(${J(hashOf(A8))})); for (const d of await k.devices()) if (d.device.kind === "cli") await k.removeDevice(d.device.id); return true; })()`);
     [build1, slow] = [await device(BUILD), await device(SLOW)];
     await dialog();
     await P.ev(`(dlg().querySelector("input").click(), true)`);
     log = [];
+    // (nor opens them for the removals: it isn't told of any then)
+    lie.none = 2;
     await P.ev(`click(${J(EVERY)})`);
     await P.until(`(idle() && dlg().innerText.includes(W.UNSEALED_UNSEEN)) || !dlg()`, 20000);
     await sleep(1000);

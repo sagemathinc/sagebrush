@@ -6,8 +6,11 @@ import { mountAccount } from "../../workspace/account";
 import { olderSync } from "../../workspace/page-sync";
 import { accountHash } from "../../sync-protocol/protocol";
 import type { OMThread } from "../om/label";
+import { bringers, foldersAway } from "./away-browser";
 import { openDeleteAccount } from "./delete-account";
+import { codeReady } from "./host-drive";
 import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
+import { openBringBack } from "./put-away";
 import { save, state } from "./session";
 import { sideRead, watchSignedOut } from "./signed-out";
 import { openSettings, settingsInMenu } from "./settings";
@@ -29,7 +32,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let shows: string | null | undefined;
   const read = () => {
     shows = undefined;
-    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, settings: (b) => openSettings(() => b), about: (b) => openAbout(() => b), deleteAccount: (o) => void openDeleteAccount(o, { threads: () => state.threads, models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save }), older: () => (workspace && olderSync(workspace) ? () => void window.open(NOTEBOOK_PAGE(), "_blank", "noopener") : null) }));
+    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, settings: (b) => openSettings(() => b), about: (b) => openAbout(() => b), deleteAccount: (o) => void openDeleteAccount(o, { threads: () => state.threads, models: () => state.threads.flatMap((t) => (t as OMThread).openModel ?? []), save, code: codeReady, away: async () => { const names = await foldersAway(); return { names, back: [], ...(names.length ? { more: bringers().then((l) => l.map((r) => ({ name: r.name, open: () => openBringBack(r) }))) } : {}) }; } }), older: () => (workspace && olderSync(workspace) ? () => void window.open(NOTEBOOK_PAGE(), "_blank", "noopener") : null) }));
     m.look(browsersLook());
     void m.ready.then((a) => {
       if (now !== m) return;

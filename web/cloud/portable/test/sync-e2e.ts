@@ -172,6 +172,19 @@ async function main(root: string): Promise<Row> {
   d1.ws.send(JSON.stringify(hello));
   await d1.wait((m) => m.t === "welcome");
   check((await d1.ask({ t: "ops", ops: [{ dseq: 1, t: 1, by: "person", op: "mkdir", path: "/gone", kind: "folder" }] })).t === "ack", "an op to delete", d1.msgs.slice(-2));
+  // (a session whose sign-in wasn't confirmed in the last minutes: neither the synced data nor all that was shared goes)
+  const session2 = createHash("sha256").update(cookie2.slice(cookie2.indexOf("=") + 1).split(";")[0]).digest("hex");
+  const confirmed = (ms: number | null) => { const w = new Database(join(dir, "share.sqlite")); try { return w.query("UPDATE sessions SET reauth_ms = ? WHERE token_hash = ?").run(ms, session2).changes; } finally { w.close(); } };
+  for (const [ms, what] of [[Date.now() - 16 * 60_000, "16 minutes ago"], [null, "never"]] as const) {
+    const n = confirmed(ms), said: unknown[] = [];
+    for (const [path, body] of [["/api/sync/v1/delete", { confirm: "delete", generation: en2.generation }], ["/api/share/delete-everything", { confirm: "delete" }]] as const) {
+      const r = await fetch(s.url + path, { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: JSON.stringify(body) });
+      said.push(r.status, ((await r.json()) as Row).error);
+    }
+    const st = (await (await fetch(s.url + "/api/sync/v1/status", { headers: { cookie: cookie2, origin: s.url, "sec-fetch-site": "same-origin" } })).json()) as Row;
+    check(n === 1 && JSON.stringify(said) === JSON.stringify([401, "fresh_auth_required", 401, "fresh_auth_required"]) && st.state === "active", `a sign-in confirmed ${what} deletes neither the synced data nor all that was shared`, { n, said, st });
+  }
+  confirmed(Date.now());
   const pu = await fetch(s.url + "/api/sync/v1/delete", { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: en2.generation }) });
   const puBody = await pu.json() as Row;
   const OWNER2 = createHash("sha256").update("sagebrush-account\n" + ACCOUNT2).digest("hex");

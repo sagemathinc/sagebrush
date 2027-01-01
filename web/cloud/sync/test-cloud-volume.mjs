@@ -1329,6 +1329,26 @@ try {
     f1.files.delete("huge.bin");
   }
 
+  // ---- an index file that the store lost: sent again by a browser that kept it; one that didn't says so
+  {
+    const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync"), v = await VolumeSync.create(client1, mockCore, pass), fa = memFiles(), fb = memFiles();
+    const keep = () => { const m = new Map(); return { get: async (id) => m.get(id) ?? null, put: (id, b) => void m.set(id, b), only: () => {} }; }, index = keep(), store = memStore();
+    const open = async (files, client, device, o = {}) => new VolumeSync(files, { vid: v, client, repo: await VolumeSync.open(client, mockCore, v, pass), device, store: memStore(), ...o });
+    const a = await open(fa, client1, "dev-a", { index, store });
+    for (const n of ["1", "2", "3"]) { fa.put(n, "text " + n); await a.sync(); }
+    const before = await client1.head(v), named = before.index.map((id) => `v/${v}/index/${id}`);
+    await bucket.delete(named.slice(0, 2));
+    fb.put("mine", "made here");
+    const b = await open(fb, client2, "dev-b"), no = await b.sync();
+    ok(before.index.length === 3 && no.state === "error" && no.message.includes(v) && /every file in this browser is kept/i.test(no.message) && fb.names() === "mine" && (await client1.head(v)).generation === before.generation, "index files gone from the store: a browser without them says so, keeps its files, sends nothing", no);
+    const again = await open(fa, client1, "dev-a", { index, store });
+    fa.put("4", "text 4");
+    const sent = await again.sync(), back = await Promise.all(named.map((k) => bucket.head(k)));
+    ok(sent.state === "idle" && sent.generation === before.generation + 1 && back.every(Boolean), "…one that kept them sends them with its next change", sent);
+    const yes = await b.sync();
+    ok(yes.state === "idle" && ["1", "2", "3", "4"].every((n) => fb.text(n) === "text " + n) && fb.text("mine") === "made here", "…and all is there for the others", [yes, fb.names()]);
+  }
+
   // ---- the index files made fewer, in a push: HEAD never names many, and whatever it names, or ever named, is there
   {
     const many = INDEX.many;
@@ -4254,6 +4274,20 @@ try {
     const s = await sa.sync();
     await sb.sync();
     ok(s.state === "idle" && d.text("x") === "one" && other.text("x") === "one", "My files: another's file with the account's bytes, deleted just as a pull asks whose it is: the account's stays: " + JSON.stringify({ s, here: d.paths(), there: other.paths() }));
+  }
+  // (…removed here and noted as the person's (keepRemoved), put back, noted again, and then removed by another account: it
+  //  isn't the person's removal any more. Never put back, it still is)
+  for (const back of [true, false]) {
+    const { d, other, sa, sb } = await twoOf({ x: "one", y: "two" });
+    await sa.sync();
+    const id = d.id("x");
+    d.del("x");
+    await sa.keepRemoved();
+    if (back) { d.put("x", "one", id); await sa.keepRemoved(); d.turns.add("b"); d.del("x", "b"); } else d.turns.add("b");
+    await sa.keepRemoved();
+    const s = await sa.sync();
+    await sb.sync();
+    ok(s.state === "idle" && d.text("x") === (back ? "one" : undefined) && other.text("x") === (back ? "one" : undefined) && other.text("y") === "two", `My files: a removal noted as the person's, ${back ? "the file put back, then removed by another account: it stays in Cloud and comes back" : "another account in since: still theirs"}: ` + JSON.stringify({ s, here: d.paths(), there: other.paths() }));
   }
   // (…a file of the account's, another account's by the time its bytes are read, and set apart again as it is asked about)
   {

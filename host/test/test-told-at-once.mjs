@@ -36,7 +36,7 @@ const takes = (C, id) => !!C.running.get(id)?.canSteer();
 function open(name, event, more = {}) {
   const root = join(home, name), h = { root };
   mkdirSync(root, { recursive: true });
-  const C = new Chats({ dir: join(root, "chats"), claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: (pid, runs) => { if (runs) h.pid = pid; } }, codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [], onProcess: (pid, runs) => { if (runs) h.pid = pid; } }, folders: agentFolders({ work, home, hidden: () => [root] }), onEvent: (e) => event?.(root, e) });
+  const C = new Chats({ soon: { normal: 0 }, dir: join(root, "chats"), claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: (pid, runs) => { if (runs) h.pid = pid; } }, codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [], onProcess: (pid, runs) => { if (runs) h.pid = pid; } }, folders: agentFolders({ work, home, hidden: () => [root] }), onEvent: (e) => event?.(root, e) });
   C.resume();
   const M = openMessages({ dir: join(root, "messages"), chats: C, retryMs: 3_600_000, ...more });
   Object.assign(h, { C, M, stop: () => { M.stop(); C.stopAll(); } });
@@ -421,7 +421,7 @@ await part("an open model, on the assembled host", async () => {
     return new Response((first ? sse({ role: "assistant", tool_calls: [{ index: 0, id: "t1", type: "function", function: { name: "ls", arguments: '{"path":"."}' } }] }) + sse({}, "tool_calls") : sse({ role: "assistant", content: "done" }) + sse({}, "stop")) + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
   } });
   const w = join(home, "owork"); mkdirSync(w);
-  const H = startHost({ dir: join(home, "ostate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, log: () => {} });
+  const H = startHost({ soon: { normal: 0 }, dir: join(home, "ostate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, log: () => {} });
   try {
     const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "D", key: "sk-or-v1-0123456789abcdef0123456789abcdef" });
     const id = H.chats.create("open", "o").id, a = H.chats.create("claude", "a").id; H.chats.set(id, { model: model.id });

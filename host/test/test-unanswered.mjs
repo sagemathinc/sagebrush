@@ -86,13 +86,20 @@ await part("open, taken back", async () => {
     ok(both === 1 && stopped && !x.includes("count tulips") && count(x, "count roses") === 1, `${name}: the next turn has the new request only`, x.slice(-500));
   }));
   for (const code of [401, 402, 429]) await both("HTTP " + code + ", and the group is left", (again, name) => withAgent("open", "group" + code + again, async ({ H, restart, model, reply, requests }) => {
-    const c = agent(H, "reader", "open"); H.chats.set(c, { model }); reply(code);
+    const c = agent(H, "reader", "open"); H.models.set(model, { readNotes: true }); H.chats.set(c, { model }); reply(code);
     const { post } = H.board.personPost({ title: "Spring", scope: "group:work", text: "use spring guide" }, dev);
     say(H, c, "a", "check the garden"); await ended(H, c, 1); const had = last(requests).includes("use spring guide");
     H.messages.setAgent(c, { tags: ["others"] }); H.board.personChange(post.id, { text: "use autumn guide" }, dev); if (again) H = restart();
     reply(200); if (code === 429) wake(H, c, 1); else say(H, c, "b", "water the roses"); await ended(H, c, 2); const x = last(requests);
     ok(had && !/use (spring|autumn) guide/.test(x) && count(x, "check the garden") === 1, `${name}: what the group was told isn't given, the person's request is`, x.slice(-600));
   }));
+  await withAgent("open", "unticked", async ({ H, model, reply, requests }) => {
+    const c = agent(H, "reader", "open"); H.chats.set(c, { model }); reply(200);
+    H.board.personPost({ title: "Spring", scope: "group:work", text: "use spring guide" }, dev); say(H, c, "a", "check the garden"); await ended(H, c, 1);
+    ok(count(last(requests), "check the garden") === 1 && !last(requests).includes("use spring guide"), "an open model that the person didn't switch the board on for: a group's post isn't given to it");
+    H.messages.setAgent(c, { tags: ["others"] }); say(H, c, "b", "water the roses"); await ended(H, c, 2);
+    ok(count(last(requests), "water the roses") === 1 && !last(requests).includes("use spring guide"), "…nor once it left the group");
+  });
   for (const how of ["dismissed", "past its deadline"]) await both("Go on after what failed was " + how, (again, name) => withAgent("open", "go" + how.length + again, async ({ H, restart, model, reply, requests }) => {
     const c = agent(H, "reader", "open"), clock = Date.now; H.chats.set(c, { model }); H.chats.o.works = () => true; reply(401);
     if (how === "dismissed") { H.chats.ask(c, [{ text: "What shall I do?" }]); H.chats.answer(c, "q1", { id: "a", text: "check the comet" }); }
@@ -395,7 +402,7 @@ await part("words that are no answer, and words said twice", async () => {
 
 /** One random conversation. `open` is all the test goes by: what was sent, less what was taken back, less what was answered. */
 async function order(kind, seed, { H, restart, model, reply, requests }) {
-  let r = Math.imul(seed, 2654435761), open = [], q = 0, left = false, posts = 0, over = [], failed = false;
+  let r = Math.imul(seed, 2654435761), open = [], q = 0, left = false, posts = 0, over = [], failed = false, held = false;
   const pick = (l) => l[Math.floor(l.length * ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 2 ** 32))];
   const steps = [], c = agent(H, "reader" + seed, kind), writer = agent(H, "writer" + seed);
   if (model) H.chats.set(c, { model });
@@ -404,7 +411,8 @@ async function order(kind, seed, { H, restart, model, reply, requests }) {
     for (let i = 0; i < 9; i++) {
       if (i && pick([true, false, false])) { steps.push("restart"); H = restart(); }
       const plan = H.chats.goesOnAt(c), n = ends(H, c).length, text = `flower-${seed}-${i}.`, own = open.filter((x) => x.by);
-      const does = pick(["message", "message", "agent", ...(left || posts > 1 ? [] : ["post"]), "question", "two alike", ...(own.length ? ["again", "again"] : []), ...(plan ? ["try", "try"] : ["wake"]),
+      // (its provider's filter refused the last turn: only the person's own words are given to it till one of theirs is answered, and what was refused isn't)
+      const does = held ? pick(["message", "message", "question", "two alike"]) : pick(["message", "message", "agent", ...(left || posts > 1 ? [] : ["post"]), "question", "two alike", ...(own.length ? ["again", "again"] : []), ...(plan ? ["try", "try"] : ["wake"]),
         ...(open.length ? ["Go on"] : []), ...(open.length && ends(H, c).at(-1).outcome !== "completed" ? ["Stop", "Stop"] : []), ...(open.some((x) => x.q) ? ["dismiss", "dismiss"] : []), ...(open.some((x) => x.group) ? ["leave", "leave"] : [])]);
       const fails = pick(["", "", "overloaded", "overloaded", "limit", "credit", ...(kind === "open" ? ["filter", 400, 401] : []), ...(kind === "codex" ? ["before start"] : [])]);
       steps.push(does);
@@ -436,7 +444,8 @@ async function order(kind, seed, { H, restart, model, reply, requests }) {
       const without = does === "wake" && kind !== "open";
       for (const x of open) if (count(all, x.text) !== (without ? 0 : 1)) throw new Error(`${x.text} ${count(all, x.text)} times`);
       for (const x of over) if (count(last, x)) throw new Error(`${x} though it was over`);
-      if (!fails && !without) back(() => true);
+      if (!fails && !without || fails === "filter") back(() => true);
+      held = fails === "filter" || held && !!fails;
     }
     return null;
   } catch (e) { return { seed, why: String(e.message), steps: steps.join(", ") }; }

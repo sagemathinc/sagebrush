@@ -70,7 +70,7 @@ export class DriveHistory {
     this.check();
     const h = await this.client.head(this.vid);
     if (h.snapshot === (this.head?.id ?? null)) return;
-    await this.repo.loadIndex(h.index, this.fetch);
+    await this.repo.loadIndex(h.index, this.fetch, h);
     this.head = h.snapshot ? (await this.step(h.snapshot)).snap : null;
   }
   /** The snapshot My files is at now (null: nothing in it yet). */

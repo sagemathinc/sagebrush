@@ -17,7 +17,7 @@ import { partsOf, type Core } from "../../../web/workspace/cloud-core.ts";
 import { diskFailure, FsError, moveNoReplace, realish, settleFolder, under } from "../files/place.ts";
 import type { VolumeStore } from "./s3.ts";
 import { openWith, parseHead, SaveError } from "./save.ts";
-import { settings } from "./settings.ts";
+import { nothingIn, settings } from "./settings.ts";
 import { FILE_MAX, FILES_MAX } from "./walk.ts";
 
 /** Packs kept in memory: a folder's files are mostly in the same few. */
@@ -31,11 +31,14 @@ export type RestoreJob = {
   never: string[];
   /** the person's home folder, by its real path (more than one where the system and the environment say different ones) */
   homes: string[];
-  /** the newest version known of, by HEAD's number and by the time inside it (HEAD's own is only the site's word): an
-   *  older one isn't put back as the last */
-  generation: number; at?: number;
+  /** the newest version known of. By the time inside it, whatever the number is, where that's known; `names`: the versions of that very time
+   *  that were seen, where they are known. By HEAD's number (`generation`) only for one whose time nobody knows: HEAD is the site's word.
+   *  An older one isn't put back as the last */
+  generation: number; at?: number; names?: string[];
+  /** the person says so of this one version, by its name: it's put back though it's older, in a folder with nothing in it */
+  older?: string;
 };
-export type Restored = { files: number; bytes: number; /** there already, as saved */ had: number; /** left as they were: another file of the name is there, or it couldn't be written */ kept: number; names: string[]; /** of those, the ones of which there's no file at all under their name: nothing, or a folder or a link */ missing: number; /** left out: a home folder's settings, and the first of them */ settings: number; setting?: string; /** when the copy was saved, ms */ saved: number };
+export type Restored = { files: number; bytes: number; /** there already, as saved */ had: number; /** left as they were: another file of the name is there, or it couldn't be written */ kept: number; names: string[]; /** of those, the ones of which there's no file at all under their name: nothing, or a folder or a link */ missing: number; /** left out: a home folder's settings, and the first of them */ settings: number; setting?: string; /** the copy may not have all the folders with nothing in them: a program that didn't save them, or no room */ bare?: true; /** its last save isn't over: files may be missing */ unfinished?: true; /** repositories the copy has without folders they need, which were made (`mended`); and those that aren't complete in it, left as they are, the first of them */ mended?: number; partial?: number; part?: string; /** when the copy was saved, ms */ saved: number };
 export type RestoreOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; /** tests only: before each thing done to the disk; it may throw, as the disk would */ disk?: (what: "look" | "read" | "folder" | "file" | "bytes" | "probe" | "name" | "sync", path: string) => void; /** tests only: what the disk says it has */ free?: () => { bavail: number; bsize: number; files: number; ffree: number } };
 
 /** Whether a name in the copy may be one in a folder here. */
@@ -45,6 +48,11 @@ const noRoom = () => new SaveError("room", "there isn't enough room on the disk"
 /** Thrown on, if it's the disk that failed. */
 const ends = (e: unknown) => { const c = diskFailure(e); if (c === "ENOSPC" || c === "EDQUOT") throw noRoom(); if (c) throw Object.assign(new Error(c), { code: c }); };
 
+/** The copy isn't the newest that's known of: which one it is, and its own time where that was read. */
+export class OlderCopy extends SaveError {
+  constructor(readonly snapshot: string, readonly time?: number) { super("older", "the site has an older copy than the last one saved, or another one"); }
+}
+
 /** the folder a path of the copy is in ("" its top) */
 const up = (rel: string) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
 
@@ -53,7 +61,10 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   const read = await store.get("HEAD");
   if (!read) throw new SaveError("broken", "there's no saved copy there");
   const head = parseHead(read.body);
-  if (head.generation < job.generation) throw new SaveError("broken", "the site has an older copy than the last one saved");
+  if (job.older !== undefined) {
+    if (head.snapshot !== job.older) throw new SaveError("moved", "that copy isn't the one in Cloud any more");
+    if (!nothingIn(job.folder)) throw new SaveError("gone", "an older copy is put back only into a new or an empty folder");
+  } else if (head.generation < job.generation) throw new OlderCopy(head.snapshot);
   const config = await store.get("repo/config");
   if (!config) throw new SaveError("broken", "the saved copy has no configuration");
   const { repo } = await openWith(store, o.core, config.body, job.password);
@@ -73,7 +84,7 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   });
   await repo.loadIndex(head.index, fetch);
   const snap = await repo.snapshot(head.snapshot, fetch);
-  if (job.at !== undefined && snap.time_ms < job.at) throw new SaveError("broken", "the site has an older copy than the last one saved");
+  if (job.older === undefined && job.at !== undefined && (snap.time_ms < job.at || (snap.time_ms === job.at && job.names?.length && !job.names.includes(head.snapshot)))) throw new OlderCopy(head.snapshot, snap.time_ms);
 
   // ---- what there is, all of it known before the first byte is written
   type File = { path: string; size: number; mtime: number; mode: number };
@@ -98,9 +109,11 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   const refused = (real: string) => !under(real, root) || job.never.some((n) => under(real, n));
   if (refused(root)) throw new SaveError("gone", "that's Sagebrush's own folder");
   const out: Restored = { files: 0, bytes: 0, had: 0, kept: 0, names: [], missing: 0, settings: 0, saved: snap.time_ms };
+  /** files of the copy that aren't there as they were saved */
+  const notBack: string[] = others.slice();
   const left = (p: string) => { out.kept++; if (out.names.length < NAMED) out.names.push(p); };
   // (by where it would be: a folder on the way that's a link is looked at below, by where it leads)
-  const wanted = files.filter((f) => { const no = own(join(root, f.path)); if (no) { out.settings++; out.setting ??= f.path; } return !no; });
+  const wanted = files.filter((f) => { const no = own(join(root, f.path)); if (no) { notBack.push(f.path); out.settings++; out.setting ??= f.path; } return !no; });
   /** whether a folder of the copy is a real one here, and no file or link in its place */
   let ways = new Map<string, boolean>();
   const way = (rel: string): boolean => {
@@ -121,6 +134,7 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   /** left as it is; missing, unless there's a file of the name by now */
   const leave = (f: File) => {
     left(f.path);
+    notBack.push(f.path);
     ways = new Map();
     if (!["like", "other"].includes(there(f) ?? "")) out.missing++;
   };
@@ -235,6 +249,44 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
     }
     await place();
   } finally { process.off("exit", finish); finish(); }
+  // (what a save that isn't over says of itself; its next step may have had anything)
+  if (head.unfinished) out.unfinished = true; else if (head.empty !== 1) out.bare = true;
+  // A repository isn't one without its folders `refs` and `objects`, also with nothing in them; and they may not be in the copy: a folder with only
+  // what's never saved in it isn't either. They're made only where the copy shows that nothing else is missing, as far as can be seen: all the files it
+  // has are back, and with packed refs, or a commit in HEAD, there are objects; without them it's one with nothing in it yet; and what its own files name is there (`named`). Any other looks new
+  // once they're made, while its commits are there, or are still missing: so nothing is made, and it's said that it isn't complete.
+  const has = new Set(files.map((f) => f.path)), dirsOf = new Set(folders), sized = new Map(files.map((f) => [f.path, f.size]));
+  const textOf = async (p: string) => ((sized.get(p) ?? 0) > FILE_MAX ? "" : new TextDecoder().decode(await repo.read(snap, p, fetch)));
+  /** Whether what a repository's own files name is in the copy too: `at`, a name of the repository's in the copy; `all`, the names it has; `head`, what HEAD says. (There are no refs in files of
+   *  their own: each is in packed-refs.) */
+  const named = async (at: (n: string) => string, all: Set<string>, head: string): Promise<boolean> => {
+    const ID = "[0-9a-f]{40}|[0-9a-f]{64}", refs = new Map<string, string>(), its = [...all], pack = its.some((x) => /^objects\/pack\/[^/]+\.pack$/.test(x)), elsewhere = all.has("objects/info/alternates");
+    // (a pack is of no use without its list, nor that without the pack; and git keeps note of the packs that it made)
+    if (its.some((x) => /^objects\/pack\/[^/]+\.(pack|idx)$/.test(x) && !all.has(x.endsWith("idx") ? x.replace(/idx$/, "pack") : x.replace(/pack$/, "idx")))) return false;
+    if (all.has("objects/info/packs")) for (const [, n] of (await textOf(at("objects/info/packs"))).matchAll(/^P (\S+\.pack)$/gm)) if (!all.has(`objects/pack/${n}`)) return false;
+    if (all.has("packed-refs")) for (const [, id, n] of (await textOf(at("packed-refs"))).matchAll(new RegExp(`^(${ID}) (refs/.+)$`, "gm"))) refs.set(n, id);
+    const now = head.startsWith("ref: ") ? refs.get(head.slice(5)) : head;
+    if (!pack && !elsewhere) for (const id of [...refs.values(), ...(now ? [now] : [])]) if (!all.has(`objects/${id.slice(0, 2)}/${id.slice(2)}`)) return false;
+    // (the last line of a log says what its ref is; one with no lines says nothing, nor does one of a ref that was taken out)
+    for (const x of its) {
+      const ref = x === "logs/HEAD" ? "HEAD" : /^logs\/refs\//.test(x) ? x.slice(5) : null, id = ref && new RegExp(`(?:^|\n)(?:${ID}) (${ID}) [^\n]*\n?$`).exec(await textOf(at(x)))?.[1];
+      if (id && !/^0+$/.test(id) && id !== (ref === "HEAD" ? now : refs.get(ref!))) return false;
+    }
+    return true;
+  };
+  for (const f of files) {
+    if (name(f) !== "HEAD" || f.size > 1024) continue;
+    const g = up(f.path), at = (n: string) => (g ? `${g}/${n}` : n);
+    if (!has.has(at("config")) || has.has(at("commondir")) || has.has(at("refs")) || has.has(at("objects")) || dirsOf.has(at("refs"))) continue;
+    const text = new TextDecoder().decode(await repo.read(snap, f.path, fetch)).trim(), branch = /^ref: refs\/\S+$/.test(text);
+    if (!branch && !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(text)) continue;
+    const its = files.filter((x) => x.path.startsWith(at(""))).map((x) => x.path.slice(at("").length)), all = new Set(its);
+    const some = its.some((x) => /^objects\/[0-9a-f]{2}\/[0-9a-f]{38,62}$/.test(x) || (/^objects\/pack\/[^/]+\.pack$/.test(x) && all.has(x.replace(/pack$/, "idx"))));
+    const fresh = !its.some((x) => (x.startsWith("objects/") && !x.startsWith("objects/info/")) || x.startsWith("logs/") || x === "index");
+    const whole = !head.unfinished && (branch && !all.has("packed-refs") ? fresh : some) && !notBack.some((p) => p.startsWith(at(""))) && (await named(at, all, text));
+    if (whole && [...(dirsOf.has(at("objects")) ? [] : ["objects"]), "refs", "refs/heads", "refs/tags"].map((n) => folder(at(n))).every((d) => d !== null)) out.mended = (out.mended ?? 0) + 1;
+    else { out.partial = (out.partial ?? 0) + 1; out.part ??= g || "."; }
+  }
   // (all of them, and those on the way to it on its disk: a run before this one may have made any, and been stopped before
   //  it came to this, or in it)
   const on = new Set([...known.values(), root].filter((d) => d !== null));

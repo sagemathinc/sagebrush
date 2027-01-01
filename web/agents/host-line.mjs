@@ -48,6 +48,8 @@ const PAGE = `(() => {
     if (${STATE}?.contains("on") && last) last.up = true;
     return !!${STATE}?.contains("wait") && (last && !last.up && last.readyState < 2 || !window.__away && !(last?.up && last.readyState === 1));
   };
+  /** why the clock stands, if it does */
+  window.__how = () => ({ t, tries: tries.slice(-4), dot: document.querySelector("#threads .thost .conn")?.className, trying: trying(), socket: last?.readyState, up: last?.up === true, ended: window.__ended, held: held.size });
   /** the clock on by ms, or until stop() */
   window.__run = async (ms, stop) => {
     const from = t;
@@ -146,7 +148,7 @@ export async function withHostLine(run, { site = "127.0.0.1" } = {}) {
       online: () => P.ev(`(window.dispatchEvent(new Event("online")), true)`),
       sleep: (ms) => P.ev(`__sleep(${ms})`),
       /** the clock on by `ms`, or until `stop` (an expression): how far it went */
-      run: (ms, stop) => P.ev(`__run(${ms}${stop ? `, () => ${stop}` : ""})`, {}, 60_000),
+      run: (ms, stop) => P.ev(`__run(${ms}${stop ? `, () => ${stop}` : ""})`, {}, 60_000).catch(async (e) => { throw new Error(`${String(e?.message ?? e)}: ${JSON.stringify(await P.ev(`__how()`).catch(() => null))}`); }),
       ended: () => P.ev(`window.__ended`),
       tries: () => P.ev(`[...__tries]`),
     };

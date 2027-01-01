@@ -45,7 +45,7 @@ export const ownSource = (core: Core) => async (ws: Workspace, vid: string): Pro
 async function read(s: Source, m: Mark, progress: (bytes: number) => void): Promise<Bytes> {
   const { client, repo } = s, plain = volumeFetch(client as CloudClient, m.vid);
   let got = 0;
-  const load = () => (s.index = client.head(m.vid).then((h) => repo.loadIndex(h.index, plain)));
+  const load = () => (s.index = client.head(m.vid).then((h) => repo.loadIndex(h.index, plain, h)));
   for (let again = false; ; again = true) {
     // (its index files are HEAD's, which a commit since may have added to: looked at once more before anything is missing)
     const index = !again && s.index ? s.index : load();
