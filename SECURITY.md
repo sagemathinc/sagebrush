@@ -24,10 +24,8 @@ screenshots. Leave out credentials, personal data, and data that belongs to
 other people.
 
 Don't disclose the issue in a public issue, discussion, pull request, commit, or
-branch before you have coordinated that with the maintainers. We coordinate
-disclosure with the reporter after a fix or mitigation is available.
-
-We don't offer a bug bounty program.
+branch before you have coordinated that with the maintainers. We aim to
+agree with the reporter on when to disclose it, once it is repaired.
 
 ## Exception: issues a pull request itself introduces
 
@@ -45,17 +43,10 @@ The exception doesn't apply if the issue:
 
 If you aren't sure about the cause or the scope, report it privately first.
 
-## Guidance for automated reviewers
+## Automated reviewers
 
-For a possible security weakness that is pre-existing, released, deployed, or
-uncertain in scope, a public comment must contain no location, issue class, or
-severity. Say exactly: "Possible security concern in code this PR touches;
-maintainers: please follow up privately per SECURITY.md."
-
-In those cases don't publish exploit steps, payloads, concrete files or paths to
-abuse, proof-of-concept code, vulnerable lines or excerpts, or a revealing fix
-diff. Send the details through the private form above.
-
-The exception above still applies: an issue introduced solely by the pull
-request's own new code, neither released nor deployed, may be discussed
-concretely in that pull request.
+If a possible weakness isn't covered by the exception above, or you aren't sure,
+report it privately, by the form or the email address above. If you also comment
+in public, give no location, kind of issue, severity, steps, code or fix, and say
+only: "Possible security concern in code this PR touches; maintainers: please
+follow up privately per SECURITY.md."
