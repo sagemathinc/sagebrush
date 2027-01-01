@@ -8,9 +8,11 @@ export const NOT_OURS = "A page from this file, not from Sagebrush";
 export const RUN = "Run its scripts";
 /** …beside the button that runs them, before it is pressed */
 export const OFF = "Its scripts are off: they could send out what's in it, what you type, and your internet address.";
-export const LEFT_OUT = "Pictures and styles from outside this file aren't shown.";
+export const LEFT_OUT = "Some files this page asks for weren't loaded.";
 /** …of one with nothing to see in the file itself, where there's no button to run its scripts */
 export const BLANK_HERE = "This page draws itself with a script, and scripts don't run here.";
+/** …in another browser, or on a phone */
+export const BLANK_BROWSER = "This page draws itself with a script. Here that works in Chrome or Edge on a computer.";
 const CANNOT = "It couldn't be shown as a page here. This is its source.";
 export const STILL = "Its scripts may still be running. Close the browser to end them.";
 /** Where a file's scripts were tried against servers that count: Chrome and what is built on it, on a computer. Elsewhere they
@@ -69,7 +71,7 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
     if (d.is === "ready" && given !== w) { given = w; whole(); w.postMessage({ sb: "page-frame", html: text, scripts: runs }, "*"); }
     else if (d.is === "shown") {
       clearTimeout(timer);
-      say(d.blank === true && !runs ? BLANK_HERE : d.left === true ? LEFT_OUT : "");
+      say(d.blank === true && !runs ? (o.asks && !scriptsTried() ? BLANK_BROWSER : BLANK_HERE) : d.left === true ? LEFT_OUT : "");
     }
     else if (d.is === "left") instead("The page tried to go somewhere else, so it's closed. This is its source.");
     else if (d.is === "open" || d.is === "cannot") instead(CANNOT);
