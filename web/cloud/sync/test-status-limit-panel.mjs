@@ -5,6 +5,8 @@
 // nulls (no plan, or the sharing read failing) omit it, in the panel and in the enable confirmation, and leave
 // "Delete my synced data…" offered (the server's precondition is signalled by the key's presence).  The control,
 // a known limit beside a null use, draws "0 B of 1000 B": the very display the pairing rule prevents.
+// And an account whose plan doesn't include sync any more, where DEV's fixed plan isn't: in a browser that never
+// synced it is told that what it synced is still there, and can delete it, after a question that says what goes.
 //   CHROME=google-chrome node web/cloud/sync/test-status-limit-panel.mjs     (in the core overlay: scripts/with-core.sh)
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,15 +30,16 @@ const P3 = "5c5c5c5c-0003-45c5-85c5-5c5c5c5c5c03", P4 = "5c5c5c5c-0004-45c5-85c5
 
 // ---- the Worker's own answers
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
-const mf = new Miniflare(convertV4MiniflareOptions({
+const options = (more = {}) => convertV4MiniflareOptions({
   workers: [{
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], name: "sync",
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_ACCOUNTS: [P1, P2, P3, P4].join(","), SYNC_TEST_FAIL_SHARING_READ: `${P2},${P4}` },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_ACCOUNTS: [P1, P2, P3, P4].join(","), SYNC_TEST_FAIL_SHARING_READ: `${P2},${P4}`, ...more },
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
     routes: ["sagebrush.test/*"],
     ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
   }],
-}));
+});
+const mf = new Miniflare(options());
 const answers = {};
 try {
   const db = await mf.getD1Database("SHARE_DB", "sync");
@@ -52,6 +55,15 @@ try {
     }
     answers[id] = await (await at("/api/sync/v1/status", { headers: { cookie, origin: SITE } })).json();
   }
+  // (the same accounts, by a Worker that lets everybody in and has no plan for them. It knows no sign-in of DEV's, so the
+  // account's object is asked as the Worker asks it, and what the Worker adds is taken from its answer before)
+  await mf.setOptions(options({ SHARE_DEV: "0", SYNC_ADMIT: "all" }));
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const ns = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), its = ns.get(ns.idFromName("acct:" + answers[P1].account));
+  const status = async () => { const { sync_settled, ...st } = plain(await its.status({ account: P1 })); return { ...answers[P1], reason: undefined, generation: undefined, ...st, used_bytes: null }; };
+  answers.ended = await status();
+  answers.del = plain(await its.purge({ request_id: "00000000-0000-4000-8000-000000000001", kind: "self", generation: answers.ended.generation }));
+  for (let i = 0; i < 100; i++) { answers.gone = await status(); if (answers.gone.state === "off") break; await new Promise((r) => setTimeout(r, 100)); }
 } finally {
   await mf.dispose();
 }
@@ -80,19 +92,20 @@ function server(id, status) {
     const path = String(url).replace(/^https?:\\/\\/[^/]+/, "");
     if (path === "/api/share/me") return Response.json({ account_id: id });
     if (path === "/api/sync/v1/status") return Response.json(status);
+    if (path === "/api/sync/v1/delete" && s.del) { s.posts.push([path, JSON.parse(init.body)]); status = s.gone; return Response.json(s.del, { status: 202 }); }
     if (init.method === "POST") { s.posts.push(path); return Response.json({}, { status: 500 }); }
     return new Response("{}", { status: 404 });
   };
   return s;
 }
-async function draw(id, status) {
-  const w = await fresh(), el = document.createElement("div"), confirms = [];
-  const host = { say: () => {}, fail: () => {}, usage: () => w.usage(), confirm: (t) => { confirms.push(t); return false; }, prompt: () => null };
-  const srv = server(id, status);
+async function draw(id, status, more = {}) {
+  const w = await fresh(), el = document.createElement("div"), confirms = [], asked = [], d = { type: null };
+  const host = { say: () => {}, fail: () => {}, usage: () => w.usage(), confirm: (t) => { confirms.push(t); return false; }, prompt: (t) => { asked.push(t); return d.type; } };
+  const srv = Object.assign(server(id, status), { del: more.del, gone: more.gone });
   const s = W.syncSection(w, el, host, { fetch: srv.fetch });
   await until(() => buttons(el).length > 0, 5000);
   await sleep(100);
-  return { w, el, s, srv, confirms };
+  return Object.assign(d, { w, el, s, srv, confirms, asked });
 }
 window.run = async (A) => {
   const [P1, P2, P3, P4] = A.ids;
@@ -122,6 +135,26 @@ window.run = async (A) => {
   d = await draw(P1, { ...A.status[P1], limit_bytes: 1000, used_bytes: null });
   check(/0 B of 1000 B used/.test(text(d.el)), "control: {limit_bytes: 1000, used_bytes: null} draws '0 B of 1000 B used' (the display the pairing rule prevents): " + text(d.el).slice(0, 160));
   d.s.dispose();
+  // no plan with sync any more, in a browser that never synced (and where the client without keys isn't there to offer it)
+  const client = W.SYNC_E2E_HOOK.client;
+  W.SYNC_E2E_HOOK.client = null;
+  d = await draw(P1, A.status.ended, A.status);
+  const del = [...d.el.querySelectorAll("button")];
+  check(del.length === 1 && del[0].textContent === "Delete my synced data…" && !del[0].disabled && /still on the server/.test(text(d.el)) && /Your browsers' own copies stay/.test(text(d.el)), "the plan has no sync any more: what is there is said, and Delete is there: " + J(buttons(d.el)) + " " + text(d.el));
+  del[0]?.click();
+  await until(() => d.asked.length > 0, 5000);
+  await sleep(100);
+  check(/your synced files and notebooks, with their history/.test(d.asked[0] ?? "") && d.srv.posts.length === 0, "…it asks first, and says what goes; without the word nothing is sent: " + J(d.asked[0]));
+  d.type = "delete";
+  del[0]?.click();
+  check(await until(() => /Your synced data was deleted/.test(text(d.el)), 15000) && d.srv.posts.length === 1 && d.srv.posts[0][1].generation === A.status.ended.generation && !/Delete my synced/.test(text(d.el)), "…with it the deletion is asked for once, and its end is said: " + J(d.srv.posts) + " " + text(d.el));
+  d.s.dispose();
+  // …and one that has nothing there: nothing at all
+  const w0 = await fresh(), el0 = document.createElement("div");
+  const s0 = W.syncSection(w0, el0, { say: () => {}, fail: () => {}, usage: () => w0.usage(), confirm: () => false, prompt: () => null }, { fetch: server(P1, A.status.gone).fetch });
+  check(await until(() => !/Checking sync/.test(text(el0)), 5000) && text(el0).trim() === "", "the same with nothing on the server: nothing is said: " + text(el0));
+  s0.dispose();
+  W.SYNC_E2E_HOOK.client = client;
   return results;
 };
 window.ready = true;
@@ -170,6 +203,8 @@ try {
     [st[P2].limit_bytes === null && st[P2].used_bytes === null && st[P2].state === "active" && "limit_bytes" in st[P2], "the Worker: P2 (on, the sharing read failing) paired nulls, active, both keys"],
     [Number.isSafeInteger(st[P3].limit_bytes) && st[P3].used_bytes === 0 && st[P3].state === "off", "the Worker: P3 (off) both numbers, 0 used"],
     [st[P4].limit_bytes === null && st[P4].used_bytes === null && st[P4].state === "off" && st[P4].available === true, "the Worker: P4 (off, the sharing read failing) paired nulls, available"],
+    [st.ended.available === false && st.ended.reason === "plan_has_no_sync" && st.ended.state === "active" && st.ended.generation === 1 && "limit_bytes" in st.ended, "the account's object: P1, its plan without sync now: not available, and still there: " + JSON.stringify(st.ended)],
+    [st.del.state === "deleting" && st.gone.available === false && st.gone.state === "off", "the account's object: its deletion is taken all the same, and ends: " + JSON.stringify([st.del, st.gone])],
   ];
   const all = [...server_ok, ...results];
   for (const [ok, what] of all) console.log((ok ? "ok   " : "FAIL ") + what);
