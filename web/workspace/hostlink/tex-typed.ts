@@ -1,7 +1,7 @@
 // What was typed in the .tex files of computers and isn't in them yet: the LaTeX editor keeps it in this browser as drafts of its own
 // (latex/drafts.ts), each under an id made of the account, the place and the path (agents/page/place-views.ts hello), so that only
-// who knows all three finds them. Here they're found, for the question before a sign-out (going.ts), and removed at a sign-out
-// (sign-out.ts).
+// who knows all three finds them. Here they're found, for the question before a sign-out (going.ts), and removed: at a sign-out, and for computers the account has no
+// more here (sign-out.ts).
 import { draftOf, LS_PREFIX } from "../../latex/drafts";
 import { sha256Hex } from "../../../src/runtime/sha256";
 

@@ -160,6 +160,11 @@ export function forgetTyped(drop: (k: string) => void) {
   for (const k of [...moved.keys()]) drop(k);
   moved.clear();
 }
+/** What was typed in the files of these places has gone, and nothing of it is written again. */
+export function typedGoneOf(at: (place: unknown) => boolean) {
+  for (const m of [waiting, missed, missedInTab, drafts]) for (const k of [...m.keys()]) if (at(hostOf(k))) m.delete(k);
+  for (const [k, host] of [...moved]) if (at(host)) moved.delete(k);
+}
 /** File `k` has nothing of that text any more that isn't in the file: what's typed from here on is this browser's own. */
 export const ownNow = (k: string) => { moved.delete(k); };
 /** The text of a file that was on host place `from`, carried by its view to file `k` of this browser. */

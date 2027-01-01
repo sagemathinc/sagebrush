@@ -10,7 +10,7 @@
 // - A host without a relay has its port in the list. For any other the port is this device's affair, and stays here.
 import { goneIn, goneNone, goneTo, inOrder, listName, mergeLists, moveIn, type AccountList, type GoneHost, type ListedHost, type Pin } from "../account-list";
 import { forgetHostRecord, hostRecords, HOSTS_CHANGED, keepHost, keepHosts, valid, type HostRecord } from "./hosts";
-import { copyHidden, forgetKept, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOSTS_ACCOUNT, HOSTS_ALONE, HOSTS_KEY, HOSTS_LET_IN, HOSTS_TOLD, isHostChat, ownerNow, SIDE_ORDER_KEY, undoOnForget } from "./sign-out";
+import { copyHidden, forgetKept, forgetRemoved, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOSTS_ACCOUNT, HOSTS_ALONE, HOSTS_KEY, HOSTS_LET_IN, HOSTS_TOLD, isHostChat, notRemoved, ownerNow, SIDE_ORDER_KEY, undoOnForget } from "./sign-out";
 
 /** A host as this browser last found it in the account's list. */
 type Known = { /** its record's here then */ paired: number; at: number; by: string;
@@ -290,17 +290,20 @@ export function settle(account: string, base: AccountList | null, theirs: Accoun
   if (no.length) next.no = no;
   if (doing.order || doing.hosts.length || Object.keys({ ...doing.names, ...doing.pins }).length) { next.doing = doing; changed = true; }
   put(HOSTS_ACCOUNT, next);
+  notRemoved();
   finish(next);
   if (changed) try { window.dispatchEvent(new Event(HOSTS_CHANGED)); } catch {}
   return { list: m.list, left, otherKey };
 }
 /** This browser isn't one of the account's any more: the hosts it had from its list go, with what was kept of them; those of
- *  this browser alone stay. How many stay. */
-export function leaveAccount(account: string): number {
+ *  this browser alone stay. How many stay. What was typed for them waits here for the account (sign-out.ts wordsAside); `removed`:
+ *  it goes at once. That only where this browser has itself read its removal in the account's key chain, by a browser that
+ *  was there for a while (e2e/removed-by.ts). */
+export function leaveAccount(account: string, removed = false): number {
   const f = followed(account);
-  // (what was typed for them waits for the account (sign-out.ts wordsAside); `words` as "gone": it goes at once)
-  const words: "gone" | undefined = undefined;
-  for (const id of Object.keys(f?.hosts ?? {})) { forgetKept(id, false, undefined, false, undefined, words); forgetHostRecord(id); }
+  const ids = Object.keys(f?.hosts ?? {});
+  if (removed) forgetRemoved(account, ids);
+  for (const id of ids) { forgetKept(id); forgetHostRecord(id); }
   if ((json(HOSTS_ACCOUNT) as Partial<Followed> | null)?.account === account) try { localStorage.removeItem(HOSTS_ACCOUNT); localStorage.removeItem(HOSTS_LET_IN); localStorage.removeItem(HOSTS_TOLD); } catch {}
   return hostRecords().length;
 }

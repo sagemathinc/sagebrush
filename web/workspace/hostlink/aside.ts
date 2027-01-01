@@ -33,6 +33,14 @@ export function asideHere(): Aside[] {
   } catch {}
   return l;
 }
+/** The computer it was typed for; null: that can't be told. */
+export function asideHost(x: Aside): string | null {
+  const k = Object.keys(x.v)[0] ?? "";
+  if (x.what === "file") try { const p = JSON.parse(x.name.slice(x.name.indexOf("[")))[0]; return typeof p === "string" && p.startsWith("machine:") ? p.slice(8) : null; } catch { return null; }
+  if (x.what === "note" && k.startsWith("new ")) return k.slice(4);
+  const h = k.split("/")[0];
+  return h !== "new" ? h || null : typeof x.v["new/host"] === "string" ? x.v["new/host"] : null;
+}
 const said = (v: unknown) => typeof v === "string" && !!v.trim();
 /** The posts in a record of them (agents/board/view.ts), each with all that is kept of it: a title, a text, where it goes. */
 export function postsIn(v: Record<string, unknown>): Record<string, unknown>[] {

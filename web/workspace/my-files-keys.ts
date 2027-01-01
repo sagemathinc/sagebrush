@@ -47,6 +47,8 @@ export class DriveKeys implements MyFilesKeys {
   private said: Need | null = null;
   /** the device this browser was, found removed */
   private gone: string | null = null;
+  /** …by its name, and by a browser that was one of the account's for a while (e2e/removed-by.ts) */
+  byOlder = false;
   private readonly subs = new Set<() => void>();
   private finishing: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -107,9 +109,9 @@ export class DriveKeys implements MyFilesKeys {
     } catch (e) {
       const c = codeOf(e), status = (e as { status?: number }).status;
       if (c === "no_device") {
-        const { removed, device: was } = e as { removed?: boolean; device?: string };
+        const { removed, device: was, older } = e as { removed?: boolean; device?: string; older?: boolean };
         need = removed ? "removed" : "approve";
-        if (removed) this.gone = was ?? null;
+        if (removed) { this.gone = was ?? null; this.byOlder = older === true; }
       }
       else if (c === "enroll_pending") need = "finishing";
       else if (c === "no_chain") need = "gone";

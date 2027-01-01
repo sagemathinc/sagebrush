@@ -48,9 +48,9 @@ import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDo
 import { mountSpaceView, spaceFilesOf } from "./space-view";
 import { spaceOffered } from "../../workspace/space-gate";
 import { saveBlob } from "../../workspace/place-download";
-import { anyLeft, bound, cameFrom, fileUnkept, flush, follow, forgetTyped, inFile, isKept, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
+import { anyLeft, bound, cameFrom, fileUnkept, flush, follow, forgetTyped, inFile, isKept, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedGoneOf, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, FILE_KEPT_PREFIX, TYPED_GONE, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
 import { CLOUD_KIND } from "../../cloud-volume/location";
 import { modeKey, modeOf, rememberMode } from "../../doc-mode";
@@ -403,7 +403,7 @@ async function asCopy(place: string, path: string, text: string, where = "in thi
 }
 // (signed out: text typed on a host goes from this page too, where its file is in this browser now: the file is shown as
 //  it is, and nothing of that text is written again)
-const drops = new WeakMap<Host, { key: string; end: () => void; drop: () => void; look: () => void }>();
+const drops = new WeakMap<Host, { key: string; end: () => void; drop: () => void; afresh: () => void; look: () => void }>();
 /** Each view here offers what closed pages left of its file, and it can't show, as that is now. */
 const lookAgain = () => { for (const h of hosts.values()) drops.get(h)?.look(); };
 if (typeof window !== "undefined") window.addEventListener("storage", (e) => { if (e.key === COPIES || (e.key?.startsWith(FILE_KEPT_PREFIX) && (e.newValue === null) !== (e.oldValue === null))) lookAgain(); });
@@ -419,6 +419,21 @@ if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () =
   guardLeave();
   // (once their records are gone too)
   setTimeout(lookAgain);
+});
+// (the account has removed this browser, as the browser has read itself: what was typed in its computers' files goes, also what waits for a
+//  view, and out of the views open now, each of which shows its file as it is)
+if (typeof window !== "undefined") window.addEventListener(TYPED_GONE, (e) => {
+  const at = (e as CustomEvent<(place: unknown) => boolean>).detail, its = (k: string) => at(fileOfKept(k)[0]) || at(typedOn(k));
+  for (const k of new Set([...handed.keys(), ...leftBehind.keys()])) if (its(k)) letWait(k);
+  // (a .tex's view can't say whether it's all in its file: always)
+  for (const h of [...hosts.values()]) try {
+    const d = drops.get(h);
+    if (!d || !its(d.key) || !(h.unsaved?.() || /\.tex$/i.test(fileOfKept(d.key)[1]))) continue;
+    void Promise.resolve(h.dispose?.(true)).catch((x) => console.warn("files:", x));
+    d.afresh();
+  } catch (x) { console.warn("files:", x); }
+  typedGoneOf(at);
+  guardLeave();
 });
 /** Text waiting for a file (its tab's view not made since it was handed over, or its place away) that was renamed or
  *  moved again, or is under a folder that was: it waits at the new path. */
@@ -519,7 +534,7 @@ export function offerLeft(h: Host, path: string) {
     if (shownHost() === h) renderBar(h);
   };
   const again = () => void look();
-  drops.set(h, { key, end: () => {}, drop: again, look: again });
+  drops.set(h, { key, end: () => {}, drop: again, afresh: again, look: again });
   again();
 }
 /** The name a file's text is downloaded under when it couldn't be kept anywhere. */
@@ -611,7 +626,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   };
   // (this tab drawn again for the place as it's registered now)
   const again = (c: Carry | null) => { h.el.replaceChildren(); mount(threadId, a, h, c); };
-  drops.set(h, { key, end: () => {}, drop() { this.end(); setBar(null); again({ kept: null, edit: false, sel: null, focus: false }); }, look });
+  drops.set(h, { key, end: () => {}, drop() { this.end(); this.afresh(); }, afresh: () => { setBar(null); again({ kept: null, edit: false, sel: null, focus: false }); }, look });
   // (text of it typed in a page that's gone (its tab closed, the browser ended) before it was saved: put back)
   const view = viewOf(a);
   if (loc && view && !carry && !waits && (looking.has(key) || mayBeLeft(key))) {

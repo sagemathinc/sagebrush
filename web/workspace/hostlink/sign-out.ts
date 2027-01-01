@@ -36,7 +36,7 @@
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
-import { asideHere, copyAside, notesIn, postsIn, putBack, setAside } from "./aside";
+import { asideHere, asideHost, copyAside, notesIn, postsIn, putBack, setAside } from "./aside";
 import { accountsSeen, doubted, hiddenLong, signedInHere } from "../signed-in";
 import { texTypedGone } from "./tex-typed";
 
@@ -323,6 +323,66 @@ function giveEarly(id: string) {
 export const byHand = new Set<string>();
 /** The chats of a host that this browser's list of them has. */
 export const chatsKept = (host: string): string[] => { try { return (JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}")[host] ?? []).flatMap((c: any) => (typeof c?.id === "string" ? [c.id] : [])); } catch { return []; } };
+/** The account that has removed this browser, and the computers whose words stay all the same: those that were here for this browser
+ *  alone, and those paired here since. Written only where this browser has read that removal in the account's own signed key chain
+ *  (account-local.ts leaveAccount); gone once it follows that account's list again, and as that account signs out. */
+const REMOVED_KEY = "sb-hosts-removed-v1";
+/** Dispatched on window as what was typed for computers goes since its account has removed this browser: what is open lets go of it too
+ *  (agents/page/location-file.ts). Its detail says of a file's place whether it's one of theirs. */
+export const TYPED_GONE = "sb-typed-gone";
+/** Where a post or a note says it's for every computer (agents/board/data.ts). */
+const EVERY_HOST = "global";
+type Removed = { of: string; stay: string[]; /** the account's computers as they were here, and its hash: its .tex drafts are found by them */ went?: string[]; hash?: string };
+function removedHere(): Removed | null {
+  try { const v = JSON.parse(localStorage.getItem(REMOVED_KEY) ?? "null"); return typeof v?.of === "string" && Array.isArray(v.stay) ? v : null; } catch { return null; }
+}
+export const notRemoved = (): void => { try { localStorage.removeItem(REMOVED_KEY); } catch {} };
+/** A computer is paired here: what is typed for it from now on waits as anywhere else. */
+export function pairedSince(host: string): void {
+  const r = removedHere();
+  if (r && !r.stay.includes(host)) try { localStorage.setItem(REMOVED_KEY, JSON.stringify({ ...r, stay: [...r.stay, host] })); } catch {}
+}
+/** `of` has removed this browser: what it typed here for its computers goes. `its`: those its list had here, if it's here still. Only
+ *  while it's the account here; where the computers here can't be read nothing goes, and it waits as at any other going. */
+export function forgetRemoved(of: string, its: string[]): void {
+  if (ownerNow() !== of) return;
+  try {
+    const here = JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]"), was = removedHere();
+    if (!Array.isArray(here)) return;
+    const stay = [...new Set([...(was?.of === of ? was.stay : []), ...here.flatMap((r) => (typeof r?.id === "string" ? [r.id] : []))])].filter((id) => !its.includes(id));
+    const before = was?.of === of ? was : null, r: Removed = { of, stay, went: [...new Set([...(Array.isArray(before?.went) ? before.went : []), ...its])], hash: accountsSeen().who || before?.hash || "" };
+    // (no room for the mark: here it goes all the same)
+    try { localStorage.setItem(REMOVED_KEY, JSON.stringify(r)); } catch {}
+    typedGone(r);
+  } catch {}
+}
+/** All that `of` typed for computers, but for those of `stay`, out of this browser's records and of what is set aside. What doesn't say
+ *  whose it is, is the account's that is here; what may be for one that stays, stays. */
+function typedGone({ of, stay, went, hash }: Removed): void {
+  const its = (h: unknown) => typeof h === "string" && !!h && (h === EVERY_HOST ? !stay.length : !stay.includes(h)), at = (p: unknown) => typeof p === "string" && p.startsWith("machine:") && its(p.slice(8));
+  const owner = ownerNow() === of, mine = (tabOf() || ownerNow()) === of, its1 = (x: any) => x?.of === of || (!x?.of && owner), edit = editor(false), tab = () => sessionStorage;
+  const ids = new Set<string>(), chat = (id: unknown) => typeof id === "string" && (ids.has(id) || (!stay.length && (isHostChat(id) || isNewHostChat(id))));
+  const fresh = (v: any) => (Array.isArray(v) ? v.filter((x) => { if (its(x?.host) && typeof x.id === "string") ids.add(x.id); return !its(x?.host); }) : v);
+  try { for (const [h, l] of Object.entries(JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"))) if (its(h) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id); } catch {}
+  if (mine) {
+    edit(HOST_DRAFT, fresh, tab);
+    edit(BOARD_DRAFTS, (v) => without(v, (k) => { const h = k.split("/")[0]; return h === "new" ? its(v["new/host"]) : h === "last" ? its(v[k]) : its(h); }), tab);
+    edit(NOTE_DRAFTS, (v) => without(v, (k) => its(k.startsWith("new ") ? k.slice(4) : k.split("/")[0])), tab);
+  }
+  if (owner) edit(HOST_NEW, fresh);
+  edit(DRAFTS_KEY, (v) => without(v, (k) => { const id = k.startsWith(DRAFT_OF) ? k.slice(DRAFT_OF.length) : k; return chat(id) && its1({ of: draftOwner(v, id) }); }));
+  edit(HOST_ANSWERS, (v) => without(v, (k) => chat(k.split("/")[0]) && its1(v[k])));
+  // (of a chat that wasn't made only those are known to be for a computer that were set apart)
+  edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !(x?.of === of && (chat(x.chat) || (x.chat === "" && x.page === APART && !stay.length)))) : v));
+  edit(HOST_SENT, (v) => (Array.isArray(v) ? v.filter((x) => !(its(x?.host) && its1(x))) : v));
+  try {
+    for (const [s, prefix, is] of [[localStorage, FILE_KEPT_PREFIX, owner], [sessionStorage, UNSAVED_PREFIX, mine]] as const) if (is) for (const k of Object.keys(s)) if (k.startsWith(prefix)) { const t = typedIn(k, prefix, s); if (t.read && !t.of && (at(t.place) || at(t.from))) s.removeItem(k); }
+    for (const x of asideHere()) if (x.of === of && its(asideHost(x))) x.s.removeItem(x.k);
+  } catch {}
+  if (mine) try { window.dispatchEvent(new CustomEvent(TYPED_GONE, { detail: at })); } catch {}
+  // (after what is open has let go of it: an editor may write what it has as it goes)
+  if (Array.isArray(went)) void texTypedGone(went.filter((h) => its(h)), [...(hash ? [hash] : []), ...(owner ? [""] : [])]);
+}
 /** Whose sign-out it is: the account's id, and its hash, by which the files say whose they are ("": not known). `until`: when it
  *  began, for a tab that hears of it later: what was typed since stays. */
 type By = { of: string | null; hash: string; until?: number };
@@ -330,14 +390,17 @@ type By = { of: string | null; hash: string; until?: number };
  *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. `chat`: more chats that are the host's, by
  *  their ids, whose drafts go. `out`: the person signs out, or forgets that host: their own go. Else drafts, answers and
  *  words typed that say whose they are stay, for that account. */
-export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false, out = false, by: By = { of: ownerNow() ?? (out ? leaving()?.of || null : null), hash: accountsSeen().who }, how?: /** another tab says so */ "heard" | /** nothing is set aside for an account */ "gone"): void {
+export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false, out = false, by: By = { of: ownerNow() ?? (out ? leaving()?.of || null : null), hash: accountsSeen().who }, how?: /** another tab says so */ "heard"): void {
+  // (its account has removed this browser: what it typed for that computer goes, in each tab)
+  const took = out ? null : removedHere();
+  if (took && took.of === (tabOf() || by.of) && (host === undefined || !took.stay.includes(host))) typedGone(took);
   // (this tab is somebody else's than the computers are now: what all tabs share isn't its to take)
   const owner = ownerNow(), mine = tabOf() || by.of;
   if (host !== undefined && !out && mine && owner !== null && mine !== owner) tab = true;
   // (the person's own sign-out takes what its question named. What another tab had written it can't have named, nor what is another
   //  account's than the one that signs out)
   const theirs = out && !!by.of && mine !== by.of;
-  if (how !== "gone" && (!out || how === "heard" || theirs)) wordsAside(out || tab ? null : by.of, mine, host, !theirs && (out || (owner === null && how !== "heard")), how === "heard");
+  if (!out || how === "heard" || theirs) wordsAside(out || tab ? null : by.of, mine, host, !theirs && (out || (owner === null && how !== "heard")), how === "heard");
   try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {}
   const edit = editor(tab);
   const ids = new Set<string>();
@@ -733,6 +796,7 @@ function forgetNow(id?: string) {
   for (const k of [HOSTS_ACCOUNT, HOSTS_ALONE, HOSTS_LET_IN, HOSTS_TOLD, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, HOST_READER, HOST_MODELS, NOTICES_KEY, NOTICES_TOLD, NOTICES_OFFERED]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
+    if (removedHere()?.of === who) notRemoved();
     try { localStorage.removeItem(OWNER_KEY); } catch {}
     try { for (const x of asideHere()) if (x.of === who && !(by.until !== undefined && x.at > by.until)) x.s.removeItem(x.k); } catch {}
     // (another account's stay, for it alone; a record that can't be read, too)
@@ -871,6 +935,8 @@ if (typeof window !== "undefined") {
   tabNow();
   othersApart();
   window.addEventListener("storage", (e) => { if (e.key === OWNER_KEY) tabNow(); });
+  // (another tab has read that this browser was removed: what this one has goes as well)
+  window.addEventListener("storage", (e) => { const r = e.key === REMOVED_KEY && e.newValue !== null ? removedHere() : null; if (r && r.of === (tabOf() || ownerNow())) typedGone(r); });
   window.addEventListener("pagehide", tabNow);
 }
 

@@ -2,8 +2,8 @@
 // a file fetched when it's first opened: from the sidebar's Memory row, below Board's, from a host's own page (Memory…) and from Remember on one of the person's
 // messages in a chat there, or on the part of it they selected. How many notes of agents wait for the person is said on the
 // way to it: on that row, beside the computer's name in the chat list, and on its page's button.
-import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
+import { HOSTS_CHANGED, hostRecords } from "../../workspace/hostlink/hosts";
+import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS, TYPED_GONE } from "../../workspace/hostlink/sign-out";
 import { type Memory, openMemory, waiting } from "../memory/data";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
@@ -51,6 +51,8 @@ function begin() {
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) sync(); });
   // (signed out, here or in another tab: nothing of it stays on the page, words being typed neither)
+  // (the account has removed this browser: what was typed in notes went, and with no other computer here this view goes too)
+  window.addEventListener(TYPED_GONE, (e) => { const at = (e as CustomEvent<(place: unknown) => boolean>).detail; if (hostRecords().every((r) => at(`machine:${r.id}`))) view?.gone(); });
   window.addEventListener(HOSTS_FORGOTTEN, () => { view?.gone(); sync(); });
   onShut.add(() => { view?.gone(); sync(); });
   sync();

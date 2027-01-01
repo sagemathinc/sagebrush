@@ -517,11 +517,13 @@ export class AccountHosts {
     if (me && this.conns) for (const h of this.list?.hosts ?? []) if (this.knows.has(h.id)) await within<Dropped>(this.conns.drop(h, [me], false), 2000, "away");
     await this.gone();
   }
-  /** This browser isn't one of the account's any more: what it had of the account's hosts goes. */
-  async gone(): Promise<void> {
+  /** This browser isn't one of the account's any more: what it had of the account's hosts goes. `removed`: as its key chain says,
+   *  read by this browser, and by one that was there for a while (e2e/removed-by.ts); then also what was typed here for them. Else
+   *  that waits here, out of sight, for the account. */
+  async gone(removed = false): Promise<void> {
     this.device = null; this.list = null;
     const before = new Set(hostRecords().map((h) => h.id));
-    leaveAccount(this.o.account);
+    leaveAccount(this.o.account, removed);
     await this.swept(before);
     await this.o.keys.chunk().then(async (m) => m.forgetRecord(await this.o.keys.id())).catch((e) => console.warn("hosts:", e));
     this.tell();

@@ -6,6 +6,7 @@
 import { join } from "node:path";
 import { browser } from "../agents/a14-cases.mjs";
 import { accountHash } from "../sync-protocol/protocol";
+import { byOlder } from "./e2e/removed-by.ts";
 
 const here = import.meta.dirname, J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let n = 0, bad = 0;
@@ -35,6 +36,34 @@ const row = async (k, run) => {
   try { log.length = 0; await as(P, "ada"); await run(P); ok(!P.errors.length, `${k}: no exceptions`, P.errors); } catch (e) { ok(false, `${k}: ran to its end`, String(e).slice(0, 400)); }
   await load(P, site + "/as/nobody"); await P.ev(`(localStorage.clear(), sessionStorage.clear())`).catch(() => {}); sessions.clear(); await P.send("Page.navigate", { url: "about:blank" });
 };
+if (!only || only.test("O1")) {
+  // (entries of a key chain, as far as this reads them: what each does, and who signed it; with the day of each, and when this browser saw each one)
+  const D = 86_400_000, now = 1_000 * D, add = (id, by) => ({ body: { op: "add", device: { id } }, signer: { kind: "device", id: by } }), first = { body: { op: "genesis", device: { id: "a" } }, signer: { kind: "device", id: "a" } };
+  const came = (id, op = "recover") => ({ body: { op, device: { id } }, signer: { kind: "recovery", id: "acct" } }), out = (by, who = "me") => ({ body: { op: "remove", remove: who }, signer: { kind: "device", id: by } });
+  const is = (l, days, seen, more = {}) => byOlder({ entries: l.map((x) => J(x)), times: days.map((d) => (d === null ? null : now - d * D)), at: l.length - 1, device: "me", seen: seen && Object.fromEntries(Object.entries(seen).map(([k, d]) => [k, now - d * D])), now, ...more });
+  const me = add("me", "a"), cases = {
+    "the one that began the chain": [true, is([first, me, out("a")], [90, 80, 0], { a: 80 })],
+    "one let in by it, 7 days before": [true, is([first, me, add("b", "a"), out("b")], [90, 80, 7, 0], { a: 80, b: 7 })],
+    "…less than 7": [false, is([first, me, add("b", "a"), out("b")], [90, 80, 6.9, 0], { a: 80, b: 8 })],
+    "…seen here less than 7 days before": [false, is([first, me, add("b", "a"), out("b")], [90, 80, 70, 0], { a: 80, b: 6.9 })],
+    "…never seen here": [false, is([first, me, add("b", "a"), out("b")], [90, 80, 70, 0], { a: 80 })],
+    "nothing of it kept here": [false, is([first, me, out("a")], [90, 80, 0], undefined)],
+    "it was young as it did that, and that's long ago": [false, is([first, me, add("b", "a"), out("b")], [90, 80, 43, 40], { a: 80, b: 43 })],
+    "no day of the removal": [false, is([first, me, out("a")], [90, 80, null], { a: 80 })],
+    "a day of the removal that's still to come": [false, is([first, me, add("b", "a"), out("b")], [90, 80, 3, -30], { a: 80, b: 3 })],
+    "no day of its own": [false, is([first, me, add("b", "a"), out("b")], [90, 80, null, 0], { a: 80, b: 70 })],
+    "it came by the code 30 days before": [true, is([first, me, came("c"), out("c")], [90, 80, 30, 0], { a: 80, c: 30 })],
+    "…less than 30": [false, is([first, me, came("c"), out("c")], [90, 80, 29, 0], { a: 80, c: 29 })],
+    "one let in by such a one": [false, is([first, me, came("c"), add("b", "c"), out("b")], [90, 80, 29, 20, 0], { a: 80, c: 29, b: 20 })],
+    "…once that's 30 days ago": [true, is([first, me, came("c"), add("b", "c"), out("b")], [90, 80, 31, 20, 0], { a: 80, c: 31, b: 20 })],
+    "the removal of another": [false, is([first, me, out("a", "you")], [90, 80, 0], { a: 80 })],
+    "an entry that isn't a removal": [false, is([first, me, { body: { op: "epoch" }, signer: { kind: "device", id: "a" } }], [90, 80, 0], { a: 80 })],
+    "the recovery code's own": [false, is([first, me, { body: { op: "remove", remove: "me" }, signer: { kind: "recovery", id: "a" } }], [90, 80, 0], { a: 80 })],
+    "one that isn't in the chain": [false, is([first, me, out("x")], [90, 80, 0], { x: 80 })],
+    "a place past its end": [false, is([first, me, out("a")], [90, 80, 0], { a: 80 }, { at: 7 })],
+  };
+  for (const [what, [want, got]] of Object.entries(cases)) ok(got === want, `O1: removed by one that had been there for a while: ${want ? "yes" : "no"}: ${what}`, got);
+}
 const ada = await accountHash("ada"), bob = await accountHash("bob"), CHAT = "abcdefgh234567ab", OTHER = "bbcdefgh234567ab";
 const put = (P, l, bound = ada) => P.ev(`(() => { ${bound ? `localStorage.setItem("sagebrush-myfiles-bound", ${J(bound)});` : ""} for (const [s, k, v] of ${J(l.map(([s, k, v]) => [s, k, typeof v === "string" ? v : J(v)]))}) window[s].setItem(k, v); return true; })()`);
 const file = (place, path, id, v, s = "localStorage") => [s, s === "localStorage" ? "sb-host-file-kept:" + J([place, path, id]) : "sb-location-unsaved:" + J([place, path]), { text: "typed", base: null, at: Date.now(), ...(s === "localStorage" ? {} : { page: id }), ...v }];
@@ -284,6 +313,69 @@ try {
     ok(says === "in" && before.length === 1 && left.length === 1 && J(aside.sort()) === J([["ada", "note"], ["ada", "post"]]), "V6: a tab told by the site that another account is in takes only what is its own", { says, before, left, aside, tabs });
     await Q.send("Page.navigate", { url: "about:blank" });
   });
+  await row("V7", async (P) => {
+    // (the account has removed this browser, as it has read itself: what was typed for its computers goes, in another tab too;
+    //  what is the person's in this browser stays, and so does what was typed for a computer of this browser alone)
+    const A = (h) => ["localStorage", "sb-hosts-account-v1", { account: "ada", hosts: h, not: [] }], own = file("machine:h2", "/w/own.sh", "d-eeeeeeeeeeee", {});
+    await owner(P, "ada"); const Q = await B.tab(); await load(Q); await owner(Q, "ada");
+    await put(P, [["localStorage", "sb-hosts-v1", [{ id: "h1", name: "lab", key: "x", paired: 1 }, { id: "h2", name: "mine", key: "y", paired: 1 }]], A({ h1: { paired: 1, at: 1, by: "x" } }), ...mine, ...work, own]); await put(Q, [...SESSION, work[1]]);
+    await P.ev(`(leaveAccount("ada", true), true)`); await Q.ev(`(forgetKept("h1"), true)`);
+    const k = await kept(P), a = await P.ev(`aside()`), b = await Q.ev(`aside()`), rest = await P.ev(`[localStorage, sessionStorage].map((s) => JSON.stringify(Object.entries(s))).join()`), there = await Q.ev(`JSON.stringify(Object.entries(sessionStorage))`);
+    ok(!a.length && !b.length && !/run\.sh|tab\.sh|my post|my new post|my note|my first words/.test(rest) && !/tab\.sh|my post|my note/.test(there), "V7: this browser was removed: what was typed for the account's computers is gone, in each tab", { a, b, rest, there });
+    ok(k.length === 3 && k.some((x) => x.includes("own.sh")), "V7: …and the account's own files' text stays, and that of a computer of this browser alone", k);
+    // (it follows the account's list again: as before)
+    await P.ev(`(notRemoved(), true)`); await put(P, [SESSION[0]]); await P.ev(`(forgetKept("h1"), true)`); ok(J(await P.ev(`aside()`)) === J([["ada", "post"]]), "V7: …approved again, what is typed waits as before", await P.ev(`aside()`));
+    await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  const LISTED = [HOSTS, ["localStorage", "sb-hosts-account-v1", { account: "ada", hosts: { h1: { paired: 1, at: 1, by: "x" } }, not: [] }]], none = async (P) => J([await P.ev(`aside()`), await P.ev(`[sessionStorage.getItem("sb-host-board-drafts-v1"), sessionStorage.getItem("sb-host-note-drafts-v1")]`), await kept(P)]);
+  await row("V8", async (P) => {
+    // (two tabs each read the removal, the second once the account's list of computers is gone here)
+    await owner(P, "ada"); const Q = await B.tab(); await load(Q); await owner(Q, "ada"); await put(P, LISTED); await put(Q, SESSION);
+    await P.ev(`(leaveAccount("ada", true), true)`); await sleep(300); await Q.ev(`(leaveAccount("ada", true), true)`); const at = await none(Q); await Q.ev(`(forgetKept("h1"), true)`);
+    const q = await none(Q); ok([at, q].every((x) => !/my post|my note|ada/.test(x)), "V8: removed, and two tabs have each read it: nothing of it is left in the second either", { at, q });
+    await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  await row("V14", async (P) => {
+    // (removed, but not by one that had been there for a while: two tabs, and nothing goes)
+    await owner(P, "ada"); const Q = await B.tab(); await load(Q); await owner(Q, "ada"); await put(P, [...LISTED, file("machine:h1", "/w/run.sh", "d-cccccccccccc", {})]); await put(Q, SESSION);
+    await P.ev(`(leaveAccount("ada"), true)`); await sleep(300); await Q.ev(`(leaveAccount("ada"), forgetKept("h1"), true)`);
+    const aside = (await Q.ev(`aside()`)).filter((x) => x[0] === "ada").map((x) => x[1]).sort(), shown = await Q.ev(`[sessionStorage.getItem("sb-host-board-drafts-v1"), sessionStorage.getItem("sb-host-note-drafts-v1")].join()`), file1 = (await kept(P)).filter((k) => k.includes("run.sh")).length + (await P.ev(`aside()`)).filter((x) => x[1] === "file").length;
+    const said = [await P.ev(`localStorage.getItem("sb-hosts-removed-v1")`), await P.ev(`letGo.length`), await Q.ev(`letGo.length`)];
+    ok(J(aside) === J(["file", "note", "post"]) && !/my post|my note/.test(shown) && file1 === 1 && J(said) === J([null, 0, 0]), "V14: removed by a browser that's new: a post, a note and a file's text wait here, out of sight, and no tab is told to let go", { aside, shown, file1, said });
+    await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  await row("V9", async (P) => {
+    // (signed out by the removal, and another account was in: its words wait meanwhile, and go as it reads the removal itself)
+    await owner(P, "ada"); await put(P, [...LISTED, ...SESSION, file("machine:h1", "/w/run.sh", "d-cccccccccccc", {}), ["localStorage", "sb-host-early-v1", [{ chat: CHAT, page: "p", of: "ada", at: Date.now(), text: "hers" }]], ["localStorage", "sb-host-sent-v1", [{ of: "ada", host: "h1", chat: CHAT, id: "s1", at: Date.now(), text: "sent" }, { of: "cy", host: "h1", chat: CHAT, id: "s2", at: Date.now(), text: "cys" }]]]);
+    await as(P, "bob"); await owner(P, "bob"); const n = (await P.ev(`(leaveAccount("ada", true), aside())`)).filter((x) => x[0] === "ada").length;
+    ok(n === 3, "V9: nothing of it goes while another account is the one here", n);
+    await as(P, "ada"); await owner(P, "ada"); await sleep(300); const back = await none(P);
+    await P.ev(`(leaveAccount("ada", true), true)`); const now = await none(P), rest = await P.ev(`[localStorage.getItem("sb-host-early-v1"), localStorage.getItem("sb-host-sent-v1")].join()`);
+    ok(/my post/.test(back) && /run\.sh/.test(back) && !/my post|my note|run\.sh|"ada"/.test(now) && !/hers|"sent"/.test(rest) && /cys/.test(rest), "V9: put back as it's in again, all of it goes as it reads the removal; another account's stays", { back, now, rest });
+  });
+  await row("V10", async (P) => {
+    // (after the removal a computer is paired here again by its link)
+    const id = "abcdefgh234567abcdefgh2345", h = { id, name: "lab", key: "k".repeat(43), port: 4000, paired: 1 };
+    await owner(P, "ada"); await put(P, [["localStorage", "sb-hosts-v1", [h]], ["localStorage", "sb-hosts-account-v1", { account: "ada", hosts: { [id]: { paired: 1, at: 1, by: "x" } }, not: [] }]]);
+    await P.ev(`(leaveAccount("ada", true), true)`); const yes = await P.ev(`keepHost(${J({ ...h, paired: 2 })})`);
+    await put(P, [["sessionStorage", "sb-host-board-drafts-v1", { [id + "/t1/text"]: "since" }]]); await P.ev(`(forgetKept(${J(id)}), true)`); const a = await P.ev(`aside()`);
+    ok(yes && J(a) === J([["ada", "post"]]), "V10: what is typed for a computer paired here since waits, as anywhere else", { yes, a });
+  });
+  for (const [V, f, its1] of [["V11", "nb.ipynb", "notebook"], ["V13", "draw.board.json", "whiteboard"]]) await row(V, async (P) => {
+    // (a notebook, and a whiteboard, on a computer, text typed in it that isn't saved: in this tab, and kept for after one is closed; and
+    //  the same in My files. First the account's list only has that computer no more)
+    const on = (place, v) => [file(place, `/w/${f}`, `d-${"g".repeat(12)}`, v), file(place, `/w/tab-${f}`, `d-${"j".repeat(12)}`, v, "sessionStorage")], its = async (X, place) => (await kept(X)).filter((k) => k.includes(place)).length;
+    await owner(P, "ada"); const Q = await B.tab(); await load(Q); await owner(Q, "ada");
+    await put(P, [...LISTED, ...on("machine:h1", {}), ...on("browser", { of: ada })]); await put(Q, [...SESSION, ...on("machine:h1", {}).filter((x) => x[0] === "sessionStorage")]);
+    await P.ev(`(localStorage.setItem("sb-hosts-v1", "[]"), true)`); await sleep(300);
+    ok((await its(P, "machine:h1")) === 2 && (await its(Q, "machine:h1")) === 2 && !(await Q.ev(`letGo.length`)), `${V}: a computer that's only missing here takes nothing typed with it`, [await kept(P), await kept(Q)]);
+    await put(P, LISTED); await P.ev(`(leaveAccount("ada", true), true)`); await sleep(300);
+    const p = await kept(P), q = await none(Q), said = [await P.ev(`letGo[0]`), await Q.ev(`letGo[0]`)];
+    ok(!/machine:h1/.test(J(p)) && !/machine:h1|my post|my note/.test(q), `${V}: removed: an unsaved ${its1}'s text on the account's computer goes, in the other tab by itself`, { p, q });
+    ok((await its(P, "browser")) === 2, `${V}: …and that of a ${its1} of My files stays`, p);
+    ok(J(said) === J([["machine:h1", "machine:h2"], ["machine:h1", "machine:h2"]]), `${V}: …and what is open in each tab is told of whose files, not of this browser's own`, said);
+    await Q.send("Page.navigate", { url: "about:blank" });
+  });
   // (.tex files: what the LaTeX editor keeps till it's in the file, small and large, each found by its account, its place and its path)
   const draft = `(async () => {
       const id = async (of, place, path) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(of + "\\0" + place + "\\0" + path)))].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
@@ -296,6 +388,14 @@ try {
       db.close(); return true;
     })()`, texts = async (P) => J(await P.ev(`(async () => { const l = Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).map((k) => JSON.parse(localStorage.getItem(k)).text), db = await new Promise((r) => { const q = indexedDB.open("sagebrush-tex-drafts"); q.onsuccess = () => r(q.result); }); const b = await new Promise((r) => { const q = db.transaction("drafts").objectStore("drafts").getAll(); q.onsuccess = () => r(q.result.map((d) => d.text)); }); db.close(); return [...l, ...b].sort(); })()`));
   const ALL6 = ["hers", "hers, large", "her My files", "her My files, large", "somebody else's", "a computer not of the list"].sort();
+  await row("V12", async (P) => {
+    await owner(P, "ada");
+    await put(P, LISTED); await P.ev(draft); const before = await texts(P);
+    await P.ev(`(leaveAccount("ada"), true)`); await sleep(300); const left = await texts(P);
+    ok(before === J(ALL6) && left === before, "V12: a browser that only lost the list keeps what was typed in a computer's .tex", { before, left });
+    await put(P, LISTED); await P.ev(`(leaveAccount("ada", true), true)`); await sleep(500); const now = await texts(P);
+    ok(now === J(ALL6.filter((x) => !/^hers/.test(x))), "V12: removed: what was typed in the .tex files of the account's computers goes, small and large; My files', another account's and what can't be told stay", now);
+  });
   await row("T1", async (P) => {
     await put(P, [HOSTS]); await P.ev(draft); const before = await texts(P); await signOut(P); const q = await asked(P);
     ok(q?.says === 'Signing out deletes what isn\'t sent or saved yet: what you last typed in "a.tex on lab" and "b.tex on lab". To keep it, stay, and send or save it first.', "T1: what was typed in a computer's .tex files is named, small and large; My files', another account's and what can't be told aren't", q);
