@@ -1955,6 +1955,10 @@ SIGNATURES = {
                          "> Vector(Rationals(), [1, 2]) * Matrix(Rationals(), 2, 2, [1, 2, 3, 4]);\n( 7 10)"),
     },
     "Solution": {
+        "SeqEnum, SeqEnum, SeqEnum": ("The smallest x >= 0 that solves every congruence a[i]*x = b[i] modulo m[i]; -1 when there is none.",
+            "> Solution([2, 1], [1, 3], [5, 7]);\n3"),
+        "RngIntElt, RngIntElt, RngIntElt": ("The solution x of a*x = b modulo m, and the modulus up to which it is unique; -1 when there is none.",
+            "> Solution(3, 4, 7);\n6 7"),
         "MtrxS, ModTupRngElt": ("The unique vector v with v * A = w, over A's ring; an error when there is none.",
                                 "> Solution(Matrix(Integers(), 2, 2, [2, 0, 0, 2]), Vector(Integers(), [2, 4]));\n(1 2)"),
     },
@@ -2103,6 +2107,8 @@ SIGNATURES = {
         "GrpPerm": ("The number of conjugacy classes, as NumberOfClasses.", "> Nclasses(CyclicGroup(12));\n12"),
     },
     "Identity": {
+        "GrpAb": ("The zero element of an abelian group.",
+            "> A := AbelianGroup([4, 6]);\n> Identity(A);\n0"),
         "GrpPerm": ("The identity permutation of a symmetric group.", "> Order(Identity(Sym(5)));\n1"),
     },
     "Polynomial": {
