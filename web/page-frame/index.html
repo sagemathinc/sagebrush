@@ -96,12 +96,14 @@
   const about = (html, scripts) => {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const from = (a) => !!a?.trim() && !/^\s*(data:|blob:|about:|#)/i.test(a);
-    const css = (t) => { const s = t.replace(/\/\*[^]*?\*\//g, " ").replace(/@namespace[^;]*;/gi, " "); return [...s.matchAll(/\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))|@import\s+(?:"([^"]*)"|'([^']*)')/gi)].some((m) => from(m.slice(1).find((x) => x !== undefined))); };
+    // (an address in one goes to the next space, whatever commas are in it; what's after it goes to the next comma)
+    const sets = (s) => { for (let m; (m = /^[\s,]*(\S+)/.exec(s)); ) { if (from(m[1].replace(/,+$/, ""))) return true; s = s.slice(m[0].length); if (!m[1].endsWith(",")) s = s.replace(/^[^,]*/, ""); } return false; };
+    const css = (t) => { const s = t.replace(/\/\*[^]*?\*\//g, " ").replace(/@namespace[^;]*;/gi, " "); return [...s.matchAll(/"(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*'|\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))|@import\s+(?:"([^"]*)"|'([^']*)')/gi)].some((m) => from(m.slice(1).find((x) => x !== undefined))); };
     const here = [...doc.querySelectorAll("*")].filter((e) => !scripts || !e.closest("noscript"));
     const left = here.some((e) => {
       const t = e.localName, a = (n) => e.getAttribute(n), set = a("srcset");
       return (/^(img|source|video|audio|input)$/.test(t) && from(a("src"))) || (scripts && t === "script" && from(a("src"))) || (t === "video" && from(a("poster"))) || from(a("background"))
-        || (set !== null && /^(img|source)$/.test(t) && set.split(/,\s+|\s+/).some((x) => x && !/^[\d.]+[wx],?$/.test(x) && from(x)))
+        || (set !== null && /^(img|source)$/.test(t) && sets(set))
         || (/^(image|use|feImage)$/.test(t) && from(a("href") ?? a("xlink:href"))) || (t === "link" && /(^|\s)stylesheet(\s|$)/i.test(a("rel") ?? "") && from(a("href")))
         || (t === "style" && css(e.textContent)) || (e.hasAttribute("style") && css(a("style")));
     });
