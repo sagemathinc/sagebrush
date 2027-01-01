@@ -2086,6 +2086,11 @@ try {
     is(pw({ last: null }), "m.0:20 m.1+:20", "... or with no window recorded");
     is(pw({ runs: 3 }), "m.0:20 m.1:20 m.2+:20", "... and with a part added");
     is(pw({ name: "constructor" }), "constructor.0:20 constructor.1+:20", "... and another job's name, even one every object has, is no split");
+    // (a part that the long tier alone adds: its own share there, and the short tier's plan as it was)
+    const tier = (long, runs) => C.planShards({ units: true, long, jobs: [{ name: "m", runs, timeout_minutes: 40 }] }, runs, { units: true, splits: { m: { ...splits.m, long: { c: 30 } } }, durations: { minutes: { m: 20 }, timeout_minutes: { m: 40 }, timeout_minutes_long: { m: 40 }, window: { last: "2026-12-13T12:35:57Z" } } }).map((s) => `${s.jobs}:${s.weight}`).join(" ");
+    is(tier(true, 3), "m.0:12 m.1:9 m.2+:6", "the long tier's own part weighs its share too");
+    is(tier(false, 2), "m.0:12 m.1+:9", "... and the short tier has the parts without it");
+    is(tier(false, 3), "m.0:20 m.1:20 m.2+:20", "... where a third part is one added");
     // (the table is ci.yml's: the same parts in the same order, under a timeout ci.yml has)
     const wf = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
     const jobText = (n) => wf.split(`\n  ${n}:\n`)[1]?.split(/\n  [a-z0-9-]+:\n/)[0] ?? "";
@@ -2094,7 +2099,10 @@ try {
       const listed = jobText(n).includes("shard: ${{ fromJSON(needs.changes.outputs.web_sync_shards) }}") && readFileSync(join(root, "scripts/ci-paths.mjs"), "utf8").match(/web_sync_shards: JSON\.stringify\(\[(.*?), \.\.\.\(long/)?.[1];
       // (web-runner's too, web_runner_shards: a whole run's, not the one of a fast pull request)
       const halves = jobText(n).includes("shard: ${{ fromJSON(needs.changes.outputs.web_runner_shards) }}") && readFileSync(join(root, "scripts/ci-paths.mjs"), "utf8").match(/web_runner_shards = JSON\.stringify\(prFast \? \["1\/1"\] : \[(.*?)\]\)/)?.[1];
-      const line = listed || halves || (jobText(n).match(/^ {8}(?:part|shard): \[(.*)\]$/m)?.[1] ?? "");
+      // (web-runner-sync's: the short tier's list, and the long tier's, which adds the row's `long`)
+      const tiers = x.long && jobText(n).match(/^ {8}part: \$\{\{ fromJSON\(needs\.changes\.outputs\.long == 'true' && '\[(.*?)\]' \|\| '\[(.*?)\]'\) \}\}$/m);
+      if (x.long) ok(tiers && tiers[1] === [...Object.keys(x.parts), ...Object.keys(x.long)].join(", "), `SPLITS.${n}'s long tier has ci.yml's parts, its own last (${tiers?.[1]})`);
+      const line = tiers?.[2] || listed || halves || (jobText(n).match(/^ {8}(?:part|shard): \[(.*)\]$/m)?.[1] ?? "");
       const parts = [...line.matchAll(/"([^"]*)"|([^\s,"][^,"]*)/g)].map((m) => m[1] ?? m[2]);
       // (web-artifacts' is the long tier's choice, `long == 'true' && 40 || 20`: the short tier's is the row's)
       const t = Number(jobText(n).match(/^ {4}timeout-minutes: (?:\$\{\{.* \|\| )?(\d+)/m)?.[1]);
