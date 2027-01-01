@@ -157,10 +157,11 @@ try {
   ok(true, "the history survives a reload");
 
   // clear: one version left, the notebook unchanged
-  await a.ev("window.confirm = () => true; document.querySelector('#ttclear').click()");
+  await a.ev("window.confirm = (q) => { window.asked = q; return true; }; document.querySelector('#ttclear').click()");
   await a.until(`${versions} === 1`, 5000);
   await a.ev("document.querySelector('#ttclose').click()");
   ok((await a.ev(mainCells)) === "a = 1", "Clear history forgets the versions, not the notebook");
+  ok(/in this browser\?.* Your other browsers keep the versions they have, and so does Cloud if this notebook was ever synced\.$/.test(await a.ev("window.asked")), "Clear history says where: in this browser only");
 
   // the same notebook in another tab: the page says so
   const tb = await (await fetch(`http://127.0.0.1:${cdpPort}/json/new?` + encodeURIComponent(base), { method: "PUT" })).json();

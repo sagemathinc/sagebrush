@@ -676,7 +676,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
       <span id="ttinfo" aria-live="polite"></span>
       <span class="sp"></span>
       <button id="ttrevert" class="primary" title="Make this version the notebook (as a new version: nothing is lost) and compute it again, with the same random numbers and the files as they were then">Revert to this version</button>
-      <button id="ttclear" class="danger" title="Forget every past version of this notebook">Clear history…</button>
+      <button id="ttclear" class="danger" title="Forget every past version of this notebook in this browser">Clear history…</button>
       <button id="ttclose" aria-label="Close TimeTravel" title="Back to the notebook">✕</button>
     </div>
     <div id="ttmarks" aria-hidden="true"></div>
@@ -2414,7 +2414,7 @@ async function recompute(plan, what) {
 }
 $("#ttclear").onclick = async () => {
   if (!pageMay().history) { statusEl.textContent = "history not cleared: this notebook is open for editing in another tab of this browser"; return; }
-  if (!nbHistory || !confirm(`Forget every past version of "${docName()}"? The notebook itself stays as it is.`)) return;
+  if (!nbHistory || !confirm(`Forget every past version of "${docName()}" in this browser? The notebook itself stays as it is. Your other browsers keep the versions they have, and so does Cloud if this notebook was ever synced.`)) return;
   await nbHistory.clear(nb.snapshot(), nb.store?.onHistoryCommit ? nb.store.db : null);
   journal.historyCleared(current.id);
   ttRefresh(true);
