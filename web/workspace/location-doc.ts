@@ -67,6 +67,9 @@ export type DocEvents = {
   /** `mine` and `theirs`, both made from `base`, as one text with all that either changed; null: they changed the same
    *  place, so the person is asked. Without it they're always asked. */
   merge?(base: string, mine: string, theirs: string): string | null;
+  /** whether `text` can be shown at all. One that can't, where the file could be until now, may be half of what's being
+   *  written there: read again, for HALF_MS at most, before anything is decided on it. */
+  whole?(text: string): boolean;
   /** whether an input method is composing in the view, so no text can be shown in it now: lookAgain() when it's done */
   composing?(): boolean;
   /** the person's text now, where the view tells it late (a notebook's cells): asked before anything is decided on it;
@@ -110,6 +113,7 @@ export function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let t: ReturnType<typeof setTimeout>;
   return Promise.race([p, new Promise<T>((_, no) => { t = setTimeout(() => no(new Error(`${what}: no answer in ${Math.round(ms / 1000)} s`)), ms); })]).finally(() => clearTimeout(t));
 }
+const HALF_MS = 2000;
 const WRITE_MS = 30_000;
 const READ_MS = 30_000;
 const OPEN_MS = 120_000; // (a big file, opened over a slow line)
@@ -260,7 +264,7 @@ export class LocationDoc {
     const n = ++this.readNo, asked = Date.now();
     let r: { bytes: Uint8Array; version: string; sha256: string };
     // (bounded: one that never answers would hold up every write in line behind it)
-    try { r = await this.fetch(); }
+    try { r = await this.fetch(); r = await this.asWhole(r, n, !chosen); }
     catch (e) {
       if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
       if (isGone(e)) { this.looked(null, asked); this.hear(); }
@@ -357,6 +361,25 @@ export class LocationDoc {
     this.set({ kind: "clean" });
     this.lookAgain();
     return true;
+  }
+
+  private halfFrom = 0; // (since when the file reads as half of one; 0: it doesn't)
+  /** `r`, or what is there a moment later where that is only half of a file (DocEvents.whole). `n`: the read it's for;
+   *  `wait`: false where the person asked for the file as it is. */
+  private async asWhole(r: Awaited<ReturnType<FileLocation["read"]>>, n: number, wait: boolean) {
+    if (!this.ev.whole) return r;
+    // (also one cut within a letter, which is no text at all)
+    const half = () => { const f = dec(r.bytes), is = !f || !this.ev.whole!(f.text); if (!is) this.halfFrom = 0; return is; };
+    // (a file that was one already as it was read last: nothing to wait for)
+    if (!half() || !wait || !this.base || this.unshown()) return r;
+    this.halfFrom ||= Date.now();
+    while (n === this.readNo && this.alive && Date.now() - this.halfFrom < HALF_MS) {
+      await new Promise((go) => setTimeout(go, 200));
+      if (n !== this.readNo || !this.alive) break;
+      r = await this.fetch();
+      if (!half()) break;
+    }
+    return r;
   }
 
   /** The file is there, and too large to be given whole: said so, never as a place that can't be reached (each try would

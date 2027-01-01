@@ -34,6 +34,8 @@ function parseBoard(text: string): Read {
   if (!isBoard(doc)) throw new Error("The file isn't a whiteboard as it is now.");
   return { doc, end: /\n$/.test(text) ? "\n" : "" };
 }
+/** Whether a file's text is a board; an empty one may be one that is just being written. */
+export function wholeBoard(text: string): boolean { try { return !!text.trim() && !!parseBoard(text); } catch { return false; } }
 /** …as one that can be edited without losing anything, or why not.  `like`: the pages it had before (withPageIds). */
 export function readBoard(text: string, like?: Page[]): Read {
   const r = parseBoard(text), doc = withPageIds(r.doc, like);

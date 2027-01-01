@@ -42,7 +42,7 @@ import { hosts, openArtifact, setHeadKey, setOpenArtifact, workspace } from "./s
 import { addTab, type OpenInto, placeFor, type TabArt, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
-import { boardFrame, mergeBoards } from "./place-board";
+import { boardFrame, mergeBoards, wholeBoard } from "./place-board";
 import { htmlPage } from "./html-page";
 import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead, tooLargeOver } from "./place-views";
 import { mountSpaceView, spaceFilesOf } from "./space-view";
@@ -920,7 +920,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     //  several equal ones, asked)
     merge: (base, mine, theirs) => bd ? mergeBoards(base, mine, theirs) : joinTexts(path, base, mine, theirs),
     composing: () => composing && box.contains(document.activeElement),
-    ...(isBoard ? { live: true as const } : {}),
+    ...(isBoard ? { live: true as const, whole: wholeBoard } : {}),
     state: () => { if (gone) return; paintState(); keep(); lines.drawn(); },
   });
   let doc: LocationDoc = docOn(own ?? loc); // (another once its place is registered anew)
