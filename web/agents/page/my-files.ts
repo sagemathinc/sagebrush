@@ -111,10 +111,13 @@ async function opened(): Promise<boolean> {
 /** Whether My files is still opening here, and this browser's files are its copy. */
 const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || !uiNext() || b === null || lockedFor(b)); };
 
+/** What Python changed in this browser's files and is still being saved (notebook/page-kernel.ts); undefined: no notebook ran here. */
+const saving = () => (globalThis as { __sbFilesSaving?: { any(): boolean; settled(): Promise<void> } }).__sbFilesSaving;
+
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
 Object.assign(((globalThis as { __sbAccountHooks?: object }).__sbAccountHooks ??= {}), {
-  flush: async () => { await flushOpen(); await Promise.all([...hosts.values()].map((h) => h.nb?.filesSaved?.().catch(() => {}))); await starting; if (mf) await mf.flush(8000); },
+  flush: async () => { await flushOpen(); await saving()?.settled(); await starting; if (mf) await mf.flush(8000); },
   // (My files not here yet, and these files are its copy: not known, never "none")
   unsent: async () => { const b = filesBound(); return mf ? mf.pendingNow() : b !== null && !lockedFor(b) ? null : 0; },
   // (this browser holds My files' copies: the sign-out is asked in a dialog of its own, which deletes them)
@@ -125,6 +128,7 @@ Object.assign(((globalThis as { __sbAccountHooks?: object }).__sbAccountHooks ??
   begun: async () => (await ui?.begun()) ?? false,
   close: (why: string) => { mf?.stop(); workspace?.letGo(why); },
   others: () => !!workspace?.others,
+  saving: () => saving()?.any() ?? false,
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 });
 

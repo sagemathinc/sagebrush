@@ -640,7 +640,7 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  (askSignOut; `asks`: whether it isn't). `more`: what else the person is told.
  *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
  *  something begun here may still make this browser one of the account's. */
-type PageHooks = { /** keeps what was typed a moment ago, and says how many messages this browser has no room for, so only the page has them */ words?: () => number; opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+type PageHooks = { /** files that Python wrote are still being saved */ saving?: () => boolean; /** keeps what was typed a moment ago, and says how many messages this browser has no room for, so only the page has them */ words?: () => number; opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -666,6 +666,7 @@ export function goingQuestion(g: Going | null): string | null {
   return says.length ? says.join(" ") + then : null;
 }
 const list = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
+const SAVING_QUESTION = "Files that Python wrote are still being saved in this browser. Leaving this page now drops those that aren't saved yet: stay until they are. Sign out anyway?";
 
 /** What a sign-out asks when changes haven't reached Cloud. */
 export const unsentQuestion = (n: number) =>
@@ -831,7 +832,7 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   if (flush && open === "on") await Promise.race([flush().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, o.ms ?? 8000))]);
   // (an open file's edit the flush couldn't save (refused: changed elsewhere since) is lost by the reload: asked first; or
   //  once what's open is let go of, which keeps such an edit in a copy)
-  const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
+  const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return (!o.unsaved && !!hooks.saving?.() && !ask(SAVING_QUESTION)) || (k > 0 && !ask(unsavedQuestion(k))); };
   // (what was typed and isn't sent or saved goes: named before, and again only if letting go of what's open left more of it)
   let told: string | null = null;
   // (My files' own question, where it's asked, is about the whiteboards open elsewhere too, and what is still open may become a

@@ -579,6 +579,13 @@ try {
     return { yes: await go(true), no: await go(false), asks };
   })()`);
   ok(out.yes === false && out.no === true && out.asks.length === 1 && /begun here, may still finish/.test(out.asks[0]), "a sign-out where My files isn't open says that what was begun here may still finish, and only then", out);
+  const going = await P.ev(`(async () => {
+    const asks = []; let say = false; const go = (saving) => { globalThis.__sbAccountHooks = { signOut: () => null, unsent: async () => 0, begun: async () => false, saving: () => saving }; return signOutGuard(); };
+    window.confirm = (t) => { asks.push(t); return say; };
+    const stay = await go(true); say = true;
+    return { stay, leave: await go(true), none: await go(false), asks };
+  })()`);
+  ok(going.stay === false && going.leave === true && going.none === true && going.asks.length === 2 && going.asks.every((t) => /^Files that Python wrote are still being saved/.test(t)), "a sign-out while files that Python wrote are still being saved asks, and only then", going);
 
   // ---- a sign-out that deletes the copies, but for files with something typed that isn't in them
   for (const [open, typed, want] of [[[], ["/paper.tex"], ["This file stays in this browser: what was last typed in it isn't saved in it yet. Once you're signed in here again, open it to go on.", "paper.tex"]],

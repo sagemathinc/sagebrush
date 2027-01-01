@@ -43,7 +43,7 @@ import { typedBeside } from "./my-files-typed";
 import { docText, myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
 import { isElsewhere } from "./row-meta";
 import { notePast, readMyFiles, readPast, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
-import { accountStill, awayFrom, awayPast, setFilesBound, setRecentOnly, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
+import { accountStill, awayFrom, awayPast, filesBound, setFilesBound, setRecentOnly, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
 import { WS_DB } from "./db";
 import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within } from "./paths";
 import { gatherPresence } from "../shell/presence";
@@ -52,6 +52,7 @@ import { untouched } from "./sync-kept";
 import { canStay, freeOf, namesIn, placeFor, stillIn, type Chats, type InCloud, StillSaved, type Place } from "./my-files-first";
 import { bindHere, bringRecords, contentHere, finishMove, otherSync, sayInstead, takes, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
 import { accountHash } from "../sync-protocol/protocol";
+import { forgetFilesOf } from "../notebook/saving-mark";
 
 export const MY_FILES = {
   /** a file this browser hasn't got is listed only, and comes when it is opened (VolumeOptions.listOnly); and those not used
@@ -1031,6 +1032,8 @@ export class MyFiles {
       const long: { path: string; trash: boolean }[] = [], wiped = await copy.wipe(go, long);
       // (none deleted: what is kept of Cloud's index stays too)
       if (wiped) await Promise.all([this.index?.drop(), this.looked?.drop()]).catch((e) => console.warn("my files: the index kept here", e));
+      const whose = this.h.ws.filesOf ?? filesBound();
+      if (whose) forgetFilesOf({ of: whose, workspace: this.h.ws.identity.workspace });
       done = true;
       this.keepNotes([]);
       return { done, wiped, kept: await this.left(), open: stay, typed, ...(long.length ? { long: long.map((x) => x.path), trash: long.filter((x) => x.trash).map((x) => x.path) } : {}) };

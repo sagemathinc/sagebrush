@@ -1090,7 +1090,11 @@ try {
     const again = async () => { await open(g, origins[1].origin + "/"); await g.ev(`open_("mf-g").then(() => (m.MY_FILES.readMs = 1e9, boot({ device: "dev-g" })))`); await g.until(`!!mf.sync`, 20000); };
     await again();
     const notes = await g.ev(`(mf.keepNotes(["", "wipe/late.txt"]), mf.keyNotes())`);
-    const r4 = await g.ev(`mf.clear()`), l4 = await g.ev(names);
+    // (and what a notebook noted of files of this account; not another's)
+    await g.ev(`(() => { for (const [k, of] of [["one", ws.filesOf], ["nobody", ""], ["other", "f".repeat(64)]]) localStorage.setItem("sagebrush-files-saving:nb:" + k + ".1", JSON.stringify({ of, workspace: ws.identity.workspace, at: Date.now(), cells: [["c", [["/wipe/x.txt", "file"]], 0]] })); return true; })()`);
+    const r4 = await g.ev(`mf.clear()`), l4 = await g.ev(names), noted4 = await g.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-files-saving:")).map((k) => (localStorage.getItem(k) && k.split(":").pop())).sort()`);
+    await g.ev(`(localStorage.removeItem("sagebrush-files-saving:nb:other.1"), true)`);
+    ok(J(noted4) === '["other.1"]', "36: …and what its notebooks noted of files not saved yet, but not another account's", noted4);
     ok(notes.removed.length === 1 && J(await g.ev(`mf.keyNotes()`)) === J({ otherKey: false, removed: [] }), "36: …and the names in what was to be said of a change of keys go with them", notes);
     ok(r4.done && !l4.includes("/new.txt:file") && !l4.includes("/wipe/sent.txt:file") && l4.includes("/wipe/late.txt:file"), "36: a page closed right after a sync: in the next one, what a pull brought is deleted still, and what was only sent is kept", { r4, l4 });
     // (another tab takes the sync over, and there is more to pull)

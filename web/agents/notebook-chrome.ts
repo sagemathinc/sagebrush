@@ -13,6 +13,7 @@ import { makeDocDialog, mountDocSearch } from "../docsearch-ui";
 import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
+import { writtenBefore } from "./written-box";
 import type { Past } from "./notebook-past";
 import type { pastPanel } from "./past-panel";
 import type { Whole } from "./notebook-whole";
@@ -465,7 +466,7 @@ export function notebookChrome(o: {
     consoleP ??= consolePanel({
       parts: cparts, base: SITE.href,
       // (in the sealed frame as a notebook's; what's typed there is the person's own, so it has this browser's files)
-      kernel: () => (consolePy = m.pageKernel({ site: SITE.href, name: "sagebrush-console", files: consoleWs ? { ws: consoleWs, ref: null } : null, title: () => "Console", shown: () => alive, say: (t: string) => say(t, 5000) })).kernel,
+      kernel: () => { const py = (consolePy = m.pageKernel({ site: SITE.href, name: "sagebrush-console", files: consoleWs ? { ws: consoleWs, ref: null } : null, title: () => "Console", shown: () => alive, say: (t: string) => say(t, 5000), missing: (lines: string[], read: () => void) => { if (alive) writtenBefore(cparts.term.parentElement!, lines, read); } })); void py.opened(); return py.kernel; },
       createNotebook: (root, opts) => m.createNotebook(root, { ...opts, assetBase: SITE.href, remotePictures: "click" }),
       mode: () => o.comp()?.mode ?? "python",
       announce: (t) => say(t, 2000),

@@ -130,6 +130,8 @@ export type PageKernel = {
   beforeRun(): void;
   /** what it wrote so far is kept (or was refused) */
   settled(): Promise<void>;
+  /** its notebook is shown: what an earlier opening left unsaved of its files is looked for, and said */
+  opened(): Promise<void>;
   /** it isn't in view any more: a question it has open closes, unanswered */
   hidden(): void;
   /** File's Permissions…, for a notebook of this browser */

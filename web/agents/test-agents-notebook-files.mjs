@@ -615,14 +615,16 @@ try {
   const has2 = await run(3);
   ok("NF-only-older", kept2 === "moved" && saidLog && (await text("/uk/old/log.bin")) === "older\n" && has2 === "today's", "one there already whose new contents couldn't be saved, its folder renamed: Python has the new ones, not the older", [kept2, saidLog, has2, await text("/uk/old/log.bin")]);
 
-  // ---- the page goes while files are still being saved: it asks, and the notebook shows it. (The
-  // queue alone: web/notebook/test-files-saving.mjs)
+  // ---- the page goes while files are still being saved: it asks, and the notebook shows it; what
+  // isn't confirmed as saved is said at the next opening. (The queue and its note alone: web/notebook/test-files-saving.mjs)
   {
     await go();
-    await put("/sv/keep.ipynb", nb(`for i in range(6): open(f"k{i}.txt", "w").write(str(i))\nprint("done")`));
-    await allow("/sv/keep.ipynb", 1);
-    let asked = 0;
-    const answer = (m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } };
+    await put("/sv/keep.ipynb", nb(`for i in range(6): open(f"k{i}.txt", "w").write(str(i))\nprint("done")`,
+      // (with m0 there already it writes only the first that is missing)
+      `import os as s1\nmost = 1 if s1.path.exists("m0.txt") else 4\nfor i in range(4):\n    if most and not s1.path.exists(f"m{i}.txt"):\n        open(f"m{i}.txt", "w").write(str(i))\n        most -= 1\nprint("done")`));
+    await allow("/sv/keep.ipynb");
+    let asked = 0, leave = false;
+    const answer = (m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: leave }); } };
     B.handlers.add(answer);
     // (from the one after `n` more on, no change is made till it is let go)
     const hold = (n) => P.ev(`(() => { const w = window.__pageFiles.w; let c = 0; window.__held = 0; const wait = new Promise((r) => { window.__letGo = () => { c = -Infinity; r(); }; });
@@ -640,15 +642,59 @@ try {
     // (a sign-out's own wait for what is open: it ends once they are saved, not before)
     await P.ev("(window.__flushed = false, window.__sbAccountHooks.flush().then(() => { window.__flushed = true; }), true)");
     await sleep(1000);
-    const early = await P.ev("window.__flushed");
+    const early = await P.ev("window.__flushed"), saving = await P.ev("window.__sbAccountHooks.saving()");
     await P.ev("(window.__letGo(), true)");
     const after = await stateIs("Saved");
     ok("NF-saving-stayed", after === "Saved" && (await there("k", 6)).every(Boolean), "the person stays: all are saved, and that is shown", [after, await there("k", 6)]);
     const flushed = await P.until("window.__flushed", 15000).then(() => true, () => false);
-    ok("NF-saving-flush", early === false && flushed, "what waits for the open files before a sign-out waits for these too", [early, flushed]);
+    const over = await P.ev("window.__sbAccountHooks.saving()");
+    ok("NF-saving-flush", early === false && saving === true && flushed && over === false, "what waits for the open files before a sign-out waits for these too, and knows that they're being saved", [early, saving, flushed, over]);
     asked = 0;
-    await go(); await open("/sv/keep.ipynb", 1); await sleep(500);
-    ok("NF-saving-quiet", !asked && (await under(0)) === "", "left once all is saved: no question, and nothing said", [asked, await under(0)]);
+    await go(); await open("/sv/keep.ipynb", 2); await sleep(500);
+    const noted = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-files-saving:")).map((k) => localStorage.getItem(k))`);
+    ok("NF-saving-quiet", !asked && (await under(0)) === "" && !(await noted()).length, "left once all is saved: no question, and nothing said or noted", [asked, await under(0), await noted()]);
+    // (the third file of four, and the one after it, are not saved)
+    await P.ev(`(() => { const w = window.__pageFiles.w, wait = new Promise(() => {}), put = w.putFile; window.__held = 0;
+      w.putFile = function (p, ...a) { return p === "/sv/m2.txt" ? (window.__held++, wait) : put.call(this, p, ...a); }; return true; })()`);
+    await begin(1); await idle(); await P.until("window.__held > 0", 15000); await sleep(200);
+    leave = true; asked = 0;
+    const was = P.loads;
+    await P.send("Page.reload").catch(() => {});
+    for (let i = 0; i < 400 && P.loads === was; i++) await sleep(50);
+    await P.until(`document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block") && !!${REG}`, 40000);
+    await open("/sv/keep.ipynb", 2);
+    const one = (p) => `1 file that Python wrote may not be saved here: ${p}. Run the cell again to write it again.\nOK`, two = "2 files that Python wrote may not be saved here: /sv/m2.txt, /sv/m3.txt. Run the cell again to write them again.\nOK";
+    const m = await there("m", 4), under1 = await underIs(1, two);
+    ok("NF-saving-said", asked === 1 && J(m) === "[true,true,false,false]" && under1 === two && (await under(0)) === "", "left all the same: what isn't saved is said under its cell, and under no other", [asked, m, under1, await under(0)]);
+    await begin(1); await idle();
+    const again = await underIs(1, one("/sv/m3.txt"));
+    ok("NF-saving-again", again === one("/sv/m3.txt") && J(await there("m", 4)) === "[true,true,true,false]", "the cell run again, which writes one of them: the other is said still", [again, await there("m", 4)]);
+    await begin(1); await idle();
+    for (let i = 0; i < 100 && (await noted()).length; i++) await sleep(50);
+    ok("NF-saving-all", (await under(1)) === "" && (await there("m", 4)).every(Boolean) && !(await noted()).length, "and again, which writes that: nothing is said or noted any more", [await under(1), await there("m", 4), await noted()]);
+    // (Python restarted while one file is being saved and five wait: none of them is written)
+    await hold(0);
+    await begin(0); await idle(); await P.until("window.__held > 0", 15000); await sleep(200);
+    await P.ev(`([...document.querySelectorAll("button, [role=menuitem]")].filter((x) => x.textContent.trim().startsWith("Restart interpreter")).at(-1).click(), true)`);
+    await sleep(500); await P.ev("(window.__letGo(), true)"); await sleep(1000);
+    const was2 = P.loads; asked = 0;
+    await P.send("Page.reload").catch(() => {});
+    for (let i = 0; i < 400 && P.loads === was2; i++) await sleep(50);
+    await P.until(`document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block") && !!${REG}`, 40000);
+    await open("/sv/keep.ipynb", 2);
+    const all6 = "6 files that Python wrote may not be saved here: /sv/k0.txt, /sv/k1.txt, /sv/k2.txt and 3 more. Run the cell again to write them again.\nOK", under0 = await underIs(0, all6);
+    await P.ev(`(${cell(0)}.querySelector(":scope > .nb-written button")?.click(), true)`);
+    ok("NF-saving-restart", asked === 0 && under0 === all6 && (await under(0)) === "" && !(await noted()).length, "Python restarted while files wait: those that were never saved are said at the next opening, until the person has read it", [asked, under0, await under(0), await noted()]);
+    // (the Console's, whose cells have no place: as a page that is gone left it)
+    await P.ev(`(() => { const w = window.__pageFiles.w; localStorage.setItem("sagebrush-files-saving:console:gone.1", JSON.stringify({ of: w.filesOf ?? "", workspace: w.identity.workspace, at: Date.now(), cells: [[null, [["/sv/c.txt", "file"]], 0]] })); return true; })()`);
+    await P.ev(`([...document.querySelectorAll('[data-nb="console"]')].at(-1).click(), true)`);
+    const line = () => P.ev(`document.querySelector(".sb-console:not([hidden]) .nb-written")?.innerText.trim() ?? ""`), its = "1 file that Python wrote may not be saved here: /sv/c.txt. Run what wrote it again to write it again.\nOK";
+    for (let i = 0; i < 400 && (await line()) !== its; i++) await sleep(50);
+    await sleep(6000);
+    const stays = await line(), n1 = (await noted()).length;
+    await P.ev(`(document.querySelector(".sb-console .nb-written button")?.click(), true)`);
+    ok("NF-saving-console", stays === its && n1 === 1 && (await line()) === "" && !(await noted()).length, "what the Console's Python wrote is said in it, until it's read", [stays, n1, await line(), await noted()]);
+    await go();
     B.handlers.delete(answer);
   }
 

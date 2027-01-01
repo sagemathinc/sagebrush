@@ -18,6 +18,7 @@ import { ENVELOPE, showsRecord } from "../workspace/notebook-form";
 import type { PageKernel } from "../notebook/types";
 import type { Kept, PageRun } from "../workspace/run-verbs";
 import type { NotebookChrome } from "./notebook-chrome";
+import { writtenBefore, writtenBox } from "./written-box";
 import type { CloudPast, Past } from "./notebook-past";
 import { type DownloadFile, type Whole, wholeNotebook } from "./notebook-whole";
 import { analyzer, reactiveHere } from "./nb-analyzer";
@@ -59,8 +60,6 @@ export type NotebookHost = {
   shut(): boolean;
   /** Saves made and kept (or an error). */
   flush(): Promise<void>;
-  /** Once what code run here did to this browser's files is saved (or was refused, and that said). */
-  filesSaved?(): Promise<void>;
   /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
    * as it is either way. */
   leave(): Promise<boolean>;
@@ -350,7 +349,6 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       nb.flush(); // (its pending save goes out now, the notebook still attached)
       await nb.saved(); // (and is made, or said why not)
     },
-    async filesSaved() { await python?.settled(); },
     async saved() { return (await host.leave()) && !(bound && unsaved); },
     async leave() {
       if (releasing) await releasing;
@@ -927,17 +925,14 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     python = mod.pageKernel({
       site: SITE.href, files: { ws, ref }, title: () => path.split("/").pop()!, shown: () => alive && !!el.offsetParent, say: (t: string) => ui.notice(t), comp: () => (attached ? nb : null),
       // (under the cell that wrote them, outside what is saved)
-      unsaved: (id: string, lines: string[]) => {
+      unsaved: (id: string, lines: string[], read?: () => void) => {
         const at: HTMLElement | undefined = alive ? nb?.cells().find((c: any) => c.id === id)?.el : undefined;
         if (!at) return;
         at.querySelector(":scope > .nb-written")?.remove();
-        if (!lines.length) return;
-        const box = document.createElement("div");
-        box.className = "nb-written";
-        box.setAttribute("role", "status");
-        box.append(...lines.map((t) => { const d = document.createElement("div"); d.textContent = t; return d; }));
-        at.append(box);
+        if (lines.length) at.append(writtenBox(lines, read));
       },
+      // (of no cell that is here: over the notebook)
+      missing: (lines: string[], read: () => void) => { if (alive) writtenBefore(nbRoot, lines, read); },
       // (said only if it takes a moment)
       saving: (on: boolean) => {
         clearTimeout(filesSoon);
@@ -1052,6 +1047,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     let idle = 0, last = "Saved";
     const say = (t: string) => owned() && !frozen && ui.saved(t === "Saved" && filesBusy ? "Saving…" : t);
     filesShown = () => { if (!touched && !unsaved) say(last); };
+    void python?.opened();
     comp.on("dirty", () => {
       if (owned() && !frozen) touched = true;
       if (!owned() || frozen) return;
