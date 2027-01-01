@@ -74,6 +74,7 @@ window.start = async ({ ws, id, make, plans }) => {
     runAll: (ids) => { for (const i of ids) void nb.runCells([i]); return 1; },
     ends: (text) => { const { s } = T.runs.shift(); s.out(text); s.done(5, {}); T.runs[0]?.s.start(); return 1; },
     outs: async () => { const r = await new W.IdbStore(w.main, current.id).loadRecord(), text = (l) => l.map((c) => (c.outputs ?? []).map((o) => [o.text].flat().join("")).join("")); return { rec: text(r.cells), shown: text(nb.snapshot().cells), code: r.cells.map((c) => c.code), writer: !!nb.store?.writer, ro: nb.readOnly }; },
+    named: async () => { const r = await new W.IdbStore(w.main, current.id).loadRecord(); return { rec: r.name, shown: nb.meta.name, figures: /png/.test(JSON.stringify({ ...r, cells: 0 })), shownFigures: nb.figures() }; },
     kept: () => [localStorage, sessionStorage].reduce((n, l) => n + Object.keys(l).filter((k) => /"as":"notebook"/.test(l.getItem(k))).length, 0),
     saved: () => nb.saved().then(() => true, (e) => String(e)), nb, w,
     run: () => { T.out = null; T.done = enableDocSync({ loadHistory: async () => ({ DOC_SYNC: N.DOC_SYNC }), makeDocs: () => ({ kick() {} }), makeChannel: () => null, register: W.registerJournalWriter,
@@ -123,6 +124,14 @@ try {
     check(ok === true && r.rec?.[0] === want, "...and saved", [ok, r]);
     check(J(r.at) === J([0, 3 + typed.length, 3 + typed.length]) && !r.ro && (await A.ev("T.same()")) && r.back === 0 && r.shown.length === 2, "...the cursor and the cells where they were, nothing to enter again", r);
     await A.ev("T.nb.undo?.(), 1");
+  }
+
+  // ---- its title and its figures' choice changed while it is switched on, at each stage: kept
+  for (const stage of ["save", "activate", "load"]) {
+    await A.start({ ws: "w" + ++n, id: "n" + n, make: [["a", "ab"]] }); await A.ev(`T.slow[${J(stage)}] = 400, T.focus(0, 2)`); await A.keys("c"); await A.ev("T.stage = null, T.run(), 1");
+    await A.until(`T.stage === ${J(stage)}`); await sleep(150); const during = await A.ev("!T.out && !T.nb.readOnly"); await A.ev('T.nb.setMeta({ name: "TITLE" }), T.nb.setFigures("png"), 1'); await A.until("!!T.out"); const ok = await A.ev("T.saved()");
+    const r = await A.ev("T.named()");
+    check(during && ok === true && (await A.state()).rec[0] === "abc" && r.rec === "TITLE" && r.shown === "TITLE" && r.figures && r.shownFigures === "png", `its title changed while it is switched on (${stage} slow): shown, and saved`, [during, ok, r]);
   }
 
   // ---- nothing typed, a selection kept; then an edit is one version more, and the notebook opens again as it was
