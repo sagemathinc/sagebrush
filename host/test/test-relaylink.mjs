@@ -310,10 +310,23 @@ relay.stop(true);
   ok(l4.up, "…and the link is up all the while");
   l4.stop(); proxy.close(); S.stop(true);
 }
-// ---- a line that is dead, and nobody says so
+// ---- a line that is dead, and nobody says so. The looks (LINES) are made here, one by one, each once what's to come before it has come:
+// so a busy computer changes nothing
 {
-  const was = { ...LINES }; LINES.everyMs = 300;
-  let ctl = null, regs = 0;
+  const was = { ...LINES }, real = { setInterval, clearInterval, WebSocket }, looks = new Map(), got = { host: 0, G: 0, L: 0 }, opened = { host: 0, G: 0, L: 0 }; let dials = 0, regs = 0, ctl = null; LINES.readMs = 50;
+  globalThis.setInterval = (f, ms, ...more) => { if (ms !== LINES.everyMs) return real.setInterval(f, ms, ...more); const t = { unref() {} }; looks.set(t, f); return t; };
+  globalThis.clearInterval = (t) => { if (!looks.delete(t)) real.clearInterval(t); };
+  const look = () => { for (const f of [...looks.values()]) f(); };
+  const kind = (path) => /\/v1\/accept\?pipe=(.)/.exec(path)?.[1] ?? "host";
+  // (got: the pings' answers that have come, by the line; opened: how many of each have opened; dials: registrations' begun)
+  const all = new Set();
+  globalThis.WebSocket = class extends real.WebSocket {
+    its = 0;
+    constructor(...a) { super(...a); const k = this.k = kind(a[0]); all.add(this); if (k === "host") dials++; this.addEventListener("open", () => opened[k]++); this.addEventListener("pong", () => { got[k]++; this.its--; }); }
+    ping(...a) { this.its++; return super.ping(...a); }
+  };
+  // (every question on a line that works has its answer: none is on its way, to come in between what's next)
+  const calm = () => until(() => [...all].every((w) => w.readyState !== 1 || way.lost.has(w.k) || !w.its), 15_000);
   const S = Bun.serve({
     port: 0, hostname: "127.0.0.1",
     fetch: (req, s) => { const u = new URL(req.url); return s.upgrade(req, { data: { pipe: u.searchParams.get("pipe") } }) ? undefined : new Response("no", { status: 400 }); },
@@ -324,63 +337,79 @@ relay.stop(true);
     },
   });
   // (the way there: what it does with each connection, by the pipe's first letter, "host" the registration's. lost: nothing goes
-  //  through any more, a close neither. noPongs: as a proxy that keeps the pings' answers)
-  const way = { lost: new Set(), all: false, slow: 0, noPongs: false };
-  let asked = 0, lastWord = false;
+  //  through any more, a close neither. noPongs: as a proxy that keeps the pings' answers. late: those that wait here)
+  const way = { lost: new Set(), noPongs: false, late: null, pings: 0 };
   const front = net.createServer((c) => {
-    const to = net.connect(S.port, "127.0.0.1"); let k = "host";
-    c.on("data", (d) => { if (k === "host" && off() && d[0] === 0x89) asked++; });
-    to.on("data", (d) => { if (lastWord && k === "G" && asked && d[0] === 0x8a) setTimeout(() => way.lost.add("G"), 0); });
-    const off = () => way.all || way.lost.has(k), pass = (b) => (d) => { if (off()) return; if (way.slow) setTimeout(() => off() || b.write(d), way.slow); else b.write(d); };
-    c.once("data", (d) => { k = /^GET \/v1\/accept\?pipe=(.)/.exec(String(d))?.[1] ?? "host"; });
-    c.on("data", pass(to)); to.on("data", (d) => { while (way.noPongs && d[0] === 0x8a) d = d.subarray(2 + d[1]); if (d.length) pass(c)(d); });
+    const to = net.connect(S.port, "127.0.0.1"); let k = "host", dead = false;
+    // (what has lost something once is never whole again)
+    const off = () => (dead ||= way.lost.has(k)), pass = (b, d) => { if (d.length && !off()) b.write(d); };
+    c.once("data", (d) => { k = kind(String(d).split(" ")[1]); });
+    c.on("data", (d) => { if (k === "host" && d[0] === 0x89) way.pings++; pass(to, d); });
+    to.on("data", (d) => {
+      while (k === "host" && (way.noPongs || way.late) && d[0] === 0x8a) { const one = d.subarray(0, 2 + d[1]); d = d.subarray(one.length); way.late?.push(() => pass(c, one)); }
+      pass(c, d);
+    });
     for (const [a, b] of [[c, to], [to, c]]) { a.on("error", () => {}); a.on("close", () => { if (!off()) b.destroy(); }); }
   });
   await new Promise((r) => front.listen(0, "127.0.0.1", r));
   const begin = () => { const lines = [], pipes = []; return { lines, pipes, link: relayLink({ relay: `ws://127.0.0.1:${front.address().port}`, keys, log: (l) => lines.push(l), accept: () => { const p = { over: false }; pipes.push(p); return { message() {}, closed() { p.over = true; } }; } }) }; };
 
   way.noPongs = true;
-  const first = begin(); await until(() => first.link.up); await sleep(2400);
+  const first = begin(); await until(() => first.link.up);
+  for (let i = 0; i < 20; i++) look();
+  await until(() => way.pings >= 20);
   ok(first.link.up && regs === 1, "no ping is ever answered on the way there, and nothing else comes: the line stays", first.lines);
   first.link.stop(); way.noPongs = false;
 
-  way.slow = 170; regs = 0;
-  const { link: l5, lines, pipes } = begin(); await until(() => l5.up); await sleep(3000);
+  regs = 0;
+  const { link: l5, lines, pipes } = begin(); await until(() => l5.up && got.host > 0);
+  for (let i = 0; i < 3; i++) {
+    way.late = []; look(); look(); await until(() => way.late.length === 1);
+    look(); await until(() => way.late.length === 2); const n = got.host;
+    for (const f of way.late.splice(0)) f(); await until(() => got.host === n + 2);
+  }
   ok(l5.up && regs === 1, "a slow line, each answer later than the next question: it stays", lines);
+  // (three silent looks, and the program stands still: the answers lie there, unread, as it comes to the next)
+  const three = async () => { way.late = []; look(); look(); await until(() => way.late.length === 1); look(); await until(() => way.late.length === 2); };
+  const clock = Date.now, hour = () => { Date.now = () => clock() + 3_600_000; look(); Date.now = clock; }, answered = async () => { const n = got.host, l = way.late.splice(0); for (const f of l) f(); return () => until(() => got.host >= n + l.length); };
+  await three(); const come = await answered(); look(); await come(); await sleep(4 * LINES.readMs);
+  ok(l5.up && regs === 1, "it stood still, and an answer had come that it hadn't read: that's read first, and the line stays", lines);
+  // (it falls asleep with two questions open)
+  await three(); hour(); await until(() => way.late.length === 3); await sleep(4 * LINES.readMs); await (await answered())(); way.late = null;
+  ok(l5.up && regs === 1, "it slept with questions open: it asks once more first, and the line stays", lines);
   // (a computer that slept: its clock is an hour on at the next look)
-  const clock = Date.now; Date.now = () => clock() + 3_600_000; await sleep(1500); Date.now = clock; await sleep(600);
+  look(); { const n = got.host; hour(); await until(() => got.host > n); } await sleep(4 * LINES.readMs);
   ok(l5.up && regs === 1, "it slept, and the line is still good: no new connection", lines);
-  way.slow = 0;
-  for (const k of ["G", "L"]) { ctl.send(JSON.stringify({ t: "open", pipe: k.repeat(22) })); await until(() => pipes.length === (k === "G" ? 1 : 2)); }
-  await sleep(500);
+  for (const k of ["G", "L"]) { ctl.send(JSON.stringify({ t: "open", pipe: k.repeat(22) })); await until(() => pipes.length === (k === "G" ? 1 : 2) && opened[k] === 1); }
 
-  way.lost.add("host"); way.lost.add("L"); ctl.terminate();
-  ok(await until(() => !l5.up, 3000) && lines.some((l) => l.startsWith("nothing comes from the relay any more")), "the relay gave the line up, and its close got lost: the host notices by itself", lines);
+  // (as many looks as it takes to give a line up that's silent; k: a pipe that answers each question, before the next)
+  const four = async (k) => { look(); for (let i = 1; i < 4; i++) { const n = got[k]; look(); if (k && i < 3) await until(() => got[k] > n); } };
+  // (one that began in the outage gets no answer either, though the net is back, and is given up as well)
+  const comesBack = async (n, k) => { await until(() => dials > n, 15_000); way.lost.delete("host"); await four(k); return until(() => l5.up, 15_000); };
+  await calm(); way.lost.add("host"); way.lost.add("L"); ctl.terminate(); let n = dials; await four("G");
+  ok(await until(() => !l5.up) && lines.some((l) => l.startsWith("nothing comes from the relay any more")), "the relay gave the line up, and its close got lost: the host notices by itself", lines);
   ok(await until(() => pipes[1].over) && !pipes[0].over, "…a pipe that's as silent goes with it, and one that answers stays", pipes);
-  // (one that began in the outage gets no answer either, and is given up as well)
-  await sleep(1500); way.lost.clear(); const back = Date.now();
-  ok(await until(() => l5.up, 8000) && regs === 2, "…and once the net is back it registers again", [regs, Date.now() - back, lines]);
-  await sleep(1200);
-  ok(l5.up && regs === 2, "…once, and stays", regs);
+  ok(await comesBack(n, "G") && regs === 2, "…and once the net is back it registers again", [regs, lines]);
+  await calm(); look(); look(); await calm();
+  ok(l5.up && regs === 2 && !pipes[0].over, "…once, and stays", regs);
 
   // (the pipe answers the first question that the registration's line no longer does, and is silent from then on)
-  asked = 0; lastWord = true; way.lost.add("host");
-  await until(() => !l5.up, 6000); lastWord = false; way.lost.delete("host");
-  ok(await until(() => l5.up, 8000) && way.lost.has("G") && pipes[0].over, "a pipe that fell silent a little after the registration's line is given up with it, not left for good", [way.lost.has("G"), pipes[0].over, asked, lines]);
-  way.lost.clear();
+  await calm(); way.lost.add("host"); n = dials; { const g = got.G; look(); look(); await until(() => got.G > g); } way.lost.add("G"); look(); look();
+  ok(await until(() => !l5.up) && await until(() => pipes[0].over, 3000), "a pipe that fell silent a little after the registration's line is given up with it, not left for good", [pipes[0].over, lines]);
+  await comesBack(n); way.lost.clear(); await calm();
 
-  // (a pipe that never opens, by the time it has been at it as a registration opens)
+  // (a pipe that never opens, by the time it has been at it as a registration opens: a whole look, and less)
   const to = (what, main) => dial(`ws://127.0.0.1:${front.address().port}/v1/${what}`, main), opening = () => { const p = { over: false }; p.ws = to(`accept?pipe=${"L".repeat(22)}`); p.ws.onclose = () => { p.over = true; }; return p; };
-  const opens = async () => { const ws = to("host", true); await new Promise((r) => { ws.onopen = r; }); await sleep(300); ws.close(); };
-  way.lost.add("L"); const old = opening(); await sleep(500); await opens();
-  ok(old.over, "a registration opens: a pipe that has been opening since the net was away, and never would, is given up then");
-  LINES.everyMs = 60_000; const fresh = opening(); await opens();
-  ok(!fresh.over, "…and one that has only just begun isn't"); fresh.ws.terminate(); LINES.everyMs = 300; way.lost.clear();
+  const opens = async () => { const ws = to("host", true); await new Promise((r) => { ws.addEventListener("pong", r); }); ws.close(); };
+  way.lost.add("L"); LINES.everyMs = 1; const old = opening(); await sleep(50); await opens();
+  ok(await until(() => old.over), "a registration opens: a pipe that has been opening since the net was away, and never would, is given up then");
+  LINES.everyMs = 3_600_000; const fresh = opening(); await opens();
+  ok(!fresh.over, "…and one that has only just begun isn't"); fresh.ws.terminate(); LINES.everyMs = was.everyMs; way.lost.clear();
 
-  way.all = true; await until(() => !l5.up, 3000); const from = lines.length, at = Date.now(); regs = 0;
-  await sleep(4000); l5.stop();
-  ok(regs === 0 && lines.length === from && Date.now() - at < 10_000, "while the relay stays away nothing more is said", lines.slice(from));
-  front.close(); S.stop(true); Object.assign(LINES, was);
+  await calm(); way.lost.add("host"); n = dials; await four(); await until(() => !l5.up, 15_000); const from = lines.length; regs = 0;
+  for (let i = 1; i < 3; i++) { await until(() => dials === n + i, 15_000); await four(); }
+  ok(dials === n + 2 && regs === 0 && lines.length === from, "while the relay stays away it's tried again and again, and nothing more is said", [dials - n, lines.slice(from)]);
+  l5.stop(); front.close(); S.stop(true); Object.assign(LINES, was); Object.assign(globalThis, real);
 }
 // ---- the relay is away for a while, with many hosts: each comes back at times of its own, further and further apart
 {
@@ -388,19 +417,22 @@ relay.stop(true);
   const S = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, s) => s.upgrade(req) ? undefined : new Response("no", { status: 400 }), websocket: {
     open(ws) { ws.send(JSON.stringify({ t: "challenge", nonce: "n6" })); }, message(ws, m) { const x = JSON.parse(String(m)); if (x.t === "register") ws.send(JSON.stringify({ t: "ok", id: x.id ?? idOf(Buffer.from(x.pub, "base64url")) })); }, close() {} } });
   const front = net.createServer((c) => { c.on("error", () => {}); c.once("data", (d) => {
-    const id = /host=([^ &]+)/.exec(String(d))[1]; tries.set(id, [...tries.get(id) ?? [], performance.now()]);
+    const id = /host=([^ &]+)/.exec(String(d))[1]; tries.set(id, (tries.get(id) ?? 0) + 1);
     if (!there) return c.destroy();
     const to = net.connect(S.port, "127.0.0.1"); to.on("error", () => {}); to.write(d); c.pipe(to); to.pipe(c);
   }); });
   await new Promise((r) => front.listen(0, "127.0.0.1", r));
+  // (the pauses as they're asked for, and made a twentieth as long here)
+  const timeout = setTimeout, asked = []; globalThis.setTimeout = (f, ms, ...more) => { if (ms < 500 || Number.isInteger(ms ?? 0)) return timeout(f, ms, ...more); asked.push(ms); return timeout(f, ms / 20, ...more); };
   const links = Array.from({ length: N }, (_, i) => relayLink({ relay: `ws://127.0.0.1:${front.address().port}`, keys: loadKeys(join(home, `many-${i}`)), log: () => {}, accept: () => ({ message() {}, closed() {} }) }));
-  const all = () => [...tries.values()], gap = (n) => all().map((t) => t[n] - t[n - 1]);
-  ok(await until(() => tries.size === N && all().every((t) => t.length >= 3), 15_000), "the relay is away: thirty hosts try again and again", all().map((t) => t.length));
-  ok([1, 2].every((n) => gap(n).every((g) => g >= 490 * 2 ** (n - 1))), "…each after a longer pause", [1, 2].map((n) => Math.min(...gap(n))));
-  const at = all().map((t) => t[2]).sort((a, b) => a - b), most = Math.max(...at.map((t) => at.filter((x) => x >= t && x < t + 250).length));
-  ok(most <= N / 2 && at.at(-1) - at[0] > 500, "…and not all at once", [most, at.at(-1) - at[0]]);
+  const all = () => [...tries.values()];
+  ok(await until(() => tries.size === N && all().every((t) => t >= 5), 30_000), "the relay is away: thirty hosts try again and again", all());
+  // (the first pause of each is from half a second to one, the second to two, and so on)
+  const of = (n) => asked.filter((ms) => ms >= 500 * 2 ** n && ms < 1000 * 2 ** n), four = [0, 1, 2, 3].map(of);
+  ok(four.every((l) => l.length === N), "…each after a longer pause", four.map((l) => l.length));
+  ok(four.every((l) => Math.max(...l) > 1.25 * Math.min(...l) && new Set(l).size > N / 2), "…and each after one of its own, not all at once", four.map((l) => [Math.min(...l), Math.max(...l)]));
   there = true;
   ok(await until(() => links.every((l) => l.up), 12_000), "…and once it's there again, all of them are back", links.filter((l) => l.up).length);
-  for (const l of links) l.stop(); front.close(); S.stop(true);
+  for (const l of links) l.stop(); front.close(); S.stop(true); globalThis.setTimeout = timeout;
 }
 done();

@@ -25,11 +25,12 @@ export function tokenGoesSafely(relay: string): boolean {
 /** Whether its line to the relay still works, a host asks itself: an outage can lose the relay's close too, and then nothing
  *  else says so. It asks by a WebSocket's own ping, which any relay answers, an old one too, and which wakes nobody: once
  *  nothing came for `ask` looks (one each `everyMs`), again at each look after, and at `of` looks the line is given up. Counted in looks,
- *  not in time: a computer that slept, or a program that stood still, asks (again) at its first look. Only the
+ *  not in time: a computer that slept, or a program that stood still, asks (again) at its first look, and what came meanwhile
+ *  is read before a line is given up (`readMs`). Only the
  *  registration's line counts: it carries next to nothing, so a slow one answers in time, where a pipe may be full of what's
  *  sent. The pipes are asked with it, and those that say nothing either go with it. unsure: in place of `of`, for a relay that
  *  never answered (a proxy may keep the pings for itself). A test has its own numbers */
-export const LINES = { everyMs: 10_000, ask: 2, of: 4, unsure: 60 };
+export const LINES = { everyMs: 10_000, ask: 2, of: 4, unsure: 60, readMs: 1000 };
 type Socket = WebSocket & { /** (Bun's) */ ping(): void; terminate(): void };
 type Line = { ws: Socket; to: string; /** when something last came */ heard: number };
 const open = new Set<Line>();
@@ -42,7 +43,7 @@ const giveUp = (l: Line) => { givenUp.add(l.ws); l.ws.terminate(); };
 /** A socket to the relay. main: the registration's, which is asked whether it still works (LINES). */
 export function dial(url: string, main = false): WebSocket {
   const ws = socket(url), x: Line = { ws, to: new URL(url).host, heard: performance.now() };
-  let quiet = 0, since = 0, last = Date.now(), timer: ReturnType<typeof setInterval> | undefined;
+  let quiet = 0, since = 0, last = Date.now(), slept = false, timer: ReturnType<typeof setInterval> | undefined;
   const heard = () => { quiet = 0; x.heard = performance.now(); };
   open.add(x);
   for (const what of ["open", "message", "ping", "pong"]) ws.addEventListener(what, heard);
@@ -53,18 +54,25 @@ export function dial(url: string, main = false): WebSocket {
   //  waiting; one that's open, but whose other end is gone, is told so as it's asked)
   ws.addEventListener("open", () => { ask(x); for (const l of [...open]) if (l.to === x.to && l.ws !== ws && l.heard < x.heard) l.ws.readyState !== WebSocket.CONNECTING ? ask(l) : l.heard < x.heard - LINES.everyMs && giveUp(l); });
   timer = setInterval(() => {
-    const now = Date.now(), slept = now - last > 3 * LINES.everyMs, pipes = [...open].filter((l) => l !== x && l.to === x.to);
-    last = now;
-    quiet = slept ? Math.max(quiet + 1, LINES.ask) : quiet + 1;
+    const now = Date.now(), pipes = () => [...open].filter((l) => l !== x && l.to === x.to), woke = now - last > 3 * LINES.everyMs && !slept;
+    last = now; slept = woke;
+    // (never the last look as it wakes; but one that sleeps between any two looks comes to an end as well)
+    quiet = woke ? Math.max(quiet, Math.min(Math.max(quiet + 1, LINES.ask), LINES.of - 1)) : quiet + 1;
     if (quiet < LINES.ask) return;
     if (quiet >= (ws.readyState !== WebSocket.OPEN || answers.has(x.to) ? LINES.of : LINES.unsure)) {
-      for (const l of pipes) if (l.heard < since) giveUp(l);
-      return giveUp(x);
+      // (the program may have stood still, and this look come before what lies there was read: that's read first)
+      const before = x.heard;
+      setTimeout(() => {
+        if (x.heard !== before || !open.has(x)) return;
+        for (const l of pipes()) if (l.heard < since) giveUp(l);
+        giveUp(x);
+      }, LINES.readMs).unref?.();
+      return;
     }
     // (of the last question before it's given up: a pipe that answered an earlier one may have died since. Later ones, where no
     //  ping was ever answered, are too near the end to judge a pipe by)
     if (quiet < LINES.of) since = performance.now();
-    for (const l of [x, ...pipes]) ask(l);
+    for (const l of [x, ...pipes()]) ask(l);
   }, LINES.everyMs);
   timer.unref?.();
   return ws;
