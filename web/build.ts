@@ -897,6 +897,13 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   rmSync(nosyncDir, { recursive: true, force: true });
   writeFileSync(join(DIST, "frame", "board", "index.html"), frameHtml(readFileSync(join(here, "board", "index.html"), "utf8"), nosync, readFileSync(join(DIST, "sagebrush-math.js"), "utf8"), css));
 }
+// The frame a person's own .html file is shown in (/page-frame/, web/csp-policy.mts pageFramePolicy): its policy as a meta tag too
+{
+  const { pageFrameMeta } = await import("./csp-policy.mts"), page = readFileSync(join(here, "page-frame", "index.html"), "utf8"), MARK = "<!--SB:policy-->";
+  if (page.split(MARK).length !== 2) throw new Error("web/page-frame/index.html: the policy's mark isn't there exactly once");
+  mkdirSync(join(DIST, "page-frame"), { recursive: true });
+  writeFileSync(join(DIST, "page-frame", "index.html"), page.replace(MARK, `<meta http-equiv="Content-Security-Policy" content="${pageFrameMeta()}">`));
+}
 // The next UI's open models (web/agents/om): Pi's agent loop, the OpenAI SDK, the model picker, a chunk of their own
 // (/agents/open-models.js), fetched by the Agents page (page/open-models.ts) only when a chat in this browser needs it.
 // Built here, so that its packages are in the notices below; copied into /agents/ with the page.
@@ -1045,6 +1052,8 @@ if (hasSite) rmSync(join(siteDir, "public", "board"), { recursive: true, force: 
 if (hasSite) cpSync(join(DIST, "board"), join(siteDir, "public", "board"), { recursive: true });
 if (hasSite) rmSync(join(siteDir, "public", "frame"), { recursive: true, force: true });
 if (hasSite) cpSync(join(DIST, "frame"), join(siteDir, "public", "frame"), { recursive: true });
+if (hasSite) rmSync(join(siteDir, "public", "page-frame"), { recursive: true, force: true });
+if (hasSite) cpSync(join(DIST, "page-frame"), join(siteDir, "public", "page-frame"), { recursive: true });
 // (KaTeX's stylesheet and fonts, which the page links and the service worker precaches: the site serves its own copy)
 if (hasSite) mkdirSync(join(siteDir, "public", "katex", "fonts"), { recursive: true });
 if (hasSite) for (const f of KATEX) copyFileSync(join(DIST, f), join(siteDir, "public", f));

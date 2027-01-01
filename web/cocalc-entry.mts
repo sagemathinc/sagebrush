@@ -30,8 +30,8 @@ import { fileURLToPath } from "node:url";
 /** The site's top-level directories that serve pages other than the notebook's: never on the entry. (examples: the
  * gallery's pages, in every dist since #18147; on the entry as before, none: its File ▸ Examples… says they aren't
  * available there. Serving its data without its pages would want a security read of its own.
- * tex-frame: the LaTeX editor for a place's file in the Agents page's pane, which only that page opens) */
-export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge", "fallback", "vendor", "examples", "tex-frame"];
+ * tex-frame, page-frame: the LaTeX editor and an .html file of a place in the Agents page's pane, which only that page opens) */
+export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge", "fallback", "vendor", "examples", "tex-frame", "page-frame"];
 /** The pages the entry serves: the notebook page and its code runner (the site's and each engine's). */
 export const PAGES = [/^index\.html$/, /^runner\/index\.html$/, /^engine\/[0-9a-f]{20}\/runner\/index\.html$/];
 /** The other files the entry serves, by kind: none is a page a browser runs script in (served with its type and

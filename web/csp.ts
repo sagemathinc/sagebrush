@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hasSite, siteDir } from "./site-dir.mts";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { agentsPagePolicy, examplesDocumentPolicy, examplesFilePolicy, examplesPolicy, fallbackPolicy, frameOptions, framePolicy, ghPolicy, inlineScripts, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
+import { agentsPagePolicy, examplesDocumentPolicy, examplesFilePolicy, examplesPolicy, fallbackPolicy, frameOptions, framePolicy, ghPolicy, inlineScripts, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy, pageFramePolicy } from "./csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "./notebook/files-runner.js";
 import { fileURLToPath } from "node:url";
 
@@ -95,7 +95,7 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
     if (gallery.length && g.patterns[0].localeCompare(gallery[0][0]) > 0) rules.push(...gallery.splice(0));
     const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*" || g.patterns[0] === "/fallback/*";
     const hashes = [...new Set([...g.hashes, ...(runner ? [] : shellHashes)])].sort();
-    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/fallback/*" ? fallbackPolicy : runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : site && g.patterns[0] === "/" ? agentsPagePolicy : g.patterns[0] === "/agents/*" ? agentsPagePolicy : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === (site ? "/notebook.html" : "/") ? machinePagePolicy : pagePolicy)(hashes)]);
+    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/fallback/*" ? fallbackPolicy : runner ? runnerPolicy : g.patterns[0] === "/page-frame/*" ? pageFramePolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : site && g.patterns[0] === "/" ? agentsPagePolicy : g.patterns[0] === "/agents/*" ? agentsPagePolicy : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === (site ? "/notebook.html" : "/") ? machinePagePolicy : pagePolicy)(hashes)]);
   }
   rules.push(...gallery);
   // every page: exactly one policy, allowing each of its scripts
@@ -104,6 +104,8 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
     for (const u of urls(p)) {
       const hit = rules.filter(([pattern]) => matches(pattern, u));
       if (hit.length !== 1) throw new Error(`csp: ${u} matches ${hit.length} policies`);
+      // (the frame of a person's .html file: any inline script, its own among them; a hash beside that would undo it)
+      if (hit[0][1] === pageFramePolicy()) continue;
       for (const h of need) if (!hit[0][1].includes(h)) throw new Error(`csp: ${u}'s policy does not allow its script ${h}`);
     }
   }
@@ -120,7 +122,8 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
   if (existsSync(join(dir, "shell", "worker-boot.js"))) rules.push(["/shell/worker-boot.js", shellWorkerPolicy()]);
   // (and the runner's page is embedded by a cross-origin isolated page as an opaque origin, so cross-origin to it:
   // Firefox loads it only with CORP, Chromium without; the engine's runner pages have theirs from web/_headers' /engine/*)
-  const extra = (pattern: string) => (pattern.startsWith("/examples/") ? EXAMPLES_NOSNIFF : "") + (pattern === "/runner/*" || pattern === "/frame/*" || pattern === "/fallback/*" ? "\n  Cache-Control: public, max-age=0, must-revalidate, no-transform" : "") + (pattern === "/frame/*" || pattern === "/runner/*" || pattern === "/fallback/*" ? "\n  Cross-Origin-Resource-Policy: cross-origin" : "");
+  // (a person's .html file in a process of its own: a script in it without an end would hold a notebook's frame and a board's)
+  const extra = (pattern: string) => (pattern.startsWith("/examples/") ? EXAMPLES_NOSNIFF : "") + (pattern === "/runner/*" || pattern === "/frame/*" || pattern === "/page-frame/*" || pattern === "/fallback/*" ? "\n  Cache-Control: public, max-age=0, must-revalidate, no-transform" : "") + (pattern === "/frame/*" || pattern === "/page-frame/*" || pattern === "/runner/*" || pattern === "/fallback/*" ? "\n  Cross-Origin-Resource-Policy: cross-origin" : "") + (pattern === "/page-frame/*" ? "\n  X-DNS-Prefetch-Control: off\n  Referrer-Policy: no-referrer\n  Document-Isolation-Policy: isolate-and-require-corp" : "");
   // web/_headers, but a rule for a path a policy is written for goes into
   // that one rule: Cloudflare keeps only the last rule given for a path, so
   // the first's headers would be lost (HDR-A75-1); a path given twice is refused
