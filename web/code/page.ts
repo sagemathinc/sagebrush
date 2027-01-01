@@ -67,6 +67,8 @@ body.sbft .code-page .code-home { display: inline; }
 .code-page .code-bar[hidden] { display: none; }
 .code-page .code-note { padding: 16px; color: #444; }
 .code-page .code-body { flex: 1; overflow: auto; display: flex; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 4; }
+/* (an iPhone enlarges the page for a field whose letters are smaller, and leaves it so) */
+@media (pointer: coarse) { .code-page .code-body { font-size: 16px; } }
 .code-page .code-ln { margin: 0; padding: 10px 8px 10px 12px; text-align: right; color: #999; user-select: none; background: #fafafa; border-right: 1px solid #eee; white-space: pre; font: inherit; }
 .code-page .code-src { margin: 0; padding: 10px 12px; white-space: pre; font: inherit; flex: 1; min-width: 0; }
 .code-page .code-edit { position: relative; flex: 1; min-width: 0; }
