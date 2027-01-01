@@ -1548,7 +1548,7 @@ export class KeysUI {
       const begun = await this.begun();
       const waits = unsent === null ? [p("It isn't known whether all your changes in My files have reached Cloud yet. Any that haven't stay in this browser and go up the next time you're signed in here.")]
         : unsent ? [p(`${unsent} change${unsent === 1 ? "" : "s"} in My files ${unsent === 1 ? "hasn't" : "haven't"} reached Cloud yet. ${unsent === 1 ? "It stays" : "They stay"} in this browser and ${unsent === 1 ? "goes" : "go"} up the next time you're signed in here.`)] : [];
-      if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."), ...(more ? [p(more)] : []),
+      if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. Files that are only here stay."), ...(more ? [p(more)] : []),
         ...(begun ? [p("Setting up My files, begun here, may still finish. Look at your list of browsers later.")] : []),
         ...(this.has ? [h("label", { className: "mfk-tick" }, forget, h("span", { textContent: "Forget this browser too, if others use it: it has to be approved again." }))] : []),
         p("A sign-in that only runs out deletes nothing.", "mfk-small")], [{ label: "Stay" }, { label: "Sign out", primary: true }])) === "Stay") return;
@@ -1561,20 +1561,21 @@ export class KeysUI {
       const failed = (e: unknown) => { console.warn("my files: sign out", e); return false; };
       const at = p("");
       let told = 0;
-      const { done: cleared, open, long, trash, why } = await this.mf.clear({ read: true, hold: true, at: (n, of) => {
+      const { done: cleared, open, typed = [], long, trash, why } = await this.mf.clear({ read: true, hold: true, at: (n, of) => {
         // (many files take a while: how far it is, now and then)
         if (Date.now() - told < 500 || of < 50) return;
         if (!told) b.say([p("Signing out…"), at]);
         told = Date.now();
         at.textContent = `Looking whether Cloud has this browser's files: ${n} of ${of}`;
-      } }).catch((e) => ({ done: failed(e), open: [] as string[], long: undefined, trash: undefined, why: undefined }));
+      } }).catch((e) => ({ done: failed(e), open: [] as string[], typed: [] as string[], long: undefined, trash: undefined, why: undefined }));
       // (a removal that was only begun, and nothing to be signed out for it: the names go too)
       if (cleared) { const id = await this.keys.id().catch(() => null); if (id && !owed(id)?.gone) settled(id); }
       // (its copies stay: what opens Cloud's files here may be needed to put them right, so it's forgotten only if that's said again)
       const forgetIt = async () => { await this.hosts?.leave().catch(failed); return this.keys.forget().then(() => true, failed); }, asksAgain = forgets && !cleared;
       const forgot = !forgets || (!asksAgain && (await forgetIt()));
       // (the files that stay here although the rest was deleted, and why: said also where the browser wasn't forgotten)
-      const stay = !cleared ? [] : [...(open.length ? [p(`${open.length === 1 ? "This file stays" : "These files stay"} in this browser: ${open.length === 1 ? "it's" : "they're"} still open in a tab, where something may not be saved yet.`), ...names(open)] : []),
+      const stay = !cleared ? [] : [...(open.length ? [p(`${open.length === 1 ? "This file is" : "These files are"} still open in a tab. What was typed there last and isn't saved yet is deleted. To keep it, stay, and save it there: on a whiteboard, click outside the note.`), ...names(open)] : []),
+        ...(typed.length ? [p(`${typed.length === 1 ? "This file stays in this browser: what was last typed in it isn't" : "These files stay in this browser: what was last typed in them isn't"} saved in ${typed.length === 1 ? "it" : "them"} yet. Once you're signed in here again, open ${typed.length === 1 ? "it" : "them"} to go on.`), ...names(typed)] : []),
         ...(long?.length ? [p(`${long.length === 1 ? "This file stays" : `These ${long.length} files stay`} in this browser: ${long.length === 1 ? "its name is" : "their names are"} too long to delete here. Rename ${long.length === 1 ? "it" : "them"}${trash?.length === long.length ? ", or empty Trash," : ""} and try again.`), ...names(long)] : [])];
       if (!cleared || !forgot) {
         const left = [...(cleared ? [] : ["its copies weren't deleted"]), ...(forgot ? [] : ["it wasn't forgotten"])].join(", and ");

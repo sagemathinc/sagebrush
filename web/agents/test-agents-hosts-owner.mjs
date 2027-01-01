@@ -399,8 +399,12 @@ try {
     // (an account that never comes back)
     const old = (at) => P.ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify([{ chat: ${JSON.stringify(CHAT)}, page: "gone", of: "acct-9", at: Date.now() - ${at} * 86400000, text: "long ago" }])), true)`);
     await old(29); await go(); const young = await early();
+    await old(31); await go(); const since = await early();
+    ok(young.includes("long ago") && since.includes("long ago"), "another account's words, typed 31 days ago and out of sight only since now: still kept", [young, since]);
+    // (out of sight for 31 days: the record of when that began put back)
+    await P.ev(`(localStorage.setItem("sagebrush-hidden-since", JSON.stringify({ "id:acct-9": Date.now() - 31 * 86400000 })), true)`);
     await old(31); await go();
-    ok(young.includes("long ago") && (await early()) === "", "another account's words go from the storage after 30 days, when a page opens", [young, await early()]);
+    ok((await early()) === "", "another account's words go from the storage after 30 days out of sight, when a page opens", await early());
   }
   {
     who = "acct-1"; held = null;

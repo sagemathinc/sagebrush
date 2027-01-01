@@ -13,7 +13,7 @@ import { openHostShell, openHostTerminal } from "./host-term";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { endedHere } from "./host-kernel";
-import { openLocationFile } from "./location-file";
+import { notesTyped, openLocationFile } from "./location-file";
 import { closedOf, hostKey, renderArtifacts, runningNotebooks } from "./pane";
 import { session, state } from "./session";
 import { hostAgents, hosts, setOpenArtifact } from "./state";
@@ -141,6 +141,8 @@ export function openThings(o: { call: Call; changed: () => void }) {
   const since = Math.round(performance.timeOrigin);
   answerPresence(() => [
     ...runningNotebooks().filter((m) => !m.host).map((m): Proc => { const state = m.running ? "running" : "idle"; return { tab: "", kind: "notebook", name: m.title, path: m.path, state, since, kernel: { state, key: m.key, end: m.running ? "Stop" : "Shut down" } }; }),
+    // (named before a sign-out in another tab: hostlink/going.ts)
+    ...notesTyped().map((name): Proc => ({ tab: "", kind: "board", name, state: "typing", since })),
   ], (key, how) => {
     const m = runningNotebooks().find((x) => x.key === key && !x.host);
     if (m && how === "Stop" && m.running) { m.h.nb!.interrupt(); return true; }

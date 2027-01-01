@@ -15,6 +15,7 @@
 //   - Sign out with a change not in Cloud yet: asked first; staying keeps the page and the change, which goes up later;
 //   - an open file's edit of a line that was changed elsewhere meanwhile, then Sign out: the
 //     text is kept as a copy beside the file, and goes up with the account's other changes;
+//   - a .tex closed before what was typed in it was saved, then Sign out: that file stays, named, and opens with the text;
 //   - the account's lookup failing (503) as the page loads, a file made offline: once back online the account is read
 //     again, My files starts by itself and the file goes up;
 //   - Not now on the notice, then another file held back: the notice is back;
@@ -481,6 +482,44 @@ try {
     await quiet(a.until(`(${PLACE})?.line === "saved"`, 40000));
     const again = [await back("shut.ipynb", "6 * 7"), await back("table.csv", "2"), await back("stale.txt", "changed elsewhere")];
     ok(J(again) === J([true, true, true]), "a: signed in again: each of them is shown again by itself", { again, line: await line(a) });
+  }
+
+  // ---- a .tex closed before what was typed in it was saved: Sign out keeps that file, says so, and it opens with the text
+  {
+    await put(a, "/draft.tex", "\\documentclass{article}\\begin{document}as saved\\end{document}");
+    await a.until(`/^saved/.test((${PLACE}).line)`, 30000);
+    const fid = await a.ev(`${W}.stat("/draft.tex").then((e) => e.fid)`), TA = `document.querySelector(".tex-page textarea")`;
+    const tex = async () => {
+      const P = await devices[0].tab();
+      devices[0].handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") void P.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {}); });
+      await P.send("Page.enable");
+      await P.send("Page.navigate", { url: origins[0].origin + "/?latex=1&tex=" + fid });
+      await P.until(`document.readyState === "complete" && !!${TA} && /documentclass/.test(${TA}.value)`, 40000);
+      return P;
+    };
+    const P = await tex();
+    // (its save waits: the files' lock is held by the other page; the page goes before it)
+    await a.ev(`(window.letGo = null, void ${W}.locked(() => new Promise((r) => (window.letGo = r))), true)`); await a.until(`!!window.letGo`);
+    await P.ev(`(${TA}.focus(), ${TA}.value = ${TA}.value.replace("as saved", "typed since"), ${TA}.dispatchEvent(new InputEvent("input", { bubbles: true })), true)`);
+    const DRAFT = `Object.keys(localStorage).some((k) => k.startsWith("sb-tex-draft:${fid}:") && localStorage.getItem(k).includes("typed since"))`;
+    await a.until(DRAFT, 10000);
+    await P.send("Page.close").catch(() => {});
+    await a.ev(`(window.letGo(), true)`);
+    const before = await get(a, "/draft.tex"), loads1 = a.loads;
+    await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
+    await asks(a, "Sign out?");
+    await press(a, "Sign out");
+    const said = (await quiet(a.until(`/what was last typed in it isn't saved in it yet/.test(${DLG}?.innerText ?? "")`, 30000))) !== null ? await a.ev(`${DLG}.innerText`) : "";
+    ok(before.includes("as saved") && said.split("\n").some((l) => l.trim() === "draft.tex"), "a: Sign out with a closed .tex whose last words aren't in it: that file stays, and the question names it", { before, said });
+    if (said) await press(a, "Sign out");
+    for (let i = 0; i < 300 && a.loads === loads1; i++) await new Promise((r) => setTimeout(r, 100));
+    origins[0].session(await h.signIn(A));
+    await a.send("Page.reload");
+    await quiet(a.until(`(${PLACE})?.line === "saved"`, 60000));
+    const now = await a.ev(`${W}.stat("/draft.tex").then((e) => e?.fid ?? null, () => null)`), Q = now === fid ? await quiet(tex()) : null;
+    const back = !!Q && (await quiet(Q.until(`${TA}.value.includes("typed since")`, 15000))) !== null;
+    ok(now === fid && back, "a: …signed in again, it's the same file, and opens with those words", { fid, now, back });
+    await Q?.send("Page.close").catch(() => {});
   }
 } catch (e) {
   console.error(e);

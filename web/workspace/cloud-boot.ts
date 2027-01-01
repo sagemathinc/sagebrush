@@ -280,7 +280,7 @@ export async function bootAsker(hash: string): Promise<Asker | null> {
   const open = () => [...document.querySelectorAll<HTMLElement>("dialog[open], [aria-modal=true]:not([aria-label=Storage])")].some((x) => x.getClientRects().length > 0);
   const ui: KeysUI = new KeysUI({
     view: { state: "saved", need: null, vid: null, pending: 0 }, onChange: () => () => {}, unlock: async () => false,
-    recheck, clear: async () => ({ done: false, wiped: 0, kept: 0, open: [] }), lookOther: async () => null, useHere: async () => null,
+    recheck, clear: async () => ({ done: false, wiped: 0, kept: 0, open: [], typed: [] }), lookOther: async () => null, useHere: async () => null,
   }, keys, "", open);
   const stop = () => { ui.stop(); keys.close(); };
   try { if (await keys.need()) { stop(); return null; } } catch (e) { stop(); throw e; }
