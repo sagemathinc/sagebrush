@@ -13,7 +13,7 @@
 //     second is here, that says nothing, and the message is in doubt.
 // Two tabs that send the same one again do no harm: it has one id, and its host runs it once.
 import type { Stamp } from "./signed-words";
-import { HOST_SENT, inDoubt, notOthers, ownerNow, pairedAt, tabOwner } from "./sign-out";
+import { HOST_SENT, inDoubt, notOthers, ownerNow, pairedAt, tabOwner, wordsHiddenLong } from "./sign-out";
 
 /** What another page made of one: the person took it back there; its host has it; it's over, its words the person's. */
 export type Fate = "taken" | "there" | "back";
@@ -90,7 +90,7 @@ export const sentHere = (): KeptSent[] => {
 export function writeSent(l: KeptSent[]) {
   // (another account's: not read here, and kept for them, a month; one that isn't shown as it doesn't say whose it is, whatever its age; each once)
   let theirs: KeptSent[] = []; const ids = new Set(l.map((x) => x.id));
-  try { theirs = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]").filter((x: any) => typeof x?.host === "string" && !ids.has(x.id) && !shown(x) && (typeof x.of !== "string" || Date.now() - x.at < 30 * 86_400_000)); } catch {}
+  try { theirs = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]").filter((x: any) => typeof x?.host === "string" && !ids.has(x.id) && !shown(x) && (typeof x.of !== "string" || !wordsHiddenLong(x.at, x.of))); } catch {}
   const unsure = (x: KeptSent) => !x.done && (x.doubt !== undefined || x.held !== undefined || x.taken || second(x)), size = (x: KeptSent) => JSON.stringify(x).length, sure = l.filter(unsure);
   let room = CHARS_MAX - sure.reduce((n, x) => n + (second(x) ? 0 : size(x)), 0);
   const its = [...sure, ...l.filter((x) => !x.done && !unsure(x)).slice(-IN_BOX_MAX).reverse().filter((x) => (room -= size(x)) > 0).reverse(), ...l.filter((x) => x.done).slice(-DONE_MAX)];

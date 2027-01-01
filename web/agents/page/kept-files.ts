@@ -29,14 +29,13 @@
 //   till that copy is there; if it can't be made, that editor offers the download.
 // - This browser's files are an account's My files, or nobody's, and so is what's typed in them (Whose): it is put back for
 //   that account only. What a page can't tell whose it is (another was signed in since it opened) isn't kept, and that is said.
-//   Another account's is out of sight, and there for it only till the site tells this browser that another is signed in: every
-//   text that has an account is removed then (sign-out.ts).
+//   Another account's is out of sight, and stays for it.
 // - A text the person is asked about is of no version (`base` null) from then on, whatever its file has: only their answer
 //   writes it, also in the page after this one.
-// - A sign-out wipes them, and forgetting the host wipes its own (sign-out.ts); nothing is kept for a host not paired.
+// - A sign-out by the person names them and wipes them (sign-out.ts); one nobody pressed leaves an account's own; forgetting the host wipes its own (sign-out.ts); nothing is kept for a host not paired.
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { FILE_KEPT_PREFIX, HOSTS_FORGOTTEN, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
-import { filesBound, filesLocked, othersSinceKept, pageSeen, type Seen } from "../../workspace/signed-in";
+import { DRAFT_LOCK as LOCK, DRAFT_SETTLED as SETTLED, draftTag, FILE_KEPT_PREFIX, HOSTS_FORGOTTEN, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
+import { filesBound, filesLocked, hiddenLongOf, othersSinceKept, pageSeen, type Seen } from "../../workspace/signed-in";
 import type { Kept } from "./location-file";
 
 // (all of one length: one can take another's place in a full store)
@@ -56,7 +55,7 @@ const here: Here = ((globalThis as any)[Symbol.for("sagebrush.kept-files.v1")] ?
 // (`missed`, `missedInTab`: what didn't fit in the browser's store, and in the tab's: tried again as the page goes, there may
 //  be room then)
 const { drafts, held, waiting, missed, missedInTab, unkept } = here;
-const SETTLED = "sb-draft-settled:", NOTES = 300, DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
+const NOTES = 300, DAYS = 30, ONE = 512 * 1024, ALL = 1024 * 1024, MARKS = 32;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** `at`: when the text was typed; `on`, without locks: when its page was last known to be open, SHUT once it's closed (as long
  *  a number) */
@@ -86,18 +85,13 @@ const SHUT = 1e12;
 type Left = { key: string; place: string; path: string; id: string; size: number; row: Row };
 /** `k`: the file's key in the tab's storage (location-file.ts keptKey). */
 const fileOf = (k: string): [string, string] => { try { return JSON.parse(k.slice(UNSAVED_PREFIX.length)); } catch { return ["", ""]; } };
-/** Whether a text typed at `at` isn't too old to be put back. */
-const fresh = (at: unknown) => typeof at === "number" && at > Date.now() - DAYS * 86_400_000;
+/** Whether a text typed at `at` isn't too old to be put back. An account's (`of`): its days count only while it's out of sight. */
+const fresh = (at: unknown, of?: string) => typeof at === "number" && (of ? !hiddenLongOf(at, of) : at > Date.now() - DAYS * 86_400_000);
 /** (a tab's copy that doesn't say when is a version before's) */
-const tooOld = (v: { at?: unknown }) => v.at !== undefined && !fresh(v.at);
+const tooOld = (v: { at?: unknown; of?: string }) => v.at !== undefined && !fresh(v.at, v.of);
 const keyOf = (place: string, path: string, id: string) => FILE_KEPT_PREFIX + JSON.stringify([place, path, id]);
 /** A draft's own name, whatever its file is called meanwhile (no name of that is in it). */
-function tag(id: string, key: string) {
-  if (id.includes("-")) return id;
-  let n = 0;
-  for (let i = 0; i < key.length; i++) n = (Math.imul(n, 31) + key.charCodeAt(i)) >>> 0;
-  return `${id}-${n.toString(36)}`;
-}
+const tag = draftTag;
 /** The drafts settled: when, as long as a tab's copy of one could be put back, the last NOTES of them. */
 const settledKey = (id: string, key: string) => SETTLED + tag(id, key);
 /** Draft `id`, kept at `key`, its last text typed at `at`, is in its file, or let go: kept no more. (Its room is free by then,
@@ -147,9 +141,9 @@ function rows(): Left[] {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(FILE_KEPT_PREFIX)) try {
       const s = localStorage.getItem(key)!, row = JSON.parse(s) as Row, [place, path, id] = JSON.parse(key.slice(FILE_KEPT_PREFIX.length));
-      if (typeof row.text !== "string" || !fresh(row.at)) localStorage.removeItem(key);
-      else l.push({ key, place, path, id, size: bytes(s), row });
-    } catch { localStorage.removeItem(key); }
+      if (typeof row.at === "number" && !fresh(row.at, row.of)) localStorage.removeItem(key);
+      else if (typeof row.text === "string" && typeof row.at === "number") l.push({ key, place, path, id, size: bytes(s), row });
+    } catch { /* it can't be read: it stays */ }
   } catch {}
   return l;
 }
@@ -291,7 +285,7 @@ function say(k: string, why: string) {
   for (const f of [...onUnkept]) f();
 }
 
-const LOCK = "sb-file-kept-", OPEN_MS = 180_000, locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+const OPEN_MS = 180_000, locks = typeof navigator === "undefined" ? undefined : navigator.locks;
 const holds = (names: Set<string>, id: string, key: string) => names.has(LOCK + tag(id, key)) || names.has(LOCK + id);
 // (until it's left: a page the browser keeps for the Back button would say so for as long as it's kept, and nobody could have
 //  the text)
@@ -586,7 +580,7 @@ if (typeof window !== "undefined") {
   rows(); // (those too old go)
   try {
     const notes = Object.keys(localStorage).filter((k) => k.startsWith(SETTLED)).map((k) => ({ k, at: Number(localStorage.getItem(k)) })).sort((a, b) => b.at - a.at);
-    notes.forEach(({ k, at }, i) => { if (i >= NOTES || !fresh(at)) localStorage.removeItem(k); });
+    notes.forEach(({ k, at }, i) => { if (i >= NOTES || !(at > Date.now() - 365 * 86_400_000)) localStorage.removeItem(k); });
   } catch {}
   // (the tab's own copies say which host they're from, also one too long for a record)
   try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) try { const { from } = JSON.parse(sessionStorage.getItem(k)!); if (typeof from === "string") cameFrom(k, from); } catch {} } catch {}
@@ -594,7 +588,9 @@ if (typeof window !== "undefined") {
   if (!here.began && !FRAME) { here.began = true; during(reclaim()); }
   // (signed out: what waits here of the hosts' files, or of the ones closed by it, for room or for its view, was theirs who
   //  signed out. Once more a moment later, when what showed them has gone too)
-  window.addEventListener(HOSTS_FORGOTTEN, () => {
+  window.addEventListener(HOSTS_FORGOTTEN, (e) => {
+    // (nobody pressed Sign out here: an account's own files' texts stay, also what was typed a moment ago)
+    if ((e as CustomEvent).detail !== "signed out") flush();
     here.wiped = true;
     const go = () => { for (const m of [waiting, missed, missedInTab, drafts]) for (const k of [...m.keys()]) if (hostOf(k) || shut(k)) m.delete(k); };
     go(); setTimeout(go);

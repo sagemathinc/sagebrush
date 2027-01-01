@@ -155,14 +155,16 @@ try {
     put("sb-host-note-drafts-v1", { ["new " + ${JSON.stringify(id)}]: { description: "ada's note", body: "", kind: "decision", scope: "host", replaces: "" } });
     put("sb-host-board-drafts-v1", { [${JSON.stringify(id)} + "/t1/text"]: "ada's post" });
     put("sb-location-unsaved:" + JSON.stringify(["machine:" + ${JSON.stringify(id)}, "/ada-plan.txt"]), { text: "ada's text", base: "0", at: Date.now() }); return true; })()`;
-  const other = async (host, what) => {
+  const other = async (host, what, back = false) => {
     await T.go("&home");
     await P.go();
     who = "acct-1";
     ok(await pair(P), "(paired again)", said);
     await P.go(`&chat=${chat}`);
     await seen(P, `/first words/.test(${LOG})`, 15_000);
-    await P.type("only Ada's");
+    // (the second time the words of the first are there again: they waited for their account)
+    if (back) ok(await seen(P, `${BOX}.trim() === "only Ada's"`, 15_000), "what another account's removal left here is back in its box for its own account", await P.ev(BOX));
+    else await P.type("only Ada's");
     await sleep(700);
     who = null; await P.look();
     ok(await seen(P, `${TYPED} === '["only Ada\\'s"]'`, 6000), "(signed out: what was typed is there)", await P.ev(TYPED));
@@ -190,7 +192,7 @@ try {
     ok(asks.length === 1 && !/goes too/.test(asks[0]), "…and the question names nothing of it", asks);
   };
   const H2 = startHost({ ...opts(join(home, "two")), name: "other box" });
-  try { await other(H2, "a host of its own"); await other(H, "the same host"); } finally { H2.stop(); }
+  try { await other(H2, "a host of its own"); await other(H, "the same host", true); } finally { H2.stop(); }
   ok(!P.errors.length && !T.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...T.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 1500)} (still being answered: ${[...atIt].join(" ") || "nothing"}; last asked: ${JSON.stringify(asks.at(-1) ?? null)})`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }
