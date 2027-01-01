@@ -22,7 +22,7 @@ import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, typ
 import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
-import { allowed, closed, CLOSED_BEGIN, CLOSED_WRITE, e2eOn, gate, gateOn, lapsedDeletes, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
+import { allowed, clearsHistory, notCleared, closed, CLOSED_BEGIN, CLOSED_WRITE, e2eOn, gate, gateOn, lapsedDeletes, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
 import { chainFor, chainsOn, type MyFilesEnv } from "./my-files-on.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
@@ -1721,6 +1721,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   private async clear(att: Attachment, device: string, m: Record<string, unknown>): Promise<BatchOut> {
     this.admit(att.account, true);
+    // (before anything is looked at, held or answered: the same for a first send and for one sent again)
+    if (!clearsHistory(this.env)) throw notCleared();
     if (!isDocId(m.doc)) throw new SyncError("invalid", "doc");
     const expect = checkHead(m.expect_head, "clear: expect_head");
     const rf = fields(m.root, ["patches", "body"], "clear: root");

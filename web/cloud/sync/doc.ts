@@ -26,7 +26,7 @@ import { SyncError, LIMITS, RECHECK_MS, attempt, attemptAsync, clientOf, enc, fi
 export { unwrap, type Result } from "../../sync-protocol/protocol.ts";
 import { chainNext, chainSeed, checkDocClaim, checkDocFence, checkUpto, concat, enc as lp, fromHex, hex, utf8 } from "../../sync-protocol/doc-protocol.ts";
 import { CHARGE, CLAIM_BOUNDS, DOC_CAPS, FLOOR, FLOOR_LEGACY, FLOOR_LEGACY_V3, FLOOR_V3, LEGACY_ROW, claimsUnused, MIGRATE_SCHEMA_CHARGE, SNAPSHOT_CADENCE, batchRowCharge, clientsCharge, snapshotCharge, snapshotsKept, snapshotsTableCharge, fenceReserve, fieldsBytes, fenceRows, fixedCharge, rangeCharge } from "./charge.ts";
-import { testMode, type SyncEnv } from "../../sync/env.ts";
+import { clearsHistory, notCleared, testMode, type SyncEnv } from "../../sync/env.ts";
 import { SESSION_CHECK_DUE, pastEnd, recheckMs, sessionEnd } from "./session-end.ts";
 import { wire, wireRefuseStale, wireText } from "./wire.ts";
 import { FloorCache, admitted, floorResult, isStaleBuild, registry, releaseOf, served } from "./floors.ts";
@@ -2076,9 +2076,11 @@ export class SyncDoc extends DurableObject<SyncEnv> {
    * result; any other refusal changes nothing.
    */
   async clear(a: Writer & { expect_head: Head; root: Batch; fgen: Record<string, number>; pin_expires: number; session?: SessionIn }): Promise<Result<BatchOut>> {
+    if (!clearsHistory(this.env)) return attempt(() => { throw notCleared(); });
     return attemptAsync(() => this.clearNow(a)).catch((e) => { const r = floorResult(e); if (r) return r as Result<BatchOut>; throw e; });
   }
-  private async clearNow(a: Writer & { expect_head: Head; root: Batch; fgen: Record<string, number>; pin_expires: number; session?: SessionIn }): Promise<BatchOut> {
+  /** (not by itself: clear() asks first whether it may. The size probe's objects, fixtures of its own, call it past that: dev-probe.ts) */
+  protected async clearNow(a: Writer & { expect_head: Head; root: Batch; fgen: Record<string, number>; pin_expires: number; session?: SessionIn }): Promise<BatchOut> {
     // (the root's h_b first, outside the transaction (r9 §5.1): in the new epoch, it is all new)
     const p0 = a.root.patches[0];
     const preJson = p0 ? JSON.stringify([p0]) : "";

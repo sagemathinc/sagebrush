@@ -30,6 +30,8 @@ export interface SizeDoc {
   fenceSession(a: { session: string; expires: number; keepOpen?: boolean }): Promise<unknown>;
   batch(a: unknown): Promise<unknown>;
   clear(a: unknown): Promise<unknown>;
+  /** the same on a probe's object, where the message is refused (dev-probe.ts) */
+  endEpoch?(a: unknown): Promise<unknown>;
   /** a snapshot registered (SyncDoc's snapshot, 2b-7): the account pinned its blob first, which the fixture has none of */
   snapshot?(a: { account: string; epoch: number; at_seq: number; sha256: string; bytes: number; kept: number; pin_expires: number }): Promise<unknown>;
   /** the snapshot cadence lifted for this object (SyncDoc's testSnapshotCadence; a probe object's is lifted already) */
@@ -320,7 +322,7 @@ export async function runFixture(
   // is held off, and the releases are handed back as the account's acknowledgement would)
   await d.holdAlarm?.();
   const old = head.epoch;
-  const cl = await d.clear({ ...w, expect_head: head, root: { doc, epoch: head.epoch + 1, patches: [{ cseq: 1, id: pid(ids.t++, "fixroot"), parents: [], size: 4 }], body: new TextEncoder().encode("root") }, fgen: { fixroot: 0 }, pin_expires: now() + 300_000 });
+  const cl = await (d.endEpoch ? d.endEpoch.bind(d) : d.clear.bind(d))({ ...w, expect_head: head, root: { doc, epoch: head.epoch + 1, patches: [{ cseq: 1, id: pid(ids.t++, "fixroot"), parents: [], size: 4 }], body: new TextEncoder().encode("root") }, fgen: { fixroot: 0 }, pin_expires: now() + 300_000 });
   if (okResult(cl) && cl.ok.head) head = cl.ok.head;
   op("clear", okResult(cl));
   cseq.clear();

@@ -27,7 +27,7 @@
 //   runner's guarantee (web/cloud/sync/dev-dbsize-probe.mjs).
 import { SyncDoc, type RetireOut } from "./doc.ts";
 import type { SyncEnv } from "../../sync/env.ts";
-import { accountHash, same } from "../../sync-protocol/protocol.ts";
+import { accountHash, attemptAsync, same } from "../../sync-protocol/protocol.ts";
 import { OWNER, SPECS, isFixture, runFixture, type FixtureName, type FixtureRecord, type Readout, type SizeDoc } from "./size-fixture.mts";
 
 export const PROBE_PATH = "/api/sync/dev/size-probe";
@@ -67,6 +67,11 @@ export class SyncDocProbe extends SyncDoc {
   /** The probe's own fixtures are never floored (census r3 §1, M7): DEV only, its own namespace, and no D1 binding */
   protected override floorsOn(): boolean {
     return false;
+  }
+  /** The fixtures measure a retired epoch. The message that makes one is refused here as everywhere (SyncDoc's clear), so a fixture ends
+   * its own epoch: on a probe's object, which holds nobody's document. */
+  async endEpoch(a: Parameters<SyncDoc["clear"]>[0]) {
+    return attemptAsync(() => this.clearNow(a));
   }
   private busy: { op: string; since: number } | null = null;
 

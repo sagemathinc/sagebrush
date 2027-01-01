@@ -446,6 +446,8 @@ for (const mode of [undefined, "production"]) {
   // (nobody's synced data is deleted by a clock after a plan ends: off by a written "0", here and on DEV)
   const off = [w, config.worker({ mode: "dev" })].map((x) => val(x.env?.SYNC_LAPSED_DELETES));
   ok(off.every((x) => x.includes('"0"') && !x.includes('"1"')), `SYNC_LAPSED_DELETES is the text "0" on production and on DEV (${off})`);
+  // (a document's history can be cleared in tests only: no deployment names that switch)
+  ok([w, config.worker({ mode: "dev" })].every((x) => !("SYNC_TEST_CLEAR_HISTORY" in (x.env ?? {}))), "SYNC_TEST_CLEAR_HISTORY is set on neither production nor DEV");
   // (sign-in with WorkOS, production, as DEV's: its client id, issuer and API key and the refresh-token keys secrets, like
   // SESSION_KEY; nothing of CoCalc's bound: no origin, client secret, purge key or plan key)
   ok(val(w.env?.AUTH_PROVIDER).includes('"workos"') && val(w.env?.AUTH_ENV).includes('"prod"') && val(w.env?.AUTH_ORIGIN).includes('"https://sagebrush.space"') && !val(w.env?.AUTH_ORIGIN).includes("dev."), `production signs in with WorkOS, its own environment and origin (${val(w.env?.AUTH_PROVIDER)}, ${val(w.env?.AUTH_ENV)}, ${val(w.env?.AUTH_ORIGIN)})`);

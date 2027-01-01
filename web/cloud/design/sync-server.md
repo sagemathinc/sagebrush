@@ -271,6 +271,8 @@ A grant's write spans two objects: the account object holds the grant, and the d
 
 ### 4.6 The epoch: "Clear history" keeps the document (CORR-D81-6)
 
+**Not offered now** (Jan 1, 2027): no page or program sends `clear`, so the server answers it with `forbidden` (`why: "clear_off"`), for good, and the document stays as it is. Only tests turn it on (`SYNC_TEST_CLEAR_HISTORY`, `clearsHistory()` in `web/sync/env.ts`). What follows is how it works there.
+
 - **What the person's page sends:** `clear {expect_head, root, fgen}`, where `root` is a batch of one patch with no parents: the document's current value, as one patch from empty, and `fgen` names its client's fence generation (r9 §5.8). It comes from a person's session only, never a grant.
 - **In one transaction,** the document object (2b r4 §2.4, as built in stages 2b-3 and 2b-4):
   1. checks its head is `expect_head`, or refuses with `conflict`;
