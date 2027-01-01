@@ -13,9 +13,9 @@ def AbelianGroup(orders):
     """A direct sum of cyclic groups, in the order of the given generators."""
     if isinstance(orders, MRange) and orders.size() > _m._COLLECT_MAX:
         raise _collect_refusal()
-    if not isinstance(orders, (MSeq, MRange)) or not all(_int(d) and d > 1 for d in orders):
-        raise MagmaError("AbelianGroup other than a sequence of finite cyclic orders greater than one is not supported yet")
-    return _AbGroup(orders, presented=True)
+    if not isinstance(orders, (MSeq, MRange)) or not all(map(_int, orders)):
+        raise MagmaError("AbelianGroup other than of a sequence of integers is not supported yet")
+    return _AbGroup(map(abs, orders), presented=True)
 
 
 class _AbElt:
@@ -23,7 +23,7 @@ class _AbElt:
 
     def __init__(self, A, coords):
         self.A = A
-        self.v = tuple(x % d for x, d in zip(coords, A.invs))
+        self.v = tuple(x % d if d else x for x, d in zip(coords, A.invs))
 
     def parent(self):
         return self.A
@@ -48,8 +48,12 @@ class _AbElt:
 
     def __repr__(self):
         self.A.show()
-        return " + ".join(("%d*" % x if x > 1 else "") + self.A._gen_name(i)
-                          for i, x in enumerate(self.v, 1) if x) or "0"
+        out = ""
+        for i, x in enumerate(self.v, 1):
+            if x:
+                sign = (" - " if x < 0 else " + ") if out else "-" if x < 0 else ""
+                out += sign + ("%d*" % abs(x) if abs(x) > 1 else "") + self.A._gen_name(i)
+        return out or "0"
 
     def __add__(self, y):
         x = self
@@ -86,20 +90,42 @@ def _abelian_hom(A, B, images, pos, given=True):
     if not all(isinstance(y, _AbElt) and y.A is B and not any((y * d).v) for d, y in zip(A.invs, images)):
         return _m._unsupported("hom", pos)
     rows = [y.v for y in images]
-    return _m._MNaturalMap(A, B, rule=lambda x: _ab_combination(B, x.v, rows))
+    f = _m._MNaturalMap(A, B, rule=lambda x: _ab_combination(B, x.v, rows))
+    f.ends = lambda: _abelian_kernel(A, B, rows), lambda: _chosen(B, images)
+    return f
 
 
-def _abelian_constructor(kind, A, gens, pos):
+def _chosen(A, gens):
+    """The subgroup of A that gens generate, on generators of Magma's choice."""
+    H = _m._first(_abelian_constructor("sub", A, list(gens), None, whole=False))
+    H.known = H._magma_card() <= 2
+    return H
+
+
+def _abelian_kernel(A, B, rows):
+    """The x with x*R = 0 modulo B's orders: the relations between R's rows and the multiples that are 0 in B."""
+    k, n = len(rows), len(B.invs)
+    if not k or not n:
+        return _chosen(A, [A._gen(i) for i in range(1, k + 1)])
+    _heap_admit(32 * (n + k) ** 2, "the kernel of a homomorphism of abelian groups")
+    _smat._shape(n + k, n + k)
+    _, U, _ = _smat._smith_uv([list(r) for r in rows] + [[d if i == j else 0 for j in range(n)] for i, d in enumerate(B.invs)], n)
+    return _chosen(A, [_AbElt(A, [int(c) for c in r[:k]]) for r in U._rows[n:]])
+
+
+def _abelian_constructor(kind, A, gens, pos, whole=True):
     if len(gens) == 1 and isinstance(gens[0], _AbGroup):
         H = gens[0]
         gens = [A._element(H._gen(i)) for i in range(1, len(H.invs) + 1)] if 0 not in H.invs else [None]
+    # (a sequence of integers is an element, by its coordinates)
+    gens = [A._magma_coerce(x) if isinstance(x, MSeq) and x and len(x) == len(A.invs) and all(map(_int, x)) else x for x in gens]
     if len(gens) == 1 and isinstance(gens[0], MSeq):
         gens = gens[0]
     gens = [A._element(x) if isinstance(x, _AbElt) else None for x in gens]  # (an element of a group above or below in A)
     if None in gens:
         return _m._unsupported(kind, pos)
     n, k = len(A.invs), len(gens)
-    if kind == "sub" and n and {tuple(int(i == j) for j in range(n)) for i in range(n)} <= {x.v for x in gens}:
+    if kind == "sub" and whole and n and {tuple(int(i == j) for j in range(n)) for i in range(n)} <= {x.v for x in gens}:
         return _multi([A, _m._MNaturalMap(A, A, rule=lambda x: x)])  # (A itself, as Magma's)
     if n == 1 and A.known:
         return _cyclic_constructor(kind, A, _math.gcd(A.invs[0], *(x.v[0] for x in gens)), pos)
@@ -151,6 +177,7 @@ def _abelian_constructor(kind, A, gens, pos):
         f = _abelian_hom(B, A, B.images, pos, given=False)
     else:
         f = _m._MNaturalMap(A, B, rule=lambda x: _ab_combination(B, x.v, transform))
+        f.ends = lambda: _chosen(A, gens), lambda: B
     return _multi([B, f])
 
 
@@ -160,7 +187,9 @@ def _cyclic_constructor(kind, A, d, pos):
     n = A.invs[0]
     if kind == "quo":
         Q = _AbGroup([d])
-        return _multi([Q, _m._MNaturalMap(A, Q, rule=lambda x: _AbElt(Q, x.v if d > 1 else ()))])
+        f = _m._MNaturalMap(A, Q, rule=lambda x: _AbElt(Q, x.v if d > 1 else ()))
+        f.ends = lambda: _cyclic_constructor("sub", A, d, pos)[0], lambda: Q
+        return _multi([Q, f])
     H = _AbGroup([n // d])
     H.ambient, H.images = A, [_AbElt(A, [d])] if d < n else []
     H.from_ambient = lambda x: None if x.v[0] % d else _AbElt(H, [x.v[0] // d] if d < n else ())
@@ -183,6 +212,8 @@ def _invariants(orders):
 def abelian_question(name, A):
     """What IsCyclic, Exponent, ... say of an abelian group, from its invariants d_1 | d_2 | ..., 0 for an infinite
     cyclic factor (Magma 2.18-5, 20 groups)."""
+    if name.startswith("Rep"):
+        return A._magma_coerce(0)
     d = _invariants(A.invs)
     last = d[-1] if d else 1  # (the exponent, 0 for none)
     if name == "Exponent":
@@ -213,7 +244,7 @@ class _AbGroupKey:
         root = self.group
         while hasattr(root, "ambient"):
             root = root.ambient
-        return hash((root, self.group._magma_card()))
+        return hash((root, 0 in self.group.invs or self.group._magma_card()))
 
     def __eq__(self, other):
         return isinstance(other, _AbGroupKey) and _eq(self.group, other.group)
@@ -229,6 +260,17 @@ class _AbGroup:
         if not self.known:
             raise _MMRefusal("the generators that Magma chooses for this subgroup or quotient of an abelian group, and so coordinates "
                              "in it, are not supported yet: orders, membership, equality and the maps are", where)
+
+    def __iter__(self):
+        """The elements, the first generator's multiples first: Magma's order when each order divides the next."""
+        import itertools
+        if 0 in self.invs:
+            raise MagmaError("The group is infinite, no loop runs through all its elements", "for", True)
+        for v in itertools.product(*(range(d) for d in reversed(self.invs))):
+            yield _AbElt(self, v[::-1])
+
+    def size(self):
+        return self._magma_card()
 
     def __init__(self, invs, presented=False):
         # Keep the presentation of AbelianGroup([m,n,...]). Sorting it
@@ -254,7 +296,7 @@ class _AbGroup:
         return self._gen(i)
 
     def _gen(self, i):
-        if not _int(i) or not 1 <= i <= len(self.invs) or 0 in self.invs:
+        if not _int(i) or not 1 <= i <= len(self.invs):
             raise MagmaError("this abelian group generator is not supported yet", "'.'")
         return _AbElt(self, [int(j == i) for j in range(1, len(self.invs) + 1)])
 
@@ -298,7 +340,7 @@ class _AbGroup:
         y = self._element(x)
         if y is not None:
             return y
-        if 0 not in self.invs:
+        if True:
             if x != 0 if _int(x) else isinstance(x, MSeq):
                 self.show("'!'")
             if _int(x) and (x == 0 or len(self.invs) == 1):
@@ -312,7 +354,7 @@ class _AbGroup:
 
     def _magma_card(self):
         if 0 in self.invs:
-            return _sa.Infinity if hasattr(_sa, "Infinity") else float("inf")
+            raise MagmaError("the order of an infinite abelian group, Infinity, is not supported yet", None, True)
         n = 1
         for d in self.invs:
             n *= d
@@ -322,16 +364,18 @@ class _AbGroup:
         if not self.invs:
             return "Abelian Group of order 1"
         self.show()
+        one = all(d == 1 for d in self.invs)
         above = ""
         if hasattr(self, "ambient"):
             name = _m._global_name(self.ambient)
             above = " in supergroup%s:" % (" " + name if name else "")
-        lines = ["Abelian Group isomorphic to " + " + ".join("Z/%d" % d if d else "Z" for d in _invariants(self.invs)),
-                 "Defined on %d generator%s%s" % (len(self.invs), "s" if len(self.invs) > 1 else "", above)]
+        lines = ["Abelian Group of order 1" if one else "Abelian Group isomorphic to " + " + ".join("Z/%d" % d if d else "Z" for d in _invariants(self.invs)),
+                 "Defined on %d generator%s%s" % (len(self.invs), "s" if len(self.invs) > 1 else "", above if any(self.invs) else above + " (free)")]
         if above:
             lines += ["    %s = %r" % (self._gen_name(i), y) for i, y in enumerate(self.images, 1)]
-        lines.append("Relations:")
-        lines += ["    %d*%s = 0" % (d, self._gen_name(i + 1)) for i, d in enumerate(self.invs) if d]
+        if any(self.invs):
+            lines.append("Relations:")
+        lines += ["    %s%s = 0" % ("%d*" % d if d > 1 else "", self._gen_name(i + 1)) for i, d in enumerate(self.invs) if d]
         return "\n".join(lines)
 
 
@@ -435,6 +479,10 @@ def binary(op, a, b, pos):
     if isinstance(a, _sfrac.PrincipalIdeal) and isinstance(b, _sfrac.PrincipalIdeal) and a.ring() is b.ring() and o in ("+", "*"):
         f, g = a.gen(), b.gen()
         return _ideal(a.ring(), f * g if o == "*" else _gcd(a.ring(), f, g))
+    if o == "/" and isinstance(a, _AbGroup) and isinstance(b, _AbGroup) and 0 not in a.invs:
+        if a._common_ambient(b)[0] is not a:
+            raise MagmaError("The second group is not inside the first", "'/'", True, pos)
+        return _m._first(_abelian_constructor("quo", a, [b], pos))
     raise MagmaError("this operation with %s is not supported yet"
                      % ("an abelian group" if isinstance(a, _AbGroup) or isinstance(b, _AbGroup) else "an ideal"), "'%s'" % op, True, pos)
 
@@ -605,6 +653,25 @@ def meet(a, b, pos):
     raise MagmaError("meet of these arguments is not supported yet", "'meet'", True, pos)
 
 
+def index(A, B):
+    """Index(A, B), B a subgroup of A."""
+    if A is B:
+        return 1
+    if A._common_ambient(B)[0] is not A:
+        raise MagmaError("The second group is not inside the first", "'Index'", True, _m._call_pos("Index"))
+    if 0 in A.invs:
+        raise MagmaError("Index in an infinite abelian group is not supported yet", "'Index'", True, _m._call_pos("Index"))
+    return A._magma_card() // B._magma_card()
+
+
+def direct_sum(A, B):
+    """A + B on the generators of its invariants; where A's and B's own go isn't modelled."""
+    D = _AbGroup(_invariants(A.invs + B.invs))
+    maps = _m._ValueNotModelled("DirectSum's embeddings are not supported yet", "'DirectSum'")
+    maps.at_assign = True
+    return _multi([D, maps, maps], show=1)
+
+
 def order(a, b, op, pos):
     """a lt b and the others: Magma orders neither abelian groups' elements nor their groups."""
     if isinstance(a, _AbElt) and isinstance(b, _AbElt):
@@ -750,7 +817,7 @@ def _group_built(kind, first, gens, pos, params):
         return _vector_subspace(first, gens, pos)
     if kind == "quo" and isinstance(first, _MFFVecSpace) and first.F.n == 1:
         return _vector_quotient(first, gens, pos)
-    if isinstance(first, _AbGroup) and 0 not in first.invs:
+    if isinstance(first, _AbGroup) and 0 not in first.invs and kind != "ncl":
         return _abelian_constructor(kind, first, gens, pos)
     if kind == "sub" and isinstance(first, _MFinField):
         if len(gens) == 1 and _int(gens[0]):
@@ -772,8 +839,8 @@ def _group_built(kind, first, gens, pos, params):
         return _multi([K, _MExtMap(K, first, rule=first._magma_coerce)])
     if kind == "sub":
         return _groups().sub(first, gens, pos)
-    if _is_perm_group(first):
-        return _groups().quotient(first, gens, pos)
+    if _is_perm_group(first) and kind in ("quo", "ncl"):
+        return getattr(_groups(), "quotient" if kind == "quo" else kind)(first, gens, pos)
     return _m._unsupported(kind, pos)
 
 

@@ -81,7 +81,7 @@ test("private generators do not block conjugacy classes or subgroup record calcu
 test("new subgroup generators stay private, including in products and subgroup records", () => {
   const refused = [
     "print Ngens(S), S.1;", "print Ngens(N), N eq S;", "S.1;", "S.k;", "Generators(S);",
-    "S;", "[N];", "<S>;", "Sprint(S);", "Ngens(Center(DihedralGroup(4)));",
+    "S;", "[N];", "<S>;", "Sprint(S);", "Ngens(Center(DirectProduct(DihedralGroup(4),Sym(2))));",
     "Ngens(NormalSubgroups(G)[2]`subgroup);", "Subgroups(Sym(3))[3]`subgroup.1;", "D.1;",
   ];
   const out = run([

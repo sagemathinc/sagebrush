@@ -28,10 +28,5 @@
   "class": "coverage",
   "owner": "Magma compatibility",
   "reason": "The divisor must be a normal subgroup of the permutation group."
- },
- "lib/_magma_groups.py :: quotient :: return _m._unsupported(\"quo\", pos) #1": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "The divisor must be a normal subgroup of the permutation group."
  }
 }

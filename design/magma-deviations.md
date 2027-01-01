@@ -91,11 +91,21 @@ An undeclared name in a `try` is reported when it is reached, after what the sta
 
 Magma's own `#A` and `Keys(A)` disagree there, and `#A` stays `1` when another index is added.
 
+## The elements of an abelian group
+
+`for a in A` lists the elements of a finite abelian group, the multiples of the first generator first. This is Magma 2.18-5's order when each of the given orders divides the next. For other orders Magma's list follows a second set of generators that it chooses itself.
+
+| Input | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `A := AbelianGroup([2,4]); [a : a in A];` | `[ 0, A.1, A.2, A.1 + A.2, ...` | the same |
+| `A := AbelianGroup([2,3]); [a : a in A];` | `[ 0, A.1 + A.2, 2*A.2, A.1, A.2, A.1 + 2*A.2 ]` | `[ 0, A.1, A.2, A.1 + A.2, 2*A.2, A.1 + 2*A.2 ]` |
+
 ## Computed permutation groups: generators, cosets and the list of the elements
 
 A subgroup that is computed has many sets of generators, and a coset many representatives. Magma 2.18-5 doesn't say how it chooses them. Sagebrush makes its own choice, and the answers are the same groups and the same cosets.
 
-- `NormalClosure`, `Core`, `CommutatorSubgroup`, `DerivedSeries`, `LowerCentralSeries` and `SolubleResidual` print Sagebrush's generators, as `DerivedSubgroup` does.
+- `NormalClosure`, `ncl< ... >`, `Core`, `CommutatorSubgroup`, `DerivedSeries`, `LowerCentralSeries`, `SolubleResidual` and the `Kernel` of a homomorphism print Sagebrush's generators, as `DerivedSubgroup` does.
+- `hom< G -> H | ... >` refuses images that don't define a homomorphism. Magma 2.18-5 accepts them: with `S := Sym(4)`, `hom<S->S | [S!(1,2), Id(S)]>` is printed there as an endomorphism, though the product of the two generators has order 3 and its image has order 2.
 - `Transversal(G, H)` lists representatives found from `H` by the generators of `G`, breadth first. For many small groups the first ones are Magma's.
 - `CosetAction` and `CosetImage` refuse to print the action: Magma numbers the cosets in at least two different orders, for a reason that isn't documented. Orders, products, the map, the kernel, `IsPrimitive` and `Transitivity` work.
 - `for g in G` lists the elements by the images of the least point that `G` moves, found by the generators and then their inverses; elements with the same image differ by the stabilizer of the point. Magma's order is not a rule: in two sessions of Magma 2.18-5, `[g : g in DihedralGroup(5)]` began `Id($), (1, 2, 3, 4, 5), (1, 5)(2, 4)` and `Id($), (1, 2, 3, 4, 5), (1, 5, 4, 3, 2)`. Sagebrush's list is the same every time.

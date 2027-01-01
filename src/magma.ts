@@ -3452,7 +3452,7 @@ class Parser {
       }
       this.i = start; this.witnessDepths.length = startW; this.uses.length = startU;
     }
-    if (["PermutationGroup", "sub", "quo", "ideal", "elt"].includes(t.v)) {
+    if (["PermutationGroup", "sub", "quo", "ncl", "ideal", "elt"].includes(t.v)) {
       // These all take a parent (or degree) and a list of generators or entries.
       const start = this.i, startW = this.witnessDepths.length, startU = this.uses.length;
       const first = this.expr();

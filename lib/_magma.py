@@ -5197,6 +5197,8 @@ class MMap:
     Magma: given by a rule x :-> e(x) (optionally with an inverse rule) or
     by its graph (pairs <x, y> or x -> y); also inverses and compositions."""
 
+    ends = None  # (of a homomorphism that knows them: two functions, which make its kernel and its image)
+
     def __init__(self, dom, cod, rule=None, inv=None, graph=None, partial=False, parts=None, inverse_of=None):
         self.dom, self.cod = _hold(dom), _hold(cod)
         self.rule, self.inv, self.graph, self.partial = rule, inv, graph, partial
@@ -5652,6 +5654,8 @@ def Image(f):
         if targets and isinstance(targets[0], (_MFFMat, _MFFPoly)):
             return _MGraphImage(targets, universe=Parent(targets[0]))
         return _set(targets, derived=True)
+    if isinstance(f, MMap) and f.ends is not None:
+        return f.ends[1]()
     raise MagmaError("Image of this map is not supported yet", "'Image'")
 
 
@@ -6377,7 +6381,7 @@ def _div1(a, b, pos, op):
         return a * b._inverse()
     if _is_perm_group(a) or _is_perm_group(b):
         if _is_perm_group(a) and _is_perm_group(b):
-            raise MagmaError("a quotient of permutation groups is not supported yet", "'%s'" % op, True, pos)
+            return _groups().by_normal(a, b, pos)
         raise _bad_types(op, (a, b), pos)
     if _fun_matrices(a, b):
         return _ratfun().matrix_binary(op, a, b, pos)
@@ -16458,7 +16462,9 @@ def Order(x):
     if isinstance(x, _AbGroup):
         return x._magma_card()
     if isinstance(x, _AbElt):
-        return _math.lcm(*(d // _math.gcd(c, d) for c, d in zip(x.v, x.A.invs)))
+        if any(c and not d for c, d in zip(x.v, x.A.invs)):
+            return 0  # (infinite, as Magma says it)
+        return _math.lcm(*(d // _math.gcd(c, d) for c, d in zip(x.v, x.A.invs) if d))
     if isinstance(x, _MResElt):
         return x._magma_order()
     if isinstance(x, _MPerm):
@@ -17129,6 +17135,8 @@ def Index(s, x):
     pg = (_MSymGroup, _MDihedralGroup)
     if (isinstance(s, pg) or _is_perm_group(s)) and (isinstance(x, pg) or _is_perm_group(x)):
         return _groups().index(s, x)
+    if isinstance(s, _AbGroup) and isinstance(x, _AbGroup):
+        return _made().index(s, x)
     return _index_of("Index", s, x)
 
 
@@ -17981,6 +17989,8 @@ def _invariant_group(invs):
 
 
 def TorsionSubgroup(E):
+    if isinstance(E, _AbGroup) and 0 not in E.invs:
+        return E
     if not hasattr(E, "torsion_order"):
         # (of an abelian group, or another structure Magma takes: not a Python exception)
         t = _type_name(E)
@@ -19424,6 +19434,9 @@ def Generators(V):
     if _is_perm_group(V) and getattr(V, "computed", False):
         V.public_gens()  # Only the trivial computed subgroup has known generators.
         return MSet([], "set", V)
+    if isinstance(V, _AbGroup):
+        V.show("'Generators'")
+        return MSet([V._gen(i) for i in range(1, len(V.invs) + 1)], "set", V)
     if not isinstance(V, _MVectorSpace):
         raise MagmaError("Generators of a %s is not supported yet" % _type_of(V), "'Generators'")
     return MSet(_unit_vectors("Generators", V), "set", V)
@@ -19969,12 +19982,14 @@ for _name in ("Points", "RationalPoints"):
 
 
 # what these say of an abelian group needs its invariants only
-_OF_ABELIAN = frozenset("Exponent FactoredOrder IsCyclic IsElementaryAbelian IsNilpotent IsPerfect IsSimple IsSoluble IsTrivial".split())
+_OF_ABELIAN = frozenset("Exponent FactoredOrder IsCyclic IsElementaryAbelian IsNilpotent IsPerfect IsSimple IsSoluble IsTrivial Rep Representative".split())
 
 
 def _groups_intrinsic(name):
     """The intrinsic `name` of lib/_magma_groups_more.py, loaded at the first call of one of them."""
     def intrinsic(*args):
+        if len(args) == 1 and name == "NumberOfGenerators" and isinstance(args[0], _AbGroup):
+            return Ngens(args[0])
         if len(args) == 1 and name in _OF_ABELIAN and isinstance(args[0], _AbGroup):
             import _magma_constructors
             return _magma_constructors.abelian_question(name, args[0])
@@ -20034,6 +20049,8 @@ def VerticalJoin(A, B):
 
 
 def DirectSum(A, B):
+    if isinstance(A, _AbGroup) and isinstance(B, _AbGroup):
+        return _made().direct_sum(A, B)
     import _magma_matrix
     return _magma_matrix.DirectSum(A, B)
 
@@ -21127,6 +21144,8 @@ def Kernel(A):
     elif isinstance(A, _smat.Matrix) and A._base in (_sa.ZZ, _sa.QQ):
         B = A.left_kernel().basis_matrix()
         K = _MSubspace(_MVectorSpace(A._base, A.nrows()), [[int(x) if A._base is _sa.ZZ else _Fraction(x) for x in r] for r in B._rows])
+    elif isinstance(A, MMap) and A.ends is not None:
+        return A.ends[0]()
     else:
         raise MagmaError("Kernel of a %s is not supported yet" % _type_of(A), "'Kernel'")
     if K._full():
@@ -21547,7 +21566,7 @@ class _MPerm:
         if isinstance(i, int) and not isinstance(i, bool) and 1 <= i <= self.G.n:
             return self.images[i - 1]
         if _is_perm_group(i):
-            raise MagmaError("the conjugate of a permutation group is not supported yet", "'^'", True)
+            return _groups().conjugate(i, self)
         raise MagmaError("Cannot apply permutation to this object", "'^'", True)
 
     def _order(self):
@@ -21891,7 +21910,7 @@ def _orbit(G, x):
 @_signature("Stabilizer", "GrpPerm", "RngIntElt", ret="GrpPerm")
 def _stabilizer(G, x):
     """The stabilizer of a point (its generators Sagebrush's own)."""
-    return _own_gens(_groups().stabilizer(G, x))
+    return _groups().stabilizer(G, x)
 
 
 def _own_gens(H):
@@ -21904,7 +21923,7 @@ def _own_gens(H):
 @_signature("Stabiliser", "GrpPerm", "RngIntElt", ret="GrpPerm")
 def _stabiliser(G, x):
     """Stabilizer's other spelling, as Magma has both."""
-    return _own_gens(_groups().stabilizer(G, x, "Stabiliser"))
+    return _groups().stabilizer(G, x, "Stabiliser")
 
 
 @_signature("IsTransitive", "GrpPerm", ret="BoolElt")
@@ -21928,7 +21947,7 @@ def _is_solvable(G):
 @_signature("DerivedSubgroup", "GrpPerm", ret="GrpPerm")
 def _derived_subgroup(G):
     """The commutator subgroup (its generators Sagebrush's own)."""
-    return _own_gens(_groups().derived_subgroup(G))
+    return _groups().derived_subgroup(G)
 
 
 @_signature("IsAbelian", "GrpAb", ret="BoolElt")
@@ -21948,12 +21967,12 @@ def _direct_product(G, H):
     product = _groups().direct_product(G, H)
     maps = _ValueNotModelled("DirectProduct's embeddings are not supported yet", "'DirectProduct'")
     maps.at_assign = True
-    return _multi([product, maps, maps])
+    return _multi([product, maps, maps], show=1)
 
 
 @_signature("Center", "GrpPerm", ret="GrpPerm")
 def _center(G):
-    return _groups()._SmallGroup(G).center()
+    return Centre(G)
 
 
 @_signature("Normalizer", "GrpPerm", "GrpPerm", ret="GrpPerm")
@@ -22127,9 +22146,12 @@ def IsIsomorphic(A, B):
     raise MagmaError("IsIsomorphic of a %s and a %s is not supported yet" % (_type_of(A), _type_of(B)), "'IsIsomorphic'")
 
 
+@_signature("Identity", "GrpAb", ret="GrpAbElt")
 @_signature("Identity", "GrpPerm", ret="GrpPermElt")
 def _identity(G):
     """The identity element of the group G."""
+    if isinstance(G, _AbGroup):
+        return Zero(G)
     return G._identity()
 
 
