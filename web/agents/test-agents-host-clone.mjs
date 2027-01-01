@@ -210,6 +210,107 @@ try {
   ok("HC-one-left", await seen(`document.querySelectorAll(${JSON.stringify(card())}).length === 1`), "its card goes, the other stays");
   asked.length = 0; await press(no("c2222bbbb"));
   ok("HC-decline", JSON.stringify(decided()) === '[["clone.decline",{"id":"c2222bbbb"}]]' && await seen(`!document.querySelector("#host-clones") && !/Waiting for you/.test(${text("#threads")})`), "declined: gone from the chat and the list", decided());
+
+  // ---- several of one agent, alike but for name and reason: one card with every name and reason, one press; each still decided by
+  //      its own id and sha
+  {
+    // (`run`: the next ones are others, though they have the ids of those before: what was unticked is remembered by id and sha)
+    let run = 1;
+    const shaOf = (n) => `${run}00dddd${n}`.repeat(8), one = at["clone.approve"], own = (n, facts = {}, more = {}) => reqOf(`d${n}00dddd${n}`.slice(0, 9), { reason: `Pack ${n}`, wider: [], reaches: { proj: ["builder", "lead"] }, sha: shaOf(n), ...more }, { source: { ...lead, model: null, effort: null, open: null }, handle: `pack-${n}`, tags: ["proj"], sensors: null, summary: false, ...facts });
+    const ids = (l) => l.map((n) => `d${n}00dddd${n}`.slice(0, 9)).join(" "), all = (n) => ({ sha: shaOf(n), tags: ["proj"], summary: false, sensors: false }), approved = (...l) => JSON.stringify(l.map((n) => ["clone.approve", { id: ids([n]), ...all(n) }]));
+    const shows = (...l) => seen(`JSON.stringify([...document.querySelectorAll(${JSON.stringify(card())})].map((c) => c.dataset.clone)) === ${JSON.stringify(JSON.stringify(l.map((x) => ids(x))))}`), names = (k) => `${card(ids(k))} .clq-scroll`;
+    // (its buttons wait a moment on a card just drawn)
+    const pressOn = async (q, n) => { await until(`document.querySelector(${JSON.stringify(q)})?.disabled === false`); await press(q, n); };
+    // (each one made has the tag too, so the next could write to it: news to its request, by this press)
+    const make = () => { let n = 0; answer("clone.approve", (p) => { const q = find(p.id), handle = q.facts.handle; q.state = "approved"; n++; for (const x of reqs) x.reaches = { proj: [...x.reaches.proj, handle] }; reqs = reqs.filter((x) => x !== q); changed(); return { result: { conversation: C, handle, tags: p.tags, summary: false, sensors: 0, sensorsLeft: 0 } }; }); return () => n; };
+    make();
+    reqs = [own(1), own(2), own(3), own(4, { tags: ["proj", "secret"] }, { wider: ["secret"], reaches: { proj: ["builder", "lead"], secret: ["vault"] } })]; changed();
+    ok("HC-many", await shows([1, 2, 3], [4]) && /^@lead asks for 3 clones of itself\n/.test(await words(ids([1, 2, 3]))) && (await ev(text(`${card(ids([1, 2, 3]))} .clq-row`))).replace(/\s+/g, " ") === "Decline all 3 Approve all 3", "three that ask for the same are one card; one that wants more has its own", await words(""));
+    const sight = `(() => { const b = document.querySelector("#host-clones .clq-many .clq-scroll").getBoundingClientRect(); return [...document.querySelectorAll("#host-clones .clq-one")].every((x) => { const r = x.getBoundingClientRect(); return r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 2 && r.bottom <= innerHeight; }); })()`;
+    ok("HC-many-names", /@pack-1 Pack 1[^]*@pack-2 Pack 2[^]*@pack-3 Pack 3/.test(await ev(text(names([1, 2, 3])))) && await ev(sight), "each one's name and reason stands on it, nothing to open", await ev(text(names([1, 2, 3]))));
+    asked.length = 0; await press(`${names([1, 2, 3])} .clq-one:nth-of-type(2) input`);
+    ok("HC-many-fewer", (await ev(text(yes(ids([1, 2, 3]))))) === "Approve 2" && (await ev(text(no(ids([1, 2, 3]))))) === "Decline 2", "one unticked: the buttons say how many", await ev(text(`${card(ids([1, 2, 3]))} .clq-row`)));
+    await pressOn(yes(ids([1, 2, 3])), 2);
+    ok("HC-many-approve", await seen(`/2 cloned: @pack-1, @pack-3\\. They wait/.test(document.body.innerText)`) && JSON.stringify(decided()) === approved(1, 3), "one press approves the two, each by its own sha, once though pressed twice", decided());
+    ok("HC-many-left", await shows([2], [4]) && /asks to clone itself as @pack-2/.test(await words(ids([2]))) && (await ev(text(yes(ids([2]))))) === "Approve", "…and the other waits, a card as ever", await words(""));
+    // (one that changed meanwhile, and one the host refuses: the others are made)
+    run++;
+    asked.length = 0; reqs = [own(5), own(6), own(7), own(8)]; changed(); await shows([5, 6, 7, 8]);
+    { const real = at["clone.approve"]; answer("clone.approve", (p) => { if (p.id === ids([7])) return { error: { code: -32000, message: "that name is taken" } }; asked.pop(); if (p.id === ids([5])) find(ids([6])).reaches = { proj: ["builder", "lead", "stranger"] }; return real(p); }); }
+    await pressOn(yes(ids([5, 6, 7, 8])));
+    ok("HC-many-some", await seen(`/2 cloned: @pack-5, @pack-8|2 of 4 cloned: @pack-5, @pack-8/.test(document.body.innerText)`) && !decided().some(([, p]) => p.id === ids([6])) && await shows([6], [7]) && await seen(`/it changed since it was shown here/.test(${text(card(ids([6])))}) && /that name is taken/.test(${text(card(ids([7])))})`), "one that changed isn't approved, one refused says why, the others are made", [decided(), await words(ids([6])), await words(ids([7]))]);
+    // (while they're being made the card stays, and a second press does nothing)
+    make(); asked.length = 0; reqs = [own(1), own(2)]; changed(); await shows([1, 2]);
+    { const real = at["clone.approve"]; let go; const gate = new Promise((f) => { go = f; }); at["clone.approve"] = async (p) => { if (p.id === ids([2])) await gate; return real(p); };
+      await pressOn(yes(ids([1, 2]))); await until(`document.querySelector('${yes(ids([1, 2]))}')?.disabled`); await sleep(600);
+      const still = await shows([1, 2]) && await ev(`document.querySelector('${yes(ids([1, 2]))}').disabled && document.querySelector('${no(ids([1, 2]))}').disabled`), l = JSON.stringify(decided()); go();
+      ok("HC-many-busy", still && l === approved(1) && await seen(`!document.querySelector("#host-clones")`) && JSON.stringify(decided()) === approved(1, 2), "half made, the card is as it was, its buttons off; then it goes", [still, l, decided()]); }
+    // (on a phone)
+    const dozen = Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (n > 9 ? { ...own(n % 10), id: `e${n}00eee${n}`.slice(0, 9), sha: `e${n}00eee${n}`.slice(1, 9).repeat(8), facts: { ...own(1).facts, handle: `pack-${n}` } } : own(n)));
+    reqs = dozen; changed(); await seen(`document.querySelectorAll(${JSON.stringify(card())}).length === 1 && document.querySelectorAll("#host-clones .clq-one").length === 12`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(600);
+    ok("HC-many-phone", await ev(`(() => { const b = document.getElementById("host-clones"), r = document.querySelector('${yes("")}').getBoundingClientRect(); return b.scrollHeight <= b.clientHeight && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.width > 0; })()`) && await ev(sight) && (await ev(text(yes("")))) === "Approve all 12", "a dozen, on a phone: every name and reason and the button in sight, nothing scrolled", await words(""));
+    if (process.env.SHOTS) (await import("node:fs")).writeFileSync(join(process.env.SHOTS, "clones-phone.png"), Buffer.from((await send("Page.captureScreenshot", {})).data, "base64"));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(600);
+    if (process.env.SHOTS) (await import("node:fs")).writeFileSync(join(process.env.SHOTS, "clones.png"), Buffer.from((await send("Page.captureScreenshot", {})).data, "base64"));
+    asked.length = 0; make(); await pressOn(yes(""));
+    ok("HC-many-dozen", await seen(`/12 cloned: @pack-1, /.test(document.body.innerText) && !document.querySelector("#host-clones")`) && JSON.stringify(decided().map(([m, p]) => [m, p.id, p.sha])) === JSON.stringify(dozen.map((x) => ["clone.approve", x.id, x.sha])), "one press: all twelve, each by its own sha", decided());
+    reqs = [own(1), own(2), own(3)]; changed(); await shows([1, 2, 3]); asked.length = 0; await pressOn(no(ids([1, 2, 3])));
+    ok("HC-many-decline", await seen(`!document.querySelector("#host-clones")`) && JSON.stringify(decided()) === JSON.stringify([1, 2, 3].map((n) => ["clone.decline", { id: ids([n]) }])), "one press declines all three", decided());
+    // (one alone)
+    reqs = [own(1), own(2), own(3)]; changed(); await shows([1, 2, 3]); asked.length = 0; await sleep(1100); await press(`${names([1, 2, 3])} .clq-one:nth-of-type(2) .clq-out`);
+    ok("HC-many-one-out", await shows([1, 3]) && JSON.stringify(decided()) === JSON.stringify([["clone.decline", { id: ids([2]) }]]), "one alone is declined, the others stay", decided());
+    // (one more comes: the card is another, its button waits; what was pressed for the old one approves nothing, and one that comes
+    //  while the pressed ones are being made isn't among them)
+    make(); asked.length = 0; reqs.push(own(4)); reqs = reqs.filter((x) => x.state === "waiting"); await until(`!document.querySelector('${yes(ids([1, 3]))}').disabled`);
+    const spot = await post(yes(ids([1, 3]))); changed(); await shows([1, 3, 4]); const off1 = await ev(`document.querySelector('${yes(ids([1, 3, 4]))}').disabled`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 });
+    await sleep(300); ok("HC-many-later", off1 && decided().length === 0, "one more comes: the card is made anew and its button waits; a press just then approves nothing", [off1, decided()]);
+    { const real = at["clone.approve"]; let first = true; at["clone.approve"] = (p) => { if (first) { first = false; reqs.push(own(5)); changed(); } return real(p); }; }
+    await pressOn(yes(ids([1, 3, 4])));
+    ok("HC-many-slips", await shows([5]) && JSON.stringify(decided()) === approved(1, 3, 4), "one that comes while they're made isn't approved with them", decided());
+    // (what the person unticked stays so as the card is made anew: one of them, and what's under Details for all of them)
+    make(); asked.length = 0; reqs = [own(1), own(2)]; changed(); await shows([1, 2]); await press(`${names([1, 2])} .clq-one:nth-of-type(2) input`);
+    reqs.push(own(3)); changed(); await shows([1, 2, 3]);
+    { const said = await ev(text(yes(ids([1, 2, 3])))); await pressOn(yes(ids([1, 2, 3])));
+      ok("HC-many-unticked", said === "Approve 2" && await shows([2]) && JSON.stringify(decided()) === approved(1, 3), "one unticked, and another comes: it's unticked still, and isn't approved", [said, decided()]); }
+    {
+      const more = { summary: true, sensors: [{ title: "disk", kind: "script", sha: "ab".repeat(32) }] }, at3 = (k) => `${card(ids(k))} details .clq-tick`, boxes = (k) => ev(`[...document.querySelectorAll('${at3(k)} input')].map((x) => x.checked).join()`);
+      reqs = [own(4, more)]; changed(); await shows([4]); asked.length = 0;
+      const was = await boxes([4]);
+      await ev(`(document.querySelector('${card(ids([4]))} details').open = true)`); for (const i of [1, 2, 3]) await press(`${at3([4])}:nth-of-type(${i}) input`);
+      const one1 = await boxes([4]); reqs.push(own(5, more)); changed(); await shows([4, 5]);
+      const off = await boxes([4, 5]); reqs.push(own(6, more)); changed(); await shows([4, 5, 6]);
+      const then = await boxes([4, 5, 6]); await sleep(1100); await press(`${names([4, 5, 6])} .clq-one:nth-of-type(1) .clq-out`); await shows([5, 6]);
+      const fewer = await boxes([5, 6]); await sleep(1100); await press(`${names([5, 6])} .clq-one:nth-of-type(1) .clq-out`); await shows([6]);
+      const last = await boxes([6]); asked.length = 0; await pressOn(yes(ids([6])));
+      ok("HC-many-tags-off", was === "true,true,true" && [one1, off, then, fewer, last].every((x) => x === "false,false,false") && await seen(`!document.querySelector("#host-clones")`) && JSON.stringify(decided()) === JSON.stringify([["clone.approve", { id: ids([6]), ...all(6), tags: [] }]]), "a tag, the summary and the sensors unticked under Details of one alone, others come and go: unticked still, and not given", [was, one1, off, then, fewer, last, decided()]);
+    }
+    run++;
+    // (no answer to the second: the two after it aren't sent, and that's said. The page's own wait for an answer is over at once)
+    await ev(`(() => { const t = window.setTimeout; window.waits = []; window.waitsBack = () => { window.setTimeout = t; }; window.setTimeout = (f, ms, ...a) => { if (ms === 30000) waits.push(f); return t(f, ms, ...a); }; return true; })()`);
+    asked.length = 0; reqs = [own(1), own(2), own(3), own(4)]; changed(); await shows([1, 2, 3, 4]);
+    { const real = at["clone.approve"]; at["clone.approve"] = (p) => { if (p.id !== ids([2])) return real(p); asked.push(["clone.approve", p]); return new Promise(() => {}); }; }
+    await pressOn(yes(ids([1, 2, 3, 4]))); for (const t = Date.now(); decided().length < 2 && Date.now() - t < 10000; ) await sleep(20);
+    await ev(`(waits.at(-1)(), waitsBack(), true)`);
+    ok("HC-many-unsent", await shows([2, 3, 4]) && await seen(`/@pack-2: Not approved: .* didn't answer in time, so it may be: look at its chats\\. 2 more not sent\\./.test(${text(card(ids([2, 3, 4])))})`) && JSON.stringify(decided()) === approved(1, 2), "one gets no answer: those after it aren't sent, and the card says so", [decided(), await words("")]);
+    make();
+    // (a single fact differs)
+    for (const [what, x] of [["model", { source: { ...lead, model: "claude-haiku-5-5", effort: null, open: null } }], ["sensors", { sensors: [{ title: "disk", kind: "script", sha: "ab".repeat(32) }] }], ["tags", { tags: [] }]]) {
+      reqs = []; changed(); await seen(`!document.querySelector("#host-clones")`); reqs = [own(1), own(2, x)]; changed();
+      ok("HC-many-differs", await shows([1], [2]), `only the ${what} another: two cards`, await words(""));
+    }
+    // (what can't be seen in a reason is said; one too long for the card: the rest is shown before there's an Approve)
+    reqs = [own(1, {}, { reason: "Pack\u200b one\u202e" }), own(2, {}, { reason: "word ".repeat(199) }), own(3, {}, { reason: "word ".repeat(199) }), own(6, {}, { reason: "word ".repeat(199) }), own(7, {}, { reason: "the last" })]; changed(); await shows([1, 2, 3, 6, 7]);
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); reqs[0].reason += "!"; reqs[0].sha = "ab".repeat(32); changed(); await sleep(600); asked.length = 0;
+    const k5 = ids([1, 2, 3, 6, 7]), says = () => ev(text(yes(k5)));
+    ok("HC-many-unseen", (await words(k5)).includes("Pack\\u{200b} one\\u{202e}!"), "signs that can't be seen are said", await words(k5));
+    const first = await says(); let n = 0; while ((await says()) === "Show the rest" && n++ < 40) await pressOn(yes(k5));
+    ok("HC-many-rest", first === "Show the rest" && n > 0 && (await says()) === "Approve all 5" && decided().length === 0 && await ev(`(() => { const r = document.querySelector('${yes(k5)}').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; })()`), "long reasons: Approve only once the last was in sight, the button in view all the while", [first, n, await says()]);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    reqs = []; changed(); await seen(`!document.querySelector("#host-clones")`);
+    at["clone.approve"] = one;
+  }
   reqs = [reqOf("c3333cccc")]; changed(); await until(`!!document.querySelector('${card("c3333cccc")}')`); asked.length = 0;
   for (const i of [1, 2]) await press(`${card("c3333cccc")} > .clq-tick:nth-of-type(${i}) input`);
   await ev(`(document.querySelector('${card("c3333cccc")} details').open = true)`); await press(`${card("c3333cccc")} details .clq-tick input`);

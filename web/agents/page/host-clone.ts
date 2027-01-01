@@ -5,6 +5,9 @@
 //     ticked, and goes in only if the person ticks it (with the last, there's no approving without); the rest is behind Details. Approving names the request's sha256 as the host gave it with what's shown:
 //     anything different since, and the host makes nothing. Whom its tags reach isn't part of that, so the request is
 //     asked for once more as the person presses: if it isn't what the card shows, it's shown anew, and nothing is approved.
+//     Several of one agent that ask for the same, but for name and reason, and for nothing beyond it, are one card, with
+//     every name and reason on it: one press approves those ticked, each by its own id and sha256 as shown, once all of
+//     them were in sight. One that comes later makes the card anew, and its button waits a moment.
 //   - the person's own: Clone… in the ⋯ menu of a chat on a host.
 // Shown only where the host has cloning on. Off, or a host from before it: no card, no menu item, and nothing else of
 // the page changes.
@@ -73,6 +76,8 @@ const folderName = (v: unknown) => {
   }
   return `${s}"`;
 };
+/** An agent's words with what can't be seen in them made visible: said as the character's number */
+const plain = (v: string) => v.replace(/\r\n?/g, "\n").trim().replace(new RegExp(UNSEEN.source, "gu"), (c) => (c === "\n" ? c : `\\u{${c.codePointAt(0)!.toString(16)}}`));
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 /** A tag as the person knows it: a project by its name. */
 const isProject = (t: string) => calledTag(t) !== t, tagged = (t: string) => (isProject(t) ? `the project ${calledTag(t)}` : `the tag ${t}`), tagTick = (t: string) => (isProject(t) ? `In ${tagged(t)}` : `Tag ${t}`);
@@ -91,7 +96,7 @@ export function requestOf(v: unknown): Request | null {
     ...(sensors ?? []).flatMap((x) => left(x, ["title", "kind", "sha"], `sensor ${text(x.title, 100)}: `))];
   if ([...more, ...left(open ?? {}, [])].some(([, x]) => x.length > FACT_MAX) || [f.requester, f.source].some((x) => folderName(x.folder).length > FACT_MAX)) return null;
   return {
-    id: v.id, sha: v.sha, reason: typeof v.reason === "string" ? v.reason.replace(/[^\P{C}\n]/gu, " ").trim().slice(0, 1000) : "", expires: Number(v.expires) || 0, requester,
+    id: v.id, sha: v.sha, reason: typeof v.reason === "string" ? plain(v.reason.length > 1000 ? `${v.reason.slice(0, 1000)}…` : v.reason) : "", expires: Number(v.expires) || 0, requester,
     source: { ...party(f.source), ...may(f.source), model: text(f.source.model, 100), effort: text(f.source.effort, 40), open }, freer: f.freer,
     // (by both: what the host marked, and what the tags themselves say)
     handle: text(f.handle, 40), tags, wider: tags.filter((t) => list(v.wider).includes(t) || !requester.tags.includes(t)), summary: f.summary === true,
@@ -115,8 +120,11 @@ const tick = (label: string, checked: boolean, about: Said = "") => { const box 
 
 let A: Cloner | null = null;
 const hosts = new Map<string, Its>();
-/** the cards drawn, by request: what's ticked on one stays while it's the same request */
-const cards = new Map<string, { host: string; chat: string; as: string; el: HTMLElement }>();
+type Card = { host: string; chat: string; ids: string[]; as: string; el: HTMLElement };
+/** the cards drawn, by their requests: what's ticked on one stays while they're the same */
+const cards = new Map<string, Card>();
+/** those of several being decided: each stays as it is till all of its requests have their answer */
+const held = new Set<Card>();
 /** when a card last came, went or was drawn anew: a press meant for what was there before decides nothing */
 let moved = 0;
 const shift = () => { moved = Date.now(); };
@@ -124,7 +132,18 @@ const shift = () => { moved = Date.now(); };
 const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(shift);
 /** why the host refused, by request: said on its card, and on the one drawn in its place */
 const refusals = new Map<string, string>();
-const refusal = (id: string, why: string) => { refusals.set(id, why); const n = cards.get(id)?.el.querySelector(".clq-note"); if (n) n.textContent = why; };
+const refusal = (id: string, why: string) => { refusals.set(id, why); for (const c of cards.values()) if (c.ids.includes(id)) c.el.dispatchEvent(new Event("refused")); };
+
+/** what the person took a tick off, by request (its id and its sum): off on every card drawn for it after, too */
+const offs = new Map<string, Set<string>>();
+const offKey = (q: Request) => `${q.id} ${q.sha}`;
+const setOff = (qs: Request[], what: string, off: boolean) => { for (const q of qs) { const k = offKey(q), l = offs.get(k) ?? new Set(); if (off) l.add(what); else l.delete(what); if (l.size) offs.set(k, l); else offs.delete(k); } };
+/** A box that comes ticked, unless the person took that tick off for one of these: then for all of them, a new one among them. */
+const keepsOff = (box: HTMLInputElement, qs: Request[], what: string) => {
+  if (!box.checked) return;
+  if (qs.some((q) => offs.get(offKey(q))?.has(what))) { box.checked = false; setOff(qs, what, true); }
+  box.addEventListener("change", () => setOff(qs, what, !box.checked));
+};
 
 /** A host's requests are only ever for its own chats, whatever it says. */
 const isIts = (host: string, chat: string) => A?.of(chat)?.record.id === host;
@@ -138,7 +157,7 @@ export function cloneHost(id: string, link: HostLink): () => void {
   hosts.set(id, h);
   link.notify.add(told); link.state.add(opened);
   opened();
-  return () => { link.notify.delete(told); link.state.delete(opened); hosts.delete(id); clearTimeout(h.retry); h.n++; for (const [k, c] of cards) if (c.host === id) { c.el.remove(); cards.delete(k); refusals.delete(k); } draw(); };
+  return () => { link.notify.delete(told); link.state.delete(opened); hosts.delete(id); clearTimeout(h.retry); h.n++; for (const c of held) if (c.host === id) held.delete(c); for (const [k, c] of cards) if (c.host === id) { c.el.remove(); cards.delete(k); for (const x of c.ids) refusals.delete(x); } draw(); };
 }
 const call = (h: Its, m: string, p: unknown): Promise<Reply> => (h.link.client ? h.link.client.call(m, p, CALL_MS) : Promise.resolve({ closed: { code: 1006, reason: h.link.down ?? "not connected" } }));
 
@@ -181,16 +200,28 @@ let shownFor = "";
 function draw(again = false) {
   const chat = state.current, l: HTMLElement[] = [];
   if (chat !== shownFor) { shownFor = chat; again = true; }
-  for (const [id, h] of hosts) for (const w of h.waiting) {
-    if (w.chat !== chat || !isIts(id, chat)) continue;
-    if (again || !h.tried.has(w.id)) void get(id, h, w);
-    const q = h.whole.get(w.id);
-    if (!q) continue;
-    const as = JSON.stringify(q), had = cards.get(w.id);
-    if (had?.as !== as) cards.set(w.id, { host: id, chat, as, el: card(id, h, w, q) });
-    l.push(cards.get(w.id)!.el);
+  const own = [...held].filter((c) => c.chat === chat);
+  l.push(...own.map((c) => c.el));
+  for (const [id, h] of hosts) {
+    // (those that ask for the same stand together, where the first of them came)
+    const alike = new Map<string, Request[]>();
+    for (const w of h.waiting) {
+      if (w.chat !== chat || !isIts(id, chat)) continue;
+      if (again || !h.tried.has(w.id)) void get(id, h, w);
+      const q = h.whole.get(w.id);
+      if (!q || own.some((c) => c.ids.includes(w.id))) continue;
+      const k = sameAs(q) ?? w.id;
+      alike.set(k, [...(alike.get(k) ?? []), q]);
+    }
+    for (const qs of alike.values()) {
+      const ids = qs.map((q) => q.id), k = ids.join(" "), as = JSON.stringify(qs);
+      if (cards.get(k)?.as !== as) { const c: Card = { host: id, chat, ids, as, el: null! }; c.el = card(id, h, c, qs); cards.set(k, c); }
+      l.push(cards.get(k)!.el);
+    }
   }
-  for (const [k, c] of cards) if (![...hosts.values()].some((h) => h.waiting.some((w) => w.id === k))) { cards.delete(k); refusals.delete(k); }
+  const waits = new Set([...hosts.values()].flatMap((h) => h.waiting.map((w) => w.id)));
+  for (const [k, c] of cards) if (!held.has(c) && !c.ids.every((x) => waits.has(x))) cards.delete(k);
+  for (const x of refusals.keys()) if (!waits.has(x)) refusals.delete(x);
   let box = document.getElementById("host-clones");
   if (!l.length) { if (box) { box.remove(); sizes?.disconnect(); shift(); } return; }
   if (!box) { box = el("div", { id: "host-clones", onscroll: shift }); document.querySelector(".composer-wrap")?.prepend(box); }
@@ -201,8 +232,15 @@ function draw(again = false) {
   shift();
 }
 
-function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
-  const s = q.source, own = s.conversation === q.requester.conversation, host = A?.of(w.chat)?.record.name ?? "its computer";
+const itself = (q: Request) => q.source.conversation === q.requester.conversation;
+/** What a request asks for but for its name, its reason and its time: those with the same may be decided together. Null for
+ *  one with something the person must tick, or see, for itself. */
+const sameAs = ({ id: _i, sha: _s, reason: _r, handle: _h, expires: _e, ...q }: Request): string | null => (q.freer || q.wider.length || q.more.length || (q.summary && q.source.conversation !== q.requester.conversation) ? null : JSON.stringify(q));
+const nameOf = (q: Request) => (q.handle ? `@${q.handle}` : "without a name");
+
+/** The card of one request, or of several that ask for the same (sameAs). */
+function card(id: string, h: Its, me: Card, qs: Request[]): HTMLElement {
+  const q = qs[0], many = qs.length > 1, s = q.source, own = itself(q), host = A?.of(me.chat)?.record.name ?? "its computer";
   const runs = A?.runs(id, s.agent, s.model || undefined, s.effort || undefined), model = runs?.model || s.model || "", tools = s.open ? list(s.open.tools) : [];
   const near = q.tags.filter((t) => !q.wider.includes(t));
   // (none: said in words, or it would look like nothing to say)
@@ -216,64 +254,107 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   const sum = q.summary ? tick(own ? "Start it with the end of this chat" : `Also give it the end of the chat ${called(s)}`, own, own ? "" : `${called(q.requester)} asked for this. It could ask the clone about it.`) : null;
   const tags = near.map((t) => ({ t, ...tick(tagTick(t), true, names(t).length ? `writes to ${names(t).join(", ")}` : "") }));
   const sens = q.sensors?.length ? tick(`Copy its ${q.sensors.length === 1 ? "sensor" : `${q.sensors.length} sensors`}`, true, "Each asks for your approval again.") : null;
+  for (const x of tags) keepsOff(x.box, qs, `tag ${x.t}`);
+  if (sum) keepsOff(sum.box, qs, "summary");
+  if (sens) keepsOff(sens.box, qs, "sensors");
   const rows: [string, Said][] = [
     ["Asked by", [`${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, ${inWords(q.requester.tags) || "tags none"}; ${does(q.requester)}, in `, place(q.requester.folder)]],
     ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, ${inWords(s.tags) || "tags none"}`],
     ["Agent", AGENT_NAMES[s.agent]], ["Model", s.model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : model ? `${model} (its default)` : "its default"], ["Thinking", s.effort || (runs?.effort ? `${runs.effort} (its default)` : "its default")], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder && [place(s.folder)]],
     ...(s.open ? Object.entries(s.open).map(([k, v]) => [`Open model: ${text(k, 40)}`, text(typeof v === "string" ? v : JSON.stringify(v), FACT_MAX)] as [string, string]) : []),
     ...q.wider.filter((t) => names(t).length > 12).map((t) => [isProject(t) ? tagTick(t) : `Has ${tagged(t)}`, names(t).join(", ")] as [string, string]),
-    ["Its handle", q.handle ? `@${q.handle}` : "none"],
+    ...(many ? [] : [["Its handle", q.handle ? `@${q.handle}` : "none"] as [string, string]]),
     ["Sensors", q.sensors === null ? "not asked for" : q.sensors.length ? q.sensors.map((x) => `${x.title} (${x.kind}, ${x.sha.slice(0, 12)})`).join("\n") : "it has none"],
     ["Not copied", "messages, watches, open questions"],
     ...q.more,
-    ["Good until", q.expires ? new Date(q.expires).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : ""], ["Request", `${q.id}, ${q.sha.slice(0, 16)}`],
+    ["Good until", qs.every((x) => x.expires) ? new Date(Math.min(...qs.map((x) => x.expires))).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : ""], [many ? "Requests" : "Request", qs.map((x) => `${x.id}, ${x.sha.slice(0, 16)}`).join("\n")],
   ];
-  const note = el("p", { className: "clq-note", textContent: refusals.get(q.id) ?? "" });
+  const each = many ? qs.map((x) => {
+    const box = el("input", { type: "checkbox", checked: true }), out = el("button", { type: "button", className: "clq-out", textContent: "×", title: `Decline this one: ${nameOf(x)}` });
+    keepsOff(box, [x], "it");
+    out.setAttribute("aria-label", out.title);
+    return { q: x, box, out, row: el("div", { className: "clq-one" }, el("label", {}, box, el("span", {}, el("b", { textContent: nameOf(x) }), " ", el("bdi", { textContent: x.reason }))), out) };
+  }) : [];
+  // (no Approve before the last one was in sight: all of them at once, or scrolled to; and a card just drawn waits a moment)
+  const rest = el("div", { className: "clq-scroll" }, ...each.map((x) => x.row)), born = performance.now();
+  let whole = !many;
+  const look = () => { const e = each.at(-1)?.row; if (whole || !e?.isConnected || !rest.clientHeight || e.getBoundingClientRect().bottom > rest.getBoundingClientRect().bottom + 2) return; whole = true; ready(); };
+  const note = el("p", { className: "clq-note" });
   note.setAttribute("role", "status");
   const yes = el("button", { type: "button", className: "primary", textContent: "Approve" }), no = el("button", { type: "button", textContent: "Decline" });
-  const ready = () => { yes.disabled = !!free && !free.box.checked; };
-  if (free) free.box.onchange = ready;
+  let busied = false;
+  const ready = () => {
+    yes.disabled = !!free && !free.box.checked;
+    if (!many) return;
+    const n = each.filter((x) => x.box.checked).length, which = n === qs.length ? `all ${n}` : String(n);
+    yes.textContent = `Approve ${which}`; no.textContent = `Decline ${which}`;
+    if (!whole) yes.textContent = "Show the rest";
+    yes.disabled = no.disabled = !n || busied || performance.now() - born < 1000;
+  };
+  for (const x of [...(free ? [free] : []), ...each]) x.box.onchange = ready;
   ready();
-  const decide = async (e: MouseEvent, method: "clone.approve" | "clone.decline") => {
+  if (many) { setTimeout(ready, 1050); rest.onscroll = look; if (typeof ResizeObserver !== "undefined") new ResizeObserver(look).observe(rest); }
+  const why0 = () => { note.textContent = qs.filter((x) => refusals.has(x.id)).map((x) => (many ? `${nameOf(x)}: ` : "") + refusals.get(x.id)).join("\n"); };
+  why0();
+  const decide = async (e: MouseEvent, method: "clone.approve" | "clone.decline", only?: Request) => {
     // (the person's own press, and one meant for this card: not a script's, not a double click's second, nor one that
     //  was on its way as the cards changed places)
     if (!e.isTrusted || e.detail > 1 || Date.now() - moved < 400) return;
-    const approve = method === "clone.approve", busy = (on: boolean) => { for (const x of [yes, no, ...c.querySelectorAll("input")]) x.disabled = on; if (!on) ready(); };
-    busy(true); refusals.delete(q.id); note.textContent = "";
-    let r = await call(h, approve ? "clone.get" : method, { id: q.id }), sent = !approve;
-    if (approve && r.result) {
-      const v = (r.result as { request?: unknown }).request, now = requestOf(v);
-      // (another reaches a tag of it now, say: the card anew, nothing wider ticked. Decided since: the host says how)
-      if (now ? JSON.stringify(now) !== JSON.stringify(q) : isObj(v) && v.state === "waiting") {
-        busy(false);
-        if (now) h.whole.set(q.id, now);
-        draw(!now);
-        return refusal(q.id, "Not approved: it changed since it was shown here. Look again.");
+    const approve = method === "clone.approve", those = only ? [only] : many ? each.filter((x) => x.box.checked).map((x) => x.q) : [q];
+    if (approve && !whole) { rest.scrollBy({ top: Math.max(40, rest.clientHeight - 40) }); return; }
+    const busy = (on: boolean) => { busied = on; for (const x of [yes, no, ...each.map((x) => x.out), ...c.querySelectorAll("input")]) x.disabled = on; if (!on) ready(); };
+    busy(true); for (const x of those) refusals.delete(x.id); why0();
+    if (many) held.add(me);
+    // (a clone made by this press can be written to by the next one, by the tags they share: known here, no news)
+    const made: { handle: string; sensorsLeft: number }[] = [], news = (x: Request) => JSON.stringify({ ...x, reaches: Object.fromEntries(Object.entries(x.reaches).map(([t, l]) => [t, l.filter((n) => !made.some((m) => m.handle === n))])) });
+    const failed: [string, string][] = [];
+    for (const [i, x] of those.entries()) {
+      let r = await call(h, approve ? "clone.get" : method, { id: x.id }), sent = !approve;
+      if (approve && r.result) {
+        const v = (r.result as { request?: unknown }).request, now = requestOf(v);
+        // (another reaches a tag of it now, say: the card anew, nothing wider ticked. Decided since: the host says how)
+        if (now ? news(now) !== JSON.stringify(x) : isObj(v) && v.state === "waiting") {
+          if (now) h.whole.set(x.id, now);
+          failed.push([x.id, "Not approved: it changed since it was shown here. Look again."]);
+          if (many) continue;
+          busy(false); draw(!now);
+          return refusal(...failed[0]);
+        }
+        sent = true;
+        r = await call(h, method, { id: x.id, sha: x.sha, tags: [...tags, ...wide].filter((x) => x.box.checked).map((x) => x.t), summary: !!sum?.box.checked, sensors: !!sens?.box.checked, ...(free ? { freer: free.box.checked } : {}) });
       }
-      sent = true;
-      r = await call(h, method, { id: q.id, sha: q.sha, tags: [...tags, ...wide].filter((x) => x.box.checked).map((x) => x.t), summary: !!sum?.box.checked, sensors: !!sens?.box.checked, ...(free ? { freer: free.box.checked } : {}) });
+      const m = r.result as { conversation?: unknown; handle?: unknown; sensorsLeft?: unknown } | undefined;
+      if (approve && typeof m?.conversation === "string") made.push({ handle: text(m.handle, 40), sensorsLeft: Number(m.sensorsLeft) || 0 });
+      if (r.result) continue;
+      failed.push([x.id, `Not ${approve ? "approved" : "declined"}: ${r.timeout ? `${host} didn't answer in time${sent ? ", so it may be: look at its chats" : ""}` : text(why(r), 300)}.${!r.error && i < those.length - 1 ? ` ${those.length - 1 - i} more not sent.` : ""}`]);
+      // (no answer: the others aren't sent after it)
+      if (!r.error) break;
     }
-    busy(false);
-    const failed = r.result ? "" : `Not ${approve ? "approved" : "declined"}: ${r.timeout ? `${host} didn't answer in time${sent ? ", so it may be: look at its chats" : ""}` : text(why(r), 300)}.`;
-    const m = r.result as { conversation?: unknown; handle?: unknown; sensorsLeft?: unknown } | undefined;
-    if (approve && typeof m?.conversation === "string") toast(`Cloned${m.handle ? `: @${text(m.handle, 40)}` : ""}. It waits in the list for its first message.${Number(m.sensorsLeft) ? ` ${m.sensorsLeft} of its sensors couldn't be copied.` : ""}`, 6000);
+    if (!many) busy(false);
+    const left = made.reduce((n, x) => n + x.sensorsLeft, 0), called1 = made.filter((x) => x.handle).map((x) => `@${x.handle}`).join(", ");
+    if (made.length) toast(`${many ? `${made.length}${made.length < those.length ? ` of ${those.length}` : ""} cloned` : "Cloned"}${called1 && `: ${called1}`}. ${made.length > 1 ? "They wait" : "It waits"} in the list for ${made.length > 1 ? "their" : "its"} first message.${left ? ` ${left} of ${made.length > 1 ? "their" : "its"} sensors couldn't be copied.` : ""}`, 6000);
     await load(id, h);
-    if (!failed) return;
+    // (drawn anew from what waits now, not before that's known)
+    if (held.delete(me)) { cards.delete(me.ids.join(" ")); draw(); }
     // (said on the card while it's there, else where it can be seen)
-    if (h.waiting.some((x) => x.id === q.id)) { refusal(q.id, failed); } else toast(failed, 8000);
+    for (const [x, why] of failed) if (h.waiting.some((w) => w.id === x)) refusal(x, why); else toast(why, 8000);
   };
   yes.onclick = (e) => void decide(e, "clone.approve"); no.onclick = (e) => void decide(e, "clone.decline");
+  for (const x of each) x.out.onclick = (e) => void decide(e, "clone.decline", x.q);
   const dl = el("dl", {}, ...rows.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", {}, ...[v].flat())]));
-  const c = el("section", { className: "clq" },
-    el("p", { className: "clq-ask", textContent: `${called(q.requester)} asks to clone ${own ? "itself" : called(s)}${q.handle ? ` as @${q.handle}` : ""}` }),
-    el("p", { className: "clq-why", textContent: `“${q.reason}”` }),
+  // (open where there's something this page has no words for)
+  const details = el("details", { open: q.more.length > 0 }, el("summary", { textContent: "Details" }), ...tags.map((x) => x.row), ...(sum && own ? [sum.row] : []), ...(sens ? [sens.row] : []), dl);
+  if (many) rest.append(details);
+  const c = el("section", { className: many ? "clq clq-many" : "clq" },
+    el("p", { className: "clq-ask", textContent: many ? `${called(q.requester)} asks for ${qs.length} clones of ${own ? "itself" : called(s)}` : `${called(q.requester)} asks to clone ${own ? "itself" : called(s)}${q.handle ? ` as @${q.handle}` : ""}` }),
+    ...(many ? [] : [el("p", { className: "clq-why", textContent: `“${q.reason}”` })]),
     el("p", { className: "clq-facts" }, ...facts.flatMap((x, i) => (i ? [" · ", x] : [x]))),
     ...(free ? [free.row] : []), ...wide.map((x) => x.row), ...(sum && !own ? [sum.row] : []),
-    // (open where there's something this page has no words for)
-    el("details", { open: q.more.length > 0 }, el("summary", { textContent: "Details" }), ...tags.map((x) => x.row), ...(sum && own ? [sum.row] : []), ...(sens ? [sens.row] : []), dl),
+    many ? rest : details,
     note, el("div", { className: "clq-row" }, no, yes));
-  c.dataset.clone = q.id;
-  c.setAttribute("aria-label", "An agent asks for a clone");
+  c.addEventListener("refused", why0);
+  c.dataset.clone = qs.map((x) => x.id).join(" ");
+  c.setAttribute("aria-label", many ? "An agent asks for several clones" : "An agent asks for a clone");
   return c;
 }
 
