@@ -12262,6 +12262,8 @@ def IsDivisibleBy(*args):
     """IsDivisibleBy(a, b): whether b divides a, and the quotient."""
     if len(args) != 2:
         raise _bad_types("IsDivisibleBy", args, _located("IsDivisibleBy"))
+    if _is_point(args[0]) and _int(args[1]):
+        raise MagmaError("IsDivisibleBy of a point of a curve is not supported yet", "'IsDivisibleBy'")
     return _polyparts().is_divisible(*args)
 
 
@@ -12401,6 +12403,8 @@ def Coefficients(f):
         return Eltseq(f)
     if isinstance(f, _MMPoly):
         return f.coefficients()
+    if _is_curve(f):
+        return aInvariants(f)
     if isinstance(f, _MCoeffPoly):
         return MSeq(f.cs, f.R.base)
     if isinstance(f, _MFFPoly):
@@ -12575,6 +12579,8 @@ def Discriminant(f):
     _not_made("Discriminant", f, yet=_sfrac.PrincipalIdeal)
     if hasattr(f, "_magma_discriminant"):
         return f._magma_discriminant()
+    if isinstance(f, _ECurveQ):
+        return _qelt(f.discriminant())  # (an element of the curve's field, a FldRatElt, integral too)
     if isinstance(f, _sp.Polynomial) and f.degree() < 1:
         raise _arg_error("Discriminant", "Degree of argument is less than 1")
     return _poly_coeff(f, f.discriminant())  # (over the rationals a FldRatElt, integral too)
@@ -17202,6 +17208,8 @@ def Explode(s):
 
 
 def Eltseq(x):
+    if _is_curve(x):
+        return aInvariants(x)
     if isinstance(x, _sfrac.QuotientElement):
         return MSeq([_qelt(_Fraction(c)) for c in x.lift().list()], _QQ)
     if isinstance(x, _AbElt):
@@ -17880,7 +17888,7 @@ def jInvariant(E):
         return E._own_intrinsics["jInvariant"](E)
     if not _is_curve(E):
         raise _bad_types("jInvariant", (E,), _call_pos("jInvariant")) if _is_point(E) or _is_perm_group(E) or _is_ring(E) else _no_curve("jInvariant", E)
-    return _m_num(E.j_invariant())
+    return _qelt(E.j_invariant())
 
 
 def CremonaReference(E):
@@ -18451,6 +18459,10 @@ def _base_ring(name, x):
     (BaseRing).  Magma's Bad argument types for what it has none of, as
     seen; refused for anything else.  Checked against Magma 2.18."""
     zq = lambda R: _ZZ if R == _sp.ZZ else _QQ if R == _sp.QQ else None
+    if isinstance(x, _ECurveQ):
+        return _QQ
+    if getattr(type(x), "_lazy_magma_type", None) == "CrvEll":
+        return x.F
     r = None
     if isinstance(x, _MPolyQuotient):
         r = _QQ
@@ -18502,6 +18514,8 @@ def BaseField(x):
         return _QQ
     if isinstance(x, _MFinField):
         return GF(x.p) if x.tower_base is None else x.tower_base
+    if _is_curve(x):
+        return BaseRing(x)
     if isinstance(x, MModSym):
         raise MagmaError("BaseField of a space of modular symbols is not supported yet", "'BaseField'")
     raise _bad_types("BaseField", (x,))
@@ -19920,9 +19934,35 @@ for _name in _CURVES:
     globals()[_name] = _curves_intrinsic(_name)
 
 
+def _bounded(name):
+    """Points and RationalPoints, which take Magma's parameter Bound for a curve over the rationals."""
+    f = globals()[name]
+
+    def intrinsic(*args, Bound=None):
+        if Bound is None:
+            return f(*args)
+        if len(args) != 1 or not isinstance(args[0], _ECurveQ):
+            raise MagmaError("No parameters are possible", "'%s'" % name)
+        import _magma_curves
+        return _magma_curves.points_up_to(args[0], Bound, name)
+    intrinsic.__name__ = intrinsic.__qualname__ = name
+    return intrinsic
+
+
+for _name in ("Points", "RationalPoints"):
+    globals()[_name] = _bounded(_name)
+
+
+# what these say of an abelian group needs its invariants only
+_OF_ABELIAN = frozenset("Exponent FactoredOrder IsCyclic IsElementaryAbelian IsNilpotent IsPerfect IsSimple IsSoluble IsTrivial".split())
+
+
 def _groups_intrinsic(name):
     """The intrinsic `name` of lib/_magma_groups_more.py, loaded at the first call of one of them."""
     def intrinsic(*args):
+        if len(args) == 1 and name in _OF_ABELIAN and isinstance(args[0], _AbGroup):
+            import _magma_constructors
+            return _magma_constructors.abelian_question(name, args[0])
         import _magma_groups_more
         return getattr(_magma_groups_more, name)(*args)
     intrinsic.__name__ = intrinsic.__qualname__ = name
@@ -19939,7 +19979,9 @@ def _of_groups(name):
     """An intrinsic that Magma has for other kinds of values too: here for permutation groups and permutations."""
     f, other = _groups_intrinsic(name), globals().get(name)
     def intrinsic(*args):
-        if len(args) == 1 and not (_is_perm_group(args[0]) or isinstance(args[0], _MPerm)):
+        if len(args) == 1 and name == "FactoredOrder" and _is_curve(args[0]) and not isinstance(args[0], _ECurveQ):
+            return Factorization(args[0]._magma_card())
+        if len(args) == 1 and not (_is_perm_group(args[0]) or isinstance(args[0], _MPerm) or name in _OF_ABELIAN and isinstance(args[0], _AbGroup)):
             if other is not None:
                 return other(*args)  # (Support of a polynomial)
             raise MagmaError("%s of a %s is not supported yet" % (name, _type_of(args[0])), "'%s'" % name)
@@ -22116,7 +22158,7 @@ _PARAMS = {
     "IsProbablePrime": {"Bases": _param_int}, "NumberField": {"Check": _param_bool},
     "ClassGroup": {"Proof": lambda v: v is True or isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
     "Roots": {"Max": _param_int}, "Determinant": {"Divisor": _param_int, "Proof": _param_bool},
-    "Rank": {"Proof": _param_bool},
+    "Rank": {"Proof": _param_bool}, "Points": {"Bound": _param_real}, "RationalPoints": {"Bound": _param_real},
     "Factorization": {"Al": lambda v: isinstance(v, str), "Proof": _param_bool},
 }
 _PARAMS["Factorisation"] = _PARAMS["Factorization"]

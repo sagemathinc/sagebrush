@@ -890,9 +890,68 @@ def _curve(name, args, n=1):
     return args[0]
 
 
+# The bound of Points(E : Bound := b): about 2 b sqrt(b) first coordinates are tried.
+_BOUND_TOP = 10 ** 4
+
+
+def _integral(name, E):
+    a = [_m._Fraction(c) for c in E.a_invariants()]
+    if any(c.denominator != 1 for c in a):
+        raise MagmaError("%s of a curve with a coefficient that isn't integral is not supported yet" % name, "'%s'" % name)
+    return [int(c) for c in a]
+
+
+def _above(E, a, n, e):
+    """The points of E over the rationals with first coordinate n/e^2, the larger second one first."""
+    a1, a2, a3, a4, a6 = a
+    b = a1 * n * e + a3 * e ** 3
+    D = b * b + 4 * (n ** 3 + a2 * n * n * e ** 2 + a4 * n * e ** 4 + a6 * e ** 6)
+    if D < 0 or D & 15 not in (0, 1, 4, 9):
+        return []
+    r = _math.isqrt(D)
+    if r * r != D:
+        return []
+    F = _m._Fraction
+    return [E((F(n, e * e), F(s - b, 2 * e ** 3))) for s in ((r, -r) if r else (0,))]
+
+
+def points_up_to(E, bound, name):
+    """Points(E : Bound := b) over the rationals: those whose first coordinate n/d has |n| and d at most b, in the order
+    of Magma 2.18-5 (12 curves with b = 60): by the larger of |n| and d, then d, then n."""
+    if not _int(bound):
+        raise MagmaError("Bound must be integral", "'%s'" % name)
+    if bound < 1:
+        raise MagmaError("Bound must be given and positive", "'%s'" % name)
+    if bound > _BOUND_TOP:
+        raise MagmaError("%s with a bound of more than %d is not supported yet" % (name, _BOUND_TOP), "'%s'" % name)
+    a, found = _integral(name, E), []
+    for e in range(1, _math.isqrt(bound) + 1):
+        d = e * e
+        for n in range(-bound, bound + 1):
+            if _math.gcd(n, d) == 1:
+                P = _above(E, a, n, e)
+                if P:
+                    found.append((max(abs(n), d), d, n, P))
+    found.sort(key=lambda t: t[:3])
+    return MSet([E(0)] + [P for t in found for P in t[3]], "indexed", MPointSetQ(E))
+
+
+def _points_at(E, x, name, args):
+    """Points(E, x) over the rationals."""
+    if not (_int(x) or isinstance(x, (_m._Fraction, _m.MReal)) or _is_ff(x)):
+        raise _bad_types(name, args)
+    if not _int(x) and not isinstance(x, _m._Fraction):
+        raise MagmaError("x cannot be coerced into coefficient ring", "'%s'" % name)
+    a, x = _integral(name, E), _m._Fraction(x)
+    e = _math.isqrt(x.denominator)
+    return MSeq(_above(E, a, x.numerator, e) if e * e == x.denominator else [], MPointSetQ(E))
+
+
 def Points(*args, name="Points"):
     if len(args) == 1 and isinstance(args[0], _m._ECurveQ):
         raise MagmaError("Bound must be given and positive", "'%s'" % name)
+    if len(args) == 2 and isinstance(args[0], _m._ECurveQ) and name != "RationalPoints":
+        return _points_at(*args, name, args)
     if len(args) == 1 and isinstance(args[0], MPointSet):
         args = (args[0]._over("points"),)
     if len(args) == 2 and isinstance(args[0], MCurveFF):
@@ -913,8 +972,11 @@ def RationalPoints(*args):
 
 
 def IsPoint(*args):
-    E = _curve("IsPoint", args, 2)
+    over_q = len(args) == 2 and isinstance(args[0], _m._ECurveQ)
+    E = MPointSetQ(args[0]) if over_q else _curve("IsPoint", args, 2)
     x = args[1]
+    if over_q and isinstance(x, (MSeq, MRange)) and not 2 <= (x.size() if isinstance(x, MRange) else len(x)) <= 3:
+        raise MagmaError("Sequence must have length 2 or 3", "'IsPoint'")
     if isinstance(x, (MSeq, MRange)):
         try:
             return _m._multi([True, E._magma_coerce(x)])
@@ -922,7 +984,7 @@ def IsPoint(*args):
             if "supported" in str(e):
                 raise
             return _m._multi([False, _m._NOVAL])
-    p = Points(E, x, name="IsPoint")
+    p = Points(args[0], x, name="IsPoint")
     return _m._multi([True, p[0]] if p else [False, _m._NOVAL])
 
 
@@ -992,7 +1054,7 @@ def QuadraticTwist(*args):
         raise MagmaError("QuadraticTwist of a curve over the rationals is not supported yet", "'QuadraticTwist'")
     E = _curve("QuadraticTwist", args, 2 if len(args) == 2 else 1)
     if len(args) == 1:
-        return _twisted(E, None)
+        return _m._multi([_twisted(E, None), True])  # (Magma 2.18-5 returns this true too)
     if not (_int(args[1]) or _is_ff(args[1])):
         raise _bad_types("QuadraticTwist", args)
     d = E.F._magma_coerce(args[1])
@@ -1040,7 +1102,7 @@ def EllipticCurveWithjInvariant(*args):
 
 def _invariants(name, args, of_q, own):
     if len(args) == 1 and isinstance(args[0], _m._ECurveQ):
-        return MSeq([_m._m_num(c) for c in getattr(args[0], of_q)()])
+        return MSeq([_m._qelt(c) for c in getattr(args[0], of_q)()], _m._QQ)
     E = _curve(name, args)
     return MSeq(own(E), E.F)
 
