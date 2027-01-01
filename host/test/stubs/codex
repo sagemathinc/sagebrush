@@ -416,15 +416,19 @@ for await (const chunk of process.stdin) {
       const id = `tu${++turnN}`;
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
       const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
-      if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, text }) + "\n");
+      // (into its own record first, and then into the tally, as Claude's stand-in: ended between the two it has it, and isn't told again. But
+      //  for one that it refuses, or takes late)
+      const tally = () => { if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, text }) + "\n"); }, late = !!process.env.STUB_TAKE_MS;
       log({ turnStart: { text, ...(whole === text ? {} : { runs: whole.slice(text.length).trim() }), model: p.model ?? null, effort: p.effort ?? null } });
       if (/^reject before start /m.test(text) || process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) && readFileSync(process.env.STUB_DOWN, "utf8") === "before start") {
+        tally();
         send({ id: m.id, error: { code: -32000, message: "Server busy", data: { codexErrorInfo: "serverOverloaded" } } });
         continue;
       }
       turns.set(id, { steers: [], interrupted: false, done: false });
-      if (process.env.STUB_TAKE_MS) await sleep(Number(process.env.STUB_TAKE_MS));
+      if (late) { tally(); await sleep(Number(process.env.STUB_TAKE_MS)); }
       took(whole);
+      if (!late) tally();
       if (process.env.STUB_THINK_MS) await sleep(Number(process.env.STUB_THINK_MS));
       send({ id: m.id, result: { turn: { id } } });
       // (what the host puts first when the last turn was cut off isn't part of what's asked)
