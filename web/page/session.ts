@@ -106,13 +106,11 @@ export function pageSession(p: PageContext) {
     else h.close();
   }
   // (a read-only tab that became the writer: reopened as it, quietly (focus takeover: the tab in use writes), the
-  // reader's place kept: the scroll, the cell that had the focus and where in it (board's 2); then what was typed
-  // meanwhile typed again there (web/page/handover.ts))
+  // reader's place kept, the scroll, and nothing of a cursor or a selection: the text may be newer (web/page/handover.ts))
   async function takeOver(store: any, id: string): Promise<void> {
     if (p.current.id !== id || p.nb.store !== store) return;
-    const ta = document.activeElement as HTMLTextAreaElement | null;
-    const at = p.anchorOf(p.nb), focused = (ta?.closest?.("#cells .cell") as any)?.cell?.id ?? null;
-    const sel = focused && ta?.tagName === "TEXTAREA" ? [ta.selectionStart, ta.selectionEnd] : null;
+    p.handover?.takes?.(store);
+    const at = p.anchorOf(p.nb);
     try { await p.open(store, id, "browser", p.navIntent?.()); } catch (e: any) {
       // (another notebook was opened meanwhile: it wins, and nothing failed. This store is let go as any left one is, by
       // the notebook shown next (startHistory) or index.html's notOpened: that one may have failed, and this be shown
@@ -122,21 +120,15 @@ export function pageSession(p: PageContext) {
       // take it, rather than held by a tab that never writes; and said (board's C))
       console.warn("notebook:", e);
       await store.release();
-      // (and the input kept for this takeover, which can't be applied now: said with it, never dropped without a word)
-      const lost = p.handover?.failed?.() ?? 0;
+      p.handover?.failed?.();
       // (the page's own bar says it, with what can be done (index.html notOpened): kept)
-      if (p.notOpened) return void p.inputLost(lost);
+      if (p.notOpened) return;
       p.writerBar.hidden = false;
-      p.writerBar.textContent = p.journalPage.TAKEOVER_FAILED + (lost && p.inputNotApplied ? " " + p.inputNotApplied(lost) : "");
+      p.writerBar.textContent = p.journalPage.TAKEOVER_FAILED;
       p.writerBarHeight();
       return;
     }
     p.restoreAnchor(p.nb, at);
-    if (focused) {
-      const back = ([...document.querySelectorAll("#cells .cell")].find((el: any) => el.cell?.id === focused) as any)?.cell?.ta as HTMLTextAreaElement | undefined;
-      back?.focus({ preventScroll: true });
-      if (back && sel) try { back.setSelectionRange(sel[0], sel[1]); } catch {}
-    }
     p.handover?.taken(store);
   }
   // (DEV's switch, after the journal's activation: the notebook shown, if one was opened before it, opened again through

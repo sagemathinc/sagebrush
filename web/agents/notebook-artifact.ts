@@ -6,6 +6,7 @@
 // writer lock: the pane writes while it holds it, else follows the tab that does, as another tab of the page would
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
 import { writerHandover } from "../page/handover";
+import { takingMark } from "../page/taking-over";
 import { keepCells } from "../page/cells-kept";
 import { withCellIds } from "../notebook/nbformat.js";
 import { NB_HISTORY_HOOK, type AuthoredHistory, type Workspace } from "../workspace/api";
@@ -715,10 +716,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       quiesce: () => comp.saved(),
       hold: () => comp.setReadOnly(true),
       follow: () => showWriter(comp),
-      keyOf: (f) => (f.closest(".cell") as any)?.cell?.id ?? null,
-      fieldFor: (k) => comp.cells().find((c: any) => c.id === k)?.ta ?? null,
-      hasKey: (k) => comp.cells().some((c: any) => c.id === k),
-      notApplied: (n) => ui.bar({ kind: "refused", text: `${n} input action${n === 1 ? "" : "s"} made here while it was taking over the notebook from another tab ${n === 1 ? "wasn't" : "weren't"} applied: enter that input again.` }),
+      readOnly: () => comp.readOnly,
+      onReadOnly: (f) => comp.on("readonly", f),
+      taking: takingMark(nbRoot),
       // (a whole write of the notebook asked of this pane while it writes it (an agent's workspace_write, through any page
       // of this browser): made as the notebook page makes it, a change made here, saved and recorded.  None while the
       // pane can't save it (closing, let go, frozen): the write is left to the tab that writes it next)
@@ -735,6 +735,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   async function takeOver(comp: Nb) {
     if (!jstore || !alive || nb !== comp || comp.store !== jstore) return;
     takingOver = true;
+    handover?.takes(jstore);
     try {
       await comp.attach(jstore);
     } catch (e) {
@@ -742,8 +743,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       console.warn("notebook:", e);
       takingOver = false;
       await jstore.release();
-      const lost = handover?.failed() ?? 0;
-      if (alive) ui.bar({ kind: "refused", text: `This notebook couldn't be opened for changes here: ${(e as Error).message}${lost ? ` (${lost} input action${lost === 1 ? "" : "s"} not applied)` : ""}` });
+      handover?.failed();
+      if (alive) ui.bar({ kind: "refused", text: `This notebook couldn't be opened for changes here: ${(e as Error).message}` });
       return;
     }
     takingOver = false;

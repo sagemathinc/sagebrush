@@ -940,7 +940,8 @@ import { startAll, startAllSummary, journalStartOf } from "./notebook/start-all.
 import { answerPresence, TAB } from "./shell/presence.ts";
 import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
-import { writerHandover, inputNotApplied } from "./page/handover.ts";
+import { writerHandover } from "./page/handover.ts";
+import { takingMark } from "./page/taking-over.ts";
 import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
 import { keepCells } from "./page/cells-kept.ts";
 import { noteOffline, tellWaiting } from "./keep-offline.ts";
@@ -954,7 +955,7 @@ const session = pageSession({
   open: (store, id, kind, intent) => open(store, id, kind, null, intent), navIntent: (overtaken) => navIntent(overtaken), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
   navLease: () => navLease(), get opening() { return nameHold?.done; }, set journalOn(v) { journalOn = v; }, get trashTest() { return trashTest; },
   get writerBar() { return writerBar; }, writerBarHeight: () => writerBarHeight(), get statusEl() { return statusEl; },
-  get handover() { return handover; }, inputNotApplied, get notOpened() { return !!notOpenedBar; }, inputLost: (n) => inputLost(n),
+  get handover() { return handover; }, get notOpened() { return !!notOpenedBar; },
   DOC_SYNC_RELOAD, get nbName() { return nbName; }, get modeEl() { return modeEl; }, $: (q) => $(q),
   get nbHistory() { return nbHistory; }, set nbHistory(v) { nbHistory = v; },
   get historyQueue() { return historyQueue; }, set historyQueue(v) { historyQueue = v; },
@@ -1960,11 +1961,9 @@ const handover = writerHandover({
   quiesce: () => nb.saved(),
   hold: () => nb.setReadOnly(true),
   follow: () => { if (nb.store) showWriter(nb.store, current.id); },
-  keyOf: (f) => f.closest("#cells .cell")?.cell?.id ?? null,
-  fieldFor: (k) => [...document.querySelectorAll("#cells .cell")].find((el) => el.cell?.id === k)?.cell?.ta ?? null,
-  // (the notebook's own cells: what it saves; a cell no longer among them is gone from the document)
-  hasKey: (k) => nb.cells().some((c) => c.id === k),
-  notApplied: (n) => inputLost(n),
+  readOnly: () => nb.readOnly,
+  onReadOnly: (f) => nb.on("readonly", f),
+  taking: takingMark($("#cells")),
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):
   // made as a revert is, a change made here, saved and recorded)
   shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
@@ -2947,7 +2946,6 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   ttShow(false);
   // (another document shown: what the last one's notice counted is said no more; the same one reopened (a takeover's
   // reload) keeps it)
-  if (current.id !== id || current.kind !== kind) inputNotAppliedCount = 0;
   current = { id, kind };
   unshown = store.initial && madeNow.has(store.initial) ? { id, initial: store.initial } : unshown?.id === id ? unshown : null;
   if (fbReq && fbReq.doc !== id) filesBar(false); // (another document shown: its prompt closed unanswered)
@@ -3952,7 +3950,7 @@ const shareSent = {
 // trashing hook at "saved" and at "switched", so production never waits on it)
 // (test seams of B1: `pause(stage)`, null unless a test sets it; `state()`, the navigation counters, read only;
 // `nav.reopen`, the journal's reopen as sync calls it)
-const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled(), own: () => ownNotebook(), inputLost: (n) => inputLost(n) } };
+const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled(), own: () => ownNotebook() } };
 const shareTest = {
   // (tests only: the notebook's record of its link read as none, as when its save lags the publish)
   lagPublished: false,
@@ -6350,15 +6348,11 @@ const writerBar = $("#writerbar");
 let writerBarTimer = null;
 // (what notOpened says, with its buttons: in the bar until a notebook is shown)
 let notOpenedBar = null;
-const inputLost = (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); };
-// (input made in a tab taking over that couldn't be applied: counted, said in the bar until another notebook is opened;
-// never dropped without a word (web/page/handover.ts))
-let inputNotAppliedCount = 0;
 function sayWriterBar(bar) {
   // (the switch's reload: nothing else helps, whatever is opened)
   if (docSyncNeedsReload) { bar = DOC_SYNC_RELOAD; notOpenedBar = null; }
-  writerBar.hidden = !bar && !inputNotAppliedCount && !notOpenedBar;
-  writerBar.textContent = [bar, inputNotAppliedCount ? inputNotApplied(inputNotAppliedCount) : ""].filter(Boolean).join(" ");
+  writerBar.hidden = !bar && !notOpenedBar;
+  writerBar.textContent = bar ?? "";
   if (notOpenedBar) writerBar.prepend(...notOpenedBar, " ");
   writerBarHeight();
 }
@@ -6371,7 +6365,7 @@ if (typeof ResizeObserver === "function") new ResizeObserver(() => writerBarHeig
 let journalPage = { pageControls: () => ({ readOnly: false, bar: null, name: true, mode: true, repro: true, rename: true, trash: true, history: true }), switchJournal: (p, n) => (n?.journaled ? n : null), TAKEOVER: "", TAKEOVER_FAILED: "" };
 const pageMay = () => journalPage.pageControls(nb.store);
 function showWriter(store, id) {
-  inputNotAppliedCount += handover.bind(store?.journaled ? store : null);
+  handover.bind(store?.journaled ? store : null);
   const c = journalPage.pageControls(store);
   clearTimeout(writerBarTimer);
   notOpenedBar = null;

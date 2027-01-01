@@ -205,8 +205,6 @@ try {
       say((await type(" + 6")) && (await has(() => stored(a), "+ 5 + 6")), "…and takes typing, and keeps it", await stored(a));
       const twice = await failing(b, 99);
       say(twice && (await locked()) && /couldn't be opened/.test(await bar()) && (await shown()).includes("+ 5 + 6"), "an open that fails, and the one before it too: what is left is read-only, its title too, and the page says so", { twice, bar: await bar(), shown: await shown() });
-      await ev(`${S}.trashTest.nav.inputLost?.(2)`);
-      say(/couldn't be opened/.test(await bar()) && /2 input actions/.test(await bar()) && (await ev(`document.querySelectorAll("#writerbar button").length`)) === 2, "…and still says so, with its buttons, when input made meanwhile couldn't be applied", await bar());
       await press("Try again");
       await sleep(500);
       say((await locked()) && /couldn't be opened/.test(await bar()), "…tried again, failing still: the same", await bar());

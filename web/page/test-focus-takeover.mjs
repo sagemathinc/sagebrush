@@ -1,42 +1,42 @@
 // ci: web-runner order=486 chrome
 // Focus takeover (web/page/handover.ts, web/journal/store.js's yieldLock, enqueue and passOn): a notebook open in
 // several tabs of one browser, saved through sync's journal (its fence switched to the journal for this test).  The tab
-// in use writes; the others follow, quietly, showing every change; no keystroke is lost on the way.  In headless
+// in use writes; the others follow, quietly, showing every change; what is typed before a
+// tab writes changes nothing and isn't kept: its cells look so, and say so, until they can be edited; no word already there is
+// ever changed.  In headless
 // Chromium, every tab given the focus (Emulation.setFocusEmulationEnabled), and every use a real one (CDP Input):
 //  1. a second tab follows: read-only, nothing said about another tab; the first's typing shown in it;
-//  2. the follower used (a click, then a key at once): it writes within moments, the first key and all after it kept
-//     where they were typed, and the first follows; what the first typed up to then is kept too;
+//  2. the follower used (a click, then a key at once): it writes within moments, and the first follows; what the first typed up
+//     to then is whole; typing goes on after a click;
 //  3. a page's own focus, or events a script makes (not a use), take nothing;
 //  4. back: the first used again writes again;
 //  5. a third tab, idle, queued first: the lock goes to the tab in use, not to it;
 //  5b. a want overtaken by another tab's use: the tab used last keeps writing while typed in; the first writes when
-//      used again, the key kept from its first use typed in then;
+//      used again;
 //  6. a hand-over asked during a save that is still running: the save completes first, then the hand-over;
 //  7. a follower saves nothing while it follows;
 //  8. the writer hidden and frozen (Page.setWebLifecycleState), the follower used meanwhile: nothing lost on either
 //     side, nothing said, and the follower writes (here, a frozen page still takes the channel's message, so it hands
 //     over while frozen: said as OBS);
 //  6b. a want never asked again (its tab gone without a word): after 2.5 s it moves the lock no more;
-//  6c. the writer used while it is letting go: it keeps the lock and the key; the other's key is kept for its next use;
-//  8c. keys kept in several cells while the writer can't answer: each typed in where it was typed (cursor moves and clicks
-//      among them);
+//  6c. the writer used while it is letting go: it keeps the lock;
+//  8c. keys typed in several cells while the writer can't answer: no cell changed;
 //  8b. the writer unable to answer at all (paused in the debugger): the follower used meanwhile stays quiet, read-only,
-//     what is typed kept; the writer going on hands over, nothing lost on either side;
-//  8d-8k. no input dropped without a word: kept input typed in once its field can take it (still read-only: 8d; in two
-//     cells, the second later: 8f; a field not there yet: 8h), else counted in the bar as input actions not applied
-//     (another notebook opened first: 8e; its cell deleted: 8g, what is typed next not held behind it; no field: 8k;
-//     past 5000: 8j; the takeover failed, with a control: 8i);
+//     its cells look not editable; the writer going on hands over, nothing lost on either side;
+//  8b'. a word selected and typed over in the follower while the writer's newer words hadn't come: the text whole, and the next
+//     key goes nowhere before a click;
+//  8d-8k. no text changed by what is typed meanwhile: the cell still read-only (8d), another notebook opened first (8e), many
+//     keys (8j), the takeover failed (8i, with a control), no field in use (8k); its cell deleted then (8g);
 //  8e'. wants sent before their tab opened another notebook are void: the writer, going on, keeps the lock;
 //  8e''. two wants queued before the writer asked again, and no answer: it keeps the lock; 8e''': a want answering its
 //     question (the id echoed) gets it; 8e'''': that answer gone (a bye) while the writer saves first: it keeps it;
 //  8e''''''. the tab that answered keeps wanting (no id) while the writer saves: it still gets the lock;
 //  8e'''''. the lock granted to a tab whose passOn fails: it takes the lock, never left read-only for good;
 //  9. a reload: no "another tab" text at any moment, and the reloaded page writes;
-//  9b. the tab in use while the other is reloading: it writes, its keys kept;
-//  9b2. a tab used while it is granted the lock and still taking over (its recovery held): its keys kept, not lost to
-//      the read-only cell;
+//  9b. the tab in use while the other is reloading: it writes;
+//  9b2. a tab used while it is granted the lock and still taking over (its recovery held): no text changed;
 //  9c. a writer held in its first load (the lock free when it opened), a tab opened and used meanwhile: its want is
-//      answered once that load is done (or asked again), its keys kept;
+//      answered once that load is done (or asked again);
 // 10. a phone: the toolbar stays while a read-only cell, or a field the page focused itself, has the focus; it steps
 //     aside only while the keyboard is up (the visible viewport shrunk).
 // Serve web/dist first (python3 web/serve.py 8765), then
@@ -109,11 +109,16 @@ async function tab(url) {
   return { t, ws, send, ev, until, key, type, clickCell, clickAt, errors, logs, seen, close: async () => { try { ws.close(); } catch {} await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`).catch(() => {}); } };
 }
 const S = "window.sagebrush?.notebook", N = "window.sagebrush.notebook";
-// (every key kept: `now` is `was` with `added` typed in somewhere, each character once: where it lands depends on
-// where the caret was in what the tab showed, which may not have had the other tab's last keys yet)
-const keptAll = (now, was, added) => typeof now === "string" && now.length === was.length + added.length && [...now].sort().join("") === [...was + added].sort().join("");
+// (`was` whole in `now`, in its order, and nothing else there but letters of `added`, each at most once: what is typed while a
+// notebook changes tabs isn't kept, but never changes what stood there)
+const whole = (now, was, added) => { if (typeof now !== "string") return false; let i = 0; const more = []; for (const c of now) if (c === was[i]) i++; else more.push(c); const left = [...added]; return i === was.length && more.every((c) => { const k = left.indexOf(c); if (k >= 0) left.splice(k, 1); return k >= 0; }); };
+// (and every letter of `added` there: typed in a tab that writes)
+const keptAll = (now, was, added) => whole(now, was, added) && now.length === was.length + added.length;
+// (the tab clicked, writing, and clicked again, as the focus is gone once it has taken over)
+const own = async (x, i = 0) => { await x.clickAt(i, "end"); const ok = await x.until(writes(x), 10000); await sleep(150); await x.clickAt(i, "end"); return ok; };
+const marked = (x) => x.ev(`document.querySelector("#cells").classList.contains("taking-over") && /^Changing tabs: this notebook can't be edited/.test(document.querySelector(".taking-over-note")?.textContent ?? "")`);
 const st = (x) => x.ev(`(() => { const s = ${S}?.store; return s ? { journaled: !!s.journaled, writer: !!s.writer, ready: !!s.ready, readOnly: s.readOnly ?? null, code: ${S}.snapshot().cells[0]?.code ?? null } : null; })()`);
-const writes = (x) => `!!(${S}?.store?.journaled && ${S}.store.writer && ${S}.store.ready && !document.querySelector("#cells .cell textarea").readOnly)`;
+const writes = (x) => `!!(${S}?.store?.journaled && ${S}.store.writer && ${S}.store.ready && !document.querySelector("#cells .cell textarea").readOnly && !document.querySelector("#cells.taking-over"))`;
 const follows = `!!(${S}?.store?.journaled && ${S}.store.readOnly === "other" && document.querySelector("#cells .cell textarea")?.readOnly)`;
 const code = (x) => x.ev(`${S}.snapshot().cells[0].code`);
 const codes = (x) => x.ev(`${S}.snapshot().cells.map((c) => c.code)`);
@@ -151,12 +156,15 @@ try {
   await B.key("Q");
   const took = await B.until(writes(B), 5000), ms = Date.now() - t0;
   check(took && ms < 2000, `2. B, used, writes (in ${ms} ms)`, await st(B));
-  // (B's caret was put at the end of what B showed then: "startx", A's last keys not yet saved; Q lands there)
-  check(await B.until(`${S}.snapshot().cells[0].code === "startxQyz"`, 5000), "2. …the first key typed at once is kept, where it was typed (after the x B showed), and A's typing after it", await code(B));
-  doc = "startxQyz";
+  await sleep(300);
+  const now2 = await code(B);
+  check(whole(now2, "startxyz", "Q"), "2. …A's typing whole there", now2);
+  console.log("OBS  2. the key typed at once is there: " + now2.includes("Q"));
   check(await A.until(follows, 5000), "2. A follows", await st(A));
+  await B.clickCell();
   await B.type("rs");
-  doc = "startxQrsyz";
+  doc = await code(B);
+  check(keptAll(doc, now2, "rs"), "2. …what is typed once it writes, after a click, is typed in", { doc, now2 });
   check(await A.until(`${S}.snapshot().cells[0].code === ${J(doc)}`, 8000) && await quiet(A) && await quiet(B), "2. B's typing shown in A; neither says anything about another tab", { a: await code(A), b: await code(B) });
 
   // ---- 3. a page's own focus takes nothing
@@ -171,8 +179,8 @@ try {
   // ---- 4. back to A
   await A.clickCell();
   await A.type("!");
-  check(await A.until(writes(A), 5000) && await A.until(`${S}.snapshot().cells[0].code === ${J(doc + "!")}`, 5000) && await B.until(follows, 5000), "4. A used again: A writes, its key kept; B follows", { a: await st(A), b: await st(B) });
-  doc += "!";
+  check(await A.until(writes(A), 5000) && whole(await (sleep(300), code(A)), doc, "!") && await B.until(follows, 5000), "4. A used again: A writes, the text whole; B follows", { a: await st(A), b: await st(B) });
+  doc = await code(A);
 
   // ---- 5. a third tab, idle and first in the lock's queue: the lock goes to the tab in use
   const C = await tab(url);
@@ -193,10 +201,10 @@ try {
   const tookC = await C.ev(`window.__took`);
   check(queue === 2 && tookB5 && tookC === 0 && await C.ev(follows) && await A.until(follows, 5000), "5. C first in the queue, B second; B, used, writes; C, idle, passed it on without taking over, and still follows", { queue, tookC, a: await st(A), b: await st(B), c: await st(C) });
   await sleep(300);
-  check(keptAll(await code(B), doc, "b"), "5. …B's key kept", await code(B));
+  check(whole(await code(B), doc, "b"), "5. …the text whole", await code(B));
   doc = await code(B);
   // ---- 5b. a want overtaken: B clicked, then C used at once and typed in for 5 s: C writes and keeps writing (the
-  // last tab used wins), every key of C's kept; then B used again: B writes, its kept keys typed in
+  // last tab used wins), every key of C's kept; then B used again: B writes
   {
     await C.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await A.clickCell();
@@ -205,6 +213,7 @@ try {
     // (A still letting go when both wants arrive: its last save held between T1 and T2, so B's want and C's, used just
     // after, are both heard before anyone is granted; the lock goes to C, used last, and B's want is overtaken)
     await A.ev(`(() => { window.__hold5 = new Promise((r) => { window.__release5 = r; }); ${N}.store.t2Hold = window.__hold5; return 1; })()`);
+    await own(A);
     await A.key("h");
     await A.ev(`(${N}.flush(), 1)`);
     await sleep(100);
@@ -213,9 +222,10 @@ try {
     await B.key("v");
     await sleep(100);
     await C.clickCell();
-    let typed = "", lost = 0, released = false;
+    let typed = "", after = -1, lost = 0, released = false;
     const t0 = Date.now();
     while (Date.now() - t0 < 5000) {
+      if (after < 0 && (await C.ev(writes(C)))) { await C.clickCell(); after = typed.length; }
       await C.key("c");
       typed += "c";
       await sleep(200);
@@ -225,12 +235,12 @@ try {
     const bWanting = !(await B.ev(writes(B)));
     await sleep(800);
     const cNow = await code(C), cWrites = await C.ev(writes(C));
-    check(cWrites && lost === 0 && bWanting && keptAll(cNow, was, typed), "5b. B clicked, then C used and typed in for 5 s while A let go: C writes throughout (never handed to B, whose want was overtaken), all its keys kept", { lost, cWrites, bWanting, c: cNow, b: await st(B) });
+    check(cWrites && lost === 0 && bWanting && after >= 0 && whole(cNow, was, typed) && cNow.length >= was.length + typed.length - after, "5b. B clicked, then C used and typed in for 5 s while A let go: C writes throughout (never handed to B, whose want was overtaken), all its keys since then typed in", { after, typed: typed.length, lost, cWrites, bWanting, c: cNow, b: await st(B) });
     await B.clickCell();
     await B.key("w");
     const tookB = await B.until(writes(B), 5000);
     await sleep(300);
-    check(tookB && keptAll(await code(B), was, typed + "vw"), "5b. …B used again: B writes; every key kept once: C's, and B's from its first use and now", await code(B));
+    check(tookB && whole(await code(B), cNow, "vw"), "5b. …B used again: B writes; C's text whole", await code(B));
     doc = await code(B);
   }
   await C.close();
@@ -238,6 +248,7 @@ try {
 
   // ---- 6. a hand-over asked while a save is running: the save first
   await B.ev(`(() => { window.__hold = new Promise((r) => { window.__release = r; }); ${N}.store.t2Hold = window.__hold; return 1; })()`);
+  await own(B);
   await B.type("6");
   await B.ev(`(${N}.flush(), 1)`);
   await sleep(150);
@@ -249,7 +260,7 @@ try {
   const tookA = await A.until(writes(A), 5000);
   await sleep(300);
   const after6 = await code(A);
-  check(heldB.writer && tookA && keptAll(after6, doc, "6a"), "6. a want during B's running save: B kept the lock until it was done; then A writes, B's 6 and A's a both kept", { heldB, a: after6 });
+  check(heldB.writer && tookA && whole(after6, doc, "6a") && after6.includes("6"), "6. a want during B's running save: B kept the lock until it was done; then A writes, B's 6 kept", { heldB, a: after6 });
   doc = after6;
 
   // ---- 6b. a want never asked again (its tab gone without a word): after 2.5 s it moves the lock no more
@@ -268,13 +279,14 @@ try {
     doc = await code(W);
   }
 
-  // ---- 6c. the writer used while it is letting go (its last save held): it keeps the lock, and the key
+  // ---- 6c. the writer used while it is letting go (its last save held): it keeps the lock
   {
     const W = (await A.ev(writes(A))) ? A : B, F = W === A ? B : A;
     // (F's takeovers counted: the writer keeps the lock outright, never by way of a hand-over and back)
     // (a takeover reloads the document: the store's loads counted, in each tab)
     for (const x of [F, W]) await x.ev(`(() => { const s = ${N}.store, l = s.load; window.__took6 = 0; s.load = function (...a) { window.__took6++; return l.apply(this, a); }; return 1; })()`);
     await W.ev(`(() => { window.__hold6 = new Promise((r) => { window.__release6 = r; }); ${N}.store.t2Hold = window.__hold6; return 1; })()`);
+    await own(W);
     await W.key("h");
     await W.ev(`(${N}.flush(), 1)`);
     await sleep(100);
@@ -288,13 +300,12 @@ try {
     await W.ev(`(window.__release6(), ${N}.store.t2Hold = undefined, 1)`);
     await sleep(1500);
     const wNow = await code(W), wWrites = await W.ev(writes(W)), fFollows = await F.ev(follows), fTook = await F.ev(`window.__took6`), wTook = await W.ev(`window.__took6`);
-    check(wWrites && fFollows && fTook === 0 && wTook === 0 && keptAll(wNow, was, "k"), "6c. the writer, used while letting go (later than the other's want): keeps the lock outright (it never lets go, the other never takes over), and the key typed meanwhile is typed in", { wWrites, fFollows, fTook, wTook, w: wNow });
-    // (the other's key, kept since its want was overtaken, typed in once it is used again)
+    check(wWrites && fFollows && fTook === 0 && wTook === 0 && whole(wNow, was, "k"), "6c. the writer, used while letting go (later than the other's want): keeps the lock outright (it never lets go, the other never takes over), and the text is whole", { wWrites, fFollows, fTook, wTook, w: wNow });
     await F.clickCell();
     await F.key("g");
     const tookF = await F.until(writes(F), 5000);
     await sleep(300);
-    check(tookF && keptAll(await code(F), wNow, "fg"), "6c. …the other, used again: it writes, its kept key and the new one typed in", await code(F));
+    check(tookF && whole(await code(F), wNow, "fg"), "6c. …the other, used again: it writes, the text whole", await code(F));
     doc = await code(F);
   }
 
@@ -303,6 +314,7 @@ try {
   await A.until(writes(A), 5000);
   await B.until(follows, 5000);
   await B.ev(`(() => { window.__saves = 0; const s = ${S}.store, f = s.save.bind(s); s.save = (...a) => { window.__saves++; return f(...a); }; return 1; })()`);
+  await own(A);
   await A.type("77");
   doc = await code(A);
   await B.until(`${S}.snapshot().cells[0].code === ${J(doc)}`, 8000);
@@ -318,17 +330,18 @@ try {
   await B.key("h");
   const tookB = await B.until(writes(B), 5000);
   await sleep(300);
-  check(hidden && tookB && keptAll(await code(B), doc, "h"), "8a. A hidden (minimized), alive: B, used, writes, its key kept", { hidden, b: await st(B) });
+  check(hidden && tookB && whole(await code(B), doc, "h"), "8a. A hidden (minimized), alive: B, used, writes, the text whole", { hidden, b: await st(B) });
   doc = await code(B);
   await A.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await A.clickCell();
   await A.key("k");
   const tookA2 = await A.until(writes(A), 5000);
   await sleep(300);
-  check(tookA2 && keptAll(await code(A), doc, "k"), "8a. …and A, shown and used again, writes, its key kept", await code(A));
+  check(tookA2 && whole(await code(A), doc, "k"), "8a. …and A, shown and used again, writes, the text whole", await code(A));
   doc = await code(A);
 
   // ---- 8. the writer frozen: the follower used meanwhile keeps what is typed; the writer resumed hands over
+  await own(A);
   await A.type("8");
   await A.ev(`${N}.saved().then(() => 1)`);
   doc = await code(A);
@@ -346,7 +359,7 @@ try {
   console.log(`OBS  8. B writing while A was frozen: ${frozenB.writer} (a frozen page here still takes the channel's message)`);
   const tookB2 = await B.until(writes(B), 8000);
   await sleep(300);
-  check(hid && !froze?.code && quietB && tookB2 && keptAll(await code(B), doc, "fz"), "8. A hidden and frozen, B used: nothing said; B writes; A's typing before the freeze and B's during it both kept", { hid, froze, frozenB, b: await code(B) });
+  check(hid && !froze?.code && quietB && tookB2 && whole(await code(B), doc, "fz"), "8. A hidden and frozen, B used: nothing said; B writes; A's typing before the freeze whole", { hid, froze, frozenB, b: await code(B) });
   doc = await code(B);
 
   // ---- 8b. the writer unable to answer at all (paused in the debugger)
@@ -360,16 +373,50 @@ try {
   await B.clickCell();
   await B.type("dq");
   await sleep(1000);
-  const pausedB = await st(B), quietP = await quiet(B), roP = await B.ev(`document.querySelector("#cells .cell textarea").readOnly`);
+  const look = await marked(B), pausedB = await st(B), quietP = await quiet(B), roP = await B.ev(`document.querySelector("#cells .cell textarea").readOnly`);
   await A.send("Debugger.resume");
   await A.send("Debugger.disable");
-  check(!pausedB.writer && pausedB.readOnly === "other" && roP && quietP && pausedB.code === doc, "8b. A unable to answer (paused): B, used, still follows, read-only, nothing said, nothing typed shown yet", pausedB);
+  check(!pausedB.writer && pausedB.readOnly === "other" && roP && quietP && pausedB.code === doc && look, "8b. A unable to answer (paused): B, used, still follows, read-only, its text as it was, its cells looking not editable, and saying so", { pausedB, look });
   const tookB3 = await B.until(writes(B), 8000);
   await sleep(300);
-  check(tookB3 && keptAll(await code(B), doc, "dq"), "8b. A going on: B writes; A's typing before and B's during the pause both kept", await code(B));
+  check(tookB3 && (await code(B)) === doc && !(await B.ev(`!!document.querySelector(".taking-over, .taking-over-note")`)), "8b. A going on: B writes, A's text whole, nothing of what was typed meanwhile in it, the mark gone", await code(B));
 
-  // ---- 8c. keys kept in several cells while the writer can't answer (paused): each typed in where it was typed, a
-  // cursor move and a click among them
+  // ---- 8b'. a word selected and typed over in the follower, which doesn't show the writer's last words yet: those words
+  // whole, nothing selected once it writes, and the next key, before a click, nowhere
+  {
+    const W = (await A.ev(writes(A))) ? A : B, F = W === A ? B : A, was = await code(W), c2 = (await codes(W))[1];
+    await W.ev(`${N}.saved().then(() => 1)`);
+    await F.until(`${S}.snapshot().cells[0].code === ${J(was)} && ${S}.snapshot().cells[1]?.code === ${J(c2)}`, 5000);
+    await W.ev(`(() => { const t = document.querySelectorAll("#cells .cell textarea")[1]; t.focus(); t.setSelectionRange(0, 0); })()`);
+    await W.type("NEWER ");
+    await W.send("Debugger.enable");
+    await W.send("Debugger.pause");
+    await F.clickAt(1, "start");
+    const sel = await F.ev(`(() => { const t = document.querySelectorAll("#cells .cell textarea")[1]; t.setSelectionRange(t.value.length - ${c2.length}, t.value.length); return t.value; })()`);
+    await F.key("X");
+    await sleep(500);
+    await W.send("Debugger.resume");
+    await W.send("Debugger.disable");
+    const tookF = await F.until(writes(F), 8000);
+    await sleep(400);
+    const got = (await codes(F))[1];
+    check(tookF && got === "NEWER " + c2, "8b'. a word selected and typed over in the follower while the writer's newer words hadn't come: the cell's text whole", { shown: sel, got });
+    await F.key("Y");
+    await sleep(200);
+    const then = (await codes(F))[1];
+    check(then === "NEWER " + c2 && (await F.ev(`!document.activeElement?.closest("#cells")`)), "8b'. …and once it writes, no cell has the focus, and the next key changes nothing", then);
+    await F.clickAt(1, "end");
+    await F.key("Z");
+    await sleep(200);
+    check((await codes(F))[1] === "NEWER " + c2 + "Z", "8b'. …a click, and it is typed in", (await codes(F))[1]);
+    // (as it was, for what follows)
+    await F.ev(`(() => { const t = document.querySelectorAll("#cells .cell textarea")[1]; t.focus(); t.select(); document.execCommand("insertText", false, ${J(c2)}); })()`);
+    await F.ev(`${N}.saved().then(() => 1)`);
+    doc = await code(F);
+    await W.until(`${S}.snapshot().cells[1]?.code === ${J(c2)}`, 5000);
+  }
+
+  // ---- 8c. keys typed in several cells while the writer can't answer (paused): no cell changed
   {
     const W = (await A.ev(writes(A))) ? A : B, F = W === A ? B : A;
     await W.ev(`${N}.saved().then(() => 1)`);
@@ -386,18 +433,17 @@ try {
     await F.clickAt(0, "start");
     await F.key("w");
     await sleep(500);
-    const still = await codes(F);
     await W.send("Debugger.resume");
     await W.send("Debugger.disable");
     const tookF = await F.until(writes(F), 8000);
     await sleep(400);
     const got = await codes(F);
-    check(J(still) === J([c1, c2]) && tookF && got[0] === "w" + c1 + "x" && got[1] === c2 + "zy", "8c. kept while the writer couldn't answer: x at the end of cell 1, y then z before it in cell 2 (a cursor move), w at the start of cell 1 (a click): each typed in where it was typed", { still, got, want: ["w" + c1 + "x", c2 + "zy"] });
+    check(tookF && J(got) === J([c1, c2]), "8c. typed in two cells while the writer couldn't answer: neither changed", { got, want: [c1, c2] });
     doc = got[0];
   }
 
-  // ---- 8d. the cell still read-only when the takeover is done (the page's change to editable 2 s late): the key kept is
-  // typed in once the cell can take it, never dropped
+  // ---- 8d. the cell still read-only when the takeover is done (the page's change to editable 2 s late): what is
+  // typed meanwhile changes nothing, the cells look so, and typing goes on once they can take it
   {
     const W = (await A.ev(writes(A))) ? A : B, F = W === A ? B : A;
     await W.ev(`${N}.saved().then(() => 1)`);
@@ -406,20 +452,24 @@ try {
     await F.ev(`(() => { const n = ${N}; window.__realRO = n.setReadOnly; n.setReadOnly = (ro) => { if (ro) return window.__realRO.call(n, ro); setTimeout(() => window.__realRO.call(n, false), 2000); }; return 1; })()`);
     await F.clickCell();
     await F.key("q");
-    // (and a key typed once it writes, its cell still read-only: kept after the first, in order)
+    // (and a key typed once it writes, its cell still read-only)
     const wrote = await F.until(`!!(${S}?.store?.writer && ${S}.store.ready)`, 10000);
     const roAtR = await F.ev(`document.querySelector("#cells .cell textarea").readOnly`);
+    const look = await marked(F);
     await F.key("r");
     const tookF = await F.until(writes(F), 10000);
     await sleep(400);
+    const quietRO = (await code(F)) === was;
+    await F.clickCell();
+    await F.key("s");
+    await sleep(200);
     const got = await code(F);
     await F.ev(`(${N}.setReadOnly = window.__realRO, 1)`);
-    check(wrote && roAtR && tookF && keptAll(got, was, "qr") && got.includes("qr"), "8d. the cell still read-only when its takeover is done (made editable 2 s late): the kept key, and one typed meanwhile, typed in in order once it can be, never dropped", { wrote, roAtR, tookF, got, was });
+    check(wrote && roAtR && tookF && look && quietRO && keptAll(got, was, "s"), "8d. the cell still read-only when its takeover is done (made editable 2 s late): it still looks so, and nothing is typed in; then, clicked, it is", { look, quietRO, wrote, roAtR, tookF, got, was });
     doc = got;
   }
 
-  // ---- 8e. keys kept, then another notebook shown in that tab before they could be typed in (the writer paused): said in
-  // the bar, never dropped without a word; the bar's words gone once another notebook is opened
+  // ---- 8e. keys typed, then another notebook shown in that tab (the writer paused): it is in neither, and the mark is gone
   let w8e = null;
   // (the writer's hand-overs, counted where they happen (its store's yieldLock let go), not sampled: a lock let go and
   // taken back between two samples is still one)
@@ -437,14 +487,13 @@ try {
     // (past one re-ask interval (1 s): two or more of its wants queued in the paused writer before it leaves)
     await sleep(1500);
     await F.ev(`window.sagebrush.open(${J(other)}).then(() => 1)`);
-    const said8e = await F.ev(`(() => { const b = document.querySelector("#writerbar"); return b && !b.hidden ? b.textContent : null; })()`);
+    const other8e = await F.ev(`({ codes: ${S}.snapshot().cells.map((c) => c.code), mark: !!document.querySelector(".taking-over, .taking-over-note") })`);
     await W.send("Debugger.resume");
     await W.send("Debugger.disable");
-    check(/^2 input actions made here while this tab was taking over weren't applied: enter that input again\.$/.test(said8e ?? ""), "8e. two keys kept, then another notebook opened in that tab before they could be typed in: the bar says those 2 input actions weren't applied", { said8e });
+    check(J(other8e) === J({ codes: ["other"], mark: false }), "8e. two keys typed, then another notebook opened in that tab before it wrote: that one as it was, no mark", other8e);
     await F.ev(`window.sagebrush.open(${J(ref)}).then(() => 1)`);
     await F.until(follows, 15000);
-    const cleared = await F.ev(`(() => { const b = document.querySelector("#writerbar"); return !b || b.hidden || !/input actions? made here/.test(b.textContent); })()`);
-    check(cleared, "8e. …and once the notebook is opened again there, the bar says it no more");
+    check((await code(F)) === (await code(W)), "8e. …and the notebook opened again there: as the writer has it", await code(F));
   }
   // ---- 8e'. the want that tab sent while the writer was paused, before it opened another notebook, is void: once the
   // writer goes on, the lock stays with it (the tab came back, only following, and isn't used again)
@@ -488,6 +537,7 @@ try {
     const W = (await A.ev(writes(A))) ? A : B, F = W === A ? B : A, W0 = W === A ? "A" : "B";
     await W.ev(countYields);
     await W.ev(`(() => { window.__hold8 = new Promise((r) => { window.__release8 = r; }); ${N}.store.t2Hold = window.__hold8; return 1; })()`);
+    await own(W);
     await W.key("q");
     await W.ev(`(${N}.flush(), 1)`);
     await sleep(150);
@@ -505,6 +555,7 @@ try {
   {
     const W = (await A.ev(writes(A))) ? A : B, F = W === A ? B : A, W0 = W === A ? "A" : "B", F0 = W0 === "A" ? "B" : "A";
     await W.ev(`(() => { window.__hold9 = new Promise((r) => { window.__release9 = r; }); ${N}.store.t2Hold = window.__hold9; return 1; })()`);
+    await own(W);
     await W.key("t");
     await W.ev(`(${N}.flush(), 1)`);
     await sleep(150);
@@ -528,12 +579,12 @@ try {
     await sleep(300);
     const po = await F.ev("window.__po"), poWriter = await F.ev("window.__poWriter"), got = await code(F);
     await F.ev(`(${N}.store.passOn = window.__realPassOn, delete window.__realPassOn, 1)`);
-    check(took && po >= 1 && poWriter === false && keptAll(got, was, "p"), "8e'''''. a passOn that fails (rejects after 400 ms): the tab granted the lock isn't the writer while it is pending, then takes the lock and writes, its key kept", { took, po, poWriter, got });
+    check(took && po >= 1 && poWriter === false && whole(got, was, "p"), "8e'''''. a passOn that fails (rejects after 400 ms): the tab granted the lock isn't the writer while it is pending, then takes the lock and writes, the text whole", { took, po, poWriter, got });
     doc = got;
   }
 
   // (the writer and the follower now; the writer's typing saved and shown in the follower; the writer paused (it can't
-  // answer: what the follower is used for is kept) and going on again; the count of input actions the bar says weren't
+  // answer) and going on again; the count of input actions the bar says weren't
   // applied)
   // (roles settled first: one tab writes and the other follows)
   const wf = async () => {
@@ -546,59 +597,11 @@ try {
   const settle = async (W, F) => { await W.ev(`${N}.saved().then(() => 1)`); const cs = await codes(W); await F.until(`JSON.stringify(${S}.snapshot().cells.map((c) => c.code)) === ${J(J(cs))}`, 8000); return cs; };
   const pause = async (W) => { await W.send("Debugger.enable"); await W.send("Debugger.pause"); };
   const resume = async (W) => { await W.send("Debugger.resume"); await W.send("Debugger.disable"); };
-  const notApplied = (x) => x.ev(`(() => { const b = document.querySelector("#writerbar"); const m = b && !b.hidden ? /(\\d+) input actions? made here while this tab was taking over (?:wasn't|weren't) applied: enter that input again\\./.exec(b.textContent) : null; return m ? Number(m[1]) : 0; })()`);
-
-  // ---- 8f. keys kept in two cells; once it writes, the first cell takes its key and the second is still read-only (until
-  // let go): a key typed in the second meanwhile goes after the one kept there, in order
-  {
-    const [W, F] = await wf();
-    const [c1, c2] = await settle(W, F);
-    await F.ev(`(() => { const n = ${N}; const real = n.setReadOnly; n.setReadOnly = (ro) => { real.call(n, ro); if (!ro) { n.setReadOnly = real; const t = document.querySelectorAll("#cells .cell textarea")[1]; t.readOnly = true; window.__releaseCell2 = () => { t.readOnly = false; }; } }; return 1; })()`);
-    await pause(W);
-    await F.clickAt(0, "end");
-    await F.key("x");
-    await F.clickAt(1, "end");
-    await F.key("y");
-    await sleep(300);
-    await resume(W);
-    const held = await F.until(`!!window.__releaseCell2 && ${S}.snapshot().cells[0].code === ${J(c1 + "x")}`, 10000);
-    await F.clickAt(1, "end");
-    const roAtZ = await F.ev(`document.querySelectorAll("#cells .cell textarea")[1].readOnly`);
-    await F.key("z");
-    await sleep(300);
-    await F.ev(`(window.__releaseCell2?.(), delete window.__releaseCell2, 1)`);
-    await F.until(`${S}.snapshot().cells[1].code === ${J(c2 + "yz")}`, 8000);
-    const got = await codes(F);
-    check(held && roAtZ && got[0] === c1 + "x" && got[1] === c2 + "yz", "8f. kept in two cells, the second still read-only once the first took its key: a key typed in the second meanwhile goes after the kept one, in order", { held, roAtZ, got, want: [c1 + "x", c2 + "yz"] });
-  }
-
-  // ---- 8h. a cell's field not there yet once it writes (not found by the page, the cell still in the notebook): the key kept for it waits,
-  // nothing said, and is typed in once the field is there
-  {
-    const [W, F] = await wf();
-    const [, c2] = await settle(W, F);
-    const before = await notApplied(F);
-    await F.ev(`(() => { const n = ${N}; const real = n.setReadOnly; n.setReadOnly = (ro) => { if (ro) return real.call(n, ro); n.setReadOnly = real; const el = document.querySelectorAll("#cells .cell")[1]; el.classList.remove("cell"); window.__showField = () => { el.classList.add("cell"); real.call(n, false); }; }; return 1; })()`);
-    await pause(W);
-    await F.clickAt(1, "end");
-    await F.key("y");
-    await sleep(300);
-    await resume(W);
-    const took = await F.until(`!!window.__showField`, 10000);
-    await sleep(1500);
-    const waiting = await codes(F);
-    await F.ev(`(window.__showField?.(), delete window.__showField, 1)`);
-    await F.until(`${S}.snapshot().cells[1].code === ${J(c2 + "y")}`, 8000);
-    const got = await codes(F), after = await notApplied(F);
-    check(took && waiting[1] === c2 && got[1] === c2 + "y" && after === before, "8h. a cell's field not there yet once it writes, the cell still in the notebook: its kept key waits, nothing said, and is typed in once the field is there", { took, waiting, got, before, after });
-  }
-
-  // ---- 8k. a key kept with no field to type it into (the focus on something else among the cells): not applied, and
-  // the bar counts it
+  // ---- 8k. a key typed with no field to type it into (the focus on something else among the cells): the notebook
+  // as it was
   {
     const [W, F] = await wf();
     const cs = await settle(W, F);
-    const before = await notApplied(F);
     await pause(W);
     await F.send("Page.bringToFront");
     await F.ev(`(() => { const d = document.createElement("div"); d.id = "nofield"; d.tabIndex = 0; document.querySelector("#cells").append(d); d.focus(); return 1; })()`);
@@ -607,65 +610,59 @@ try {
     await resume(W);
     const tookF = await F.until(writes(F), 8000);
     await sleep(600);
-    const got = await codes(F), after = await notApplied(F);
+    const got = await codes(F);
     await F.ev(`(document.getElementById("nofield")?.remove(), 1)`);
-    check(tookF && J(got) === J(cs) && after === before + 1, "8k. a key kept with no field to type it into: not applied, and the bar counts it", { tookF, got, cs, before, after });
+    check(tookF && J(got) === J(cs), "8k. a key typed with no field in use: the notebook as it was", { tookF, got, cs });
   }
 
-  // ---- 8j. more than 5000 input actions kept: the first 5000 typed in, the 2 past them not, and the bar counts those 2
+  // ---- 8j. very many keys typed meanwhile: no text changed
   {
     const [W, F] = await wf();
     const [c1] = await settle(W, F);
-    const before = await notApplied(F);
     await pause(W);
     await F.clickAt(0, "end");
-    await Promise.all(Array.from({ length: 5002 }, () => F.key("o")));
+    await Promise.all(Array.from({ length: 1000 }, () => F.key("o")));
     await sleep(500);
     await resume(W);
     const tookF = await F.until(writes(F), 20000);
-    const all = await F.until(`${S}.snapshot().cells[0].code.length >= ${c1.length + 5000}`, 120000);
     await sleep(600);
-    const got = await code(F), after = await notApplied(F);
-    check(tookF && all && got === c1 + "o".repeat(5000) && after === before + 2, "8j. 5002 input actions kept: 5000 typed in, the 2 past them not, and the bar counts those 2", { tookF, all, len: got.length, want: c1.length + 5000, before, after });
+    const got = await code(F);
+    check(tookF && got === c1, "8j. 1000 keys typed while it waited: the cell's text as it was", { tookF, len: got.length, want: c1.length });
   }
 
-  // ---- 8g. the cell a key was kept for deleted before it could be typed in (once it writes, still read-only): that key
-  // counted and said, and what is typed next, in another cell, typed in at once (not held behind it)
+  // ---- 8g. the cell something was typed for deleted then; what is typed next, in another cell, typed in
   {
     const [W, F] = await wf();
     const [c1] = await settle(W, F);
-    const before = await notApplied(F);
-    await F.ev(`(() => { const n = ${N}; const real = n.setReadOnly; n.setReadOnly = (ro) => { if (ro) return real.call(n, ro); n.setReadOnly = real; window.__releaseRO = () => real.call(n, false); }; return 1; })()`);
     await pause(W);
     await F.clickAt(1, "end");
     await F.key("q");
     await sleep(300);
     await resume(W);
-    const took = await F.until(`!!window.__releaseRO`, 10000);
+    const took = await F.until(writes(F), 10000);
+    await sleep(300);
     await F.ev(`(document.querySelectorAll("#cells .cell")[1].querySelector('[data-a="del"]').click(), 1)`);
     const deleted = await F.ev(`document.querySelectorAll("#cells .cell").length === 1`);
-    await F.ev(`(window.__releaseRO?.(), delete window.__releaseRO, 1)`);
-    await sleep(600);
     await F.clickAt(0, "end");
     await F.key("r");
     await F.until(`${S}.snapshot().cells[0].code.length === ${c1.length + 1}`, 8000);
-    const got = await codes(F), after = await notApplied(F);
-    check(took && deleted && got.length === 1 && keptAll(got[0], c1, "r") && after === before + 1, "8g. the cell a key was kept for deleted before it could be typed in: that key counted and said; a key typed next in another cell typed in at once", { took, deleted, cells: got.length, len: got[0]?.length, want: c1.length + 1, before, after });
+    const got = await codes(F);
+    check(took && deleted && got.length === 1 && keptAll(got[0], c1, "r"), "8g. the cell something was typed for deleted then: a key typed next in another cell typed in at once", { took, deleted, cells: got.length, len: got[0]?.length, want: c1.length + 1 });
   }
 
-  // ---- 8i. a takeover that fails (its reload refused, injected): said, with what can be done; with nothing kept, no input counted (the
-  // control); with two keys kept, the bar counts them too. The follower reloaded after each
+  // ---- 8i. a takeover that fails (its reload refused, injected): said, with what can be done; with nothing typed (the control), and with two keys typed: the mark
+  // gone. The follower reloaded after each
   {
     const failOnce = `(() => { const n = ${N}; const real = n.attach; n.attach = () => { n.attach = real; return Promise.reject(new Error("injected: the takeover's reload refused")); }; return 1; })()`;
     const failedBar = `(() => { const b = document.querySelector("#writerbar"); return b && !b.hidden && /couldn't be opened \\(injected: /.test(b.textContent) && [...b.querySelectorAll("button")].map((x) => x.textContent).join() === "Try again,Keep it as a new notebook" ? b.textContent : null; })()`;
     const reloadF = async (F) => { await F.send("Page.reload", {}); await sleep(300); await F.until(`${follows} || ${writes(F)}`, 30000); };
     let [W, F] = await wf();
     await settle(W, F);
-    const n0 = await notApplied(F); // (what the checks above left counted: said on)
+    const noMark = `!document.querySelector(".taking-over, .taking-over-note")`;
     await F.ev(failOnce);
     await F.clickCell();
     const failed0 = await F.until(`!!${failedBar}`, 10000);
-    const bar0 = await F.ev(failedBar), same0 = (await notApplied(F)) === n0;
+    const bar0 = await F.ev(failedBar), same0 = await F.ev(noMark);
     await reloadF(F);
     [W, F] = await wf();
     await settle(W, F);
@@ -676,9 +673,9 @@ try {
     await sleep(300);
     await resume(W);
     const failed2 = await F.until(`!!${failedBar}`, 10000);
-    const bar2 = await F.ev(failedBar);
+    const bar2 = await F.ev(failedBar), same2 = await F.ev(noMark);
     await reloadF(F);
-    check(failed0 && same0 && failed2 && /2 input actions made here while this tab was taking over weren't applied: enter that input again\./.test(bar2 ?? ""), "8i. a takeover that fails: said; with nothing kept, no input counted; with two keys kept, the bar counts them", { failed0, n0, bar0, failed2, bar2 });
+    check(failed0 && same0 && failed2 && same2, "8i. a takeover that fails: said, and the mark gone, also with two keys typed", { same2, failed0, bar0, failed2, bar2 });
   }
 
   // ---- 9. a reload: nothing said at any moment; the reloaded page writes
@@ -708,16 +705,16 @@ try {
   // (on a failure, the characters A has more (+) or fewer (-) than B's saved text and "w9": the codes themselves are
   //  thousands of characters, cut short in the output, so this says which race it was: A's keys lost, or A writing
   //  before B's last saved edits reached it (#13505))
-  const a9 = await code(A), kept9 = keptAll(a9, doc, "w9");
+  const a9 = await code(A), kept9 = whole(a9, doc, "w9");
   const count9 = (s) => { const m = {}; for (const c of String(s ?? "")) m[c] = (m[c] ?? 0) + 1; return m; };
   const diff9 = {};
   if (!kept9) { const ca = count9(a9), cw = count9(doc + "w9"); for (const k of new Set([...Object.keys(ca), ...Object.keys(cw)])) if ((ca[k] ?? 0) !== (cw[k] ?? 0)) diff9[k] = (ca[k] ?? 0) - (cw[k] ?? 0); }
-  check(took9 && ms9 < 3000 && kept9, `9b. B reloading (still loading: ${loadingB}), A used: A writes (in ${ms9} ms), its keys kept`, { diff: diff9, aLen: String(a9 ?? "").length, docLen: doc.length, aTail: String(a9 ?? "").slice(-16), docTail: doc.slice(-16), b: await st(B).catch(() => null) });
+  check(took9 && ms9 < 3000 && kept9, `9b. B reloading (still loading: ${loadingB}), A used: A writes (in ${ms9} ms), the text whole`, { diff: diff9, aLen: String(a9 ?? "").length, docLen: doc.length, aTail: String(a9 ?? "").slice(-16), docTail: doc.slice(-16), b: await st(B).catch(() => null) });
   await B.until(follows, 15000);
 
   // ---- 9b2. A granted the lock while B reloads and still taking over (its recovery held here, so the window stays open
   // as long as the test needs: following no more, not writing yet, its cell read-only) when it is used: the keys typed
-  // then are kept and typed in once it writes, never typed into the read-only cell and lost
+  // then change nothing
   {
     await A.ev(`${N}.saved().then(() => 1)`);
     await A.send("Emulation.setFocusEmulationEnabled", { enabled: false });
@@ -739,7 +736,8 @@ try {
     const stillIn = await A.ev(`!!(!(${S}?.store?.writer && ${S}?.store?.ready) && document.querySelector("#cells .cell textarea")?.readOnly)`);
     await A.clickCell();
     await A.type("s9");
-    // (then keys that aren't typing, left to the page as before, never kept and typed in later: Escape (the cell's
+    const look = await marked(A);
+    // (then keys that aren't typing, left to the page as before, never typed in later: Escape (the cell's
     // command mode), there "c" (copy the cell), and a Tab)
     await A.key("Escape");
     await A.key("c");
@@ -750,7 +748,7 @@ try {
     await sleep(600);
     const now = await code(A);
     check(inWindow && stillIn, "9b2. A held granted the lock and still taking over (not writing yet, its cell read-only) when it is used", { hooked, inWindow, stillIn });
-    check(inWindow && stillIn && took && typeof now === "string" && now.length === was.length + 2 && now.includes("s9") && now.replace("s9", "") === was, "9b2. …A, used then, writes once let go: its keys kept, in the order typed, where typed (not lost to the read-only cell); Escape, a command-mode c and a Tab not typed in", { took, lenNow: now?.length, lenWas: was?.length, at: now?.indexOf("s9"), tail: now?.slice(-8), spaces: (now?.match(/ {4}/g) ?? []).length - (was?.match(/ {4}/g) ?? []).length });
+    check(inWindow && stillIn && took && now === was && look, "9b2. …A, used then, looks not editable, and writes once let go, the text as it was: nothing typed then, an Escape, a c or a Tab, did anything", { look, took, lenNow: now?.length, lenWas: was?.length, at: now?.indexOf("s9"), tail: now?.slice(-8), spaces: (now?.match(/ {4}/g) ?? []).length - (was?.match(/ {4}/g) ?? []).length });
     await B.until(follows, 15000);
   }
 
@@ -794,7 +792,7 @@ try {
     await sleep(300);
     // (only a load really held counts: the place found in the bundle, the breakpoint set there, and D stopped at it)
     check(at >= 0 && !!bp?.breakpointId && caught, "9c. D held in its first load: the place found in the bundle, a breakpoint set there, and D stopped at it", { at, bp, caught });
-    check(caught && followsE && tookE && keptAll(await code(E), before, "e9"), `9c. …E opened and used meanwhile: E writes (${ms} ms after D went on), its keys kept`, { caught, d: await st(D).catch(() => null), e: await code(E) });
+    check(caught && followsE && tookE && whole(await code(E), before, "e9"), `9c. …E opened and used meanwhile: E writes (${ms} ms after D went on), the text whole`, { caught, d: await st(D).catch(() => null), e: await code(E) });
   }
 
   // ---- 10. a phone: the toolbar steps aside only while the keyboard is up

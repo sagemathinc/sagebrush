@@ -11,18 +11,15 @@
 // A tab granted the lock while another was used more recently and wants it passes it on (passOn), once that want
 // answers its own question as below (up to 500 ms, the lock held and no tab writing meanwhile), so the lock goes to the tab in use, not to whichever was first in the lock's
 // queue.  What is typed into the tab in use before it
-// writes is kept, and typed again into the same place once it does: up to 5000 input actions, and of a paste its text only.
-// No input is dropped without a word: what is kept is typed in once its field can take it (the cell still read-only, or
-// not shown yet, as the takeover settles: typed in as soon as it can be); what never can be (its cell gone from the
-// document, another document shown, the takeover failed, no field to type it into, or past the 5000 kept) is counted,
-// and the page says how many input actions weren't applied.
+// writes changes nothing, goes to nothing of the page's and isn't kept: from the first moment the cells look as they are, not
+// editable, and one line says so (`taking`, page/taking-over.ts), until they can be edited.  Then the newest text is shown,
+// no cell has the focus, and the person clicks where they want to write: nothing of a cursor, a selection or a key from
+// before is used, as the text may have changed under it.  There is one way in (`begins`) and one out (`ends`), however the
+// tab comes to write: a click or a key in it, its coming to the front, an agent's edit, or the lock granted to it unasked.
+// A click, or coming to the front, asks for the lock already, so it is mostly there before the first key.
 
 import { docValue, ENVELOPE, showsRecord } from "../workspace/notebook-form";
 import { authorOf, type Author } from "../workspace/author";
-/** What the page says of input made while this tab was taking over that wasn't applied (`n` input actions: a key, a
- * paste, a cursor move): not replayed into the document, not a storage failure. */
-export const inputNotApplied = (n: number) => `${n} input action${n === 1 ? "" : "s"} made here while this tab was taking over ${n === 1 ? "wasn't" : "weren't"} applied: enter that input again.`;
-
 /** What the page gives: where its document is used, and how it saves, follows and takes over. */
 export type HandoverPage = {
   /** Where the document's use is noticed (its cells). */
@@ -33,15 +30,13 @@ export type HandoverPage = {
   hold(): void;
   /** This tab follows another now: read-only, quiet, and told when it is granted the lock again. */
   follow(): void;
-  /** The place a field is in (a cell's id), or null; and the field at that place once the document is shown again: what
-   * is typed while this tab can't write goes back where it was typed. */
-  keyOf(field: Element): string | null;
-  fieldFor(key: string): HTMLTextAreaElement | HTMLInputElement | null;
-  /** Whether the document (as this page holds it) still has the place `key`: a place it no longer has can never take
-   * what was typed there. Without it, a missing field is waited for. */
-  hasKey?(key: string): boolean;
-  /** `n` more input actions couldn't be applied here: said by the page. */
-  notApplied?(n: number): void;
+  /** Whether the cells can't be edited now. */
+  readOnly(): boolean;
+  /** `f` called each time that changes, in the very step that changes it; gives what ends that. */
+  onReadOnly(f: () => void): () => void;
+  /** The document is changing tabs: the page shows that its cells can't be edited for a moment, and that what is typed isn't
+   * kept. */
+  taking(on: boolean): void;
   /** The document shown, and the document `doc` shown in its place as a change made here (saved, recorded): what a
    * whole write asked of this tab while it writes the document is made with (Workspace.write under sync's journal).
    * `takeBack`: a write that couldn't be saved undone: `was`, the document before it, shown again, but for what changed
@@ -52,15 +47,6 @@ export type HandoverPage = {
   replaceDoc?(doc: any): void;
   takeBack?(was: any, wrote: any): void;
 };
-
-// (what the person typed before this tab could write: text, a deletion, a cursor move or another key, kept in order,
-// each with where it was typed: the field's place and the selection in its text as typed so far)
-type Where = { k: string; s: number; e: number };
-type Op = ({ text: string } | { del: -1 | 1 } | { move: -1 | 1 } | { key: KeyboardEventInit }) & { at?: Where };
-// (a field typed into while this tab can't write: the selection in its text as it will be once the kept keys are typed
-// in, that text's length, the field's own selection when last read (a click or a cursor key moves it), and the edits so
-// far at their places in the field's own text, to place a moved selection among them)
-type Shadow = { s: number; e: number; len: number; real: [number, number]; edits: { o: number; d: number }[] };
 
 /** The bounds of the whole writes a tab answers: requests kept (answered ones for WRITE_KEEP_MS), how long a `ready`
  * waits for its commit, and a document's cells and size. */
@@ -85,18 +71,26 @@ export function writerHandover(page: HandoverPage) {
   let store: any = null, ch: BroadcastChannel | null = null, lastUse = 0, wanting = false, handing = false, composing = false;
   // (while this tab wants it: asked again every second until a tab says it writes (a writer still loading, or one that
   // missed the message, answers then).  Always with when this tab was really last used: the last tab used wins, so a
-  // want another tab's use overtook never takes the lock from the tab being typed in; it waits, its keys kept, until
-  // this tab is used again (a later `at`) or the writer lets go)
+  // want another tab's use overtook never takes the lock from the tab being typed in; it waits until this tab is used
+  // again (a later `at`) or the writer lets go)
   let reask: ReturnType<typeof setInterval> | null = null, lastPost = 0;
   const want = (q?: string) => { lastPost = Date.now(); post({ t: "want", tab, at: lastUse, ...(q ? { q } : {}) }); };
+  // (`byAgent`: an agent's edit asks for it, beside the person or alone: that one stays when the person leaves)
+  let byAgent = false;
   const startWanting = () => {
     if (wanting) return;
     wanting = true;
+    begins();
     want();
-    // (still wanting while its own takeover reloads: keys typed then are kept too; asked again only while it follows)
-    reask ??= setInterval(() => { if (!wanting) return stopWanting(); if (follows()) want(); }, 1000);
+    // (still wanting while its own takeover reloads; asked again only while it follows)
+    // (the person gone to another window before it came: no longer asked for, and followed as before)
+    reask ??= setInterval(() => {
+      if (!wanting) return stopWanting();
+      if (!byAgent && follows() && !document.hasFocus()) { post({ t: "bye", tab }); stopWanting(); return ends(); }
+      if (follows()) want();
+    }, 1000);
   };
-  const stopWanting = () => { wanting = false; if (reask) clearInterval(reask); reask = null; };
+  const stopWanting = () => { wanting = byAgent = false; if (reask) clearInterval(reask); reask = null; };
   // (other tabs' wants not yet answered: tab -> when it was used (`at`) and when its want was last heard; and those this
   // tab already passed the lock on for)
   // (`q`: the question the want answered, if it answered one)
@@ -109,25 +103,22 @@ export function writerHandover(page: HandoverPage) {
   const later = (w: { at: number }) => w.at > lastUse;
   const fresh = (w: { heard: number }) => Date.now() - w.heard < 2500;
   const standing = () => [...wants.values()].some((w) => later(w) && fresh(w));
-  let buffer: Op[] = [];
-  const shadows = new Map<string, Shadow>();
   const post = (m: object) => { try { ch?.postMessage(m); } catch {} };
   const writes = () => !!store?.writer && !!store.ready;
   const follows = () => !!store?.journaled && store.readOnly === "other";
 
-  // (the store shown, from showWriter: a new channel for a new document.  Returns how many keys kept for the one before
-  // are given up with it, never typed in: the page says so)
-  function bind(st: any): number {
+  // (the store shown, from showWriter: a new channel for a new document)
+  function bind(st: any): void {
     // (the same store shown again (showWriter after a load): a want heard while it was still loading answered now)
-    if (st === store) { void handOver(); return 0; }
+    if (st === store) { if (on && writes()) ready(); return void handOver(); }
     if (store) store.passOn = null;
     // (leaving this document: asks its writer to drop this tab's want, as for a tab gone; a writer paused or frozen
     // meanwhile may not hear it, and its question below is what keeps the lock then)
     post({ t: "bye", tab });
     ch?.close();
-    const lost = buffer.length;
-    ch = null; store = st; stopWanting(); stopWaiting(); buffer = []; shadows.clear(); wants.clear(); passed.clear();
-    if (!st?.journaled || typeof BroadcastChannel !== "function") return lost;
+    ch = null; store = st; stopWanting(); ends(); wants.clear(); passed.clear();
+    if (!st?.journaled || typeof BroadcastChannel !== "function") return;
+    hearReadOnly();
     ch = new BroadcastChannel(st.kind.lockPrefix + st.id);
     ch.onmessage = (ev) => heard(ev.data);
     // (granted the lock while another tab wants it: that want asked again first, as before letting go (the lock held
@@ -141,7 +132,6 @@ export function writerHandover(page: HandoverPage) {
       for (const [t, w] of wants) if (w.q === q && later(w) && fresh(w) && !passed.has(t + w.at)) { passed.add(t + w.at); return true; }
       return false;
     };
-    return lost;
   }
   function heard(m: any) {
     if (m && (m.t === "write" || m.t === "commit")) return void onWrite(m);
@@ -186,8 +176,9 @@ export function writerHandover(page: HandoverPage) {
     if (!q || store !== st || !writes() || handing) return;
     const asked = q;
     if (!answers(asked)) return;
-    handing = true;
+    handing = true; usedHanding = false;
     page.hold();
+    begins(false);
     let done = false;
     try {
       // (asked again just before letting go, with nothing in between: a want still answering this question, or the lock
@@ -202,164 +193,79 @@ export function writerHandover(page: HandoverPage) {
     }
     if (store !== st) return;
     page.follow();
-    // (keys typed here while it was letting go: kept here if it didn't (typed in now), else asked for as any use)
-    if (!done && buffer.length) { const ops = buffer; buffer = []; replay(ops); }
-    else if (done && buffer.length) startWanting();
-    else if (done) stopWanting();
+    // (used here while it was letting go: if it kept the lock, typing goes on; else asked for as any use)
+    if (!done) return ready();
+    if (usedHanding) return startWanting();
+    stopWanting();
+    ends();
   }
   // (a person's use of this tab: only real input (isTrusted) while this window has the focus; a page's own focus, a
-  // tab opened in the background or one just shown isn't a use)
-  // (used()'s answer while taking over: keep only what types into a cell's field; every other key (a shortcut, Tab, a
-  // command-mode key, Ctrl+C or Ctrl+A) left to the page, as before)
-  const TAKING = "taking" as const;
-  function used(ev: Event): boolean | typeof TAKING {
-    if (!ev.isTrusted || !document.hasFocus()) return false;
+  // tab opened in the background isn't a use; one brought to the front is, below)
+  function used(ev: Event) {
+    if (!ev.isTrusted || !document.hasFocus()) return;
     lastUse = Date.now();
-    // (letting go: the key kept, and typed in where it was typed once this tab keeps the lock or has it again)
-    if (handing) return true;
-    // (writing, nothing kept: typed in as usual; keys still kept, waiting for their field: this one kept after them)
-    if (!follows() && writes()) return buffer.length > 0;
-    // (granted the lock and still taking over (its recovery not done, the field still read-only): TAKING, kept only for
-    // typing into a cell's field (the keydown and paste listeners say which), and typed in by taken() once it writes, as
-    // a key typed while it waited. A takeover that failed has let the lock go (writer false): nothing kept then)
-    if (store?.journaled && store.writer && !store.ready) return TAKING;
+    if (handing) usedHanding = true;
     // (used again while it still wants it: asked again now with the new time, at most every quarter second)
-    if (follows()) { if (!wanting) startWanting(); else if (Date.now() - lastPost > 250) want(); }
-    return wanting;
+    else if (follows()) { if (!wanting) startWanting(); else if (Date.now() - lastPost > 250) want(); }
   }
-  const opOf = (e: KeyboardEvent): Op | null => {
-    if (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta" || e.key === "CapsLock" || e.isComposing) return null;
-    const mod = e.ctrlKey || e.metaKey || e.altKey;
-    if (!mod && e.key.length === 1) return { text: e.key };
-    if (!mod && !e.shiftKey && e.key === "Enter") return { text: "\n" };
-    if (!mod && e.key === "Backspace") return { del: -1 };
-    if (!mod && e.key === "Delete") return { del: 1 };
-    if (!mod && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return { move: e.key === "ArrowLeft" ? -1 : 1 };
-    return { key: { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey } };
-  };
+  // (the document changing tabs, `on`: shown, and no key reaches the page's cells meanwhile)
+  let usedHanding = false, on = false, takes = true, settling: ReturnType<typeof setTimeout> | null = null;
+  // (`over`: this tab takes the document over, or else lets it go: if it keeps it after all, its cursor stays as it is)
+  function begins(over = true) {
+    takes = over;
+    if (settling) clearTimeout(settling);
+    settling = null;
+    if (!on) page.taking((on = true));
+  }
+  function ends() {
+    if (settling) clearTimeout(settling);
+    settling = null;
+    if (on) page.taking((on = false));
+  }
+  // (this tab writes: ended once its cells can be edited; taken over, no cell has the focus.  Not for ever: cells read-only for
+  // another reason say that themselves)
+  function ready() {
+    if (!on || settling) return;
+    if (page.readOnly()) settling = setTimeout(editable, 10_000);
+    else editable();
+  }
+  function editable() {
+    const at = document.activeElement as HTMLElement | null;
+    if (takes && at && page.view.contains(at)) at.blur();
+    ends();
+  }
+  // (in the step that makes the cells editable, so that they never are while they're shown as not; asked for with the first
+  // document, as the page may make this before its notebook)
+  let offReadOnly: (() => void) | null = null;
+  const hearReadOnly = () => { offReadOnly ??= page.onReadOnly(() => { if (on && !page.readOnly()) editable(); }); };
+  // (a key, a paste, a cut or a drop meanwhile: none for the page, and nothing of it done by the browser (`beforeinput`: any
+  // edit, whatever keys make it); its shortcuts that edit nothing (a reload, a copy) stay its own)
+  function stop(ev: Event) {
+    if (!on || !ev.isTrusted) return;
+    ev.stopImmediatePropagation();
+    const k = ev as KeyboardEvent;
+    if (ev.type !== "keydown" || !((k.ctrlKey || k.metaKey) && /^[^sxvyz]$/i.test(k.key)) && !/^F\d+$/.test(k.key)) ev.preventDefault();
+  }
   // (every listener this handover adds, kept so dispose removes them all: a page may make one per document it shows
   // and let it go, the agents chat's panes)
   const listening: [EventTarget, string, EventListener, boolean][] = [];
   const listen = (target: EventTarget, type: string, f: (ev: any) => void, capture = false) => { target.addEventListener(type, f, capture); listening.push([target, type, f, capture]); };
   listen(page.view, "pointerdown", (ev) => { used(ev); }, true);
-  listen(page.view, "keydown", (ev: KeyboardEvent) => {
-    const u = used(ev);
-    if (!u) return;
-    // (a cursor key before anything is typed moves the cursor where it is, read-only as the cell still is)
-    const op = opOf(ev);
-    if (!op || ("move" in op && !buffer.length)) return;
-    // (taking over: only typing in a cell's field (text, Enter, Backspace, Delete, and cursor keys among them) is kept)
-    if (u === TAKING && ("key" in op || !fieldIn(document.activeElement))) return;
-    ev.preventDefault(); ev.stopImmediatePropagation();
-    keep(op);
-  }, true);
-  listen(page.view, "paste", (ev: ClipboardEvent) => {
-    const u = used(ev);
-    if (!u || (u === TAKING && !fieldIn(document.activeElement))) return;
-    ev.preventDefault(); ev.stopImmediatePropagation();
-    const text = ev.clipboardData?.getData("text/plain") ?? "";
-    if (text) keep({ text });
-  }, true);
+  for (const t of ["keydown", "paste", "cut"]) listen(page.view, t, (ev) => { used(ev); stop(ev); }, true);
+  for (const t of ["beforeinput", "drop"]) listen(page.view, t, stop, true);
   listen(page.view, "compositionstart", () => { composing = true; });
   listen(page.view, "compositionend", () => { composing = false; });
   // (back from being frozen, or shown again: a want sent meanwhile may not have arrived)
   const again = () => { if (writes()) post({ t: "who-wants" }); };
   listen(document, "resume", again);
-  listen(document, "visibilitychange", () => { if (document.visibilityState === "visible") again(); });
+  // (this tab brought to the front: a use of it, once it has the focus, so the lock is there before the first key.  A tab
+  // opened in front has none: it only follows until it is used)
+  let front = false;
+  const fronted = (ev: Event) => { if (!front || !ev.isTrusted || !document.hasFocus()) return; front = false; if (follows()) { lastUse = Date.now(); if (!wanting) startWanting(); else want(); } };
+  listen(document, "visibilitychange", (ev) => { front = document.visibilityState === "visible"; if (front) { again(); fronted(ev); } });
+  listen(globalThis, "focus", fronted);
   listen(globalThis, "pagehide", () => post({ t: "bye", tab }));
 
-  const fieldIn = (el: Element | null) => (el && page.view.contains(el) && (el.tagName === "TEXTAREA" || el.tagName === "INPUT") ? (el as HTMLTextAreaElement) : null);
-  // (a selection in the field's own text, placed among the edits kept so far, and back)
-  const toShadow = (sh: Shadow, r: number) => r + sh.edits.reduce((n, x) => n + (x.o < r || (x.o === r && x.d > 0) ? x.d : 0), 0);
-  const toField = (sh: Shadow, v: number) => v - sh.edits.reduce((n, x) => n + (x.o < v ? x.d : 0), 0);
-  // (a key kept, with where it was typed: the field's place, and its selection in the text as typed so far; the
-  // field's own selection moved since (a click, a cursor key) read again first)
-  function keep(op: Op) {
-    // (past 5000 kept: not kept, and said)
-    if (buffer.length >= 5000) return void page.notApplied?.(1);
-    const f = fieldIn(document.activeElement), k = f ? page.keyOf(f) : null;
-    if (!f || !k) return void buffer.push(op);
-    const rs = f.selectionStart ?? 0, re = f.selectionEnd ?? rs;
-    let sh = shadows.get(k);
-    if (!sh) shadows.set(k, (sh = { s: rs, e: re, len: f.value.length, real: [rs, re], edits: [] }));
-    else if (sh.real[0] !== rs || sh.real[1] !== re) { sh.s = toShadow(sh, rs); sh.e = toShadow(sh, re); sh.real = [rs, re]; }
-    buffer.push({ ...op, at: { k, s: sh.s, e: sh.e } });
-    const { s, e } = sh;
-    if ("text" in op) {
-      sh.edits.push({ o: toField(sh, s), d: op.text.length - (e - s) });
-      sh.len += op.text.length - (e - s);
-      sh.s = sh.e = s + op.text.length;
-    } else if ("del" in op) {
-      let a = s, b = e;
-      if (a === b) { if (op.del < 0 ? a === 0 : b >= sh.len) return; if (op.del < 0) a--; else b++; }
-      sh.edits.push({ o: toField(sh, a), d: a - b });
-      sh.len -= b - a;
-      sh.s = sh.e = a;
-    } else if ("move" in op) {
-      sh.s = sh.e = s !== e ? (op.move < 0 ? s : e) : Math.max(0, Math.min(sh.len, s + op.move));
-    }
-  }
-  // (keys whose field can't take them yet (still read-only, or not shown yet, as the takeover settles): kept, before any
-  // typed since, and typed in as soon as a field's read-only state changes and this tab writes: told by the page's own
-  // change to its cells, nothing polled)
-  let waiting: MutationObserver | null = null;
-  function stopWaiting() { waiting?.disconnect(); waiting = null; }
-  function waitFor(rest: Op[]) {
-    buffer = rest.concat(buffer);
-    if (waiting || typeof MutationObserver !== "function") return;
-    waiting = new MutationObserver(() => {
-      if (!buffer.length) return stopWaiting();
-      if (!writes()) return;
-      const ops = buffer;
-      buffer = [];
-      stopWaiting();
-      replay(ops);
-    });
-    waiting.observe(page.view, { subtree: true, childList: true, attributes: true, attributeFilter: ["readonly"] });
-  }
-  // (typed again, in order, each where it was typed (its field, at its selection), else into the field that has the
-  // focus: as the person typed it, through the field's own input events, so the page saves it as any typing)
-  function replay(ops: Op[]) {
-    // (where the kept keys put each field's selection: given back for the fields whose keys still wait, so a key typed
-    // there meanwhile is placed after them, as it was typed)
-    const kept = new Map(shadows);
-    shadows.clear();
-    let lost = 0;
-    const said = () => { if (lost) page.notApplied?.(lost); };
-    for (let i = 0; i < ops.length; i++) {
-      const op = ops[i];
-      let ta = op.at ? (page.fieldFor(op.at.k) as HTMLTextAreaElement | null) : null;
-      // (its place gone from the document, this tab writing it: it never can be typed in; counted, and the rest go on)
-      if (op.at && !ta && writes() && page.hasKey && !page.hasKey(op.at.k)) { lost++; continue; }
-      // (its field not shown yet, or still read-only: this key and every one after it kept, never dropped)
-      if (op.at && (!ta || ta.readOnly)) {
-        for (const o of ops.slice(i)) if (o.at && kept.has(o.at.k)) shadows.set(o.at.k, kept.get(o.at.k)!);
-        said();
-        return waitFor(ops.slice(i));
-      }
-      if (ta && op.at) {
-        if (document.activeElement !== ta) ta.focus({ preventScroll: true });
-        const n = ta.value.length;
-        try { ta.setSelectionRange(Math.min(op.at.s, n), Math.min(op.at.e, n)); } catch {}
-      } else ta = document.activeElement as HTMLTextAreaElement | null;
-      const field = !!ta && (ta.tagName === "TEXTAREA" || ta.tagName === "INPUT") && !ta.readOnly;
-      if ("key" in op) { (ta ?? page.view).dispatchEvent(new KeyboardEvent("keydown", { ...op.key, bubbles: true, cancelable: true })); continue; }
-      // (no field to type it into: counted)
-      if (!field || !ta) { lost++; continue; }
-      const s = ta.selectionStart ?? 0, e = ta.selectionEnd ?? s;
-      if ("move" in op) { const at = Math.max(0, Math.min(ta.value.length, (s === e ? s : op.move < 0 ? s : e) + (s === e ? op.move : 0))); ta.setSelectionRange(at, at); continue; }
-      if ("del" in op && s === e) {
-        if (op.del < 0 ? s === 0 : s >= ta.value.length) continue;
-        ta.setSelectionRange(op.del < 0 ? s - 1 : s, op.del < 0 ? s : s + 1);
-      }
-      const text = "text" in op ? op.text : "";
-      if (!document.execCommand?.("insertText", false, text)) {
-        ta.setRangeText(text, ta.selectionStart ?? 0, ta.selectionEnd ?? 0, "end");
-        ta.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: text ? "insertText" : "deleteContent", data: text || null }));
-      }
-    }
-    said();
-  }
   // A whole write of the document asked by a page of this browser (Workspace.write under sync's journal, design r3),
   // made here while this tab writes it: one at a time, in two phases.  `write {req, ref, doc, base}`: what was typed
   // here saved first, then the base checked against the record, and `ready` (nothing changed yet); `commit {req, ref}`
@@ -507,15 +413,15 @@ export function writerHandover(page: HandoverPage) {
 
   return {
     bind,
-    /** This tab writes the document now (the takeover's reload done, the focus back where it was): said to the other
-     * tabs, what was typed meanwhile typed again, and a want heard meanwhile answered. */
+    /** This tab was granted the lock and takes the document over now, asked for or not. */
+    takes(st: any) { if (st === store) begins(); },
+    /** This tab writes the document now (the takeover's reload done): said to the other tabs, and a want heard meanwhile
+     * answered. */
     taken(st: any) {
       if (st !== store) return;
       stopWanting();
       post({ t: "writer", tab });
-      const ops = buffer;
-      buffer = [];
-      if (ops.length) replay(ops);
+      ready();
       void handOver();
     },
     /** Let go for good (the document's view closed for good): its channel, timers and every listener removed; the
@@ -523,6 +429,8 @@ export function writerHandover(page: HandoverPage) {
     dispose() {
       post({ t: "bye", tab });
       bind(null);
+      offReadOnly?.();
+      offReadOnly = null;
       for (const [target, type, f, capture] of listening.splice(0)) target.removeEventListener(type, f, capture);
     },
     /** A use of this tab that isn't a key or a click here: an agent's edit, made for the person, in the agents chat's
@@ -530,15 +438,11 @@ export function writerHandover(page: HandoverPage) {
     use() {
       lastUse = Date.now();
       if (!follows()) return;
+      byAgent = true;
       if (!wanting) startWanting();
       else want();
     },
-    /** This tab's takeover failed (it couldn't be opened as the writer): the keys kept for it can never be typed in
-     * here; how many, for the page to say. */
-    failed(): number {
-      const n = buffer.length;
-      buffer = []; shadows.clear(); stopWaiting(); stopWanting();
-      return n;
-    },
+    /** This tab's takeover failed (it couldn't be opened as the writer): it asks no more, until it is used again. */
+    failed(): void { stopWanting(); ends(); },
   };
 }
