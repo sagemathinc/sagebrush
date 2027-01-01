@@ -17,14 +17,18 @@ person's rights once they use it outside, and `git status` can be enough.
 ```
 docker run -d --name sagebrush --restart unless-stopped --cap-add NET_ADMIN --security-opt no-new-privileges \
   -v sagebrush-home:/home/agent -v sagebrush-own:/var/lib/sagebrush \
-  --mount type=bind,src="$HOME/proj",dst="$HOME/proj" -e SB_ADDRESSES="$(hostname -I 2>/dev/null)" -e SB_RELAY_TOKEN \
+  --mount type=bind,src="$HOME/proj",dst=/shared/proj -e SB_ADDRESSES="$(hostname -I 2>/dev/null)" -e SB_RELAY_TOKEN \
   IMAGE --name "$(hostname) in Docker" --relay wss://RELAY --direct off \
   && docker exec sagebrush sagebrush-host pair
 ```
 
-A `--mount` for each folder, at the same path inside as outside; `,readonly` after it for one that agents may only read. The host's
+A `--mount` for each folder: after `src=` where it is on this computer, after `dst=` a whole path for it inside, like `/shared/proj`. Two
+folders can't have the same one. `,readonly` after it is for one that agents may only read. The host's
 options go after the image. `SB_ADDRESSES` names this computer's own addresses, so that they're closed too: a container can't learn them by
-itself. The second half waits for Sagebrush and prints the pairing link; if the container doesn't start, it says why.
+itself. With no `--mount` at all agents reach no folder of this computer, and work in the volume. For a Sagebrush site of your own add
+`--site https://SITE` after the image: the pairing link opens there. `--direct off`: a browser on this same computer or network goes through
+the relay too, and without the relay it can't reach the container. Direct connections weren't tried with a container yet.
+The second half waits for Sagebrush and prints the pairing link; if the container doesn't start, it says why.
 
 ## What's open is the person's choice
 
@@ -64,7 +68,7 @@ can open files outside the folders. And **a socket that a program of yours puts 
 docker run --rm IMAGE sudo-calls | docker run -d --name sagebrush --restart unless-stopped --cap-add NET_ADMIN \
   --cap-drop MKNOD --cap-drop SETFCAP --cap-drop FSETID --security-opt seccomp=/dev/stdin -e SB_SUDO=on \
   -v sagebrush-home:/home/agent -v sagebrush-own:/var/lib/sagebrush \
-  --mount type=bind,src="$HOME/proj",dst="$HOME/proj" -e SB_ADDRESSES="$(hostname -I 2>/dev/null)" -e SB_RELAY_TOKEN \
+  --mount type=bind,src="$HOME/proj",dst=/shared/proj -e SB_ADDRESSES="$(hostname -I 2>/dev/null)" -e SB_RELAY_TOKEN \
   IMAGE --name "$(hostname) in Docker" --relay wss://RELAY --direct off \
   && docker exec sagebrush sagebrush-host pair
 ```

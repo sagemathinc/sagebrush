@@ -36,7 +36,7 @@ mkdirSync(join(home, ".ssh")); mkdirSync(proj); mkdirSync(other);
 writeFileSync(join(home, ".ssh", "id_test"), "a secret"); writeFileSync(join(other, "secret.txt"), "a secret");
 copyFileSync(process.execPath, join(proj, "bun")); copyFileSync(join(here, "probe.py"), join(proj, "probe.py"));
 cpSync(join(here, "../stubs/claude"), join(proj, "claude.mjs"));
-writeFileSync(join(proj, "claude"), `#!/bin/sh\nexec '${join(proj, "bun")}' '${join(proj, "claude.mjs")}' "$@"\n`, { mode: 0o755 });
+writeFileSync(join(proj, "claude"), `#!/bin/sh\nd=$(dirname "$0")\nexec "$d/bun" "$d/claude.mjs" "$@"\n`, { mode: 0o755 });
 const whose = () => [proj, ...["bun", "probe.py", "claude.mjs", "claude"].map((f) => join(proj, f))].map((f) => { const s = statSync(f); return `${f} ${s.uid}:${s.gid} ${s.mode.toString(8)}`; }).join("\n"), whoseFirst = whose();
 // (in a process of their own: this one waits for its commands, and can't answer meanwhile)
 const services = spawn(process.execPath, ["-e", `const say = (what) => () => new Response(what);
@@ -228,6 +228,27 @@ b = await again(b);
 ok(r.code === 0 && b.client && (await turn(b.client, "hello back"))?.includes("stub reply to: hello back"), "the way back: the one before runs again, the same browser gets in, and a turn finishes", r.out + docker("logs", "sb").out.slice(-400));
 const y = b.client ? await probe(b.client) : {};
 ok(y.tcp && !y.tcp["its gateway, which is the computer"].startsWith("open"), "…with the network closed, as it was", y.tcp ?? y);
+});
+// (and with no folder at all, for a site of one's own: --site is the page that the link opens)
+await part("no folder", async () => {
+docker(...line("sbnone", { folders: [], args: ["--site", "https://sage.example.edu"] }));
+const n = await browser("sbnone"), says = docker("exec", "-u", "0", "sbnone", "/usr/local/bin/sagebrush-host", "container").out;
+ok(n.client && /no folder of this computer\./.test(says), "no folder: it starts, a browser gets in, and it says that agents reach no folder of this computer", n.client ? says : [n, docker("logs", "sbnone").out.slice(-400)]);
+ok(/https:\/\/sage\.example\.edu\/agents\/#/.test(n.p.out), "--site is the site that the pairing link opens", n.p.out.replace(/#\S+/, "#..."));
+r = docker("exec", "-u", "agent", "sbnone", "ls", "-d", "/home/agent", proj, home);
+ok(r.code !== 0 && r.out.includes("/home/agent\n") && !r.out.split("\n").some((l) => l === proj || l === home), "…and neither the folder nor the home folder is there", r.out);
+docker("rm", "-f", "sbnone");
+});
+// (the line as the page writes it: a folder has a place of its own inside)
+await part("a folder in /shared", async () => {
+const at = "/shared/my proj";
+docker(...line("sbshared", { folders: [], docker: ["--mount", `type=bind,src=${proj},dst=${at}`], env: { SB_CLAUDE: `${at}/claude` } }));
+const n = await browser("sbshared"), says = docker("exec", "-u", "0", "sbshared", "/usr/local/bin/sagebrush-host", "container").out;
+ok(n.client && (await turn(n.client, "hello shared"))?.includes("stub reply to: hello shared"), "a folder in /shared: a turn finishes", n.client ? "no answer" : [n, docker("logs", "sbshared").out.slice(-400)]);
+ok(says.includes(`${at}, which is `) && says.includes("my proj on this computer's disk"), "…it says which folder of the computer that is", says);
+r = docker("exec", "-u", "agent", "sbshared", "sh", "-c", `echo hi > '${at}/from-shared.txt' && ls -d '${proj}'`);
+ok(existsSync(join(proj, "from-shared.txt")) && r.code !== 0, "…a file made there is in the folder outside, whose own path isn't there inside", r.out);
+docker("rm", "-f", "sbshared");
 });
 // (Docker's own word on it, by the line of docs/docker.md, run on the computer: the container has no part in that)
 await part("docker inspect", async () => {
