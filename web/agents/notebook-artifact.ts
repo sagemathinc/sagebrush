@@ -59,6 +59,8 @@ export type NotebookHost = {
   shut(): boolean;
   /** Saves made and kept (or an error). */
   flush(): Promise<void>;
+  /** Once what code run here did to this browser's files is saved (or was refused, and that said). */
+  filesSaved?(): Promise<void>;
   /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
    * as it is either way. */
   leave(): Promise<boolean>;
@@ -290,6 +292,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let attached = false;
   let nb: Nb = null;
   let kernel: any = null, python: PageKernel | null = null; // (python: its files and what it may change, notebook/page-kernel.ts)
+  let filesBusy = false, filesSoon = 0, filesShown = () => {}; // (what its code did to this browser's files is still being saved)
   let running = 0;
   let moving = false; // (its file is being renamed or moved, by the person here: not looked at till that's done)
   let along = false; // (…not by the person, who may be typing in it: `NotebookHost.along`)
@@ -347,6 +350,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       nb.flush(); // (its pending save goes out now, the notebook still attached)
       await nb.saved(); // (and is made, or said why not)
     },
+    async filesSaved() { await python?.settled(); },
     async saved() { return (await host.leave()) && !(bound && unsaved); },
     async leave() {
       if (releasing) await releasing;
@@ -934,6 +938,12 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         box.append(...lines.map((t) => { const d = document.createElement("div"); d.textContent = t; return d; }));
         at.append(box);
       },
+      // (said only if it takes a moment)
+      saving: (on: boolean) => {
+        clearTimeout(filesSoon);
+        const now = () => { filesBusy = on; filesShown(); };
+        if (!on) { if (filesBusy) now(); } else if (!filesBusy) filesSoon = window.setTimeout(now, 300);
+      },
       // (the one in view recomputes what read them, as far as Auto goes; another's cells are marked stale)
       changed: (paths: string[]) => { if (attached && !frozen) void (el.offsetParent ? nb.filesChanged(paths) : kernel.reactive?.filesChanged(paths, true)); },
     });
@@ -1033,14 +1043,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     docRef = ref;
     chrome?.wire();
     const owned = () => alive && nb === comp && comp.store === mine;
-    ui.saved("Saved");
+    ui.saved(filesBusy ? "Saving…" : "Saved");
     if (jstore) showWriter(comp);
     // (Saving… from the first touch until its change is saved. "dirty" comes with any touch, a change or not, and
     //  nothing follows one that changed nothing: with no "change" past the component's half second, the pane says
     //  again what it said last (Saved, or why the last save was refused: that save is still to make). It said
     //  "Editing…", for good, #1617. Never over Closing…)
     let idle = 0, last = "Saved";
-    const say = (t: string) => owned() && !frozen && ui.saved(t);
+    const say = (t: string) => owned() && !frozen && ui.saved(t === "Saved" && filesBusy ? "Saving…" : t);
+    filesShown = () => { if (!touched && !unsaved) say(last); };
     comp.on("dirty", () => {
       if (owned() && !frozen) touched = true;
       if (!owned() || frozen) return;
