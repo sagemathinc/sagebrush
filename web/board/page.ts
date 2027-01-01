@@ -69,6 +69,7 @@ import { setSaveGate, IdbPatchStore, openBoardHistoryDb, openHistoryDb, openBlob
 // (each from its own module, never the workspace barrel: the barrel re-exports the sync client by value, which
 // would keep it in the frame's and exports' build without sync)
 import { Workspace, LIMITS, registerJournalWriter, stripBoard, type Entry } from "../workspace/api";
+import { betweenAgentWrites } from "../workspace/agent-history";
 import { migrate } from "../workspace/migrate";
 import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { filesToggle } from "../workspace/files-toggle";
@@ -1157,8 +1158,8 @@ async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
     const rec = await journalRevision(w, id);
     cur = rec ? { content: stripBoard(rec), rev: rec.rev } : null;
   } else {
-    const path = await w.pathOf("board", id);
-    cur = path ? await w.read(path) : null;
+    // (an agent's change is read once its version is kept: this page's own of the same change would be one too many, with no name)
+    cur = await betweenAgentWrites(id, async () => { const path = await w.pathOf("board", id); return path ? await w.read(path) : null; });
   }
   if (!cur || cur.rev === wsRev || !isBoard(cur.content)) return false;
   if (formatError(cur.content)) return false;

@@ -43,6 +43,7 @@ interface PatchHistoryLike {
   init(): Promise<unknown>;
   on(f: () => void): () => void;
   committed(): Records | null;
+  caughtUp?(): Promise<void>;
   commit(next: Records, meta?: unknown): unknown;
   versions(): Version[];
   metaOf?(time: string): unknown;
@@ -254,6 +255,20 @@ export class BoardHistory {
   /** Keep the board as it is now as a version (nothing if it has not changed): only what changed; null while the
    *  history is (re)opened, none made then (the next one has the change: the correctness review's CORR-529-1). */
   record(d: BoardDoc, base: BoardBase) { return recordInto(this.h, d, base, this.merge); }
+  /** Every version stored by now is here as well, another tab's too. */
+  async caughtUp() { await this.h.caughtUp?.(); }
+  /** Whether a version made since `base` (from the newest back to the one that is it) is `d` exactly: another's change, which this
+   *  page only shows, may be followed by more of theirs already. */
+  holds(d: BoardDoc, base: BoardBase): boolean {
+    const set = (rs: any[]) => rs.map((r) => JSON.stringify([r.type, r.page, r.id]) + canon(r)).sort().join("\n"), of = (x: BoardDoc) => set(toRecords(x).map(keptRecord));
+    const want = of(d), from = (base as any).noVersions ? null : of(base as BoardDoc);
+    for (const v of this.h.versions().reverse()) {
+      const has = set(headRecords(this.h.valueAt(v.time)));
+      if (has === want) return true;
+      if (has === from) return false;
+    }
+    return false;
+  }
   /** The head as a board (no versions: `{noVersions: true}`). */
   docOfHead(): BoardBase { return docOfHeadIn(this.h); }
   /** The versions, oldest first; an agent's change with its `meta` (workspace/author.ts versionLine). */
