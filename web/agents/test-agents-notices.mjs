@@ -388,20 +388,37 @@ try {
     await N.until(`localStorage.getItem("sb-hosts-owner") === "acct-3"`, 15_000); await sleep(500);
     await R.ev(`(window.__answer(), true)`); await sleep(500);
     ok(await R.ev(`localStorage.getItem("t-permission") === "granted" && ["sb-notices-v1", "sb-notices-told-v1"].every((k) => localStorage.getItem(k) === null)`), "turned on, and another account comes before the browser's question is answered: it stays off for them", await R.ev(`JSON.stringify({ ...localStorage })`));
-    // (a turn marked high, and its computer forgotten here)
+    // (a turn marked high, and its computer forgotten here. That computer lets this browser go too, and a tab may hear of
+    //  that first. Then the same with the two apart: let go there, the tab that speaks the only
+    //  one still connected, so that no other speaks in its place; and forgotten here after)
+    for (const first of [false, true]) {
     await N.go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`); await N.front(true);
     await N.until(`!!document.querySelector('dialog[open] .sb-yes')`); await N.click("dialog[open] .sb-yes");
     await N.until(`!!document.querySelector('#threads .thread[data-thread="${L}"]')`, 15_000);
     for (const id of [L, M]) for (const x of H.chats.openQuestions(id)) H.chats.dismiss(id, x.id);
-    await N.ev(`(document.querySelector("#side-settings").click(), true)`); await N.until(`!!${DLG}`); await N.ev(`(${box("set-notices")}.click(), true)`); await N.until(`${box("set-notices")}.checked`);
+    await N.ev(`(document.querySelector("#side-settings").click(), true)`); await N.until(`!!${DLG}`); await N.ev(`(${box("set-notices")}.checked || ${box("set-notices")}.click(), true)`); await N.until(`${box("set-notices")}.checked`);
     await N.ev(`(${DLG}.close(), true)`); await N.front(false); await sleep(500);
     await turn({ subject: "Look at this", priority: "high" });
     const came = await upTo((s) => s.now.length === 1 && s.now[0].title === "tests needs you");
+    let went = true;
+    const teller = first ? await speaks() : null;
+    const only = first ? tabs.filter((x) => x !== teller) : [];
+    if (first) {
+      for (const x of only) await x.ev(`cut(true)`);
+      await sleep(600);
+      const alone = (await teller?.ev(`window.__shown.some((x) => x.open)`)) === true;
+      for (const d of H.transport.sessions.list().devices) H.transport.sessions.removeHere(d.key);
+      went = alone && await upTo((s) => !s.now.length);
+      // (and no other tab shows it on)
+      await sleep(1000); went &&= !(await shown()).now.length;
+    }
     await N.ev(`(window.confirm = () => true, document.querySelector("#threads .thost .thost-name").click(), true)`);
     const PAGE = `document.querySelector("dialog.host-page-dlg[open]")`; await N.until(`!!${PAGE}`);
     await N.ev(`([...${PAGE}.querySelectorAll("button")].find((b) => b.textContent.startsWith("Forget ")).click(), true)`);
     const forgot = await N.seen(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 20_000);
-    ok(came && forgot && await upTo((s) => !s.now.length), "a turn marked high, and its computer forgotten here: it goes", { came, forgot, last, by: await Promise.all(tabs.map((T) => T.ev(`[window.__shown.some((x) => x.open), localStorage.getItem("sb-hosts-v1"), document.querySelectorAll("#threads .thost").length, document.querySelector("dialog[open]")?.innerText.slice(0, 200) ?? ""]`))) });
+    ok(came && went && forgot && await upTo((s) => !s.now.length), first ? "a turn marked high, and its computer lets this browser go: it goes, and stays gone once that is forgotten here" : "a turn marked high, and its computer forgotten here: it goes", { came, went, forgot, last, by: await Promise.all(tabs.map((T) => T.ev(`[window.__shown.some((x) => x.open), localStorage.getItem("sb-hosts-v1"), document.querySelectorAll("#threads .thost").length, document.querySelector("dialog[open]")?.innerText.slice(0, 200) ?? ""]`))) });
+    for (const x of only) await x.ev(`cut(false)`);
+    }
   }
   // (the browser's own takes what the page gives it)
   await B.send("Browser.grantPermissions", { origin, permissions: ["notifications"] });

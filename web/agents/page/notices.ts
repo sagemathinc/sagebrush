@@ -119,8 +119,8 @@ export function heardEvent(event: unknown, who: (chat: string) => string | null)
   marks.delete(turn);
   if (m?.high && name !== null && ev.outcome === "completed") { turns.set(`${chat}/t${turn}`, { key: `${chat}/t${turn}`, chat, who: name, kind: "turn", text: m.subject, at: Date.now() }); look(); }
 }
-/** A chat was looked at, or is gone from this page: its turns need nobody any more. */
-export function seenIn(chat: string) { let any = false; for (const [k, x] of turns) if (x.chat === chat) { turns.delete(k); any = true; } if (any) look(); }
+/** A chat was looked at, or is gone from this page: its turns need nobody any more. `all`: in no tab, also one that hasn't heard why yet. */
+export function seenIn(chat: string, all = false) { let any = false; for (const [k, x] of turns) if (x.chat === chat) { turns.delete(k); any = true; } if (any && all) channel?.postMessage({ seen: chat }); if (any) look(); }
 type Host = ReturnType<Source["hosts"]>[number];
 /** what the other tabs say, by tab: what their own chats wait for, and the computers they are connected to. The last that spoke is last. */
 const others = new Map<string, { its: Waits[]; hosts: Host[] }>();
