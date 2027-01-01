@@ -253,16 +253,20 @@ try {
     await B.ev("T.slow.load = 600, T.stage = null, T.run(), 1"); await B.until('T.stage === "load"');
     if (way.endsWith("let go of")) await B.ev(`T.nb.lockEdits(false, ${J("Sync is being turned on: this notebook can be changed again in a moment.")})`);
     if (!before) { await go(); await sleep(50); }
-    const begun = await B.ev("T.runs.length"), said = await note(B); let still = false;
+    const begun = await B.ev("T.runs.length"), said = await note(B); let still = false, asked = null;
     if (way.startsWith("ends as") || way.endsWith("let go of")) await B.ev('T.ends("42"), 1');
     await B.until("!!T.out"); await sleep(100);
     if (way === "ends after") await B.ev('T.ends("42"), 1');
     const results = await B.ev(ASIDE), then = [await B.ev("T.runs.length"), await note(B)];
-    if (alone) { await B.until("T.runs.length === 1"); await B.ev('T.ends("42"), 1'); await B.ev("T.saved()"); } else { await A.ev("T.focus(1, 3)"); await A.press("k"); await A.ev("T.saved()"); await sleep(700); still = await B.ev(ASIDE); await TAKES(B); }
+    if (alone) { await B.until("T.runs.length === 1"); await B.ev('T.ends("42"), 1'); await B.ev("T.saved()"); } else { await A.ev("T.focus(1, 3)"); await A.press("k"); await A.ev("T.saved()"); await sleep(700); still = await B.ev(ASIDE);
+      // (every 2 ms from before this tab is used till its first save is done: the question stands; and no more after it)
+      await B.ev(`(() => { window.ASKED = []; let n = T.said.length; const look = () => { const saved = T.said.slice(n).some((x) => /^saved/.test(x)), e = new Event("beforeunload", { cancelable: true }); if (saved) return; dispatchEvent(e); ASKED.push([T.nb.readOnly, e.defaultPrevented]); setTimeout(look, 2); }; look(); return 1; })()`);
+      await TAKES(B); await B.ev("T.saved()"); await sleep(50);
+      asked = await B.ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return [ASKED.some(([ro]) => ro), ASKED.some(([ro]) => !ro), ASKED.every(([, q]) => q), e.defaultPrevented, ASKED.filter(([ro]) => !ro).length].join(); })()`); }
     const r = await B.ev("T.outs()"), a = alone ? r : await A.until('/42/.test(JSON.stringify(T.nb.snapshot().cells[0].outputs ?? 0))', 2000) && (await A.ev("T.outs()"));
     if (way.endsWith("the other tab writes")) check(begun === 0 && /^Runs in a moment/.test(said) && then[0] === 0 && /^Not run/.test(then[1]), `a run ${way}: not begun, and its cell says so`, [begun, said, then]);
     else if (alone) check(begun === 0 && /^Runs in a moment/.test(said) && !then[1] && /42/.test(r.rec[0]) && /42/.test(r.shown[0]), `a run ${way}: begun then, its result saved`, [begun, said, then, r]);
-    else check(results === true && still === true && (await B.ev(ASIDE)) === false && /42/.test(r.rec[0]) && /42/.test(r.shown[0]) && /42/.test(a?.shown?.[0]) && r.code.join() === "one,twok", `a run ${way}: said, and asked about before the page is left, until this tab writes: then its result is there, saved, and in the other tab`, [results, r, a]);
+    else check(results === true && still === true && /^true,true,true,false,/.test(asked) && (await B.ev(ASIDE)) === false && /42/.test(r.rec[0]) && /42/.test(r.shown[0]) && /42/.test(a?.shown?.[0]) && r.code.join() === "one,twok", `a run ${way}: said, and asked about before the page is left, until this tab has saved it: then its result is there, and in the other tab`, [results, still, asked, r, a]);
   }
   // ---- after the hold was let go of, the switch still not done, and the other tab writes then: a picture, a cell, a move and a
   // text are there once this tab writes

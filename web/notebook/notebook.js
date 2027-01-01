@@ -4835,6 +4835,7 @@ export function createNotebook(root, opts = {}) {
   function follow(last, record, s) {
     const list = record.cells;
     shown.synced = { ...syncedOf(record.rev, { ...record, cells: withCellIds(record.id, list) }), doc: baseOf(record.mode ?? mode, list) };
+    if (last.mine.joined) shown.joined = last.mine.joined;
     for (const m of new Set([last.mine, ...outstanding])) if (m === last.mine || m.followers?.has(last.mine)) (m.followers ??= new Set()).add(shown);
     // (its save failed, with none on its way: unsaved here, and tried again)
     if (!last.mine.inflight || failed.get(last.mine)?.seq === last.mine.saveSeq) sendAgain(s);
@@ -4992,6 +4993,9 @@ export function createNotebook(root, opts = {}) {
           applyRemote({ ...kept, rev: r }, true, true);
         } else if (newer) mine.synced = syncedOf(r, kept);
         saveSucceeded(mine, seq);
+        // (what was set aside is stored, with what it was joined to; the showing that follows had it from this one)
+        for (const f of mine.joined ? mine.followers ?? [] : []) if (f.joined === mine.joined) f.joined = null;
+        mine.joined = null;
         landedNow(st);
         if (mine !== shown || store !== st) return;
         // (`more`: something typed since isn't in this one: a later save of it is asked for, or due)
@@ -5135,7 +5139,7 @@ export function createNotebook(root, opts = {}) {
   // (`lost`: the shown notebook's last save failed, or was refused with its text kept nowhere else)
   const lost = () => failed.has(shown) || unkept.has(shown);
   // (and what is set aside while another tab writes, of this notebook or one shown before, is in this page alone)
-  const unsaved = (dirty) => asides.size > 0 || typed && !!store && (!store.readOnly || lost()) && !!(savesPending || lost() || busy.size || dirty());
+  const unsaved = (dirty) => asides.size > 0 || (!!store && !!shown.joined) || typed && !!store && (!store.readOnly || lost()) && !!(savesPending || lost() || busy.size || dirty());
   root.addEventListener("input", (e) => { if (e.isTrusted) typed = true; }, true);
   // (armed at once: such a key or click may change nothing that schedules a save, so nothing else would call guard())
   for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (lost() || busy.size)) { typed = true; guard(); } }, true);
@@ -5251,7 +5255,8 @@ export function createNotebook(root, opts = {}) {
     store = s;
     shown.synced = base;
     shown.back = true;
-    typed = true; // (asked about before the page is left till it is saved)
+    // (asked about before the page is left till a save that holds it has succeeded, whatever else is due or typed)
+    shown.joined = {};
     applyRemote(doc, true, true);
     // (a cell computed on both sides since, with other results: the merge took the other's, and this one's is kept in a
     //  copy beside it; of a cell removed there, in its place)
@@ -5267,7 +5272,9 @@ export function createNotebook(root, opts = {}) {
         prev = k;
       } else if (here) prev = here;
     }
-    if (copies) { relabel(); Promise.resolve().then(() => { if (store === s) { lastJson = null; schedule(); } }); }
+    if (copies) relabel();
+    // (saved in any case, once load's and applyRemote's own steps are done)
+    Promise.resolve().then(() => { if (store === s) { lastJson = null; schedule(); guard(); } });
     return { ...doc, ...meta };
   }
   // (a run still under way then, which ends while the other tab writes: its result too, if its cell is as it ran)
@@ -6298,7 +6305,7 @@ export function createNotebook(root, opts = {}) {
     discardUnsaved() {
       if (timer) { clearTimeout(timer); timer = null; }
       discarded.add(shown);
-      asides.clear();
+      asides.clear(); shown.joined = null;
       for (const k of outstanding) { discarded.add(k); if (k.departure) { discarded.add(k.departure); k.release(); } }
       failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard();
     },
