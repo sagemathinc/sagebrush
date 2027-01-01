@@ -615,6 +615,43 @@ try {
   const has2 = await run(3);
   ok("NF-only-older", kept2 === "moved" && saidLog && (await text("/uk/old/log.bin")) === "older\n" && has2 === "today's", "one there already whose new contents couldn't be saved, its folder renamed: Python has the new ones, not the older", [kept2, saidLog, has2, await text("/uk/old/log.bin")]);
 
+  // ---- the page goes while files are still being saved: it asks, and the notebook shows it. (The
+  // queue alone: web/notebook/test-files-saving.mjs)
+  {
+    await go();
+    await put("/sv/keep.ipynb", nb(`for i in range(6): open(f"k{i}.txt", "w").write(str(i))\nprint("done")`));
+    await allow("/sv/keep.ipynb", 1);
+    let asked = 0;
+    const answer = (m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } };
+    B.handlers.add(answer);
+    // (from the one after `n` more on, no change is made till it is let go)
+    const hold = (n) => P.ev(`(() => { const w = window.__pageFiles.w; let c = 0; window.__held = 0; const wait = new Promise((r) => { window.__letGo = () => { c = -Infinity; r(); }; });
+      const f = w.putFile; w.putFile = async function (p, ...a) { if (/^\\/sv\\/k\\d/.test(p) && ++c > ${n}) { window.__held++; await wait; } return f.call(this, p, ...a); }; return true; })()`);
+    const state = () => P.ev(`[...document.querySelectorAll(".hnb-saved")].find((x) => x.offsetParent)?.textContent ?? ""`), stateIs = async (want) => { let t; for (const end = Date.now() + 5000; (t = await state()) !== want && Date.now() < end; ) await sleep(50); return t; };
+    const there = async (c, k) => (await Promise.all(Array.from({ length: k }, (_, i) => text(`/sv/${c}${i}.txt`)))).map((t, i) => t === String(i));
+    await hold(2);
+    await begin(0); await idle(); await P.until("window.__held > 0", 15000);
+    await sleep(1500); // (the notebook's own save, of the cell's output, is over by then)
+    const during = await stateIs("Saving…"), loads = P.loads;
+    void P.send("Page.reload").catch(() => {});
+    for (let i = 0; i < 100 && !asked; i++) await sleep(50);
+    await sleep(500);
+    ok("NF-saving-asks", during === "Saving…" && asked === 1 && P.loads === loads, "a cell's files still being saved: shown, and a reload asks first", [during, asked, P.loads - loads]);
+    // (a sign-out's own wait for what is open: it ends once they are saved, not before)
+    await P.ev("(window.__flushed = false, window.__sbAccountHooks.flush().then(() => { window.__flushed = true; }), true)");
+    await sleep(1000);
+    const early = await P.ev("window.__flushed");
+    await P.ev("(window.__letGo(), true)");
+    const after = await stateIs("Saved");
+    ok("NF-saving-stayed", after === "Saved" && (await there("k", 6)).every(Boolean), "the person stays: all are saved, and that is shown", [after, await there("k", 6)]);
+    const flushed = await P.until("window.__flushed", 15000).then(() => true, () => false);
+    ok("NF-saving-flush", early === false && flushed, "what waits for the open files before a sign-out waits for these too", [early, flushed]);
+    asked = 0;
+    await go(); await open("/sv/keep.ipynb", 1); await sleep(500);
+    ok("NF-saving-quiet", !asked && (await under(0)) === "", "left once all is saved: no question, and nothing said", [asked, await under(0)]);
+    B.handlers.delete(answer);
+  }
+
   // ---- one notebook in two tabs, whose cell reads a file and writes it: what one's run writes doesn't rerun the other's, which
   // says that it isn't up to date
   {

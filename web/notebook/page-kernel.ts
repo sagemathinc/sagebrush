@@ -50,6 +50,8 @@ export type PageKernelOptions = {
   say(text: string): void;
   /** the files that a cell wrote and that aren't saved, a line for each reason; none (any more): no line */
   unsaved?(cell: string, lines: string[]): void;
+  /** whether what its code did to this browser's files is still being saved: as that begins, and as it ends */
+  saving?(on: boolean): void;
   /** files changed that its cells may have read (its own changes too are said to the others only) */
   changed?(paths: string[]): void;
   /** the notebook's component, for its package set (its metadata) */
@@ -165,7 +167,7 @@ const DOING: Record<string, [string, string]> = {
 const fileOf = (p: string) => p.slice(p.lastIndexOf("/") + 1), folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
 // ---- this browser's files, for all interpreters open here
-type Interp = { post(m: object): void; /** what of the files it has, as it is running now */ has(): Has; sees(path: string): boolean; changed(paths: string[]): void; /** another changed what is there, or below */ touched(path: string): void };
+type Interp = { post(m: object): void; /** what of the files it has, as it is running now */ has(): Has; sees(path: string): boolean; changed(paths: string[]): void; /** another changed what is there, or below */ touched(path: string): void; /** whether what its code did waits to be saved, or is being saved */ saving?(on: boolean): void };
 type Change = { path: string; data: Uint8Array | null };
 /** What an interpreter's code did: files written (or, no bytes, deleted), a file or folder renamed (`dirs`: a folder's, it and
  *  those below it, from its own path on), a folder made or removed. */
@@ -243,6 +245,9 @@ class Shared {
   private readonly last = new WeakMap<Has, number>();
   /** The change that is being kept. */
   private now: Queued | null = null;
+  /** While changes wait to be saved, the page asks before it goes. (The listener is there only then: a page that has one is left more slowly.) */
+  private readonly asks = (e: Event) => { e.preventDefault(); (e as BeforeUnloadEvent).returnValue = ""; };
+  private saving(on: boolean) { (on ? globalThis.addEventListener : globalThis.removeEventListener)?.("beforeunload", this.asks); }
   constructor(private readonly ws: Files) { ws.watch((c) => this.watch(c)); }
   /** Given to an interpreter as it starts: every file it sees. */
   async all(sees: (p: string) => boolean): Promise<{ files: [string, Uint8Array][]; folders: string[] }> {
@@ -375,6 +380,7 @@ class Shared {
     if (this.bytes + more > QUEUE_MAX && !this.room(this.bytes + more - QUEUE_MAX, over)) return this.failed(q, new Error("too much is waiting to be saved"));
     for (const x of over) this.dequeue(x);
     this.enqueue(q);
+    q.from.saving?.(true);
     if (file) this.latest.set(path, q);
     if (this.queue.size > this.many) this.fewer();
     this.draining ??= this.drain();
@@ -435,6 +441,7 @@ class Shared {
   /** Once nothing waits to be kept. */
   async settled() { while (this.draining) await this.draining; }
   private async drain() {
+    this.saving(true);
     try {
       while (this.queue.size) {
         const q = this.queue.values().next().value!;
@@ -457,8 +464,12 @@ class Shared {
           }
           q.over?.(q.kept);
         } catch (e) { this.failed(q, e); } finally { this.own.delete(collect); this.now = null; }
+        // (what else of it waits is most often the next)
+        let more = false;
+        for (const x of this.queue.values()) if ((more = x.from === q.from)) break;
+        if (!more) q.from.saving?.(false);
       }
-    } finally { this.draining = null; this.dropped.clear(); this.many = CHANGES_MAX; }
+    } finally { this.draining = null; this.dropped.clear(); this.many = CHANGES_MAX; this.saving(false); }
   }
   /** `f`; where the workspace says `busy`, a large folder's move being applied there, once that is done. */
   private async free<T>(o: Op, f: () => Promise<T>): Promise<T> {
@@ -933,9 +944,11 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     return id ? { id, pinned: !comp } : null;
   }
 
+  let savingNow = false;
   const interp: Interp = {
     touched: (path) => { for (const p of [...mine.made.keys()]) if (within(p, path)) { mine.made.delete(p); if (!interp.sees(p)) k.post({ fsStale: p }); } },
     post: (m) => k.post(m), has: () => mine, sees: (p) => !!k.worker && sees(p), changed: (paths) => { if (!disposed) o.changed?.(paths); },
+    saving: (on) => { if (on !== savingNow) { savingNow = on; if (!disposed) try { o.saving?.(on); } catch {} } },
   };
   type Wrote = { cell: string; /** why each isn't saved, and whose Python has it */ files: Map<string, { why: string; has: Has; w: object }>; going: boolean; said: string };
   /** The run that what an interpreter writes now is of; and the last one of each cell. */

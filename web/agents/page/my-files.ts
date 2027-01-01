@@ -114,7 +114,7 @@ const yetToOpen = (): boolean => { const b = filesBound(); return !(mf?.sync || 
 // (the account control's hooks: before a sign-in or sign-out, the open files saved and My files' changes sent; then what
 //  still isn't in Cloud, counted)
 (globalThis as { __sbAccountHooks?: unknown }).__sbAccountHooks = {
-  flush: async () => { await flushOpen(); await starting; if (mf) await mf.flush(8000); },
+  flush: async () => { await flushOpen(); await Promise.all([...hosts.values()].map((h) => h.nb?.filesSaved?.().catch(() => {}))); await starting; if (mf) await mf.flush(8000); },
   // (My files not here yet, and these files are its copy: not known, never "none")
   unsent: async () => { const b = filesBound(); return mf ? mf.pendingNow() : b !== null && !lockedFor(b) ? null : 0; },
   // (this browser holds My files' copies: the sign-out is asked in a dialog of its own, which deletes them)
