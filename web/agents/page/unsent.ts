@@ -17,8 +17,9 @@ export const wordsFor = (key: string): string => (key.includes("/") ? answersKep
 /** All of it in words, each thing named; "": nothing. */
 export function unsentSaid(): string {
   const drafts = unsentOnHosts(), n = (k: number, one: string, more: string) => (k ? [k === 1 ? one : `${k} ${more}`] : []);
-  // (one that comes back to its chat's box as it got no answer is that draft, once)
-  const sent = sentHere().filter((x) => !x.done && !x.taken && !drafts.get(x.chat)?.includes(x.text)).length;
+  // (each by itself, whatever else is typed in its chat; but for one that came back to its chat's box as it got no answer:
+  // that is the draft there, once)
+  const sent = sentHere().filter((x) => !x.done && !x.taken && (x.doubt !== undefined || x.held !== undefined || !drafts.get(x.chat)?.includes(x.text))).length;
   // (a new post's title and text are one; an edited one is its thread's and its own)
   const posts = new Set(inTab(BOARD_DRAFTS).filter(([k, v]) => /(^|\/)(text|title)$/.test(k) && said(v)).map(([k]) => k.slice(0, k.lastIndexOf("/")))).size;
   const notes = inTab(NOTE_DRAFTS).filter(([, v]) => !!v && typeof v === "object" && ["description", "body"].some((f) => said((v as Record<string, unknown>)[f]))).length;
