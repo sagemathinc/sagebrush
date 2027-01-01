@@ -2560,6 +2560,8 @@ jobs:
           bun-version: "1.4.4"
       - name: "cloud-core: the interface checks on the stand-in and the real core"
         run: bun web/workspace/test-cloud-core-mock.mjs --both
+      - name: "cloud-core: a file stored and brought back a part at a time, in memory that stays as it is"
+        run: bun web/workspace/test-cloud-core-parts.mjs
       # (the built .wasm against rustic_core both ways, through one directory: the .wasm writes, rustic checks and
       #  restores it and writes its own repositories, compression on and off, which the .wasm then reads)
       - name: "cloud-core: the .wasm and rustic_core read each other's repositories"

@@ -54,6 +54,8 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   logs: files("host.log"),
   // (a summary waiting for its clone's first turn, also half written)
   clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),
+  // (what agents asked of folders: drive/away-asks.ts)
+  "folder-requests": files("requests.json"),
   // (an agent's file being taken in, and what such an agent is told first: agentfile/take.ts INCOMING)
   incoming: (n, p) => (/^[a-z2-7]{16}$/.test(n) && isRealFolder(p)) || (/^\.?brief-[a-z2-7]{16}\.json(\.[0-9a-f]{12}\.tmp)?$|^(up|out)-[a-z2-7]{16}\.sbagent(\.part)?$/.test(n) && isFile(p)),
   // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand)

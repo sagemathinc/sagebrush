@@ -76,6 +76,13 @@ try {
   H.watches.wakeSaved(S, '[program "old"] news from before', "program-old-1"); H.watches.wakeSaved(S, "news for a turn of its own", "other-1");
   ok(await until(() => texts(S).includes("news from before"), 3000) && H.chats.isRunning(S) && !texts(S).includes("of its own"), "one written down by an older version goes into the turn too, past what doesn't");
   ok(await until(() => !H.chats.isRunning(S), 20_000) && await until(() => texts(S).includes("of its own"), 1500), "what waits for the turn's end goes as it ends, before anything newer");
+  await until(() => !H.chats.isRunning(S), 20_000);
+  H.chats.send(S, { id: "m4", text: "hold for long" });
+  ok(await until(() => H.chats.isRunning(S) && H.chats.takesWake(S), 10_000), "(at work once more)");
+  H.watches.wakeSaved(S, "news after a stop", "other-2"); await Bun.sleep(600); H.chats.interrupt(S);
+  ok(await until(() => !H.chats.isRunning(S), 10_000) && !(await until(() => H.chats.isRunning(S) || texts(S).includes("after a stop"), 1500)), "the person's own Stop: what waits starts no turn at once");
+  await H.watches.pollNow();
+  ok(await until(() => texts(S).includes("after a stop"), 5000), "…it comes at the next tick");
   await until(() => !H.chats.isRunning(S), 20_000); H.stop(); H = startHost(opts);
   H.watches.setPaused(true);
   const held = await cli(["busy", "--text", "news two"]);

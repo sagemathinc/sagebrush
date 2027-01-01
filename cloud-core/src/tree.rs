@@ -2,9 +2,10 @@ use crate::{
     Error::*,
     Fetch, Key, Result,
     keys::{FIRST, Keys, Said},
-    pack::{self, Cache, Index, Kind, MIB, Small, Staged, Writer},
+    pack::{self, Cache, End, Index, Kind, MIB, Proof, Small, Staged, Writer},
     valid_id,
 };
+use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,7 +13,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 
+mod parts;
+pub use parts::{Added, Piece, Pieces};
+mod trim;
+
 const VOLUME: &str = "/volume";
+/// What a snapshot says it is of once a link, or the rights and time of a folder, were put in it by name (Change). A core that
+/// doesn't know those refuses it by this (Unsupported), where it would have left them out without a word.
+const FOLDER: &str = "/folder";
 const FILE_LIMIT: usize = 64 * MIB; // cloud-core.ts MAX_FILE_BYTES
 
 fn time(ms: i64) -> Result<String> {
@@ -28,6 +36,7 @@ fn millis(s: &str) -> Result<i64> {
 // Modes as restic stores them: Go's os.FileMode, whose setuid, setgid and sticky
 // bits differ from Unix's (rustic_core backend/ignore/mapper, MIT OR Apache-2.0).
 const GO_DIR: u32 = 1 << 31;
+const GO_LINK: u32 = 1 << 27;
 const SPECIAL: [(u32, u32); 3] = [(0o4000, 1 << 23), (0o2000, 1 << 22), (0o1000, 1 << 20)];
 fn to_go(unix: u32) -> u32 {
     SPECIAL
@@ -103,7 +112,7 @@ fn unescape(name: &str) -> Result<String> {
     Ok(out)
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct Change {
     pub path: String,
     pub mtime_ms: i64,
@@ -114,16 +123,76 @@ pub struct Change {
     pub from: Option<String>,
     #[serde(default)]
     pub of: Option<String>,
+    // The file is these pieces, which are all stored (tree/parts.rs).
+    #[serde(default)]
+    pub pieces: Option<Pieces>,
+    // A symbolic link to this, whatever that is or whether it's there.
+    #[serde(default)]
+    pub link: Option<String>,
+    // The path is a folder. true: it has this mode and time, is there also with nothing in it, and stays when it's emptied by
+    // the same batch. false: it goes, if nothing is left in it.
+    #[serde(default)]
+    pub dir: Option<bool>,
+    // A file's mark, `MARK`: "" is none. Without it a `from`'s is the source's, and another file has none.
+    #[serde(default)]
+    pub mark: Option<String>,
     // The path is a folder's, not a file's: true, it's there, with nothing in it unless other changes or the base put
-    // something there; false, it goes, if nothing is in it.
+    // something there; false, it goes, if nothing is in it. Not in a whole volume, whose folders are `dir`s.
     #[serde(default)]
     pub folder: Option<bool>,
     #[serde(skip)]
     pub bytes: Option<Vec<u8>>,
 }
 impl Change {
+    fn gone(path: String) -> Self {
+        Self {
+            path,
+            mtime_ms: 0,
+            mode: None,
+            from: None,
+            of: None,
+            pieces: None,
+            link: None,
+            dir: None,
+            mark: None,
+            folder: None,
+            bytes: None,
+        }
+    }
+    /// A mark is a file's alone, and short.
+    fn marks_well(&self) -> bool {
+        let file = self.bytes.is_some() || self.from.is_some() || self.pieces.is_some();
+        self.mark
+            .as_ref()
+            .is_none_or(|m| file && m.len() <= MARK_LIMIT)
+    }
     fn writes(&self) -> bool {
-        self.bytes.is_some() || self.from.is_some() || self.folder == Some(true)
+        self.bytes.is_some()
+            || self.from.is_some()
+            || self.pieces.is_some()
+            || self.link.is_some()
+            || self.dir == Some(true)
+            || self.folder == Some(true)
+    }
+    /// At most one thing is to be there.
+    fn one(&self) -> bool {
+        let said = [
+            self.bytes.is_some(),
+            self.from.is_some(),
+            self.pieces.is_some(),
+            self.link.is_some(),
+            self.dir.is_some(),
+            self.folder.is_some(),
+        ];
+        said.into_iter().filter(|x| *x).count() <= 1
+    }
+    /// Its turn: what goes (files, then folders, the deepest first), what comes, and last what folders are.
+    fn turn(&self) -> (u8, usize) {
+        match self.dir {
+            Some(false) => (1, usize::MAX - self.path.split('/').count()),
+            Some(true) => (3, 0),
+            None => (if self.writes() { 2 } else { 0 }, 0),
+        }
     }
 }
 
@@ -135,6 +204,13 @@ struct Snapshot {
     paths: Vec<String>,
     summary: Option<Summary>,
     sagebrush_key: Option<Said>,
+    // The oldest version that was left when those before it were taken away (tree/trim.rs).
+    sagebrush_oldest: Option<String>,
+}
+impl Snapshot {
+    fn whole(&self) -> bool {
+        self.paths == [FOLDER]
+    }
 }
 #[derive(Deserialize)]
 struct Summary {
@@ -169,7 +245,32 @@ struct TreeFile {
     nodes: Option<Vec<Node>>,
 }
 
+/// The one attribute of a file that is written and shown: where macOS says that it was downloaded. It lies where every
+/// restic repository has a file's attributes, so rustic brings it back too.
+const MARK: &str = "com.apple.quarantine";
+const MARK_LIMIT: usize = 1024;
+const ATTRIBUTES: &str = "extended_attributes";
+
 impl Node {
+    fn mark(&self) -> Option<String> {
+        let all = self.extra.get(ATTRIBUTES)?.as_array()?;
+        let value = all.iter().find(|a| a["name"] == MARK)?["value"].as_str()?;
+        String::from_utf8(BASE64.decode(value).ok()?).ok()
+    }
+    /// Its other attributes stay.
+    fn set_mark(&mut self, mark: &str) {
+        let mut all = match self.extra.remove(ATTRIBUTES) {
+            Some(Value::Array(all)) => all,
+            _ => Vec::new(),
+        };
+        all.retain(|a| a["name"] != MARK);
+        if !mark.is_empty() {
+            all.push(json!({"name": MARK, "value": BASE64.encode(mark)}));
+        }
+        if !all.is_empty() {
+            self.extra.insert(ATTRIBUTES.into(), Value::Array(all));
+        }
+    }
     fn dir(name: &str) -> Self {
         Self {
             name: escape(name),
@@ -182,6 +283,9 @@ impl Node {
         let mut node = json!({"name":name,"type":self.kind,"size":self.size,
             "mode":from_go(self.mode.unwrap_or(0)),
             "mtime_ms":self.mtime.as_deref().map(millis).transpose()?.unwrap_or(0)});
+        if let Some(mark) = self.mark().filter(|_| self.kind == "file") {
+            node["mark"] = json!(mark);
+        }
         if self.kind == "symlink" {
             if self.extra.contains_key("linktarget_raw") {
                 return Err(Unsupported);
@@ -219,6 +323,14 @@ pub struct Repo {
     last: Mutex<Option<(String, String, Beside)>>,
     // …and the small packs its files were in.
     small: Mutex<Small>,
+    // What was added of a large file since the last step (tree/parts.rs).
+    open: Writer,
+    // What was added of files that go up with the next version, in one push (`add_whole`).
+    whole: Writer,
+    // What the versions looked through so far need (tree/trim.rs).
+    walk: trim::Walk,
+    // The index as its files say it, less the packs whose own tables say the same.
+    proof: Proof,
 }
 impl Repo {
     pub fn new(key: Key) -> Self {
@@ -234,6 +346,10 @@ impl Repo {
             index: Index::default(),
             last: Mutex::default(),
             small: Mutex::default(),
+            open: Writer::default(),
+            whole: Writer::default(),
+            walk: trim::Walk::default(),
+            proof: Proof::default(),
         }
     }
     /// The volume's newest snapshot, before its index files: which of them, and of the older snapshots, are under which of
@@ -256,11 +372,16 @@ impl Repo {
         was: &str,
         snapshots: &[String],
     ) -> Result<()> {
+        self.closed()?;
+        self.whole = Writer::default();
         self.keys
             .turn(key, number, print, was, &self.index.ids, snapshots)
     }
     pub async fn load_index(&mut self, ids: Vec<String>, fetch: &mut impl Fetch) -> Result<()> {
         self.keys.ready()?;
+        self.closed()?;
+        self.whole = Writer::default(); // (what the index before knew wasn't stored with it)
+        self.proof = Proof::default();
         held(&self.last).take();
         *held(&self.small) = Small::default();
         self.index = Index::load(&self.keys, fetch, ids).await?;
@@ -279,7 +400,7 @@ impl Repo {
         if !valid_id(&s.tree) || s.parent.as_ref().is_some_and(|p| !valid_id(p)) {
             return Err(CorruptBlob);
         }
-        if s.paths != [VOLUME] {
+        if s.paths != [VOLUME] && !s.whole() {
             return Err(Unsupported);
         }
         millis(&s.time)?;
@@ -288,8 +409,14 @@ impl Repo {
     pub async fn snapshot(&self, id: &str, fetch: &mut impl Fetch) -> Result<Value> {
         let s = self.load(id, fetch).await?;
         let mut out = json!({"id":id,"tree":s.tree,"time_ms":millis(&s.time)?});
+        if s.whole() {
+            out["whole"] = json!(true);
+        }
         if let Some(parent) = s.parent {
             out["parent"] = json!(parent);
+        }
+        if let Some(oldest) = s.sagebrush_oldest {
+            out["oldest"] = json!(oldest);
         }
         let number = self.keys.of_snapshot(id);
         if number != FIRST {
@@ -396,6 +523,21 @@ impl Repo {
         }
         Ok(tree)
     }
+    /// Where each pack's own table lies, for `ends`: of all packs that the loaded index names. The index files are read anew.
+    pub async fn tables(&mut self, fetch: &mut impl Fetch) -> Result<Vec<End>> {
+        self.proof = self.index.proof(&self.keys, fetch).await?;
+        self.proof.ends()
+    }
+    /// Which of these packs, each with its last bytes, don't say of themselves what the index says of them.
+    pub fn ends(&mut self, packs: &[(String, Vec<u8>)]) -> Result<Vec<String>> {
+        let mut not = Vec::new();
+        for (id, end) in packs {
+            if !self.proof.agrees(&self.keys, id, end)? {
+                not.push(id.clone());
+            }
+        }
+        Ok(not)
+    }
     pub async fn list(&self, id: &str, dir: &str, fetch: &mut impl Fetch) -> Result<Vec<Value>> {
         let path = dir.strip_suffix('/').unwrap_or(dir);
         if dir.starts_with('/') {
@@ -406,6 +548,26 @@ impl Repo {
             .iter()
             .map(|(k, n)| n.view(k))
             .collect()
+    }
+    /// What is at `path`, as list has it; at "", the volume itself. Nothing there: None.
+    pub async fn node(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+    ) -> Result<Option<Value>> {
+        let mut cache = Cache::default();
+        if path.is_empty() {
+            let s = self.load(id, fetch).await?;
+            let root = self.root(&s, fetch, &mut cache).await?;
+            return root["volume"].view("").map(Some);
+        }
+        check(path)?;
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let Some(beside) = self.beside(id, dir, fetch, &mut cache).await? else {
+            return Ok(None);
+        };
+        beside.0.get(name).map(|n| n.view(name)).transpose()
     }
     pub async fn read(&self, id: &str, path: &str, fetch: &mut impl Fetch) -> Result<Vec<u8>> {
         check(path)?;
@@ -624,6 +786,8 @@ impl Repo {
         Ok(size)
     }
 
+    /// A new version. What was given to `add_whole` before it is in the same push, whether or not something names it; if this
+    /// fails, it is let go of.
     pub async fn edit(
         &mut self,
         base: Option<&str>,
@@ -632,9 +796,16 @@ impl Repo {
         ms: i64,
         fetch: &mut impl Fetch,
     ) -> Result<Staged> {
+        self.closed()?;
+        let mut writer = std::mem::take(&mut self.whole);
+        let added = writer.pieces();
         let mut cache = Cache::default();
+        let mut whole = changes
+            .iter()
+            .any(|c| c.link.is_some() || c.dir == Some(true));
         let (mut root, volume, mut size, original) = if let Some(id) = base {
             let s = self.load(id, fetch).await?;
+            whole |= s.whole();
             let root = self.root(&s, fetch, &mut cache).await?;
             let size = match s.summary.and_then(|x| x.total_bytes_processed) {
                 Some(n) => n,
@@ -652,6 +823,10 @@ impl Repo {
                 None,
             )
         };
+        // (a folder in a whole volume has rights and a time, which only `dir` says)
+        if whole && changes.iter().any(|c| c.folder.is_some()) {
+            return Err(Unsupported);
+        }
         // One final change per path (the last wins), then every delete before every
         // write, so the result never depends on the order of distinct paths. A folder's
         // are beside the file's: one may go for the other to come.
@@ -660,7 +835,18 @@ impl Repo {
         // file, so over a directory it leaves the directory alone, sagebrush#13581)
         let mut wrote_before: BTreeSet<String> = BTreeSet::new();
         for (i, c) in changes.iter().enumerate() {
-            check(&c.path)?;
+            // (the volume itself is a folder too, at "")
+            if !(c.path.is_empty() && c.dir == Some(true)) {
+                check(&c.path)?;
+            }
+            if !c.one()
+                || !c.marks_well()
+                || c.link
+                    .as_ref()
+                    .is_some_and(|to| to.is_empty() || to.contains('\0'))
+            {
+                return Err(Unsupported);
+            }
             if c.mode.is_some_and(|m| m > 0o7777) {
                 return Err(Unsupported);
             }
@@ -680,7 +866,15 @@ impl Repo {
             .enumerate()
             .filter(|(i, c)| last[&(c.path.clone(), c.folder.is_some())] == *i)
             .collect();
-        changes.sort_by_key(|(i, c)| (c.writes(), *i));
+        // (where a folder is to be, a file or link goes first, like any that is deleted; a folder that's there already stays)
+        for i in 0..changes.len() {
+            let (at, c) = &changes[i];
+            if c.dir == Some(true) && !c.path.is_empty() {
+                wrote_before.insert(c.path.clone());
+                changes.push((*at, Change::gone(c.path.clone())));
+            }
+        }
+        changes.sort_by_key(|(i, c)| (c.turn(), *i));
         // What each `from` names, looked up before anything is changed: a batch may delete the file, write it anew, or
         // swap two names. Each directory is read once, however many of its files move.
         let mut sources: BTreeMap<(String, String), Tree> = BTreeMap::new();
@@ -688,9 +882,6 @@ impl Repo {
         for (_, c) in &changes {
             let Some(from) = &c.from else { continue };
             check(from)?;
-            if c.bytes.is_some() {
-                return Err(Unsupported);
-            }
             let (dir, name) = from.rsplit_once('/').unwrap_or(("", from));
             let id = c.of.as_deref().or(base).ok_or(Unsupported)?;
             if c.of.is_some() && !valid_id(id) {
@@ -711,6 +902,9 @@ impl Repo {
                 self.index.plain_len(Kind::Data, id)?;
             }
             node.name = escape(c.path.rsplit('/').next().unwrap());
+            if let Some(mark) = &c.mark {
+                node.set_mark(mark);
+            }
             moved.insert(c.path.clone(), node);
         }
         // Parents precede children. Only traverse each changed directory once,
@@ -746,9 +940,12 @@ impl Repo {
         'changes: for (_, c) in changes {
             let writes = c.writes();
             let mut parts = c.path.split('/');
-            let name = match c.folder {
-                Some(_) => "",
+            if c.path.is_empty() {
+                parts.next();
+            }
+            let name = match c.dir.or(c.folder) {
                 None => parts.next_back().unwrap(),
+                Some(_) => "", // (of a folder all of its path is gone down)
             };
             let mut at = 1;
             for part in parts {
@@ -820,11 +1017,35 @@ impl Repo {
                 }
                 true
             }
-            let emptied = dirs[at]
-                .tree
-                .get(name)
-                .and_then(|n| n.child)
-                .is_some_and(|i| hollow(&dirs, i));
+            if let Some(there) = c.dir {
+                if !there {
+                    dirs[at].removed |= dirs[at].tree.is_empty();
+                    if !hollow(&dirs, at) {
+                        return Err(Unsupported);
+                    }
+                    dirs[at].dirty = true;
+                    continue;
+                }
+                let (up, name) = (dirs[at].parent, dirs[at].name.clone());
+                let node = dirs[up].tree.get_mut(&name).unwrap();
+                node.mode = Some(GO_DIR | to_go(c.mode.unwrap_or(0o755)));
+                node.mtime = Some(time(c.mtime_ms)?);
+                dirs[at].dirty |= node.subtree.is_none();
+                dirs[at].stays = true;
+                dirs[up].dirty = true;
+                continue;
+            }
+            // (in a whole folder one with nothing in it is no surprise: whoever says what is there now has seen it go)
+            let emptied = match dirs[at].tree.get(name) {
+                Some(n) if n.kind == "dir" => match (n.child, &n.subtree) {
+                    (Some(i), _) => hollow(&dirs, i) || (whole && dirs[i].tree.is_empty()),
+                    (None, Some(id)) if whole && writes => {
+                        self.tree(id, fetch, &mut cache).await?.is_empty()
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
             let tree = &mut dirs[at].tree;
             if let Some(old) = tree.get(name) {
                 if old.kind == "dir" && !(emptied && writes) {
@@ -843,23 +1064,39 @@ impl Repo {
                 size = size.checked_add(node.size).ok_or(TooLarge)?;
                 tree.insert(name.into(), node);
                 dirs[at].dirty = true;
+            } else if let Some(pieces) = c.pieces {
+                let mut node = pieces.node(&self.index, &added, name, (c.mode, c.mtime_ms))?;
+                node.set_mark(c.mark.as_deref().unwrap_or(""));
+                size = size.checked_add(node.size).ok_or(TooLarge)?;
+                tree.insert(name.into(), node);
+                dirs[at].dirty = true;
+            } else if let Some(to) = c.link {
+                let node = Node {
+                    name: escape(name),
+                    kind: "symlink".into(),
+                    mode: Some(GO_LINK | to_go(c.mode.unwrap_or(0o777))),
+                    mtime: Some(time(c.mtime_ms)?),
+                    extra: BTreeMap::from([("linktarget".into(), json!(to))]),
+                    ..Node::default()
+                };
+                tree.insert(name.into(), node);
+                dirs[at].dirty = true;
             } else if let Some(bytes) = c.bytes {
                 if bytes.len() > FILE_LIMIT {
                     return Err(TooLarge);
                 }
                 size = size.checked_add(bytes.len() as u64).ok_or(TooLarge)?;
-                tree.insert(
-                    name.into(),
-                    Node {
-                        name: escape(name),
-                        kind: "file".into(),
-                        size: bytes.len() as u64,
-                        mode: Some(to_go(c.mode.unwrap_or(0o644))),
-                        mtime: Some(time(c.mtime_ms)?),
-                        pending: Some(bytes),
-                        ..Node::default()
-                    },
-                );
+                let mut node = Node {
+                    name: escape(name),
+                    kind: "file".into(),
+                    size: bytes.len() as u64,
+                    mode: Some(to_go(c.mode.unwrap_or(0o644))),
+                    mtime: Some(time(c.mtime_ms)?),
+                    pending: Some(bytes),
+                    ..Node::default()
+                };
+                node.set_mark(c.mark.as_deref().unwrap_or(""));
+                tree.insert(name.into(), node);
                 dirs[at].dirty = true;
             } else if tree.remove(name).is_some() {
                 dirs[at].removed = true;
@@ -881,7 +1118,6 @@ impl Repo {
                 dirs[parent].dirty = true;
             }
         }
-        let mut writer = Writer::default();
         for branch in &mut dirs {
             for node in branch.tree.values_mut() {
                 if let Some(bytes) = node.pending.take() {
@@ -930,7 +1166,7 @@ impl Repo {
             dirs[parent].tree.get_mut(&name).unwrap().subtree = Some(id);
             dirs[parent].dirty = true;
         };
-        let mut snapshot = json!({"time":time(ms)?,"tree":tree,"paths":[VOLUME],
+        let mut snapshot = json!({"time":time(ms)?,"tree":tree,"paths":[if whole { FOLDER } else { VOLUME }],
             "hostname":device,"username":"","summary":{"total_bytes_processed":size}});
         if let Some(id) = base {
             snapshot["parent"] = json!(id);

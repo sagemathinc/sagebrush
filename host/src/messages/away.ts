@@ -315,7 +315,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const attempt = { pending: true };
     attempts.set(m.id, attempt);
     let r: Reply;
-    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, by: isOf(id, m.fromConversation), tags: both.map((t) => tagAs(id, t)), to: m.to, ...(m.is ? { is: m.is } : {}), ...(m.tag !== undefined ? { group: true } : {}), ...(m.priority ? { priority: m.priority } : {}), text: c.mask(m).text, ...(words.length ? { words } : {}), ...(before ? { after: before.id } : {}), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
+    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, by: isOf(id, m.fromConversation), tags: both.map((t) => tagAs(id, t)), to: m.to, ...(m.is ? { is: m.is } : {}), ...(m.tag !== undefined ? { group: true } : {}), ...(m.priority ? { priority: m.priority } : {}), text: c.mask(m).text, ...(words.length ? { words } : {}), ...(before ? { after: before.id } : {}), ago: Math.max(0, now() - m.at), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
     finally { attempt.pending = false; }
     const x = r.result;
     if (!still(m)) return { no: "it isn't held any more." };
@@ -542,7 +542,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const said = "state" in r ? { ...r, ends: true as const } : r;
     return p.group && "state" in r && c.hadName(p.to).some((chat) => chats.groupOf?.(chat, its) !== undefined) ? { ...said, group: true } as Received : said;
   }
-  function take(host: string, p: { id: string; from: string; /** which agent of its that is, as it names them for this host */ by?: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; /** the person's own messages it names (xchat/passed.ts), not checked yet */ words?: unknown[]; after?: string; left?: number; priority?: Priority }): Received {
+  function take(host: string, p: { id: string; from: string; /** which agent of its that is, as it names them for this host */ by?: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; /** the person's own messages it names (xchat/passed.ts), not checked yet */ words?: unknown[]; after?: string; left?: number; /** how long ago it was written, by its host's clock */ ago?: number; priority?: Priority }): Received {
     if ((p.words?.length ?? 0) > WORDS_MAX) return { no: "words" };
     if (!HANDLE_RE.test(p.from) || !p.id || !p.text.trim()) return { no: "message" };
     // (first what became of it, if it came before: whatever changed here since, that stays so)
@@ -593,7 +593,7 @@ export function openAway(c: Core, others: Others | undefined) {
     try { c.ends?.took({ id, host, orig: p.id, from: p.from, ...(p.by ? { by: p.by } : {}), chat: to }); } catch (e) { log(`[messages] one from ${from} couldn't be written down: ${(e as Error).message}`); return { later: "failed" }; }
     // (what can't be checked is said to be so: the message itself still comes)
     const words = (p.words ?? []).map((x): Word => c.passed?.(host, x, to) ?? { link: "a message", no: "Sagebrush here can't check it" });
-    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to, ...(p.priority ? { priority: p.priority } : {}), ...(p.group ? { tag: c.entry(to)!.tags.find((x) => theirs(host, [x], p.tags).length) } : {}) }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}), ...(words.length ? { words } : {}) });
+    const r = c.deliver({ id, from, to: p.to, text: p.text, at: p.ago === undefined ? t : t - p.ago, fromConversation: "", toConversation: to, ...(p.priority ? { priority: p.priority } : {}), ...(p.group ? { tag: c.entry(to)!.tags.find((x) => theirs(host, [x], p.tags).length) } : {}) }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}), ...(words.length ? { words } : {}) });
     if (!r.ok) { c.ends?.untook(id); log(`[messages] one from ${from} couldn't be given to @${p.to}: ${r.why}`); return { later: "failed" }; }
     count(); c.ends?.paid(thatOne(host, p.from, p.by), to);
     return became(host, p) ?? { later: "failed" };

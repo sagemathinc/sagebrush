@@ -151,6 +151,10 @@ message replaces them as revision 2 of the same id, so nothing is shown twice.
 
 **Steering:** a message sent while a turn runs is steered into it.
 - Claude Code gets one more user line into the same process.
+- Codex calls an installed skill where a message holds `$name`, and a plugin where it holds `[@name](plugin://…)`, whoever
+  wrote it. So what isn't the person's own words goes to it in pieces cut behind the sign (`src/agents/parts.ts`): the text stays as it is, and only the person calls
+  them that way. `test/test-codex-skills.mjs` with `SB_REAL_CODEX=PATH` asks the real program, and runs with each new version.
+  What a person pastes or forwards in a message of their own counts as theirs: it can't be told apart.
 - Codex gets `turn/steer`. Steers Codex refuses because its turn had just ended run next, within the same turn, as one
   message in the order they were sent.
 - The turn ends once, after everything sent has its answer.

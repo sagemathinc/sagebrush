@@ -22,6 +22,7 @@ import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts"
 import { shownFile } from "./shown.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { limitWindows } from "../pool.ts";
+import { plainName } from "./record-packed.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, BACK_MS, copyRecord, endOf, GONE, notSignedIn, noWayBack, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Spot, type Turn, type WentBack } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
@@ -92,7 +93,7 @@ function hasBegun(file: string | null): boolean {
 /** The project folder a kept transcript came from (its name only), noted beside the host's copy: for a working folder
  *  longer than Claude Code keeps in a name, that name ends in a hash of Claude Code's own, which a new account can't
  *  find any other way. */
-export const projectNote = (kept: string) => `${kept}.project`;
+export const projectNote = (kept: string) => `${plainName(kept)}.project`;
 const PROJECT_RE = /^[A-Za-z0-9-]{1,255}$/;
 /** A transcript (the host's copy, or Claude Code's own from another folder or another account), put where Claude Code
  *  looks for it, when it's newer than what's there (a new account, another working folder, or a new host restoring the
@@ -152,6 +153,8 @@ type Proc = {
   /** what it used (meters.mjs); the thinking level it says it runs at; how it's paid for, as far as it says; and what
    *  we asked it (a control request, by its id) */
   meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
+  /** how many helpers (subagents) and other things it runs in the background, by its own word. They live in this very process, so they aren't among its commands */
+  behind?: number;
   /** the last message of its own agent's: where its session stands */
   spot?: string;
   /** once it has ended: the last it said on its error output */
@@ -236,9 +239,9 @@ export class ClaudeDriver {
 
   /** Whether the conversation's process is running. */
   running(chat: string) { return this.procs.has(chat); }
-  /** Whether its idle process still runs something it began (a server, a build): that would lose its agent with it. One that
+  /** Whether its idle process still runs something it began (a server, a build, a helper of its own): that would lose its agent with it. One that
    *  can't be told counts. */
-  holds(chat: string) { const me = this.procs.get(chat), c = me && commandsNow(me.p.pid); return !!me && (!c || c.size > 1); }
+  holds(chat: string) { const me = this.procs.get(chat), c = me && commandsNow(me.p.pid); return !!me && (!!me.behind || !c || c.size > 1); }
 
   private kill(me: Proc) { me.dead = true; me.asks.end(); this.all.delete(me); try { me.p.kill(9); } catch {} }
   /** The process stops being the conversation's (the next turn starts a new one), and ends. */
@@ -462,6 +465,8 @@ export class ClaudeDriver {
       if (m.rate_limit_info?.status === "rejected" && me.owner) me.owner.limited = true;
       return;
     }
+    // (each names all there are now, so none has to be counted up or down. ambient: Claude Code's own, or a watch)
+    if (m.type === "system" && m.subtype === "background_tasks_changed") { me.behind = Array.isArray(m.tasks) ? m.tasks.filter((t: any) => t?.ambient !== true).length : 0; return; }
     if (m.type === "system" && m.subtype === "compact_boundary") { safely(() => this.o.onCompact?.(chat)); return; }
     if (m.type === "system" && m.subtype === "init") {
       if (typeof m.model === "string") { me.model = m.model.slice(0, 64); this.runsOn(me, me.owner); }

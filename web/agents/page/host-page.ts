@@ -15,6 +15,7 @@ import { pairedBrowsers } from "./host-browsers";
 import { factsOf } from "./host-facts";
 import { together } from "./host-together";
 import { agentsMay } from "./host-names";
+import { notesOf } from "./host-notes";
 import { wakesOf } from "./host-wakes";
 import { updatesOf, versionLine } from "./host-update";
 import { hooks, saysWaits } from "./hooks";
@@ -79,7 +80,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
-  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), others = together(link), may = agentsMay(link), wakes = wakesOf(link), down = el("p", { className: "muted" }), forget = button(`Forget ${r.name}`, () => h.forget(d));
+  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), others = together(link), may = agentsMay(link), notes = notesOf(link), wakes = wakesOf(link), down = el("p", { className: "muted" }), forget = button(`Forget ${r.name}`, () => h.forget(d));
   // (the way it is now, and how far: asked only while Details is open. Two lines are kept for it, whatever it says)
   reached.style.minHeight = "2lh";
   const drawReached = () => {
@@ -92,7 +93,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
   const added = (more: boolean) => hooks.hostPanel.filter((b) => !!b.more === more).map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }));
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
-    el("dl", {}, el("dt", { textContent: "Wakes a day" }), wakes.el, el("dt", { textContent: "Computer id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other computers" }), others.el, el("dt", { textContent: "Its agents" }), may.el), paired.note,
+    el("dl", {}, el("dt", { textContent: "Wakes a day" }), wakes.el, el("dt", { textContent: "Computer id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other computers" }), others.el, el("dt", { textContent: "Its agents" }), may.el, el("dt", { textContent: "With messages" }), notes.el), paired.note,
     el("div", { className: "row" }, ...added(true), forget), down);
 
   // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)
@@ -106,7 +107,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     el("div", { className: "hp-reach" }, plain, other, no),
     el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...added(false)),
     details);
-  details.addEventListener("toggle", () => { watch(details.open); if (details.open) { void may.read(); void wakes.read(); } });
+  details.addEventListener("toggle", () => { watch(details.open); if (details.open) { void may.read(); void notes.read(); void wakes.read(); } });
   views.signins = el("section", { className: "hp-over" }, si.view);
   views.updates = el("section", { className: "hp-over" }, whole, none);
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
@@ -129,10 +130,10 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     plain.classList.toggle("on", !no.textContent && facts.deployment === "account");
     other.classList.toggle("on", !no.textContent && !!facts.deployment && facts.deployment !== "account");
     down.textContent = why ? `Not connected: ${why}` : "";
-    paired.draw(); others.draw(); wakes.draw(); si.draw(); drawVersion(); drawReached();
+    paired.draw(); others.draw(); notes.draw(); wakes.draw(); si.draw(); drawVersion(); drawReached();
   }
-  link.state.add(draw); link.notify.add(others.told); link.notify.add(wakes.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
-  d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.notify.delete(wakes.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  link.state.add(draw); link.notify.add(others.told); link.notify.add(wakes.told); link.notify.add(notes.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
+  d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.notify.delete(wakes.told); link.notify.delete(notes.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
   // (its times, "resets in 14 minutes", go on)
   const ticks = setInterval(draw, 20_000);
   d.addEventListener("close", () => clearInterval(ticks));

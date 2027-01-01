@@ -39,8 +39,8 @@ import { shaOf, type Sensors } from "../sensors/sensors.ts";
 import { filesIn, openFolder, readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { cleanText, type Xchat } from "../xchat/xchat.ts";
 
-/** waiting: per conversation; perHour: asked on the whole host; ttlMs: how long a request is good */
-export const CLONE_LIMITS = { waiting: 3, perHour: 10, ttlMs: 24 * 3_600_000, reason: 1000, keep: 200, keepMs: 30 * 86_400_000 };
+/** waiting: per conversation (a page shows equal ones as one card, with one press for all of them); perHour: asked on the whole host; ttlMs: how long a request is good */
+export const CLONE_LIMITS = { waiting: 12, perHour: 24, ttlMs: 24 * 3_600_000, reason: 1000, keep: 200, keepMs: 30 * 86_400_000 };
 export const CLONE_ID_RE = /^c[0-9a-f]{8}$/;
 /** the key a clone's conversation is made with */
 const KEY_RE = /^clone-[0-9a-f]{24}$/;

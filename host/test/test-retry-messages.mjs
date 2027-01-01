@@ -262,6 +262,11 @@ for (const kind of ["codex", "open"]) await part(kind + " and group posts", asyn
       if (H.chats.goesOnAt(c)) due(H, c);
       const settled = await until(() => !H.chats.isRunning(c) && !H.chats.goesOnAt(c), 5000);
       const next = (requests ?? told(H, c)).slice(count);
+      // (…and whoever wrote it hears that it didn't arrive after all)
+      if (how === "agent") {
+        const heard = () => log(H, writer).filter((e) => e.method === "chat.message" && e.params.author === "host").map((e) => e.params.text), its = await until(() => heard().find((s) => s.includes("@reader never got your message")), 10_000);
+        ok(!!its && its.includes("you two aren't both in the group it was for any more"), kind + " left the group: the writer is told that its post didn't arrive" + (reboot ? ", with restart" : ""), heard().map((s) => s.slice(-400)));
+      }
       ok(sent && settled && !next.some((s) => s.includes(before) || s.includes(after)) &&
         (how === "agent" || next.some((s) => s.includes("check the garden"))),
         kind + " leaves the group's post out after the reader leaves the group, " + how + (reboot ? " with restart" : ""),

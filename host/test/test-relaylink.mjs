@@ -59,6 +59,7 @@ const PIPE = "A".repeat(22);
 ok(await until(() => registered), "the link answers the relay's challenge with a registration");
 ok(idOf(fromB64u(registered.pub)) === keys.id, "the registration's key is the host's (its id)");
 ok(registered.signs === 1, "…and says that this host signs as a client too");
+ok(!("look" in registered), "…and nothing of the account's list, as this one doesn't ask for it");
 
 // ---- before the relay's ok: an open, even a well-formed one, makes no pipe
 control.send(JSON.stringify({ t: "open", pipe: PIPE }));

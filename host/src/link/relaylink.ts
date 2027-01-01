@@ -60,6 +60,8 @@ export type RelayLinkOptions = {
   onDown?(): void;
   /** another line of the relay's, that this file doesn't know */
   onLine?(m: Record<string, unknown>): void;
+  /** the relay says that the account's list of browsers has changed (given: this host tells the relay that it listens for that) */
+  onLook?(): void;
   /** pipes at once (the relay has its own limit per id too) */
   maxPipes?: number;
   /** which run of this program it is (relay/wire.ts RUN_RE); a test's own */
@@ -135,7 +137,7 @@ export function relayLink(o: RelayLinkOptions) {
         let m: any; try { m = JSON.parse(String(e.data)); } catch { return; }
         // (signs: with this token it also signs as a client, dialhost.ts, so the relay may ask for that)
         if (m?.t === "challenge" && typeof m.nonce === "string" && !up)
-          ws.send(JSON.stringify({ t: "register", pub: b64u(keys.signPub), sig: keys.sign(registerText(origin, m.nonce)), ...(o.onLine ? { stops: 1 } : {}), ...(o.token ? { token: o.token } : {}), signs: 1, run: o.run ?? RUN }));
+          ws.send(JSON.stringify({ t: "register", pub: b64u(keys.signPub), sig: keys.sign(registerText(origin, m.nonce)), ...(o.onLine ? { stops: 1 } : {}), ...(o.token ? { token: o.token } : {}), signs: 1, ...(o.onLook ? { look: 1 } : {}), run: o.run ?? RUN }));
         else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; off = null; backoff = 1000; others = kept = 0; o.log(`connected to the relay at ${origin} as ${keys.id}`); o.onUp?.(m); }
         // (another run of this host is at the relay, on another computer: this one says that it's there, and stays. One that
         //  is stopping doesn't, so the next takes its place at once)
@@ -150,6 +152,7 @@ export function relayLink(o: RelayLinkOptions) {
         }
         else if (m?.t === "refused" && m.why === "other-host") other = true;
         else if (m?.t === "open" && up && typeof m.pipe === "string" && PIPE_RE.test(m.pipe)) pipe(m.pipe);
+        else if (m?.t === "look" && up && o.onLook) o.onLook();
         else if (up && typeof m?.t === "string") o.onLine?.(m);
       };
       const c = await closed;

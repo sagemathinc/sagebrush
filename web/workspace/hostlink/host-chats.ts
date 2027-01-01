@@ -1536,6 +1536,8 @@ export class HostChats {
         break;
       // (the person's Stop, which may come when its turn is over)
       case "chat.stop": { const turn = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id); if (turn) turn.cut = { by: "person" }; break; }
+      // (what its agent was given of the person's notes and shared pages)
+      case "chat.given": if (typeof p.turn_id === "string" && p.added && typeof p.added === "object") (t.given ??= {})[p.turn_id] = p.added; break;
       case "turn.event": {
         const ev = p.event as Record<string, unknown> | undefined;
         if (!ev || typeof ev.type !== "string" || typeof p.turn_id !== "string") break;

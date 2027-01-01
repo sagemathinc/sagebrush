@@ -68,7 +68,7 @@ const kept = ({ out, ...s }: State) => ({ ...s, out: out.filter((x) => x.end), n
 const whole = ({ news, ...s }: State & { news?: Out[] }): State => ({ ...s, out: [...s.out, ...(news ?? [])] });
 /** (to: the projects whose coordinator is told of that) */
 type Led = { turn: string; at: number; bad?: EndKind; again?: true; to?: string[]; /** each project it was in then */ all?: true };
-const DAY = 86_400_000, MAX = 5000, KEEP_MS = 30 * 86_400_000, OUT_MS = 7 * 86_400_000, AT_ONCE = 20, OWES = 20, UNSURE = 500, HAD = 1000, TOGETHER = 100;
+const DAY = 86_400_000, MAX = 5000, KEEP_MS = 30 * 86_400_000, OUT_MS = 7 * 86_400_000, AT_ONCE = 20, OWES = 20, UNSURE = 500, HAD = 1000, TOGETHER = 100, /** how many go at once where there are too many */ AT_ONCE_GONE = 100;
 /** What who writes to one that its provider's filter stopped is told. */
 export const filterHeld = (who: string, what: string, many = false) => `${who} was stopped by its provider's filter. ${what} until the person has looked at it. Don't send ${many ? "them" : "it"} again, nor to another agent.`;
 /** These last: another turn meets the same. */
@@ -183,11 +183,13 @@ export type EndsOptions = {
   known?: () => readonly string[]; log?: (s: string) => void; now?: () => number;
   /** (tests) how often it looks; how long another host is out of reach before it's said; how long a coordinator's news waits for more */
   times?: Partial<{ tick: number; off: number; more: number }>;
+  /** (tests) of how many messages it's kept at most what becomes of them */
+  most?: number;
 };
 export type Ends = ReturnType<typeof openEnds>;
 
 export function openEnds(o: EndsOptions) {
-  const now = o.now ?? Date.now, log = o.log ?? (() => {}), T = { tick: 15_000, off: 15 * 60_000, more: 30_000, ...o.times }, first = join(o.dir, "ends.json"), second = join(o.dir, "ends-2.json");
+  const most = o.most ?? MAX, now = o.now ?? Date.now, log = o.log ?? (() => {}), T = { tick: 15_000, off: 15 * 60_000, more: 30_000, ...o.times }, first = join(o.dir, "ends.json"), second = join(o.dir, "ends-2.json");
   let st: State = ENDS_STATE.initial(), stopped = false, writable = true, path = existsSync(second) ? second : first;
   const clean = (s: string) => scrubCredentials(s, o.known?.() ?? []), place = (h: string) => o.place?.(h) ?? "another computer";
   openFolder(o.dir, log);
@@ -245,6 +247,16 @@ export function openEnds(o: EndsOptions) {
   const bySender = (l: Asked[]) => { const by = new Map<string, Asked[]>(); for (const e of l) { const k = `${e.chat} ${whom(e)}`; by.set(k, [...(by.get(k) ?? []), e]); } return [...by.values()]; };
   /** (a key names what's said, and to whom: the same said to two is two) */
   const wake = (chat: string, text: string, key: string) => { try { return o.wake(chat, text, `${ENDS}${key}:${chat}`); } catch (e) { log(`[messages] ${chat}: its agent couldn't be told of another's turn (${(e as Error).message}): tried again`); return false; } };
+  /** What became of these isn't looked at any more, though it isn't known yet: said to their senders, never in silence. Which of
+   *  them it was said of. */
+  function letGo(l: Asked[], why: string): Set<string> {
+    const said = new Set<string>();
+    for (const g of bySender(l)) {
+      const many = g.length > 1;
+      if (wake(g[0].chat, `[turn ended] What became of ${message(g)} to ${them(g[0])} isn't known, and you won't be told any more: ${why}. ${many ? "They may still be given to it. If they" : "It may still be given to it. If it"} still ${many ? "matter" : "matters"}, ask ${them(g[0])}.`, `let:${g[0].id}`)) for (const e of g) said.add(e.id);
+    }
+    return said;
+  }
   /** Tell the senders of these (all of one turn) what's news to them, each once. False: one couldn't be told now. */
   function tell(l: Asked[], x: About, key: string): boolean {
     let all = true;
@@ -581,7 +593,8 @@ export function openEnds(o: EndsOptions) {
       lead();
       give();
       for (const host of new Set(st.out.map((x) => x.host))) { const h = o.others?.list().find((x) => x.id === host); if (!h || h.connected) void send(host); }
-      if (st.asked.some(old) || st.due.some(old)) commit({ asked: st.asked.filter((x) => !old(x)), due: st.due.filter((x) => !old(x)) });
+      // (another host's: that one tells its own agent, which it keeps a note of too)
+      if (st.asked.some(old) || st.due.some(old)) { const said = letGo(st.asked.filter(old), "it's over 30 days old"); commit({ asked: st.asked.filter((x) => !said.has(x.id)), due: st.due.filter((x) => !old(x)) }); }
     } catch (e) { log(`[messages] what became of agents' turns wasn't looked at (${(e as Error).message}): tried again`); }
   }
   const timer = setInterval(tick, T.tick);
@@ -629,7 +642,8 @@ export function openEnds(o: EndsOptions) {
     /** An agent's message, before it goes. Throws if it can't be written: then it doesn't go. */
     sent(e: { id: string; chat: string; to?: string; host?: string; is?: string; name: string; text: string }, w: Wants) {
       const { text, ...rest } = e, t = now();
-      commit({ asked: cap([...st.asked.filter((x) => x.id !== e.id), { ...rest, at: t, about: sentence(clean(text), 80), ...(w.expects === true ? { expects: true as const } : {}), ...(typeof w.after === "number" ? { after: t + w.after * 60_000 } : {}) }]) });
+      const full = st.asked.length >= most ? letGo(st.asked.filter((x) => x.id !== e.id).slice(0, AT_ONCE_GONE), `more than ${most.toLocaleString("en")} messages of agents here wait to be answered`) : new Set<string>();
+      commit({ asked: ([...st.asked.filter((x) => x.id !== e.id && !full.has(x.id)), { ...rest, at: t, about: sentence(clean(text), 80), ...(w.expects === true ? { expects: true as const } : {}), ...(typeof w.after === "number" ? { after: t + w.after * 60_000 } : {}) }]) });
     },
     /** The same again, which goes once: what its sender wants to be told now holds for that one. */
     wants(id: string, w: Wants) {

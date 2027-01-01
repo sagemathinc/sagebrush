@@ -8,7 +8,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openAbout } from "../../../host/src/drive/about.ts";
-import { Drive, siteOrigin } from "../../../host/src/drive/drive.ts";
+import { Drive, RATE_DEFAULT, RESTORE_RATE, siteOrigin } from "../../../host/src/drive/drive.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
 import { startHost } from "../../../host/src/main.ts";
 import { ERR } from "../../../host/src/protocol.ts";
@@ -584,9 +584,9 @@ if (process.getuid?.() !== 0) {
   writeFileSync(key, secret, { mode: 0o600 });
   const big = await startStore(join(root, "parts"), {}, ["--admin-key-file", key]), vol = await big.volume();
   const budget = async (b) => { const t = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ volume: vol.volume, ...(b === undefined ? {} : { b }) }); const r = await fetch(`${big.url}/v1/budget`, { method: "POST", body, headers: { "x-sb-time": t, authorization: `SBAdmin ${createHmac("sha256", secret).update(`sb-admin-budget\n${t}\n${createHash("sha256").update(body).digest("hex")}`).digest("base64url")}` } }); if (!r.ok) throw new Error(`the budget: ${r.status} ${await r.text()}`); return r.json(); };
-  const MB = 1e6, MARGIN = 2 * MB, site = { room: 0, part: 4 * MB, whose: "account", parts: true, asked: [], given: [] };
+  const MB = 1e6, MARGIN = 2 * MB, site = { room: 0, part: 4 * MB, whose: "account", parts: true, asked: [], given: [], on: [] };
   const web = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
-    const body = await req.json(); site.asked.push(body);
+    const body = await req.json(); site.asked.push(body); site.on.push(d.status());
     const has = (await budget()).stored.bytes, may = Math.max(0, Math.min(site.part, site.room - has));
     if (site.parts) await budget(has + may + MARGIN);
     const access = await big.mint(vol);
@@ -605,7 +605,8 @@ if (process.getuid?.() !== 0) {
   d.on({ folder: W, site: at, volume: vol.volume, grant, git: false, skip: [], rate: 0 });
   await until(() => d.status().state === "saved" || d.status().state === "stopped", 30_000);
   ok(d.status().state === "saved" && d.status().saved.files === 4 && !d.status().mixed && site.given.length >= 3 && site.asked.every((b) => b.parts === true), "12 MB of new files with 4 MB of room at a time: the next part is asked for at once, and one save has it all", [d.status(), site.given]);
-  ok(said.some((s) => s.mixed && s.state === "saving") && !JSON.parse(readFileSync(join(dir, "drive", "drive.json"), "utf8")).drive?.mixed, "…on the way it's known that the copy isn't finished, and at the end that it is");
+  // (as it is when the next part is asked for: the host tells of a change twice a second at most, and a fast computer is done by then)
+  ok(!site.on[0].mixed && site.on.slice(1).some((s) => s.mixed && s.state === "saving") && !JSON.parse(readFileSync(join(dir, "drive", "drive.json"), "utf8")).drive?.mixed, "…on the way it's known that the copy isn't finished, and at the end that it is");
   // (no part left, in the middle)
   site.room = (await budget()).stored.bytes + 5 * MB; site.given.length = 0; said.length = 0;
   files(3, 4);
@@ -702,6 +703,26 @@ if (process.getuid?.() !== 0) {
   const late = await next(() => d.saveNow(false));
   ok(off === "[true,true,true]" && soon === "[true,true,true]" && late === "[true,false,true]", "said while there's no network: it holds for a while, not for whatever is gone much later", [off, soon, late]);
   d.close();
+}
+{
+  // how fast (drive/line.ts): what the person asked for goes as fast as the line allows, what goes by itself is quiet, and a rate
+  // of their own is that one
+  const got = join(root, "way.txt"), fake = join(root, "way.mjs"), W = join(root, "way-work"); put(W, "a.txt", "a\n"); writeFileSync(got, "");
+  // (a save that is over once a file named go is there, and fails when that says so)
+  writeFileSync(fake, `import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs"; let b = ""; process.stdin.on("data", (d) => { b += d; for (let i; (i = b.indexOf("\\n")) >= 0; b = b.slice(i + 1)) { const m = JSON.parse(b.slice(0, i)); appendFileSync(${JSON.stringify(got)}, (m.hurry ? "hurry" : m.gently ? "gently" : (m.way ?? "none") + " " + m.rate) + "\\n"); } });
+setInterval(() => { if (!existsSync(${JSON.stringify(got + ".go")})) return; const no = readFileSync(${JSON.stringify(got + ".go")}, "utf8") === "fail"; rmSync(${JSON.stringify(got + ".go")}); process.stdout.write(JSON.stringify(no ? { failed: { message: "no line", status: 0 } } : { done: { time: 1, files: 1, bytes: 2, left: {}, folders: [], generation: 1 } }) + "\\n", () => process.exit(0)); }, 10);`);
+  const d = new Drive({ dir: join(root, "way-host"), host: "hostW", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 50, retry: 50 }, saver: { command: process.execPath, args: [fake] } });
+  const said = () => readFileSync(got, "utf8").trim().split("\n"), begun = (n) => until(() => said().filter(Boolean).length >= n, 20_000), go = async (how = "") => { writeFileSync(got + ".part", how); renameSync(got + ".part", got + ".go"); await until(() => !existsSync(got + ".go"), 20_000); };
+  d.on({ folder: W, site: "http://127.0.0.1:1", volume: "v_way", grant: "hd_" + "w".repeat(43), git: false, skip: [], rate: RATE_DEFAULT });
+  await begun(1); await go(); await until(() => d.status().state !== "saving", 20_000);
+  d.heard(); await begun(2); d.saveNow(false); await begun(3); await go(); await begun(4); await go(); await until(() => d.status().state !== "saving", 20_000);
+  d.saveNow(false); await begun(5); await go("fail"); await begun(6); await go(); await until(() => d.status().state !== "saving", 20_000);
+  d.set({ rate: 70_000 }); await begun(7);
+  const B = join(root, "way-back"), back = (rate) => d.restore({ folder: B, site: "http://127.0.0.1:1", volume: "v_other", grant: "hr_" + "w".repeat(43), password: "p".repeat(43), generation: 1, rate });
+  const none = (() => { try { d.restoreGently(); return "no word"; } catch (e) { return e.reason; } })();
+  back(RESTORE_RATE); await begun(8); const hard = d.status().restore, soft = d.restoreGently().restore; await begun(9); d.restoreStop(); await until(() => d.status().restore?.state !== "running", 20_000); back(80_000); await begun(10); const plain = d.restoreGently().restore; d.restoreStop(); d.close();
+  const all = said();
+  ok(JSON.stringify(all) === JSON.stringify(["wait 1000000", "quiet 1000000", "hurry", "wait 1000000", "wait 1000000", "quiet 1000000", "none 70000", "all 5000000", "gently", "none 80000"]) && none === "conflict" && hard?.gentle === false && soft?.gentle === true && plain && !("gentle" in plain), "how fast: what the person asked for, what goes by itself, one they begin to wait for, one tried again after a failure, a rate of their own, and a copy put back: with no brake, gently once they say so, or at a rate of their own", [all, none, hard, soft, plain]);
 }
 {
   // what the saving process is started with: nothing of the host's own environment, and none of what's secret
