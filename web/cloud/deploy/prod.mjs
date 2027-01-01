@@ -22,6 +22,7 @@ import { makeGitHub } from "../auto-dev/github.mjs";
 import { artifactRelease, readFloors } from "./gates.mjs";
 import { listsRead } from "./d1-migrate.mjs";
 import { readRecords } from "./records.mjs";
+import { artifactRules, wrongRules } from "./page-rules.mjs";
 import { artifactStamp, parseStamp, sameStamp, settle, within } from "./dev-state.mjs";
 
 export const PROD = "https://sagebrush.space";
@@ -61,6 +62,8 @@ export async function verifyServed(dir, fetchImpl = fetch, options = {}) {
   const rel = artifactRelease(dir), st = artifactStamp(dir);
   if (!rel.ok) return { ok: false, reason: rel.reason };
   if (!st.ok) return { ok: false, reason: st.reason };
+  const own = artifactRules(dir);
+  if (!own.ok) return { ok: false, reason: own.reason };
   const { n } = rel.release, want = st.stamp;
   const wrong = await settle(async (signal) => {
     const get = within(fetchImpl, signal);
@@ -72,10 +75,11 @@ export async function verifyServed(dir, fetchImpl = fetch, options = {}) {
       const r = await get(`${PROD}/api/version`, { headers: { accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000) });
       got = r.status === 200 ? parseStamp(JSON.parse(await r.text())) : null;
     } catch {}
-    return sameStamp(got, want) ? [] : [`PROD's /api/version is ${JSON.stringify(got)}, not the artifact's ${JSON.stringify(want)}`];
+    if (sameStamp(got, want)) return (await wrongRules(PROD, own.rules, get)).map((w) => `PROD's ${w}`);
+    return [`PROD's /api/version is ${JSON.stringify(got)}, not the artifact's ${JSON.stringify(want)}`];
   }, { waitMs: PROD_WAIT_MS, ...options });
   if (wrong.length) return { ok: false, reason: wrong.join("; ") };
-  return { ok: true, reason: `PROD serves n${n}, stamp ${want.built}` };
+  return { ok: true, reason: `PROD serves n${n}, stamp ${want.built}, and ${own.rules.map(([p]) => p).join(", ")} with the artifact's rules` };
 }
 
 export function prodPayload(dir, devRunId, runId, d1 = null) {
