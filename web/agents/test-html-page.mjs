@@ -54,7 +54,7 @@ async function tab(url) {
   const mid = (q) => ev(`(() => { const r = ${q}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   // (a press right after a dialog opens can still go to the frame beneath it: pressed again until the page itself had it)
   const press = async (q) => { for (let i = 0; i < 20; i++) { await ev(`(window.had = 0, window.hears ??= addEventListener("pointerdown", () => { window.had = 1; }, true) ?? 1)`); await click(...(await mid(q))); if (await ev("window.had")) return; await sleep(50); } throw new Error("the press never came: " + q); };
-  return { id: t.id, c, ev, until, click, press, end: async () => { c.close(); await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`).catch(() => {}); } };
+  return { id: t.id, c, ev, until, click, press, mid, end: async () => { c.close(); await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`).catch(() => {}); } };
 }
 const btn = (t) => `[...document.querySelectorAll("button")].find((b) => b.textContent === ${J(t)})`;
 
@@ -149,8 +149,25 @@ try {
   await each("HP-blank-here", [DRAWN], NEVER, "…and where there's no button, that scripts don't run here", false);
   await ev("heard.length = 0"); await show(`<style>a{position:fixed;inset:0 0 50% 0}</style><a href="javascript:void(0)" onclick="parent.parent.postMessage('linked','*')">menu</a>`); await sleep(300); await run(); await sleep(700); await T.click(200, 120); ok(await until(`heard.includes("linked")`, 2000) && await ev(`!!document.querySelector(".html-page iframe") && !/went|go somewhere/.test(${text})`), "HP-script-link: with its scripts on, a link that a script answers does what it says, and the page stays", await ev("heard"));
   await T.c.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 1, mobile: false }); await show(DRAWN); await sleep(400); ok(await ev(`document.documentElement.scrollWidth <= 320 && [...document.querySelectorAll(".html-page-bar *")].every((e) => e.getBoundingClientRect().right <= 320)`), "HP-320: the bar fits a narrow screen"); await shot("320");
-  await T.c.send("Emulation.setTouchEmulationEnabled", { enabled: true }); await T.c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await ev("heard.length = 0"); await show(DRAWN); await until("heard.some((x) => /shown/.test(x))"); await sleep(200);
-  ok(await ev(`!matchMedia("(hover: hover)").matches && document.querySelector(".html-page-bar button").hidden && /scripts don't run here/.test(${text})`), "HP-touch: without a mouse there's no button to run them, and that is said", await ev(`[matchMedia("(hover: hover)").matches, ${text}]`)); await T.c.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  // (the mouse goes away while the file is open, its scripts off and then on: each in a tab of its own, for an older Chrome that
+  //  was told of a touch screen doesn't go back to the mouse)
+  for (const on of [false, true]) {
+    const U = await tab(S + "/"), says = `document.querySelector("#at").innerText`, bar = `document.querySelector(".html-page-bar button")`;
+    const touch = async (enabled) => { await U.c.send("Emulation.setTouchEmulationEnabled", { enabled }); return U.until(`matchMedia("(hover: hover)").matches === ${!enabled}`, 1500); };
+    const tap = async () => { const [x, y] = on ? await U.mid(bar) : at; await U.c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await U.c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(500); };
+    const none = () => U.until(`${bar}.hidden && /scripts don't run here/.test(${says})`, 2000), offered = () => U.until(`!${bar}.hidden && ${bar}.textContent === "Run its scripts" && /Its scripts are off: they could/.test(${says})`, 2000);
+    await U.until("window.set === 1"); await U.ev(`(make(), v.show(${J(DRAWN)}))`); await U.until("heard.some((x) => /shown/.test(x))");
+    const first = await offered(), at = await U.mid(bar);
+    if (!on) {
+      const gone = await touch(true), hidden = await none(); await tap();
+      ok(first && gone && hidden && await U.ev(`!heard.includes("ran") && ${bar}.hidden`), "HP-mouse: the mouse goes away while it's open: no button, a tap there starts nothing, and that is said", { first, gone, hidden, says: await U.ev(says) });
+      const back = await touch(false); ok(back ? await offered() : await none(), `HP-mouse-back: ${back ? "it's back with the mouse" : "(this Chrome goes on saying that there's no mouse: no button)"}`, await U.ev(says));
+    } else {
+      await U.press(btn("Run its scripts")); const ran = await U.until(`heard.includes("ran")`); await touch(true); const stop = await U.ev(`!${bar}.hidden && ${bar}.textContent`); await tap();
+      ok(first && ran && stop === "Stop its scripts" && await none(), "HP-mouse-stop: gone while its scripts run: Stop stays, and a tap on it stops them", { first, ran, stop, says: await U.ev(says) });
+    }
+    await U.end();
+  }
   // (the last: Chrome with many pages open may give the next frame the very process that never ends; then its source is shown)
   await T.c.send("Emulation.clearDeviceMetricsOverride"); await show(`<p>loop</p><script>setTimeout(()=>{for(;;);},300)</script>`); await sleep(300); await run(); await sleep(1500);
   const t0 = Date.now(), alive = await ev(`1 + 1`, 2500), took = Date.now() - t0; await ev("heard.length = 0"); await T.press(btn("Stop its scripts"));

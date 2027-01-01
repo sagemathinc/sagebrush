@@ -20,8 +20,6 @@ export const scriptsTried = (nav: { userAgentData?: { brands?: { brand: string; 
   const u = nav.userAgentData;
   return !!u?.brands?.some((b) => b.brand === "Chromium" && Number(b.version) >= 137) && u.mobile === false && !!u.platform && u.platform !== "Android";
 };
-/** …and beside a mouse: the pointer says when the person is in the file (below) */
-const mouse = () => matchMedia("(hover: hover)").matches;
 /** Whether it has any script: without one there is nothing to run */
 export const hasScripts = (html: string): boolean => /<script[\s>/]|\son[a-z]+\s*=|javascript:/i.test(html);
 
@@ -30,14 +28,16 @@ export const hasScripts = (html: string): boolean => /<script[\s>/]|\son[a-z]+\s
 export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   const root = el("div", "html-page"), bar = el("div", "html-page-bar"), room = el("div", "html-page-room"), said = el("span", "html-page-said", NOT_OURS), act = el("button", "mode-toggle") as HTMLButtonElement;
   act.type = "button";
+  // (scripts are offered beside a mouse: the pointer says when the person is in the file, below)
+  const hover = matchMedia("(hover: hover)");
   said.setAttribute("role", "status");
   bar.append(said, act);
   root.append(bar, room);
-  let text: string | null = null, runs = false, frame: HTMLIFrameElement | null = null, timer = 0, given: Window | null = null, ended = false, whole = () => {};
+  let text: string | null = null, runs = false, frame: HTMLIFrameElement | null = null, timer = 0, given: Window | null = null, ended = false, told = "", whole = () => {};
   const drop = () => { clearTimeout(timer); frame?.remove(); frame = null; };
   const instead = (why: string) => { drop(); runs = false; said.textContent = why; act.hidden = true; room.replaceChildren(o.source()); };
-  const say = (more = "") => { const now = !act.hidden && !runs ? OFF : more; said.textContent = now ? `${NOT_OURS}. ${now}` : NOT_OURS; };
-  const buttons = () => { act.textContent = runs ? "Stop its scripts" : RUN; act.hidden = !runs && !(o.asks && text !== null && hasScripts(text) && scriptsTried() && mouse()); };
+  const say = (more = "") => { told = more; const now = !act.hidden && !runs ? OFF : more; said.textContent = now ? `${NOT_OURS}. ${now}` : NOT_OURS; };
+  const buttons = () => { act.textContent = runs ? "Stop its scripts" : RUN; act.hidden = !runs && !(o.asks && text !== null && hasScripts(text) && scriptsTried() && hover.matches); };
   // (after: how long the frame has to answer, and what is said if it doesn't)
   function draw(after = 15_000, why = CANNOT) {
     drop();
@@ -82,7 +82,7 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   const key = (e: KeyboardEvent) => { if (e.key === "Tab") tabbed = e.timeStamp; };
   const had = (e: FocusEvent) => { if (e.target instanceof HTMLElement && e.target !== frame) was = e.target; };
   const lost = () => setTimeout(() => {
-    if (!frame || document.activeElement !== frame || over || performance.now() - tabbed < 500 || !(runs || mouse())) return;
+    if (!frame || document.activeElement !== frame || over || performance.now() - tabbed < 500 || !(runs || hover.matches)) return;
     frame.blur();
     window.focus();
     if (was?.isConnected) was.focus({ preventScroll: true });
@@ -90,11 +90,15 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   window.addEventListener("keydown", key, true);
   window.addEventListener("focusin", had, true);
   window.addEventListener("blur", lost);
+  // (a mouse plugged in or out)
+  const moused = () => { if (frame && !runs) { buttons(); say(told); } };
+  hover.addEventListener("change", moused);
   act.onclick = (e) => {
     // (a press of the person's, never a script's; the second of a double click is none)
     if (!e.isTrusted || e.detail > 1 || text === null) return;
     // (a browser with many pages open can put the new frame in the process that the stopped scripts still hold: not waited for long)
     if (runs) { runs = false; draw(5_000, STILL); return; }
+    if (!hover.matches) return moused();
     runs = true;
     draw();
   };
@@ -102,6 +106,6 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
     el: root,
     /** The file's text now. Another than the one it was: without scripts again */
     show(t: string) { if (t === text && frame) return; if (t !== text) runs = false; text = t; draw(); },
-    end() { ended = true; drop(); window.removeEventListener("message", heard); window.removeEventListener("keydown", key, true); window.removeEventListener("focusin", had, true); window.removeEventListener("blur", lost); },
+    end() { ended = true; drop(); window.removeEventListener("message", heard); window.removeEventListener("keydown", key, true); window.removeEventListener("focusin", had, true); window.removeEventListener("blur", lost); hover.removeEventListener("change", moused); },
   };
 }
