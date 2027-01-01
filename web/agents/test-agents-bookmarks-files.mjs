@@ -149,6 +149,38 @@ await rig("agents-bookmarks-files", async (K) => {
   await K.press("#close"); await K.open(); await to();
   ok(await here(25), "a cell without an id: after a reload its bookmark opens at it, not at the one with the same words before it", await P.ev(`document.querySelector("#toast")?.innerText`));
   ok(await seen(`${CELLS}[25].querySelector(".mark-cell").getAttribute("aria-pressed") === "true" && ${CELLS}.filter((e) => e.querySelector(".mark-cell")?.getAttribute("aria-pressed") === "true").length === 1`), "…and its icon says that it's bookmarked, no other's");
+  // ---- opened while the page still starts (its storage opens only as this test lets it): it stays, whatever the start's end would show
+  {
+    const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const open = IDBFactory.prototype.open, let_ = new Promise((r) => { window.letGo = r; }); window.asked = 0;
+      IDBFactory.prototype.open = function (name, ...v) { const r = open.call(this, name, ...v); if (name === "sagebrush-workspace") { asked++; let f = null; Object.defineProperty(r, "onsuccess", { get: () => f, set: (g) => { f = g; r.addEventListener("success", (e) => void let_.then(() => g.call(r, e))); } }); } return r; }; }` }).then((r) => r.result ?? r);
+    // (the address follows the place from the start's end on: the place first in it)
+    const BEGUN = `/^\\?(chat=|home)/.test(location.search)`, held = () => P.ev(`asked > 0 && !${BEGUN}`), started = async () => { await P.ev(`(letGo(), true)`); await P.until(BEGUN, 15_000); await sleep(1500); };
+    const stays = () => P.ev(`${CELLS}.length === ${src.length} && ${CELLS}[25].checkVisibility()`), shown = () => P.ev(`[location.search, document.body.className, document.querySelector("#artifacts .tab.on")?.innerText, ${CELLS}.length]`);
+    await K.press("#close"); await K.open(); const h1 = await held(); await to(); const there = await here(25), still = await held(); await started();
+    ok(h1 && there && still && await stays(), "a bookmark pressed while the page still starts: its file stays, the page's first place doesn't come over it", [h1, there, still, await shown()]);
+    // (at an address that names a file of the chat)
+    await K.press(K.row(sums)); await P.until(`!!document.querySelector("#log .turn")`, 20_000); await open("/fourier.ipynb"); await P.until(`/fourier/.test(document.querySelector("#artifacts .tab.on")?.innerText)`, 15_000); await sleep(500);
+    const at = await P.ev(`"/agents/?speed=20&chat=" + encodeURIComponent(${js(sums)}) + "&file=" + encodeURIComponent(document.querySelector("#artifacts .tab.on [data-tab], #artifacts .tab.on").closest("[data-tab]").dataset.tab)`);
+    const go = async () => { await P.navigate(new URL(at, await P.ev("location.origin")).href); await P.until(`document.querySelectorAll("#threads .conn.on").length > 0`, 20_000); }; // (one of the computers is off by now)
+    await go(); await started(); ok(await P.ev(`/fourier/.test(document.querySelector("#artifacts .tab.on")?.innerText)`), "(an address that names a chat's file opens it)", [at, await shown()]);
+    await go(); const h2 = await held(); await to(); const there2 = await here(25), still2 = await held(); await started();
+    ok(h2 && there2 && still2 && await stays(), "…nor the file that the address names", [h2, there2, still2, await shown()]);
+    // (the bookmarks themselves, or the board, asked for so: the file that the start's end shows comes under them; the chat's, which the
+    //  address names, another being the last one open there, and Home's)
+    const over = async (name, row, cls, at, load, where) => {
+      await load(); const h = await held(); await K.press(row); const there = await seen(`document.body.classList.contains("${cls}")`, 15_000), still = await held();
+      await P.ev(`(letGo(), true)`); const under = await seen(`/fourier/.test(document.querySelector("#artifacts .tab.on")?.textContent)`, 15_000); await sleep(500);
+      ok(h && there && still && under && await P.ev(`document.body.classList.contains("${cls}") && /^\\?${at}/.test(location.search)`), `${name} pressed while the page still starts: it stays, ${where}`, [h, there, still, under, await shown()]);
+    };
+    const BOARD = ["Board", "#side-board", "board-on", "board"], MARKS = ["Bookmarks", ROW, "marks-on", "bookmarks"];
+    for (const x of [BOARD, MARKS]) await over(...x, async () => {
+      await open("/old.ipynb"); await P.until(`/^\\?chat=/.test(location.search) && /old/.test(document.querySelector("#artifacts .tab.on")?.innerText)`, 15_000); await sleep(500); await go();
+    }, "at an address that names a chat's file");
+    await K.press("#brand"); await open("/fourier.ipynb"); await P.until(`/^\\?home&file=.*fourier/.test(decodeURIComponent(location.search)) && /fourier/.test(document.querySelector("#artifacts .tab.on")?.innerText)`, 15_000);
+    await over(...BOARD, K.open, "with a file open on Home"); await over(...MARKS, K.open, "with a file open on Home");
+    await K.press(K.row(sums)); await P.until(`!!document.querySelector("#log .turn") && !document.body.classList.contains("marks-on")`, 20_000);
+    await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  }
   await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
   writeFileSync(join(home, "old.ipynb"), old(src.slice(20))); await to();
   ok(await here(5), "…moved up since: there", await P.ev(`document.querySelector("#toast")?.innerText`));

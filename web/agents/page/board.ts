@@ -105,6 +105,7 @@ boardPlace.pop = (q) => {
 };
 // (a file opened, or another place shown, while the board is: it goes)
 boardPlace.moved = () => { if (openArtifact !== under) hide(false); };
+boardPlace.begun = () => { under = openArtifact; };
 
 export function mountBoardPlace() {
   if (!uiNext()) return;
