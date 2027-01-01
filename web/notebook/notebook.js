@@ -377,6 +377,11 @@ export function createNotebook(root, opts = {}) {
 
   root.classList.add("sbnb");
   root.replaceChildren();
+  // (another tab writes the notebook shown, and what this page had of it unsaved is set aside (`asides`): said for as long)
+  const asideNote = root.appendChild(h("div", "setaside"));
+  asideNote.setAttribute("role", "status");
+  asideNote.hidden = true;
+  const ASIDE = "Another tab writes this notebook now. What you changed or computed here isn't saved yet: it comes back once you edit here. If you close or reload this page before that, only the text you typed is kept.";
   const cellsEl = root.appendChild(h("div", "cells"));
   // (a link to a heading: shown here, the page's own address left alone; the heading's cell, if it is being edited)
   cellsEl.addEventListener("click", (e) => {
@@ -5129,7 +5134,8 @@ export function createNotebook(root, opts = {}) {
   // its saves finish first. Notebooks left are the page's own prompt's, as before)
   // (`lost`: the shown notebook's last save failed, or was refused with its text kept nowhere else)
   const lost = () => failed.has(shown) || unkept.has(shown);
-  const unsaved = (dirty) => typed && !!store && (!store.readOnly || lost()) && !!(savesPending || lost() || busy.size || dirty());
+  // (and what is set aside while another tab writes, of this notebook or one shown before, is in this page alone)
+  const unsaved = (dirty) => asides.size > 0 || typed && !!store && (!store.readOnly || lost()) && !!(savesPending || lost() || busy.size || dirty());
   root.addEventListener("input", (e) => { if (e.isTrusted) typed = true; }, true);
   // (armed at once: such a key or click may change nothing that schedules a save, so nothing else would call guard())
   for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (lost() || busy.size)) { typed = true; guard(); } }, true);
@@ -5143,6 +5149,8 @@ export function createNotebook(root, opts = {}) {
   // beforeunload listener is navigated away from more slowly, so a clean notebook's page reloads exactly as before)
   function guard() {
     if (!(savesPending || lost() || busy.size || timer)) typed = false; // (all saved: the person's typing kept)
+    const aside = !!store?.readOnly && asides.has(saveKey(store));
+    if (asideNote.hidden === aside) { asideNote.hidden = !aside; asideNote.textContent = aside ? ASIDE : ""; }
     const want = unsaved(() => timer);
     if (want === guarded) return;
     guarded = want;
@@ -5243,6 +5251,7 @@ export function createNotebook(root, opts = {}) {
     store = s;
     shown.synced = base;
     shown.back = true;
+    typed = true; // (asked about before the page is left till it is saved)
     applyRemote(doc, true, true);
     // (a cell computed on both sides since, with other results: the merge took the other's, and this one's is kept in a
     //  copy beside it; of a cell removed there, in its place)
@@ -6168,8 +6177,7 @@ export function createNotebook(root, opts = {}) {
       unsubscribe = null;
       // (what was typed here and isn't saved: kept by the page (page/cells-kept.ts), and put back once this tab writes)
       // (and it can't be edited from this step on, so that it isn't put back before)
-      // (`kept`: something of this page isn't saved, and is set aside till it writes)
-      if (s.readOnly) { emit("overtaken", { kept: asides.has(key) }); wantReadOnly = true; applyReadOnly(); }
+      if (s.readOnly) { emit("overtaken"); wantReadOnly = true; applyReadOnly(); }
       if (s !== was) was.onHistoryCommit = null;
       store = s;
       for (const [cell, st] of runsUnderWay) if (st === was && s !== was) { emit("running", false, was); runsUnderWay.set(cell, s); emit("running", true, s); }
@@ -6290,6 +6298,7 @@ export function createNotebook(root, opts = {}) {
     discardUnsaved() {
       if (timer) { clearTimeout(timer); timer = null; }
       discarded.add(shown);
+      asides.clear();
       for (const k of outstanding) { discarded.add(k); if (k.departure) { discarded.add(k.departure); k.release(); } }
       failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard();
     },

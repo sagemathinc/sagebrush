@@ -2152,13 +2152,7 @@ if (!LOCAL) keepTyped(typedUnsaved, () => typedCells?.drafts() ?? [], () => type
 // (what is typed in one of this browser's notebooks and isn't saved as the page goes: back when it is opened again, here or
 // beside a chat: web/page/cells-kept.ts. One left for another: kept till its saves, made as it is left, are done)
 let typedCells = null, typedLeft = [];
-nb.on("overtaken", (of) => {
-  typedCells?.wait();
-  typedCells = null;
-  if (!of?.kept) return;
-  const say = "Another tab writes this notebook now. What you changed or computed here just now isn't saved yet: it comes back once you edit here.";
-  if (beforeSwitched !== null) beforeSwitched = say; else savedEl.textContent = say; // (shown as the switch lets go)
-});
+nb.on("overtaken", () => { typedCells?.wait(); typedCells = null; });
 // (a change asked for while the notebook is held, by a button, a menu or a tool: not made, and why)
 nb.on("refused", (why) => { statusEl.textContent = why; });
 nb.on("attached", (s, moved) => {
