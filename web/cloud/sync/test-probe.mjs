@@ -164,6 +164,9 @@ const op = (o, fixture, run) => post("probe.test", { op: o, token: TOKEN, fixtur
   await s.testProbeAbort().catch(() => {});
   const after = await stub("f2", run).testInstance();
   ok(after !== before, "used: the instance is recreated (a new instance id): no in-memory claim survives");
+  // (the message that ends an epoch is refused on a probe's object too; only the fixtures' own code does it there)
+  const msg = await stub("f2", run).clear({ account: OWNER, writer: "session:x", author: "person", device: "x", expect_head: { epoch: 1, seq: 1 }, root: { doc: at.doc, epoch: 2, patches: [], body: new Uint8Array() }, fgen: {}, pin_expires: Date.now() + 60_000 });
+  ok(msg?.error?.code === "forbidden" && msg.error.detail?.why === "clear_off", `the message "clear" is refused on a probe's object (${JSON.stringify(msg)})`);
   const c0 = await op("check", "f2", run);
   const r = await op("run", "f2", run);
   const c1 = await op("check", "f2", run);

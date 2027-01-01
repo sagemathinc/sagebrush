@@ -9,5 +9,8 @@ if (process.env.SERVER !== "cloud") {
   console.error("test-doc-sync-cloud.mjs runs core's test against cloud's server only: set SERVER=cloud");
   process.exit(2);
 }
-globalThis.__docSyncCloud = Object.freeze({ startCloud });
+globalThis.__docSyncCloud = Object.freeze({
+  // (clearing a document's history: taken in tests only, web/sync/env.ts clearsHistory)
+  startCloud: (o) => startCloud({ ...o, bindings: { SYNC_TEST_PIN_MS: "60000", SYNC_TEST_CLEAR_HISTORY: "on", ...o.bindings } }),
+});
 await import("../../workspace/test-doc-sync.mjs");

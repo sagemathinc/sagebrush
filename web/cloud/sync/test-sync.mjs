@@ -125,7 +125,7 @@ const script = buildEntry("test-entry.ts");
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
 // (an entry without the test seams' flag, as a deployed one is)
 const plainScript = buildEntry("test-noseams-entry.ts");
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_TEST_CLEAR_HISTORY: "on" };
 const URL_KEY = "url-key";
 const LOSE = "fa17fa17fa17";
 // ---- the accounts' plans (§6): collected here, then written to the test_plans table the test entry's plan seam reads
