@@ -9048,6 +9048,8 @@ def _reduce(op, s, pos=None):
     items = _matalg().unordered(s, op) if op in ("+", "*") and isinstance(s, MSet) and _ff_lin_in(s) else list(_kept_elements(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
         raise _bad_types("&" + op, (s,), pos)
+    if op == "cat" and (isinstance(s, (MSet, MRange)) or (not isinstance(items[0], (str, MSeq, MRange, MList)) if items else _of_numbers(s))):
+        raise _bad_types("&cat", (s,), pos)  # (&cat[7] was 7, &cat{[1,2]} was [1,2]: Magma's takes a sequence of strings or of sequences)
     if not items:
         if op in ("+", "*"):
             return _empty_identity(op, s, pos)
@@ -9087,6 +9089,14 @@ def _reduce(op, s, pos=None):
         else:
             raise MagmaError("unknown reduction &%s" % op)
     return r
+
+
+def _of_numbers(s):
+    """Whether the empty sequence s is one of numbers, by its universe or by what was in it."""
+    u = getattr(s, "universe", None)
+    if u is None:
+        return _provenance(s) in ("int", "field")
+    return u is _ZZ or u is _QQ or isinstance(u, (_MFinField, _MResRing, RealField_, _NFField))
 
 
 def _empty_identity(op, s, pos):
@@ -13998,6 +14008,8 @@ def Modexp(a, k, m):
         raise _bad_types("Modexp", (a, k, m))
     if m < 2:
         raise _arg_error("Modexp", "Argument 3 (%d) should be >= 2" % m)
+    if k < 0 and _math.gcd(a, m) != 1:
+        raise _arg_error("Modexp", "Argument 1 (%d) has no inverse modulo argument 3 (%d)" % (a, m))  # (Magma prints -1 for the 1st)
     return pow(a, k, m)
 
 
@@ -16388,6 +16400,9 @@ def IsPrimitive(x):
 # sequence, and the statement Append(~S, x) assigns it back to S.
 
 def Append(s, x):
+    if isinstance(s, MSet):
+        # (not for a set, an indexed set or a multiset, Magma's Include is: it became a sequence here)
+        raise _bad_types("Append", (s, x), _located("Append"))
     if isinstance(s, MList):
         # (a list has no universe: any value goes in, as Magma's)
         t = _own(s)
