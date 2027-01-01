@@ -4,7 +4,7 @@
 // ci: checks.1 order=68 runner=bun
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { check, tempHome } from "./kit.mjs";
+import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("docker-entrypoint");
 const entry = new URL("../docker/entrypoint.sh", import.meta.url).pathname;
@@ -54,5 +54,53 @@ ok(r.exitCode === 0 && readFileSync(join(s.h, "starts.log"), "utf8").trim().spli
   ok(early === "image pair --dir /a b" && go({ SB_HOST_DIR: dir }) === "folder pair --dir /a b" && go({}) === "usual pair --dir /a b", "sagebrush-host in the container: the image's executable before the entrypoint has put one in the folder, then the folder's", early);
   const df = readFileSync(new URL("../docker/Dockerfile", import.meta.url), "utf8");
   ok(/^COPY cli\.sh \/usr\/local\/bin\/sagebrush-host$/m.test(df) && /^RUN chmod 755 .*\/usr\/local\/bin\/sagebrush-host$/m.test(df), "…and the image has it on its PATH, executable");
+}
+// (docker stop: the host is asked to end, waited for, and not started again)
+{
+  const h = tempHome("sbdock-"), dir = join(h, "host"), img = join(h, "img"), rel = join(h, "release");
+  writeFileSync(img, `#!/bin/sh
+mkdir -p "$4/bin"
+cat > "$4/bin/start" <<'X'
+#!/bin/sh
+# sagebrush-host start: a stand-in
+echo "$*" >> "$HOME/starts.log"
+trap 'sleep 1; echo ended >> "$HOME/starts.log"; exit 75' TERM
+while :; do sleep 0.1; done
+X
+chmod +x "$4/bin/start"
+`, { mode: 0o755 });
+  writeFileSync(rel, "https://r.example/host/dev\ndev\n");
+  const p = Bun.spawn(["sh", entry, "--channel", "stable"], { env: { HOME: h, PATH: process.env.PATH, SB_HOST_DIR: dir, SB_IMAGE_HOST: img, SB_IMAGE_RELEASE: rel }, stdout: "ignore", stderr: "ignore" });
+  const log = () => { try { return readFileSync(join(h, "starts.log"), "utf8").trim().split("\n"); } catch { return []; } };
+  await until(() => log().length === 1, 15_000);
+  // (a stand-in's trap is there a moment after its first line)
+  await new Promise((r) => setTimeout(r, 500));
+  p.kill("SIGTERM");
+  const code = await p.exited;
+  ok(code === 0 && log().length === 2 && log()[1] === "ended", "asked to stop, it asks the host, waits for it, and starts no other", { code, log: log() });
+  ok(log()[0] === `run --dir ${dir} --update-url https://r.example/host/dev --channel dev --channel stable`, "it updates from the folder its image was made from; the person's own options come after, and win", log()[0]);
+}
+// (which folders the start takes: docker/start.sh, whose other rows need a real container: test/docker/run.mjs)
+{
+  const start = new URL("../docker/start.sh", import.meta.url).pathname, h = tempHome("sbdock-");
+  const may = (f, place = "", kind = "", env = {}) => Bun.spawnSync(["sh", start, "check-folder", f, place, kind], { env: { PATH: process.env.PATH, ...env }, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
+  const yes = ["/home/al/proj", "/home/al/my proj/x", "/Users/al/proj", "/srv/data", "/mnt/d", "/tmp/x", "/home/al/configure", "/var/home/al/proj", "/mnt/c/Users/al/proj"].filter((f) => may(f) !== "");
+  ok(!yes.length, "folders that are shared as they are", yes.map((f) => [f, may(f)]));
+  const no = ["/", "/home", "/Users", "/home/al", "/Users/al", "/root", "/etc", "/usr/local", "/var/run", "/home/al/.ssh", "/home/al/.config", "/home/al/.config/gh", "/home/al/.claude", "/Users/al/.codex", "/home/agent/a/x", "/home/al/.local/bin", "/home/al/bin", "/home/agent", "/opt", "/var/home/al", "/mnt/c", "/mnt/c/Users", "/mnt/c/Users/al"].filter((f) => may(f) === "");
+  ok(!no.length, "a whole home folder, the system's, and those of keys and programs aren't", no);
+  mkdirSync(join(h, ".ssh"));
+  ok(/whole home folder.*SB_FOLDERS=any/.test(may(h)) && /whole home folder/.test(may("/data", "/home/al")) && may(h, "", "", { SB_FOLDERS: "any" }) === "", "nor a home folder under another name, without the word for it", may(h));
+  const sock = [["/tmp"], ["/private/tmp"], ["/dev/shm"], ["/run/user/1000"], ["/x", "/tmp"], ["/x", "/", "tmpfs"], ["/x", "/tmp/tmux-1000"]];
+  const open = sock.filter((a) => !/sockets.*SB_RIGHTS=any/.test(may(...a, ...Array(3 - a.length).fill(""), { SB_FOLDERS: "any" })));
+  ok(!open.length && may("/x", "/tmp", "", { SB_RIGHTS: "any" }) === "", "nor one where programs of the computer keep their sockets: that's SB_RIGHTS=any's alone", open);
+}
+// (what it says is open: docker/open.jq. Where a right may lead round a wall, no wall is claimed)
+if (Bun.which("jq")) {
+  const jq = new URL("../docker/open.jq", import.meta.url).pathname;
+  const said = (o) => Bun.spawnSync(["jq", "-r", "-f", jq], { stdin: Buffer.from(JSON.stringify({ network: "closed", any_rights: false, all_rights: false, folders: ["/p", "/q r"], read_only: ["/q r"], others: [], ...o })), stdout: "pipe", stderr: "pipe" }).stdout.toString();
+  const first = said({}), rights = said({ any_rights: true }), open = said({ network: "open" }), none = said({ folders: [], read_only: [] });
+  ok(/these folders of this computer: \/p, \/q r \(read only\)\.\n/.test(first) && /internet only.*closed/.test(first) && /no folder of this computer\.\n/.test(none), "it says which folders are open, which of them to be read only, and what's closed", first + none);
+  ok(/may reach everything on this computer/.test(rights) && !/internet only|closed|Agents reach/.test(rights), "with SB_RIGHTS=any it claims no wall", rights);
+  ok(/\/q r \(read only\), and whatever this computer's own services hand out/.test(open) && !/closed|only\./.test(open), "with the network open, the computer's services stand beside the folders", open);
 }
 done();
