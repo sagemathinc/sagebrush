@@ -67,12 +67,12 @@ export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board,
     handler: (chat, a) => {
       const scopes = scopesOf(chat);
       if (a.thread !== undefined) {
-        const th = board.see(a.thread, scopes);
+        const there = board.see(a.thread, scopes), th = there ?? board.away(a.thread, scopes);
         if (!th) return err(`board_read: there's no thread ${String(a.thread).slice(0, 40)}`);
         const r = board.render(th, a.before as string | undefined, { scopes, handle: handleOf(chat), conversation: chat });
         if (!r.ok) return err(`board_read: ${r.why}`);
         board.hasRead(chat, th, r.shown);
-        return `A thread of the message board (${QUOTED}):\n${r.text}`;
+        return `A thread of the message board (${QUOTED})${there ? "" : ", put away as the board was full: it takes no more posts"}:\n${r.text}`;
       }
       if (a.before !== undefined) return err("board_read: before goes with thread");
       const show = (a.show as string | undefined) ?? "open";

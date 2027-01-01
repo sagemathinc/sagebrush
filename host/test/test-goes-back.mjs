@@ -5,14 +5,18 @@
 //   bun host/test/test-goes-back.mjs
 // ci: checks.1 order=66 runner=bun
 import "../../web/own-home.mjs";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stoppedOf } from "../../web/workspace/hostlink/host-chats.ts";
 import { make as makeFile } from "../src/agentfile/make.ts";
 import { isMark } from "../src/agents/given.ts";
 import { ModelStore } from "../src/agents/openmodel/models.ts";
 import { Chats } from "../src/chats/chats.ts";
+import { PLACES, thinned } from "../src/chats/log.ts";
 import { startHost } from "../src/main.ts";
+import { ERR } from "../src/protocol.ts";
+import { AND_HOSTS, VerbTable } from "../src/verbs.ts";
+import { registerChatVerbs } from "../src/verbs/chat.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -23,16 +27,19 @@ process.env.STUB_LOG = join(home, "stub.log");
 process.env.STUB_DOWN = join(home, "down");
 process.env.SB_OPENMODEL_RETRY_MS = "20";
 
-// (the open model's provider: remembers nothing itself, and refuses a request with "poison" in it, wherever that is)
+// (the open model's provider: remembers nothing itself, and refuses a request with "poison" in it, wherever that is, once the
+//  model has made a step on it: what's refused before any step doesn't stay in its record, so nothing would be refused again)
 const asked = [];
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(q) {
   const b = await q.json().catch(() => null);
   if (!b?.messages) return new Response("{}", { status: 404 });
   const said = b.messages.filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : m.content.map((c) => c.text ?? "").join("")));
-  asked.push(said);
+  if (b.messages.at(-1)?.role !== "tool") asked.push(said);
   for (const gate = /^do:(gate-\w+)/.exec(said.at(-1) ?? "")?.[1]; gate && !existsSync(join(home, gate));) await sleep(25);
   if (existsSync(process.env.STUB_DOWN)) return Response.json({ error: { message: "busy" } }, { status: 503 });
-  if (said.some((s) => /(^|\n(> )?)poison\b/.test(s))) return Response.json({ error: { code: 403, message: "flagged: violence", metadata: { provider_name: "X" } } }, { status: 403 });
+  const bad = b.messages.findIndex((m) => m.role === "user" && /(^|\n(> )?)poison\b/.test(typeof m.content === "string" ? m.content : m.content.map((c) => c.text ?? "").join("")));
+  if (bad >= 0 && !b.messages.slice(bad).some((m) => m.role === "tool")) return new Response(`data: ${JSON.stringify({ id: "g", model: "a/b", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: `c${asked.length}`, type: "function", function: { name: "read", arguments: '{"path":"a.txt"}' } }] }, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+  if (bad >= 0) return Response.json({ error: { code: 403, message: "flagged: violence", metadata: { provider_name: "X" } } }, { status: 403 });
   const fruit = said.flatMap((s) => /remember (\w+)/.exec(s)?.[1] ?? []).at(-1) ?? "unknown";
   const ev = (o) => `data: ${JSON.stringify({ id: "g", model: "a/b", choices: [], ...o })}\n\n`;
   return new Response(ev({ choices: [{ index: 0, delta: { role: "assistant", content: `it is ${fruit}` }, finish_reason: null }] }) + ev({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } }) + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
@@ -47,7 +54,7 @@ const open = (name, more = {}) => {
   for (const m of ["a/b", "c/d"]) if (!models.list().some((x) => x.model === m)) models.add({ provider: "openrouter", model: m, name: m, key: "sk-or-v1-0123456789abcdef0123" });
   const back = [], said = [];
   const C = new Chats({
-    dir: join(dir, "chats"), alone: true, account: () => acc(who), onBack: (c) => back.push(c), log: (s) => said.push(s),
+    dir: join(dir, "chats"), alone: true, goesBack: false, account: () => acc(who), onBack: (c) => back.push(c), log: (s) => said.push(s),
     claude: { cwd: join(dir, "work"), bin: () => join(STUBS, "claude"), privateDir: join(dir, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => ["one", "two"].map((n) => acc(n).configDir), kept: (c) => join(kept(c), "claude-transcript.jsonl"), onTranscript: (c, f) => { mkdirSync(kept(c), { recursive: true }); writeFileSync(join(kept(c), "claude-transcript.jsonl"), readFileSync(f)); } },
     codex: { cwd: join(dir, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => ["one", "two"].map((n) => acc(n).configDir), kept: (c) => (existsSync(join(kept(c), "rel")) ? { file: join(kept(c), "codex-rollout.jsonl"), rel: readFileSync(join(kept(c), "rel"), "utf8") } : null), onRollout: (c, f, rel) => { mkdirSync(kept(c), { recursive: true }); writeFileSync(join(kept(c), "codex-rollout.jsonl"), readFileSync(f)); writeFileSync(join(kept(c), "rel"), rel); } },
     open: { models, tools: () => ({ tools: { call: async () => ({ text: "", isError: false }) }, specs: [] }), standing: "stub", hostName: "h", strict: () => true },
@@ -80,9 +87,9 @@ for (const agent of ["claude", "codex", "open"]) await part(`${agent}: requests 
   await turn(C, c, "remember pear");
   const a = await lost("paint the gate"), e = await turn(C, c, "poison one"), g1 = last();
   ok(!!a.unanswered === !!along && !a.again && e.kind === "filter" && times(g1, "paint the gate") === along, "a request it never got goes with the next message, which is refused", [a, e, g1]);
-  // (an open model's session never had what wasn't answered: the host has it, and gives it till it's gone back or cleared)
+  // (it was given to a turn that was refused: it may be what the filter refused, so the host gives it to nobody again)
   const again = await turn(C, c, "sweep the yard"), g2 = last();
-  ok(again.kind === "filter" && (agent === "open" ? times(g2, "paint the gate") === 1 : !/paint the gate|poison/.test(g2)), "till it goes back it's refused again; what its session has isn't given again", [g2, again]);
+  ok(again.kind === "filter" && !/paint the gate|poison/.test(g2), "till it goes back it's refused again; what its session has isn't given again", [g2, again]);
   ok(await C.backTo(c, its(C, c).stopped?.turn), "it goes back", its(C, c));
   const b = await lost("oil the lock"); H.stop(); H = boot(); C = H.chats;
   await turn(C, c, "count the hens"); const g3 = last();
@@ -191,7 +198,7 @@ await part("never beyond a Clear, nor to another agent's place", async () => {
   ok(!its(C, c).stopped.back && await C.backTo(c, its(C, c).stopped.turn) === false, "refused in the first turn after a Clear: there's nothing to go back to", its(C, c).stopped);
   await turn(C, c, "poison two");
   ok(!evs(C, c, "chat.back").length && its(C, c).stopped.stuck && C.isStuck(c), "…so after two it's stuck, as before, and can be cleared", its(C, c).stopped);
-  ok(C.wake(c, { id: "w1", text: "a watch" }) === "busy" && /until its context is cleared or goes back/.test(evs(C, c, "chat.notice").at(-1).params.text), "…what wakes it waits, and the chat says for what");
+  ok(C.wake(c, { id: "w1", text: "a watch" }) === "busy" && /waits here, until you have the agent go back to before that, clear its context, or write to it/.test(evs(C, c, "chat.notice").at(-1).params.text), "…what wakes it waits, and the chat says for what");
   // ---- another agent in between: each has its own places
   await turn(C, x, "remember pear"); C.set(x, { agent: "claude" }); await turn(C, x, "poison one");
   ok(!its(C, x).stopped.back, "another agent's first turn refused: it has no place of its own", its(C, x).stopped);
@@ -288,14 +295,99 @@ await part("a program that can't", async () => {
 for (const agent of ["claude", "codex", "open"]) await part(`${agent}: a watch's message refused, and twice in a row`, async () => {
   const C = open("twice"), c = make(C, agent);
   for (const f of ["apple", "pear"]) await turn(C, c, `remember ${f}`);
+  const first = C.get(c).meta.places[0].turn;
   C.wake(c, { id: "w1", text: "poison w" }); await until(() => its(C, c).stopped?.back); await C.backTo(c, its(C, c).stopped.turn); await turn(C, c, "poison one");
-  ok(/filter refused something after your last turn here, .* It may come again\.\]/.test(told(C, c).at(-1)) && its(C, c).stopped.back && !its(C, c).stopped.back.further, "a watch's: it isn't said to be the person's; refused once after that: the same place again", [told(C, c).at(-1), its(C, c).stopped]);
+  ok(/filter refused something after your last turn here, .* It may come again\.\]/.test(told(C, c).at(-1)) && its(C, c).stopped.back?.further === true && its(C, c).stopped.back.turn === first, "a watch's: it isn't said to be the person's; refused once after that: that place didn't help, and the one before it is offered", [told(C, c).at(-1), its(C, c).stopped]);
   await turn(C, c, "what fruit"); const s = its(C, c).stopped;
-  ok(/filter refused something after/.test(told(C, c).at(-1)), "…refused before it did anything: it's told so again", told(C, c).at(-1));
-  ok(s.stuck && s.back?.further === true && C.isStuck(c), "refused twice after it went back: one turn further is offered", s);
+  ok(/filter refused something after/.test(told(C, c).at(-1)) === (agent !== "open"), "…refused before it did anything: it's told so again (the open model had made a step: it has it)", told(C, c).at(-1));
+  ok(s.stuck && s.back?.further === true && C.isStuck(c), "refused twice after it went back: still that one", s);
   ok(C.wake(c, { id: "w2", text: "a watch" }) === "busy" && C.holdsWakes(c), "what wakes it waits");
   ok(await C.backTo(c, s.turn) && !C.isStuck(c) && C.wake(c, { id: "w3", text: "a watch" }) === true, "back there, it doesn't any more"); await settled(C, c);
   ok(/filter refused something after/.test(told(C, c).at(-1)) && await knows(C, c) === "apple", "…and its agent has what it knew then", [told(C, c).at(-1), words(C, c)]);
+  C.stopAll();
+});
+
+for (const agent of ["claude", "codex", "open"]) await part(`${agent}: refused again right after it went back: which places are offered, and the one that's chosen`, async () => {
+  let C = open("choose"); const c = make(C, agent), fruits = ["apple", "fig", "plum", "pear"], turns = [], t0 = Date.now();
+  for (const f of fruits) { await turn(C, c, `remember ${f}`); turns.push(C.get(c).meta.places.at(-1).turn); }
+  await turn(C, c, "poison one"); const s1 = its(C, c).stopped, b1 = s1.back;
+  ok(b1.turn === turns[3] && !b1.further && !b1.earlier, "the first time: its last good turn alone", b1);
+  ok(await C.backTo(c, s1.turn, turns[1]) === false && await C.backTo(c, s1.turn, "nosuch") === false && !evs(C, c, "chat.back").length, "…and no other can be asked for");
+  ok(await C.backTo(c, s1.turn, turns[3]) === true && C.whyNot(c, s1.turn) === "done" && await C.backTo(c, s1.turn) === false, "it goes back, once: another press for that turn does nothing, and it's said that it was done", C.whyNot(c, s1.turn));
+  await turn(C, c, "poison two"); C.stopAll(); C = open("choose"); const s2 = its(C, c).stopped, b2 = s2?.back;
+  const starts = turns.map((t) => evs(C, c).find((e) => e.params.turn_id === t && e.params.event?.type === "turn_started").t);
+  ok(b2?.further === true && b2.turn === turns[2] && b2.earlier?.map((x) => x.turn).join() === [turns[1], turns[0]].join(), "refused at once again, also after a restart: the place before that one, and those before it, the latest first", [b2, turns]);
+  ok(b2.earlier.every((x, i) => Math.abs(x.at - starts[1 - i]) < 1000 && x.at >= t0) && b2.earlier.every((x) => !("yours" in x)), "…each with when that turn began", [b2, starts]);
+  ok(stoppedOf({ stopped: s2 })?.back?.further === true, "a page that knows nothing of the list reads it as before", stoppedOf({ stopped: s2 }));
+  ok(await C.backTo(c, s2.turn, turns[3]) === false && await C.backTo(c, s2.turn, turns[0]) === true && evs(C, c, "chat.back").at(-1).params.to === turns[0], "not the place that didn't help; the earliest can be chosen", evs(C, c, "chat.back"));
+  ok(await knows(C, c) === "apple", "…and its agent has what it knew then, and nothing after it", words(C, c));
+  const n = C.get(c).meta.places.map((p) => p.turn);
+  ok(n[0] === turns[0] && n.length === 2, "the places after it are gone", n);
+  // ---- with nothing before it: that one once more, for what came after it, and then none
+  C.clear(c); await turn(C, c, "remember fig"); await turn(C, c, "poison one"); const only = its(C, c).stopped; await C.backTo(c, only.turn); await turn(C, c, "poison two"); const again = its(C, c).stopped;
+  ok(again.back?.turn === only.back.turn && !again.back.further && !again.back.earlier, "with no earlier place, refused once: the same one, not said to be another", again);
+  await turn(C, c, "what fruit"); ok(its(C, c).stopped.stuck && !its(C, c).stopped.back && its(C, c).stopped.afresh, "…refused twice: none, only an empty context", its(C, c).stopped);
+  C.stopAll();
+});
+
+await part("another turn runs by then: the chosen place holds till that one ends", async () => {
+  const C = open("soon"), c = make(C, "open"); const turns = [];
+  for (const f of ["apple", "fig", "pear"]) { await turn(C, c, `remember ${f}`); turns.push(C.get(c).meta.places.at(-1).turn); }
+  await turn(C, c, "poison one"); await C.backTo(c, its(C, c).stopped.turn); await turn(C, c, "poison two"); const t = its(C, c).stopped.turn, k = ends(C, c).length;
+  say(C, c, "do:gate-soon"); await until(() => C.isRunning(c)); const r = its(C, c).refused;
+  ok(r?.turn === t && r.back.turn === turns[1] && r.back.further && r.back.earlier?.[0].turn === turns[0], "while the next turn runs, the same places are offered", its(C, c));
+  ok(await C.backTo(c, t, turns[2]) === false && await C.backTo(c, t, turns[0]) === "soon" && its(C, c).refused?.soon === true, "one is chosen: soon", its(C, c));
+  writeFileSync(join(home, "gate-soon"), ""); await until(() => ends(C, c).length > k && !C.isRunning(c) && evs(C, c, "chat.back").length === 2, 15_000);
+  ok(evs(C, c, "chat.back").at(-1).params.to === turns[0] && await knows(C, c) === "apple", "…and it goes back to that one", evs(C, c, "chat.back"));
+  C.stopAll();
+});
+
+await part("after Codex's summary, the person's messages are still in there", async () => {
+  const C = open("summed"), c = make(C, "codex"), x = make(C, "claude");
+  await turn(C, c, "remember apple"); await turn(C, c, "remember fig please compact"); await turn(C, c, "remember plum"); await turn(C, c, "remember pear");
+  const y = C.get(c).meta.places.map((p) => p.yours === true).join();
+  ok(y === "false,true,true,true", "the places from the summary on say so", C.get(c).meta.places);
+  await turn(C, c, "poison one"); await C.backTo(c, its(C, c).stopped.turn); await turn(C, c, "poison two"); const b = its(C, c).stopped;
+  ok(b.back.yours === true && b.back.earlier.map((p) => p.yours === true).join() === "true,false", "…and so does the list", b);
+  await C.backTo(c, b.turn, b.back.earlier[1].turn); await turn(C, c, "remember lime");
+  ok(!("summed" in its(C, c)) && !C.get(c).meta.places.at(-1).yours, "back before the summary: it's no longer so", C.get(c).meta);
+  await turn(C, x, "remember apple please compact"); ok(!C.get(x).meta.places.at(-1).yours, "Claude Code's isn't said to keep them", C.get(x).meta.places);
+  C.stopAll();
+});
+
+await part("Claude Code: to before a summary, after it went back already", async () => {
+  // (the session it's in then began from another one, and has nothing from before the summary: that place is in the first)
+  for (const gone of [false, true]) {
+    let C = open(`before-${gone}`); const c = make(C, "claude"), file = (s) => { const d = join(C.folder, "acc-one", "projects"); return join(d, readdirSync(d)[0], `${s}.jsonl`); };
+    for (const t of ["remember apple", "remember fig", "compact it", "remember plum", "remember pear"]) await turn(C, c, t);
+    const turns = C.get(c).meta.places.map((p) => p.turn), first = C.get(c).meta.session, had = readFileSync(file(first), "utf8");
+    await turn(C, c, "poison one"); await C.backTo(c, its(C, c).stopped.turn); ok(await knows(C, c) === "pear", "it went back once");
+    await turn(C, c, "remember lime"); await turn(C, c, "poison two"); await C.backTo(c, its(C, c).stopped.turn); await turn(C, c, "poison three"); C.stopAll(); C = open(`before-${gone}`);
+    ok(readFileSync(file(first), "utf8").startsWith(had) && C.get(c).meta.places.filter((p) => turns.includes(p.turn)).every((p) => p.of === first && p.in === C.get(c).meta.session), "the first session's file is as it was, and its places say so", C.get(c).meta.places);
+    const s = its(C, c).stopped, all = [s.back, ...s.back.earlier].map((p) => p.turn);
+    if (!gone) { ok(all.includes(turns[1]) && await C.backTo(c, s.turn, turns[1]) === true && await knows(C, c) === "fig" && readFileSync(file(first), "utf8").startsWith(had), "…to before the summary: it has what it knew then", [words(C, c), C.said]); C.stopAll(); continue; }
+    rmSync(file(first)); let no = ""; try { await C.backTo(c, s.turn, turns[1]); } catch (e) { no = e.message; }
+    const left = its(C, c).stopped.back, still = [left, ...left?.earlier ?? []].map((p) => p?.turn);
+    ok(/isn't in its own record any more/.test(no) && !still.includes(turns[1]) && !still.includes(turns[0]) && still.includes(turns[3]), "the first session is gone: it's said, that place and those before it aren't offered any more, and those after are", [no, still, turns]);
+    ok(await C.backTo(c, its(C, c).stopped.turn, turns[3]) === true && await knows(C, c) === "plum", "…and one of them does", [words(C, c), C.said]);
+    C.stopAll();
+  }
+});
+
+await part("which places are kept", async () => {
+  const H = 3_600_000, now = 1_800_000_000_000, at = (ms, agent = "claude") => ({ in: "s", id: `i${ms}`, turn: `t${ms}`, at: now - ms, agent });
+  const many = Array.from({ length: 3000 }, (_, i) => at((3000 - i) * 5 * 60_000)), k = thinned(many, now), older = k.slice(0, -PLACES);
+  ok(k.length <= 40 && k.slice(-PLACES).every((p, i) => p === many.at(i - PLACES)), "the last eight, all of them, and forty at most", k.length);
+  const hours = older.filter((p) => now - p.at <= 24 * H), days = older.filter((p) => now - p.at > 24 * H);
+  ok(hours.length >= 23 && new Set(hours.map((p) => Math.floor(p.at / H))).size === hours.length && days.length >= 6 && new Set(days.map((p) => Math.floor(p.at / (24 * H)))).size === days.length, "before them one of each hour for a day, then one of each day", [hours.length, days.length]);
+  let step = []; for (const p of many) step = thinned([...step, p], p.at); const s = thinned(step, now);
+  ok(s.length >= 36 && s.slice(-PLACES).every((p, i) => p === many.at(i - PLACES)) && s.at(0).at < now - 6 * 24 * H, "the same as they come one by one", [s.length, (now - s[0].at) / H]);
+  const two = thinned([...many.map((p) => ({ ...p, agent: "codex" })).slice(0, 5), ...many.slice(-30)], now);
+  ok(two.filter((p) => p.agent === "codex").length === 5, "another agent's are counted by themselves", two.length);
+  // ---- an open model's sessions are files: just those
+  const C = open("files"), c = make(C, "open"); for (let i = 0; i < 11; i++) await turn(C, c, `remember f${i}`);
+  const files = () => readdirSync(join(C.folder, "chats", c, "agent")).filter((f) => f.startsWith("openmodel-after-")).map((f) => f.slice(16, -5)).sort().join(), kept = () => C.get(c).meta.places.map((p) => p.turn).sort().join();
+  ok(files() === kept() && C.get(c).meta.places.length >= PLACES, "an open model's: a file of each, and no other", [files(), kept()]);
   C.stopAll();
 });
 
@@ -403,6 +495,13 @@ await part("a host killed as the first message after it is given", async () => {
   rmSync(f); C.stopAll();
 });
 
+await part("who may give a note: whoever may send a message, and nobody else", async () => {
+  const C = open("who"), c = make(C, "claude"), t = new VerbTable(); registerChatVerbs(t, C); await turn(C, c, "remember pear");
+  const may = async (kind, m, o) => (await t.call(m, { conversation: c, ...o }, { peer: { kind, id: "x" }, protocol: 1, signal: new AbortController().signal })).error?.code !== ERR.NOT_ALLOWED;
+  for (const kind of AND_HOSTS) { const send = await may(kind, "chat.send", { id: `w-${kind}`, text: "what fruit" }), note = await may(kind, "chat.afresh", { turn: "t0", note: "x" }); ok(send === note && send === (kind !== "host"), `${kind}: both or neither`, [send, note]); }
+  await settled(C, c); C.stopAll();
+});
+
 await part("on the whole host, as a page has it", async () => {
   Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "claude-config"), CODEX_HOME: join(home, "codex-home") });
   const H = startHost({ dir: join(home, "state"), name: "lab", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
@@ -413,6 +512,19 @@ await part("on the whole host, as a page has it", async () => {
     const s = stoppedOf((await client.call("chat.list", {})).result.chats.find((x) => x.id === c));
     ok(s.back?.further === false, `${agent}: the page knows that it can go back`, s);
     ok((await client.call("chat.back", { conversation: c, turn: "t0" })).result?.back === false && (await client.call("chat.back", { conversation: c, turn: s.turn })).result?.back === true && await knows(C, c) === "pear", "…and has it do so", words(C, c));
+    // ---- refused again: another place by its turn, and then an empty context with the person's words
+    const row = async () => (await client.call("chat.list", {})).result.chats.find((x) => x.id === c).stopped, call = async (m, o) => client.call(m, { conversation: c, ...o });
+    await turn(C, c, "remember fig"); await turn(C, c, "poison two"); const s2 = await row(); await call("chat.back", { turn: s2.turn }); await turn(C, c, "poison three"); const s3 = await row(), p = s3.back;
+    ok(p.further && (await call("chat.back", { turn: s3.turn, to: "t0" })).result?.why === "gone" && !!(await call("chat.back", { turn: s3.turn, to: 7 })).error, "a place that isn't offered: gone; an odd one: an error", p);
+    const last = p.earlier?.at(-1)?.turn ?? p.turn;
+    ok((await call("chat.back", { turn: s3.turn, to: last })).result?.back === true && (await call("chat.back", { turn: s3.turn })).result?.why === "done", "…one that is, by its turn; pressed again: done", [s3, evs(C, c, "chat.back")]);
+    const k = ends(C, c).length; await turn(C, c, "poison four"); const s4 = await row();
+    ok(typeof (await call("chat.afreshNote", { turn: s4.turn })).result?.note === "string" && (await call("chat.afreshNote", { turn: "t0" })).result?.note === "" && !!(await call("chat.afresh", { turn: s4.turn, note: 7 })).error, "a beginning for a note, or none; a note that's no text: an error");
+    ok((await call("chat.afresh", { turn: s4.turn, note: "remember lime" })).result?.cleared === true && (await call("chat.afresh", { turn: s4.turn, note: "remember lime" })).result?.why === "done", "an empty context with a note, once");
+    await until(() => ends(C, c).length === k + 2 && !C.isRunning(c), 15_000); const m = evs(C, c, "chat.message").filter((e) => e.params.id === `note-${s4.turn}`);
+    ok(m.length === 1 && m[0].params.author === "person" && !!m[0].params.by && /The message below is theirs, for you to begin with\./.test(told(C, c).at(-1)) && told(C, c).at(-1).split("remember lime").length === 2, "it's the person's message, from that browser, and its agent has it, once", [m, told(C, c).at(-1)]);
+    await turn(C, c, "poison five"); const s5 = await row(), n = ends(C, c).length; await call("chat.afresh", { turn: s5.turn, note: "  " }); await until(() => ends(C, c).length > n && !C.isRunning(c), 15_000);
+    ok(!evs(C, c, "chat.message").some((e) => e.params.id === `note-${s5.turn}`), "an empty note is none");
   }
   H.stop();
 });

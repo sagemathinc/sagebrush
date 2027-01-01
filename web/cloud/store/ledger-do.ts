@@ -17,7 +17,7 @@ interface DoStorage {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<boolean>;
-  list<T>(o: { prefix: string; limit?: number }): Promise<Map<string, T>>;
+  list<T>(o: { prefix: string; limit?: number; start?: string; end?: string }): Promise<Map<string, T>>;
   getAlarm(): Promise<number | null>;
   setAlarm(at: number): Promise<void>;
 }
@@ -40,7 +40,8 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
       get: (k) => st.get(k),
       put: (k, v) => st.put(k, v),
       delete: async (k) => { await st.delete(k); },
-      list: (prefix) => st.list({ prefix }),
+      // (no key holds a control character, so "\u0001" after one is before any other key)
+      list: (prefix, after, to) => st.list({ prefix, ...(after === undefined ? {} : { start: prefix + after + "\u0001" }), ...(to === undefined ? {} : { end: prefix + to + "\u0001" }) }),
     };
     this.store = store;
     // (LEDGER_TEST_GRACE_MS: tests only, to see the alarm work in seconds; never set on a deployed Worker)
@@ -125,6 +126,11 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
     const n = await this.core.adopt(items);
     if (n) await this.changed();
     if ((await this.core.state()).checking > 0) await this.arm();
+    return n;
+  }
+  async compare(o: { line: string; n: number; prefix: string; after?: string; items: { key: string; size: number }[]; last: boolean }): Promise<number | null> {
+    const n = await this.core.compare(o);
+    if (n) await this.arm();
     return n;
   }
   async abandon(id: number, refused = false): Promise<void> {

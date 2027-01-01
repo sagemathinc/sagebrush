@@ -64,7 +64,7 @@ await follow("hosts-follow-earlier", 3, async ({ h, load, away, pair, shot, tab,
     await load(a, 0);
     await title(a, `Use “${name}”?`, 60000).catch(() => {});
     const q = await text(a);
-    ok(q?.includes(`An earlier list of your computers has “${name}” too: “`) && /” added it on /.test(q) && /If it's yours, use it in all your browsers\. If you don't know it, or removed it, take it off the list, for all your browsers too\./.test(q) && !/may be one you removed/.test(q), "a: only an earlier version of the list has it: the person is asked", q);
+    ok(q?.includes(`An earlier list of your computers has one listed as “${name}”. `) && /”, which you still have, added it on /.test(q) && !/may still let in/.test(q) && /If you don't know it, or removed it, take it off the list, for all your browsers\. That deletes nothing on the computer\./.test(q) && !/may be one you removed/.test(q), "a: only an earlier version of the list has it: the person is asked", q);
     ok((await kept(a)) === had && !(await a.ev(SECTIONS)).includes("On " + name) && (await x.ask("devices")).length === 1, "…and till then it isn't shown, kept or opened here", [await kept(a), await x.ask("devices")]);
     if (yes) { await shot(a, "earlier-asks", [1280, 800]); await shot(a, "earlier-asks-dark", [1280, 800, "dark"]); await shot(a, "earlier-asks-narrow", [390, 760]); await shot(a, "x", [1280, 800]); }
     await press(a, yes ? "Use it" : "Take it off"); await gone(a);

@@ -426,7 +426,7 @@ try {
       const ctx = { aud: chain.aud, account: chain.account };
       const state = await E.replayFrom(chain.entries.map((e) => new TextEncoder().encode(e)), ctx);
       const rk = await E.recoveryKeys(E.seedOfCode(${J(made.code)}), ctx.account, ctx.aud);
-      const rw = await (await fetch("/api/sync/v1/e2e/wrapper?kind=recovery")).json();
+      const rw = await (await fetch("/api/sync/v1/e2e/wrapper?kind=recovery&code=stays")).json();
       const { S } = await E.openWrapper({ hpke, state, ctx, bytes: new TextEncoder().encode(rw.wrapper), me: { kind: "recovery", id: ctx.account, recipient: rk.kem }, seen: () => false });
       const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
       const draft = E.nextBody(state, ctx, "replace-recovery", { recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, pop: null });

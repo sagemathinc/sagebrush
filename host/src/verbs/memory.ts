@@ -8,7 +8,7 @@
 //                                               -> {note, warn?}      (a decision or profile the person writes is confirmed)
 //   memory.edit {id, version?, description?, body?, triggers?, checks?, pr?, private?}
 //                                               -> {note, entry, warn?}  (in place, recorded in the change log)
-//   memory.change {id, version?, pinned?, confirm?, archived?, approve?}  -> {note, warn?}
+//   memory.change {id, version?, pinned?, confirm?, archived?, approve?, ends?}  -> {note, warn?}
 //                                                                     (version: the note as the person read it; one that
 //                                                                      changed since is refused, not changed)
 //   memory.undo {entry}                         -> {entry, warn?}
@@ -26,9 +26,16 @@
 //                                                                      the global scope. same: how many were there already;
 //                                                                      confirmed: how many are the person's word by this;
 //                                                                      masked: how many had a key the host knows)
-//   memory.confirm {notes: [{id, version}]}     -> {confirmed: [ids], refused: [{at, why}]}
+//   memory.confirm {notes: [{id, version, ends?}]}  -> {confirmed: [ids], versions: {id: version}, refused: [{at, why}]}
 //                                                                     (at most 200 at a time; a brief: approved; each as the
-//                                                                      person was shown it)
+//                                                                      person was shown it. versions: each as it is by that.
+//                                                                      ends: {id, version} of the note that is over by it, as
+//                                                                      the person was shown that one, or null for none: if
+//                                                                      it's another by now, nothing is confirmed)
+//   memory.unconfirm {notes: [{id, version}]}   -> {back: [ids], refused: [{at, why}]}
+//                                                                     (the person's confirm taken back: a decision or
+//                                                                      profile note of an agent's waits for them again, if
+//                                                                      it's still the version that the confirm made it)
 //   memory.changes {max?}                       -> {entries, more}    (the newest entries, newest last; about 4 MiB)
 // What's for every agent on every host the person writes and changes in the page, which signs it (global/memory.ts): each of
 // these is refused for it (EVERY), but to hide one that the page doesn't have.
@@ -74,6 +81,10 @@ const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? und
 export function registerMemoryVerbs(t: VerbTable, mem: Memory, shared: (id: string) => boolean = () => false, trouble: () => string | null = () => null) {
   /** Refused if the note isn't the version the person read any more, or is for every host. */
   const asRead = (id: string, version: number | undefined, hide = false) => { const n = mem.get(id); if (n && version !== undefined && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); if (n && forEvery(n) && !(hide && !shared(id))) refused(EVERY); };
+  type Ends = { id: string; version: number } | null | undefined;
+  const endsOf = (o: Record<string, unknown>): Ends => { if (o.ends === undefined || o.ends === null) return o.ends as Ends; const e = obj(o.ends); only(e, [], ["id", "version"]); return { id: idOf(e), version: int0(e, "version", 0, Number.MAX_SAFE_INTEGER) || refused("ends: a note and its version") }; };
+  /** Refused if the note that would be over by a confirm isn't the one the person was shown, as they were shown it. */
+  const asEnds = (id: string, ends: Ends) => { if (ends === undefined || !mem.get(id)) return; const old = mem.ending(id); if (old?.id !== ends?.id || old?.version !== ends?.version) refused("the note it takes the place of changed since it was shown: look again"); };
   t.register({
     name: "memory.list",
     params: (raw) => {
@@ -114,10 +125,11 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, shared: (id: stri
     name: "memory.change",
     params: (raw) => {
       const o = obj(raw);
-      only(o, ["pinned", "confirm", "archived", "approve"], ["id", "version"]);
-      return { id: idOf(o), version: versionOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
+      only(o, ["pinned", "confirm", "archived", "approve"], ["id", "version", "ends"]);
+      if (o.ends !== undefined && o.confirm !== true) refused("ends: goes with confirm");
+      return { id: idOf(o), version: versionOf(o), ends: endsOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
     },
-    handler: (p) => { asRead(p.id, p.version, p.what.archived !== undefined && p.what.pinned === undefined && p.what.confirm === undefined && p.what.approve === undefined); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: mem.shown(r.note), ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: (p) => { asRead(p.id, p.version, p.what.archived !== undefined && p.what.pinned === undefined && p.what.confirm === undefined && p.what.approve === undefined); asEnds(p.id, p.ends); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: mem.shown(r.note), ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.undo",
@@ -135,26 +147,38 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, shared: (id: stri
     // (that a file's marks are the person's word only they say, on a device of theirs)
     handler: (p, ctx) => { if (p.confirmed) deviceOf(ctx); return mem.importNotes(p.notes, { confirmed: p.confirmed, signal: ctx.signal, ...(p.entry === undefined ? {} : { entry: p.entry }) }); },
   });
+  /** many notes in one call, each in the version the person was shown */
+  const shownNotes = (raw: unknown, ends = false) => {
+    const o = obj(raw);
+    only(o, [], ["notes"]);
+    if (!Array.isArray(o.notes) || !o.notes.length || o.notes.length > IMPORT_MAX) refused(`notes: 1 to ${IMPORT_MAX} notes`);
+    return (o.notes as unknown[]).map((x) => { const n = obj(x); only(n, [], ends ? ["id", "version", "ends"] : ["id", "version"]); return { id: idOf(n), version: int0(n, "version", 0, Number.MAX_SAFE_INTEGER), ends: endsOf(n) }; });
+  };
+  /** `f` for each of them, a little at a time: those it was done for, and why not for the others. */
+  const each = async (l: { id: string; version: number; ends?: Ends }[], ctx: CallContext, f: (id: string, version: number) => R<{ note: { id: string; version: number } }>) => {
+    deviceOf(ctx);
+    const did: { id: string; version: number }[] = [], no: { at: number; why: string }[] = [], breath = breather(0);
+    const one = ({ id, version, ends }: { id: string; version: number; ends?: Ends }, at: number) => {
+      try { if (!version) refused("version: the note as you were shown it"); asRead(id, version); asEnds(id, ends); } catch (e) { no.push({ at, why: (e as Error).message }); return; }
+      const r = f(id, version);
+      if (r.ok) did.push({ id, version: r.note.version }); else no.push({ at, why: r.why });
+    };
+    // (whoever asked has gone: what isn't done yet stays as it is)
+    for (const [at, x] of l.entries()) { if (ctx.signal.aborted) break; one(x, at); await breath(); }
+    return { did, no };
+  };
   t.register({
     name: "memory.confirm",
-    params: (raw) => {
-      const o = obj(raw);
-      only(o, [], ["notes"]);
-      if (!Array.isArray(o.notes) || !o.notes.length || o.notes.length > IMPORT_MAX) refused(`notes: 1 to ${IMPORT_MAX} notes`);
-      return (o.notes as unknown[]).map((x) => { const n = obj(x); only(n, [], ["id", "version"]); return { id: idOf(n), version: int0(n, "version", 0, Number.MAX_SAFE_INTEGER) }; });
-    },
+    params: (raw) => shownNotes(raw, true),
     handler: async (l, ctx) => {
-      deviceOf(ctx);
-      const confirmed: string[] = [], no: { at: number; why: string }[] = [], breath = breather(0);
-      const one = ({ id, version }: { id: string; version: number }, at: number) => {
-        try { if (!version) refused("version: the note as you were shown it"); asRead(id, version); } catch (e) { no.push({ at, why: (e as Error).message }); return; }
-        const r = mem.change(id, mem.get(id)?.kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" });
-        if (r.ok) confirmed.push(id); else no.push({ at, why: r.why });
-      };
-      // (whoever asked has gone: what isn't confirmed yet waits for them)
-      for (const [at, x] of l.entries()) { if (ctx.signal.aborted) break; one(x, at); await breath(); }
-      return { confirmed, refused: no };
+      const { did, no } = await each(l, ctx, (id) => mem.change(id, mem.get(id)?.kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" }));
+      return { confirmed: did.map((x) => x.id), versions: Object.fromEntries(did.map((x) => [x.id, x.version])), refused: no };
     },
+  });
+  t.register({
+    name: "memory.unconfirm",
+    params: (raw) => shownNotes(raw),
+    handler: async (l, ctx) => { const { did, no } = await each(l, ctx, mem.unconfirm); return { back: did.map((x) => x.id), refused: no }; },
   });
   t.register({
     name: "memory.changes",

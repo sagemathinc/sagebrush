@@ -19,7 +19,7 @@ globalThis.window = new EventTarget();
 /** the page's connections, and what was said at its foot */
 const page = (globalThis.page = { links: [], toasts: [] });
 const STUBS = {
-  "host-live": `export const allLinks = () => page.links, linkOf = (r) => page.links.find((L) => L.record.id === r.id) ?? {}, openLink = async () => false, tryAgain = () => {}, openings = new Set(), onRefused = new Set(), sayRefused = {};`,
+  "host-live": `export const allLinks = () => page.links, linkOf = (r) => page.links.find((L) => L.record.id === r.id) ?? {}, openLink = async () => false, tryAgain = () => {}, nowSure = () => {}, openings = new Set(), onRefused = new Set(), sayRefused = {};`,
   dom: `export const esc = (s) => s, toast = (t) => page.toasts.push(t);`,
   "by-invitation": `export const asWhom = "", HOSTS_INVITATION = "", invitation = () => null, whileThem = () => "";`,
   hooks: `export const hooks = { headerRender: [] };`,
@@ -27,6 +27,7 @@ const STUBS = {
   global: `export const justPaired = () => {}, sayApart = async () => true;`,
   "host-update": `export const versionLine = () => null;`,
   "ui-flag": `export const chooseNext = () => {}, uiNext = () => false;`,
+  untold: `export const UNTOLD = "", untold = () => false;`,
   state: `export const hostAgents = null;`,
   "kept-files": `export const leftSaid = () => "";`,
 };

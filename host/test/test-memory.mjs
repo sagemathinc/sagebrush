@@ -6,6 +6,7 @@
 // ci: checks.1 order=59 runner=bun
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SLOW_MS } from "../src/pace.ts";
 import { dec, fingerprint, ID_RE, NOTES_MAX, openMemory, PROFILE_BUDGET, RATE_HARD, RATE_SOFT, STANDING_BUDGET } from "../src/memory/store.ts";
 import { registerMemoryTools } from "../src/tools/memory-tools.ts";
 import { ToolTable } from "../src/tools/table.ts";
@@ -505,16 +506,21 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
 
 // ================= the rate limits
 {
-  const alerts = [];
-  const M = open(join(home, "m5"), { alert: (c, text) => alerts.push([c, text]) });
+  const M = open(join(home, "m5"));
   let r;
   for (let i = 0; i <= RATE_SOFT; i++) r = M.write({ kind: "fact", description: `fact number ${i}` }, A);
   ok(r.ok && /notes from you in the last hour/.test(r.warn), `past ${RATE_SOFT} an hour: kept, with a warning`, r.warn);
   for (let i = RATE_SOFT + 1; i < RATE_HARD; i++) M.write({ kind: "fact", description: `fact number ${i}` }, A);
-  const stop = M.write({ kind: "fact", description: "one too many" }, A);
-  ok(!stop.ok && /the person has been told/.test(stop.why) && alerts.length === 1 && alerts[0][0] === A.conversation, `past ${RATE_HARD}: refused, and the person told once`, alerts);
-  M.write({ kind: "fact", description: "still too many" }, A);
-  ok(alerts.length === 1, "…told once an hour, not at every refusal");
+  const early = M.write({ kind: "fact", description: "one more" }, A);
+  ok(!early.ok && /not written: that's 120 notes.*past 120 one goes every 30 seconds\. The next can go in 30 seconds, at \d\d:\d\d:\d\d UTC\. Go on with your other work/.test(early.why) && !/wait for|the person/.test(early.why), `past ${RATE_HARD}: too early, and when the next one can go`, early);
+  t += SLOW_MS - 1;
+  const still = M.write({ kind: "fact", description: "one more" }, A);
+  ok(!still.ok && /in 1 second, /.test(still.why), "…a moment before that time: not yet", still);
+  t += 1;
+  ok(M.write({ kind: "fact", description: "one more" }, A).ok && !M.write({ kind: "fact", description: "and another" }, A).ok, "…at that time: one, and the next again later");
+  let n = 0;
+  for (let i = 0; i < 20; i++) { t += SLOW_MS; if (M.write({ kind: "fact", description: `slowly ${i}` }, A).ok) n++; }
+  ok(n === 20, "…and so on: one every 30 seconds, never a stop");
   ok(M.write({ kind: "fact", description: "another conversation writes fine" }, B).ok && M.write({ kind: "fact", description: "the person writes fine" }, P).ok, "other conversations and the person aren't limited by it");
   t += 3_600_001;
   ok(M.write({ kind: "fact", description: "an hour later" }, A).ok, "an hour later: it writes again");
@@ -593,6 +599,52 @@ for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"
   let told = 0; M.onChange((x) => { if (x.kind === "decision" && ++told === 1) yes.a.abort(); });
   const some = (await verbs.call("memory.confirm", { notes: waits }, yes)).result;
   ok(some.confirmed.length === 1 && waits.filter((w) => M.get(w.id).provenance === "confirmed").length === 1, "a confirmation of sixty whose caller has gone after the first: the others still wait", some.confirmed.length);
+  // (a confirm taken back)
+  const C = { by: "agent", conversation: "cccccccccccccccc" }, wrote = (description, more = {}) => M.write({ kind: "decision", description, body: "", ...more }, C).note.id;
+  const at = (l) => l.map((id) => ({ id, version: M.get(id).version })), call = async (m, notes, c = ctx()) => verbs.call(m, { notes }, c);
+  const old = wrote("Water at noon"); M.change(old, { confirm: true }, P); const four = [wrote("Pears first"), wrote("Then plums"), wrote("Then figs"), wrote("Water at six", { replaces: old })], said = (await call("memory.confirm", at(four))).result;
+  ok(four.every((id) => said.versions[id] === M.get(id).version && M.get(id).provenance === "confirmed"), "confirmed: which version each is by that", said);
+  const given = four.map((id) => ({ id, version: said.versions[id] })), own = M.write({ kind: "decision", description: "Mine", body: "" }, P).note.id;
+  M.edit(four[1], { body: "And the damsons." });
+  const back = (await call("memory.unconfirm", [...given, { id: own, version: M.get(own).version }])).result;
+  ok(back.back.join() === [four[0], four[2]].join() && [four[0], four[2]].every((id) => M.get(id).provenance === "relayed"), "taken back: they wait again", back);
+  ok(M.get(four[1]).provenance === "confirmed" && M.get(four[1]).body === "And the damsons." && /changed since/.test(back.refused.find((x) => x.at === 1)?.why), "…one changed since stays as it is now", back.refused);
+  ok(M.get(four[3]).provenance === "confirmed" && back.refused.some((x) => x.at === 3) && M.get(own).provenance === "confirmed" && back.refused.some((x) => x.at === 4), "…and so do one that replaced a note, and the person's own", back.refused);
+  const two = (await call("memory.confirm", at([four[0], four[2]]))).result; let first = true;
+  M.onChange((x) => { if (first && x.id === four[0] && x.provenance === "relayed") { first = false; M.change(four[2], { pinned: true }, P); } });
+  const again = (await call("memory.unconfirm", [four[0], four[2]].map((id) => ({ id, version: two.versions[id] })))).result;
+  ok(again.back.join() === four[0] && M.get(four[2]).provenance === "confirmed" && M.get(four[2]).pinned === true, "one that changes while the others are taken back is refused", again);
+  // (a note that replaces one of the agent's own, which was to replace one that holds)
+  const chain = (text, between) => { const a = wrote(`${text} at first`); M.change(a, { confirm: true }, P); const b = wrote(`${text} then`, { replaces: a }); between?.(b); return [a, b, wrote(`${text} now`, { replaces: b })]; };
+  const [a1, b1, c1] = chain("Gate"), over = () => [a1, b1, c1].map((id) => M.get(id).superseded_by);
+  ok(!M.get(a1).superseded_by && M.get(b1).superseded_by === c1, "a note over before anybody confirmed it; the confirmed one behind it still holds", over());
+  const r1 = M.change(c1, { confirm: true }, P);
+  ok(r1.ok && !r1.warn && M.get(a1).superseded_by === c1 && M.get(b1).superseded_by === c1, "the newest confirmed: it takes the place of the one that held", [over(), r1.warn]);
+  ok(!M.unconfirm(c1, M.get(c1).version).ok && M.get(c1).provenance === "confirmed", "…so it isn't taken back");
+  const [a2, , c2] = chain("Shed"); t += 1000; M.edit(a2, { body: "Painted green." });
+  const r2 = M.change(c2, { confirm: true }, P);
+  ok(r2.ok && !M.get(a2).superseded_by && /changed since/.test(r2.warn), "the one that held changed since: it stays, and the answer says so", r2.warn);
+  const [a3, , c3] = chain("Well"); M.change(a3, { archived: true }, P); const r3 = M.change(c3, { confirm: true }, P);
+  ok(/put away/.test(r3.warn) && !M.get(a3).superseded_by, "…and so one that was put away", r3.warn);
+  const [a4, b4, c4] = chain("Barn", (b) => M.change(b, { pinned: true }, P));
+  ok(M.change(c4, { confirm: true }, P).ok && M.get(b4).superseded_by === c4 && !M.get(a4).superseded_by, "one between that the person pinned ends first: none behind it is touched", [M.get(a4).superseded_by, M.get(b4).superseded_by]);
+  const p1 = wrote("Hens"), p2 = wrote("Hens and ducks", { replaces: p1 }); M.change(p2, { confirm: true }, P);
+  ok(M.unconfirm(p2, M.get(p2).version).ok && M.get(p2).provenance === "relayed" && M.get(p1).superseded_by === p2, "one that only replaced what never held is taken back, and that one stays over", M.get(p2));
+  // (a confirm says which note is over by it, as the person was shown it)
+  const [a5, , c5] = chain("Pond"), one = (id, ends) => ({ notes: [{ id, version: M.get(id).version, ends }] }), as = (id) => ({ id, version: M.get(id).version }), conf = async (id, ends) => (await verbs.call("memory.confirm", one(id, ends), ctx())), still = (id) => M.get(id).provenance === "relayed";
+  const seen5 = as(a5); M.change(a5, { pinned: true }, P);
+  const no5 = [await conf(c5, seen5), await conf(c5, null), await conf(c5, as(c1))], ch5 = await verbs.call("memory.change", { id: c5, version: M.get(c5).version, confirm: true, ends: seen5 }, ctx());
+  ok(no5.every((r) => r.result.confirmed.length === 0 && /takes the place of changed/.test(r.result.refused[0].why)) && /takes the place of changed/.test(ch5.error?.message) && still(c5) && !M.get(a5).superseded_by, "the older note changed since it was shown, or it's another: nothing is confirmed, by either call", [no5, ch5]);
+  const [a6, , c6] = chain("Lake"), yes6 = await conf(c6, as(a6));
+  ok(yes6.result.confirmed.join() === c6 && M.get(a6).superseded_by === c6, "as it was shown: confirmed, and that one is over", yes6);
+  const [a7, , c7] = chain("Brook"), yes7 = await verbs.call("memory.change", { id: c7, version: M.get(c7).version, confirm: true, ends: as(a7) }, ctx());
+  ok(!!yes7.result && M.get(a7).superseded_by === c7, "…and by the other call", yes7);
+  const q1 = wrote("Geese"), q2 = wrote("Geese and hens", { replaces: q1 });
+  ok((await conf(q2, null)).result.confirmed.join() === q2, "one that ends none that holds: null", M.get(q2));
+  const odd = [await conf(four[2], {}), await conf(four[2], "x"), await conf(four[2], { id: a7 }), await verbs.call("memory.change", { id: four[2], pinned: true, ends: null }, ctx()), await verbs.call("memory.unconfirm", { notes: [{ ...as(four[2]), ends: null }] }, ctx())];
+  ok(odd.every((r) => !!r.error), "anything else in its place is refused", odd);
+  const alien = await verbs.call("memory.unconfirm", { notes: at([four[2]]) }, { signal: new AbortController().signal, peer: { kind: "browser", id: "k" }, conn: { paired: false, key: "k" } });
+  ok(!!alien.error && M.get(four[2]).provenance === "confirmed", "only on a device paired here", alien);
 }
 
 done();

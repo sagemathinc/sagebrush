@@ -67,7 +67,7 @@ export function openVersions(host: string, abs: string) {
   d.append(title, list, one, msg, row);
   document.body.append(d);
   window.addEventListener(HOSTS_FORGOTTEN, end);
-  d.addEventListener("close", () => { over.abort(); window.removeEventListener(HOSTS_FORGOTTEN, end); d.remove(); });
+  d.addEventListener("close", () => { over.abort(); copy.forget(); window.removeEventListener(HOSTS_FORGOTTEN, end); d.remove(); });
   all();
   d.showModal();
   void look();

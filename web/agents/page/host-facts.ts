@@ -18,8 +18,12 @@ import { usedFrom, type Used } from "../usage/limits";
 
 /** `asking`: the host hasn't heard yet from the program; `unknown`: the program didn't say. */
 export type SignIn = { id: string; key: string; signedIn: boolean; who: string; removable: boolean; inUse: boolean; chats?: string[]; /** how much of it is used; not there: its host is too old to say */ usage?: Used; asking: boolean; unknown: boolean };
-export type Program = { agent: "claude" | "codex"; name: string; installed: boolean; /** not installed: how many bytes installing it downloads (a host from before doesn't say) */ size?: number; managed: boolean; asking: boolean; accounts: SignIn[] };
-export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** the codes of those it let in, at any remove, that are still there */ letIn?: string[]; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean };
+/** Claude Code's ways to sign in, by the host's names for them (host/src/agents/programs.ts SIGN_IN_WAYS). */
+export const WAYS = { claudeai: "Claude subscription", console: "Anthropic Console, paid by use", sso: "Single sign-on (SSO)" } as const;
+export type SignInWay = keyof typeof WAYS;
+const waysOf = (v: unknown): { ways?: SignInWay[] } => { const l = (Array.isArray(v) ? v : []).filter((w): w is SignInWay => typeof w === "string" && Object.hasOwn(WAYS, w)); return l.length > 1 ? { ways: l } : {}; };
+export type Program = { agent: "claude" | "codex"; name: string; installed: boolean; /** not installed: how many bytes installing it downloads (a host from before doesn't say) */ size?: number; managed: boolean; /** its ways to sign in, where it has more than one that this page knows (a host from before says none) */ ways?: SignInWay[]; asking: boolean; accounts: SignIn[] };
+export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** the codes of those it let in, at any remove, that are still there */ letIn?: string[]; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean; /** a browser that hasn't said to the host which one of the account's it is */ nameless?: true };
 const UNKNOWN_METHOD = -32601;
 /** (a host asked by accounts.list asks each program first) */
 const ASK_MS = 45_000;
@@ -31,21 +35,30 @@ export const text = (v: unknown, max: number) => (typeof v === "string" ? v.repl
 export function programsOf(v: unknown): Program[] {
   const list = (v as { agents?: unknown } | null | undefined)?.agents;
   return (Array.isArray(list) ? list : []).filter((a) => a && (a.agent === "claude" || a.agent === "codex")).map((a) => ({
-    agent: a.agent, name: a.agent === "claude" ? "Claude Code" : "Codex", installed: a.installed === true, ...(a.installed !== true && typeof a.size === "number" && a.size > 0 && a.size < 1e12 ? { size: a.size } : {}), managed: a.managed === true, asking: a.asking === true,
+    agent: a.agent, name: a.agent === "claude" ? "Claude Code" : "Codex", installed: a.installed === true, ...(a.installed !== true && typeof a.size === "number" && a.size > 0 && a.size < 1e12 ? { size: a.size } : {}), ...waysOf(a.ways), managed: a.managed === true, asking: a.asking === true,
     accounts: (Array.isArray(a.accounts) ? a.accounts : []).slice(0, 64).filter((s: any) => s && typeof s.id === "string" && s.id)
       .map((s: any) => ({ id: s.id, key: typeof s.key === "string" ? s.key : "", signedIn: s.signedIn === true, who: text(s.who, 120), removable: s.removable === true && s.id !== "default", inUse: s.inUse === true, chats: Array.isArray(s.chats) ? s.chats.filter((id: unknown) => typeof id === "string") : undefined, usage: usedFrom(s.usage), asking: s.asking === true, unknown: s.unknown === true && s.signedIn !== true }))
       .sort((a: SignIn, b: SignIn) => Number(b.id === "default") - Number(a.id === "default")),
   }));
 }
+/** What a host knows from the site of which of the account's browsers were removed, where that's not as it should be: no answer
+ *  since then, an answer for another account than these browsers', or nothing it can go by (host/src/link/account-chain.ts). */
+export type Chain = { state: "silent" | "bad" | "anew" | "other"; since: number; /** the site refuses the host's token, or its answer can't be read */ fault?: "token" | "answer"; /** when the host last heard from the site; none: never, or not said */ heard?: number };
+export const chainOf = (v: unknown): Chain | null => {
+  const c = (v as { chain?: { state?: unknown; why?: unknown; since?: unknown; fault?: unknown; heard?: unknown } } | null | undefined)?.chain, since = typeof c?.since === "number" && c.since > 0 ? c.since : 0;
+  const more = { ...(c?.fault === "token" || c?.fault === "answer" ? { fault: c.fault } as const : {}), ...(typeof c?.heard === "number" && c.heard > 0 ? { heard: c.heard } : {}) };
+  return c?.state === "silent" || c?.state === "other" ? { state: c.state, since, ...more } : c?.state === "shut" ? { state: c.why === "anew" ? "anew" : "bad", since } : null;
+};
+export const asksOf = (v: unknown): boolean => { const s = (v as { chain?: { state?: unknown } } | null | undefined)?.chain?.state; return typeof s === "string" && s !== "off"; };
 /** Those that one which was removed had let in, as device.remove answers. */
-export const letInOf = (r: unknown): Device[] => {
-  const l = (r as { letIn?: unknown } | null)?.letIn;
+export const letInOf = (r: unknown, field: "letIn" | "also" = "letIn"): Device[] => {
+  const l = (r as Record<string, unknown> | null)?.[field];
   return (Array.isArray(l) ? l : []).slice(0, 100).filter((x) => x && typeof x === "object" && text(x.fingerprint, 40)).map((x) => ({ name: text(x.name, 80), current: false, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, code: text(x.fingerprint, 40), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) }));
 };
 function devicesOf(v: unknown): Device[] | null {
   const { devices: l, left } = (v ?? {}) as { devices?: unknown; left?: unknown };
   const out = (Array.isArray(left) ? left : []).slice(-50).filter((x) => x && typeof x === "object").map((x) => ({ ...x, current: false, ...(x.idle === true ? {} : { out: x.left }) }));
-  return Array.isArray(l) ? [...l.slice(0, 200), ...out].filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(Array.isArray(x.letIn) && x.letIn.length ? { letIn: x.letIn.slice(0, 100).map((c: unknown) => text(c, 40)).filter(Boolean) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) })) : null;
+  return Array.isArray(l) ? [...l.slice(0, 200), ...out].filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(Array.isArray(x.letIn) && x.letIn.length ? { letIn: x.letIn.slice(0, 100).map((c: unknown) => text(c, 40)).filter(Boolean) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}), ...(typeof x.identity !== "string" && (x.kind === "browser" || x.kind === "app") ? { nameless: true as const } : {}) })) : null;
 }
 /** What the host hasn't heard yet itself (it has just started) stays as it was last known here. */
 function over(was: Program[], now: Program[]): Program[] {
@@ -73,7 +86,7 @@ function follow(link: HostLink) {
   const id = link.record.id, was = all()[id], updates = updatesOf(link);
   let programs = programsOf(was), devices = devicesOf(was), version = text(was?.version, 40), deployment = text(was?.deployment, 40);
   /** `why`: the last asking failed, or (`slow`) isn't answered yet; `old`: a host from before its sign-ins could be seen here */
-  let why = "", slow = false, old = false, ends = false, gen = 0, running: string | null = null, timer = 0;
+  let why = "", slow = false, old = false, ends = false, withIts = false, chain: Chain | null = null, asks = false, gen = 0, running: string | null = null, timer = 0;
   /** the turn each chat is in, as the list's changes have said on this connection; "": none. One they haven't told of may be
    *  in one, so whatever they say of it first is news. */
   const turns = new Map<string, string>();
@@ -112,7 +125,7 @@ function follow(link: HostLink) {
   }
   async function one(c: HostClient, n: number, check: boolean) {
     const late = () => n < from || link.client !== c;
-    const took = (v: unknown) => { devices = devicesOf(v) ?? devices; ends = (v as { ends?: unknown } | null)?.ends === true; };
+    const took = (v: unknown) => { devices = devicesOf(v) ?? devices; ends = (v as { ends?: unknown } | null)?.ends === true; withIts = (v as { its?: unknown } | null)?.its === true; chain = chainOf(v); asks = asksOf(v); };
     const take = (r: Reply, what: "all" | "programs") => {
       if (late()) return;
       const gone = r.error?.code === UNKNOWN_METHOD;
@@ -202,6 +215,12 @@ function follow(link: HostLink) {
     get old() { return old; },
     /** a browser removed there ends what runs there for it alone (a host before that: only its connections) */
     get ends() { return ends; },
+    /** one there can be removed with all that it let in, at once (a host before that: each by itself) */
+    get withIts() { return withIts; },
+    /** what's not as it should be with the account's list of browsers there, or null */
+    get chain() { return chain; },
+    /** it asks the site which of the account's browsers were removed (a host before that, or with a relay of its own: not) */
+    get asks() { return asks; },
     afresh, again, changed, check: () => ask(true, true), failed, told,
     /** told the same things, by one that shows none of it: nothing is asked for its sake */
     heard,

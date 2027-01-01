@@ -19,6 +19,7 @@ import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
 import { fileCache } from "../file-cache.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
+import { NotDevice } from "./drive-ask.ts";
 import { LocationDoc } from "../location-doc.ts";
 import { spaceFilesOf } from "../../agents/page/space-view.ts";
 import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
@@ -444,9 +445,9 @@ try {
     const wake = async () => { canReconnect = true; await conn.ensure(); };
     if (!conn.online()) await wake();
     const files = { "/cc/a.txt": "a, saved\n", "/cc/b.txt": "b, saved\n" };
-    let time = Date.now() - 60_000, there = true, looks = 0, v = "saved:1";
+    let time = Date.now() - 60_000, there = true, late = false, looks = 0, forgot = 0, v = "saved:1";
     const copy = {
-      look: async () => { looks++; return there ? { time } : null; }, home: () => home,
+      look: async () => { looks++; return there ? { time } : null; }, older: () => late, about: () => null, home: () => home, forget() { forgot++; },
       list: async (d) => (d === home ? [{ name: "cc", dir: true, size: 0, mtime: 5, version: "saved:0" }] : d === home + "/cc" ? Object.keys(files).map((p) => ({ name: p.slice(4), dir: false, size: files[p].length, mtime: 5, version: v })) : null),
       read: async (a) => { const t = files[a.slice(home.length)]; return t === undefined ? null : { bytes: enc(t), version: v }; },
       version: async (a) => (files[a.slice(home.length)] === undefined ? null : v),
@@ -515,8 +516,31 @@ try {
     await drop();
     await new Promise((r) => setTimeout(r, 400));
     ok(C.copied() === null && (await reason(C.list("/cc"))) === "offline", "no copy: offline, as before");
+    there = true; toldC = 0; C.copyChanged();
+    ok(await until(() => C.copied() !== null && toldC > 0, 3000), "a copy there is one of now, with the host still off: told at once", C.copied());
+    there = false; toldC = 0; C.copyChanged();
+    ok(await until(() => C.copied() === null && toldC > 0, 3000) && C.status() === "offline", "…and deleted: told at once too, and none stands in any more", C.copied());
+    late = "older"; toldC = 0; C.copyChanged();
+    ok(await until(() => C.notShown() && toldC > 0, 3000) && (await reason(C.list("/cc"))) === "offline" && C.copied() === null, "the copy that's offered is older than one seen before: told, and nothing is read from it");
+    {
+      const was = copy.look;
+      copy.look = async () => { throw new NotDevice(); };
+      await wake(); await drop(); await new Promise((r) => setTimeout(r, 400));
+      const e = await C.list("/cc").then(() => null, (x) => x);
+      ok(C.copied() === null && e?.reason === "offline" && /isn't one of your account's devices\. Approve it from another one first/.test(e.message), "a browser the site gives nothing of the copy: told why", e?.message);
+      // (one that was asked about before: what the site gives this browser comes first)
+      ok(late === "older" && C.notShown() === "barred" && C.older() === null, "…also where its copy was older than one seen before: that isn't asked about any more", C.notShown());
+      copy.look = was; toldC = 0; C.copyChanged();
+      ok(await until(() => C.notShown() === "older" && toldC > 0, 3000), "…and is again once this browser is one of the account's devices", C.notShown());
+      // (the older copy is asked for, and just then this browser isn't one of them any more)
+      copy.asks = () => ({ snapshot: "s1" }); copy.yes = () => { copy.look = async () => { throw new NotDevice(); }; };
+      const why = await C.openOlder("s1").then(String, (x) => x.message);
+      ok(/isn't one of your account's devices\. Approve it from another one first/.test(why), "the older copy is to be opened, and the site gives this browser nothing any more: told why", why);
+      copy.look = was; delete copy.asks; delete copy.yes; C.copyChanged(); await until(() => C.notShown() === "older", 3000);
+    }
     await wake();
     dA.close(); dB.close(); C.close();
+    ok(forgot > 0 && C.copied() === null, "closed: what it held of the copy is let go", forgot);
   }
 
   // ---- for a download: a file of any size in parts, and a folder as a .zip

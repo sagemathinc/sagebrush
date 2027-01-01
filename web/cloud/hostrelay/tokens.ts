@@ -66,6 +66,14 @@ export async function sessionLive(env: HostRelayEnv, session: string, account: s
       AND (s.kind = 'workos' OR s.expires > ?3) AND (s.abs_expires IS NULL OR s.abs_expires > ?3)`).bind(session, account, Math.floor(Date.now() / 1000)).first<{ due: number }>();
   return row ? (row.due ? "due" : true) : false;
 }
+/** The browser and system that a request says it's from, in words, for the person's own list of tokens: a hint, as anybody can
+ *  send anything */
+export function browserOf(ua: string | null): string {
+  const u = ua ?? "", of = (l: [RegExp, string][]) => l.find(([re]) => re.test(u))?.[1];
+  const name = of([[/\bEdg(e|A|iOS)?\//, "Edge"], [/\bOPR\//, "Opera"], [/\b(Firefox|FxiOS)\//, "Firefox"], [/\b(Chrome|CriOS)\//, "Chrome"], [/\bSafari\//, "Safari"]]);
+  const on = of([[/\biPhone\b/, "an iPhone"], [/\biPad\b/, "an iPad"], [/\bAndroid\b/, "Android"], [/\bCrOS\b/, "ChromeOS"], [/\bWindows\b/, "Windows"], [/\bMac OS X\b/, "a Mac"], [/\bLinux\b/, "Linux"]]);
+  return `${name ?? "a browser"}${on ? ` on ${on}` : ""}`;
+}
 /** (a token's account isn't disabled) */
 const ENABLED = "NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = relay_tokens.account_id AND disabled IS NOT NULL)";
 /** A token that admits: its account and id. one: it's for one host alone (every token made since migration 0031); host: that

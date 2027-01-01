@@ -824,8 +824,10 @@ try {
     const r = await P.ev(`(async () => ({ ended: h.ended(), records: h.records().length, kept: localStorage.getItem("sb-hosts-v1"), db: await h.hasDeviceDb(), epoch: h.epoch() }))()`);
     ok(r.ended[0]?.reason === "signed out" && r.records === 0 && r.kept === null && r.db === false && r.epoch > e0, "F-1: forgetHosts closes this tab's own link, and forgets the records and the device key", r);
     const C = (generation, more) => ({ volume: "v1", password: "p1", folder: "/w", home: "/", generation, ...more });
-    const seen2 = await P.ev(`h.copies(${JSON.stringify(C(3))}, ${JSON.stringify([C(2), C(5), C(9, { volume: "v2" }), C(9, { password: "p2" }), C(5, { at: 70 }), C(6, { at: 60 })])}, ${JSON.stringify([C(7), C(1, { volume: "v2", password: "p2" })])})`);
-    ok(seen2.out.map((a) => a && a.volume + a.password + a.generation + (a.at ? "@" + a.at : "")).join() === "v1p13,v1p15,v1p15,v1p15,v1p15@70,v1p16@70," && seen2.kept === 40, "F-1: a version seen of a host's saved copy is kept if it's newer, for that copy only, and never over another copy the host tells of meanwhile", seen2);
+    // (newer is later by its own time, whatever its number: a site put back to an earlier state gives a number a second time)
+    const seen2 = await P.ev(`h.copies(${JSON.stringify(C(3))}, ${JSON.stringify([C(2), C(5), C(9, { volume: "v2" }), C(9, { password: "p2" }), C(5, { at: 70 }), C(6, { at: 60 }), C(4, { at: 80 })])}, ${JSON.stringify([C(7), C(1, { volume: "v2", password: "p2" })])})`);
+    console.log(`     (the other copy stayed ${seen2.kept} of 40 times)`);
+    ok(seen2.out.map((a) => a && a.volume + a.password + a.generation + (a.at ? "@" + a.at : "")).join() === "v1p13,v1p15,v1p15,v1p15,v1p15@70,v1p15@70,v1p14@80," && seen2.kept === 40, "F-1: a version seen of a host's saved copy is kept if it's newer, for that copy only, and never over another copy the host tells of meanwhile", seen2);
     const twice = await P.ev(`(async () => { try { await h.forget(); await h.forget(); return { ok: true, records: h.records().length, db: await h.hasDeviceDb() }; } catch (e) { return { ok: false, e: String(e) }; } })()`);
     ok(twice.ok && twice.records === 0 && twice.db === false && P.errors.length === 0, "F-2: with nothing paired, and called again: nothing thrown, nothing left", twice);
   }

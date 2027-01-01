@@ -21,7 +21,7 @@ export function commandLine(line: string): HTMLElement {
 }
 
 /** Under a token's row, always (./relay-tokens.ts). */
-export const TOKEN_ONCE = "A token is shown once. Make one for each computer.";
+export const TOKEN_ONCE = "A token is shown once. Make one for each computer. Whoever has it can see the names of your browsers.";
 /** The room of the token's row and the list of tokens, as ./relay-tokens.ts lays them out, for while that is loaded. */
 export function tokenRoom(): { make: HTMLElement; list: HTMLElement } {
   const el = (name: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(name); e.className = cls; e.append(...kids); return e; };

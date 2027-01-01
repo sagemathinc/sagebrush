@@ -39,7 +39,7 @@ if (process.argv[2]) {
   const M = who === "away" || who === "far" ? "ap-1" : "m1";
   // (three of one sender's, one right behind the other: the host ends, or the person stops the turn, at a point of the second's)
   const three = !!many, AT = three ? `${M}-b` : M, theirs = three ? ["", "-b", "-c"].map((x) => M + x) : [M];
-  const give = (id, m, more = "") => who === "wake" ? C.wake(id, { id: m, text: words }) : C.send(id, { id: m, ...(["person", "steer"].includes(who) ? { context: { file: `${m}.md` } } : {}), text: more === "c" ? `last: ${words.replace("words", "end")}` : more ? `next: ${words.replace("words", "then")}` : words, ...(who === "away" || who === "far" ? { from: "docs@studio" } : who === "agent" || who === "told" ? { from: "docs", fromConversation: C.list().find((c) => c.title === "from").id } : who === "steer" ? { steer: true } : {}) });
+  const give = (id, m, more = "") => who === "wake" ? C.wake(id, { id: m, text: words }) : C.send(id, { id: m, ...(["person", "steer"].includes(who) ? { context: { file: `${m}.md` } } : {}), text: more === "c" ? `last: ${words.replace("words", "end")}` : more ? `next: ${words.replace("words", "then")}` : words, ...(who === "away" || who === "far" ? { from: "docs@studio" } : who === "agent" || who === "told" ? { from: "docs", fromConversation: C.list().find((c) => c.title === "from").id } : who === "steer" ? { steer: true } : {}), ...(who === "told" || who === "far" ? { priority: "urgent" } : {}) });
   if (mode === "begin") {
     C.create("claude", "from");
     const c = C.create(agent, "to"), l = C.get(c.id), append = l.append, into = INTO.includes(who);

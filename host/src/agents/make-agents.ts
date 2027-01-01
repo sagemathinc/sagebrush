@@ -18,11 +18,11 @@ import { hasCredential, inName } from "../secrets.ts";
 import type { By } from "../xchat/word.ts";
 import type { AccountChoice } from "./accounts.ts";
 import { CLAUDE_MODELS, claudeLine } from "./claude-models.ts";
-import { AGENT_KINDS, type AgentKind, agentName } from "./programs.ts";
+import { type AgentKind, agentName, CHAT_AGENTS, type ChatAgent } from "./programs.ts";
 
 export const GAP_MS = 3000;
 /** One agent, or with `n` one for each number. `first`: its first message's text. */
-export type NewAgent = { name: string; on?: AgentKind; title?: string; folder?: string; model?: string; effort?: string; account?: string; tags?: string[]; first?: string };
+export type NewAgent = { name: string; on?: ChatAgent; title?: string; folder?: string; model?: string; effort?: string; account?: string; tags?: string[]; first?: string };
 const TEXTS = ["name", "on", "title", "folder", "model", "effort", "account", "first"] as const;
 /** What became of one: `there`: left alone, it was there; `finished`: a run before this one was cut off in it; `failed`:
  *  not made, or not all of it (`why`). */
@@ -73,7 +73,11 @@ export function agentsOf(raw: unknown): { agents: NewAgent[]; wrong: string[] } 
     const no = (why: string) => wrong.push(`${a.name}: ${why}`);
     if (seen.has(a.name)) no("is in the list twice");
     seen.add(a.name);
-    if (a.on !== undefined && !AGENT_KINDS.includes(a.on)) no(`on: ${AGENT_KINDS.join(" or ")}`);
+    if (a.on !== undefined && !CHAT_AGENTS.includes(a.on)) no(`on: ${CHAT_AGENTS.join(", ")}`);
+    if (a.on === "open") {
+      if (!a.model) no("model: which of this computer's open models, by its name at the provider (as deepseek/deepseek-v4.1-flash)");
+      for (const k of ["account", "folder"] as const) if (a[k] !== undefined) no(`${k}: an open model has none to choose`);
+    }
     if ((a.title?.length ?? 0) > 200) no("title: at most 200 characters");
     if ((a.folder?.length ?? 0) > 1024) no("folder: its path is too long");
     if (a.model && (a.on ?? "claude") === "claude" && !claudeLine(a.model)) no(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
@@ -92,6 +96,8 @@ export type MakeOptions = {
   chats: Pick<Chats, "create" | "set" | "send" | "ids" | "get" | "list" | "folders" | "paused" | "refuses">;
   messages: Pick<Messages, "setAgent" | "directory" | "handleOf" | "isAuto" | "handleFree">;
   accounts: Pick<AccountChoice, "mayBegin" | "beginOn">;
+  /** the open models here */
+  models?: () => readonly { id: string; model: string; where: string }[];
   known?: () => readonly string[];
   gapMs?: number;
   log?: (s: string) => void;
@@ -103,13 +109,21 @@ export function openMakeAgents(o: MakeOptions) {
   const gap = () => new Promise<void>((ok) => { const t = setTimeout(ok, o.gapMs ?? GAP_MS); wake = () => { clearTimeout(t); ok(); }; });
   const why = (e: unknown) => (e as Error)?.message ?? String(e);
 
+  /** The id of the open model called so: its own id, or its name at its provider if only one here has that. */
+  function openModel(name: string): string {
+    const l = o.models?.() ?? [], its = l.filter((m) => m.id === name || m.model === name);
+    if (its.length === 1) return its[0].id;
+    if (its.length) throw new Error(`model: ${its.length} open models here are called so: use one of ${its.map((m) => `${m.id} (${m.where})`).join(", ")}`);
+    throw new Error(`model: no open model here is called so. ${l.length ? `There are: ${l.map((m) => m.model).join(", ")}` : "There's none yet: add one in Sagebrush first, with its key"}`);
+  }
   /** What only this host knows is wrong with one. */
   function wrongHere(a: NewAgent): string[] {
     const out: string[] = [], on = a.on ?? "claude", known = o.known?.() ?? [];
     for (const [k, v] of Object.entries(a)) if (hasCredential(JSON.stringify(v), known) || (k !== "first" && inName(v, known))) out.push(`${k}: what looks like a key is in it: no key goes into a list of agents`);
     if (out.length) return out.map((s) => (inName(a.name, known) || hasCredential(a.name, known) ? s : `${a.name}: ${s}`));
     if (a.folder) try { if (!chats.folders) throw new Error("folder: there's none to choose here"); chats.folders.check(a.folder); } catch (e) { out.push(why(e)); }
-    if (a.account !== undefined) try { accounts.mayBegin(on, a.account); } catch (e) { out.push(`account: ${why(e)}`); }
+    if (on === "open") try { openModel(a.model!); } catch (e) { out.push(why(e)); }
+    else if (a.account !== undefined) try { accounts.mayBegin(on, a.account); } catch (e) { out.push(`account: ${why(e)}`); }
     return out.map((s) => `${a.name}: ${s}`);
   }
   const keyOf = (a: NewAgent) => `new-${a.name}`;
@@ -138,8 +152,8 @@ export function openMakeAgents(o: MakeOptions) {
     try {
       const on = a.on ?? "claude";
       chat ??= chats.create(on, a.title ?? name, keyOf(a)).id;
-      chats.set(chat, { agent: on, title: a.title ?? name, ...(a.model ? { model: a.model } : {}), ...(a.effort ? { effort: a.effort } : {}), ...(a.folder ? { folder: a.folder } : {}) });
-      if (a.account !== undefined) accounts.beginOn(on, chat, a.account);
+      chats.set(chat, { agent: on, title: a.title ?? name, ...(a.model ? { model: on === "open" ? openModel(a.model) : a.model } : {}), ...(a.effort ? { effort: a.effort } : {}), ...(a.folder ? { folder: a.folder } : {}) });
+      if (on !== "open" && a.account !== undefined) accounts.beginOn(on, chat, a.account);
       const r = messages.setAgent(chat, { handle: name, ...(a.tags ? { tags: a.tags } : {}) });
       if (!r.ok) throw new Error(r.why);
       if (a.first !== undefined) chats.send(chat, { id: `first-${name}`, text: a.first, by: COMMAND_LINE });
@@ -174,7 +188,7 @@ export function openMakeAgents(o: MakeOptions) {
     /** Make them, or with `dry` say what would be done. */
     make(raw: unknown, dry = false): Promise<MadeAll> { if (dry) return all(raw, true); const p = line.then(() => all(raw, false)); line = p.catch(() => {}); return p; },
     list: (): AgentLine[] => chats.list().map((c) => ({
-      conversation: c.id, name: messages.handleOf(c.id) ?? "", title: c.title, on: agentName(c.agent as AgentKind) ?? c.agent, model: c.model ?? "", folder: c.folder ?? "",
+      conversation: c.id, name: messages.handleOf(c.id) ?? "", title: c.title, on: agentName(c.agent as AgentKind) ?? "an open model", model: (c.agent === "open" && o.models?.().find((m) => m.id === c.model)?.model) || (c.model ?? ""), folder: c.folder ?? "",
       tags: messages.directory().find((x) => x.conversation === c.id)?.tags ?? [], state: c.questions?.length || c.approvals?.length ? "asking" as const : c.running ? "working" as const : c.queued ? "waiting" as const : "idle" as const,
     })),
     stop() { stopped = true; wake(); },

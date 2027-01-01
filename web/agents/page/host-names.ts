@@ -9,7 +9,9 @@ import { callerOf, type HostLink } from "./host-live";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 type Answer = Awaited<ReturnType<ReturnType<typeof callerOf>["call"]>>;
-const DAYS = [1000, 10_000, 50_000, 100_000], num = (n: number) => n.toLocaleString("en");
+/** any number of them */
+const ANY = -1;
+const DAYS = [ANY, 1000, 10_000, 50_000, 100_000], num = (n: number) => (n === ANY ? "Any number" : n.toLocaleString("en"));
 /** The switches, each saved as it's pressed. `read`: what the host says they are now. */
 export function agentsMay(link: HostLink) {
   const host = link.record.name, h = callerOf(link), note = el("small", { className: "ha-note" });
@@ -46,7 +48,7 @@ export function agentsMay(link: HostLink) {
       if (gone) toast(`${gone} held ${gone === 1 ? "message" : "messages"} couldn't be delivered any more.`, 6000);
     });
   };
-  day.onchange = () => { const v = Number(day.value); save({ box: day }, "messages a day", () => h.call("messages.limit", { day: v }), () => { most = v; near = ""; }); };
+  day.onchange = () => { const v = Number(day.value); save({ box: day }, "messages a day", () => h.call("messages.limit", { day: v === ANY ? null : v }), () => { most = v; near = ""; }); };
   return {
     el: el("dd", { className: "hp-agents" }, reads.row, holds.row, note),
     /** its switches, to go to */
@@ -64,9 +66,10 @@ export function agentsMay(link: HostLink) {
       const now = m.result as { paused?: unknown; held?: unknown; day?: unknown; taken?: unknown } | undefined, may = (x.result as { agents?: unknown } | undefined)?.agents;
       if (!now || typeof may !== "boolean") { note.textContent = `Not read from ${host}: ${why(now ? x : m)}.`; return; }
       note.textContent = ""; read = may; held = now.paused === true; wait = Array.isArray(now.held) ? now.held.length : 0;
-      most = Number.isSafeInteger(now.day) && (now.day as number) > 0 ? now.day as number : 0;
-      const by = (Array.isArray(now.taken) ? now.taken as { place?: unknown; sent?: unknown }[] : []).filter((x) => typeof x?.place === "string" && Number.isSafeInteger(x.sent) && (x.sent as number) >= most * 0.8);
-      near = most ? by.map((x) => `${num(x.sent as number)} came from ${x.place} in the last 24 hours.`).join(" ") : "";
+      most = now.day === null ? ANY : Number.isSafeInteger(now.day) && (now.day as number) > 0 ? now.day as number : 0;
+      const all = (Array.isArray(now.taken) ? now.taken as { place?: unknown; sent?: unknown; slow?: unknown }[] : []).filter((x) => typeof x?.place === "string");
+      const by = all.filter((x) => most > 0 && Number.isSafeInteger(x.sent) && (x.sent as number) >= most * 0.8), slow = all.filter((x) => Number.isSafeInteger(x.slow));
+      near = most ? [...by.map((x) => `${num(x.sent as number)} came from ${x.place} in the last 24 hours.`), ...slow.map((x) => `Those from ${x.place} have come slower since ${new Date(x.slow as number).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: there are more than 300 a minute.`)].join(" ") : "";
       draw();
     },
   };

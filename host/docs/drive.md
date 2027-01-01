@@ -6,7 +6,7 @@ person turns it on. The host is the only writer: the copy follows the folder, ne
 
 The parts: `host/src/drive/` (the host), `web/cloud/hostdrive/` (the site's account side, the same code on the hosted
 site and on a self-hosted one), `web/cloud/store/` (the store, sb-store), and the page's
-part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,host-copy}.ts`.
+part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,copy-keys,host-copy}.ts`.
 
 ## Who makes the volume, who holds its key
 
@@ -20,7 +20,7 @@ part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,h
    its holder ask for short-lived write access to that one volume. The site keeps the grant's SHA-256 only.
 3. The browser hands the site's address, the volume and the grant to the host over their paired, end to end encrypted
    channel (`drive.on`). The host asks for its first credentials before it keeps anything: refused, or the site not
-   reached, nothing is on, and the page has the site take the grant back.
+   reached, nothing new is on, and the page has the site take the grant back: what was on before goes on.
 4. The host makes the volume's password (32 random bytes), and keeps it and the grant in `drive/drive.json` in its state
    folder (0600). The password never goes to the site.
 
@@ -29,32 +29,92 @@ part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,h
 - **The host writes** with credentials the site mints for its grant (`POST /api/drive/v1/token`): this volume only,
   short-lived, no deleting. They're in memory only: given to the saving process on its standard input, never in a file,
   an argument, an environment variable or a log line. An agent's process and tools are never given any of it.
-- **The browser reads** through the site, by the person's session (`GET /api/drive/v1/object?host=…&key=…`): the
+- **No plan now**: the site refuses the host's grant with a 503 whose JSON has `room: {max, reading_only: true}`. The host
+  stops with `why: "reading"`, keeps the grant, and asks again by itself, at most half an hour apart, so what has changed is
+  saved once there's a plan again. The saved copy stays, to be opened, restored or deleted. `GET /api/drive/v1/hosts` may
+  have the same `room`, with `used` and its `parts`; a number that's missing isn't known, and none is shown for it.
+- **Room in parts**: the host says `{"parts": true}` in its request. A site that gives an account's room in parts answers with
+  `may_add`, the bytes that may be added with this access. When the store says it's full, the host asks for the next part at
+  once and goes on with the same save; when there's none, or less than what didn't fit needs, it stops with `why: "full"`
+  and `whose` (`"account"`, or `"computer"`: the person's own limit for this computer), and asks again at most half an hour
+  apart, sending nothing meanwhile. What only goes, or has another
+  name now, is saved all the same, beside what waits; a file that waits under another name, or as a copy of the same size,
+  keeps what was saved of it. A site that answers without `may_add` is as before.
+- **Not finished**: a save goes in steps, and each leaves a version that opens whole. One that stops in between leaves some
+  files new and others from before: the status has `mixed`, also after a restart, until a save ends, and nobody calls it saved.
+- **The browser reads** through the site, by the person's session and, where the account has a key chain, as one of its
+  devices (`GET /api/drive/v1/object?host=…&key=…`): the
   site has the read access, and the browser never holds a store credential. The bytes are ciphertext.
 - **The browser's key**: a paired browser asks the host for the password (`drive.access`) while the host is on, and keeps
-  it on this device, sealed with a key that can't be exported. It's forgotten with the host, and at sign-out. A browser
-  that never met the host can't open its folder; passing the key on through the account's key chain is for later.
+  it on this device, sealed with a key that can't be exported. It's forgotten with the host, and at sign-out.
+- **The account's key chain**, where the account has one (Settings, "Browsers and recovery"): a paired browser that has
+  the account's keys seals the password under them too (`hostlink/copy-keys.ts`), as My files' own key is kept: a row at
+  the site for each time the keys changed (`web/workspace/e2e/volume-key.mjs`), signed by the browser. Every approved
+  browser opens the copy with it, whether it ever met the host or not, and so does one that came in with the recovery
+  code. When a browser is removed, or the code replaced, it's sealed again for those that stay. What is sealed names the
+  host it's for (`e2e/host-secret.ts`): it opens as that host's copy only, and never as a key of anything browsers write
+  to. The site takes such a row for the account's own copies only, with a sign-in confirmed in the last 15 minutes; until
+  then the page says that only paired browsers open the copy, and asks. The rows go when the copy is deleted. An account
+  without a key chain: nothing of this, only paired browsers open its copies.
 
 ## What the server can see
 
-That this account has a host with this id, when it saves, from which address, how many objects of which size, and which
-objects a browser reads. Not the folder's name, any file's name, size or bytes: everything stored is encrypted and
+That this account has a host with this id, when it saves, from which address, how many objects of which size, which
+objects a browser reads, and how many times the copy's password is sealed under the account's keys, never what's in
+there. Not the host's name, the folder's name, any file's name, size or bytes: everything stored is encrypted and
 authenticated (the restic v2 format) with keys made on the host. A server that lies can withhold the newest version or
 show an older one; it can't change a file. Each version has its time inside it, later than that of the one before, so an
-older one under a newer number is known for what it is. The browser refuses a version older than one it has seen, in any of
-its tabs, also where the site says that nothing changed since. A host doesn't put one back that's older than the browser
-knows of; the host that saved it goes by its own last save, too.
+older one under a newer number is known for what it is, and a newer one under a lower number too: a site that was put back to an
+earlier state gives numbers a second time. The browser asks before it opens a version older, by that time, than one it has seen
+in any of its tabs, also where the site says that nothing changed since; or another one of the same time; or one with a lower
+number, where no time is known. The person's yes ("Open the older copy…") is for that version alone, while the page is open; what was seen
+stays remembered. A host doesn't put one back that's older than the browser
+knows of; the host that saved it goes by its own last save, too. It says which one it is, and with the person's yes for that one puts it into a new
+or an empty folder. A version's time is the latest of the host's clock, one more than the time of the version before it, and one more than that
+of the last one this host saved, which it remembers when it's started again.
+
+What a copy is of (the host's name, the folder, the home folder) and its number and time are sealed in HEAD with the
+copy's password, bound to that version (`host/src/drive/about.ts`): a browser that never met the host goes by it, and
+notes the newest time it has seen for each host. One that's older isn't opened unless the person says so, and Files says that there is one. A browser that never saw
+this host's copy before has nothing to compare with: it shows the time that's inside the copy, for the person to judge.
 
 ## When something is lost
 
 - **A stolen host**: "Turn off" in the page (it needs only the site) ends the host's access.
 - **A removed host** (forgotten in the browser): the page asks whether to delete the saved copy too. Kept, it still takes
-  its place at the site, and opens only in another browser paired with that host.
-- **The host and every paired browser** (or a sign-out in each): the password was only there, so nobody can open the
-  copy, the site's owner included.
+  its place at the site, and opens in the other browsers paired with that host, and with the account's keys in this one.
+- **The host and every browser**: with a key chain, a new browser and the recovery code open the copy, and it can be put
+  back on another host. Without one (or without the code) the password was only there, so nobody can open the copy, the
+  site's owner included.
+- **A browser removed from the account**: nothing is sealed for it any more. The password of a copy it had stays the
+  same: to change that too, delete the saved copy and save again.
 - **A sign-out everywhere** ends what was given for putting a copy back, too. A host that saves its folder goes on: "Turn
   off" ends that.
-- **A signed-out browser** has no session, so it reads nothing from the site, and the kept password is gone from it.
+- **A signed-out browser** has no session, so it reads nothing from the site, and the kept password is gone from it. What
+  it was given for putting a copy back ends with the sign-out: a restore it started that still runs stops, and is started
+  again from the page. What another browser was given goes on.
+  What a removed browser was given ends with its removal. If that can't be written down just then, it's made up for at the
+  next request for the copy, or by the daily job: what is given to a browser names its device, and the key chain is asked.
+- **A browser removed from the account's devices** (where the account has a key chain) reads, changes and deletes nothing
+  of the copies, also while it is signed in, and after it signs in again: the site asks for one of the account's devices
+  each time, and when it can't be checked, that's a refusal. What was given for putting a copy back ends then too. Only
+  "Turn off" is done for the sign-in alone, so that a stolen host can be stopped from any browser.
+  The copy's password stays the same: if you removed a browser that could open a folder saved in Cloud, sign out
+  everywhere, then turn saving off for that folder, delete the copy and save again: that gives it a new password.
+- **The host's own signature.** The site gives a host access for its grant and a
+  signature by the key that its id is made of: `POST /api/drive/v1/token` with `Bearer hk_…` (the grant with those two
+  letters) is answered 401 with `{code: "sign", challenge}`, and asked again with `{pub, challenge, sig}`. Signed is
+  `sb-drive/1 access <site's origin> <host> <volume> <sha256 of "hk_…", hex> <challenge>`, Ed25519; `pub` and `sig` are
+  unpadded base64url. The site's origin is the one in its settings; a site without one takes no signatures. A challenge is for one use within 2 minutes; the answer to a late or used one is a new one. From the
+  first good signature on, the grant alone gives nothing, so what a browser handed over is of no use to anyone but that
+  host. That holds for as long as the copy is there, through "Turn off" and "Turn on": the answer is then 403 with the code
+  `program`. Put back to an older program after it signed, it saves again once it's updated. A host whose program never
+  signed goes on with the grant alone on a site that takes that (`DRIVE_OLD_HOSTS`) and doesn't remove old versions, and gets the same 403 on any other.
+- **A device removed from the account's key chain** ends saving by each host that doesn't sign, as whoever was handed such a
+  grant can use it: the list says `ended: "removed"` of those, and saving is turned on again there. Hosts that sign go on.
+- **Turned on again**, a host's folder gets a new grant. The one before, and what was given out under it, ends as
+  the host first uses the new one. If the host refuses, or doesn't use it within 15 minutes, the new one lapses and
+  saving goes on as it was; the page says so. "Turn off" ends both.
 - **A removed device** (unpaired at the host): to be sure it can't open the copy, turn off, delete the saved copy, and
   turn on again (a new volume, a new password).
 - **Agents on the host** run as the person's own user (files/place.ts says what that means): isolation from the host's
@@ -78,6 +138,7 @@ its place below the home folder, its files open read only and can be downloaded.
 - A file is fetched in the store's own objects, up to 16 MB each, even when the file is small; what was fetched is kept
   in memory (48 MB at most) while the page is open.
 - When the copy was saved, as the host's line says it before the copy is opened, is the site's word.
+- The copies of hosts that aren't paired with this browser have a place there too, when the account's keys open them.
 - Where the site has no place for hosts' folders, or not for this account, nothing of all this is shown, also when a host
   has a folder saved.
 
@@ -131,6 +192,32 @@ by the file's size and time. Not covered: names exchanged among files of more th
 file that was saved, and files of one size and time that were exchanged by copying.) Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
 fails, it waits longer each time, up to half an hour.
 
+**Deleted by hand.** What's gone from the folder stays in the newest version for a day (`AWAY_MS`, counted only while the
+host looks: not the days it was off, nor what a changed clock says). It may be a disk that isn't connected, or a program
+that makes the folder again. Then a few files go from the copy. Much stays until the person has said what's to be done:
+1,000 files, 100 MB, half of the copy's files (3 at least) or half of its bytes (1 MB at least), all that's gone since the
+last question taken together. The status has it as `away`: `asks` with the question's number `n`, `waits` (less than a
+day), `kept` (only in the copy, by the person's word). `drive.gone` says the word. No answer: it stays, and counts as
+room. At once go: a file that has only another name now (which file it is, its size and its time are the same), one that the
+walk left out by a rule, or that's in a folder it left out, and one whose place a folder or file has taken. One that's there again by
+the time the save looks, and that its walk didn't see, stays, and the host looks again. "Save it empty" is said of what's gone at
+the next look (within ten minutes): that goes, also when that save has no room for the rest; what's gone later waits its day, and
+what the person chose to keep only in Cloud stays. Where the host's list was lost, and it had asked or been told to keep
+something, what's gone is asked about, and nothing goes by itself. Tried in `test-drive-gone.mjs` and
+`test-drive-host.mjs`. A host before this one, started on the same folder again, takes out what's gone, as it always did.
+
+**Nothing is left out in silence.** `left.bigs` has the largest 50 files over 64 MB with their sizes, `left.out` everything
+else by reason (.git, made by a program, the person's own list, a home folder's settings, the host's own folder, a desktop's own files,
+links, unreadable, too many for one list) with how many and the first 50 names of each.
+
+A folder with nothing at all in it is saved as one, and leaves the copy when it's gone or gets something in it. One with only
+what's never saved in it isn't such a folder. They count for how long a folder's list is and how many entries a copy has; where
+there's no room for all of them, none is saved, the files are, and the status says how many (`left.empty`). HEAD says `empty: 1`
+when they're in the copy, 0 when there was no room. Until the save's last step HEAD says `unfinished: 1`, with `empty: 0`. A file that was seen and is gone when it's to be read may be elsewhere by now, as when git packs a repository: then the folder is looked at once more in the same save. So it is when a repository changed since the look began: a commit, a new pack, refs that were packed. Where that happens again in the second look, `unfinished` stays until the next save. A program from before this drops that mark when it saves, and leaves those
+folders in the copy as they are; the next save by a newer one reads from the copy which there are. (Such an older program can't
+save a file whose path is one of theirs: it says that the save failed.) This needs a core that takes `folder` in a change.
+A folder that has nothing in it any more, but files that stay in the copy for now ("Deleted by hand" above), is saved as an empty one when they go.
+
 A folder that is gone or empty, when it had files, isn't taken as "everything was deleted": the save stops and says so
 (a disk that isn't mounted looks like this). So does one that finds versions at the site and no HEAD that names the last,
 whatever this host knows of them, before anything is written there. Only a first save that was cut off leaves that by
@@ -165,10 +252,19 @@ neither. The saving process does the work, at 5 MB/s at most.
   are read.
 - It's done once every file, every folder it's in and those above them are written out to the disk, and, for this host's own copy, once that
   is written down in the host's own folder.
+- Folders with nothing in them come back too. A copy whose HEAD doesn't say `empty: 1` may not have them all, and the page says so once it's
+  back. Where HEAD says `unfinished: 1`, the last save isn't over, and the page says that files may be missing.
+- A repository isn't one without its folders `refs` and `objects`. Where the copy doesn't have them, they're made, and that is said, if nothing else of it is
+  missing as far as the copy shows: every file it has is back, the save was over, and it has its packed refs, or a commit in HEAD, with objects; or it has
+  nothing yet, neither objects nor an index nor logs. And what its own files name has to be there: each pack with its list, the packs that
+  `objects/info/packs` names, the commits of its refs where there's no pack, and for each log the ref as its last line says. In any other case nothing is made, and it's said to be incomplete.
 - Bytes, times and permission bits come back; what wasn't saved (links, big files, `node_modules`) doesn't.
 - Nothing is written among a home folder's settings, whether the folder chosen is the home folder, one above it, or a
   link to either. They're counted and named; a folder among them can't be chosen. In any other folder they come back.
-- A name in the copy that isn't one, an older version than the last one known of: refused.
+- A name in the copy that isn't one: refused. So is a version older, by the time inside it, than the last one that the browser or this
+  host knows of, or another one of that very time (by its number only where no time is known): the status says `why: "older"` and
+  which one it is (`asks`: its name, its time and its copy's `volume`). With that name as `older`, for the person's own yes, that one version is put
+  back all the same, into a new or an empty folder only.
 - This host's own copy, put back into the folder it saves: from the moment that's asked for, nothing is saved from there
   until the copy is whole again, since what isn't back yet would be taken for deleted. So also when it was stopped, never
   began, couldn't write a file, or the host was stopped or started again, at any moment. The status says `restore` as the
@@ -178,7 +274,7 @@ neither. The saving process does the work, at 5 MB/s at most.
 - The host it's put back on doesn't go on saving there: only the host that made a copy writes to it. A host that takes
   another's place is turned on by itself, with a copy of its own.
 - It takes a browser that has the password: one that was paired with the host that saved it, and hasn't signed out or
-  forgotten it.
+  forgotten it, or one that has the account's keys.
 
 ## At the storage limit
 
@@ -191,7 +287,10 @@ nothing prunes them yet. Until then, room is made by deleting the saved copy and
 ## Turning it off, deleting
 
 Pause stops saving and keeps everything. Turn off ends the host's access as well; the saved copy stays, readable from
-the browsers that have its key. Delete removes the copy from the store; a write that was on its way then is waited for, by
+the browsers that have its key. Delete ends the saving at once, and the copy goes seven days
+later: until then it's read and put back as before, and "Keep it" takes that back (saving stays off until it's turned on again). In an account with a
+key chain the browser signs the request, and one that came in with a recovery code can't ask for it in its first week. Then the copy is removed from the
+store, and what opens it from the account's keys; a write that was on its way then is waited for, by
 the site's daily job, before the copy counts as gone. When the store can't be told, the site says so and keeps note of it:
 the same asked again, the host's next access or the daily job tells it. Deleting the account deletes every host's copy,
 also while this is turned off for the site. Deleting everything one has shared doesn't: the account goes on, and so do they.
@@ -217,8 +316,16 @@ A HEAD lists the repository's index files, one more at each step. Past 200 the h
   - `DRIVE_STORE_URL`: that Worker's public address, which hosts send to (its own `PUBLIC_URL`);
   - `DRIVE_STORE_ADMIN`: a secret of the site, `<id>:<base64url key>`, the same entry (32 random bytes, a new one);
   - `DRIVE_LIMIT`: a rate limit binding with a namespace of its own, 5 in 60 seconds (new copies per account);
+  - `DRIVE_HOST_LIMIT`: another, 30 in 60 seconds (a host's requests for access, per grant);
+  - `DRIVE_OLD_HOSTS`: left unset. With `1`, as a self-hosted site has it, hosts whose program doesn't sign yet are served;
   - `DRIVE_ACCOUNTS`: `*`, or the accounts that may use it (taken away, this is off, and what was being deleted still
-    goes; without the others above that waits till they're back); and, if 20 GB a host isn't right, `DRIVE_BYTES`;
+    goes; without the bindings and the key above that waits till they're back); and, if 20 GB a host isn't right, `DRIVE_BYTES`;
+  - an account that may save no more (taken out of that list; or, with `MY_FILES_PLANS` `1` and `*` in it, without a plan) still
+    lists, opens, restores and deletes its copies, and its computers read a copy that is held or take that back. Nothing new is saved or
+    held: 403 or 503 with `room: {max, reading_only: true}`, and the grants stay. So don't leave the list empty while a
+    copy is held here: put an account in it, or anything that is none;
+  - `DRIVE_READS_STAY`: `1` once the site keeps to that, and deletes nothing of such an account before the days it was told
+    are over. Without it no folder leaves its computer for its copy here (`final` answers 409 `later`);
   - migrations `0025_host_drives.sql` and `0026_host_drive_restore.sql` on the share database.
 
 ## The host's verbs
@@ -231,9 +338,11 @@ agent.
 | `drive.status {}` | on or off, the folder, the state, the last save, what was left out; stopped by folders with too many files: which (`full`) |
 | `drive.reach {site}` | whether the host reaches that site, and it's one that takes hosts' folders; 5 s at most |
 | `drive.look {folder, git?, skip?}` | how many files and bytes would be saved, which folders have too many files when the last save stopped for them (`full`), and which to leave out so that the rest fits (`leave`); reads no file, sends nothing |
-| `drive.on {folder, site, volume, grant, …}` | start saving this folder there |
+| `drive.on {folder, site, volume, grant, …, seal?}` | start saving this folder there; with `seal`, the password is made, nothing is saved yet and no access to write is asked for, and `drive.json` keeps the grant apart, under `waits`: the state is `stopped`, `why: "seal"`, also after a restart, and `drive.save` is refused |
+| `drive.sealed {volume, grant?}` | a browser has sealed that copy's password for the account: the first save begins, with `grant` if there's a newer one (the site forgets one that isn't used for 15 minutes; also when the first save ended for that). `seals` in the status says that the host has this |
 | `drive.set {paused?, git?, skip?, rate?}` | pause or go on; what is left out; how fast |
 | `drive.save {emptied?}` | save now; `emptied`: the folder is empty on purpose, or the rest of its copy isn't wanted back |
+| `drive.gone {keep, n}`, `drive.gone {keep: false, kept: true}` | the person's word on what's gone from the folder and still in the copy: question `n`, or what they had kept before |
 | `drive.access {}` | the site, the volume and its password, the folder and the home folder, and the number and time of the last save, for a browser to read it |
 | `drive.restore {folder, site, volume, grant, password, …}`, `drive.restoreStop {}` | put a copy into a folder here, or stop |
 | `drive.off {}` | stop, and forget the grant (the password stays, so the same copy can go on later) |

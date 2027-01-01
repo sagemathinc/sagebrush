@@ -11,7 +11,8 @@
 // then sealed for the devices that are left (sealAgain); until that is done, the dialog says that it isn't, and has a button.
 import { accountHash } from "../sync-protocol/protocol";
 import { DeviceKeys, type EpochReader } from "./e2e/device-keys";
-import { sealAgain, unfinished } from "./e2e/volume-keys";
+import { copyWaitWords } from "./hostlink/copy-waits";
+import { removeBrowser, sealAgain, unfinished } from "./e2e/volume-keys";
 import { e2eAccountOf, here } from "./e2e-here";
 
 export const EVERYWHERE_URL = "/auth/logout-everywhere";
@@ -43,6 +44,7 @@ export const oneDone = (name: string) => `Signed out “${name}”.`;
 const quoted = (names: string[]) => names.map((n) => `“${n}”`).join(", ");
 export const stillIn = (names: string[]) => `Still signed in: ${quoted(names)}.`;
 export const unsure = (names: string[]) => (names.length ? `It isn't known whether these were signed out: ${quoted(names)}.` : "It isn't known whether all your command-line devices were signed out.");
+export const KEYS_LEFT = "Nothing was changed for them: the keys of some of your files couldn't be brought along. Try again, or remove them in Browsers and recovery, in your account's menu.";
 export const NOBODY_YET = "Your browsers are still signed in.";
 export const MAYBE_BROWSERS = "Your browsers may still be signed in.";
 export const NO_DEVICES = "No command-line device is signed in.";
@@ -74,10 +76,13 @@ type Cli = { id: string; name: string };
 type Keys = Pick<DeviceKeys, "devices" | "removeDevice"> & EpochReader;
 /** What removing devices still has to do: nothing, or something that this browser can try again or can't do; or that can't be
  *  told now. "sign_in": once the person has confirmed their sign-in. */
-type Unsealed = null | "again" | "unseen" | "unread" | "sign_in";
+type Unsealed = null | "again" | "unseen" | "unread" | "sign_in" | { copies: string };
+/** …that this browser can't do: `copies`, only hosts' saved copies are left, in words */
+const cant = (u: Unsealed) => u === "unseen" || (typeof u === "object" && u !== null);
 const seal = async (keys: Keys): Promise<Unsealed> => {
   try { if (!(await unfinished(keys)).length) return null; } catch { return "unread"; }
-  const r = await sealAgain(keys).catch(() => ({ left: 1, why: "failed" }));
+  const r: Awaited<ReturnType<typeof sealAgain>> = await sealAgain(keys).catch(() => ({ left: 1, why: "failed" as const }));
+  if (!r.left && r.copies) return { copies: await copyWaitWords(r.copies) };
   return !r.left ? null : r.why === "unseen" || r.why === "sign_in" ? r.why : "again";
 };
 type Devices =
@@ -129,21 +134,21 @@ async function readDevices(account: string): Promise<Devices> {
  *  of them that are still there, and `list`: every device, both from the chain read again (`sure`); when that can't be
  *  read, `left` is the removals that weren't confirmed, and `list` what was `shown` without the confirmed ones. `tried`:
  *  whether any removal was asked for at all. `signIn`: the server wants the person's sign-in confirmed first; nothing more was
- *  asked for then. */
-async function remove(keys: Keys, ids: string[] | "all", stop: () => boolean, shown: Cli[]): Promise<{ left: Cli[]; list: Cli[]; sure: boolean; tried: boolean; signIn?: boolean; unsealed?: Unsealed }> {
+ *  asked for then. `keysLeft`: the same where some keys couldn't be brought along (device-keys.ts KeysLeft). */
+async function remove(keys: Keys, ids: string[] | "all", stop: () => boolean, shown: Cli[]): Promise<{ left: Cli[]; list: Cli[]; sure: boolean; tried: boolean; signIn?: boolean; keysLeft?: boolean; unsealed?: Unsealed }> {
   const wanted = (l: Cli[]) => (ids === "all" ? l : l.filter((d) => ids.includes(d.id)));
   let before: Cli[];
   try { before = await clis(keys); } catch { return { left: wanted(shown), list: shown, sure: false, tried: false }; }
   const gone = new Set<string>();
-  let tried = false, signIn = false;
+  let tried = false, signIn = false, keysLeft = false;
   for (const d of wanted(before)) {
     if (stop()) break;
     tried = true;
     // (gone already, by another of the person's devices: what was asked for)
-    try { await keys.removeDevice(d.id); gone.add(d.id); } catch (e) {
+    try { await removeBrowser(keys, d.id); gone.add(d.id); } catch (e) {
       const code = (e as { code?: string })?.code;
       if (code === "device_unknown") gone.add(d.id);
-      if ((signIn = code === "sign_in")) break;
+      if ((signIn = code === "sign_in") || (keysLeft = code === "keys_left")) break;
     }
   }
   let list: Cli[], sure = true;
@@ -152,7 +157,7 @@ async function remove(keys: Keys, ids: string[] | "all", stop: () => boolean, sh
   // asked too while that isn't known. Whoever removed them, and an earlier time too: "all" is asked for again until it is done)
   const out = !sure || wanted(shown).some((d) => !list.some((x) => x.id === d.id));
   const unsealed = ids === "all" || gone.size || out ? await seal(keys) : undefined;
-  return { left: wanted(list), list, sure, tried, signIn, unsealed };
+  return { left: wanted(list), list, sure, tried, signIn, keysLeft, unsealed };
 }
 
 /** Why the account's key chain couldn't be read just now, if it is that this browser isn't signed in to `account` any more
@@ -166,9 +171,9 @@ async function notSignedIn(account: string): Promise<string | null> {
   } catch { return null; }
 }
 /** What became of the devices in `r` that may still be signed in, in words. */
-const leftSaid = (r: { left: Cli[]; sure: boolean; tried: boolean }) => {
+const leftSaid = (r: { left: Cli[]; sure: boolean; tried: boolean; keysLeft?: boolean }) => {
   const names = r.left.map((d) => d.name);
-  return r.sure ? stillIn(names) : r.tried ? unsure(names) : NONE_OUT;
+  return r.sure ? stillIn(names) + (r.keysLeft && names.length ? ` ${KEYS_LEFT}` : "") : r.tried ? unsure(names) : NONE_OUT;
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => {
@@ -230,11 +235,11 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
       const confirmIt = () => el("p", {}, el("a", { href: "/auth/login?reauth=1&return=" + encodeURIComponent(location.pathname), target: "_blank", rel: "noopener", textContent: CONFIRM_IT }));
       if (signIn && list.length) kids.push(p(SIGN_IN), confirmIt());
       if (unsealed) {
-        kids.push(p(unsealed === "unseen" ? UNSEALED_UNSEEN : unsealed === "unread" ? UNSEALED_UNREAD : unsealed === "sign_in" ? SIGN_IN_FINISH : UNSEALED));
+        kids.push(p(typeof unsealed === "object" ? unsealed.copies : unsealed === "unseen" ? UNSEALED_UNSEEN : unsealed === "unread" ? UNSEALED_UNREAD : unsealed === "sign_in" ? SIGN_IN_FINISH : UNSEALED));
         const now = button(FINISH, () => void finish(keys), true);
         now.disabled = !!busy;
         if (unsealed === "sign_in" && !(signIn && list.length)) kids.push(confirmIt());
-        if (unsealed !== "unseen") kids.push(el("p", {}, now));
+        if (!cant(unsealed)) kids.push(el("p", {}, now));
       }
     }
     body.replaceChildren(...kids);
@@ -288,7 +293,7 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
     say("Finishing…");
     draw();
     unsealed = await seal(keys);
-    const why = unsealed && unsealed !== "unseen" ? await notSignedIn(host.account) : null;
+    const why = unsealed && !cant(unsealed) ? await notSignedIn(host.account) : null;
     busy = null;
     if (!unsealed) stuck = false;
     say(unsealed ? why ?? "" : SEALED, !!unsealed);

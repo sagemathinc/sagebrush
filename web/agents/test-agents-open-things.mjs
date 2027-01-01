@@ -234,13 +234,13 @@ try {
   // ---- the wakes: the words are the way to the number
   await W.act();
   const wakes = `document.querySelector("dialog.win .act-wakes")`;
-  ok("OT-wakes", await W.seen(`/^0 of 2,000 wakes used in 24 hours$/.test(${wakes}?.textContent ?? "")`), "2,000 a day until the person says otherwise", await P.ev(`${wakes}?.outerHTML`));
+  ok("OT-wakes", await W.seen(`/^0 of 20,000 wakes used in 24 hours$/.test(${wakes}?.textContent ?? "")`), "20,000 a day until the person says otherwise", await P.ev(`${wakes}?.outerHTML`));
   await C.call("sensor.budget", { raise: true });
-  await W.seen(`/of 3,000/.test(${wakes}?.textContent)`, 70_000);
+  await W.seen(`/of 21,000/.test(${wakes}?.textContent)`, 70_000);
   await W.press(wakes);
   // (in the computer's own window, the one place for it)
   const own = `document.querySelector("dialog.host-page-dlg[open] .hp-wakes")`, box = `${own}?.querySelector("input[type=text]")`;
-  ok("OT-wakes-box", await W.seen(`!!${box} && document.activeElement === ${box} && ${box}.value === "2000"`) && !(await P.ev(`!!document.querySelector("dialog.win")`)), "pressed: the computer's window, at the number a day, what was allowed for 24 hours not in it", await P.ev(`${box}?.value`));
+  ok("OT-wakes-box", await W.seen(`!!${box} && document.activeElement === ${box} && ${box}.value === "20000"`) && !(await P.ev(`!!document.querySelector("dialog.win")`)), "pressed: the computer's window, at the number a day, what was allowed for 24 hours not in it", await P.ev(`${box}?.value`));
   await P.ev(`(${box}?.select(), true)`); await P.send("Input.insertText", { text: "60000" });
   await W.press(`[...${own}.querySelectorAll("button")].find((b) => b.textContent === "Set")`);
   ok("OT-wakes-set", await W.seen(`/Saved: 61,000/.test(${own}?.innerText)`) && (await C.call("sensor.list", {})).result.budget.daily === 60_000, "as many as the person likes", await P.ev(`${own}?.innerText`));

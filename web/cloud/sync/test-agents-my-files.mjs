@@ -2,7 +2,7 @@
 // My files on the Agents page's next UI, end to end: the built page (web/dist) on two devices (headless Chromiums, each
 // its own profile and session) against the REAL /api/cloud/v1 and /api/share/me in Miniflare (test-harness.mjs
 // startCloud), each device's origin serving the built site and forwarding the rest (cloud-devices.mjs deviceOrigin):
-//   - signed in, the page makes My files (the account has none yet) and shows its recovery sheet; the Files tree's
+//   - signed in, the page makes My files (the account has none yet) and shows its recovery kit; the Files tree's
 //     place for this browser's files is "☁ My files", its line "saved";
 //   - files made in this browser before the first sign-in: they are in My files, and the notice says so; Undo: "2 files are
 //     stored only in this browser." with Move them to Cloud; moved, they go up;
@@ -117,13 +117,13 @@ try {
   await offline(a, true);
   await a.until(`navigator.onLine === false`);
   await offline(a, false);
-  await asks(a, "Your recovery sheet", 40000);
+  await asks(a, "Your recovery kit", 40000);
   const end = await a.ev(`document.querySelector("dialog.mfk[open] pre").textContent.slice(-4)`);
   await press(a, "I saved it");
   await asks(a, "Is it there?");
   await a.ev(`(document.querySelector("dialog.mfk[open] input").value = ${J(end)}, true)`);
   await press(a, "Go on");
-  ok(true, "a: signed in, no My files yet: made without a question, and its recovery sheet shown");
+  ok(true, "a: signed in, no My files yet: made without a question, and its recovery kit shown");
   // (the first account ever in this browser: what was made before is its own, said, with the way back)
   const NOTICE = `document.querySelector("#side-files-body .ft-notice")?.textContent ?? ""`, notice = (label) => a.until(`(() => { const b = [...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === ${J(label)}); b?.click(); return !!b; })()`, 30000);
   await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved" && /before signing in/.test(${NOTICE})`, 30000);

@@ -40,6 +40,11 @@ const folders = () => { try { return readdirSync(join(dir, "accounts")); } catch
 await A.call("accounts.add", { agent: "claude", name: "one" });
 ok((await open(A, "a", "one")).result?.run && await until(() => exits(A, "a")[0]?.code === 0) && (await view("one")).signedIn === true, "left alone, the terminal signs it in, and the list says so", exits(A, "a"));
 
+{
+  const w = (way) => A.call("term.open", { id: `w${way}`, ...S, signIn: { agent: "claude", id: "one", way } }), no = await w("email"), odd = await w(5);
+  ok(no.error?.data?.reason === "refused" && odd.error && !odd.result && (await w("console")).result?.run && await until(() => exits(A, "wconsole")[0]?.code === 0), "a way of the program's own is taken, another is refused", { no, odd });
+}
+
 // ================= signed out while it's being signed in again, in two browsers
 {
   const n = pids().length;

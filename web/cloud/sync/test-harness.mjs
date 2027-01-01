@@ -10,6 +10,8 @@
 //   SQLite, D1, R2, the accounts' plans through the test entry's plan seam), listening on a local port so
 //   that a browser page's socket can be proxied to it.
 import { readdirSync, readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -212,6 +214,9 @@ export class SyncVolume extends Volume {
   born = Date.now();
   async testBorn() { return this.born; }
   async testFailCopy() { this.failCopy = true; }
+  /** (its account can't be asked, until told otherwise) */
+  async testNoAccount(a) { this.noAccount = a.on; }
+  accounts() { return this.noAccount ? null : super.accounts(); }
   // (the next get throws, as a transient bucket failure)
   async testFailGet() { this.failGet = true; }
   // (the alarm late, for as long as a test says)
@@ -353,29 +358,49 @@ export class SyncVolume extends Volume {
 // (cloud: true adds the cloud volumes' bindings, web/cloud/sync/cloud-route.ts: the bucket, the volume objects, the flag)
 // (outbound: answers the Worker's own fetches, e.g. A4's stand-in for R2's S3 endpoint)
 // (bindings: more plain bindings for the Worker, e.g. A2's R2_* signing values in tests)
-export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false, bindings = {}, limits: rates = {}, outbound } = {}) {
+// (services: more Workers beside it, each bound to it by its name, with the same database: {NAME: its module's text})
+/** For `edit`: a host signs for the address it was paired at, which is each browser's own here (cloud-devices.mjs deviceOrigin), so that is
+ *  the site's to it. That a site takes no other address than its own is in hostdrive/test-drive-device.mjs. */
+export function deviceAddress(script) {
+  const own = "env.SITE_ORIGIN || env.AUTH_ORIGIN;", n = script.split(own).length - 1;
+  if (n !== 1) throw new Error(`deviceAddress: ${n} places in the Worker name the site's address`);
+  return script.replace(own, `req.headers.get("x-device-origin") || ${own}`);
+}
+// (drives: true adds hosts' folders, web/cloud/hostdrive, with the store's own Worker beside it, under /store)
+export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0, cloud = false, drives = false, bindings = {}, limits: rates = {}, outbound, services = {}, edit = (script) => script } = {}) {
   if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("startCloud: name the accounts to allowlist");
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
+  if (drives && !port) port = await new Promise((res) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port: p } = s.address(); s.close(() => res(p)); }); });
+  const key = () => randomBytes(32).toString("base64url"), admin = key(), store = `http://127.0.0.1:${port}/store`;
   const limits = { storage_bytes, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 30 } };
-  const options = (at, more = {}) => convertV4MiniflareOptions({
+  // (`folders`: with the store for hosts' folders and every setting of it)
+  const options = (at, more = {}, folders = drives) => convertV4MiniflareOptions({
     host: "127.0.0.1",
     port: at,
     workers: [
+      ...(folders ? [
+        { name: "front", modules: true, compatibilityDate: "2026-10-01", serviceBindings: { SYNC: "sync", STORE: "store" },
+          script: `export default { fetch: (r, env) => (new URL(r.url).pathname.startsWith("/store/") ? env.STORE : env.SYNC).fetch(r) };` },
+      ] : []),
       {
         ...(cloud ? { modules: [
           { type: "ESModule", path: "cloud.mjs", contents: cloudEntry },
-          { type: "ESModule", path: "entry.mjs", contents: buildEntry() },
-        ] } : { modules: true, script: buildEntry() }),
+          { type: "ESModule", path: "entry.mjs", contents: edit(buildEntry()) },
+        ] } : { modules: true, script: edit(buildEntry()) }),
         compatibilityDate: "2026-10-01",
         d1Databases: ["SHARE_DB"],
         r2Buckets: cloud ? ["SHARE_BUCKET", "CLOUD_BUCKET"] : ["SHARE_BUCKET"],
         name: "sync",
         ...(outbound ? { outboundService: outbound } : {}),
-        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}), ...bindings, ...more },
+        serviceBindings: { ...(folders ? { DRIVE_STORE: "store" } : {}), ...Object.fromEntries(Object.keys(services).map((n) => [n, n.toLowerCase()])) },
+        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(","), ...(cloud ? { CLOUD_VOLUMES: "1", SYNC_URL_KEY: "cloud-url-key", SYNC_TEST_PIN_MS: "60000" } : {}), ...(folders ? { DRIVE_STORE_URL: store, DRIVE_STORE_ADMIN: `site:${admin}`, DRIVE_ACCOUNTS: "*", DRIVE_OLD_HOSTS: "1" } : {}), ...bindings, ...more },
         durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true }, ...(cloud ? { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true } } : {}) },
-        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } }, ...rates },
+        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } }, ...(folders ? { DRIVE_LIMIT: { namespace_id: "1102", simple: { limit: 1000, period: 60 } }, DRIVE_HOST_LIMIT: { namespace_id: "81199", simple: { limit: 1000000, period: 60 } } } : {}), ...rates },
       },
+      ...Object.entries(services).map(([n, script]) => ({ name: n.toLowerCase(), modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"] })),
+      ...(folders ? [{ name: "store", modules: true, script: buildEntry("../store/worker.ts"), compatibilityDate: "2026-10-01", r2Buckets: ["BUCKET"], durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
+        bindings: { STORE_KEY: key(), ADMIN_KEYS: `site:${admin}`, BASE_PATH: "/store", PUBLIC_URL: store, CREATE_PER_MIN: "1000", BUCKET_JURISDICTIONS: { sb: "none" } } }] : []),
     ],
   });
   const mf = new Miniflare(options(port));
@@ -395,7 +420,7 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0,
     signIn: (account_id) => signIn(account_id, url),
     enable: (cookie) => fetchAt(url, "/api/sync/v1/enable", { method: "POST", headers: { cookie, origin: url, "content-type": "application/json" }, body: "{}" }),
     socket: makeSocket(fetchAt, url, (id) => id.slice(id.indexOf("_") + 1)),
-    rebind: (more) => mf.setOptions(options(Number(new URL(url).port), more)),
+    rebind: (more, folders) => mf.setOptions(options(Number(new URL(url).port), more, folders)),
     stop: () => mf.dispose(),
   };
 }

@@ -13,7 +13,7 @@
 //     lapses CLAIM_MS after its agent's last word in the thread, or when that conversation is removed.
 //   - Nothing that looks like a credential is kept (secrets.ts); a known key of 8 to 15 characters is masked in a title or
 //     a text, and refused in a name. One learned later is masked in all there is, names too, as it's read. A conversation
-//     that posts too much is stopped, and told so.
+//     that posts very much goes on slowly, and is told when its next one can go.
 // Kept in <host>/board/threads/<id>.json (a versioned state file per thread, written before memory changes), each with the
 // host's MAC: a file changed outside the host is shown as such and takes no more posts. What each conversation was already
 // told of is in <host>/board/told.json.
@@ -24,6 +24,7 @@ import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 import { everywhere } from "../global/everywhere.ts";
+import { lately, MEANWHILE, nextAt, SLOW_MS, when } from "../pace.ts";
 import { CLAIM_MS, NO_START } from "../global/records.ts";
 import { askedIn, askedSince, type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, namesIn, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
 
@@ -43,6 +44,8 @@ export const SCOPE_RE = /^(global|host|group:[a-z0-9][a-z0-9_-]{0,39})$/;
 /** the person's word on a global thread is signed, which only a browser can do */
 export const PAGE_ONLY = "that thread is for every agent on every computer: post there from the board on the page, not on one computer";
 export const THREADS_MAX = 5000;
+/** …and how long one stays after it's done, or after its last post, when the board is full */
+const DONE_STAYS_MS = 86_400_000, QUIET_STAYS_MS = 30 * 86_400_000;
 const DEDUPE_MS = 20_000;
 const isAuthor = (a: any): a is Author => !!a && typeof a.conversation === "string" && (CHAT_RE.test(a.conversation) || (FAR_RE.test(a.conversation) && typeof a.place === "string")) && (a.claims === undefined || a.claims === true) && (a.handle === undefined || typeof a.handle === "string");
 const isBy = (a: any): a is By => (!!a && a.person === true && Object.keys(a).length === 1) || (isAuthor(a) && !("person" in a));
@@ -99,17 +102,17 @@ export type BoardOptions = {
   nameOf?: (conversation: string) => string | undefined;
   /** the host's own secrets: a post carrying one is refused; one shorter than 16 characters is masked in it */
   known?: () => readonly string[];
-  /** a conversation stopped for posting too much: the person is told, in it */
-  alert?: (conversation: string, text: string) => void;
   log?: (s: string) => void;
   now?: () => number;
+  /** tests: a smaller board */
+  most?: number;
 };
 export type GlobalWrite = { kind: "post" | "claim" | "done"; data: Record<string, unknown> };
 export type Board = ReturnType<typeof openBoard>;
 
 export function openBoard(o: BoardOptions) {
   const log = o.log ?? (() => {}), now = o.now ?? Date.now;
-  const dir = join(o.dir, "threads"), toldPath = join(o.dir, "told.json");
+  const dir = join(o.dir, "threads"), oldDir = join(o.dir, "old"), toldPath = join(o.dir, "told.json");
   openFolder(dir, log);
   // (JSON of the fields in one fixed order, after a label of its own: one text for one thread, and no other file of the
   //  host's can pass for it)
@@ -148,7 +151,7 @@ export function openBoard(o: BoardOptions) {
   for (const t of Object.values(told)) seq = Math.max(seq, t.n);
   /** the threads a turn on its way starts with a line about, and up to which post */
   const heard = new Map<string, { thread: string; n: number }[]>();
-  const given = new Map<string, Told>(), postsBy = new Map<string, number[]>(), alerted = new Map<string, number>();
+  const given = new Map<string, Told>(), postsBy = new Map<string, number[]>();
   /** up to which post each conversation read each thread itself */
   const read = new Map<string, Map<string, Set<number>>>();
   /** the random mark of the section each of the person's posts was last given in, by conversation */
@@ -268,7 +271,7 @@ export function openBoard(o: BoardOptions) {
     if (x.scope === "global") continue;
     const t = threads.get(x.thread);
     if (!x.doubt) seq = Math.max(seq, x.n);
-    if ((x.ended && !x.doubt && !t) || unread.has(x.thread) || t?.untrusted || t?.posts.some((p) => p.id === x.id)) continue;
+    if ((x.ended && !x.doubt && !t) || (!t && existsSync(join(oldDir, `${x.thread}.json`))) || unread.has(x.thread) || t?.untrusted || t?.posts.some((p) => p.id === x.id)) continue;
     const p: Post = { id: x.id, n: x.doubt ? seq + 1 : x.n, at: x.at, by: { person: true }, kind: "note", text: "" };
     try { save(t ? { ...t, updated: Math.max(t.updated, x.at), posts: [...t.posts, p].sort((a, b) => a.n - b.n) } : { id: x.thread, title: x.title, scope: x.scope, created: x.at, updated: x.at, posts: [p] }); } catch (e) { log(`[board] ${x.thread}: ${(e as Error).message}`); }
   }
@@ -294,7 +297,16 @@ export function openBoard(o: BoardOptions) {
   /** The thread a call names, if this conversation may see it. */
   const seen = (id: unknown, scopes: Set<string>): Thread | undefined => { const t = typeof id === "string" ? threads.get(id) : undefined; return t && scopes.has(t.scope) ? t : undefined; };
   const no = (why: string) => ({ ok: false as const, why });
-  const noThread = (id: unknown) => no(`there's no thread ${line(String(id)).slice(0, 40)}`);
+  /** One that was put away (room), as it reads now, for whoever may see it today. */
+  function away(id: unknown, scopes?: Set<string>): Thread | undefined {
+    if (typeof id !== "string" || !THREAD_RE.test(id) || threads.has(id)) return undefined;
+    let k: Kept | null = null;
+    try { k = readState(join(oldDir, `${id}.json`), THREAD_STATE); } catch (e) { log(`[board] ${(e as Error).message}`); }
+    if (!k || k.thread.id !== id || (scopes && !scopes.has(k.thread.scope))) return undefined;
+    const { untrusted: _u, ...t } = k.thread as Thread;
+    return masked({ ...t, ...(same(macOf(t), k.mac) ? {} : { untrusted: true }) }, known());
+  }
+  const noThread = (id: unknown, scopes?: Set<string>) => no(away(id, scopes) ? `thread ${id} was put away, as the board was full, and takes nothing more; nothing was posted. board_read still shows it. Start a new thread (board_post) that names ${id}` : `there's no thread ${line(String(id)).slice(0, 40)}`);
   const changed = "that thread's file was changed outside Sagebrush, so it takes no more posts: start a new one";
 
   /** Why a text isn't one the board keeps, or null. */
@@ -309,15 +321,11 @@ export function openBoard(o: BoardOptions) {
     return tooMany(who);
   }
   const said = (hit: boolean) => (hit ? { warn: MASKED } : {});
-  /** Why this conversation can't write to the board now, or null. */
+  /** Why this conversation can't write to the board now, or null: past PER_HOUR in an hour one goes every SLOW_MS (pace.ts). */
   function tooMany(who: Author): string | null {
-    const t = now(), mine = (postsBy.get(who.conversation) ?? []).filter((x) => x > t - 3_600_000);
+    const t = now(), mine = lately(postsBy.get(who.conversation), t), next = nextAt(mine, PER_HOUR, t);
     postsBy.set(who.conversation, mine);
-    if (mine.length >= PER_HOUR) {
-      if ((alerted.get(who.conversation) ?? 0) <= t - 3_600_000) { alerted.set(who.conversation, t); o.alert?.(who.conversation, `This conversation's agent posted ${PER_HOUR} times to the board within an hour, so its posts are refused for now.`); }
-      return `you've posted ${PER_HOUR} times in the last hour, the most there is: put what you have in one post later`;
-    }
-    return null;
+    return next === null ? null : `not posted: that's ${mine.length} from you in the last hour, and past ${PER_HOUR} one goes every ${SLOW_MS / 1000} seconds. The next can go ${when(next, t)}. ${MEANWHILE}, and put what you have in one post`;
   }
   const counted = (who: Author) => { postsBy.get(who.conversation)!.push(now()); };
   const kindOf = (k: unknown): PostKind | null => (k === undefined ? "note" : (POST_KINDS as readonly unknown[]).includes(k) ? (k as PostKind) : null);
@@ -326,18 +334,28 @@ export function openBoard(o: BoardOptions) {
   /** The same words again from the same conversation within seconds: a retried call, not a second post. */
   const again = (t: Thread, who: Author, text: string, kind: PostKind, reply = false) => t.posts.find((p) => convOf(p.by) === who.conversation && p.text === text && p.kind === kind && recent(p.at) && !(reply && kind === "note" && askedSince(t.posts, p.id)));
 
-  const full = `the board holds its ${THREADS_MAX.toLocaleString("en-US")} threads: reply in one there is`;
-  /** Room for one more thread: when there's none, the one that has been done or quiet longest is put in the board's old
-   *  folder (a month at least; none with a post of the person's that holds). */
-  function room(): boolean {
-    // (the global ones have a limit of their own: global/records.ts)
-    if ([...threads.values()].filter((t) => t.scope !== "global").length + unread.size < THREADS_MAX) return true;
+  /** Why a thread isn't put away now, or null; `later`: from when it may be, if nothing else happens. The global ones have a
+   *  limit of their own (global/records.ts). */
+  function stays(t: Thread, holding: Set<string>): { later?: number } | null {
+    if (t.scope === "global" || t.untrusted || holding.has(t.id) || waiting(t) || t.posts.some((p) => p.kind === "proposal" && !p.decided)) return {};
+    // (one that isn't done, claimed or not: quiet for a month, and a claim is over long before)
+    const from = t.done ? t.done.at + DONE_STAYS_MS : t.updated + QUIET_STAYS_MS;
+    return from <= now() ? null : { later: from };
+  }
+  /** Room for one more thread; else why there's none. When it's full one is put in the board's old folder, as it is: of
+   *  those that are done the one done longest, else the one that's quiet longest. (This, and what's posted, each run to
+   *  their end before anything else does: a post is in its thread before that is put away, or finds it gone.) */
+  function room(): string | null {
+    if ([...threads.values()].filter((t) => t.scope !== "global").length + unread.size < (o.most ?? THREADS_MAX)) return null;
     const holding = new Set((o.person?.all() ?? []).filter((x) => x.doubt || o.person!.holds(x)).map((x) => x.thread));
-    const old = [...threads.values()].filter((t) => t.scope !== "global" && ["done", "quiet"].includes(stateOf(t)) && t.updated < now() - 30 * 86_400_000 && !holding.has(t.id)).sort((a, b) => a.updated - b.updated)[0];
-    if (!old) return false;
-    try { mkdirSync(join(o.dir, "old"), { recursive: true, mode: 0o700 }); renameSync(join(dir, `${old.id}.json`), join(o.dir, "old", `${old.id}.json`)); } catch (e) { log(`[board] ${old.id} couldn't be put away: ${(e as Error).message}`); return false; }
+    let later = Infinity;
+    const free = [...threads.values()].filter((t) => { const why = stays(t, holding); later = Math.min(later, why?.later ?? Infinity); return !why; });
+    const old = free.sort((a, b) => Number(!a.done) - Number(!b.done) || (a.done && b.done ? a.done.at - b.done.at : a.updated - b.updated))[0];
+    const full = `the board holds its ${THREADS_MAX.toLocaleString("en-US")} threads, and none can be put away now`, instead = "Reply in a thread there is, or end one of yours that's over (board_done)";
+    if (!old) return `${full}${later < Infinity ? `: the next one can ${when(later, now())}` : ""}. ${instead}`;
+    try { mkdirSync(oldDir, { recursive: true, mode: 0o700 }); renameSync(join(dir, `${old.id}.json`), join(oldDir, `${old.id}.json`)); } catch (e) { log(`[board] ${old.id} couldn't be put away: ${(e as Error).message}`); return `the board is full, and an old thread couldn't be put away (${(e as NodeJS.ErrnoException).code ?? "error"}). ${instead}`; }
     threads.delete(old.id);
-    return true;
+    return null;
   }
   /** Start a thread. `like`: open threads whose titles say nearly the same. */
   function post(input: { title?: unknown; text?: unknown; scope?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; like: Thread[]; warn?: string }> {
@@ -361,7 +379,8 @@ export function openBoard(o: BoardOptions) {
     });
     const twin = like.find((t) => t.title.toLowerCase() === (title as string).toLowerCase());
     if (twin) return no(`there's an open thread with this title, ${twin.id}: read it (board_read) and reply there`);
-    if (scope !== "global" && !room()) return no(full);
+    const full = scope === "global" ? null : room();
+    if (full) return no(full);
     const p = make(who, kind, text as string);
     const t: Thread = { id: newId("t"), title: title as string, scope, created: p.at, updated: p.at, posts: [p] };
     const kept = keep(t, [{ kind: "post", data: { post: p.id, title, kind, text: p.text } }], who);
@@ -372,7 +391,7 @@ export function openBoard(o: BoardOptions) {
 
   function reply(id: unknown, input: { text?: unknown; kind?: unknown }, who: Author, scopes: Set<string>): R<{ thread: Thread; post: Post; warn?: string }> {
     const t = seen(id, scopes), kind = kindOf(input.kind);
-    if (!t) return noThread(id);
+    if (!t) return noThread(id, scopes);
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
     if (t.untrusted) return no(changed);
     if (named(who, t.scope)) return no(NAMED);
@@ -392,7 +411,7 @@ export function openBoard(o: BoardOptions) {
   /** Take a thread's task (or renew one's claim, or give it back): one agent at a time. */
   function claim(id: unknown, who: Author, scopes: Set<string>, release = false): R<{ thread: Thread; until?: number }> {
     const t = seen(id, scopes);
-    if (!t) return noThread(id);
+    if (!t) return noThread(id, scopes);
     if (t.untrusted) return no(changed);
     if (t.done) return no(`it's done: ${nameOf(t.done.by)} said so`);
     const c = claimOf(t), mine = c?.by.conversation === who.conversation;
@@ -417,7 +436,7 @@ export function openBoard(o: BoardOptions) {
   /** End a thread, with its result as the last post: by the agent that has it, or the one that started it. */
   function done(id: unknown, text: unknown, who: Author, scopes: Set<string>): R<{ thread: Thread; warn?: string }> {
     const t = seen(id, scopes);
-    if (!t) return noThread(id);
+    if (!t) return noThread(id, scopes);
     if (t.untrusted) return no(changed);
     if (t.done) return convOf(t.done.by) === who.conversation ? { ok: true, thread: t } : no(`it's done already: ${nameOf(t.done.by)} said so`);
     const c = claimOf(t);
@@ -669,7 +688,8 @@ export function openBoard(o: BoardOptions) {
     // (a call sent again as its answer was lost: the one there is)
     const twin = o.person.all().find((x) => x.text === text && x.device === by?.device && !x.ended && !x.doubt && recent(x.at) && x.until === i.until && JSON.stringify(x.to) === JSON.stringify(i.to ?? []) && JSON.stringify(x.for ?? []) === JSON.stringify(them.for ?? []) && (t ? x.thread === t.id && !askedSince(t.posts, x.id) : x.title === title && x.scope === scope));
     if (twin && threads.has(twin.thread)) return { ok: true, thread: threads.get(twin.thread)!, post: twin, ...warn };
-    if (!t && !room()) return no(full);
+    const full = t ? null : room();
+    if (full) return no(full);
     const id = t?.id ?? newId("t");
     const r = o.person.add({ thread: id, title, scope, to: them.to, for: them.for, n: seq + 1, text, until: i.until }, by);
     if (!r.ok) return r;
@@ -754,7 +774,7 @@ export function openBoard(o: BoardOptions) {
       const { claim: _c, ...rest } = t;
       try { save(rest); } catch (e) { log(`[board] ${t.id}: its claim couldn't be ended (${(e as Error).message}); it lapses`); }
     }
-    for (const m of [given, postsBy, alerted, read, marks, lost]) m.delete(chat);
+    for (const m of [given, postsBy, read, marks, lost]) m.delete(chat);
     if (!(chat in told)) return;
     delete told[chat];
     keepTold();
@@ -762,5 +782,5 @@ export function openBoard(o: BoardOptions) {
 
   /** What reads or writes posts here, once a key learned since is masked in them. */
   const fresh = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { learn(); return f(...a); };
-  return { follow, adopt, leave, latest, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, asked, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); }, /** something the person sees of a thread changed that isn't in it */ touched: told1 };
+  return { follow, adopt, leave, latest, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), away: fresh(away), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, asked, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); }, /** something the person sees of a thread changed that isn't in it */ touched: told1 };
 }

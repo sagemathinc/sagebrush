@@ -21,10 +21,7 @@ import { startTransport } from "../src/transport.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { connectClient, keyOf, newDevice, pairedClient } from "./client.mjs";
-import { b64 as fleetB64 } from "../../web/workspace/fleet/core/bytes.mjs";
-import { keyFromSeed } from "../../web/workspace/fleet/core/ed25519.mjs";
-import { e2eCore } from "../../web/workspace/e2e/core-ready.ts";
-import { hpkeDouble } from "../../web/workspace/e2e/hpke-double.mjs";
+import { account, id26 } from "./account-kit.mjs";
 import { check, freePort, tempHome, until } from "./kit.mjs";
 import { sleep, watchdog } from "./relay-kit.mjs";
 
@@ -35,7 +32,6 @@ let t = 1_800_000_000_000, n = 0;
 const now = () => t;
 const key = () => b64u(randomBytes(32));
 const hostOf = () => ({ id: b32lower(randomBytes(20)).slice(0, 26), key: key() });
-const id26 = () => `${b32lower(randomBytes(20)).slice(0, 25)}a`;
 const H = hostOf(), OF = { site: "https://sagebrush.space", account: id26(), generation: key() };
 const events = [];
 const S = (o = {}) => new Sessions({ path: join(home, `s${++n}.json`), now, host: H, onChange: (e) => events.push(e), ...o });
@@ -551,18 +547,6 @@ const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.i
 const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
 const come = async (b, o = {}) => { const device = o.device ?? newDevice(); return { device, ...(await pairedClient({ ...(o.waits ? {} : { yes: T }), ...at, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { host: real, voucher: o.voucher }) })) }; };
 // ---- the account's signed list, as its browsers make it (web/workspace/e2e)
-async function account(id = id26()) {
-  const E = e2eCore(), ctx = { aud: "https://sagebrush.space", account: id }, text = (b) => new TextDecoder().decode(b);
-  const dev = async (name) => { const seed = randomBytes(32), id = id26(), sign = await keyFromSeed(new Uint8Array(seed)), kem = await E.newKem(), s = signer(seed); return { name, id: b64u(s.pub), sign: s.sign, dev: { id, sign, kem, rec: { id, name, kind: "browser", sign: fleetB64(sign.raw), kem: fleetB64(kem.publicRaw) }, signer: E.deviceSigner(id, sign) } }; };
-  const x = { ctx, dev, chain: [], secrets: new Map(), state: null };
-  const put = async (bytes) => { x.state = (await E.applyChainEntry(x.state, bytes, ctx)).state; x.chain.push(text(bytes)); };
-  const epoch = async () => { const n = x.state ? x.state.epoch.n + 1 : 0, S = E.newEpochSecret(), commit = await E.epochCommit(S, ctx.account, n); let keyring = null; if (n) { const ring = await E.sealKeyring({ S, account: ctx.account, meta: { epoch: n, generation: x.state.generation, suite: 1, prev: x.state.head, prev_ring: x.state.epoch.keyring?.hash ?? "" }, secret: x.secrets.get(n - 1) }); keyring = { hash: ring.hash }; } x.secrets.set(n, S); return { n, suite: 1, commit, keyring }; };
-  x.start = async (d) => { const rec = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud); x.recovery = b64u(rec.sign.raw); await put(await E.sealEntry(d.dev.signer, E.nextBody(null, ctx, "genesis", { device: d.dev.rec, recovery: { sign: fleetB64(rec.sign.raw), kem: fleetB64(rec.kem.publicRaw) }, epoch: await epoch() }), d.dev.sign, { recovery: rec.sign })); x.of = { site: ctx.aud, account: ctx.account, generation: x.state.generation }; };
-  x.add = async (by, d) => { const draft = E.nextBody(x.state, ctx, "add", { device: d.dev.rec, pop: null }), pre = await E.preEntryHash(draft), ch = await E.challenge(hpkeDouble, d.dev.kem.publicRaw, pre), mac = await E.respond(hpkeDouble, d.dev.kem, ch.enc, pre); await put(await E.sealEntry(by.dev.signer, { ...draft, pop: { enc: fleetB64(ch.enc), mac: fleetB64(mac) } }, by.dev.sign, { device: d.dev.sign })); };
-  x.newCode = async (by) => { const rec = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud), draft = E.nextBody(x.state, ctx, "replace-recovery", { recovery: { sign: fleetB64(rec.sign.raw), kem: fleetB64(rec.kem.publicRaw) }, pop: null }), pre = await E.preEntryHash(draft), ch = await E.challenge(hpkeDouble, rec.kem.publicRaw, pre), mac = await E.respond(hpkeDouble, rec.kem, ch.enc, pre); await put(await E.sealEntry(by.dev.signer, { ...draft, pop: { enc: fleetB64(ch.enc), mac: fleetB64(mac) } }, by.dev.sign, { recovery: rec.sign })); x.recovery = b64u(rec.sign.raw); };
-  x.remove = async (by, d) => put(await E.sealEntry(by.dev.signer, E.nextBody(x.state, ctx, "remove", { remove: d.dev.id, epoch: await epoch() }), by.dev.sign));
-  return x;
-}
 /** At a host that never took a list: A let in by code, B by A, C and M (not on the list) by B, F (nor it) by C; `now` has B removed, `cut` is
  *  as true, and older. */
 async function firstList(X, { A, B, C, D, F, M }, now, cut) {
@@ -771,6 +755,21 @@ const vouchReal = (a, b, o = {}) => vouch(a, b, { host: real.id, hostKey: real.k
     const V = browser("V"), y = await come(V, { voucher: vouchReal(W, V) }), forgets = await q.client.call("device.remove", { key: keyOf(w.device), forget: true });
     ok(forgets.result?.removed === true && !("letIn" in forgets.result) && !y.client.closeInfo, "…and with forget none are named", forgets);
     for (const x of [y, q]) await a3.client.call("device.remove", { key: keyOf(x.device) });
+  }
+  {
+    // P let in Q and W, Q let in V, W let in X; Q asks: P goes with W and X, and Q stays, with V. All at once
+    const [P, Q, V, W, X] = ["P2", "Q2", "V2", "W2", "X2"].map((n) => browser(n)), p = await come(P, { voucher: vouchReal(A, P) }), q = await come(Q, { voucher: vouchReal(P, Q) }), v2 = await come(V, { voucher: vouchReal(Q, V) }), w = await come(W, { voucher: vouchReal(P, W) }), x = await come(X, { voucher: vouchReal(W, X) });
+    const all = async () => (await a3.client.call("device.list", {})).result, had = await all(), names = (l) => l?.map((d) => d.name).sort().join();
+    const no = await q.client.call("device.remove", { key: keyOf(q.device), its: true }), odd = await q.client.call("device.remove", { key: keyOf(p.device), its: true, forget: true });
+    ok(had.its === true && no.error && odd.error && (await all()).devices.length === had.devices.length, "device.remove with its: never the one that asks, nor with forget: nothing is changed", [had.its, no, odd]);
+    const r = await q.client.call("device.remove", { key: keyOf(p.device), its: true });
+    ok(r.result?.removed === true && names(r.result.also) === "W2,X2", "…the one named goes with all that it let in, at any remove, and the answer names them", r);
+    ok((await Promise.all([p, w, x].map((c) => within(c.client.closed)))).every((c) => c.code === 4403) && !q.client.closeInfo && !v2.client.closeInfo && names((await all()).devices.filter((d) => /2$/.test(d.name))) === "Q2,V2", "…their connections end at once; the one that asked stays, and what it let in");
+    const again = await come(P, { voucher: vouchReal(A, P) }), mine = await come(W, { voucher: vouchReal(A, W) }), theirs = await come(X, { voucher: vouchReal(P, X) });
+    ok(again.reply.error?.data?.reason === "browser-removed" && !!theirs.reply.error && mine.reply.result?.paired === "new", "…it isn't let in again, nor can it let in another; one that went with it can be, by a browser that's still here", [again.reply, theirs.reply, mine.reply]);
+    const w2 = await a3.client.call("device.remove", { key: keyOf(mine.device), its: true }), gone = await a3.client.call("device.remove", { key: keyOf(p.device), its: true });
+    ok(w2.result?.removed === true && !w2.result.also.length && gone.result?.removed === false, "…one that let in nobody: itself alone; one that isn't here any more: said", [w2, gone]);
+    for (const c of [v2, q]) await a3.client.call("device.remove", { key: keyOf(c.device) });
   }
   const r3 = await a3.client.call("device.refuse", { identities: [F.id] });
   ok(r3.result?.removed === 0 && !r3.result.also.length && r3.result.stay.map((x) => x.name).join() === "G" && !g.client.closeInfo, "device.refuse at a host that never took a list: what it let in stays, and the answer names it", r3);

@@ -32,12 +32,13 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { lately, MEANWHILE, nextAt, SLOW_MS, when } from "../pace.ts";
 import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { BRIEF_NAME, cutLine, DESC_MAX, EVERY, fingerprintOf, forEvery, HANDLE_RE, ID_RE, IMPORT_MAX, inTurn, isFor, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, type Places, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
 export * from "./read.ts";
 
-/** limits that warn (a note's size, an agent's writes an hour, a scope's notes) and a backstop that refuses */
+/** limits that warn (a note's size, an agent's writes an hour, a scope's notes), and the writes an hour past which they go slowly (pace.ts) */
 export const NOTE_SOFT = 4000, RATE_SOFT = 30, RATE_HARD = 120, SCOPE_SOFT = 500;
 const LOG_MAX = 2000, LOG_BYTES = 4 * 1024 * 1024, EDITS_MAX = 20;
 /** Work on many notes, this long at a time: `await breath()` after each lets the host do what else waits. */
@@ -169,6 +170,23 @@ export function supersedesAtOnce(old: Note, who: Who): boolean {
   if (who.by === "person") return true;
   return !old.untrusted && old.author.by === "agent" && old.source?.conversation === who.conversation && old.provenance !== "confirmed" && !old.pinned && !(old.kind === "brief" && old.approved) && !old.edits?.length;
 }
+/** What a note, once the person confirms it, takes the place of: the note it replaces, or, where that one was over as the
+ *  next was written and never held, what that one was to replace, and so on. Each step stays with one conversation's
+ *  notes of one scope; the first that holds is the one, and none is passed over that the person confirmed, pinned,
+ *  changed or wrote. `far`: it isn't the one the note itself names. */
+export function placeOf(n: Note, get: (id: string) => Note | undefined): { old: Note; far: boolean } | null {
+  const seen = new Set([n.id]);
+  for (let x = n; x.replaces; ) {
+    const old = get(x.replaces);
+    if (!old || seen.has(old.id)) return null;
+    if (!old.superseded_by) return { old, far: x !== n };
+    if (old.superseded_by !== x.id || old.scope !== n.scope || !n.source?.conversation || !supersedesAtOnce(old, { by: "agent", conversation: n.source.conversation })) return null;
+    seen.add(old.id); x = old;
+  }
+  return null;
+}
+/** …and doesn't: one that isn't the one it names, and was put away, is of another scope or changed since it was written. */
+const leftBeside = (n: Note, p: { old: Note; far: boolean }) => p.far && (!!p.old.archived || p.old.updated > n.created || p.old.scope !== n.scope);
 /** A note, once that newer one stands in for it. */
 const supersededBy = (old: Note, id: string, at: number): Note => ({ ...old, superseded_by: id, updated: at, version: old.version + 1 });
 
@@ -198,8 +216,6 @@ export type MemoryOptions = {
   handOffTo?: (conversation: string, to: string, scope: string) => string | undefined;
   /** a conversation's tags: a handoff in a group both must be in */
   tagsOf?: (conversation: string) => readonly string[];
-  /** an agent's writes stopped at the backstop: the person is told, in its conversation */
-  alert?: (conversation: string, text: string) => void;
   now?: () => number;
 };
 export type Memory = ReturnType<typeof openMemory>;
@@ -243,7 +259,7 @@ export function openMemory(o: MemoryOptions) {
   try { history = readState(logPath, LOG_FORMAT); } catch (e) { log(`[memory] the change log can't be read (${(e as Error).message}): edits work, earlier ones can't be undone`); }
   /** (one that answers with words has something to say to who changed the note) */
   const listeners: ((n: Note) => unknown)[] = [];
-  const writesBy = new Map<string, number[]>(), alerted = new Map<string, number>();
+  const writesBy = new Map<string, number[]>();
 
   /** The keys the host knows, looked up once for each thing that's asked (`fresh`, at the end), and the notes as they're
    *  shown (shownNote), each made once and again only when a key learned since is in it. */
@@ -371,15 +387,8 @@ export function openMemory(o: MemoryOptions) {
     const warns: string[] = input === given ? [] : [MASKED];
     if (who.by === "agent") {
       const k = who.conversation, t = now();
-      const recent = (writesBy.get(k) ?? []).filter((x) => t - x < 3_600_000);
-      if (recent.length >= RATE_HARD) {
-        if (t - (alerted.get(k) ?? 0) > 3_600_000) {
-          alerted.set(k, t);
-          log(`[memory] ${k}: stopped, over ${RATE_HARD} notes in an hour`);
-          try { o.alert?.(k, `Memory writes from this conversation were stopped: more than ${RATE_HARD} notes in an hour. It can write again once it's under the limit.`); } catch {}
-        }
-        return { ok: false, why: `you've written more than ${RATE_HARD} notes in the last hour; the person has been told. Stop writing notes and wait for them` };
-      }
+      const recent = lately(writesBy.get(k), t), next = nextAt(recent, RATE_HARD, t);
+      if (next !== null) return { ok: false, why: `not written: that's ${recent.length} notes from you in the last hour, and past ${RATE_HARD} one goes every ${SLOW_MS / 1000} seconds. The next can go ${when(next, t)}. ${MEANWHILE}` };
       writesBy.set(k, [...recent, t]);
       if (recent.length + 1 > RATE_SOFT) warns.push(`that's ${recent.length + 1} notes from you in the last hour (more than ${RATE_SOFT}); keep notes few and worth reading`);
     }
@@ -670,13 +679,35 @@ export function openMemory(o: MemoryOptions) {
     let hit = false;
     try { hit = save(next); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
     const said = tell(next);
-    // (a relayed note, confirmed: now it supersedes the one it replaces)
-    if (what.confirm && next.replaces) {
-      const old = notes.get(next.replaces);
-      if (old && !old.superseded_by) { try { const o2 = supersededBy(old, next.id, now()); hit = save(o2) || hit; tell(o2); } catch (e) { log(`[memory] ${old.id} couldn't be marked superseded: ${(e as Error).message}`); } }
+    // (a relayed note, confirmed: now it supersedes the one it replaces, or the one that holds behind that)
+    const place = what.confirm ? placeOf(next, (x) => notes.get(x)) : null;
+    if (place && leftBeside(next, place)) said.push(`${place.old.id}, which an earlier version was to replace, ${place.old.archived ? "is put away" : place.old.scope !== next.scope ? "is of another scope" : "changed since this one was written"}: it's left as it is`);
+    else if (place) {
+      const old = place.old;
+      try { const o2 = supersededBy(old, next.id, now()); hit = save(o2) || hit; tell(o2); } catch (e) { log(`[memory] ${old.id} couldn't be marked superseded: ${(e as Error).message}`); }
     }
     if (hit) said.unshift(MASKED);
     return { ok: true, note: notes.get(id)!, ...(said.length ? { warn: said.join("; ") } : {}) };
+  }
+
+  /** Which note is over once the person confirms this one; null: none. */
+  const ending = (id: string): Note | null => { const n = notes.get(id), p = n ? placeOf(n, (x) => notes.get(x)) : null; return n && p && !leftBeside(n, p) ? p.old : null; };
+
+  /** The person takes back a confirm of theirs: what an agent said they said waits for them again. Only in the version it
+   *  has by that confirm, looked at and written in one step. One that replaced another by it isn't: the older one is over. */
+  function unconfirm(id: string, version: number): R<{ note: Note }> {
+    const n = notes.get(id);
+    if (!n) return { ok: false, why: `no note ${String(id).slice(0, 40)}` };
+    if (n.version !== version) return { ok: false, why: `the note changed since (version ${n.version}, not ${version})` };
+    if (!OWN_WORD(n.kind) || n.provenance !== "confirmed" || n.author.by !== "agent" || n.untrusted || n.archived || n.superseded_by) return { ok: false, why: "only what an agent said the person said, and they confirmed, waits again" };
+    // (what an agent replaced of its own, before anybody confirmed it, was over as this one was written, and stays so)
+    const by: Who = { by: "agent", conversation: n.source?.conversation ?? "" };
+    if ([...notes.values()].some((x) => x.superseded_by === id && !supersedesAtOnce(x, by))) return { ok: false, why: "it replaced another note as it was confirmed: write or hide it instead" };
+    if (inName(names(n), known())) return { ok: false, why: NAMED };
+    const next: Note = { ...n, provenance: "relayed", updated: now(), version: n.version + 1 };
+    try { save(next); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
+    tell(next);
+    return { ok: true, note: notes.get(id)! };
   }
 
   const reader = openReader({
@@ -694,7 +725,7 @@ export function openMemory(o: MemoryOptions) {
 
   return {
     ...reader, search: fresh(reader.search), standing: fresh(reader.standing), given: fresh(reader.given), forTurn: fresh(reader.forTurn), brief: told(reader.brief), render: fresh(reader.render), line: fresh(reader.line), index: fresh(reader.index),
-    write: told(write), edit: told(edit), undo: told(undo), undoImport, isImport: (id: string) => history.some((x) => x.id === id && x.action === "import"), change: told(change), importNotes, adopt, drop,
+    write: told(write), edit: told(edit), undo: told(undo), undoImport, isImport: (id: string) => history.some((x) => x.id === id && x.action === "import"), change: told(change), ending, unconfirm: told(unconfirm), importNotes, adopt, drop,
     /** Notes, and entries of the change log, as whoever reads them is shown them. All that's given here otherwise (get,
      *  all, changes, onChange, what a change made) is as it's kept, for the host itself. */
     shown: fresh(shown), shownAll: fresh((l: readonly Note[]) => l.map(shown)), shownEntries: fresh((l: readonly LogEntry[]) => l.map(shownEntry)),

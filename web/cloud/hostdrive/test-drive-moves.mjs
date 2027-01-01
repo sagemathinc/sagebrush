@@ -14,10 +14,11 @@ const { ok, done } = check("drive-moves");
 const root = mkdtempSync(join(tmpdir(), "sbdrivem-"));
 const { store, put, mv, volumeStore, saveIn, copyOf, same } = await workshop(root);
 
-// (the versions of a volume as they come, each read back: `every` says what has to be in all of them)
+// (the versions of a volume as they come, `n` of them, each read back: `every` says what has to be in all of them.  `more`: how often HEAD moved without
+//  a new one, as when the last step found nothing changed, and only says that the save is over)
 const watched = async (v, every) => {
-  const real = await volumeStore(v), seen = { n: 0, lost: [] };
-  const store = { get: (p) => real.get(p), names: (p) => real.names(p), create: (p, b) => real.create(p, b), swap: async (p, b, e) => { const r = await real.swap(p, b, e), c = Object.values((await copyOf(v)).files); seen.n++; for (const t of every) if (!c.some((b) => b.equals(Buffer.from(t)))) seen.lost.push(`${seen.n}: ${String(t.slice(0, 12))}`); return r; } };
+  const real = await volumeStore(v), seen = { n: 0, more: 0, lost: [] }; let was = null;
+  const store = { get: (p) => real.get(p), names: (p) => real.names(p), create: (p, b) => real.create(p, b), swap: async (p, b, e) => { const r = await real.swap(p, b, e), now = p === "HEAD" ? JSON.parse(new TextDecoder().decode(b)).snapshot : was; if (now === was) seen.more++; else { was = now; seen.n++; } const c = Object.values((await copyOf(v)).files); for (const t of every) if (!c.some((b) => b.equals(Buffer.from(t)))) seen.lost.push(`${seen.n}: ${String(t.slice(0, 12))}`); return r; } };
   return { store, seen };
 };
 const one = { files: 1 };
@@ -27,10 +28,10 @@ const round = async (name, before, change, every, want) => {
   await saveIn(v, dir, { state: st });
   change(dir);
   const w = await watched(v, every), r = await saveIn(v, dir, { state: st, store: w.store, step: one }), c = (await copyOf(v)).files;
-  return { ok: !r.error && !w.seen.lost.length && same(c, want), n: w.seen.n, lost: w.seen.lost, why: r.error?.message, files: Object.keys(c) };
+  return { ok: !r.error && !w.seen.lost.length && same(c, want), n: w.seen.n, more: w.seen.more, lost: w.seen.lost, why: r.error?.message, files: Object.keys(c) };
 };
 const turned = await round("turned", { "current.csv": "the first\n", "b.txt": "b\n" }, (d) => { mv(d, "current.csv", "old/one.csv"); put(d, "current.csv", "the second\n", 20); }, ["the first\n", "b\n"], { "old/one.csv": "the first\n", "current.csv": "the second\n", "b.txt": "b\n" });
-ok(turned.ok && turned.n === 2, "a file moved away, and a new one with its name: what was in it is in every version", turned);
+ok(turned.ok && turned.n === 2 && turned.more <= 1, "a file moved away, and a new one with its name: what was in it is in every version", turned);
 const logs = await round("logs", { log: "log now\n", "log.1": "log one\n", "log.2": "log two\n", "log.3": "log three\n" }, (d) => { mv(d, "log.3", "log.4"); mv(d, "log.2", "log.3"); mv(d, "log.1", "log.2"); mv(d, "log", "log.1"); put(d, "log", "anew\n", 10); }, ["log now\n", "log one\n", "log two\n", "log three\n"], { log: "anew\n", "log.1": "log now\n", "log.2": "log one\n", "log.3": "log two\n", "log.4": "log three\n" });
 ok(logs.ok && logs.n === 5, "…a row of them, each moved to the next one's name", logs);
 const swapped = await round("swapped", { a: "what a had\n", b: "what b had, longer\n", c: "what c had, longer still\n", d: "d\n" }, (d) => { mv(d, "a", "t"); mv(d, "b", "a"); mv(d, "c", "b"); mv(d, "t", "c"); put(d, "d", "d again\n", 10); }, ["what a had\n", "what b had, longer\n", "what c had, longer still\n"], { a: "what b had, longer\n", b: "what c had, longer still\n", c: "what a had\n", d: "d again\n" });

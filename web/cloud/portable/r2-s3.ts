@@ -41,6 +41,9 @@ export interface S3Config {
   region?: string;
   accessKeyId: string;
   secretAccessKey: string;
+  /** ms: a request whose answer hasn't come after so long, or has stopped coming for so long, is given up with an error (one that sends
+   * bytes has longer, by their number).  Without it there's no limit */
+  quiet?: number;
 }
 
 const META = "x-amz-meta-", SHA_META = META + "sagebrush-sha256-941aa9e57cccaa112633951ccea94f85";
@@ -103,7 +106,20 @@ export class PortableS3Bucket implements PortableR2Bucket {
     // engine-publish, Nov 22 2026, core #1647); unsigned, as something between may rewrite it)
     const send: Record<string, string> = { "accept-encoding": "identity", ...headers, authorization: auth };
     delete send.host;
-    return fetch(url, { method, headers: send, body: opts.body, redirect: "manual" });
+    if (!this.cfg.quiet) return fetch(url, { method, headers: send, body: opts.body, redirect: "manual" });
+    const c = new AbortController(), r = await this.within(c, fetch(url, { method, headers: send, body: opts.body, redirect: "manual", signal: c.signal }), (opts.body?.byteLength ?? 0) / 100);
+    if (!r.body) return r;
+    const from = r.body.getReader();
+    return new Response(new ReadableStream<Uint8Array>({
+      pull: async (to) => { const { done, value } = await this.within(c, from.read()); if (done) to.close(); else to.enqueue(value); },
+      cancel: (why) => from.cancel(why),
+    }, { highWaterMark: 0 }), { status: r.status, statusText: r.statusText, headers: r.headers });
+  }
+  /** `p`, if it comes in time; else what `c` holds is ended */
+  private async within<T>(c: AbortController, p: Promise<T>, more = 0): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try { return await Promise.race([p, new Promise<never>((_, no) => { timer = setTimeout(() => { no(new S3Error(0, "NoAnswer", "nothing came from the store for too long")); c.abort(); }, this.cfg.quiet! + more); })]); }
+    finally { clearTimeout(timer); }
   }
 
   /** An answer's Content-Length, which head() and a whole get() report as the object's size: one without it (or not a
@@ -269,6 +285,29 @@ export class PortableS3Bucket implements PortableR2Bucket {
     const next = tag(xml, "NextContinuationToken");
     const delimitedPrefixes = tags(xml, "CommonPrefixes").map((p) => unxml(tag(p, "Prefix") ?? ""));
     return { objects, truncated, ...(truncated && next ? { cursor: unxml(next) } : {}), delimitedPrefixes };
+  }
+
+  // ---- versions, of one name (the second copy, ../records/doors.ts): the newest first; `marker`: it was deleted by name
+
+  async versions(key: string): Promise<{ id: string; marker: boolean }[]> {
+    const out: { id: string; marker: boolean }[] = [];
+    for (let at: Record<string, string> = {}; ; ) {
+      const r = await this.request("GET", null, { query: { versions: "", prefix: key, "max-keys": "1000", ...at } });
+      if (!r.ok) return this.fail(r);
+      const xml = await r.text();
+      for (const m of xml.matchAll(/<(Version|DeleteMarker)>([\s\S]*?)<\/\1>/g)) if (unxml(tag(m[2], "Key") ?? "") === key) out.push({ id: unxml(tag(m[2], "VersionId") ?? ""), marker: m[1] === "DeleteMarker" });
+      const next = tag(xml, "NextKeyMarker"), id = tag(xml, "NextVersionIdMarker");
+      // (names come in order: past this one, none of its versions follow)
+      if (tag(xml, "IsTruncated") !== "true" || next === undefined || unxml(next) !== key) return out;
+      at = { "key-marker": key, ...(id ? { "version-id-marker": unxml(id) } : {}) };
+    }
+  }
+  /** One version, for good */
+  async deleteVersion(key: string, id: string): Promise<void> {
+    if (!id) throw new Error("deleteVersion: no version named");
+    const r = await this.request("DELETE", key, { query: { versionId: id } });
+    if (!r.ok) return this.fail(r);
+    await r.arrayBuffer();
   }
 
   // ---- multipart upload (the backup's one large object): each part's payload sha256 signed, as a put's is

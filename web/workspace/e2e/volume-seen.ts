@@ -1,7 +1,8 @@
 // The commitment this device first saw for each volume's key (volume-wrap.ts, FirstSeen), kept in this origin's
-// IndexedDB: a volume has one key in this version, so an answer with another is refused, on every later visit too.
+// IndexedDB: for each number a volume has one key, so an answer with another is refused, on every later visit too.
 //
-// - Never replaced and never removed: the first one kept stays, for whichever tab came first. "Reset this device" leaves
+// - Never removed, and replaced only by VolumeKeys.known, once a later key of the volume's says what an earlier one was: the
+//   first one kept stays, for whichever tab came first. "Reset this device" leaves
 //   it as well: the volume's key doesn't change with the device's own keys, so forgetting it could only let another in.
 // - Nothing secret: a commitment is a hash of the key's 64 random bytes, which the server holds as well.
 // - A store that can't be read or written throws, and then no volume key opens: "not seen" is only ever an answer.
@@ -60,24 +61,33 @@ export async function seenAny(account: string): Promise<boolean> {
 /** The first-seen commitments of one account's volumes. */
 export function firstSeen(account: string): FirstSeen {
   if (typeof account !== "string" || !ACCOUNT.test(account)) throw new Error("not an account's id");
-  const slot = (vid: string) => {
+  // (the first key's as it was before there were others)
+  const slot = (vid: string, number = 1) => {
     if (typeof vid !== "string" || !KEYED_VOLUME_ID.test(vid)) throw new Error("not a volume's id");
-    return `${account}/${vid}`;
+    if (!Number.isSafeInteger(number) || number < 1) throw new Error("not a key's number");
+    return number === 1 ? `${account}/${vid}` : `${account}/${vid}/${number}`;
   };
   return {
-    async get(vid) {
-      const k = slot(vid), s = (await open()).transaction(STORE, "readonly").objectStore(STORE);
+    async get(vid, number) {
+      const k = slot(vid, number), s = (await open()).transaction(STORE, "readonly").objectStore(STORE);
       const found = await new Promise<{ v: unknown } | null>((ok, no) => { const r = read(s, k, ok); r.request.onerror = () => no(r.request.error); });
       return found && checked(found.v);
     },
-    async keep(vid, commitment) {
-      const k = slot(vid);
+    async keep(vid, commitment, number, may = () => true) {
+      const k = slot(vid, number);
       if (typeof commitment !== "string" || !COMMITMENT.test(commitment)) throw new Error("not a commitment");
       // (read and written in one transaction, which no other tab's can come between. "strict": on the disk before the
       // volume is written under this key)
-      const tx = (await open()).transaction(STORE, "readwrite", { durability: "strict" }), s = tx.objectStore(STORE), r = read(s, k, (found) => { if (!found) s.put(commitment, k); });
+      const tx = (await open()).transaction(STORE, "readwrite", { durability: "strict" }), s = tx.objectStore(STORE), r = read(s, k, (found) => { if (found) return; if (may()) s.put(commitment, k); else tx.abort(); });
       await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error ?? new Error("aborted")); });
       return r.found ? checked(r.found.v) : commitment;
+    },
+    async replace(vid, was, commitment, number, may = () => true) {
+      const k = slot(vid, number);
+      if (typeof commitment !== "string" || !COMMITMENT.test(commitment)) throw new Error("not a commitment");
+      const tx = (await open()).transaction(STORE, "readwrite", { durability: "strict" }), s = tx.objectStore(STORE), r = read(s, k, (found) => { if (found?.v !== was) return; if (may()) s.put(commitment, k); else tx.abort(); });
+      await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error ?? new Error("aborted")); });
+      if (r.found?.v !== was && r.found?.v !== commitment) throw new Error("this browser's record of a volume's key is another by now");
     },
   };
 }

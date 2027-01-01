@@ -357,6 +357,31 @@ try {
     const s = await L.state();
     ok(n === 1 && s.bytes === 7 && s.objects === 1 && s.checking === 1 && w.ok, "adopt: an unknown object counted once; one with a write in flight marked to check", { n, s });
   }
+  // ---- the count's name and number, and a listing compared with the records ----
+  for (const kind of ["memory", "sqlite"]) {
+    const db = kind === "sqlite" ? new FileLedgers(null, now) : null, L = db ? db.for("sb", "v") : new LedgerCore(new MemStore(), now), big = { bytes: 1e9, objects: 1e4 }, pre = "vols/v/";
+    const none = await L.state();
+    await L.setBudget({ b: 1e9 });
+    const start = await L.state(), put = async (k, size) => { const r = await L.reserve({ key: pre + k, bytes: size, epoch: 0, limits: big }); await L.commit({ id: r.id, etag: k + size, size }, pre + k); };
+    ok(none.line === null && none.n === 0 && !!start.line && start.n === 0, `${kind}: a ledger nobody used has no line; the budget starts one`, [none, start]);
+    const r = await L.reserve({ key: pre + "a", bytes: 1, epoch: 0, limits: big }), held = await L.state();
+    await L.commit({ id: r.id, etag: "a1", size: 1 }, pre + "a");
+    const one = await L.state();
+    ok(held.n === 0 && one.n === 1 && one.line === start.line && one.bytes === 1, `${kind}: n rises with the total, not with a write still under way`, [held.n, one.n]);
+    for (const [k, s] of [["b", 2], ["ba", 3], ["c", 4], ["d", 5]]) await put(k, s);
+    const at = await L.state(), part = (items, more = {}) => L.compare({ line: at.line, n: at.n, prefix: pre, items: items.map(([k, size]) => ({ key: pre + k, size })), last: true, ...more });
+    ok((await part([["a", 1], ["b", 2]], { last: false })) === 0 && (await part([["ba", 3], ["c", 4], ["d", 5]], { after: pre + "b" })) === 0 && (await L.state()).checking === 0, `${kind}: a listing that agrees, in two parts: nothing is marked`);
+    ok((await part([["a", 1]], { line: "another" })) === null && (await part([["a", 1]], { n: at.n - 1 })) === null && (await L.state()).checking === 0, `${kind}: another ledger's count, or an older one: nothing is compared`);
+    // (b has another size, ba is gone, bb isn't known; what's after "c" is for the next part)
+    const marked = await part([["a", 1], ["b", 7], ["bb", 9], ["c", 4]], { last: false }), s1 = await L.state();
+    ok(marked === 3 && s1.checking === 3 && s1.n === at.n && s1.bytes === at.bytes, `${kind}: another size, a key only the records have, one only the listing has: marked, and nothing counted`, [marked, s1]);
+    const there = { a: 1, b: 7, bb: 9, c: 4, d: 5 }, look = async (k) => { const s = there[k.slice(pre.length)]; return s === undefined ? null : { etag: "now" + s, size: s }; };
+    if (db) await db.reconcileAll((_b, k) => look(k)); else await L.reconcile(look);
+    const s2 = await L.state(), end = await L.compare({ line: s2.line, n: s2.n, prefix: pre, items: Object.entries(there).map(([k, size]) => ({ key: pre + k, size })), last: true });
+    ok(s2.bytes === 26 && s2.objects === 5 && s2.checking === 0 && s2.n > at.n && s2.line === at.line && end === 0, `${kind}: …the ledger looks itself, and its total follows`, s2);
+    ok((await L.compare({ line: s2.line, n: s2.n, prefix: pre, items: [], last: true })) === 5, `${kind}: an empty listing marks them all, and still counts nothing`, await L.state());
+    db?.close();
+  }
   // ---- usage: counted with the stored total, by day; copied out whole ----
   {
     const day0 = Date.UTC(2026, 11, 18, 23, 59, 59), was = clock;

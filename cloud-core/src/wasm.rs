@@ -23,9 +23,22 @@ enum Command {
     Open,
     // A new volume's config, and its master key, which no key file will hold.
     Make,
-    OpenMaster,
+    // (without a number: the key it was made with, which its config, the next argument, is checked against)
+    OpenMaster {
+        number: Option<u64>,
+        print: Option<String>,
+    },
+    // `newest`: the volume's newest snapshot, which says what is under its older keys.
     LoadIndex {
         ids: Vec<String>,
+        newest: Option<String>,
+    },
+    // What is written from here on is under the key given.
+    Turn {
+        number: u64,
+        print: String,
+        was: String,
+        snapshots: Vec<String>,
     },
     // These index files as one.
     MergeIndex {
@@ -68,7 +81,7 @@ struct Edit {
     #[serde(flatten)]
     change: Change,
     // Whether its bytes are the next argument. A row with a `from` has none, and leaves this out: a core from before
-    // `from` then refuses the whole edit, where it would have taken the row for a delete.
+    // `from` then refuses the whole edit, where it would have taken the row for a delete. So too one with a `folder`.
     write: Option<bool>,
 }
 #[derive(Default)]
@@ -134,17 +147,35 @@ impl State {
                 output.extend([config, key.master().to_vec()]);
                 Value::Null
             }
-            Command::OpenMaster => {
+            Command::OpenMaster { number, print } => {
                 let master = Zeroizing::new(next()?);
-                self.repo = Some(Repo::new(Key::from_master(&next()?, &master)?));
+                self.repo = Some(match number {
+                    None | Some(1) => Repo::new(Key::from_master(&next()?, &master)?),
+                    Some(n) => Repo::numbered(Key::alone(&master)?, n, print.ok_or(BadKey)?)?,
+                });
                 Value::Null
             }
-            Command::LoadIndex { ids } => {
-                self.repo
-                    .as_mut()
-                    .ok_or(BadKey)?
-                    .load_index(ids, &mut fetch)
-                    .await?;
+            Command::LoadIndex { ids, newest } => {
+                let repo = self.repo.as_mut().ok_or(BadKey)?;
+                if let Some(id) = newest {
+                    repo.newest(&id, &mut fetch).await?;
+                }
+                repo.load_index(ids, &mut fetch).await?;
+                let (number, before) = repo.numbers();
+                let row =
+                    |(number, print): (u64, String)| json!({"number": number, "print": print});
+                let before: Vec<Value> = before.into_iter().map(row).collect();
+                json!({"number": number, "before": before})
+            }
+            Command::Turn {
+                number,
+                print,
+                was,
+                snapshots,
+            } => {
+                let key = Key::alone(&Zeroizing::new(next()?))?;
+                let repo = self.repo.as_mut().ok_or(BadKey)?;
+                repo.turn(key, number, print, &was, &snapshots)?;
                 Value::Null
             }
             Command::MergeIndex { ids } => {
@@ -173,7 +204,7 @@ impl State {
                 let changes = changes
                     .into_iter()
                     .map(|Edit { mut change, write }| {
-                        if write.is_some() == change.from.is_some() {
+                        if write.is_some() == (change.from.is_some() || change.folder.is_some()) {
                             return Err(Unsupported);
                         }
                         if write == Some(true) {

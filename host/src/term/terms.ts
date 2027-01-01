@@ -58,12 +58,12 @@ export class TermError extends Error { constructor(message: string, readonly rea
 /** One page's connection. */
 export type Viewer = { id: string; key: string; notify: (method: string, params: unknown) => boolean; onClose: (f: () => void) => void };
 export type Size = { cols: number; rows: number };
-export type SignIn = { agent: string; id: string };
+export type SignIn = { agent: string; id: string; /** one of that program's own ways (accounts.list `ways`); none: its usual one */ way?: string };
 export type SignInRun = { argv: string[]; env?: Record<string, string> };
 export type TermsOptions = {
   place: Place;
   /** what a sign-in runs, worked out by the host from its own list (null: no such sign-in, or its program isn't here) */
-  signIn?: (agent: string, id: string) => SignInRun | null | Promise<SignInRun | null>;
+  signIn?: (agent: string, id: string, way?: string) => SignInRun | null | Promise<SignInRun | null>;
   /** a sign-in's terminal ended, however it did: its status is read again */
   signInEnded?: (agent: string, id: string) => void;
   log?: (s: string) => void;
@@ -142,7 +142,7 @@ export class Terms {
       this.opening.set(key, now.add(me));
       v.onClose(() => { me.stopped = true; });
       let run: SignInRun | null;
-      try { run = await this.o.signIn(from.signIn.agent, from.signIn.id); } finally { now.delete(me); if (!now.size) this.opening.delete(key); }
+      try { run = await this.o.signIn(from.signIn.agent, from.signIn.id, from.signIn.way); } finally { now.delete(me); if (!now.size) this.opening.delete(key); }
       if (me.stopped) throw new TermError("closed before it started", "gone");
       if (!run?.argv.length) throw new TermError("that sign-in can't be started here", "refused");
       argv = run.argv; extra = run.env ?? {};

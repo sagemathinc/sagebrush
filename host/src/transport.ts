@@ -19,8 +19,10 @@
 //     running: no relay registration, no loopback listener.
 // The pairing code is made here, for the host's own terminal or panel (pairing()), never by a verb.
 import { existsSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { Beats, type Clocks } from "./beat.ts";
+import { AccountChain, askSite, type Answer, chainUrl, CHAIN_MS } from "./link/account-chain.ts";
 import { AccountLists } from "./link/account-lists.ts";
 import { MAX_TEXT } from "./link/channel.mjs";
 import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
@@ -29,11 +31,12 @@ import { startDirect, type DirectOptions } from "./link/direct.ts";
 import { startLoopback } from "./link/loopback.ts";
 import { pairingQuery } from "./link/pair-link.ts";
 import { relayLink } from "./link/relaylink.ts";
+import { relayBase } from "./relay/address.ts";
 import { DEFAULTS } from "./defaults.ts";
 import { ERR } from "./protocol.ts";
 import { budget, type Budget } from "./link/budget.ts";
 import { b64u } from "./relay/wire.ts";
-import { fingerprint, Sessions, type SessionEvent, type SessionsOptions } from "./sessions.ts";
+import { chainEnds, fingerprint, Sessions, type SessionEvent, type SessionsOptions } from "./sessions.ts";
 import { registerDeviceVerbs } from "./verbs/device.ts";
 import { registerLinkVerbs } from "./verbs/link.ts";
 import { registerStopVerbs } from "./verbs/stop.ts";
@@ -54,7 +57,7 @@ export type TransportOptions = {
   stateDir: string;
   verbs: VerbTable;
   host: { name: string };
-  relay?: { url: string; token?: string };
+  relay?: { url: string; token?: string; /** the account's key chain, as a test has it answered */ chain?: { ask(head: string | undefined): Promise<Answer>; /** the token's hash */ token?: string; now?: () => number; waitMs?: number } };
   loopback?: { port: number; origins: string[] };
   /** direct connections with the paired browsers; none: not taken */
   direct?: Pick<DirectOptions, "mode" | "limits" | "nets" | "program">;
@@ -199,9 +202,16 @@ export function startTransport(o: TransportOptions) {
     if (now.size) asks = setTimeout(timeAsks, Math.min(60_000, Math.max(20, Math.min(...now.values()) - (o.sessions?.now ?? Date.now)())));
   }
   timeAsks();
-  const beats = new Beats(o.clocks);
+  const beats = new Beats(o.clocks), lists = new AccountLists(join(o.stateDir, "account-lists.json"));
+  // (which of the account's browsers were removed, where the relay is a site's and this host has a token of the person's)
+  const chainAt = o.relay?.token ? chainUrl(relayBase(o.relay.url)) : null, askChain = o.relay?.chain?.ask ?? (chainAt ? (head: string | undefined) => askSite(chainAt, o.relay!.token!, head, CHAIN_MS) : null);
+  const chain = askChain ? new AccountChain({
+    path: join(o.stateDir, "account-chain.json"), at: chainAt ?? "a test's", token: createHash("sha256").update(o.relay?.token ?? "").digest("base64url"), ask: askChain, lists, sessions, log, ...o.relay?.chain,
+    here: () => [...states.values()].some((l) => l.paired && l.kind !== "host"),
+    cut: (why) => { for (const l of [...states.values()]) if (l.paired && l.kind !== "host" && l.conn.via !== "loopback") kill(l, 4403, chainEnds(why)); },
+  }) : null;
   registerStopVerbs(o.verbs, { stopping, identity: (key) => sessions.allowed(key)?.identity });
-  registerDeviceVerbs(o.verbs, { stop: (key) => (stopping.shows(key) ? stopping.view(key) : null), after: (key) => ({ before: stopping.stops.spares(key), never: stopping.stops.me(key) === "never" }), sessions, lists: new AccountLists(join(o.stateDir, "account-lists.json")), host: { id: keys.id, name: o.host.name }, beats, whose, loopback: () => loop, direct: o.direct?.mode });
+  registerDeviceVerbs(o.verbs, { stop: (key) => (stopping.shows(key) ? stopping.view(key) : null), after: (key) => ({ before: stopping.stops.spares(key), never: stopping.stops.me(key) === "never" }), sessions, lists, chain: () => chain, host: { id: keys.id, name: o.host.name }, beats, whose, loopback: () => loop, direct: o.direct?.mode });
 
   const touch = (l: Live) => { clearTimeout(l.idle); l.idle = setTimeout(() => kill(l, 4408, "idle"), connIdleMs); };
 
@@ -224,6 +234,7 @@ export function startTransport(o: TransportOptions) {
           // (one connection for each other host: its newest)
           if (kind === "host") { for (const x of set) if (x.kind === "host" && !x.leaving) kill(x, 4409, "replaced by a newer connection"); setTimeout(() => o.hosts?.came(conn.key), 0); }
           set.add(l); byKey.set(conn.key, set);
+          if (kind !== "host") chain?.came();
         },
         notify: (method, params) => l.paired && !l.closed && !deaf(l) && states.get(conn) === l && send(l, { jsonrpc: "2.0", method, params }),
         onClose: (f) => {
@@ -363,11 +374,11 @@ export function startTransport(o: TransportOptions) {
   const direct = o.direct ? startDirect({ ...o.direct, keys, handlers, log }) : null;
   if (direct) registerLinkVerbs(o.verbs, direct);
   let link: ReturnType<typeof relayLink> | null = null;
-  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, onUp: (m) => { stopping.linked(m); o.hosts?.relayUp?.(); }, onDown: () => stopping.unlinked(), onLine: (m) => stopping.told(m), accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
+  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, onUp: (m) => { stopping.linked(m); chain?.relay(true); o.hosts?.relayUp?.(); }, onDown: () => { stopping.unlinked(); chain?.relay(false); }, onLine: (m) => stopping.told(m), accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
   catch (e) { loop?.stop(); clearInterval(clock); throw e; }
 
   return {
-    keys, sessions, link, direct, stopping,
+    keys, sessions, link, direct, stopping, chain,
     loopbackPort: loop?.port,
     /** A new pairing code, and the link's parameters, for the host's own terminal or panel only. */
     pairing() {
@@ -381,7 +392,7 @@ export function startTransport(o: TransportOptions) {
     /** connections open now, paired or not */
     connections: () => states.size,
     // (each is told that it stops before its line goes, so its person reads that and not that the connection was lost)
-    stop() { stopped = true; clearTimeout(asks); clearInterval(clock); for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); link?.stop(); loop?.stop(); direct?.stop(); },
+    stop() { stopped = true; clearTimeout(asks); chain?.stop(); clearInterval(clock); for (const l of [...states.values()]) kill(l, 4410, "the host is stopping"); link?.stop(); loop?.stop(); direct?.stop(); },
   };
 }
 export type Transport = ReturnType<typeof startTransport>;

@@ -35,6 +35,29 @@ const { store, core, put, old, RULES, PASS, volumeStore, saveIn, copyOf, same } 
   ok((await n(v4)) === (await n(v3)) && (await r.same("in/a.txt", v3, v4)) === false && (await r.same("in/a.txt", v2, v3)) === true && (await r.same("in/a.txt", v1, v2)) === true, "a file in two versions: the same by its bytes, whatever its size, time and permissions say", [await n(v4), await n(v3)]);
 }
 
+// ---- no room: what only goes or has another name is saved, and nothing leaves the copy that waits under another name
+{
+  const v = await store.volume(), D = join(root, "tidy-work"), state = join(root, "tidy-state");
+  const full = (e) => e?.code === "QuotaExceeded" && e.whose === "account", now = async () => Object.keys((await copyOf(v)).files).sort().join(), none = () => ({ bytes: 0, whose: "account" });
+  const mv = (a, b) => renameSync(join(D, a), join(D, b)), go = (mayAdd = none) => saveIn(v, D, { state, mayAdd }).then((r) => r.error ?? null);
+  const set = async (l) => { rmSync(D, { recursive: true, force: true }); mkdirSync(D, { recursive: true }); for (const [f, n] of l) put(D, f, randomBytes(n)); const e = await go(null); if (e) throw e; };
+  await set([["a/one.bin", 1000], ["a/two.bin", 1100], ["b.bin", 1200]]);
+  mv("a", "c");
+  ok((await go(() => ({ bytes: 10, whose: "account", needs: 5000 }))) === null && (await now()) === "b.bin,c/one.bin,c/two.bin", "a folder with another name needs no room", await now());
+  put(D, "copy.bin", readFileSync(join(D, "b.bin"))); rmSync(join(D, "b.bin")); rmSync(join(D, "c/two.bin"));
+  ok(full(await go()) && (await now()) === "b.bin,c/one.bin", "copied and the first one deleted: what waits as a copy of the same size keeps the first one there", await now());
+  // (a folder's name taken by a file, and one of the folder's own files waits elsewhere)
+  await set([["d/x.bin", 1300], ["z.bin", 1400], ["gone.bin", 1500]]);
+  mv("d/x.bin", "y.bin"); writeFileSync(join(D, "y.bin"), "more", { flag: "a" }); rmSync(join(D, "d"), { recursive: true }); mv("z.bin", "d"); rmSync(join(D, "gone.bin"));
+  ok(full(await go()) && (await now()) === "d/x.bin,z.bin", "a new name that's in the way of what waits: both stay as they were, and what's deleted goes", await now());
+  // (the names of two files changed about, one of them written to)
+  await set([["p.bin", 1600], ["q.bin", 1700]]);
+  const q = readFileSync(join(D, "q.bin"));
+  mv("q.bin", "r.bin"); mv("p.bin", "q.bin"); writeFileSync(join(D, "r.bin"), "more", { flag: "a" });
+  ok(full(await go()) && q.equals((await copyOf(v)).files["q.bin"]) && (await now()) === "p.bin,q.bin", "written over by another file's new name, while its own waits: it stays", await now());
+  ok((await go(null)) === null && (await now()) === "q.bin,r.bin", "with room all of it goes", await now());
+}
+
 // ---- the pieces
 {
   // (RFC 8439, 2.5.2)
@@ -73,6 +96,12 @@ const R = { rules: { skip: ["data/raw", "*.iso"], never: [join(F, "own")] } };
   const seen = [], w = await walk(F, { ...RULES, ...R.rules }, { file: (f) => seen.push(f.path) });
   ok(JSON.stringify(seen.sort()) === JSON.stringify(Object.keys(WANT).sort()), "the walk: caches, .git, the person's own list and the host's folder are left out", seen);
   ok(w.left.big === 1 && w.left.other === 2 && w.left.names.some((n) => n.path === "huge.dat" && n.why === "big") && w.left.names.some((n) => n.path === "link" && n.why === "other"), "and what's left out is said: a file over 64 MB, links", w.left);
+  const out = Object.fromEntries((w.left.out ?? []).map((x) => [x.why, `${x.n}: ${[...x.paths].sort().join()}`]));
+  ok(JSON.stringify(w.left.bigs) === JSON.stringify([{ path: "huge.dat", size: (64 << 20) + 1 }]) && out.git === "1: .git" && out.made === "4: build,env,node_modules,sub/__pycache__" && out.rule === "2: data/raw,disk.iso" && out.junk === "2: .DS_Store,notes/.sb-0123456789ab.tmp" && out.own === "1: own" && out.other === "2: alias,link" && Object.keys(out).length === 6, "nothing is left out without being named, a single file by the person's own list neither; and a file that's too large with its size", [w.left.bigs, out]);
+  const large = join(root, "large"), sizes = Array.from({ length: 130 }, (_, i) => (64 << 20) + 1 + ((i * 37) % 130)); mkdirSync(large);
+  for (const [i, n] of sizes.entries()) { writeFileSync(join(large, `f${i}`), ""); truncateSync(join(large, `f${i}`), n); }
+  const lw = await walk(large, RULES);
+  ok(lw.left.big === 130 && lw.left.bigs.length === 50 && lw.left.bigs.map((x) => x.size).join() === [...sizes].sort((a, b) => b - a).slice(0, 50).join(), "of many too large the largest are named, the largest first", lw.left.bigs.slice(0, 3));
   const by = async (...skip) => { const k = []; await walk(F, { ...RULES, skip }, { file: (f) => k.push(f.path) }); return ["data/raw/r.csv", "data/clean.csv", "notes/a.md", "disk.iso"].map((x) => (k.includes(x) ? 1 : 0)).join(""); };
   ok((await by("data/*/*.csv")) === "0111" && (await by("*/*.csv")) === "1011" && (await by("d*a/raw")) === "0111" && (await by("*/r*")) === "0111" && (await by("*.csv")) === "0011" && (await by("data*r.csv", "a*b")) === "1111", "a pattern of a path: a star in any of its names, and never more than one name", [await by("data/*/*.csv"), await by("*/*.csv")]);
   const g = []; await walk(F, { ...RULES, git: true }, { file: (f) => g.push(f.path) });
@@ -200,6 +229,41 @@ let state;
   const kept = [], cached = () => { try { return readdirSync(join(st, "cache")).reduce((n, x) => n + statSync(join(st, "cache", x)).size, 0); } catch { return 0; } };
   const r = await saveIn(v5, M, { state: st, step: { files: 30, cache: most }, progress: () => kept.push(cached()) });
   ok(!r.error && r.steps === 20 && Math.max(...kept) < most + 2 * (r.sent / r.steps) + 150_000 && r.sent > 5 * most && cached() <= most, "many steps in one folder: what's kept here is trimmed after each", [r.error?.message, r.steps, r.sent, kept]);
+}
+
+// ---- folders with nothing in them
+{
+  const E = join(root, "bare"), v6 = await store.volume(), st = join(root, "s6"), dir = (p) => mkdirSync(join(E, p), { recursive: true });
+  const seen = async () => { const c = await copyOf(v6), all = [], dirs = [""]; while (dirs.length) { const d = dirs.pop(), l = await c.repo.list(c.snap, d, c.fetch); if (d && !l.length) all.push(d); for (const n of l) if (n.type === "dir") dirs.push(d ? `${d}/${n.name}` : n.name); } return `${all.sort()} ${c.head.empty}`; };
+  const go = async (o = {}) => { const r = await saveIn(v6, E, { state: st, ...o }); return r.error ? r.error.code ?? r.error.message : `${r.steps} ${r.left.empty ?? "-"}`; };
+  put(E, "a.txt", "a\n"); put(E, "sub/b.txt", "b\n"); dir("none"); dir("deep/er/still"); dir("sub/none"); put(E, "junk/.DS_Store", "x"); symlinkSync("/", (dir("linked"), join(E, "linked/l")));
+  ok((await go()) === "1 -" && (await seen()) === "deep/er/still,none,sub/none 1", "a folder with nothing in it is saved, and one with only what's never saved in it isn't taken for one", await seen());
+  ok((await go()) === "0 -", "…and not again when nothing changed");
+  // (one gone, one with a file in it, one that's a file now, one that lost its last file, a new one)
+  rmSync(join(E, "none"), { recursive: true }); put(E, "deep/er/still/c.txt", "c\n"); rmSync(join(E, "sub/none"), { recursive: true }); put(E, "sub/none", "a file\n"); rmSync(join(E, "a.txt")); dir("a.txt"); dir("new");
+  ok((await go()) === "1 -" && (await seen()) === "a.txt,new 1" && Object.keys((await copyOf(v6)).files).sort().join() === "deep/er/still/c.txt,sub/b.txt,sub/none", "gone, filled, become a file, a file become one, new: the copy is as the folder", await seen());
+  // (an older program saves: it keeps the folders in the copy, and drops the mark)
+  const unmarked = async () => { const s = await volumeStore(v6), h = await s.get("HEAD"), x = JSON.parse(new TextDecoder().decode(h.body)); delete x.empty; await s.swap("HEAD", new TextEncoder().encode(JSON.stringify(x)), h.etag); };
+  await unmarked(); rmSync(join(E, "new"), { recursive: true });
+  ok((await go()) === "1 -" && (await seen()) === "a.txt 1", "the mark gone: which there are is read from the copy again", await seen());
+  await unmarked();
+  ok((await go()) === "0 -" && (await seen()) === "a.txt 1", "…and set again when there's nothing else to save");
+  rmSync(st, { recursive: true }); rmSync(join(E, "a.txt"), { recursive: true }); dir("other");
+  ok(!(await go()).includes("rror") && (await seen()) === "other 1", "the list of what's saved lost: the same", await seen());
+  // (…and made anew by an older program, that stopped before it saved: it knows of none, and HEAD says that they're in it)
+  { const l = new (await import("bun:sqlite")).Database(join(st, "saved.sqlite")); l.exec("DROP TABLE empties"); l.close(); } rmSync(join(E, "other"), { recursive: true });
+  ok(!(await go()).includes("rror") && (await seen()) === " 1", "a list from an older program: which there are is read from the copy", await seen());
+  // (in several steps, a file going where a folder comes)
+  for (let i = 0; i < 25; i++) dir(`many/${i}`);
+  ok(/^\d+ -$/.test(await go({ step: { files: 2 } })) && (await seen()).split(",").length === 25, "many of them, in small steps", await seen());
+  // (no room for them all: the files are saved, and it's said)
+  put(E, "late.txt", "late\n");
+  const tight = await go({ step: { max: 6 } });
+  ok(tight.endsWith(" 25") && (await seen()) === " 0" && !!(await copyOf(v6)).files["late.txt"], "no room for them: every file is saved, none of them is, and how many is said", [tight, await seen()]);
+  ok((await go()).endsWith(" -") && (await seen()).endsWith(" 1") && (await seen()).split(",").length === 25, "room again: they're saved");
+  // (nothing is left but folders like that: a disk that isn't mounted can look so)
+  const was = (await copyOf(v6)).head.generation; for (const p of ["deep", "sub", "late.txt", "junk", "linked"]) rmSync(join(E, p), { recursive: true });
+  ok((await go()) === "empty" && (await copyOf(v6)).head.generation === was, "all files gone and only such folders left: it stops as for an empty folder");
 }
 
 // ---- what goes wrong
@@ -338,6 +402,29 @@ let state;
   ok(r.error?.code === "moved" && (await copyOf(v)).head.generation === head.generation + 1, "HEAD moved meanwhile: this save gives way", r.error?.message);
   WANT["race.txt"] = "mine\n";
   ok(!(await saveIn(v, F, { ...R, state })).error && same((await copyOf(v)).files, WANT), "and the next one saves it");
+}
+
+// ---- what a copy says of itself
+{
+  const { openAbout } = await import("../../../host/src/drive/about.ts");
+  const w = await store.volume(), d = join(root, "about-folder"), about = { name: "lab box", folder: d, home: root };
+  put(d, "a.txt", "a\n", 30);
+  const read = async (o = {}) => { const { head } = await copyOf(w); return { head, a: head.about === undefined ? null : await openAbout(o.password ?? PASS, { host: o.host ?? "hostA", snapshot: o.snapshot ?? head.snapshot }, head.about) }; };
+  const began = Date.now();
+  let r = await saveIn(w, d, { about }), g = await read();
+  const { state } = r;
+  ok(!r.error && g.a?.name === "lab box" && g.a.folder === d && g.a.home === root && g.a.generation === g.head.generation && began <= g.a.at && Math.floor(g.a.at / 1000) <= g.head.time && g.head.time <= Date.now() / 1000, "HEAD says whose copy it is, of which folder, and which version, sealed", [r.error?.message, g]);
+  ok(!JSON.stringify(g.head).includes("lab box") && !JSON.stringify(g.head).includes("about-folder"), "none of it in the clear");
+  ok((await read({ password: "q".repeat(43) })).a === null && (await read({ host: "hostB" })).a === null && (await read({ snapshot: "0".repeat(64) })).a === null, "opened with the copy's password only, as this host's and this version's");
+  const long = g.head.about.length;
+  r = await saveIn(w, d, { about, state });
+  ok(r.steps === 0 && (await copyOf(w)).head.generation === g.head.generation, "nothing changed: HEAD as it was");
+  const was = g;
+  r = await saveIn(w, d, { about: { ...about, name: "lab two" }, state }); g = await read();
+  ok(!r.error && r.sent < 4096 && g.a?.name === "lab two" && g.head.generation === was.head.generation + 1 && g.head.snapshot === was.head.snapshot && g.a.at === was.a.at && g.head.about.length === long, "the host renamed: said with the next save, the same version of the files, no longer than before", [r.error?.message, r.sent, g]);
+  put(d, "b.txt", "b\n", 30);
+  r = await saveIn(w, d, { about: { ...about, name: "lab two" }, state }); g = await read();
+  ok(!r.error && g.a?.generation === g.head.generation && g.a.at > was.a.at, "each version says its own number and time", g);
 }
 
 // ---- sb-cloud, where there's one

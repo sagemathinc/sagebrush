@@ -82,7 +82,8 @@ export class Fates {
     const m = this.messages.get(id), turn = typeof p.turn_id === "string" ? p.turn_id : undefined;
     if (!m) return false;
     switch (p.state) {
-      case "dropped": m.dropped = typeof p.reason === "string" ? { why: p.reason } : {}; return true;
+      // (it went into a turn that a provider's filter refused: it ended as that did)
+      case "dropped": if (p.reason === "refused") { if (turn) m.turn ??= turn; delete m.unread; return true; } m.dropped = typeof p.reason === "string" ? { why: p.reason } : {}; return true;
       // (cut off before its agent had it: it waits for another turn)
       case "queued": delete m.turn; delete m.unread; delete m.unsure; break;
       // (on its way to its agent, which may have it from now on)

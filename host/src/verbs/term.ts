@@ -2,7 +2,7 @@
 // host, and no agent's tool reaches a verb. Whose terminal it is comes from the connection's device key, never params.
 //   term.open {id, cols, rows} → {id, run, total, cols, rows, joined, hidden, me, age, asked, lost?, by?, cwd?, note?}   (hidden: as for term.input)
 //       id "main": the shell, started or joined. Any other id is this browser's own: with cwd, a shell in that folder; with
-//       signIn {agent, id}, that sign-in of the host's, whose program the host works out. Its kept output follows.
+//       signIn {agent, id, way?}, that sign-in of the host's, whose program the host works out. Its kept output follows.
 //       (asked: what a program asks of its terminal in the output before this byte isn't to be answered any more: a page has,
 //       or it's too long ago. lost, by: a page of this browser's was the one in use when its connection broke, and none has been
 //       since: that page, which was told it is `me` when it joined, answers from the byte it has, but none before `lost`.
@@ -45,7 +45,7 @@ const id = (p: Record<string, unknown>) => {
 const size = (p: Record<string, unknown>) => ({ cols: int(p, "cols", { min: 10, max: 500 }), rows: int(p, "rows", { min: 3, max: 200 }) });
 /** Only the params a verb has: one it doesn't know (a program, a variable) is refused, never ignored. */
 const only = (p: Record<string, unknown>, keys: string[]) => { for (const k of Object.keys(p)) if (!keys.includes(k)) throw bad(`no param ${JSON.stringify(k.slice(0, 40))} here`); return p; };
-const signIn = (v: unknown): SignIn => { const s = only(obj(v), ["agent", "id"]); return { agent: str(s, "agent", { max: 40 }), id: str(s, "id", { max: 64 }) }; };
+const signIn = (v: unknown): SignIn => { const s = only(obj(v), ["agent", "id", "way"]); return { agent: str(s, "agent", { max: 40 }), id: str(s, "id", { max: 64 }), ...(s.way !== undefined ? { way: str(s, "way", { max: 20 }) } : {}) }; };
 const folder = (v: unknown) => { try { return absOf(v); } catch (e) { throw bad(`cwd: ${fsError(e).message}`); } };
 
 export function registerTermVerbs(verbs: VerbTable, terms: Terms) {

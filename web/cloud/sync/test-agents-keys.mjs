@@ -1,7 +1,7 @@
 // ci: web-sync.14 order=20 chrome
 // My files' keys on the Agents page, end to end: the built page (web/dist) in three browsers (headless Chromiums, each
 // its own profile and session) against the real /api/cloud/v1 and key chain in Miniflare:
-//   - the first browser: set up without a question, its recovery sheet once, then "saved"; neither the code nor a secret key in
+//   - the first browser: set up without a question, its recovery kit once, then "saved"; neither the code nor a secret key in
 //     this browser's storage or on a channel, and no passphrase's key made;
 //     the code's last characters typed back; what the list of browsers says there is if this one is lost, the code checked,
 //     and the dot that says when to look;
@@ -15,7 +15,8 @@
 //   - every browser lost: a third one with the recovery code; the others ticked, and removed, before it opens or sends
 //     anything, in any of its tabs, over a reload, a removal that fails and a sign-in given up; the old code
 //     opens nothing any more; a new code from the list of browsers;
-//   - a recovery that got no answer, stored later: in with it, and a new code asked for;
+//   - the recovery code goes on working after it; once another was made, the old one is said to be replaced, and when;
+//   - a recovery that got no answer, stored later: in with it, with the same code;
 //   - a removal never finished whose browser is lost: with the recovery code the files can be looked at and saved, after a
 //     warning, and nothing else; once a browser that has them finishes it, they open as before;
 //   - the server names another account's volume as this one's: never opened, and nothing here is made its copy;
@@ -147,7 +148,7 @@ try {
 
   // ---- the first browser
   const a = await tab(0);
-  await title(a, "Your recovery sheet");
+  await title(a, "Your recovery kit");
   ok(await a.ev(`document.activeElement?.tagName === "H3"`), "a: My files is set up without a question, no button holding the focus");
   const code = await a.ev(`${DLG}.querySelector("pre").textContent`), said = await text(a), email = (await a.ev(`fetch("/api/share/me").then((r) => r.json()).then((x) => x.email ?? "")`)), host = await a.ev("location.host");
   // (what Save writes and Print prints)
@@ -157,8 +158,8 @@ try {
   await press(a, "Print");
   await a.until(`typeof window.printed === "string"`);
   const sheets = await a.ev(`[sheets[0], printed]`), year = String(new Date().getFullYear());
-  ok(sheets.every((s) => [code, host, email, year].every((x) => s.includes(x))) && !!email && [host, email].every((x) => said.includes(x)), "a: a recovery sheet to save and to print: the code, the site, the account's email and the date", { sheets, said, email });
-  ok(code.replace(/[^A-Za-z0-9]/g, "").length >= 26 && /lose the code too, nobody can open them/.test(said), "a: its recovery code, and what losing it means", said);
+  ok(sheets.every((s) => [code, host, email, year].every((x) => s.includes(x))) && !!email && [host, email].every((x) => said.includes(x)), "a: a recovery kit to save and to print: the code, the site, the account's email and the date", { sheets, said, email });
+  ok(code.replace(/[^A-Za-z0-9]/g, "").length >= 26 && said.includes(`you need two things to open your files: this code, and your sign-in (${email}).`) && /Without both, nobody can get your files back then, not even us\./.test(said) && sheets.every((s) => /you need two things/.test(s) && /Use my recovery code/.test(s)), "a: its recovery code, and what losing it means", said);
   await a.ev(`(${DLG}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
   await new Promise((r) => setTimeout(r, 7000)); // (as somebody who prints it: the page looks at its keys again meanwhile)
   const beside = await a.ev(NOTE);
@@ -175,7 +176,7 @@ try {
   }
   ok(hidden && tried.every(Boolean), "a: I saved it: the code goes from the page, and its last 4 characters are asked for; others won't do", { hidden, tried });
   await press(a, "Show it again");
-  await title(a, "Your recovery sheet");
+  await title(a, "Your recovery kit");
   ok((await a.ev(`${DLG}.querySelector("pre").textContent`)) === code, "a: …Show it again shows the same code");
   await press(a, "I saved it");
   await title(a, "Is it there?");
@@ -207,7 +208,7 @@ try {
     await browsersIn(a);
     const s = await safe(a), today = await a.ev(`new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })`);
     ok(s.marks.join() === ",ok,none" && /Only this browser can open your files\./.test(s.text) && s.text.includes(`Recovery code saved, last checked ${today}.`) && s.buttons === "Check it", "a: the list of browsers says what there is if this one is lost: no other browser, the code, and when it was last seen", s);
-    ok(/No backup set up\. Cloud keeps your files the same on all your devices; it isn't a backup\./.test(s.text) && !/backed up|backup is on/i.test(s.text), "a: …and that Cloud isn't a backup, and none is set up", s);
+    ok(/No backup set up\. Cloud keeps your files the same on all your devices; it isn't a backup\. Empty folders aren't saved\./.test(s.text) && !/backed up|backup is on/i.test(s.text), "a: …and that Cloud isn't a backup, and none is set up", s);
     await press(a, "Close");
     await gone(a);
     ok(!quiet.button && !quiet.item && !quiet.said, "a: with the code saved there is no dot, though this is the only browser and nothing is backed up", quiet);
@@ -384,10 +385,22 @@ try {
   await a.until(`/^Remove “/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`);
   const which = (await text(a)).replace(/\s+/g, " "), added = /added (.*\d:\d\d)/.exec(rows[1])?.[1];
   ok(!!added && which.includes(`Added ${added}`), "a: …and which one it is, again, before it is removed", { which, added });
+  // (the site refuses the entry with the files' key)
+  await a.ev(`(() => { const real = window.fetch; window.posts = []; window.fetch = (u, o) => { if (o?.method === "POST" && String(u?.url ?? u).endsWith("/e2e/chain")) { posts.push(!!JSON.parse(o.body).volume_keys?.length); return Promise.resolve(new Response('{"error":"invalid"}', { status: 400, headers: { "content-type": "application/json" } })); } return real(u, o); }; window.back = () => { window.fetch = real; return true; }; return true; })()`);
   await press(a, "Remove");
+  await has(a, "Nothing was changed, and your recovery code works as before", 40000);
+  const unchanged = await text(a), posts = await a.ev(`posts`), there = await b.ev(`!${DLG}`);
+  ok(/isn't removed yet: it can still open your files/.test(unchanged) && /the key of My files couldn't be brought along/.test(unchanged) && posts.length > 0 && posts.every(Boolean) && there, "a: a removal that can't bring the files' key along: nothing is changed, and it says so", { unchanged, posts, there });
+  await a.ev(`back()`);
+  await press(a, "Try again");
   await has(a, "Keep this page open until removing the browser is finished", 40000);
   ok(await a.ev(`!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`), "a: a removal whose last step fails asks to keep the page open, and the browser asks too if it's closed");
   await press(a, "Close");
+  // (whether that browser may have the code: only the person knows)
+  await title(a, "Make a new recovery code?", 40000);
+  const mayHave = await text(a);
+  ok(/Was your recovery code saved on “.+”, or typed there\? If so, or if you don't know, make a new one: the one you have still works\./.test(mayHave) && !/came in/.test(mayHave), "a: any browser removed: asked whether the code may be on it, with a new one beside it", mayHave);
+  await press(a, "Keep my code");
   await has(a, "isn't finished yet", 40000);
   await press(a, "Close");
   await gone(a);
@@ -540,9 +553,9 @@ try {
   ok((await unsaid(c)) === 1, "c: a wrong code doesn't end what another tab's recovery left to be said");
   await type(c, code);
   await press(c, "Go on");
-  await title(c, "Your recovery sheet", 40000);
-  const code2 = await c.ev(`${DLG}.querySelector("pre").textContent`);
-  // (nothing is opened or sent under the sheet or the list, however often My files looks again (it does when the browser is
+  await has(c, "Your recovery code still works. Keep it.", 40000);
+  const works = await text(c);
+  // (nothing is opened or sent under that window or the list, however often My files looks again (it does when the browser is
   //  back online), nor by another tab: a browser that isn't removed yet could still open it)
   const inCloud = async () => (await (await h.mf.getR2Bucket("CLOUD_BUCKET", "sync")).list()).objects.map((o) => `${o.key} ${o.etag}`).sort().join();
   let n = 0;
@@ -555,7 +568,7 @@ try {
   };
   const c1 = await tab(2), under = [await waits(c), await waits(c1)];
   ok((await text(c1)) === null, "c: (its other tab, where nobody chose anything, says nothing of it)", await text(c1));
-  // (the page reloaded at the sheet: the list all the same; the code, which nobody saved, is asked for after)
+  // (the page reloaded there: the list all the same)
   // (behind its other tab first, which looks for browsers that wait meanwhile: b asks to be approved. Then behind a page that
   //  isn't Sagebrush's: asked once it's looked at)
   await act(b, "Approve this browser");
@@ -573,11 +586,13 @@ try {
   await c1.ev(`(${DLG}?.close(), true)`);
   await c.send("Page.bringToFront");
   await title(c, "Your other browsers");
-  await has(c, "Keep all");
+  await has(c, "I still have all of these");
   under.push(await waits(c1), await waits(c));
   ok(under.every((x) => x.cloud && x.first === null && /not syncing yet/.test(x.place?.text)), "c: until the other browsers were decided about, nothing of My files is opened or sent, in either of its tabs", under);
   const ticks = await c.ev(`[...${DLG}.querySelectorAll("input[type=checkbox]")].map((x) => x.checked)`);
-  ok(code2 !== code && ticks.length >= 2 && ticks.every(Boolean) && (await get(c, "/first.txt")) === null, "c: with the code, a new one; then the other browsers, all ticked, before anything opens", { ticks });
+  const lit0 = await c.ev(`[...${DLG}.querySelectorAll("button.primary")].map((x) => x.textContent).join()`);
+  ok(/computer that isn't yours\? Make a new code/.test(works) && ticks.length >= 2 && !ticks.some(Boolean) && lit0 === "" && (await get(c, "/first.txt")) === null, "c: with the code, which goes on working; then the other browsers, none ticked and no answer highlighted, before anything opens", { ticks, lit0 });
+  await c.ev(`([...${DLG}.querySelectorAll("input[type=checkbox]")].forEach((x) => x.click()), true)`);
   // (the removal fails, then wants a sign-in that is given up, in both ways, then the list can't be read: asked again each
   //  time, and nothing opened or sent meanwhile)
   await c.ev(`(() => { const real = window.fetch; window.fault = null; window.fetch = (u, o) => {
@@ -613,9 +628,9 @@ try {
   await c.until(`!!${DLG}?.querySelector("input[type=checkbox]")`, 30000);
   // (…and reloaded at the list, twice, the same)
   await load(c, 2);
-  await has(c, "Remove the ones you lost", 40000);
+  await has(c, "Which of these do you no longer have?", 40000);
   await load(c, 2);
-  await has(c, "Remove the ones you lost", 40000);
+  await has(c, "Which of these do you no longer have?", 40000);
   const back = [await waits(c), await unsaid(c)];
   ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
   await empty(c);
@@ -626,6 +641,15 @@ try {
   await press(c, "Remove the ticked ones");
   await has(c, "Keep this page open", 60000);
   origins[2].refuse(null);
+  await title(c, "Make a new recovery code?", 60000);
+  await press(c, "Keep my code");
+  await has(c, "This site can't end sign-ins from here");
+  await press(c, "Go on");
+  // (the account's list of computers was last written by one of those removed: whether it left any out isn't known here, also where there were none)
+  await title(c, "Your computers", 60000);
+  const warned = (await text(c)).replace(/\s+/g, " ");
+  ok(warned === "Your computers A browser you removed has changed your list of computers. A computer may be missing from it. Go on", "c: …and that a removed browser wrote the list of computers last, so one may be missing", warned);
+  await press(c, "Go on");
   await saved(c, 60000);
   await gone(c);
   ok((await get(c, "/first.txt")) === "from the first browser", "c: its files are there");
@@ -641,10 +665,9 @@ try {
   await has(a, "Open Sagebrush in a browser you already use");
   await press(a, "Use my recovery code");
   await title(a, "Use my recovery code");
-  await type(a, code);
+  await type(a, "not a code");
   await press(a, "Go on");
-  await has(a, "doesn't open your files");
-  ok(true, "a: the code used opens nothing any more");
+  await has(a, "That code doesn't open your files.");
   await press(a, "Cancel");
   // (a new one, from the list)
   await c.until(`!${DLG}`);
@@ -653,12 +676,12 @@ try {
   await press(c, "New recovery code");
   await has(c, "It replaces the one you have");
   await press(c, "Get a new code");
-  await title(c, "Your recovery sheet");
+  await title(c, "Your recovery kit");
   let code3 = await c.ev(`${DLG}.querySelector("pre").textContent`);
   await savedIt(c);
   await has(c, "Your new code works now");
   await press(c, "Done");
-  ok(code3 !== code2, "c: a new recovery code, in use at once");
+  ok(code3 !== code, "c: a new recovery code, in use at once");
   // (what was written while My files waited)
   await note(c, /before signing in/);
   await act(c, "OK");
@@ -675,7 +698,7 @@ try {
     await press(c, "New recovery code");
     await has(c, "It replaces the one you have");
     await press(c, "Get a new code");
-    await title(c, "Your recovery sheet");
+    await title(c, "Your recovery kit");
     await savedIt(c);
     await c.until(`[...(${DLG}?.querySelectorAll("button") ?? [])].map((b) => b.textContent).join() === "Close"`, 60000);
     await press(c, "Close");
@@ -688,7 +711,7 @@ try {
     await has(c, "may be in use already, so the old one can't be kept");
     ok(await c.ev(`![...${DLG}.querySelectorAll("button")].some((b) => b.textContent === "Keep the old one")`), "c: a new code whose request got no answer: it says that the old one can't be kept", await text(c));
     await press(c, "I don't have it");
-    await title(c, "Your recovery sheet");
+    await title(c, "Your recovery kit");
     code3 = await c.ev(`${DLG}.querySelector("pre").textContent`);
     await savedIt(c);
     await has(c, "Your new code works now");
@@ -702,7 +725,7 @@ try {
     await press(c, "New recovery code");
     await has(c, "It replaces the one you have");
     await press(c, "Get a new code");
-    await title(c, "Your recovery sheet");
+    await title(c, "Your recovery kit");
     code3 = await c.ev(`${DLG}.querySelector("pre").textContent`);
     await savedIt(c);
     await c.until(`[...(${DLG}?.querySelectorAll("button") ?? [])].map((b) => b.textContent).join() === "Close"`, 60000);
@@ -739,7 +762,12 @@ try {
     await a.until(`!${DLG}`);
     await lose(a);
     await act(a, "Approve this browser");
-    await recover(a, code3);
+    await recover(a, code);
+    await has(a, "That code was replaced on ", 60000);
+    const old = await text(a);
+    ok(/replaced on .*20\d\d\. Use the newer one\./.test(old) && !/doesn't open/.test(old), "a: the code from before the new one: said to be replaced, and when", old);
+    await type(a, code3);
+    await press(a, "Go on");
     await has(a, "It isn't known yet whether that worked", 60000);
     await press(a, "Close");
     await gone(a);
@@ -749,24 +777,19 @@ try {
     await has(a, "Open Sagebrush in a browser you already use");
     ok((await a.ev(`late()`)) === 201, "(the first try stored after all)");
     await recover(a, code3);
-    await has(a, "It replaces the one you have", 60000);
-    await press(a, "Get a new code");
-    await title(a, "Your recovery sheet");
-    const code4 = await a.ev(`${DLG}.querySelector("pre").textContent`);
-    await savedIt(a);
-    await has(a, "Your new code works now");
-    await press(a, "Done");
+    await has(a, "Your recovery code still works", 60000);
+    await press(a, "Go on");
     await title(a, "Your other browsers");
-    await has(a, "Keep all");
-    await press(a, "Keep all");
+    await has(a, "I still have all of these");
+    await press(a, "I still have all of these"); await has(a, "These can still open your files"); await press(a, "Go on");
     await saved(a, 60000);
     await gone(a);
-    ok((await get(a, "/first.txt")) === "from the first browser" && (await a.ev(NOTE)) === "", "a: tried again, it is in with the first try, and asked for a new code, since nobody saw that one's");
+    ok((await get(a, "/first.txt")) === "from the first browser" && (await a.ev(NOTE)) === "", "a: tried again, it is in with the first try, and the code is the same");
     // (and stored before the person goes on: nothing is left to approve)
     await b.until(`!${DLG}`);
     await lose(b);
     await act(b, "Approve this browser");
-    await recover(b, code4);
+    await recover(b, code3);
     await has(b, "It isn't known yet whether that worked", 60000);
     await press(b, "Close");
     await gone(b);
@@ -781,13 +804,12 @@ try {
     const withIt = await listed();
     ok(/begun here, may still finish/.test(begun) && withIt.length === without.length + 1 && withIt.filter((r) => /Remove/.test(r)).length === withIt.length - 1, "b: a sign-out says that a setup begun here may still finish; stored later, that browser is in the others' list, with Remove", { begun, without, withIt });
     await act(b, "Approve this browser");
-    await has(b, "Remove the ones you lost", 40000);
+    await has(b, "Which of these do you no longer have?", 40000);
     const shut = await get(b, "/first.txt");
-    await press(b, "Keep all");
+    await press(b, "I still have all of these"); await has(b, "These can still open your files"); await press(b, "Go on");
     await saved(b, 60000);
     await gone(b);
-    await note(b, /haven't saved a recovery code/);
-    ok(shut === null && (await get(b, "/first.txt")) === "from the first browser", "b: Approve this browser asks which other browsers stay, then opens its files, and a recovery code is asked for", shut);
+    ok(shut === null && (await get(b, "/first.txt")) === "from the first browser" && !/recovery code/.test(await b.ev(NOTE)), "b: Approve this browser asks which other browsers stay, then opens its files; no other code is asked for", shut);
   }
 
   // ---- a sign-in of before the last 15 minutes; and the code put off
@@ -814,7 +836,7 @@ try {
     await has(d, "Sign in in the new tab");
     origins[3].session(await h.signIn(OLD));
     await d.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sagebrush-signed-in-again" })), true)`);
-    await title(d, "Your recovery sheet");
+    await title(d, "Your recovery kit");
     await press(d, "Later");
     await saved(d);
     await gone(d);
@@ -836,7 +858,7 @@ try {
     await act(d, "Get a new code");
     await has(d, "It replaces the one you have");
     await press(d, "Get a new code");
-    await title(d, "Your recovery sheet");
+    await title(d, "Your recovery kit");
     // (what was sent is read back meanwhile, for which the page looks at its keys again)
     await new Promise((r) => setTimeout(r, 7000));
     await savedIt(d);
@@ -874,7 +896,7 @@ try {
     await press(e, "New recovery code");
     await has(e, "It replaces the one you have");
     await press(e, "Get a new code");
-    await title(e, "Your recovery sheet");
+    await title(e, "Your recovery kit");
     await savedIt(e);
     await has(e, "Your new code works now");
     await press(e, "Done");
@@ -887,7 +909,7 @@ try {
     const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
     const f = await tab(10, "", IPHONE), choices = (P) => P.ev(`[...${DLG}.querySelectorAll(".mfk-acts button")].map((x) => x.textContent).join()`);
     const unsafe = (P) => P.until(`/not safe yet: save your recovery code/.test((${PLACE})?.text ?? "")`, 40000).catch(async (e) => { throw new Error(`not said: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
-    await title(f, "Your recovery sheet");
+    await title(f, "Your recovery kit");
     ok((await choices(f)) === "Close,I saved it" && /as a note, not as this site's password/.test(await text(f)), "f: on an iPhone that is the only browser, the code can't be put off for later, and the sheet says how to keep it", await text(f));
     await press(f, "Close");
     await gone(f);
@@ -928,7 +950,7 @@ try {
     await load(f, 10);
     await title(f, "Not safe yet", 40000);
     await press(f, "Get a new code");
-    await title(f, "Your recovery sheet");
+    await title(f, "Your recovery kit");
     await savedIt(f);
     await has(f, "Your new code works now");
     await press(f, "Done");
@@ -945,7 +967,7 @@ try {
     const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
     const d = await tab(12), choices = (P) => P.ev(`[...${DLG}.querySelectorAll(".mfk-acts button")].map((x) => x.textContent).join()`), shut = (P) => P.ev(`(${DLG}?.close(), true)`);
     const unsafe = (P, what) => P.until(`(${PLACE})?.text?.includes("not safe yet: ${what} your recovery code")`, 40000).catch(async (e) => { throw new Error(`not said: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
-    await title(d, "Your recovery sheet");
+    await title(d, "Your recovery kit");
     await press(d, "Later");
     await gone(d);
     await saved(d);
@@ -964,7 +986,7 @@ try {
     await unsafe(e, "check");
     ok(/doesn't know whether you saved your recovery code/.test(await e.ev(NOTE)), "g: …and Files says it isn't safe yet", await e.ev(NOTE));
     await press(e, "Get a new code");
-    await title(e, "Your recovery sheet");
+    await title(e, "Your recovery kit");
     await e.ev(`(sessionStorage.clear(), true)`);
     await load(e, 13);
     await title(e, "Your new recovery code", 40000);
@@ -996,7 +1018,7 @@ try {
     await unsafe(f, "check");
     await e.send("Page.bringToFront");
     await press(e, "Get a new code");
-    await title(e, "Your recovery sheet");
+    await title(e, "Your recovery kit");
     await savedIt(e);
     await has(e, "Your new code works now");
     await press(e, "Done");
@@ -1010,7 +1032,7 @@ try {
   {
     const drive = async () => (await (await h.mf.getR2Bucket("CLOUD_BUCKET", "sync")).list({ prefix: "v/" })).objects.map((o) => o.key + o.etag).sort().join();
     const e = await tab(4);
-    await title(e, "Your recovery sheet");
+    await title(e, "Your recovery kit");
     const first = await e.ev(`${DLG}.querySelector("pre").textContent`);
     await savedIt(e);
     await saved(e);
@@ -1028,6 +1050,8 @@ try {
     await press(e, "Remove");
     await has(e, "Keep this page open", 40000);
     await press(e, "Close");
+    await title(e, "Make a new recovery code?", 40000);
+    await press(e, "Keep my code");
     await has(e, "isn't finished yet");
     await press(e, "Close");
     await e.send("Page.navigate", { url: "about:blank" });
@@ -1043,20 +1067,20 @@ try {
     await title(n, "Removing a browser wasn't finished", 60000);
     const warned = await text(n);
     await press(n, "I have none");
-    await title(n, "Your recovery sheet", 60000);
-    await savedIt(n);
+    await has(n, "Your recovery code still works", 60000);
+    await press(n, "Go on");
     await has(n, "One of them may have to finish");
     const ticked = await n.ev(`[...${DLG}.querySelectorAll("input[type=checkbox]")].map((x) => x.checked)`);
-    await press(n, "Keep all");
+    await press(n, "I still have all of these"); await has(n, "These can still open your files"); await press(n, "Go on");
     await gone(n);
     await note(n, /it has to finish removing one/, 60000);
     ok(/If you still have a browser with your files/.test(warned) && /only to look at them and to save copies/.test(warned) && ticked.length > 0 && !ticked.some(Boolean), "n: the recovery code, while a removal isn't finished: said what opens then; of the other browsers none is ticked", { warned, ticked });
     const before = await drive();
     await n.ev(`(() => { window.got = []; const c = URL.createObjectURL; URL.createObjectURL = (b) => { const u = c.call(URL, b); b.arrayBuffer().then((x) => got.push({ text: new TextDecoder("latin1").decode(x) })); return u; }; const k = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) (window.names ??= []).push(this.download); else k.call(this); }; return true; })()`);
     await act(n, "I have none");
-    await title(n, "Save copies of your files?");
+    await title(n, "Save a copy of these files?");
     const risk = await text(n);
-    await press(n, "Show my files");
+    await press(n, "Save a copy of these files");
     await title(n, "Your files, to copy", 40000);
     await n.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 2`, 30000);
     const listed = await n.ev(`[...${DLG}.querySelectorAll(".mfk-row b")].map((x) => x.textContent).sort().join()`);
@@ -1083,10 +1107,20 @@ try {
     await n.until(`performance.getEntriesByType("resource").filter((x) => new URL(x.name).pathname === "/api/sync/v1/e2e/enroll").length >= 2`, 40000);
     ok((await text(n)) === null, "n: its own try, given up for the recovery code, isn't asked about", await text(n));
     // (a removal whose answer is lost: with the first readings of the chain after it, then with all of them for a while)
-    const sealed = () => n.ev(`(async () => { const v = (await (await fetch("/api/sync/v1/e2e/volume-key")).json()).volumes, c = (await (await fetch("/api/sync/v1/e2e/chain?from=0")).json()).entries.map((x) => JSON.parse(x).body); return { epochs: v.map((x) => x.epoch), now: c.filter((x) => x.epoch).at(-1).epoch.n, op: c.at(-1).op }; })()`), done = (s) => s.op === "remove" && s.epochs.length === 1 && s.epochs[0] === s.now;
-    const CHAIN = "/api/sync/v1/e2e/chain", removeFirst = async (reads) => {
+    const sealed = () => n.ev(`(async () => { const v = (await (await fetch("/api/sync/v1/e2e/volume-key")).json()).volumes, c = (await (await fetch("/api/sync/v1/e2e/chain?from=0&test")).json()).entries.map((x) => JSON.parse(x).body); return { epochs: v.map((x) => x.epoch), now: c.filter((x) => x.epoch).at(-1).epoch.n, op: c.at(-1).op }; })()`), done = (s) => s.op === "remove" && s.epochs.length === 1 && s.epochs[0] === s.now;
+    // (`bare`: a removal that can't bring the volumes' keys, since which there are isn't read before it)
+    // (`reached`: what was asked of the site since, with its own answers; `stored`: the chain as the site has it)
+    let reached = [];
+    const stored = () => n.ev(`fetch("/api/sync/v1/e2e/chain?from=0&test").then((r) => r.json()).then((x) => x.entries.map((y) => JSON.parse(y).body.op))`);
+    const CHAIN = "/api/sync/v1/e2e/chain", removeFirst = async (reads, bare = false) => {
       let n0 = 0, sent = false;
-      origins[6].rewrite((url) => { if (url === CHAIN) { sent = true; return 500; } return sent && url.startsWith(CHAIN + "?") && n0++ < reads ? 500 : 0; });
+      reached = [];
+      origins[6].rewrite((url, status) => {
+        if (url.startsWith("/api/sync/v1/e2e/") && !url.endsWith("&test")) reached.push(`${url.slice(17).replace(/[?/].*/, "")}${url === CHAIN ? ", an entry" : ""}: ${status}`);
+        if (url === CHAIN) { sent = true; return 500; }
+        if (bare && !sent && url === "/api/sync/v1/e2e/volume-key") return 500;
+        return sent && url.startsWith(CHAIN + "?") && !url.endsWith("&test") && n0++ < reads ? 500 : 0;
+      });
       await browsersIn(n);
       await press(n, "Remove");
       await n.until(`/^Remove “/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`);
@@ -1128,17 +1162,31 @@ try {
     ok((await sessionsOf(g)).includes(firstTry) && says2 === null, "g: nor by a page loaded anew", says2);
     ok(true, "g: given up and begun again while n asks about it: Show code there shows the digits of the last try");
     await removeFirst(2);
+    await title(n, "Make a new recovery code?", 60000);
+    await press(n, "Keep my code");
     await has(n, "Removed “", 60000);
     const quick = [await text(n), await sealed()];
     ok(!/isn't finished/.test(quick[0]) && done(quick[1]), "n: a removal whose answer was lost, found in the list: finished as any", quick);
     await press(n, "Close");
     await gone(n);
     origins[6].rewrite(null);
-    await removeFirst(Infinity);
+    const was = await stored();
+    await removeFirst(Infinity, true);
+    // (which keys there are can't be read: nothing may be sent without the person's word, so what it says is true)
+    await has(n, "isn't removed yet: it can still open your files", 60000);
+    const shut = { says: await text(n), was, is: await stored(), reached: [...reached], note: await n.ev(NOTE) };
+    console.log(`     (n, by then: ${J({ reached: shut.reached, entries: [was.length, shut.is.length], note: shut.note })})`);
+    ok(/Nothing was changed, and your recovery code works as before/.test(shut.says) && J(shut.is) === J(was) && !shut.reached.some((x) => x.includes("an entry")) && shut.reached.some((x) => x.startsWith("volume-key")), "n: a removal that can't bring the keys along: said that nothing was changed, and the site was sent nothing", shut);
+    await press(n, "Remove it now anyway");
     await has(n, "It isn't known yet whether that worked", 60000);
+    const sent = { was, is: await stored(), reached: [...reached] };
+    console.log(`     (n, without its answer: ${J({ reached: sent.reached, entries: [was.length, sent.is.length] })})`);
+    ok(sent.is.length === was.length + 1 && sent.is.at(-1) === "remove" && sent.reached.some((x) => x.includes("an entry")), "n: …by the person's word it's sent: stored, its answer lost, it says that this isn't known", sent);
     await press(n, "Close");
     await gone(n);
     await note(n, /Removing a browser isn't finished yet/);
+    const half = await sealed();
+    ok(half.op === "remove" && !done(half), "n: a removal that was stored, but not the drive's key for the epoch it began: Files says that it isn't finished", half);
     origins[6].rewrite(null);
     const far = Date.now() + 90000; // (it is tried once a minute: my-files-keys.ts DRIVE_KEYS)
     let last = await sealed();
@@ -1194,7 +1242,7 @@ try {
         return p === "/api/cloud/v1/own" && r.ok && (m === "POST" || l !== "claim") ? Response.json({ ...(await r.json()), vid: t.vid }) : r;
       }; }`);
     const state = async () => ({ bound: await x.ev(`localStorage.getItem("sagebrush-myfiles-bound")`), binding: await x.ev(`(async () => { for (const { name } of await indexedDB.databases()) { const v = await new Promise((ok) => { const r = indexedDB.open(name); r.onerror = () => ok(null); r.onsuccess = () => { const d = r.result; if (!d.objectStoreNames.contains("meta")) { d.close(); return ok(null); } const g = d.transaction("meta").objectStore("meta").get("myfiles-keys"); g.onsuccess = () => { d.close(); ok(g.result ?? null); }; }; }); if (v) return v.vid; } return null; })()`), asked: [...new Set(await x.ev(`asked`))], file: await get(x, "/mine.txt"), line: await line(x), note: await x.ev(NOTE) });
-    await title(x, "Your recovery sheet", 60000);
+    await title(x, "Your recovery kit", 60000);
     await savedIt(x);
     await gone(x);
     await put(x, "/mine.txt", "made here");

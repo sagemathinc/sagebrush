@@ -36,6 +36,7 @@ import { IndexStore } from "./index-store";
 import { lacking, mergeBoth } from "./merge-both";
 import { RecordStore } from "./record-store";
 import { Feed } from "./my-files-feed";
+import { longWait } from "./volume-following";
 import { NotWhole, ReadBack } from "./my-files-read";
 import { Room, choose, isPhone, roomOf, setting, type Coming, type Setting } from "./my-files-room";
 import { docText, myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
@@ -53,7 +54,9 @@ import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
   /** a file this browser hasn't got is listed only, and comes when it is opened (VolumeOptions.listOnly); and those not used
-   *  for long are let go of here (my-files-room.ts). Off until a run, a search and an export know of such files too */
+   *  for long are let go of here (my-files-room.ts). Off until a run, a search and an export know of such files too. And not
+   *  before VolumeSync.beginAnew keeps the other key aside for them: with keys that change (volume-keys.ts TURNS) a sync refuses
+   *  it (cloud-volume.ts NOT_BEFORE) */
   listOnly: false,
   /** others' changes looked for this often while the page is visible and the feed isn't up; what failed, or waits, tried
    *  again this often in any case */
@@ -171,6 +174,8 @@ export type MyFilesView = {
   /** files made here before the first sign-in that are in My files since, till the person has said that they stay; `into`: in
    *  that folder */
   brought?: { n: number; into?: string; chats?: number };
+  /** (error) nothing goes up until a change of the account's keys is finished, and since when (ms); `message` says for what */
+  waits?: number;
   /** files over the volume's per-file limit: kept here, never sent (not counted as waiting) */
   tooLarge?: string[];
   /** files in Cloud this browser can't take (a document of a later version, a name not allowed here): only there */
@@ -276,7 +281,7 @@ const LOCKED: Record<Need, string> = {
 const whyLeft = (why: string) => (/^in Cloud there is/.test(why) ? why : /^(CorruptBlob|MissingBlob)|^HTTP (404|410|500)/.test(why) ? "Cloud couldn't give its contents, or they came damaged" : `couldn't be synced (${why.length > 120 ? why.slice(0, 120) + "…" : why})`);
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "saving" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "over" | "lost" | "trouble" | "deletions" | "replaced" | "coming" | "full" | "stored"> & { held?: number }): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "saving" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "over" | "lost" | "trouble" | "deletions" | "replaced" | "coming" | "full" | "stored" | "waits"> & { held?: number }): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -289,7 +294,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "saving
     case "syncing": s = v.pending > 0 ? `saving ${plural(v.pending, "change")} to Cloud…` : "checking Cloud…"; break;
     case "waiting": s = waiting; break;
     case "saved": s = v.trouble ? "not everything is synced" : "saved"; break;
-    case "error": s = v.quota ? `this browser's storage is full: nothing was lost; free some space${waiting ? ` · ${waiting}` : ""}` : v.full ? `${v.message}${waiting ? ` · ${waiting}` : ""}` : `couldn't sync: ${v.message ?? "unknown error"}${waiting ? ` · ${waiting}` : ""}`; break;
+    case "error": s = v.quota ? `this browser's storage is full: nothing was lost; free some space${waiting ? ` · ${waiting}` : ""}` : v.waits !== undefined ? `${v.message}${waiting ? ` · ${waiting}` : ""}${longWait(v.waits) ? ` · nothing has been saved in Cloud since ${longWait(v.waits)}` : ""}` : v.full ? `${v.message}${waiting ? ` · ${waiting}` : ""}` : `couldn't sync: ${v.message ?? "unknown error"}${waiting ? ` · ${waiting}` : ""}`; break;
     case "missing": s = "My files is missing in Cloud: every file is kept here, nothing is synced"; break;
     case "compaction": s = `Cloud needs tidying before more changes go up: your files are kept here${waiting ? ` · ${waiting}` : ""}`; break;
   }
@@ -975,8 +980,11 @@ export class MyFiles {
    *  they removed is still to be removed there (VolumeSync.forget). `hold`: once done, no tab goes on until this page is gone
    *  (a sign-out) or starts again. Cloud is asked for all of it right before (ReadBack.inCloud): what isn't there, or no answer,
    *  and nothing is deleted, here or of what is kept beside the files (`why`). `closed`: this browser can't open what is in Cloud,
-   *  so can't tell, and nothing is deleted either. `done`: false, nothing was deleted. */
-  async clear(o: { read?: boolean; hold?: boolean; closed?: boolean } = {}): Promise<{ done: boolean; wiped: number; kept: number; open: string[]; why?: "asked" | "missing" | "closed" }> {
+   *  so can't tell, and nothing is deleted either; "page": this page's own core is of before, and can't. `at`: told how many of how
+   *  many were looked at. `done`: false, nothing was deleted.
+   *  `long`: those that stay because their names are too long to go through Trash; `trash`: the ones of them that could go
+   *  if Trash were empty. */
+  async clear(o: { read?: boolean; hold?: boolean; closed?: boolean; at?: (n: number, of: number) => void } = {}): Promise<{ done: boolean; wiped: number; kept: number; open: string[]; long?: string[]; trash?: string[]; why?: "asked" | "missing" | "closed" | "page" }> {
     const none = async () => ({ done: false, wiped: 0, kept: await this.left(), open: [] });
     if (!this.sync || this.clearing || !(await this.only())) return none();
     let done = false;
@@ -1007,18 +1015,23 @@ export class MyFiles {
       if (o.read && this.online()) await Promise.race([read.check(), new Promise<void>((r) => setTimeout(r, MY_FILES.aloneMs))]).catch((e) => console.warn("my files: read back", e));
       const files = await read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
-      const sure = await read.inCloud(files).catch((e) => { console.warn("my files: is it all in Cloud?", e); return e instanceof NotWhole ? "missing" as const : e instanceof NeedsKeys || this.view.need ? "closed" as const : "asked" as const; });
-      if (typeof sure === "string") return { ...(await none()), why: sure };
+      const sure = await read.inCloud(files, (n) => o.at?.(n, files.size)).catch((e) => { console.warn("my files: is it all in Cloud?", e); return e instanceof NotWhole ? "missing" as const : e instanceof NeedsKeys || this.view.need ? "closed" as const : (e as { kind?: string })?.kind === "Unsupported" ? "page" as const : "asked" as const; });
+      if (typeof sure === "string") {
+        // (another account may be signed in here before the next sync)
+        await sync.keepRemoved().catch((e) => console.warn("my files: what was removed here", e));
+        return { ...(await none()), why: sure };
+      }
       this.quiet();
       this.forgetPast();
       // (first: a file missing here is no removal from then on)
       const go = await sync.forget(sure);
       read.forget();
-      const wiped = await copy.wipe(go);
+      const long: { path: string; trash: boolean }[] = [], wiped = await copy.wipe(go, long);
       // (none deleted: what is kept of Cloud's index stays too)
-      if (sure.size) await Promise.all([this.index?.drop(), this.looked?.drop()]).catch((e) => console.warn("my files: the index kept here", e));
+      if (wiped) await Promise.all([this.index?.drop(), this.looked?.drop()]).catch((e) => console.warn("my files: the index kept here", e));
       done = true;
-      return { done, wiped, kept: await this.left(), open: stay };
+      this.keepNotes([]);
+      return { done, wiped, kept: await this.left(), open: stay, ...(long.length ? { long: long.map((x) => x.path), trash: long.filter((x) => x.trash).map((x) => x.path) } : {}) };
     } finally {
       if (!o.hold || !done) await this.goOn();
     }
@@ -1140,7 +1153,8 @@ export class MyFiles {
     this.index = this.h.store || typeof indexedDB === "undefined" ? null : new IndexStore(vid);
     this.looked = this.index && new IndexStore(vid + "/past");
     // (what is agreed with Cloud, a row a file, in IndexedDB; with a store of its own given, there)
-    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, lacking, listOnly: MY_FILES.listOnly, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.index ? { index: this.index, past: this.looked! } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
+    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, lacking, listOnly: MY_FILES.listOnly, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : { record: (key: string) => new RecordStore(key, this.store) }), ...(this.index ? { index: this.index, past: this.looked! } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}),
+      told: (x) => this.keepNotes([...new Set([...this.namesAt(this.notesKey()), ...(x.what === "other_key" ? [""] : x.paths)])]) });
     const read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
     return { sync, files, read };
   }
@@ -1373,7 +1387,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ used: hv?.used, state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, trouble: hv?.trouble, deletions: hv?.deletions, replaced: hv?.replaced, coming: hv?.coming, ...(hv?.quota ? { quota: true } : { quota: undefined }), full: hv?.full, stored: hv?.stored });
+      this.set({ used: hv?.used, state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), waits: hv?.waits, need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, trouble: hv?.trouble, deletions: hv?.deletions, replaced: hv?.replaced, coming: hv?.coming, ...(hv?.quota ? { quota: true } : { quota: undefined }), full: hv?.full, stored: hv?.stored });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -1401,7 +1415,9 @@ export class MyFiles {
           if (paths.length) { this.onCopied?.(paths); this.post({ t: "copied", paths }); }
         }
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined, full: undefined, stored: s.stored?.max ? Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)) : undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost, trouble: s.trouble, deletions: s.deletions, replaced: s.replaced });
+        // (at rest with nothing left to send: what had waited for a change of keys has gone up)
+        if (this.store?.get(this.waitsKey())) this.store.set(this.waitsKey(), "");
+        this.set({ state: "saved", message: undefined, waits: undefined, quota: undefined, full: undefined, stored: s.stored?.max ? Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)) : undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost, trouble: s.trouble, deletions: s.deletions, replaced: s.replaced });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent. Unless a file was
         //  left out: whose change that one has is still to be looked at)
         if (!s.trouble) this.pastNow(this.askedAt);
@@ -1415,7 +1431,7 @@ export class MyFiles {
         // (not one of the account's browsers any more, perhaps: its own keys say)
         if (s.access) { this.sync.setRepo(null); this.kick(0); break; }
         const offline = !this.online() || /fetch|network|Failed to fetch|NetworkError|Load failed/i.test(s.message);
-        this.set(offline ? { state: "offline" } : { state: "error", message: s.message, full: s.full, ...(s.quota ? { quota: true } : { quota: undefined }) });
+        this.set(offline ? { state: "offline" } : { state: "error", message: s.message, waits: s.waits ? this.waitsSince() : undefined, full: s.full, ...(s.quota ? { quota: true } : { quota: undefined }) });
         break;
       }
       case "volume-missing": this.set({ state: "missing", used: undefined }); break;
@@ -1569,6 +1585,22 @@ export class MyFiles {
     }
     throw new Error(`there is no place for it in ${folder}`);
   }
+
+  /** When what waits for a change of the account's keys began to: kept, over a reload too, until something goes up again. */
+  private waitsSince(): number {
+    const kept = Number(this.store?.get(this.waitsKey()));
+    if (kept > 0) return kept;
+    const now = Date.now();
+    try { this.store?.set(this.waitsKey(), String(now)); } catch {}
+    return now;
+  }
+  private waitsKey() { return `sagebrush-myfiles-waits:${this.sync?.vid ?? ""}`; }
+
+  /** What the person should know of a change of the volume's key (VolumeOptions.told), until they have read it. */
+  keyNotes(): { otherKey: boolean; removed: string[] } { const l = this.namesAt(this.notesKey()); return { otherKey: l.includes(""), removed: l.filter((x) => x) }; }
+  readKeyNotes(): void { this.keepNotes([]); this.post({ t: "changed" }); }
+  private notesKey() { return `sagebrush-myfiles-keynotes:${this.sync?.vid ?? ""}`; }
+  private keepNotes(l: string[]) { try { this.store?.set(this.notesKey(), JSON.stringify(l)); } catch {} }
 
   private conflictKey() { return `sagebrush-myfiles-conflicts:${this.sync?.vid ?? ""}`; }
   private keptConflicts(): string[] { return this.namesAt(this.conflictKey()); }

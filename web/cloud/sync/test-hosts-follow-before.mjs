@@ -3,8 +3,11 @@
 // hosts-follow-kit.mjs):
 //   - two hosts paired in the first browser, with a chat on each; a second browser approved, all of
 //     it before there was a list of hosts, and with hosts from before it too;
-//   - the page is a newer one, the hosts aren't yet: listed in the second, which says what to do;
-//   - the hosts are updated: the second is let in at both, and has the chats of both, with nothing clicked anywhere;
+//   - only the second has the newer page: it says where the hosts come from, and never that there's nothing;
+//   - the page is a newer one in both, the hosts aren't yet: listed in the second, which says "Needs an update" everywhere,
+//     and shows how;
+//   - the hosts are updated, one while the first browser is closed: the second finds out by itself, and says which browser
+//     lets it in; once that one is open it's let in at both, and has the chats of both, with nothing clicked anywhere;
 //   - signed in as the same person and not approved, or with other digits: no host, and none lets it in;
 //   - the sign-in run out: no host is shown or connected, till the same person is back;
 //   - another account in the same browser: nothing of the first one's hosts, its list or what let it in.
@@ -21,7 +24,7 @@ const LIST = `(() => { const out = []; for (const e of document.querySelectorAll
 
 await follow("hosts-follow-before", 3, async ({ h, load, away, tab, pair, shot, text, now, title, has, seen, press, type, gone, saved, look, keepCode, approve, said }) => {
   const RECORD = /^\/api\/sync\/v1\/e2e\/record/;
-  const earlier = (on) => { build(on && OLD); for (const o of origins) o.refuse(on && !OLD ? (_m, url) => RECORD.test(url) : null); };
+  const earlier = (on, which = origins) => { build(on && OLD); for (const o of which) o.refuse(on && !OLD ? (_m, url) => RECORD.test(url) : null); };
   earlier(true);
   await lab.start(BEFORE);
   let two = await start("big box", home2, 0, BEFORE);
@@ -39,7 +42,30 @@ await follow("hosts-follow-before", 3, async ({ h, load, away, tab, pair, shot, 
   await sleep(1500);
   ok(!(await b.ev(SECTIONS)).some((x) => /^On /.test(x)) && (await devices()).every((l) => l.length === 1), "before: b is approved, and has none of a's hosts", [await now(b), await devices()]);
 
-  // ---- the page is this one, the hosts aren't yet
+  // ---- the second alone has this page: the first hasn't said which hosts there are
+  const UNTOLD = "If you added computers in another browser, open Sagebrush there once: they come from there.", side = `document.querySelector("#threads").innerText`, marks = `document.querySelector("#marks-page").innerText`;
+  earlier(false, [origins[1]]);
+  // (as where the site offers the hosts' installer)
+  await b.ev(`(localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await load(b, 1);
+  ok(await seen(b, `${side}.includes(${J(UNTOLD)})`, 30000), "b: its first list is empty, and it says where hosts would come from, if there are any", await b.ev(side));
+  await shot(b, "untold", [1280, 800]); await shot(b, "untold-narrow", [390, 760]); await shot(b, "x", [1280, 800]);
+  await b.ev(`(document.querySelector("#side-marks").click(), true)`);
+  ok(await seen(b, `${marks}.includes(${J(UNTOLD)})`, 10000) && !/Nothing yet/.test(await b.ev(marks)), "…and so do the bookmarks, not that there are none", await b.ev(marks));
+  await b.ev(`(document.querySelector("#sb-hosts-btn").click(), true)`);
+  ok(await seen(b, `document.querySelector("dialog.sb-hosts-dlg")?.innerText.includes(${J(UNTOLD)})`, 10000), "…and the window of the hosts", await b.ev(`document.querySelector("dialog.sb-hosts-dlg")?.innerText`));
+  await b.ev(`(document.querySelector("dialog.sb-hosts-dlg").close(), document.querySelector("#threads .tnone-x").click(), true)`);
+  ok(await seen(b, `!${side}.includes(${J(UNTOLD)})`, 5000), "…one with none puts the line away", await b.ev(side));
+  ok(await seen(b, `/Nothing yet/.test(${marks}) && !${marks}.includes(${J(UNTOLD)})`, 5000), "…and it's gone from the bookmarks too, then and there", await b.ev(marks));
+  await b.ev(`(document.querySelector("#sb-hosts-btn").click(), true)`); await b.until(`!!document.querySelector("dialog.sb-hosts-dlg .sb-hosts-add")?.innerText`, 10000);
+  ok(!(await b.ev(`document.querySelector("dialog.sb-hosts-dlg").innerText`)).includes(UNTOLD), "…and from the window of the hosts", await b.ev(`document.querySelector("dialog.sb-hosts-dlg").innerText`));
+  await b.ev(`(document.querySelector("dialog.sb-hosts-dlg").close(), document.querySelector("#side-memory").click(), true)`); await b.until(`!!document.querySelector("dialog.win[open]")?.innerText`, 10000); await sleep(500);
+  ok(!(await b.ev(`document.querySelector("dialog.win[open]").innerText`)).includes(UNTOLD), "…and from the notes", await b.ev(`document.querySelector("dialog.win[open]").innerText`));
+  await b.ev(`(document.querySelector("dialog.win[open]").close(), true)`);
+  await load(b, 1); await sleep(6000);
+  ok(!(await b.ev(side)).includes(UNTOLD), "…also after a reload", await b.ev(side));
+
+  // ---- the page is this one in both, the hosts aren't yet
   earlier(false);
   await load(a, 0); await load(b, 1);
   ok(await seen(a, `${CONNECTED} === 2`), "a: the new page works with the older hosts", await now(a));
@@ -47,7 +73,16 @@ await follow("hosts-follow-before", 3, async ({ h, load, away, tab, pair, shot, 
   for (let i = 0; i < 4 && !(await seen(b, `["On my lab", "On big box"].every((x) => ${SECTIONS}.includes(x))`, 11000)); i++) await look(b);
   ok(await seen(b, `["On my lab", "On big box"].every((x) => ${SECTIONS}.includes(x))`, 100), "b: both are listed", await now(b));
   const panel = `document.querySelector("dialog.host-page-dlg[open]")`;
-  ok(await seen(b, `${LIST}.length === 3 && [...document.querySelectorAll("#threads .tnone")].filter((x) => x.textContent === "Needs an update first").length === 2`, 30000), "…each with a few words of why it isn't connected", await b.ev(`document.querySelector("#threads").innerText`));
+  ok(await seen(b, `${LIST}.length === 3 && [...document.querySelectorAll("#threads .tnone")].filter((x) => x.textContent === "Needs an update. How to update").length === 2`, 30000), "…each with a few words of why it isn't connected, and the way to what to do", await b.ev(side));
+  const file = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === "my lab")`;
+  ok(await seen(b, `(${file}?.querySelector(".ft-status")?.textContent ?? ${file}?.querySelector(".ft-dot")?.title) === "needs an update"`, 10000), "…the same words among the files, not that it's offline", await b.ev(`${file}?.outerHTML`));
+  await b.ev(`(document.querySelector("#side-marks").click(), true)`);
+  ok(await seen(b, `/my lab needs an update before[^]*How to update/.test(${marks})`, 10000) && !/Nothing yet|offline/.test(await b.ev(marks)), "…and the bookmarks say what they wait for", await b.ev(marks));
+  await shot(b, "old-marks", [1280, 800]);
+  await b.ev(`(document.querySelector("#marks-page .k-none .k-more").click(), true)`);
+  ok(await seen(b, `(() => { const d = document.querySelector("dialog.host-page-dlg[open]"); return !!d && /^Version on /.test(d.querySelector("h3").textContent) && /Needs an update/.test(d.innerText) && !!d.querySelector(".host-ver details[open]") && /Then open Sagebrush in “[^”]+” once/.test(d.innerText); })()`, 10000), "…where a press shows how to update it", await b.ev(`document.querySelector("dialog.host-page-dlg[open]")?.innerText`));
+  await shot(b, "old-how", [1280, 800]); await shot(b, "old-how-narrow", [390, 760]); await shot(b, "x", [1280, 800]);
+  await b.ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`);
   await b.ev(`([...document.querySelectorAll("#threads .thost")].find((x) => x.querySelector(".thost-name").textContent === "On my lab").querySelector(".thost-name").click(), true)`);
   await b.until(`!!${panel}`, 10000);
   const older = /my lab needs an update before this browser can use it\. You can update it in “[^”]+”\./;
@@ -56,11 +91,27 @@ await follow("hosts-follow-before", 3, async ({ h, load, away, tab, pair, shot, 
   await b.ev(`(${panel}.close(), true)`);
   ok((await devices()).every((l) => l.length === 1), "…and none let it in", await devices());
 
+  // ---- b reloaded on a slow line: what it says of them from its first moment on, as the account's list comes long after they said no
+  await b.ev(`(document.querySelector("#side-marks").click(), true)`); await b.until(`!!document.querySelector("#marks-page")?.checkVisibility()`);
+  const WATCH = `(() => { const S = window.__said = []; setInterval(() => { const list = [...document.querySelectorAll("#threads .thost")].filter((x) => /^On /.test(x.querySelector(".thost-name")?.textContent ?? "")).map((x) => x.querySelector(".thost-name").title.split(". ")[0] + " | " + (x.nextElementSibling?.matches(".tnone") ? x.nextElementSibling.textContent : "")); const files = [...document.querySelectorAll("#side-files-body .ft-row")].filter((r) => /^(my lab|big box)$/.test(r.querySelector(".ft-name")?.textContent)).map((r) => "files: " + (r.querySelector(".ft-status")?.textContent || r.querySelector(".ft-dot")?.title)); const marks = document.querySelector("#marks-page"), l = [...list, ...files, marks?.checkVisibility() ? "marks: " + marks.innerText.replace(/\\s+/g, " ").slice(0, 300) : ""]; if (JSON.stringify(l) !== JSON.stringify(S.at(-1))) S.push(l); }, 20); })()`;
+  const { identifier } = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => ${WATCH})` });
+  const line = (latency, rate) => b.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: rate, uploadThroughput: rate });
+  await line(300, 200e3);
+  await b.send("Page.reload");
+  const HOW = `(window.__said?.at(-1) ?? []).filter((x) => /needs an update/i.test(x)).length === 5`;
+  ok(await seen(b, HOW, 30000), "b, loaded again on a slow line: it says what they need in the chat list, the files and the bookmarks", await b.ev(`window.__said?.at(-1)`));
+  const said1 = (await b.ev(`window.__said`)) ?? [];
+  ok(said1.some((l) => /connecting/i.test(l.join())) && !said1.some((l) => /offline|not connected|nothing yet/i.test(l.join())), "…and till it knows, that it's connecting: never that they're offline", said1.filter((l) => /offline|not connected|nothing yet/i.test(l.join())).slice(0, 2));
+  await line(0, -1); await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+
   // ---- the hosts are updated
   const port = two.port;
-  await lab.stop(); await stop(two.p);
-  await lab.start(); two = await start("big box", home2, port);
-  ok(await seen(b, `${CONNECTED} === 2`, 90000), "b: once the hosts are this version, both let it in: approved before, and nothing clicked in either browser", [await now(b), await devices(), await b.ev(`document.querySelector("#threads").innerText`)]);
+  await a.send("Page.navigate", { url: "about:blank" });
+  await stop(two.p); two = await start("big box", home2, port);
+  ok(await seen(b, `[...document.querySelectorAll("#threads .tnone")].map((x) => x.textContent).sort().join() === "Doesn't know this browser yet,Needs an update. How to update"`, 60000), "b: one was updated while a is closed: b finds out by itself, and no longer says that it needs one", await b.ev(side));
+  await lab.stop(); await lab.start();
+  await load(a, 0);
+  ok(await seen(b, `${CONNECTED} === 2`, 90000), "b: once the hosts are this version and a was opened, both let it in: approved before, and nothing clicked in either browser", [await now(b), await devices(), await b.ev(`document.querySelector("#threads").innerText`)]);
   ok(!(await a.ev(`!!${DLG}`)) && !(await b.ev(`!!${DLG}`)), "…and nothing asked", [await text(a), await text(b)]);
   ok(await seen(b, ALL, 30000), "b: the chats of both hosts are there", await b.ev(LIST));
   ok(J((await b.ev(LIST)).map((s) => s[0])) === J((await a.ev(LIST)).map((s) => s[0])), "…and the sections in the first one's order", [await a.ev(LIST), await b.ev(LIST)]);

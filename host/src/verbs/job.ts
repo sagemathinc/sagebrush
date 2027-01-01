@@ -1,7 +1,8 @@
 // The verbs of the agents' jobs (jobs/jobs.ts), for the person's clients: what runs now, and ending it.
-//   job.list {conversation?}   -> {jobs}    (those that run: since when, the last line each printed, whether it's been quiet for hours)
-//   job.end {id}               -> {ended}
-//   job.end {conversation}     -> {ended}   (how many: all that run in that conversation)
+//   job.list {conversation?}   -> {jobs, waiting}   (jobs: those that run: since when, the last line each printed, whether it's been
+//                                 quiet for hours; waiting: those in the queue, in its order: [{id, conversation, title, command, at}])
+//   job.end {id}               -> {ended}   (one that runs, or that waits)
+//   job.end {conversation}     -> {ended}   (how many: all that run in that conversation, and all that wait to)
 import { ERR } from "../protocol.ts";
 import { obj, VerbError, type VerbTable } from "../verbs.ts";
 import type { Jobs } from "../jobs/jobs.ts";
@@ -13,7 +14,7 @@ export function registerJobVerbs(t: VerbTable, js: Jobs) {
   t.register({
     name: "job.list",
     params: (raw) => { const o = obj(raw); only(o, ["conversation"]); if (o.conversation !== undefined && typeof o.conversation !== "string") refused("conversation is a conversation's id"); return { conversation: o.conversation as string | undefined }; },
-    handler: (p) => ({ jobs: js.running(p.conversation) }),
+    handler: (p) => ({ jobs: js.running(p.conversation), waiting: js.waitingViews(p.conversation) }),
   });
   t.register({
     name: "job.end",
@@ -24,6 +25,6 @@ export function registerJobVerbs(t: VerbTable, js: Jobs) {
       if (o.conversation !== undefined && typeof o.conversation !== "string") refused("conversation is a conversation's id");
       return o as { id?: string; conversation?: string };
     },
-    handler: (p) => ({ ended: p.id !== undefined ? js.end(p.id, "person") : js.running(p.conversation).filter((j) => js.end(j.id, "person")).length }),
+    handler: (p) => ({ ended: p.id !== undefined ? js.end(p.id, "person") || js.unqueue(p.id, "person") : js.endAll(p.conversation!) }),
   });
 }

@@ -3,7 +3,7 @@
 // (a host removed while another browser is away, both changing the order at once, one paired again since), who added a
 // host, and moving one.
 //   bun web/workspace/test-account-list.mjs
-import { emptyList, fromEarlier, HOST_ENTRY_LABEL, hostEntryText, inOrder, LIST, listName, mergeLists, moveIn, NewerList, readList, sameList, SIGNER_ENTRY_LABEL, signerEntryText, withGone, writeList } from "./account-list.ts";
+import { emptyList, fromEarlier, fromRemoved, HOST_ENTRY_LABEL, hostEntryText, inOrder, LIST, listName, mergeLists, moveIn, NewerList, readList, sameList, SIGNER_ENTRY_LABEL, signerEntryText, withGone, writeList } from "./account-list.ts";
 import { LABELS } from "./e2e/labels.ts";
 import { RECORD_MAX, RECORD_OVERHEAD, RECORD_SIZES } from "./e2e/account-record.mjs";
 
@@ -233,6 +233,10 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const others = [{ ...of, site: "https://x.example" }, { ...of, account: "b" }, { ...of, generation: "h" }].map((o) => [hostEntryText(o, h), signerEntryText(o, S)]);
   ok(new Set([t, k, ...others.flat(), ...[{ by: E }, { id: id(2) }, { key: "z".repeat(43) }, { at: 5 }].map((x) => hostEntryText(of, { ...h, ...x })), ...[{ by: E }, { key: "T".repeat(87) }, { at: 2 }].map((x) => signerEntryText(of, { ...S, ...x }))]).size === 15, "…and names the account, the browser, the host or the key, and when");
   ok(hostEntryText(of, { ...h, name: "other", relay: "wss://y.example", place: 9 }) === t, "…a name, an address or a place changes without it");
+}
+{ // of a removed browser's list, with more than there is room for: those that a browser which stays signed for come first
+  const most = LIST.found + LIST.hosts, l = fromRemoved(L([host(1)]), L([...Array(LIST.hosts)].map((_, i) => host(i + 2, { by: i < 3 ? D : E })), { found: [...Array(LIST.found)].map((_, i) => host(1000 + i, { by: E })) }), (h) => h.by === D);
+  ok(l.found.length === most - 1 && [2, 3, 4].every((n) => l.found.some((h) => h.id === id(n))) && l.hosts.length === 1, "a removed browser's list with more hosts than there is room for: those by a browser that stays are kept", l.found.length);
 }
 // ---- moving
 {

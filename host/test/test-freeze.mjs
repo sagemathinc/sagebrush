@@ -38,7 +38,7 @@ await part("programs", async () => {
     ok(!await grows("a") && !await grows("b"), "a program and what's under it stand still, also one in a session of its own");
     ok(await grows("free"), "the one that's spared goes on, with what's under it");
     const more = sh(counts("late")); await until(() => n("late") > 0, 5000);
-    ok(F.freeze() === 0 && !await grows("late") && !await grows("a"), "asked again: what's new since, too"); 
+    ok(F.freeze() === 0 && !await grows("late") && !await grows("a"), "asked again: what's new since, too");
     for (const p of family(table(), a.pid)) process.kill(p, "SIGCONT"); const woke = await grows("a");
     ok(woke && F.freeze() === 0 && !await grows("a"), "one that something woke meanwhile stands still again when it's asked again", woke);
     F.thaw();

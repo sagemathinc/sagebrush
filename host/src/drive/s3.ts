@@ -6,10 +6,17 @@ import { createHash, createHmac } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
-export type Creds = { accessKeyId: string; secretAccessKey: string; sessionToken?: string; endpoint: string; bucket: string; region: string; /** seconds since 1970 */ expires: number };
+export type Creds = { accessKeyId: string; secretAccessKey: string; sessionToken?: string; endpoint: string; bucket: string; region: string; /** seconds since 1970 */ expires: number;
+  /** what may still be added with this access, in bytes, where the site gives an account's room in parts; and once that's 0,
+   *  whose limit it is: the account's room, or the person's own for this computer */
+  may_add?: number; full?: "account" | "computer" };
 
 export class StoreError extends Error {
   /** status 0: no answer at all (no network, a stop) */
+  /** ("QuotaExceeded", where the site gives room in parts: whose limit it is) */
+  whose?: "account" | "computer";
+  /** …and the size of what didn't fit */
+  needs?: number;
   constructor(readonly status: number, readonly code: string, message?: string) { super(message ?? `the store answered ${status} ${code}`); }
 }
 
@@ -99,7 +106,7 @@ export class VolumeStore {
 
   private async call(method: string, path: string, body: Uint8Array | null, cond: Record<string, string> = {}, query = ""): Promise<Reply> {
     const payload = sha(body ?? "");
-    for (let tries = 0, fresh = false; ; tries++) {
+    for (let tries = 0, fresh = false, parts = 0; ; tries++) {
       const c = await this.o.creds(fresh);
       fresh = false;
       const url = `${c.endpoint}/${c.bucket}${path}${query}`;
@@ -124,7 +131,15 @@ export class VolumeStore {
       if ((r.status === 404 && code === "NoSuchKey" && method === "GET" && !query) || (r.status === 412 && code === "PreconditionFailed" && method === "PUT")) return r;
       if (tries < 3 && (r.status >= 500 || r.status < 300)) { await this.nap(1000 * 2 ** tries); continue; }
       if (tries < 1 && r.status === 403 && code !== "QuotaExceeded") { fresh = true; continue; }
-      throw new StoreError(r.status, code, r.status < 300 ? "something else answers in the store's place" : undefined);
+      const e = new StoreError(r.status, code, r.status < 300 ? "something else answers in the store's place" : undefined);
+      // (this part of the room is used up: the next one is asked for at once, and the same object sent again if it fits.
+      //  Twice at most: others may take what's left meanwhile)
+      if (code === "QuotaExceeded" && c.may_add !== undefined) {
+        const next = await this.o.creds(true), size = body?.length ?? 0;
+        if (parts++ < 2 && (next.may_add ?? 0) >= size && size > 0) { tries = -1; continue; }
+        e.whose = next.full ?? "account"; e.needs = size;
+      }
+      throw e;
     }
   }
   private async has(path: string, body: Uint8Array): Promise<boolean> {
@@ -147,6 +162,25 @@ export class VolumeStore {
   async swap(path: string, body: Uint8Array, etag: string | null): Promise<string | null> {
     const r = await this.call("PUT", this.at(path), body, etag === null ? { "if-none-match": "*" } : { "if-match": etag });
     return r.status === 412 ? null : r.etag;
+  }
+  /** Every object under `path`, by the last part of its name, with its size and the time the store got it (ms). A listing that
+   *  isn't whole is an error. */
+  async list(path: string): Promise<Map<string, { bytes: number; at: number }>> {
+    const prefix = this.at(path).slice(1), all = new Map<string, { bytes: number; at: number }>(), odd = () => new StoreError(0, "Listing", "the store's list isn't whole");
+    for (let next: string | null = "", last = ""; next !== null; ) {
+      const r = await this.call("GET", "", null, {}, `?list-type=2&max-keys=1000&prefix=${enc(prefix)}${next && `&continuation-token=${enc(next)}`}`), text = new TextDecoder().decode(r.body);
+      const rows = [...text.matchAll(/<Contents>(.*?)<\/Contents>/gs)].map(([, x]) => ({ key: /<Key>([^<]*)<\/Key>/.exec(x)?.[1] ?? "", bytes: Number(/<Size>(\d+)<\/Size>/.exec(x)?.[1] ?? NaN), at: Date.parse(/<LastModified>([^<]*)<\/LastModified>/.exec(x)?.[1] ?? "") }));
+      const more = /<IsTruncated>(true|false)<\/IsTruncated>/.exec(text)?.[1], token = /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(text)?.[1];
+      if (rows.length !== listed(r.body)!.length || more === undefined || (more === "true" && (!token || !rows.length))) throw odd();
+      for (const x of rows) {
+        // (in their order, each once: a page that comes again, or one left out, isn't a list)
+        if (!x.key.startsWith(prefix) || !Number.isSafeInteger(x.bytes) || !Number.isFinite(x.at) || !(x.key > last)) throw odd();
+        last = x.key;
+        all.set(x.key.slice(x.key.lastIndexOf("/") + 1), { bytes: x.bytes, at: x.at });
+      }
+      next = more === "true" ? token! : null;
+    }
+    return all;
   }
   /** The names directly under `path` (a folder's, at most 1000). */
   async names(path: string): Promise<string[]> {

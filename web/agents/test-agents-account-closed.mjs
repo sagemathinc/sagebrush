@@ -76,7 +76,12 @@ async function page(what, run, { paired = false, files = false } = {}) {
   ok(await P.ev(IN), `(${what}: signed in)`);
   await P.ev(`(window.same = true, document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((b) => b.textContent === "Delete account…").click(), true)`);
   await seen(`!!${DLG}`);
-  P.press = () => P.ev(`(() => { const i = ${DLG}.querySelector("input"); i.value = ${J(W.PHRASE)}; i.dispatchEvent(new Event("input", { bubbles: true })); ${button(W.TITLE)}.click(); return true; })()`);
+  // (as a person: the button is grey until the page knows of folders that were put away, which it asks a paired computer)
+  P.press = async () => {
+    await P.ev(`(() => { const i = ${DLG}.querySelector("input"); i.value = ${J(W.PHRASE)}; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+    await seen(`${button(W.TITLE)}?.disabled === false`);
+    await P.ev(`(${button(W.TITLE)}.click(), true)`);
+  };
   await run(P, what);
   errors.push(...P.errors);
   // (all of it gone, the files' binding too: the next case begins as a new browser does)
@@ -171,7 +176,7 @@ try {
   });
   await page("refused", async (P) => {
     refuses = true; await P.press();
-    ok(await P.seen(`${SAID} === ${J(W.REFUSED)}`), "a site that refuses: said so");
+    ok(await P.seen(`${SAID} === ${J(W.REFUSED)}`), "a site that refuses: said so", { posts, page: await P.ev(`${DLG}?.innerText.slice(-300) ?? null`) });
     who = null;
     await P.ev(`(() => { const k = "sagebrush-signed-in", was = localStorage.getItem(k); localStorage.setItem(k, ""); dispatchEvent(new StorageEvent("storage", { key: k, oldValue: was, newValue: "" })); return true; })()`);
     ok(await P.seen(`!${DLG}`, 5000), "…and signed out after that, the dialog goes with the rest");

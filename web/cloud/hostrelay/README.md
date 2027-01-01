@@ -13,8 +13,11 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
     always its **base URL**, origin and path (`host/src/relay/address.ts`): the host's pairing link names it whole
     (`relay=wss://dev.sagebrush.space/relay`), and the host and the page both join `/v1/...` onto it.
     `test-hostrelay-site.mjs` pairs through the site Worker's own routing with exactly the link's relay field;
-  - `/api/relay/v1/tokens`: a person's relay tokens, made signed in on the site, and revoked there.
+  - `/api/relay/v1/tokens`: a person's relay tokens, made signed in on the site, and revoked there. Making one, or letting in a key (below), needs a sign-in confirmed in the last 15 minutes (`../auth/fresh.ts`), as both outlive the session; listing and revoking don't.
   - `/api/relay/v1/keys`: the keys of a person's agents outside (those that run where there is no host of theirs; the page and their program come later).
+  - `/api/relay/v1/chain`: a host asks, with its relay token, for the key chain of its account, to see which of its browsers were
+    removed while it was off (`host/src/link/account-chain.ts`). It's what the account's browsers signed: names and public keys, no
+    secret. A good token is counted by itself, one that isn't by its address. 404 where the site has no key chains; any other error is no answer to the host, never "nobody was removed".
 - `tokens.ts`: token lookups, and who may use the relay.
 - Migration `0023_relay_tokens.sql`: tokens (stored as SHA-256 only) and metering per account and day.
   `0031_relay_token_host.sql`: which host a token is for.

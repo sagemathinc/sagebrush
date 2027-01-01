@@ -360,12 +360,14 @@ try {
   ok("A-runs-past", await seen(`${RT} !== ${JSON.stringify(before1)}`, 5000) && await ev(`document.querySelector("dialog.win pre").mine === 1`), "a run that is past gives way to the next, and what's read under it stays as it is", [before1, await ev(RT)]);
   await ev(`(Date.now = window.realNow, true)`);
   await press("yes"); await said(/Approved/);
-  for (let i = 0; i < 12 && !(await verb(c1, "sensor.list")).items.some((x) => x.id === often && x.state.startsWith("paused")); i++) { await verb(c1, "sensor.run", { id: often }); await H.sensors?.idle?.(); await sleep(300); }
+  const slowed = async () => (await H.tools.call(docs.id, "sensors", {})).text.split("\n").find((x) => x.includes(often)) ?? "";
+  for (let i = 0; i < 12 && !/tried once an hour/.test(await slowed()); i++) { await verb(c1, "sensor.run", { id: often }); await H.sensors?.idle?.(); await sleep(300); }
   const state = async () => (await verb(c1, "sensor.list")).items.find((x) => x.id === often)?.state;
-  ok("A-fails", /^paused: 10 failed/.test(await state()), "a script that fails ten times is paused", await state());
+  ok("A-fails", /10 failed runs in a row: tried once an hour/.test(await slowed()) && (await state()) === "active", "a script that fails ten times goes on, once an hour", [await slowed(), await state()]);
+  await verb(c1, "sensor.suspend", { id: often });
   await propose(docs, { kind: "script", title: "a".repeat(100), purpose: "", language: "sh", script: "exit 0" }, often);
   await press(`read ${ID}/${often}`);
-  ok("A-old-paused", await has(D + ".act-ask.open", /which is paused: 10 failed runs in a row\. Approving this one starts it again/), "a new version of a paused one says the old one doesn't run", await body());
+  ok("A-old-paused", await has(D + ".act-ask.open", /which is paused: by you\. Approving this one starts it again/), "a new version of a paused one says the old one doesn't run", await body());
   await press("no");
   ok("A-old-stays", await said(/The version you approved before stays, paused/) && /^paused/.test(await state()), "nor after it's declined");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
@@ -600,7 +602,7 @@ try {
     has24(wakes); await verb(c1, "sensor.pause", { paused: true }); await verb(c1, "sensor.pause", { paused: false });
     await wide();
     ok("A-day", await has(one + ".wk-say", /^36 wakes in the last 24 hours, about 2 an hour\. About two thirds are commands that ended or went quiet\.$/) && await ev(`[...document.querySelectorAll(${JSON.stringify(one + ".wk-n")})].map((e) => e.textContent).join() === "33,3" && [...document.querySelectorAll(${JSON.stringify(one + ".wk-name")})].map((e) => e.textContent).join() === "docs,nightly"`), "a lane for each agent, the busiest first, with commands that ended counted, and one sentence over it", await text(one));
-    ok("A-day-one-number", await ev(`document.querySelector(${JSON.stringify(one + ".act-wakes")}).textContent === "at most 3,000 in 24 hours"`), "how many there were is said once, over the picture; beside the name, how many there may be", await text(one + ".act-h"));
+    ok("A-day-one-number", await ev(`document.querySelector(${JSON.stringify(one + ".act-wakes")}).textContent === "at most 21,000 in 24 hours"`), "how many there were is said once, over the picture; beside the name, how many there may be", await text(one + ".act-h"));
     await shot("day-wide"); await wide();
     const over = async (q, part) => { const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0] + r[2] * part, y: r[1] + r[3] / 2 }); };
     await over(lane(docs.id), 10.5 / 97);

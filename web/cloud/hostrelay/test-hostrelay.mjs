@@ -165,6 +165,21 @@ const ca = await session(A), cb = await session(B), cn = await session(N);
   const not = await newToken(cn);
   ok(not.status === 403 && not.body.invitation === true, "an account the relay isn't enabled for: 403, for want of an invitation", not);
   ok((await newToken(ca, "")).status === 400 && (await newToken(ca, "a\nb")).status === 400, "a label that's empty or has control characters: 400");
+  // (a sign-in of long ago, or one that was never confirmed: nothing is made; the list and a revoke stay open to it)
+  const count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_tokens").first()).n, hash = createHash("sha256").update(ca.slice(ca.indexOf("=") + 1)).digest("hex");
+  const signedAt = async (ms) => (await db.prepare("UPDATE sessions SET reauth_ms = ?1 WHERE token_hash = ?2").bind(ms, hash).run()).meta.changes;
+  const was = (await db.prepare("SELECT reauth_ms FROM sessions WHERE token_hash = ?1").bind(hash).first()).reauth_ms, spare = (await newToken(ca, "spare")).body, made = await count();
+  for (const [what, ms] of [["16 minutes ago", Date.now() - 16 * 60_000], ["never confirmed", null]]) {
+    ok((await signedAt(ms)) === 1, `(the session's sign-in: ${what})`);
+    const r = await newToken(ca, "late"), s = newSigner(), until = Date.now() + 600_000;
+    ok(r.status === 401 && r.body.error === "fresh_auth_required" && !r.body.token && (await count()) === made, `a sign-in ${what}: no token is made, and the page is told to confirm it (401)`, r);
+    const k = await post("/api/relay/v1/keys", { account: A, pub: b64u(s.pub), until, sig: s.sign(`sb-relay/1 join ${ORIGIN} ${until}`), label: "late" }, { cookie: ca }), said = await k.json();
+    ok(k.status === 401 && said.error === "fresh_auth_required" && (await count()) === made, "...nor is a key let in", [k.status, said]);
+    ok((await site("/api/relay/v1/tokens", { headers: { cookie: ca } })).status === 200, "...the list is still read");
+  }
+  ok((await post("/api/relay/v1/tokens/revoke", { id: spare.id }, { cookie: ca })).status === 200, "...and a token can still be revoked");
+  await signedAt(was);
+  await db.prepare("DELETE FROM relay_tokens WHERE id = ?1").bind(spare.id).run();
   const inert = await site("/api/relay/v1/tokens", { headers: { cookie: ca, "x-test-unbound": "1" } });
   ok(inert.status === 404, "without its binding the relay is inert: 404", inert.status);
 }
@@ -456,6 +471,21 @@ const tokB = await fromBefore((await newToken(cb, "host B")).body);
   h.L.close();
 }
 
+// ---- by which sign-in a token was made: when that began, and the browser it said it was, in words
+{
+  const UA = { firefox: "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", edge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0", safari: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15",
+    iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1", android: "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36", odd: "<b>curl</b>/8" };
+  const ids = [];
+  for (const [label, ua] of Object.entries(UA)) ids.push((await (await post("/api/relay/v1/tokens", { label: `by ${label}` }, { cookie: ca, "user-agent": ua })).json()).id);
+  const rows = (await (await site("/api/relay/v1/tokens", { headers: { cookie: ca } })).json()).tokens, its = ids.map((id) => rows.find((t) => t.id === id));
+  const began = (await db.prepare("SELECT created FROM sessions WHERE account_id = ?1").bind(A).all()).results.map((r) => r.created);
+  ok(JSON.stringify(its.map((t) => t?.browser)) === JSON.stringify(["Firefox on Linux", "Edge on Windows", "Safari on a Mac", "Chrome on an iPhone", "Chrome on Android", "a browser"]) && its.every((t) => began.includes(t.signed_in)), "a token's row says when the sign-in that made it began, and which browser it said it was: in words of our own, never what it sent", [its, began]);
+  await db.prepare("INSERT INTO relay_tokens (id, hash, account_id, label, created) VALUES ('rtbefore', 'before', ?1, 'before', 1)").bind(A).run();
+  const was = (await (await site("/api/relay/v1/tokens", { headers: { cookie: ca } })).json()).tokens.find((t) => t.id === "rtbefore");
+  ok(was?.signed_in === null && was.browser === null, "…one from before that was kept says neither", was);
+  for (const id of [...ids, "rtbefore"]) await db.prepare("DELETE FROM relay_tokens WHERE id = ?1").bind(id).run();
+}
+
 // ---- a token's form: only a string of 16 to 200 characters is looked up (rows that exist, so only the form refuses)
 {
   const forms = [["a".repeat(15), "a token of 15 characters"], ["b".repeat(201), "a token of 201 characters"], [12345678901234567890, "a token that isn't a string"]];
@@ -628,6 +658,23 @@ const tokB = await fromBefore((await newToken(cb, "host B")).body);
   ok(hosts.n === 2, "the token's hosts: both, written before their registrations were acknowledged", hosts);
   await post("/api/relay/v1/tokens/revoke", { id: t.id }, { cookie: ca });
   ok((await h1.L.closedWith()) === 4403 && (await h2.L.closedWith()) === 4403, "a revoke ends both hosts at once, 4403 (not only the last)");
+}
+
+// ---- the account's key chain has changed: its hosts are told to look at it, not too often, the last change always
+{
+  const t = (await newToken(ca, "told to look")).body, quiet = (await newToken(ca, "doesn't take it")).body, theirs = (await newToken(cb, "not told")).body, limits = { "x-test-limits": JSON.stringify({ lookMs: 800 }) };
+  const takes = { headers: limits, mangle: (m) => ({ ...m, look: 1 }) }, h = await register(newSigner(), t.token, takes), other = await register(newSigner(), theirs.token, takes), old = await register(newSigner(), quiet.token, { headers: limits });
+  await sleep(50);
+  const moved = (account) => site(`/__chain?account=${account}`), got = async (leg, ms) => { const out = []; for (const end = Date.now() + ms; Date.now() < end; ) { const m = await leg.json(end - Date.now()).catch(() => null); if (m) out.push(m); else break; } return out; };
+  await moved(A);
+  const first = await got(h.L, 300);
+  for (let i = 0; i < 5; i++) await moved(A);
+  const soon = await got(h.L, 200), last = await got(h.L, 1500);
+  ok(JSON.stringify(first) === JSON.stringify([{ t: "look" }]), "the account's key chain has changed: its host is told to look, at once, and nothing more is said", first);
+  ok(soon.length === 0 && JSON.stringify(last) === JSON.stringify([{ t: "look" }]), "five more changes at once: one more word, once the time between two has passed", [soon, last]);
+  ok((await got(other.L, 100)).length === 0 && h.L.closed === null && other.L.closed === null, "another account's host is told nothing, and both stay connected");
+  ok((await got(old.L, 100)).length === 0 && old.L.closed === null, "a host that didn't say it takes that word gets none, and stays connected");
+  h.L.close(); other.L.close(); old.L.close();
 }
 
 // ---- metering after an account's purge, and the cap on active tokens under concurrent creates

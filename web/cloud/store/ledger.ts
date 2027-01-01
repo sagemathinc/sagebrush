@@ -28,12 +28,15 @@
 // stored total. copyUsage writes those records out.
 //
 // The ledger counts the objects it has seen written: an object stored before the ledger existed isn't in its records.
+// `n` rises in the same step as every change of the total, and `line` is a name this ledger gave its count when it began,
+// so whoever keeps the total elsewhere knows whether theirs is this one, an older one, or another ledger's. A listing of
+// the bucket made while neither changed can be compared with the records (compare): what differs is marked to check.
 
 import { errorLine } from "./log.ts";
 import { addDay, emptyDay, oneCount, utcDay, type DayCounts, type DayRecord, type Totals } from "./usage.ts";
 
 export interface Budget { q?: number; b?: number; l?: number; snapshot?: string }
-export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number; budget: Budget; ceiling: number | null }
+export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number; line: string | null; n: number; budget: Budget; ceiling: number | null }
 export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number; h?: string; role?: string; u?: 1 }
 export interface KeyRec { size: number; etag: string; h?: string }
 // What the days have of a key whose requests crossed, until a look tells which came last: the size before (and its
@@ -60,7 +63,8 @@ export interface LedgerStore {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<void>;
-  list<T>(prefix: string): Promise<Map<string, T>>;
+  /** in the order of the keys' bytes; `after`, `to`: only what follows after the prefix from one (without it) to the other (with it) */
+  list<T>(prefix: string, after?: string, to?: string): Promise<Map<string, T>>;
 }
 
 /** What reconcile learns of a key: the object's etag and size, null if there's none, "error" if it couldn't look. */
@@ -82,7 +86,7 @@ export const ceilingFrom = (b: Budget): number | null =>
   b.b ?? (b.q !== undefined ? K_HEADROOM * b.q + Math.max(64 * 2 ** 20, Math.ceil(b.q / 10)) : null);
 
 // (prune*: the usage and the limit prune's allowance was last counted from)
-interface Meta { pruneBase?: number; pruneObjects?: number; pruneCap?: number; pruneCapObjects?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget }
+interface Meta { pruneBase?: number; pruneObjects?: number; pruneCap?: number; pruneCapObjects?: number; epoch: number; bytes: number; objects: number; nextId: number; budget?: Budget; line?: string; n?: number }
 // (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check;
 //  d: deletes on their way, by key and id; x: requests on one key that crossed; u: a day's usage; w: the usage records changed since they were last copied
 //  out, by name: a day, or "total")
@@ -131,7 +135,7 @@ export class LedgerCore {
     let outstanding = 0, open = 0;
     for (const r of (await this.s.list<Reservation>(R)).values()) { outstanding += r.bytes; open++; }
     const { budget, pruneBase: _b, pruneObjects: _o, pruneCap: _c, pruneCapObjects: _d, ...rest } = m;
-    return { ...rest, outstanding, open, checking: (await this.s.list(C)).size, budget: budget ?? {}, ceiling: ceilingFrom(budget ?? {}) };
+    return { ...rest, outstanding, open, checking: (await this.s.list(C)).size, line: m.line ?? null, n: m.n ?? 0, budget: budget ?? {}, ceiling: ceilingFrom(budget ?? {}) };
   }
 
   /** The volume's current epoch. */
@@ -302,6 +306,29 @@ export class LedgerCore {
     return n;
   }
 
+  /**
+   * Compare the records with a part of a listing of the bucket: `items`, in the order of the keys' bytes, are all there is
+   * after the key `after` up to the last of them, or to the end of the volume (`last`). A key with another size, one that
+   * only the listing has and one that only the records have are marked to check, so reconcile settles each from what is
+   * stored; nothing is counted from the listing. Null, and nothing marked, when the count isn't (`line`, `n`) any more:
+   * the listing is of another moment. Returns how many were marked.
+   */
+  async compare(o: { line: string; n: number; prefix: string; after?: string; items: { key: string; size: number }[]; last: boolean }): Promise<number | null> {
+    const m = await this.meta();
+    if (m.line !== o.line || (m.n ?? 0) !== o.n) return null;
+    const to = o.last ? undefined : o.items.at(-1)?.key;
+    if (!o.last && to === undefined) return 0;
+    const cut = (k?: string) => k?.slice(o.prefix.length), mine = await this.s.list<KeyRec>(K + o.prefix, cut(o.after), cut(to));
+    const differ: string[] = [];
+    for (const { key, size } of o.items) {
+      if (mine.get(K + key)?.size !== size) differ.push(key);
+      mine.delete(K + key);
+    }
+    for (const k of mine.keys()) differ.push(k.slice(K.length));
+    for (const key of differ) await this.check(key);
+    return differ.length;
+  }
+
   /** The admin sets the volume's Q, B and L (each optional; null clears one). Returns the budget as it now is. */
   async setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }): Promise<Budget> {
     const m = await this.meta();
@@ -311,7 +338,7 @@ export class LedgerCore {
       else if (b[f] !== undefined) (next as Record<string, unknown>)[f] = b[f];
     }
     if (ceilingFrom(next) !== ceilingFrom(m.budget ?? {})) delete m.pruneBase;
-    await this.s.put(META, { ...m, budget: next });
+    await this.s.put(META, { ...m, line: m.line ?? crypto.randomUUID(), budget: next });
     return next;
   }
 
@@ -452,7 +479,7 @@ export class LedgerCore {
     if (now) await this.s.put(K + key, { size: now.size, etag: now.etag, ...(h ? { h } : {}) } satisfies KeyRec);
     else if (prev) await this.s.delete(K + key);
     await this.bump(key);
-    await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - (prev?.size ?? 0) + (now?.size ?? 0)), objects: Math.max(0, m.objects - (prev ? 1 : 0) + (now ? 1 : 0)) });
+    await this.s.put(META, { ...m, line: m.line ?? crypto.randomUUID(), n: (m.n ?? 0) + 1, bytes: Math.max(0, m.bytes - (prev?.size ?? 0) + (now?.size ?? 0)), objects: Math.max(0, m.objects - (prev ? 1 : 0) + (now ? 1 : 0)) });
     await this.s.put(W + "total", 1);
   }
 
@@ -540,9 +567,9 @@ export class MemStore implements LedgerStore {
   async get<T>(k: string) { return structuredClone(this.data[k]) as T | undefined; }
   async put(k: string, v: unknown) { this.data[k] = structuredClone(v); }
   async delete(k: string) { delete this.data[k]; }
-  async list<T>(prefix: string) {
+  async list<T>(prefix: string, after?: string, to?: string) {
     const m = new Map<string, T>();
-    for (const [k, v] of Object.entries(this.data)) if (k.startsWith(prefix)) m.set(k, structuredClone(v) as T);
+    for (const [k, v] of Object.entries(this.data)) if (k.startsWith(prefix) && (after === undefined || k > prefix + after) && (to === undefined || k <= prefix + to)) m.set(k, structuredClone(v) as T);
     return m;
   }
 }
@@ -555,6 +582,7 @@ export interface Ledger {
   reserve(o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean; role?: string }): Promise<ReserveResult>;
   setBudget(b: { q?: number | null; b?: number | null; l?: number | null; snapshot?: string | null }): Promise<Budget>;
   adopt(items: { key: string; etag: string; size: number }[]): Promise<number>;
+  compare(o: { line: string; n: number; prefix: string; after?: string; items: { key: string; size: number }[]; last: boolean }): Promise<number | null>;
   commit(o: { id: number; etag: string; size: number; h?: string; role?: string }, key?: string): Promise<void>;
   abandon(id: number, refused?: boolean): Promise<void>;
   deleting(key: string, epoch: number, alone?: boolean): Promise<false | "busy" | number>;
@@ -588,6 +616,7 @@ export class MemLedgers {
       reserve: (o) => run((c) => c.reserve(o)),
       setBudget: (b) => run((c) => c.setBudget(b)),
       adopt: (items) => run((c) => c.adopt(items)),
+      compare: (o) => run((c) => c.compare(o)),
       commit: (o, key) => run((c) => c.commit(o, key)),
       abandon: (id, refused) => run((c) => c.abandon(id, refused)),
       deleting: (key, epoch, alone) => run((c) => c.deleting(key, epoch, alone)),

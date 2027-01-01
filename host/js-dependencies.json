@@ -1,0 +1,86 @@
+{
+ "note": "written by bun host/build.ts --packages: the npm packages in sagebrush-host",
+ "packages": [
+  {
+   "name": "@earendil-works/pi-agent-core",
+   "version": "1.10.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@earendil-works+pi-agent-core@1.10.0_@smithy+signature-v4@5.7.6_google-auth-library@10.9.1_ws@8.23.4/node_modules/@earendil-works/pi-agent-core"
+  },
+  {
+   "name": "@earendil-works/pi-ai",
+   "version": "1.10.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@earendil-works+pi-ai@1.10.0_@smithy+signature-v4@5.7.6_google-auth-library@10.9.1_ws@8.23.4/node_modules/@earendil-works/pi-ai"
+  },
+  {
+   "name": "@earendil-works/pi-schema",
+   "version": "1.10.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@earendil-works+pi-schema@1.10.0/node_modules/@earendil-works/pi-schema"
+  },
+  {
+   "name": "@leichtgewicht/ip-codec",
+   "version": "2.0.5",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@leichtgewicht+ip-codec@2.0.5/node_modules/@leichtgewicht/ip-codec"
+  },
+  {
+   "name": "@noble/ciphers",
+   "version": "1.3.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@noble+ciphers@1.3.0/node_modules/@noble/ciphers"
+  },
+  {
+   "name": "@noble/curves",
+   "version": "1.9.7",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@noble+curves@1.9.7/node_modules/@noble/curves"
+  },
+  {
+   "name": "@noble/hashes",
+   "version": "1.8.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes"
+  },
+  {
+   "name": "dns-packet",
+   "version": "5.6.1",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/dns-packet@5.6.1/node_modules/dns-packet"
+  },
+  {
+   "name": "multicast-dns",
+   "version": "7.2.5",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/multicast-dns@7.2.5/node_modules/multicast-dns"
+  },
+  {
+   "name": "openai",
+   "version": "7.59.0",
+   "license": "Apache-2.0",
+   "path": "node_modules/.pnpm/openai@7.59.0_@aws-sdk+credential-provider-node@3.972.82_@smithy+signature-v4@5.7.6_google-auth-library@10.9.1_ws@8.23.4/node_modules/openai",
+   "vendored": [
+    "partial-json-parser"
+   ]
+  },
+  {
+   "name": "partial-json",
+   "version": "0.1.7",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/partial-json@0.1.7/node_modules/partial-json"
+  },
+  {
+   "name": "thunky",
+   "version": "1.1.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/thunky@1.1.0/node_modules/thunky"
+  },
+  {
+   "name": "werift",
+   "version": "0.29.4",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/werift@0.29.4/node_modules/werift"
+  }
+ ]
+}

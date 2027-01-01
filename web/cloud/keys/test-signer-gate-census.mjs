@@ -197,6 +197,12 @@ const ENVELOPES = new Map([
   ["web/cloud/sync/account.ts:sealedOps", 2],
   // (the one real SignerContext: signer.ts mintSignerContext, recorded as minted, which only SignerGate calls)
   ["web/cloud/share/signer.ts:mintSignerContext", 1],
+  // (the press that deletes a saved copy, as a device signed it: { at, signer, sig }, signer that device's id)
+  ["web/cloud/hostdrive/server.ts:press", 1],
+  // (the made-up people of two suites, in no Worker's build: the chain's own device signers, and a volume key's put)
+  ["web/cloud/portable/test/relay-look.ts:device", 1],
+  ["web/cloud/records/rig-people.mjs:device", 1],
+  ["web/cloud/records/rig-people.mjs:key", 1],
 ]);
 /** Where the mint is defined. */
 const MINT_HOME = "web/cloud/share/signer.ts";

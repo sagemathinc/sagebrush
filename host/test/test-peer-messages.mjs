@@ -268,8 +268,9 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(stopped && n <= PAIR_MINUTE + 1, `more than ${PAIR_MINUTE} in a minute: the next waits where it's sent`, [n, stopped, s.at(-1)]);
   // (what the other host makes up itself: as many agents as it likes)
   const call = (p) => A.peers.call(B.transport.keys.id, "peer.message", { tags: [tagOf(A, B, "landing")], to: "tests", ...p }), got = [];
-  for (let i = 0; i < HOST_MINUTE + 5; i++) got.push((await call({ id: `x${i}`, from: `made-up-${i}`, text: `invented ${i}` })).result);
-  ok(got.filter((r) => r?.state).length < HOST_MINUTE && got.at(-1).later === "many", `a host whose agents are made up: at most ${HOST_MINUTE} a minute from all of them`, [got.filter((r) => r?.state).length, got.at(-1)]);
+  // (how many of them in a minute: below, with a clock of its own)
+  for (let i = 0; i < 5; i++) got.push((await call({ id: `x${i}`, from: `made-up-${i}`, text: `invented ${i}` })).result);
+  ok(got.every((r) => r?.state), "a host whose agents are made up: as good as its word", got);
   const before = came(B, plain).length + came(B, secret).length;
   ok((await call({ id: "y1", from: "docs", to: "secret", text: "x" })).result?.no && (await call({ id: "y2", from: "docs", to: "plain", text: "x" })).result?.no && (await call({ id: "y3", from: "The person", text: "x" })).result?.no && (await call({ id: "y4", from: "docs", to: secret, text: "x" })).result?.no && came(B, plain).length + came(B, secret).length === before, "…and none for a conversation that shares no tag, or has no handle, nor from anything but a handle");
 }
@@ -295,6 +296,9 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   t += 120_000;
   const same = []; for (let i = 0; i < HOST_MINUTE + 5; i++) same.push(M.receive("c".repeat(26), { id: `s${i}`, from: `again-${Math.floor(i / 10)}`, tags: [xOf("c".repeat(26))], to: "me1", text: "the same" }));
   ok(same.filter((r) => r.state).length === HOST_MINUTE / 5 && same.filter((r) => r.no === "repeat").length === HOST_MINUTE * 4 / 5 && same.slice(HOST_MINUTE).every((r) => r.later === "many"), `refused repeats count too: after ${HOST_MINUTE} in a minute no more are looked at`, same.map((r) => r.state ?? r.no ?? r.later).join());
+  t += 120_000;
+  const made = []; for (let i = 0; i < HOST_MINUTE + 5; i++) made.push(M.receive("c".repeat(26), { id: `v${i}`, from: `made-up-${i}`, tags: [xOf("c".repeat(26))], to: "me1", text: `invented ${i}` }));
+  ok(made.filter((r) => r.state).length === HOST_MINUTE && made.slice(HOST_MINUTE).every((r) => r.later === "many"), `agents made up there: at most ${HOST_MINUTE} a minute from all of them`, made.at(-1));
   t += 120_000;
   const n0 = lines.length, much = []; for (let i = 0; i < PAIR_MINUTE + 20; i++) much.push(M.receive("c".repeat(26), { id: `m${i}`, from: "much", tags: [xOf("c".repeat(26))], to: "me1", text: `much ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i % 7}` }));
   ok(much.filter((r) => r.state).length === PAIR_MINUTE && much.at(-1).later === "rate" && lines.slice(n0).filter((l) => /those from @much@.* wait there/.test(l)).length === 1, "one agent's more than it may send: said once in the log", lines.slice(n0));

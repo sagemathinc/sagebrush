@@ -51,12 +51,18 @@ export type ChatMeta = {
   /** where in its log its agent last started afresh (Chats.clear) */
   cleared?: number;
   /** …and what that event says of the turn its agent goes on with, for a host killed before it was written (Chats.clearAndGoOn) */
-  goes?: { goes: string; why: "filter" | "full"; again?: true };
+  goes?: { goes: string; why: "filter" | "full"; again?: true; /** what the person gives it to begin with, till that's a message in the log: never in the event */ note?: Note };
+  /** …and which messages went on waiting through that (Chats.clear), for the same */
+  stays?: string[];
   /** where its agents' context was at the end of its last turns that ended well, the oldest first (Chats.goBack) */
   places?: Place[];
   /** its agent's context was put back to the end of an earlier turn, and its agent hasn't done anything since that it was told
-   *  so with: where in the log that was; person: what was refused was the person's alone */
-  back?: { at: number; agent: ChatAgent; person?: true };
+   *  so with: where in the log that was; person: what was refused was the person's alone; itself: by itself, from which turn, and
+   *  who had sent what that was given; did: what it had done since then (went-back.ts) */
+  back?: { at: number; agent: ChatAgent; person?: true; itself?: { turn: string; from: string[] }; did?: string };
+  /** its agent's program made a summary of its context since that was last empty, which keeps the person's own messages word for
+   *  word (Codex's does): places after that still have them */
+  summed?: true;
   /** Claude Code's session goes on from another one, from this message of that, and hasn't begun yet */
   from?: Spot;
   /** an open model's session is still to be put back to the end of this turn: before its next one */
@@ -72,9 +78,28 @@ export type ChatMeta = {
 export type Stopped = { watches: string[]; sensors: string[]; jobs: string[]; wakes: string[] };
 export const STOPPED = ["watches", "sensors", "jobs", "wakes"] as const;
 /** Somewhere in an agent's own record: of which session, and what stands there (each driver's own). */
-export type Spot = { in: string; id: string };
-export type Place = Spot & { turn: string; at: number; agent: ChatAgent };
-export const PLACES = 8;
+export type Spot = { in: string; id: string; /** the session where that turn ran, if `in` began from it (Claude Code): what `in` has of it may begin at a summary */ of?: string };
+/** at: when that turn ended, began: when it began; yours: the person's earlier messages are word for word in there, though a
+ *  summary was made (ChatMeta.summed). */
+export type Place = Spot & { turn: string; at: number; agent: ChatAgent; began?: number; yours?: true };
+/** What the person gives an agent with its empty context: a message of theirs, as Chats.send takes it. */
+export type Note = { text: string } & Record<string, unknown>;
+/** So many of the last places are all kept; of those before, the last of each hour for a day, and of each day before that. (A
+ *  host before 0.1.39 keeps the last 8 alone.) */
+export const PLACES = 8, PLACES_MAX = 40;
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+/** Each agent's places by themselves, as one can go back only to its own. */
+export function thinned(places: readonly Place[], now: number): Place[] {
+  const seen = new Set<string>(), n = new Map<ChatAgent, number>(), kept: Place[] = [];
+  for (const p of [...places].reverse()) {
+    const k = (n.get(p.agent) ?? 0) + 1, old = now - p.at > DAY, slot = `${p.agent} ${old ? "d" : "h"} ${Math.floor(p.at / (old ? DAY : HOUR))}`;
+    n.set(p.agent, k);
+    if (k > PLACES && seen.has(slot)) continue;
+    if (k > PLACES) seen.add(slot);
+    kept.push(p);
+  }
+  return kept.slice(0, PLACES_MAX).reverse();
+}
 
 export const LOG_FORMAT = 1;
 export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
@@ -91,20 +116,22 @@ const OPT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}$/;
 const CHUNK_EVENTS = 500;
 
 export const isSpot = (x: any): x is Spot => !!x && typeof x === "object" && [x.in, x.id].every((s) => typeof s === "string" && THREAD_RE.test(s));
+const isOf = (x: unknown) => x === undefined || typeof x === "string" && THREAD_RE.test(x);
 /** What's kept for going back to an earlier turn, and going on afresh. An agent's program makes some of these ids: one that's odd is
  *  left out, and the conversation opens without it. */
-const BACK_KEYS: { [k in "places" | "back" | "from" | "put" | "goes"]: (x: any) => boolean } = {
+const BACK_KEYS: { [k in "places" | "back" | "from" | "put" | "goes" | "stays"]: (x: any) => boolean } = {
   places: (x) => Array.isArray(x) && x.length > 0,
   back: (x) => !!x && Number.isSafeInteger(x.at) && x.at > 0 && CHAT_AGENTS.includes(x.agent) && (x.person === undefined || x.person === true),
-  from: isSpot,
+  from: (x) => isSpot(x) && isOf((x as Spot).of),
   put: (x) => typeof x === "string" && THREAD_RE.test(x),
-  goes: (x) => !!x && typeof x.goes === "string" && (x.why === "filter" || x.why === "full") && (x.again === undefined || x.again === true),
+  goes: (x) => !!x && typeof x.goes === "string" && (x.why === "filter" || x.why === "full") && (x.again === undefined || x.again === true) && (x.note === undefined || !!x.note && typeof x.note.text === "string"),
+  stays: (x) => Array.isArray(x) && x.every((id) => typeof id === "string"),
 };
-const isPlace = (p: any): p is Place => isSpot(p) && typeof (p as Place).turn === "string" && Number.isSafeInteger((p as Place).at) && CHAT_AGENTS.includes((p as Place).agent);
+const isPlace = (p: any): p is Place => isSpot(p) && isOf((p as Place).of) && typeof (p as Place).turn === "string" && Number.isSafeInteger((p as Place).at) && CHAT_AGENTS.includes((p as Place).agent);
 const withoutOdd = (d: any) => {
   if (!d || typeof d !== "object") return d;
   const m = { ...d };
-  if (Array.isArray(m.places)) m.places = m.places.filter(isPlace).slice(-PLACES);
+  if (Array.isArray(m.places)) m.places = m.places.filter(isPlace).slice(-PLACES_MAX).map(({ began, yours, ...p }: Place) => ({ ...p, ...(Number.isSafeInteger(began) ? { began } : {}), ...(yours === true ? { yours } : {}) }));
   for (const [k, is] of Object.entries(BACK_KEYS)) if (k in m && !is(m[k])) delete m[k];
   return m;
 };

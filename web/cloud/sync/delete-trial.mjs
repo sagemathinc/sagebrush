@@ -113,7 +113,7 @@ export async function run(o) {
   const saved = (b, ms = 120_000) => until(b, `(${LINE})?.label === "My files" && /saved/.test((${LINE}).text)`, ms, "My files isn't saved");
   /** My files set up in the account's first browser, its recovery code "saved" */
   const setUp = async (b) => {
-    await title(b, "Your recovery sheet");
+    await title(b, "Your recovery kit");
     const end = await b.P.ev(`${DLG}.querySelector("pre").textContent.slice(-4)`);
     await press(b, "I saved it");
     await title(b, "Is it there?");

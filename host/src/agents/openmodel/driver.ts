@@ -13,12 +13,11 @@
 // one runs, each message is appended to a file beside it (agent/openmodel-steps.jsonl), so a turn that its host's end cuts
 // off is remembered too, by the next turn and by what the host asks after a restart (given.ts). A session that can't be read or written is
 // said in the turn (turn_error persist), and the turn still ends.
-import { appendFileSync, closeSync, copyFileSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { withoutTime } from "../../../../web/workspace/person-time.ts";
-import { PLACES } from "../../chats/log.ts";
 import { type Line, linesAfter, type Mark, markOf, settled, short } from "../given.ts";
 import { GONE, toolBody, type Emit, type Spot, type Turn, type WentBack } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
@@ -331,14 +330,19 @@ export class OpenModelDriver {
     for (const f of [this.file(chat), this.stepsFile(chat), ...this.placesOf(chat)]) try { rmSync(f, { force: true }); } catch {}
   }
   /** The session as it was at the end of its last turns that ended well, each a name of the same file (that's never written
-   *  in: a later one is put in its place). The latest first. */
+   *  in: a later one is put in its place). */
   private place(chat: string, turn: string) { return join(this.o.dir(chat), "agent", `openmodel-after-${turn}.json`); }
   private placesOf(chat: string): string[] {
     const d = join(this.o.dir(chat), "agent");
-    try { return readdirSync(d).filter((n) => /^openmodel-after-[\w-]+\.json$/.test(n)).map((n) => ({ f: join(d, n), at: statSync(join(d, n)).mtimeMs })).sort((a, b) => b.at - a.at).map((x) => x.f); } catch { return []; }
+    try { return readdirSync(d).filter((n) => /^openmodel-after-[\w-]+\.json$/.test(n)).map((n) => join(d, n)); } catch { return []; }
   }
   private keepPlace(chat: string, turn: string): boolean {
-    try { const f = this.place(chat, turn); rmSync(f, { force: true }); linkOrCopy(this.file(chat), f); for (const x of this.placesOf(chat).slice(PLACES)) rmSync(x, { force: true }); return true; } catch { return false; }
+    try { const f = this.place(chat, turn); rmSync(f, { force: true }); linkOrCopy(this.file(chat), f); return true; } catch { return false; }
+  }
+  /** …only those that the host still counts as places to go back to. */
+  keepOnly(chat: string, turns: readonly string[]) {
+    const keep = new Set(turns.map((t) => this.place(chat, t)));
+    for (const f of this.placesOf(chat)) if (!keep.has(f)) try { rmSync(f, { force: true }); } catch {}
   }
   /** Whether the conversation can go on with its session as it was at the end of that turn. Its session stays as it is till
    *  the host has written down that it goes back: then comes put(). */
@@ -538,7 +542,7 @@ export class OpenModelDriver {
     const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
     const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m, m.facts?.context), strict });
     // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
-    const sum = new UseSum(), at = Date.now();
+    const sum = new UseSum(), served = new Set<string>(), at = Date.now();
     let told = at, price: OpenPrice | null | undefined;
     const used = () => {
       told = Date.now();
@@ -550,7 +554,7 @@ export class OpenModelDriver {
       if (!e) return;
       const cost = sum.list().reduce((n: number, x: any) => n + (x.cost_usd ?? 0), 0);
       if (cost) (e.usage as any).cost_usd = cost;
-      emit({ ...e, ...(decodeMs > 0 || prefillMs > 0 ? { speed: { input_tps: prefillMs > 0 ? inSp / (prefillMs / 1000) : null, output_tps: decodeMs > 0 ? outSp / (decodeMs / 1000) : null } } : {}) });
+      emit({ ...e, ...(served.size ? { served: [...served].slice(0, 20) } : {}), ...(decodeMs > 0 || prefillMs > 0 ? { speed: { input_tps: prefillMs > 0 ? inSp / (prefillMs / 1000) : null, output_tps: decodeMs > 0 ? outSp / (decodeMs / 1000) : null } } : {}) });
     };
     t.used = used;
     let runs = 0, prefillMs = 0, decodeMs = 0, inSp = 0, outSp = 0;
@@ -607,7 +611,7 @@ export class OpenModelDriver {
             emit({ type: "message_revised", message: id, revision: 2 });
             if (was) emit({ type: "text_delta", message: id, revision: 2, text: was });
           },
-          onUse: (u) => { sum.add({ model: m.model, from: m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)); if (Date.now() - told > USED_MS) used(); },
+          onUse: (u, by) => { if (by) served.add(by); sum.add({ model: m.model, from: m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)); if (Date.now() - told > USED_MS) used(); },
           onSpeed: (s) => { inSp += s.input; outSp += s.output; prefillMs += s.prefillMs; decodeMs += s.decodeMs; },
           onCall: (s) => {
             if (!s.tool) return;

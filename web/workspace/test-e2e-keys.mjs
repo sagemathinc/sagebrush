@@ -555,6 +555,47 @@ let state, A, B, C, seed, rec, e0, e1;
   }
 }
 
+// ---- the code used, and still the person's: each recovery puts a new key in the chain, made from the same code
+{
+  const seed = E.newRecoverySeed(), P = await newDevice("p"), first = await E.recoveryKeys(seed, ctx.account, ctx.aud), ep0 = await nextEpoch(null);
+  const s0 = await apply(null, await E.sealEntry(P.signer, E.nextBody(null, ctx, "genesis", { device: P.rec, recovery: recRec(first), epoch: ep0.epoch }), P.sign, { recovery: first.sign }));
+  const epochOn = (s, S, ...more) => nextEpoch(s, new Map([[s.epoch.n, S]]), ...more);
+  /** a recovery on `s` with the code: its state, and the browser that is in */
+  const again = async (s, S, next = null) => {
+    const now = await E.currentRecovery(seed, s, ctx.aud), rk = next ?? (await E.recoveryKeys(seed, ctx.account, ctx.aud, s.head)), D = await newDevice("d"), ep = await epochOn(s, S);
+    return { s: await apply(s, await E.sealEntry(E.recoverySigner(ctx.account, now.sign), E.nextBody(s, ctx, "recover", { device: D.rec, recovery: recRec(rk), epoch: ep.epoch }), now.sign, { device: D.sign, recovery: rk.sign })), S: ep.S, D };
+  };
+  const has = async (s, x = seed) => (await E.currentRecovery(x, s, ctx.aud))?.sign.key === s.recovery.signKey;
+  await refuses("key_reused", () => again(s0, ep0.S, first), "the same code: its first key isn't taken a second time");
+  const one = await again(s0, ep0.S), two = await again(one.s, one.S);
+  ok((await has(s0)) && (await has(one.s)) && (await has(two.s)) && new Set([s0, one.s, two.s].map((s) => s.recovery.signKey)).size === 3, "the same code: used twice in a row, it's the one in force each time, with another key");
+  const wr = await E.wrapEpoch({ hpke, state: two.s, ctx, sender: two.D, recipient: { kind: "recovery", id: ctx.account }, n: 2, S: two.S });
+  ok(hex((await E.openRecovery({ hpke, state: two.s, ctx, typed: E.showCode(E.codeOfSeed(seed)), wrapper: wr, seen: () => false })).S) === hex(two.S), "…and opens the epoch that is current then");
+  // (a browser removed after it: the entry that set the recovery key isn't the last one)
+  const ep = await epochOn(two.s, two.S), less = await apply(two.s, await E.sealEntry(two.D.signer, E.nextBody(two.s, ctx, "remove", { remove: one.D.id, epoch: ep.epoch }), two.D.sign));
+  const three = await again(less, ep.S);
+  ok((await has(less)) && (await has(three.s)), "…a browser removed, an epoch later, and used again: still the one");
+  // (the server put back to before a recovery: the same code opens what is there then)
+  const back = await again(s0, ep0.S);
+  ok((await has(back.s)) && back.s.recovery.signKey === one.s.recovery.signKey && back.s.head !== one.s.head, "…the chain put back to before a use, and used again: it goes on");
+  const { siteRecoveryKey } = await import("./site-recovery.mjs");
+  ok(!(await has(two.s, E.newRecoverySeed())) && !(await has(one.s, await siteRecoveryKey(seed, ctx.aud, "e2e-recovery-sign", ctx.account))) && !(await has(one.s, await siteRecoveryKey(seed, ctx.aud, "e2e-recovery-kem", ctx.account))), "neither another code nor an earlier recovery key gives the next one");
+  // (a chain that begins at a reset, its earlier entries gone: the hash is the one that the entry itself names)
+  for (const used of [false, true]) {
+    const at = used ? three : { s: s0, S: ep0.S }, now = await E.currentRecovery(seed, at.s, ctx.aud), rk = await E.recoveryKeys(seed, ctx.account, ctx.aud, at.s.head), D = await newDevice("r"), generation = newId();
+    const ep = await epochOn(at.s, at.S, 1, generation), entry = await E.sealEntry(E.recoverySigner(ctx.account, now.sign), E.nextBody(at.s, ctx, "reset", { generation, device: D.rec, recovery: recRec(rk), epoch: ep.epoch, min_suite: 1 }), now.sign, { device: D.sign, recovery: rk.sign });
+    const on = (await E.applyChainEntry(at.s, entry, ctx)).state, anchor = { account: ctx.account, aud: ctx.aud, generation, seq: on.seq, hash: on.head };
+    const loaded = await E.replayFrom([entry], ctx, { anchor }), next = await again(loaded, ep.S);
+    ok((await has(on)) && (await has(loaded)) && (await has(next.s)) && !(await has(loaded, E.newRecoverySeed())), `the same code after a reset${used ? ", used before it" : ""}: found in the chain loaded from its anchor, and it goes on`);
+  }
+  ok(s0.recovery.prev === "" && one.s.recovery.prev === s0.head && less.recovery.prev === one.s.head, "the chain keeps the entry each recovery key follows beside it: none for the first", [s0.recovery.prev, one.s.recovery.prev]);
+  // (another code made: the old one is over, also with what it was used for)
+  const other = E.newRecoverySeed(), rk = await E.recoveryKeys(other, ctx.account, ctx.aud), draft = E.nextBody(three.s, ctx, "replace-recovery", { recovery: recRec(rk), pop: null });
+  const pre = await E.preEntryHash(draft), ch = await E.challenge(hpke, rk.kem.publicRaw, pre), mac = await E.respond(hpke, rk.kem, ch.enc, pre);
+  const now = await apply(three.s, await E.sealEntry(three.D.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, three.D.sign, { recovery: rk.sign }));
+  ok(!(await has(now)) && (await has(now, other)), "another code made: only that one is in force");
+}
+
 // ---- the reset: a recovery-signed compaction to a new generation (no old device kept), and loading it under an anchor
 {
   const enc8 = (b) => new TextDecoder().decode(b);

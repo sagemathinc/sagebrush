@@ -45,6 +45,8 @@ for (const [name, patches] of Object.entries(MUTANTS)) {
   copies.push(dir);
   cpSync(join(root, "web"), join(dir, "web"), { recursive: true, filter: copyable });
   cpSync(join(root, "src"), join(dir, "src"), { recursive: true });
+  // (what the workspace takes of the host's: a computer's address and the line to it)
+  cpSync(join(root, "host/src"), join(dir, "host/src"), { recursive: true });
   symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
   for (const [file, a, b] of patches) {
     const p = join(dir, "web", file), s = readFileSync(p, "utf8");

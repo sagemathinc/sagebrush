@@ -72,7 +72,7 @@ export async function deviceOrigin({ target, cookie, pages = {}, files = null, i
   const { connect } = await import("node:net");
   const t = new URL(target);
   const headersFor = (req) => {
-    const h = { ...req.headers, host: t.host, origin: t.origin, cookie };
+    const h = { ...req.headers, host: t.host, origin: t.origin, cookie, "x-device-origin": `http://${req.headers.host}` };
     if (!cookie) delete h.cookie;
     delete h["proxy-connection"];
     return h;
@@ -104,6 +104,12 @@ export async function deviceOrigin({ target, cookie, pages = {}, files = null, i
       r.pipe(res);
     });
     up.on("error", (e) => { if (!res.headersSent) res.writeHead(502); res.end(String(e)); });
+    // (where the volumes' keys can't be stored, none come with an entry either)
+    if (req.method === "POST" && pathname === "/api/sync/v1/e2e/chain" && refuse?.("PUT", "/api/sync/v1/e2e/volume-key/")) {
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c)).on("end", () => { const { volume_keys: _, ...x } = JSON.parse(Buffer.concat(chunks)), body = Buffer.from(JSON.stringify(x)); up.setHeader("content-length", body.length); up.removeHeader("transfer-encoding"); up.end(body); });
+      return;
+    }
     req.pipe(up);
   });
   let cut = false, upgrades = 0;

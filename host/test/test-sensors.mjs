@@ -206,10 +206,17 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   for (let i = 0; i < 3; i++) { t += 60_000; await due(ss); }
   ok(delivered.length === 1 && /failed 3 times in a row; the last: exited 3: "boom"/.test(delivered[0].text) && f.state === "active", "3 failed runs in a row: one wake with the error; still running", delivered[0]?.text);
   for (let i = 0; i < 7; i++) { t += 60_000; await due(ss); }
-  ok(f.state === "paused" && /paused/.test(delivered.at(-1).text) && delivered.length === 2, "10 in a row: paused, and said", f);
-  t += 60_000; await due(ss);
-  ok(f.runs.length === 10, "paused: it doesn't run");
-  ok(ss.resume(f.id).ok && f.state === "active" && f.fails === 0, "the person resumes it");
+  const t1 = t;
+  ok(f.state === "active" && delivered.length === 2 && /failed 10 times in a row\. From now on it's tried once an hour/.test(delivered.at(-1).text), "10 in a row: tried once an hour from now on, and said", f);
+  for (let i = 0; i < 58; i++) { t += 60_000; await due(ss); }
+  ok(f.runs.length === 10, "within that hour it doesn't run", f.runs.length); t += 120_000; await due(ss); ok(f.runs.length === 11 && delivered.length === 2, "then it does, and nothing more is said", [f.runs.length, delivered.length]);
+  for (let i = 0; i < 50; i++) { t += 3_600_000; await due(ss); }
+  ok(delivered.length === 3 && /Is it still needed\? If not, end it/.test(delivered.at(-1).text) && f.state === "active" && ss.pending().length === 0, "after two days its agent is asked whether it's still needed, once", delivered.slice(2));
+  ok(ss.suspend(f.id) && f.state === "paused" && ss.resume(f.id).ok && f.state === "active" && f.fails === 0 && !f.slow, "the person pauses it and has it go on: it begins anew");
+  // (one that works again goes on by its schedule)
+  const flag = join(tmpdir(), `sb-slow-${process.pid}`), g = ss.propose("c1", { kind: "script", title: "comes back", language: "sh", script: `test -e ${flag}`, schedule: { kind: "interval", minutes: 1 } }).sensor; ss.approve(g.id, ss.pending()[0].sha);
+  for (let i = 0; i < 10; i++) { t += 60_000; await due(ss); } const was = g.slow; writeFileSync(flag, ""); t += 3_660_000; await due(ss); rmSync(flag);
+  ok(!!was && !g.slow && g.fails === 0 && g.next - t <= 60_000, "a run that works: by its schedule again", [was, g.slow, g.next - t]); ss.end("c1", g.id); delivered.length = 2; t = t1 + 60_000;
   const slow = ss.propose("c1", { kind: "script", title: "slow", language: "sh", script: "sleep 30 & sleep 30", schedule: { kind: "interval", minutes: 1 }, timeout_seconds: 1 }).sensor;
   ss.approve(slow.id, ss.pending()[0].sha);
   t += 60_000; const t0 = Date.now(); await due(ss);
@@ -275,7 +282,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.author === "host" && /"pong"/.test(n.params.event.params.text ?? "")), 15_000), "its wake: the host's message in the conversation");
     ok((await client.call("sensor.list", {})).result.items.some((i) => i.id === pend[0].id && i.source === "sensor"), "sensor.list: the sensor in the one overview");
     ok(/s[0-9a-f]{8}: script "ping"/.test((await H.tools.call(id, "sensors", {})).text) && /woke/.test((await H.tools.call(id, "sensor_log", { id: pend[0].id })).text), "sensors and sensor_log: the agent's view of its own");
-    ok((await client.call("sensor.list", {})).result.budget.limit === 2000, "the wake budget is there too: 2,000 a day");
+    ok((await client.call("sensor.list", {})).result.budget.limit === 20000, "the wake budget is there too: 20,000 a day");
     {
       const one = { id: pend[0].id }, log = (await client.call("sensor.runs", one)).result.runs, mine = (await client.call("sensor.approved", one)).result;
       ok(log.length >= 1 && log[0].woke && log[0].by === "person" && log[0].summary === "pong", "sensor.runs: the person reads its runs", log);
@@ -637,7 +644,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 10; i++) { t += 60_000; ss.tick(); await ss.idle(); }
   await settle();
   process.env.TMPDIR = oldTmp ?? ""; if (oldTmp === undefined) delete process.env.TMPDIR;
-  ok(f.runs.length === 10 && f.state === "paused" && /couldn't be set up/.test(f.runs.at(-1).error) && delivered.filter((d) => d.text.includes(f.id)).length >= 2, "a run that can't be set up: a failed run (counted, said at 3, paused at 10)", { runs: f.runs.length, state: f.state });
+  ok(f.runs.length === 10 && f.state === "active" && !!f.slow && /couldn't be set up/.test(f.runs.at(-1).error) && delivered.filter((d) => d.text.includes(f.id)).length >= 2, "a run that can't be set up: a failed run (counted, said at 3, hourly from 10 on)", { runs: f.runs.length, state: f.state });
   if (process.getuid?.() !== 0) {
     const m = join(work, "persist-fail.out");
     const g = approved(ss, "c1", { kind: "script", title: "g", language: "sh", script: `echo ran >> "${m}"`, schedule: { kind: "interval", minutes: 1 } });
@@ -771,9 +778,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(!cut.ok && /the turn it was for ended/.test(cut.why) && !up, "its turn over: it's ended", { cut, up });
   const gate = join(work, "trial-gate"), fill = Array.from({ length: 4 }, (_, i) => approved(ss, "c1", { kind: "script", title: `f${i}`, ...sh(waitFor(gate)), schedule: { kind: "interval", minutes: 60 } }));
   for (const f of fill) ss.runNow(f.id);
-  const full = await ss.test("c1", sh("true"));
-  ok(!full.ok && /4 scripts are running/.test(full.why), "every slot taken: not now", full);
-  writeFileSync(gate, ""); await ss.idle();
+  let full = null; const waits = ss.test("c1", sh("true")).then((r) => { full = r; }), left = ss.test("c2", sh("true")); await sleep(300);
+  const early = full; ss.testOver("c2"); const gone = await left;
+  ok(early === null && !gone.ok && /the turn it was for ended/.test(gone.why), "every slot taken: a test waits for one, unless its turn ends", { early, gone });
+  writeFileSync(gate, ""); await waits; await ss.idle();
+  ok(full.ok, "…and runs once one is free", full);
   // (its slot given back: a sensor that waited for it runs)
   const m2 = join(work, "trial-free"), g2 = join(work, "trial-gate2"), t2 = ss.test("c1", sh(waitFor(g2))), late = approved(ss, "c1", { kind: "script", title: "late", ...sh(`echo ran >> "${m2}"`), schedule: { kind: "interval", minutes: 60 } });
   rmSync(gate); for (const f of fill.slice(0, 3)) ss.runNow(f.id); ss.runNow(late.id);

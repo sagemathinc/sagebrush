@@ -1,21 +1,23 @@
 // The Worker that web/cloud/share/test-identity.mjs runs in Miniflare: the share API, plus (tests only) the WorkOS
 // token check itself at /__verify, so its rows run in the Workers runtime, as deployed.
 import { clearKeyCache, verifyAccessToken } from "../../share/identity/workos.ts";
+import { setWays } from "../auth/fresh.ts";
+import type { FreshFactor } from "../auth/fresh-grant.ts";
 import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { disableAccount, drainRevokes, handleShare, onSessionsEnded, outboxCounts, reauthAt, scheduled, type EndedSession, type ShareEnv } from "./server.ts";
 
 // (tests only: the bulk-end hooks, registered at import as the sync service registers its own, recording each call;
 // off until a row arms them, and each can be made to fail)
-const hooks = { on: false, failEnding: false, failEnded: false, n: 0, calls: [] as { hook: string; account: string; sessions?: EndedSession[]; live?: number; mark?: unknown; before?: unknown }[] };
+const hooks = { on: false, failEnding: false, failEnded: false, n: 0, calls: [] as { hook: string; account: string; sessions?: EndedSession[]; live?: number; keep?: string; mark?: unknown; before?: unknown }[] };
 let hookDb: ShareEnv["SHARE_DB"] = undefined;
 onSessionsEnded({
-  ending: async (_env, account) => {
+  ending: async (_env, account, keep) => {
     if (!hooks.on) return;
     // (how many of the account's sessions exist when it runs: all of them, since it runs before the delete)
     const live = Number((await hookDb!.prepare("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?1").bind(account).first<{ n: number }>())?.n);
     // (a value of this call's own, which core must hand back to this call's ended and no other)
     const mark = `call-${++hooks.n}`;
-    hooks.calls.push({ hook: "ending", account, live, mark });
+    hooks.calls.push({ hook: "ending", account, live, keep, mark });
     if (hooks.failEnding) throw new Error("ending failed (test)");
     return mark;
   },
@@ -35,6 +37,11 @@ export default {
       const calls = hooks.calls;
       Object.assign(hooks, { on: !!b.on, failEnding: !!b.failEnding, failEnded: !!b.failEnded, calls: [] });
       return Response.json({ calls });
+    }
+    // (tests only: the ways of signing in that count as tried, fresh.ts; until a row sets them, the list as it ships)
+    if (u.pathname === "/__ways" && req.method === "POST") {
+      setWays((await req.json()) as FreshFactor[]);
+      return Response.json({ ok: true });
     }
     if (u.pathname === "/__verify" && req.method === "POST") {
       const b = (await req.json()) as { token: unknown; now?: number; issuer?: string; clientId?: string; env?: string; fresh?: boolean };

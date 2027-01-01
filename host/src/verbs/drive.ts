@@ -3,10 +3,14 @@
 //   drive.status {} → {on, state, why?, folder?, site?, volume?, saved?, progress?, git?, skip?, rate?}
 //   drive.look {folder, git?, skip?} → {folder, files, bytes, folders, left, stopped}   (reads no file, sends nothing)
 //   drive.reach {site} → {reached}   (whether this host reaches that site: asked before anything else)
-//   drive.on {folder, site, volume, grant, git?, skip?, rate?}, drive.set {paused?, git?, skip?, rate?},
+//   drive.on {folder, site, volume, grant, git?, skip?, rate?, seal?}, drive.set {paused?, git?, skip?, rate?},
 //   drive.save {emptied?}, drive.off {} → the status
+//   drive.sealed {volume, grant?} → the status   (what opens that copy is kept for the account: with `seal`, nothing is saved before, and no
+//     access is asked for; `grant`: a newer one, in place of drive.on's)
+//   drive.gone {keep, n} or {keep: false, kept: true} → the status   (what's gone from the folder and still in the copy, `away`
+//     in the status: it stays there, or goes; `n` as in the status)
 //   drive.access {} → {site, volume, password, folder, home, generation, at?}   (what a browser needs to read the copy)
-//   drive.restore {folder, site, volume, grant, password, generation?, at?, rate?} → the status, whose `restore` says how it
+//   drive.restore {folder, site, volume, grant, password, generation?, at?, snapshot?, older?, rate?} → the status, whose `restore` says how it
 //     goes; drive.restoreStop {}   (a saved copy put back into a folder here, replacing nothing)
 //   drive.changed <status>: told to every client when it changes
 import { fsError } from "../files/place.ts";
@@ -35,10 +39,21 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
     if (!site) throw bad("site: an https address (or a localhost one)");
     if (typeof p.volume !== "string" || !VOLUME_RE.test(p.volume)) throw bad("volume: as the site named it");
     if (typeof p.grant !== "string" || !GRANT_RE.test(p.grant)) throw bad("grant: as the site gave it");
-    return { folder: folder(p), site, volume: p.volume, grant: p.grant, git: bool(p, "git") ?? false, skip: skip(p) ?? [], rate: rate(p) ?? RATE_DEFAULT };
+    return { folder: folder(p), site, volume: p.volume, grant: p.grant, git: bool(p, "git") ?? false, skip: skip(p) ?? [], rate: rate(p) ?? RATE_DEFAULT, seal: bool(p, "seal") ?? false };
   }, (p) => drive.turnOn(p));
+  reg("drive.sealed", (p) => {
+    if (typeof p.volume !== "string" || !VOLUME_RE.test(p.volume)) throw bad("volume: as the site named it");
+    if (p.grant !== undefined && (typeof p.grant !== "string" || !GRANT_RE.test(p.grant))) throw bad("grant: as the site gave it");
+    return { volume: p.volume, grant: p.grant as string | undefined };
+  }, (p) => drive.sealed(p.volume, p.grant));
   reg("drive.set", (p) => ({ paused: bool(p, "paused"), git: bool(p, "git"), skip: skip(p), rate: rate(p) }), (p) => drive.set(p));
   reg("drive.save", (p) => ({ emptied: bool(p, "emptied") ?? false }), (p) => drive.saveNow(p.emptied));
+  reg("drive.gone", (p) => {
+    const keep = bool(p, "keep"), kept = bool(p, "kept");
+    if (keep === undefined) throw bad("keep: true or false");
+    if (kept ? keep || p.n !== undefined : !Number.isSafeInteger(p.n)) throw bad("n: the question's number, as in the status");
+    return kept ? { keep, kept: true } : { keep, n: p.n as number };
+  }, (p) => drive.answer(p));
   reg("drive.access", () => ({}), () => drive.access());
   reg("drive.restore", (p) => {
     const site = siteOrigin(p.site);
@@ -48,7 +63,8 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
     if (typeof p.password !== "string" || !/^[\w-]{40,100}$/.test(p.password)) throw bad("password: as the computer that saved it gave it");
     if (p.generation !== undefined && !Number.isSafeInteger(p.generation)) throw bad("generation: a number");
     if (p.at !== undefined && !Number.isSafeInteger(p.at)) throw bad("at: a time");
-    return { folder: folder(p), site, volume: p.volume, grant: p.grant, password: p.password, generation: (p.generation as number | undefined) ?? 0, at: p.at as number | undefined, rate: backRate(p) };
+    for (const k of ["snapshot", "older"] as const) if (p[k] !== undefined && !(typeof p[k] === "string" && /^[0-9a-f]{64}$/.test(p[k]))) throw bad(`${k}: a version's name`);
+    return { snapshot: p.snapshot as string | undefined, older: p.older as string | undefined, folder: folder(p), site, volume: p.volume, grant: p.grant, password: p.password, generation: (p.generation as number | undefined) ?? 0, at: p.at as number | undefined, rate: backRate(p) };
   }, (p) => drive.restore(p));
   reg("drive.restoreStop", () => ({}), () => drive.restoreStop());
   reg("drive.off", () => ({}), () => drive.off());

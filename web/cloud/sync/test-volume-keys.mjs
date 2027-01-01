@@ -69,7 +69,7 @@ const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET", "CLOUD_BUCKET"] };
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
-const ratelimits = { SYNC_PREAUTH: { namespace_id: "4301", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84301", simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94301", simple: { limit: 1_000_000, period: 60 } }, DRIVE_LIMIT: { namespace_id: "94302", simple: { limit: 1_000_000, period: 60 } } };
+const ratelimits = { SYNC_PREAUTH: { namespace_id: "4301", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84301", simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94301", simple: { limit: 1_000_000, period: 60 } }, DRIVE_LIMIT: { namespace_id: "94302", simple: { limit: 1_000_000, period: 60 } }, DRIVE_HOST_LIMIT: { namespace_id: "84399", simple: { limit: 1000000, period: 60 } } };
 // (R2's DeleteObjects, for the volumes deleted below: refused, or done on the test's bucket; test-cloud-delete.mjs checks the request itself)
 let bucket = null;
 const r2 = async (req) => {
@@ -78,7 +78,7 @@ const r2 = async (req) => {
   return new Response("<DeleteResult></DeleteResult>");
 };
 const mf = new Miniflare(convertV4MiniflareOptions({
-  workers: [["on", { CLOUD_VOLUMES: "1", DRIVE_STORE: "-", DRIVE_STORE_URL: "https://store.test", DRIVE_STORE_ADMIN: "-", DRIVE_ACCOUNTS: "*" }, "sagebrush.test/*"], ["unset", {}, "unset.test/*"], ["zero", { CLOUD_VOLUMES: "0" }, "zero.test/*"]].map(([name, cloud, route]) => ({ ...base, name, bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", ...cloud, R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async (req) => r2(req), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: [route], ratelimits })),
+  workers: [["on", { CLOUD_VOLUMES: "1", DRIVE_STORE: "-", DRIVE_STORE_URL: "https://store.test", DRIVE_STORE_ADMIN: "-", DRIVE_ACCOUNTS: "*", DRIVE_OLD_HOSTS: "1" }, "sagebrush.test/*"], ["unset", {}, "unset.test/*"], ["zero", { CLOUD_VOLUMES: "0" }, "zero.test/*"]].map(([name, cloud, route]) => ({ ...base, name, bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", ...cloud, R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async (req) => r2(req), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: [route], ratelimits })),
 }));
 try {
   const db = await mf.getD1Database("SHARE_DB", "on");
@@ -136,7 +136,10 @@ try {
     const pre = await E.preEntryHash(draft);
     const ch = await E.challenge(hpke, phone.kem.publicRaw, pre);
     const mac = await E.respond(hpke, phone.kem, ch.enc, pre);
-    state = await append(await pack(state, await E.sealEntry(lap.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, lap.sign, { device: phone.sign }), lap, [{ kind: "device", id: phone.id }], secrets.get(0), 0));
+    const p = await pack(state, await E.sealEntry(lap.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, lap.sign, { device: phone.sign }), lap, [{ kind: "device", id: phone.id }], secrets.get(0), 0);
+    const with_ = await call(s, A, "POST", "/api/sync/v1/e2e/chain", { ...p.body, volume_keys: [] });
+    ok(with_.status === 400 && with_.error === "invalid", `an entry that begins no epoch brings no volume's keys: refused (${with_.status} ${with_.error})`);
+    state = await append(p);
   }
 
   // a PUT as a device makes it: the sealed bytes (opaque to the server) and the signature
@@ -156,13 +159,14 @@ try {
     c.setAAD(aadOf(ctx.account, VOL, n));
     return new Uint8Array(Buffer.concat([Buffer.from([1]), nonce, c.update(hex(V0.mk)), c.final(), c.getAuthTag()]));
   };
-  const put = async (by, vid, ep, sealed, o = {}) => {
+  const rowOf = async (by, vid, ep, sealed, o = {}) => {
     const row = { key_gen: 1, recipient_kind: "account-epoch", recipient_id: String(ep), alg: 1, commitment: o.commitment ?? COMMIT(vid), signer: by.id, ...(o.row ?? {}) };
     const msg = await volumeKeyPutMessage({
       account: ctx.account, chainGeneration: state.generation, vid, keyGen: row.key_gen, recipientKind: row.recipient_kind, recipientId: row.recipient_id, alg: row.alg, sealed, commitment: row.commitment, signer: row.signer, ...(o.signed ?? {}),
     });
-    return call(o.session ?? s, A, "PUT", "/api/sync/v1/e2e/volume-key/" + vid, { ...row, sealed: b64(sealed), sig: b64(await by.sign.sign(msg)), ...(o.body ?? {}) });
+    return { ...row, sealed: b64(sealed), sig: b64(await by.sign.sign(msg)), ...(o.body ?? {}) };
   };
+  const put = async (by, vid, ep, sealed, o = {}) => call(o.session ?? s, A, "PUT", "/api/sync/v1/e2e/volume-key/" + vid, await rowOf(by, vid, ep, sealed, o));
   const keys = async (vid) => call(s, A, "GET", "/api/sync/v1/e2e/volume-key/" + vid);
 
   // a row, stored and read back byte for byte
@@ -170,7 +174,7 @@ try {
   const p1 = await put(lap, VOL, 0, row0);
   const g1 = await keys(VOL);
   ok(p1.status === 201 && p1.stored === "new" && p1.key_gen === 1 && p1.recipient_kind === "account-epoch" && p1.recipient_id === "0" && p1.generation === state.generation, `a current device's signed row is stored (${p1.status} ${p1.error ?? ""} ${p1.message ?? ""})`);
-  ok(g1.status === 200 && g1.keys.length === 1 && JSON.stringify({ ...g1.keys[0], sig: undefined }) === JSON.stringify({ key_gen: 1, recipient_kind: "account-epoch", recipient_id: "0", alg: 1, commitment: COMMIT(VOL), sealed: b64(row0), signer: lap.id, generation: state.generation, seq: state.seq }), "it reads back byte for byte, every column, with its signer, generation and chain position");
+  ok(g1.status === 200 && g1.keys.length === 1 && JSON.stringify({ ...g1.keys[0], sig: undefined }) === JSON.stringify({ key_gen: 1, before_gen: null, recipient_kind: "account-epoch", recipient_id: "0", alg: 1, commitment: COMMIT(VOL), sealed: b64(row0), signer: lap.id, generation: state.generation, seq: state.seq }), "it reads back byte for byte, every column, with its signer, generation and chain position");
   {
     const k = g1.keys[0], msg = await volumeKeyPutMessage({ account: ctx.account, chainGeneration: k.generation, vid: VOL, keyGen: k.key_gen, recipientKind: k.recipient_kind, recipientId: k.recipient_id, alg: k.alg, sealed: new Uint8Array(Buffer.from(k.sealed, "base64url")), commitment: k.commitment, signer: k.signer });
     ok(await verifyStrict(lap.sign.raw, msg, new Uint8Array(Buffer.from(k.sig ?? "", "base64url"))), "and with its signature, which verifies over the row as given, by the device it names");
@@ -312,7 +316,32 @@ try {
   // a removal starts epoch 1: a removed device's PUT is refused; the key sealed again for the new epoch is a row of its own
   {
     const ep = await epoch(state);
-    state = await append(await pack(state, await E.sealEntry(lap.signer, E.nextBody(state, ctx, "remove", { remove: phone.id, epoch: ep.epoch }), lap.sign), lap, [{ kind: "device", id: lap.id }, { kind: "recovery", id: ctx.account }], ep.S, ep.n, ep.ring));
+    const p = await pack(state, await E.sealEntry(lap.signer, E.nextBody(state, ctx, "remove", { remove: phone.id, epoch: ep.epoch }), lap.sign), lap, [{ kind: "device", id: lap.id }, { kind: "recovery", id: ctx.account }], ep.S, ep.n, ep.ring);
+    // (the volumes' keys it brings, sealed for that epoch: all of it is stored, or nothing)
+    const e = vol("e"), of = async (by, vid, n, o) => ({ vid, ...(await rowOf(by, vid, n, SEALED(12), o)) }), good = await of(lap, e, 1);
+    // (all but the count of entries checked, which goes up)
+    const now = async () => JSON.stringify([{ ...(await seam(A)), transitions: 0 }, await keys(e)]), was = await now(), chainOf = async () => (await call(s, A, "GET", "/api/sync/v1/e2e/chain?from=0")).entries.length, len = await chainOf();
+    const bad = [
+      ["for the epoch before", [await of(lap, e, 0)], 400],
+      ["one key of a volume twice", [good, good], 400],
+      ["a key of an epoch that hasn't begun", [await of(lap, e, 1, { row: { key_gen: 3 } })], 400],
+      ["a host's saved folder with a second key", [await of(lap, "v_" + "a".repeat(22), 1, { row: { key_gen: 2 } })], 400],
+      ["signed by the device it removes", [good, await of(phone, VOL, 1)], 403],
+      ["with another signature", [{ ...good, sig: b64(new Uint8Array(64)) }], 403],
+      ["not a list", { 0: good }, 400],
+      ["more than 256", Array(257).fill(good), 400],
+      ["one that is another than the volume's", [good, await of(lap, VOL, 1, { commitment: COMMIT(vol("x")) })], 400],
+    ];
+    for (const [what, volume_keys, want] of bad) {
+      const r = await call(s, A, "POST", "/api/sync/v1/e2e/chain", { ...p.body, volume_keys });
+      ok(r.status === want && await chainOf() === len && await now() === was, `a removal with volumes' keys, ${what}: refused, nothing is stored and nobody is removed (${r.status} ${r.error})`);
+    }
+    state = await append({ ...p, body: { ...p.body, volume_keys: [good, await of(lap, vol("r"), 1)] } });
+    const k = (await keys(e)).keys;
+    ok(await chainOf() === len + 1 && k.length === 2 && k[1].recipient_id === "1" && k[1].sealed === good.sealed && k[1].sig === good.sig && k[1].signer === lap.id && k[1].seq === state.seq && k[1].generation === state.generation, "a removal brings a volume's key for the epoch it begins: stored with it, as a PUT's is");
+    ok((await keys(vol("r"))).keys.length === 0 && JSON.stringify(await keys(VOL)) === JSON.stringify(g1), "a volume that has no key here: left out, and the removal goes through");
+    const same = await put(lap, e, 1, SEALED(12), { body: { sig: good.sig } });
+    ok(same.status === 200 && same.stored === "same", `the same key by a PUT afterwards: it is there already (${same.status} ${same.stored})`);
   }
   // the same PUT again after the chain moved on (the removal above): answered as stored, with the stored record's own
   // chain position, as GET gives it, not the head's now
@@ -433,6 +462,15 @@ try {
     const replay = await seam(A);
     ok(verified.status === 200 && verified.stored === "same" && replay.replays === 1 && replay.e2e_checkpoint === 1,
       `after a restart the signed PUT verifies against the retained checkpoint (${verified.status} ${verified.stored ?? verified.error})`);
+    // a volume with two keys: an entry that begins an epoch brings both, or neither
+    {
+      const v = vol("a"), two = { row: { key_gen: n + 1 }, commitment: COMMIT(vol("b")), session: s2 }, second = await put(nd, v, n, SEALED(13), two), ep = await epoch(state);
+      const p = await pack(state, await E.sealEntry(nd.signer, E.nextBody(state, ctx, "epoch", { epoch: ep.epoch }), nd.sign), nd, [{ kind: "device", id: nd.id }, { kind: "recovery", id: ctx.account }], ep.S, ep.n, ep.ring);
+      const of = async (seed, o) => ({ vid: v, ...(await rowOf(nd, v, ep.n, SEALED(seed), o)) }), first = await of(14), other = await of(15, two);
+      const r = await call(s2, A, "POST", "/api/sync/v1/e2e/chain", { ...p.body, volume_keys: [first, other] });
+      const its = (await call(s2, A, "GET", "/api/sync/v1/e2e/volume-key/" + v)).keys.filter((k) => k.recipient_id === String(ep.n));
+      ok(second.status === 201 && its.length === 2 && its[0].sealed === first.sealed && its[1].sealed === other.sealed && its[1].key_gen === n + 1, `a volume's two keys are brought by one entry (${second.status} ${r.status} ${its.length})`);
+    }
     if (replay.e2e_checkpoint === 1) {
       const restarted = ns.get(ns.idFromName("acct:" + hashOf(A)));
       await restarted.testE2E({ corrupt: "state_hash" });

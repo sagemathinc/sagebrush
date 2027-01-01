@@ -15,6 +15,7 @@
 //                                              (messages/ends.ts EndReport): "ends" in an answer above says that it will
 //                                              (a kind it has that this one doesn't know is "unknown"). news: [{project, origin, chat, name?,
 //                                              turn, at, kind, ...}]: turns that ended badly, for a project's coordinator: this host's to give from then on (EndNews)
+import { type Priority, priorityOf } from "../chats/chats.ts";
 import { MAX_TEXT, type Messages } from "../messages/messages.ts";
 import { PASSED_MAX } from "../xchat/passed.ts";
 import type { Peers } from "../peers/peers.ts";
@@ -30,6 +31,13 @@ const listOf = <T>(raw: unknown, what: string, one: (x: unknown) => T, max = LIS
 const tagsOf = (raw: unknown) => listOf(raw, "tags", (t) => { if (typeof t !== "string" || !/^[0-9a-f]{32}$/.test(t)) throw new VerbError(ERR.BAD_PARAMS, "tags: as hashes"); return t; });
 const maybe = (o: Record<string, unknown>, k: string) => (o[k] === undefined ? {} : { [k]: str(o, k, { max: 40 }) });
 
+/** Of one that its provider's filter stopped: names alone, as they're written here. */
+const FROM = /^(?:@[a-z0-9-]{3,40}(?:@[\p{L}\p{N} ._-]{1,80})?|the person|Sagebrush)$/u;
+const heldOf = (o: Record<string, unknown>) => ({
+  ...(Number.isSafeInteger(o.waiting) && (o.waiting as number) >= 0 ? { waiting: o.waiting as number } : {}), ...(Array.isArray(o.from) ? { from: o.from.filter((x): x is string => typeof x === "string" && FROM.test(x)).slice(0, 20) } : {}),
+  ...(o.second === true ? { second: true as const } : {}), ...(o.unheld === true ? { unheld: true as const } : {}),
+});
+
 export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Messages; ends: Ends }) {
   const from = (ctx: CallContext) => { const h = w.peers.host(ctx.peer.id); if (!h) throw new VerbError(ERR.NOT_ALLOWED, "that computer doesn't work with this one"); return h.id; };
   t.register({ name: "peer.list", params: () => ({}), handler: () => w.peers.list() });
@@ -42,7 +50,7 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
   t.register({
     name: "peer.message",
     peers: ["host"],
-    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...(o.words === undefined ? {} : { words: listOf(o.words, "words", (x) => { if (JSON.stringify(x).length > PASSED_MAX) throw new VerbError(ERR.BAD_PARAMS, "words: too long"); return x; }) }), ...maybe(o, "is"), ...maybe(o, "by"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; text: string; after?: string; left?: number }; },
+    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...(o.words === undefined ? {} : { words: listOf(o.words, "words", (x) => { if (JSON.stringify(x).length > PASSED_MAX) throw new VerbError(ERR.BAD_PARAMS, "words: too long"); return x; }) }), ...maybe(o, "is"), ...maybe(o, "by"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(priorityOf(o.priority) ? { priority: priorityOf(o.priority) } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; priority?: Priority; text: string; after?: string; left?: number }; },
     handler: (p, ctx) => w.messages.receive(from(ctx), p),
   });
   t.register({ name: "peer.can", peers: ["host"], params: () => ({}), handler: (_, ctx) => { from(ctx); return { words: 1 }; } });
@@ -58,7 +66,7 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
     params: (raw) => {
       const all = obj(raw), endOf = (o: Record<string, unknown>) => {
         const num = (k: string) => (Number.isFinite(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 8e15 ? { [k]: o[k] } : {}), yes = (k: string) => (o[k] === true ? { [k]: true } : {});
-        return { turn: str(o, "turn", { max: 120 }), kind: o.kind === null ? null : isEndKind(o.kind) ? o.kind : "unknown" as const, at: 0, ...num("at"), ...num("steps"), ...num("again"), ...yes("waits"), ...yes("stuck"), ...(typeof o.says === "string" ? { says: o.says.slice(0, 1000) } : {}), more: { ...yes("never"), ...yes("asks"), ...yes("unsure") } };
+        return { turn: str(o, "turn", { max: 120 }), kind: o.kind === null ? null : isEndKind(o.kind) ? o.kind : "unknown" as const, at: 0, ...num("at"), ...num("steps"), ...num("again"), ...yes("waits"), ...yes("stuck"), ...(o.back === "one" || o.back === "many" ? { back: o.back } : {}), ...(typeof o.says === "string" ? { says: o.says.slice(0, 1000) } : {}), more: { ...yes("never"), ...yes("asks"), ...yes("unsure") } };
       };
       return {
         ends: listOf(all.ends, "ends", (x) => {
@@ -67,7 +75,7 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
         }),
         news: all.news === undefined ? [] : listOf(all.news, "news", (x) => {
           const o = obj(x), { more: _, ...end } = endOf(o);
-          return { ...end, kind: end.kind ?? "unknown", project: str(o, "project", { max: 40 }), origin: o.origin === undefined ? "" : str(o, "origin", { max: 40 }), chat: o.chat === undefined ? "" : str(o, "chat", { max: 40 }), ...(Number.isSafeInteger(o.n) && (o.n as number) > 0 ? { n: o.n as number } : {}), ...(typeof o.name === "string" && HANDLE_RE.test(o.name) ? { name: o.name } : {}) } as EndNews;
+          return { ...end, kind: end.kind ?? "unknown", project: str(o, "project", { max: 40 }), origin: o.origin === undefined ? "" : str(o, "origin", { max: 40 }), chat: o.chat === undefined ? "" : str(o, "chat", { max: 40 }), ...heldOf(o), ...(Number.isSafeInteger(o.n) && (o.n as number) > 0 ? { n: o.n as number } : {}), ...(typeof o.name === "string" && HANDLE_RE.test(o.name) ? { name: o.name } : {}) } as EndNews;
         }),
       };
     },

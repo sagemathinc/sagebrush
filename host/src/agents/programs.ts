@@ -116,6 +116,10 @@ export function readStatus(k: AgentKind, out: string, err: string): SignInStatus
 /** An email address, or a plan's name: short, one line, nothing that could be a key. */
 const WHO_RE = /^(?!sk-)[\p{L}\p{N}][\p{L}\p{N} ._+'@-]{0,79}$/u;
 /** Whether the program said, plainly, that it's signed out (an answer that can't be read doesn't). */
+/** Claude Code's own ways to sign in, each an option of its `auth login`: a Claude subscription (what it does by itself), an account of
+ *  Anthropic's Console, paid by use, or an organization's sign-in. Codex has one here. */
+export const SIGN_IN_WAYS = ["claudeai", "console", "sso"] as const;
+export type SignInWay = (typeof SIGN_IN_WAYS)[number];
 const saysSignedOut = (k: AgentKind, r: { out: string; err: string }) => (k === "claude" ? /"loggedIn"\s*:\s*false/.test(r.out) : /not logged in/i.test(r.out + r.err));
 
 export type ProgramsOptions = {
@@ -375,7 +379,7 @@ export function agentPrograms(o: ProgramsOptions) {
     return !!st && saysSignedOut(k, st);
   }
   /** The sign-in program, as a terminal on the host runs it. */
-  const signInCommand = (k: AgentKind) => { const f = find(k); return f ? (k === "claude" ? [f.bin, "auth", "login", "--claudeai"] : [f.bin, "login", "--device-auth"]) : null; };
+  const signInCommand = (k: AgentKind, way?: SignInWay) => { const f = find(k); return f ? (k === "claude" ? [f.bin, "auth", "login", `--${way ?? "claudeai"}`] : [f.bin, "login", "--device-auth"]) : null; };
   const pinned = (k: AgentKind) => ({ version: pins[k].version, size: pinFor(k)?.size ?? 0 });
   /** Where the host's own copy of `k` is (or goes), or null if there's no pinned build for this platform. */
   const hostCopy = (k: AgentKind) => { const p = pinFor(k); return p ? join(hostDir(k), p.bin) : null; };

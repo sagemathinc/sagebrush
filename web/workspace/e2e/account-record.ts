@@ -65,8 +65,14 @@ export type RecordRead = {
       /** its data is taken over here */
       took(): Promise<void> }
   | { usable: false;
-      /** none: the server has none, or one from before the key chain was begun anew. removed: its writer was removed since. waiting: none since this browser came in */
-      why: "none" | "removed" | "waiting" }
+      /** none: the server has none, or one from before the key chain was begun anew. waiting: none since this browser came in */
+      why: "none" | "waiting" }
+  | { usable: false;
+      /** its writer was removed since. Not to be taken: the person may be asked about what is only there */
+      why: "removed";
+      version: number;
+      /** its data; null: it doesn't open here */
+      there: Uint8Array | null }
   | { usable: false;
       /** older: it isn't after the newest version this browser has seen. Not to be taken; only to be written over */
       why: "older";
@@ -186,7 +192,7 @@ export class AccountRecord {
     const writer = await this.#writer(view, row);
     if (seen && (row.version < seen.version || (row.version === seen.version && row.hash !== seen.hash)))
       return { read: { usable: false, why: "older", base, there: writer === "removed" || mine!.past.includes(row.hash) ? null : await this.#open(row) }, view, row, seen };
-    if (writer === "removed") return { read: { usable: false, why: "removed", base }, view, row, seen };
+    if (writer === "removed") return { read: { usable: false, why: "removed", version: row.version, base, there: await this.#open(row).catch((e) => { if (e instanceof RecordError || e?.code === "no_epoch") return null; throw e; }) }, view, row, seen };
     const me = view.device(id), at = view.position(row.head);
     const old = !kept && (!me || at === null || at < me.added);
     if (old && !o.orOlder) return { read: { usable: false, why: "waiting", base }, view, row, seen };

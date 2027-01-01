@@ -20,6 +20,7 @@
     // made with, and that binding then needs the same "jurisdiction" above. Never changed once a volume exists.
     "BUCKET_JURISDICTIONS": { "sb": "none" },
     // Workers' own request-body limit is 100 MB on the plans below Business, so a pack must be smaller: 95 MiB.
+    "UNSIGNED_BODIES": "1",
     "MAX_BODY_BYTES": "99614720"
   }
   // Secrets, set by name in the deploy turn (never in this file): STORE_KEY; ADMIN_KEY only if a hub mints.

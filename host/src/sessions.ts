@@ -173,6 +173,8 @@ export type Refusal = "unknown" | "no-code" | "bad-code" | "locked" | "expired" 
   | "identity"
   /** its identity is refused here */
   | "browser-removed"
+  /** by the account's own list of its browsers (link/account-chain.ts): it can't be asked for, isn't one to go by, or was begun anew */
+  | "chain-unsure" | "chain-bad" | "chain-anew"
   /** the voucher isn't one for it here, or this host doesn't know who signed it */
   | "voucher"
   /** …too old, or dated ahead of this host's clock */
@@ -221,11 +223,18 @@ const MSG: Record<Refusal, string> = {
   kind: "This device paired as another kind of client.",
   identity: "This browser couldn't prove who it is to that computer. Reload the page and try again.",
   "browser-removed": "This browser was removed from that computer. To use it again, pair it with a new link. " + NEW_LINK + ".",
+  "chain-unsure": "That computer can't ask the site just now which of your browsers were removed, so it lets in none that's new to it. Try again in a few minutes. Or use a link. " + NEW_LINK + ".",
+  "chain-bad": "That computer lets in no browser from outside: the site's list of your browsers isn't one it can rely on. Use Sagebrush on that computer itself, or pair this browser again with a new link. " + NEW_LINK + ".",
+  "chain-anew": "Your account's keys were begun anew, and that computer knows your browsers by the old ones. Pair this browser again with a new link. " + NEW_LINK + ".",
   voucher: "That computer doesn't know this browser yet. Open Sagebrush in one of your browsers that uses it, and it lets this one in. Or use a link. " + NEW_LINK + ".",
   "voucher-stop": "Everything on that computer was stopped since this browser was here, so another browser can't let it in. " + NEW_LINK + ".",
   "voucher-old": "This browser was let in too long ago, or that computer's clock is wrong. Open Sagebrush in one of your browsers that uses it, and it lets this one in again. Or use a link. " + NEW_LINK + ".",
   many: "Too many new browsers wait for a yes on that computer, or came today. In a browser that uses it already, say yes or no to those that wait, or see them there with `~/.sagebrush-host/bin/current browsers`. Then open this link again, or a new one, if it has expired.",
 };
+
+/** What a refused one is told; and as its connection ends (a close has room for few words). */
+export const refusalSays = (r: Refusal): string => MSG[r];
+export const chainEnds = (r: "chain-bad" | "chain-anew" | "chain-unsure"): string => (r === "chain-anew" ? "your account's keys were begun anew: pair this browser again" : "the site's list of your browsers can't be relied on");
 
 export class Sessions {
   private f: SessionsFile;
@@ -376,7 +385,7 @@ export class Sessions {
   }
 
   /** A connection's hello: its device key (from the channel), and the code if it has one. */
-  hello(key: string, o: { code?: string; kind: ClientKind; name?: string; identity?: Identity }): HelloOutcome {
+  hello(key: string, o: { code?: string; kind: ClientKind; name?: string; identity?: Identity; /** by its code alone, whatever is known here of it (link/account-chain.ts) */ anew?: true }): HelloOutcome {
     const no = (reason: Refusal, extra: { fingerprint?: string } = {}): HelloOutcome => ({ ok: false, reason, message: MSG[reason], ...extra });
     if (!KEY_RE.test(key)) return no("unknown");
     if (this.old(key)) return no("removed");
@@ -384,7 +393,7 @@ export class Sessions {
     const id = o.identity;
     // (its signature first: what is known here of an identity is said only to whoever has its key)
     if (id && !this.proven(key, o.kind, id)) return no("identity");
-    const d = this.devices.get(key);
+    const d = o.anew ? undefined : this.devices.get(key);
     if (d) {
       if (d.kind !== o.kind) return no("kind");
       if (id && d.identity === id.key && d.account !== accountOf(id.of)) return no("identity");
@@ -403,7 +412,7 @@ export class Sessions {
       return { ok: true, device: its(), paired: "known" };
     }
     // (a browser this host knows, with a new channel key)
-    const had = id && this.byIdentity(id.key);
+    const had = id && !o.anew ? this.byIdentity(id.key) : undefined;
     if (id && had) {
       if (had.kind !== o.kind) return no("kind");
       if (had.account !== accountOf(id.of)) return no("identity");
@@ -414,7 +423,7 @@ export class Sessions {
     }
     // (…that had signed out here, and is signed in again: what it proves is what it said when it was let in. One let go
     //  as idle, or signed out as long, is let in anew)
-    const out = id && this.leftAs(id.key);
+    const out = id && !o.anew ? this.leftAs(id.key) : undefined;
     if (id && out && !this.lapsed(out) && !this.removed.has(id.key)) {
       if (out.kind !== o.kind) return no("kind");
       if (out.account !== accountOf(id.of)) return no("identity");
@@ -432,8 +441,7 @@ export class Sessions {
     if (this.locked) return no("locked");
     if (!this.code || this.code.epoch !== this.o.epoch()) { this.code = null; return no("no-code"); }
     if (this.now() > this.code.expires) { this.code = null; return no("expired"); }
-    const given = createHash("sha256").update(o.code.toUpperCase().replace(/[\s-]/g, "")).digest();
-    if (!timingSafeEqual(given, this.code.hash)) {
+    if (!this.isCode(o.code)) {
       if (++this.wrong >= this.o.maxWrongCodes) { this.locked = true; this.code = null; this.emit({ type: "locked" }); return no("locked"); }
       return no("bad-code");
     }
@@ -448,7 +456,9 @@ export class Sessions {
     // (the code is from the host's own terminal: it lets in again a browser that was refused)
     const removed = new Set(this.removed);
     if (id) removed.delete(id.key);
-    this.commit(new Map(this.devices).set(key, dev), removed, this.without(key, id?.key), [], asks ? { asked: [...this.asked, { key, at: now, first: true, ...(id ? { id: id.key } : {}) }] } : {});
+    const devices = new Map(this.devices), twin = o.anew && id ? this.byIdentity(id.key) : undefined;
+    if (twin) devices.delete(twin.key);
+    this.commit(devices.set(key, dev), removed, this.without(key, id?.key), [], asks ? { asked: [...this.asked, { key, at: now, first: true, ...(id ? { id: id.key } : {}) }] } : {});
     this.code = null;
     this.pending.delete(key);
     this.emit({ type: "added", device: dev });
@@ -476,8 +486,19 @@ export class Sessions {
   }
   /** The device with this identity, if there's one. */
   private byIdentity(identity: string): Device | undefined { for (const d of this.devices.values()) if (d.identity === identity) return d; }
+  /** Whether a hello could let this one in, by what's known here: it's a device here, or was, or has the code, or a voucher that
+   *  counts. Nothing changes by asking, nor is a wrong code counted. (Only for such a one is the site asked: account-chain.ts.) */
+  mayEnter(key: string, o: { code?: string; kind: ClientKind; identity?: Identity }): boolean {
+    const id = o.identity;
+    if (!KEY_RE.test(key) || this.old(key) || id && !this.proven(key, o.kind, id)) return false;
+    this.prune();
+    if (this.devices.has(key) || id && (this.byIdentity(id.key) || this.leftAs(id.key))) return true;
+    if (o.code !== undefined) return !this.locked && !!this.code && this.code.epoch === this.o.epoch() && this.now() <= this.code.expires && this.isCode(o.code);
+    return !!id?.voucher && !this.removed.has(id.key) && typeof this.signedBy(key, o.kind, id, id.voucher) !== "string";
+  }
+  private isCode(code: string): boolean { return !!this.code && timingSafeEqual(createHash("sha256").update(code.toUpperCase().replace(/[\s-]/g, "")).digest(), this.code.hash); }
   /** Whether whoever says hello with this channel key has the identity it says. */
-  private proven(key: string, kind: ClientKind, id: Identity): boolean {
+  proven(key: string, kind: ClientKind, id: Identity): boolean {
     const raw = unb64u(id.key, 32);
     return !!this.o.host && !!raw && isVouchedKind(kind) && verifySig(raw, channelText(id.of, this.o.host, key, id.key, kind), id.sig);
   }
@@ -731,6 +752,42 @@ export class Sessions {
   letIn(key: string): (Device | Left)[] {
     const d = this.known(key);
     return d ? this.letInFrom([d], []).out : [];
+  }
+
+  /** One removed as `remove` does, and with it all that it let in, at any remove, but for the one that asks and what only that
+   *  one let in: in one write, so nothing that came by it is left if this host is killed meanwhile. By whoever asks what it
+   *  let in, not by an earlier list: what came by it since goes too. Its own identity is refused; the others' aren't, so one of
+   *  the person's own among them can be let in again by a browser that's still here. */
+  removeWithIts(by: string, key: string): { removed: boolean; also: (Device | Left)[] } {
+    this.mustBe(by);
+    if (!KEY_RE.test(key)) throw new DeviceError("key: a device key, 32 bytes in base64url");
+    const d = this.known(key), me = this.devices.get(by)!;
+    if (d?.key === by || (d?.identity !== undefined && d.identity === me.identity)) throw new DeviceError("a browser can't remove itself with what it let in");
+    if (!d) return { removed: this.removeHere(key), also: [] };
+    const also = this.letInFrom([d], [], (k) => k === me.identity, by).out;
+    this.drop([d, ...also], d.identity ? [d.identity] : []);
+    return { removed: true, also };
+  }
+
+  /** These identities are removed from their account, by its own chain as this host checked it (link/account-chain.ts): refused for
+   *  good, and gone from here with what they let in, as `refuse` has it, but for those on the chain `now` and on another
+   *  account's list. Those that went. */
+  refuseRemoved(identities: string[], now: ReadonlySet<string>, elsewhere: ReadonlySet<string>): (Device | Left)[] {
+    const ids = new Set(identities), gone = [...this.devices.values(), ...this.left.values()].filter((d) => d.identity && ids.has(d.identity)), fresh = identities.filter((k) => !this.removed.has(k));
+    const also = this.letInFrom(gone, ids, (k) => !ids.has(k) && (now.has(k) || elsewhere.has(k))).out;
+    if (gone.length || also.length || fresh.length) this.drop([...gone, ...also], fresh);
+    return [...gone, ...also];
+  }
+  /** Whether a browser of that account (accountOf) is or was here. */
+  hasOf(account: string): boolean { return [...this.devices.values(), ...this.left.values()].some((d) => d.account === account); }
+  /** Whether browsers of accounts are here, and none of these. */
+  onlyOthers(accounts: ReadonlySet<string>): boolean { const l = [...this.devices.values()].filter((d) => d.account !== undefined); return l.length > 0 && !l.some((d) => accounts.has(d.account!)); }
+  /** Whether this browser had been let in here before then: by its channel key, or its identity. */
+  knew(key: string, identity: string | undefined, before: number): boolean {
+    // (one that was removed is told that)
+    if (this.old(key) || (identity !== undefined && this.removed.has(identity))) return true;
+    const d = this.known(key) ?? (identity ? this.byIdentity(identity) ?? this.leftAs(identity) : undefined);
+    return !!d && (d.added <= before || d.via === "pair");
   }
 
   /** These browsers are refused from now on, and gone if they're known here (`removed`: how many were). With them goes what

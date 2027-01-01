@@ -96,6 +96,7 @@ function rows(p, other) {
     ...p.subjects.map((subject, i) => ["identities", { identity_id: `${p.tag}-identity-${i}`, issuer: ISSUER, subject, account_id: p.id, ...common, email: p.emails[i], email_at: s0 }]),
     ["sessions", { token_hash: sha(p.token), account_id: p.id, ...common, expires: s0 + 3600, kind: "workos", identity_id: `${p.tag}-identity-0`, provider_sid: `sid_${p.tag}_1`.replace("sid_", "session_").replace(/_1$/, "1"), abs_expires: year, validated: s0, reauth_ms: T0, refresh_ct: `sid_${p.tag}`, key_version: "v1" }],
     ["sessions", { token_hash: hash("phone"), account_id: p.id, ...common, expires: s0 + 3600, kind: "workos", identity_id: `${p.tag}-identity-1`, provider_sid: `session_${p.tag}2`, abs_expires: year, validated: s0 }],
+    ["ended_sessions", { token_hash: hash("ended before"), why: "everywhere", account_id: p.id, ends: year }],
     ["holdings", { account_id: p.id, sha256: p.file, size: 9, key: prefix(p) + "file", ...common }],
     ["reservations", { id: `${p.tag}-up`, account_id: p.id, bytes: 1, key: prefix(p) + "half", expires: s0 + 600 }],
     ["collections", { id: p.cid, owner: p.id, title: `Share ${p.tag}`, ...common, updated: s0, latest: p.version }],
@@ -131,6 +132,7 @@ function rows(p, other) {
     ["grant_class_events", { grant_id: g26(p, "class"), at: s0, actor: p.id, action: "emails", detail: "1" }],
     ["grant_emails", { grant_id: g26(p, "class"), email: p.emails[1], added_at: s0, added_by: p.id, added_edit: "e" }],
     ["sync_accounts", { account_hash: p.hash, prefix: p.hash.slice(0, 32), generation: 1, state: "active", ...common }],
+    ["copy_heads", { night: 7, volume: `${p.tag}-volume`, account: p.hash, head: hash("head"), generation: 3, line: "1" }],
   ];
   return list;
 }
@@ -262,6 +264,9 @@ function complete(what, days) {
   ok(same(pays("billing_owed").map((r) => `${r.account_id} ${r.cents}`).sort(), [`${A.hash} 500`, `${B.id} 500`].sort()), `${what}: what it is owed is still known, under its hash`, pays("billing_owed"));
   ok(same(ends.map((r) => r.id).filter((x) => x.startsWith("cus_")), [`cus_${A.tag}`]) && same(pays("billing_accounts").map((r) => r.customer_id), [`cus_${B.tag}`]), `${what}: its customer at Stripe is on the list to be deleted, the other's isn't`, pays("billing_ends"));
   ok(pays("billing_trial_cards").some((r) => r.fingerprint === `card${A.tag}` && r.account_id === A.hash && r.subscription_id === null && r.closed_at > 0) && pays("billing_trial_cards").some((r) => r.fingerprint === `card${B.tag}` && r.account_id === B.id && r.closed_at === null), `${what}: its card had its trial, and since when it's closed`, pays("billing_trial_cards"));
+  // (its browsers can still be told why they are signed out, each by its own token: nothing there leads to the account)
+  const told = pays("ended_sessions").map((r) => `${r.token_hash} ${r.why} ${r.account_id}`).sort();
+  ok(same(told, [...[sha(A.token), sha(`${A.tag} phone`), sha(`${A.tag} ended before`)].map((h) => `${h} closed null`), `${sha(`${B.tag} ended before`)} everywhere ${B.id}`].sort()), `${what}: why its sessions ended is kept without the account, the other's as it was`, told);
   // (its visit to the admin page stays in that log, under its hash)
   const visit = world.env.SHARE_DB.db.query("SELECT at, admin_id, view, detail FROM admin_views WHERE id = 12").all();
   ok(same(visit, [{ at: s0, admin_id: A.hash, view: "denied", detail: "not-admin" }]), `${what}: the admin page's log keeps its visit, by hash`, visit);

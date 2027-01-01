@@ -23,7 +23,7 @@ const styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<sty
 const page = (entry) => `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="${entry}"></script></body></html>`;
 
 // (the site: who is signed in, whom its relay admits, and each account's tokens)
-let who = "acct-1", asks401 = false, admits = true, byList = false, silent = false, slow = null, refuse = 0, held = null, late = null, paged = 0, n = 0;
+let who = "acct-1", asks401 = false, admits = true, stale = false, byList = false, silent = false, slow = null, refuse = 0, held = null, late = null, paged = 0, n = 0;
 const kept = { "acct-1": [], "acct-2": [] }, made = [], posts = [];
 // (its relay's own word to whoever it doesn't let in, signed in or not: web/cloud/hostrelay/relay.ts)
 const websocket = { message(ws) { ws.close(4403, "not admitted: sign in"); } };
@@ -49,6 +49,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", websocket, fetch: asy
     if (paged) return new Response("<h1>Welcome</h1>", { status: paged, headers: { "content-type": "text/html" } });
     if (refuse) return Response.json({ error: "no" }, { status: refuse });
     if (u.pathname.endsWith("/revoke")) { const t = kept[me].find((x) => x.id === body.id); if (!t || t.revoked) return Response.json({ error: "no such token" }, { status: 404 }); t.revoked = 5; return Response.json({ ok: true }); }
+    if (stale) return Response.json({ error: "fresh_auth_required", max_age_ms: 900000, reauth: "/auth/login?reauth=1" }, { status: 401, ...nostore });
     const token = "sbr_" + `made${++n}`.padEnd(43, "x"); made.push(token);
     kept[me].push({ id: `rt${n}`.padEnd(18, "a"), label: body.label, created: 1, last_used: null, last_host: null, revoked: null });
     return Response.json({ id: kept[me].at(-1).id, token }, nostore);
@@ -235,6 +236,20 @@ try {
     ok(await seen(`${what}.test(${D}.querySelector(".sb-relay-msg").textContent) && !${D}.querySelector(".sb-relay-row button").disabled`), `a token refused (${status}): said, and the button is there again`, await text(".sb-relay-msg"));
   }
   refuse = 0;
+  // (a sign-in of long ago: said as that, never as signed out, with the way to confirm it; nothing is made until the button is pressed again)
+  {
+    stale = true;
+    const had = made.length;
+    await press("Make a token");
+    const itsLink = `${D}.querySelector(".sb-relay-msg a")`;
+    ok(await seen(`!!${itsLink}`) && /^First confirm that it's you/.test(await text(".sb-relay-msg")) && !/signed out/.test(await text(".sb-relay-msg")) && await P.ev(`document.activeElement === ${itsLink} && ${itsLink}.target === "_blank" && new URL(${itsLink}.href).pathname + new URL(${itsLink}.href).search`) === "/auth/login?reauth=1&return=%2Fagents%2F%3Fsigned-in-again", "a sign-in of long ago: the way to confirm it, in a tab of its own", await text(".sb-relay-msg"));
+    ok(!(await P.ev(`${D}.querySelector(".sb-relay-row button").disabled`)) && await P.ev(`${D}.scrollWidth <= ${D}.clientWidth`), "...the button is there again, and the words fit");
+    await shot("confirm");
+    await P.ev(`(${itsLink}.addEventListener("click", (e) => e.preventDefault()), ${itsLink}.click(), true)`);
+    stale = false;
+    await P.ev(`(dispatchEvent(new StorageEvent("storage", { key: "sagebrush-signed-in-again" })), true)`);
+    ok(await seen(`!${itsLink}`) && await P.ev(`document.activeElement === ${D}.querySelector(".sb-relay-row button")`) && made.length === had, "...confirmed: the button is next, and no token was made by itself", await text(".sb-relay-msg"));
+  }
 
   // (the token just made, revoked while it's still shown; and a list that was asked for before that)
   const listedNow = () => P.ev(`[...${D}.querySelectorAll(".sb-relay-one b")].map((x) => x.textContent)`);

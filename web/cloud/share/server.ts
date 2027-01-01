@@ -24,7 +24,7 @@
 //   GET  /api/share/c/<id>[?at=hash]   a collection's (latest) manifest
 //   GET  /api/share/held               -> {held: true|false}: whether any share is held back from its readers (503: not known)
 //   DELETE /api/share/collections/<id> delete a collection and its files
-//   POST /api/share/delete-everything  {confirm: "delete"}: all of yours
+//   POST /api/share/delete-everything  {confirm: "delete"}: all of yours, after a sign-in of the last minutes (../auth/fresh.ts)
 //   POST /api/share/delete-account     {confirm: "delete my account", account}: the account itself and all it has here,
 //                                      with WorkOS only, where CLOUD_DELETES is "1", and after a sign-in of the last
 //                                      minutes (deleteAccount)
@@ -66,7 +66,7 @@
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
-import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
+import { endReading, endReadingOf, purgeHostDrives, readingEnded, readingGoesOn, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { shutOut } from "../billing/block.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
@@ -74,7 +74,7 @@ import { FIRST_STATE, HELD, latestShown, versionAt } from "./shown.ts";
 import { domainsValue, freshAfter, NO_SITES, PAID, paidNow } from "./paid.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeFleet } from "../fleet/purge.ts";
-import { freshCovers, freshRefusal } from "../auth/fresh.ts";
+import { anyWay, freshCovers, freshRefusal, wayRefusal, wayWorks } from "../auth/fresh.ts";
 import { OWNER_PUBLIC } from "../../share/files.ts";
 import { authorizeUrl, deleteUser, exchangeCode, refreshSession, revokeSession, sidOf, verifyAccessToken, type WorkosConfig, type WorkosUser } from "../../share/identity/workos.ts";
 import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
@@ -459,10 +459,10 @@ export interface SessionRow {
   validated: number | null; abs_expires: number | null; refresh_ct: string | null; key_version: string | null;
   refresh_failed: number | null; identity_id: string | null; provider_sid: string | null; generation: number;
   agen: number; subject: string | null; idle_s: number | null; last_used: number | null; reauth_ms: number | null;
-  fresh_until: number | null;
+  fresh_until: number | null; fresh_factor: string | null;
 }
 const SESSION_ROW = `SELECT s.account_id, s.expires, s.created, a.last_active, s.kind, s.validated, s.abs_expires, s.refresh_ct, s.key_version, s.idle_s, s.last_used,
-  s.reauth_ms, s.fresh_until, s.refresh_failed, s.identity_id, s.provider_sid, s.generation, a.generation AS agen, i.subject
+  s.reauth_ms, s.fresh_until, s.fresh_factor, s.refresh_failed, s.identity_id, s.provider_sid, s.generation, a.generation AS agen, i.subject
   FROM sessions s JOIN accounts a ON a.account_id = s.account_id LEFT JOIN identities i ON i.identity_id = s.identity_id`;
 
 /**
@@ -569,12 +569,12 @@ export async function touchIdle(db: D1, session: string, row: { idle_s: number |
  * The session a sign-out names, read as it is, without refreshing: a sign-out is decided locally and never asks WorkOS
  * (the sync service records its socket revocation with this before the session goes).
  */
-export async function sessionForSignOut(req: Request, env: ShareEnv): Promise<{ id: string; session: string } | null> {
+export async function sessionForSignOut(req: Request, env: ShareEnv): Promise<{ id: string; session: string; reauthMs: number | null; factor: string | null } | null> {
   const tok = cookies(req).get(SESSION);
   if (!tok || !env.SHARE_DB) return null;
   const session = await sha256Hex(tok);
   const row = await readSession(env, session, PUBLIC_KINDS);
-  return row ? { id: row.account_id, session } : null;
+  return row ? { id: row.account_id, session, reauthMs: row.reauth_ms, factor: row.fresh_factor } : null;
 }
 
 /**
@@ -1021,7 +1021,7 @@ export async function outboxCounts(db: D1): Promise<{ queued: number; exhausted:
 /** A session ended in bulk (sign-out everywhere, disable): its token hash, and its latest end (seconds), the longest it
  * could have lasted. */
 export type EndedSession = { session: string; ends: number };
-type EndingHook = (env: ShareEnv, account: string) => Promise<unknown>;
+type EndingHook = (env: ShareEnv, account: string, keep?: string) => Promise<unknown>;
 type EndedHook = (env: ShareEnv, account: string, sessions: EndedSession[], before: unknown) => Promise<void>;
 let endingHook: EndingHook | null = null;
 let endedHook: EndedHook | null = null;
@@ -1029,8 +1029,8 @@ let endedHook: EndedHook | null = null;
  * What else ends an account's sessions, registered once at import by the code that holds them (the sync service's
  * sockets), each given the request's bindings.  `ending` runs before every bulk end (sign-out everywhere, disable)
  * deletes anything; a failure refuses a sign-out everywhere with nothing changed (it can be asked again), but never a
- * disable.  `ended` gets exactly the sessions that bulk end
- * deleted, after the delete, so none made meanwhile is missed, with what this same call's `ending` returned (its own
+ * disable.  Its `keep` is the session (its token's hash) that stays, when only the others are ended.  `ended` gets
+ * exactly the sessions that bulk end deleted, after the delete, so none made meanwhile is missed, with what this same call's `ending` returned (its own
  * record, scoped to the request: nothing is shared between requests).  Neither is set here: without them, ending
  * sessions is only this module's.
  */
@@ -1048,33 +1048,45 @@ async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSess
   await Promise.all([hook(), endHostRelay(env, account, "signed out", sessions.map((s) => s.session))]);
 }
 
+/** The session that a sign-out of the others keeps: this one, of this account, and not at its end. */
+const KEPT = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?2 AND s.account_id = ?1 AND COALESCE(s.abs_expires, s.expires) > ?3 AND a.deleting IS NULL AND a.disabled IS NULL)";
 /**
  * Every session of an account ends now, its WorkOS sessions queued for revoking, in one batch with the account's
  * generation bumped (a refresh started before can't write) and, for a sign-out everywhere, the barrier set on D1's
  * clock (a sign-in started before can't make a session); the grants to read its hosts' copies end with them
  * (hostdrive/server.ts endReading).  With `disable`, the account also can't sign in again; for one
  * disabled already, by another request of the same moment too, its row stays as it is.
+ * With `keep` (a session's token hash), every session but that one: the batch fails, changing nothing, unless that session
+ * is there and hasn't reached its end.  The account's generation stays then: a refresh of the kept session that is under
+ * way must still be written, or its new refresh token is lost; one of a session deleted here finds no row.
+ * With reason "everywhere", each of a browser's sessions that ends is noted in the same batch, for that browser (endedWhy).
  * Returns the sessions the batch deleted.
  */
-async function endAllSessions(env: ShareEnv, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<EndedSession[]> {
+async function endAllSessions(env: ShareEnv, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false, keep: string | null = null): Promise<EndedSession[]> {
   const t = now(), db = env.SHARE_DB!, reading = endReading(env as HostDriveEnv, account);
+  const own = keep === null ? [] : guard(db, KEPT, account, keep, t), kept = keep === null ? [] : [keep];
+  const but = (n: number) => keep === null ? "" : ` AND token_hash <> ?${n}`;
+  const note = reason !== "everywhere" ? [] : [
+    db.prepare(`INSERT INTO ended_sessions (token_hash, why, account_id, ends) SELECT token_hash, 'everywhere', account_id, MAX(expires, COALESCE(abs_expires, 0)) FROM sessions WHERE account_id = ?1 AND kind <> '${SIGNER_KIND}'${but(2)} ON CONFLICT (token_hash) DO NOTHING`).bind(account, ...kept),
+  ];
+  const batch = async (statements: D1Stmt[], noted: D1Stmt[] = []) => (await db.batch([...own, ...noted, ...statements])).slice(own.length + noted.length);
   const all = [
-    db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1${disable ? " AND disabled IS NULL" : ""}`).bind(account, ...(disable ? [t] : [])),
-    db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, reason, t),
-    db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
-    db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
+    db.prepare(`UPDATE accounts SET ${keep === null ? "generation = generation + 1, " : ""}signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1${disable ? " AND disabled IS NULL" : ""}`).bind(account, ...(disable ? [t] : [])),
+    db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL${but(4)}`).bind(account, reason, t, ...kept),
+    db.prepare(`DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1${but(2)})`).bind(account, ...kept),
+    db.prepare(`DELETE FROM sessions WHERE account_id = ?1${but(2)} RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends`).bind(account, ...kept),
   ];
   // (what a disabled account pays for ends in the same transaction: billing/block.ts)
   const pays = disable ? shutOut(db, account, t) : [], read = reading ? [...all, reading] : all;
-  // (a site whose migrations aren't that far has no such grants, or no payments: the sessions end all the same)
+  // (a site whose migrations aren't that far has no such grants, notes or payments: the sessions end all the same)
   const older = (then: () => Promise<unknown[]>) => (e: unknown) => {
     if (/no such (table|column)|has no column named/i.test(String((e as Error)?.message))) return then();
     throw e;
   };
-  const rs = await db.batch([...read, ...pays]).catch(older(() => {
+  const rs = await batch([...read, ...pays], note).catch(older(() => {
     // (nobody would notice: somebody who can't sign in may still be charged)
     if (disable) console.log(JSON.stringify({ code: "block_payments_not_written" }));
-    return db.batch(read).catch(older(() => db.batch(all)));
+    return batch(read).catch(older(() => batch(all)));
   }));
   if (reading && rs.length > 4) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
   return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
@@ -1195,6 +1207,7 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: Sig
     const ph = await sha256Hex(prior);
     const only = signerRowsOnly(signer);
     if (ph !== session.hash) {
+      if (!signer) await readingGoesOn(env as HostDriveEnv, ident.account_id, ph, session.hash).catch(() => {});
       await db.batch([
         db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, 'replaced', ?2, ?2 FROM sessions WHERE token_hash = ?1 AND provider_sid IS NOT NULL AND provider_sid != ?3${only}`).bind(ph, now(), v.sid),
         db.prepare("DELETE FROM admin_grants WHERE session = ?1").bind(ph),
@@ -1894,6 +1907,14 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
     // (its sessions end here, not through endAllSessions, so the onSessionsEnded hooks don't see them: safe, since this
     // batch marks the account deleting, which fails every live() check, and the sync service's own purge removes the
     // account's sockets and objects)
+    // (each browser's is noted for that browser, endedWhy, without the account, and so is what was noted before: from here
+    // on nothing there leads to it)
+    ...(admin && workosMode(env)
+      ? [
+          db.prepare("UPDATE ended_sessions SET why = 'closed', account_id = NULL WHERE account_id = ?1").bind(account),
+          db.prepare(`INSERT INTO ended_sessions (token_hash, why, account_id, ends) SELECT token_hash, 'closed', NULL, MAX(expires, COALESCE(abs_expires, 0)) FROM sessions WHERE account_id = ?1 AND kind <> '${SIGNER_KIND}' ON CONFLICT (token_hash) DO NOTHING`).bind(account),
+        ]
+      : []),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1").bind(account),
     // (the sessions' admin grants with them: admin-visibility-plan r1h §1.8)
     db.prepare("DELETE FROM admin_grants WHERE account_id = ?1").bind(account),
@@ -1999,11 +2020,13 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   // (an account deletion's only, as its cloud volumes: the copies of its hosts' folders, web/cloud/hostdrive, cut off from
   //  the account now, and removed now or by the daily job; skipped where 0025 isn't applied yet. Someone who deletes what
   //  they shared keeps them)
-  if (admin) await purgeHostDrives(env as HostDriveEnv, account);
+  if (admin) await purgeHostDrives(env as HostDriveEnv, account, (await db.prepare("SELECT created FROM purges WHERE request_id = ?1").bind(rid).first<{ created: number }>())?.created ?? 0);
   // (and its fleet: its hosts, their agents, grants and pairings, where this site has fleets)
   if (admin) await purgeFleet(env, account);
   // (and what `sagebrush remote` counted for it)
   if (admin) await db.prepare("DELETE FROM remote_usage WHERE account = ?1").bind(account).run();
+  // (and which HEADs its volumes had in the last nights, records/word.ts: kept under its hash; skipped where that table isn't yet)
+  if (admin) await db.prepare("DELETE FROM copy_heads WHERE account = ?1").bind(h).run().catch((e) => { if (!/no such table/i.test(String((e as Error)?.message))) throw e; });
   const counts = await db.prepare(`SELECT (SELECT COUNT(*) FROM collections WHERE owner = ?1) AS c, (SELECT COALESCE(SUM(size), 0) FROM holdings WHERE account_id = ?1) + (SELECT COALESCE(SUM(manifest_bytes), 0) FROM versions WHERE owner = ?1) AS b`).bind(account).first<{ c: number; b: number }>();
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?1, 1, ?2, ?3, ?4)").bind(await prefixOf(account), account, rid, t),
@@ -2272,6 +2295,8 @@ export async function scheduled(env: ShareEnv): Promise<void> {
     db.prepare("DELETE FROM admin_view_targets WHERE view_id IN (SELECT id FROM admin_views WHERE at < ?1)").bind(t - ADMIN_RECORD_DAYS * DAY),
     db.prepare("DELETE FROM admin_views WHERE at < ?1").bind(t - ADMIN_RECORD_DAYS * DAY),
   ]);
+  // why a session ended, once that session would have ended by itself (none on a database whose migrations aren't that far)
+  await db.prepare("DELETE FROM ended_sessions WHERE ends <= ?1").bind(t).run().catch(() => null);
   // expired admin grants (r1h §1.8)
   await db.prepare("DELETE FROM admin_grants WHERE expires_at < ?1").bind(t).run();
   // records of finished deletions, after their time (HARD-SHARE-3, HARD-E55-2):
@@ -2365,12 +2390,27 @@ async function signOut(env: ShareEnv, ctx: Ctx, t: string | undefined, given?: S
   // (a WorkOS session: deleted here, its revocation queued in the same batch; WorkOS is then asked, and a failure
   // stays queued: the answer is never claimed as done.  And the session's admin grant, if any: admin-visibility-plan
   // r1h §1.8)
-  await db.batch([
+  // (what it was given to read hosts' copies ends in the same batch; a signer session was given none)
+  const reading = signer ? null : endReadingOf(env as HostDriveEnv, h), all = [
     ...(workosMode(env) ? [db.prepare(`INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT provider_sid, account_id, 'logout', ?2, ?2 FROM sessions WHERE token_hash = ?1 AND provider_sid IS NOT NULL${only}`).bind(h, now())] : []),
     db.prepare("DELETE FROM admin_grants WHERE session = ?1").bind(h),
     db.prepare(`DELETE FROM sessions WHERE token_hash = ?1${only}`).bind(h),
-  ]);
+  ];
+  // (a site whose migrations aren't that far has none: the session ends all the same)
+  const rs = await db.batch(reading ? [reading, ...all] : all).catch((e) => { if (!reading || !/no such (table|column)/i.test(String((e as Error)?.message))) throw e; return null; });
+  if (rs === null) await db.batch(all);
+  else if (reading) ctx.waitUntil(readingEnded(env as HostDriveEnv, (rs[0] as D1Result<{ volume: string }>).results ?? []));
   if (workosMode(env)) ctx.waitUntil(drainRevokes(env, 5, 6000));
+}
+
+/** Why the session whose whole token this request carries was ended by its person ("everywhere": in another browser;
+ * "closed": with the account), until the time it would have ended by itself; null for any other token, and when that can't
+ * be read. */
+async function endedWhy(req: Request, env: ShareEnv): Promise<string | null> {
+  const tok = cookies(req).get(SESSION);
+  if (!workosMode(env) || !tok || !SESSION_TOKEN.test(tok)) return null;
+  const r = await env.SHARE_DB!.prepare("SELECT why FROM ended_sessions WHERE token_hash = ?1 AND ends > ?2").bind(await sha256Hex(tok), now()).first<{ why: string }>().catch(() => null);
+  return r?.why ?? null;
 }
 
 async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | null> {
@@ -2434,7 +2474,11 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     if (s) ctx.waitUntil(endHostRelay(env, s.id, "signed out", [s.session]));
     return json({ ok: true }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
-  if (p === "/auth/logout-everywhere" && m === "POST" && workosMode(env)) {
+  // ("others": every session but the one that asks, which has to come from a sign-in confirmed just now (reauth=1): that
+  // sign-in made it, with a token of its own, so whoever held a copy of this browser's cookie before is out with the others.
+  // A path of its own, so that a site that doesn't know it answers 404 and ends nothing)
+  const others = p === "/auth/logout-others";
+  if ((p === "/auth/logout-everywhere" || others) && m === "POST" && workosMode(env)) {
     // (a revocation, decided locally like a sign-out: the session that asks is identified as it is stored, without
     // asking WorkOS, so it works past the hour, past the grace and while WorkOS is down; same-origin was checked above)
     const s = await sessionForSignOut(req, env);
@@ -2442,13 +2486,32 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // (the account the page asked about: another one signed in meanwhile, in another tab, is never signed out for it)
     const asked = (await req.json().catch(() => null)) as { account?: unknown } | null;
     if (asked?.account !== undefined && asked.account !== s.id) return err(409, "another account is signed in now");
+    if (others) {
+      // (nor by a way of signing in that hasn't been tried for this; while none has, nobody is asked to sign in for nothing)
+      if (!anyWay()) return wayRefusal();
+      if (!freshCovers(s.reauthMs)) return freshRefusal();
+      if (!wayWorks(s.factor)) return wayRefusal();
+    }
     // (the registered hooks: `ending` first, which can refuse the sign-out with nothing changed (then sign out again);
     // `ended` after, with the sessions this deleted, so one made in between is handed on too)
     let before: unknown;
     try {
-      before = endingHook ? await endingHook(env, s.id) : undefined;
+      before = endingHook ? await endingHook(env, s.id, others ? s.session : undefined) : undefined;
     } catch {
       return err(503, "signing out didn't finish; try again");
+    }
+    if (others) {
+      let gone: EndedSession[];
+      try {
+        gone = await endAllSessions(env, s.id, "everywhere", false, s.session);
+      } catch {
+        // (the session that asks ended meanwhile, or the store failed, perhaps after it was done: never said to be done)
+        return (await sessionForSignOut(req, env).catch(() => s)) ? err(503, "signing out the others didn't finish; try again") : err(401, "sign in first");
+      }
+      await sessionsEnded(env, s.id, gone, before);
+      ctx.waitUntil(drainRevokes(env, 25, 6000));
+      // (said only here, once the others are gone and this one is known to be there)
+      return json({ ok: true, ended: "others", sessions: gone.length });
     }
     await sessionsEnded(env, s.id, await endAllSessions(env, s.id, "everywhere"), before);
     ctx.waitUntil(drainRevokes(env, 25, 6000));
@@ -2456,19 +2519,27 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   }
   const r = await sessionResult(req, env, ctx);
   if (r.kind === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
-  if (r.kind !== "ok") return err(401, "sign in first");
+  if (r.kind !== "ok") {
+    // (the browser that had a session its person ended elsewhere is told so, here only; anybody else gets the plain answer)
+    const why = p === "/api/share/me" && m === "GET" ? await endedWhy(req, env) : null;
+    return why ? json({ error: "sign in first", ended: why }, 401) : err(401, "sign in first");
+  }
   const id = r.id, who: Who = { id, session: r.session };
   if (p === "/api/share/me" && m === "GET") {
     // (who you are, for the account menu: the account's own address where it has one (a DEV test session's), else the
     //  newest verified address of one of its identities: WorkOS's own answer, stored at sign-in and each refresh, never
     //  anything a page sent; none, and the menu says only "Your account")
     const a = await env.SHARE_DB.prepare("SELECT name, COALESCE(email, (SELECT i.email FROM identities i WHERE i.account_id = accounts.account_id AND i.email IS NOT NULL ORDER BY i.email_at DESC LIMIT 1)) AS email FROM accounts WHERE account_id = ?1").bind(id).first();
+    // (sign_out_others: whether "/auth/logout-others" can be done here, with a sign-in by one of the ways that were tried)
     const everywhere = workosMode(env) && env.SHARE_DEV === "1" && env.SIGN_OUT_EVERYWHERE === "1";
     // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
     // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
     const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
+    // (how this session signed in, where that was a sign-in asked for anew: My files says by it what to change once somebody
+    //  else has one of the person's browsers)
+    const how = await env.SHARE_DB.prepare("SELECT fresh_factor AS how FROM sessions WHERE token_hash = ?1 AND account_id = ?2").bind(r.session, id).first<{ how: string | null }>().catch(() => null);
     const may = await privateLinks(env.SHARE_DB, id);
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), private_link: may === null ? "unknown" : may ? "yes" : "no", ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
+    return json({ account_id: id, ...(how?.how && how.how !== "other" ? { signed_in_with: how.how } : {}), ...a, ...(await breakdown(env, id)), limits: await limits(env, who), private_link: may === null ? "unknown" : may ? "yes" : "no", ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), sign_out_others: workosMode(env) && anyWay(), ...(deletable(env) ? { delete_account: true } : {}) });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
@@ -2507,6 +2578,8 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   if (p === "/api/share/delete-everything" && m === "POST") {
     const b = (await req.json().catch(() => null)) as { confirm?: string } | null;
     if (b?.confirm !== "delete") return err(400, 'send {"confirm": "delete"}');
+    // (nothing brings it back: the person is there now, not only a sign-in somebody else may be holding)
+    if (!freshCovers(r.reauthMs)) return freshRefusal();
     const rid = crypto.randomUUID();
     if ((await startPurge(env, ctx, id, rid, "self", who)) === "ended") return err(401, "sign in first");
     return json({ ok: true, request_id: rid }, 200, { "set-cookie": cookie(SESSION, "", 0) });

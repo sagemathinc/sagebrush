@@ -94,6 +94,8 @@ export function account(r: AccountRow, ids: Row[], labels: string[], sync: Row |
   ]) : `<p>${esc(usageNote)}</p>`}<h2>Purges</h2>${purges.length ? table(["kind", "status", "created", "finished", "collections", "bytes"], purges.map((p) => [esc(p.kind), esc(p.status), time(p.created), time(p.finished), num(p.collections), bytes(p.bytes)]), 2) : "<p>None.</p>"}<h2>Sync deletions</h2>${syncReqs.length ? table(["state", "created", "finished", "docs", "bytes"], syncReqs.map((q) => [esc(q.state), time(q.created), time(q.finished), num(q.docs), bytes(q.bytes)])) : "<p>None.</p>"}${block}`;
 }
 
-export function health(build: string, version: { id?: string; tag?: string } | null): string {
-  return table(["", "value"], [["build", esc(build)], ["Worker version", version ? esc(version.id ?? "–") : "–"], ["version tag", version ? esc(version.tag ?? "–") : "–"]]);
+/** `copy`: how the second copy stands (../../../records/address.ts) */
+export function health(build: string, version: { id?: string; tag?: string } | null, copy: { heard: number | null; faults: number; bad: string | null } | null = null): string {
+  return table(["", "value"], [["build", esc(build)], ["Worker version", version ? esc(version.id ?? "–") : "–"], ["version tag", version ? esc(version.tag ?? "–") : "–"],
+    ...(copy ? [["second copy", copy.bad ? `<b>${esc(copy.bad)}</b>` : copy.heard === null ? "nothing heard yet" : "good"], ["its last word", time(copy.heard === null ? null : Math.floor(copy.heard / 1000))]] : [])]);
 }

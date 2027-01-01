@@ -28,6 +28,7 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
+import { factsOf, WAYS, type SignInWay } from "./host-facts";
 import { asksAgain, CODE_SITES, signInCard, signInLink } from "./sign-in-card";
 import { retryAfter } from "./term-retry";
 import { uiNext } from "./ui-flag";
@@ -124,7 +125,7 @@ let kit: Promise<Kit> | null = null;
 const loadKit = () => (kit ??= import(/* @vite-ignore */ new URL("../sagebrush-remote-terminal.js", import.meta.url).href).catch((e) => { kit = null; throw e; }) as Promise<Kit>);
 
 /** `folder`: from the host's home folder, as Files has it ("/proj"). */
-type What = { folder?: string; signIn?: { agent: string; id: string } };
+type What = { folder?: string; signIn?: { agent: string; id: string; /** chosen in place of its usual one */ way?: string } };
 type Joined = { run: string; total: number; joined: boolean; hidden?: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string; life?: string };
 /** This tab's own terminals on its hosts (never the shell: every page finds that one), so that a reload finds them again. */
 type Kept = { host: string; id: string; name: string; what: What };
@@ -241,8 +242,17 @@ class Session {
     // (it has asked for the code: what it printed is let go of, with a link or without, and what it prints from here on, where the
     //  code may be, is kept no more. Until then it was in this page's memory only, at most 20,000 characters)
     if (url !== undefined) this.printed = null;
-    if (url) this.card!.ready(url);
+    if (url) this.card!.ready(url, this.otherWays());
   }
+  /** What the panel does as the person chooses another way to sign in. */
+  onWay?: (way: string) => void;
+  private otherWays() {
+    const s = this.what.signIn!, its = factsOf(this.link).program(s.agent as "claude" | "codex")?.ways ?? [], now = s.way ?? its[0];
+    return { ways: its.filter((w) => w !== now).map((way) => ({ way, label: WAYS[way as SignInWay] })), go: (way: string) => this.onWay?.(way) };
+  }
+  /** The same sign-in begun anew in another way, for once this one is out of the page (and ended there: one that goes on could
+   *  still sign in as somebody else). Who waits for its end waits for the new one's. */
+  inWay(way: string) { const done = this.done; this.done = undefined; return new Session(this.record, linkOf(this.record), { signIn: { ...this.what.signIn!, way } }, this.name, this.changed, done); }
   /** The card's code, to the sign-in that asked for it and to nothing after it: it never waits for a connection. */
   private giveCode(code: string): string {
     if (this.held) return "Not sent: press Type again first.";
@@ -631,6 +641,8 @@ const CSS = `
 #host-term .ht-code { flex: 1 1 240px; display: flex; gap: 8px; min-width: 0; }
 #host-term .ht-code input { flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--t-muted); border-radius: 8px; }
 #host-term .ht-hint { flex: 1 0 100%; margin: 0; color: var(--t-muted); }
+#host-term .ht-ways { flex: 1 0 100%; margin: 0; color: var(--t-muted); } #host-term .ht-ways[hidden] { display: none; }
+#host-term .ht-way { min-height: 40px; padding: 4px 6px; border: 0; background: none; color: var(--t-ink); font: inherit; text-decoration: underline; cursor: pointer; }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
 #host-term .ht-menu button { text-align: left; }
@@ -738,7 +750,13 @@ function makeDock() {
     if (shown === s) { shown = null; if (next && !root.hidden) show(next, asked); else if (!next) hideIt(); }
     draw();
   };
-  const put = (s: Session, at = sessions.length, front = true, focus = true) => { sessions.splice(at, 0, s); tabs.insertBefore(s.tab, tabs.children[at] ?? null); s.tab.onclick = () => show(s); stage.append(s.box); s.box.hidden = !front; s.mount(k!); if (front) show(s, focus); else draw(); };
+  const otherWay = (s: Session, way: string) => {
+    if (s.over) return;
+    if (!s.reached) { toast(`${s.record.name} isn't connected now. Try again once it is.`, 4000); return; }
+    const at = sessions.indexOf(s), n = s.inWay(way);
+    s.drop(true); sessions.splice(at, 1); shown = null; put(n, at);
+  };
+  const put = (s: Session, at = sessions.length, front = true, focus = true) => { s.onWay = (way) => otherWay(s, way); sessions.splice(at, 0, s); tabs.insertBefore(s.tab, tabs.children[at] ?? null); s.tab.onclick = () => show(s); stage.append(s.box); s.box.hidden = !front; s.mount(k!); if (front) show(s, focus); else draw(); };
   hide.onclick = hideIt;
   again.onclick = () => { const s = shown; if (s instanceof Own) { s.o.again?.(); s.term.focus(); return; } if (!s) return; if (s.held && !s.over) { s.goOn(); s.term?.focus(); return; } const at = sessions.indexOf(s), n = (s.drop(), s.restart()); sessions.splice(at, 1); shown = null; put(n, at); };
   more.onclick = () => {

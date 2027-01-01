@@ -11,6 +11,8 @@
 //   - bookmarks, notes or board posts that are in this browser only, or a browser that can't tell: asked first, and no means that
 //     neither the site nor this browser deletes anything;
 //   - a sign-out, or another account's sign-in, says first that keys of private links go (share-client/link-keys.ts);
+//   - a site where a closed account can be kept for some days: what ends now and what only then, the day it's deleted; and after a sign-in
+//     meanwhile one card, with "Keep my account" and "Sign out", while nothing of this browser's goes by such an answer;
 //   - Cancel, Escape, or a page whose edits aren't saved: the site isn't asked.
 //   CHROME=google-chrome bun web/agents/test-agents-delete-account.mjs        (SHOTS=dir: also the dialog as PNGs)
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +21,10 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
 import * as W from "./page/delete-account.ts";
+import { CLOSED_KEY, GONE_URL } from "../workspace/closed-key.ts";
+import { e2eAccountOf } from "../workspace/e2e-here.ts";
+import { accountHash } from "../sync-protocol/protocol.ts";
+import * as C from "../workspace/account-closing.ts";
 import { DELETE_MAYBE_ONLY_HERE_QUESTION, DELETE_ONLY_HERE_QUESTION, linksGoing, MAYBE_LINKS_GOING, OTHERS_KEYS, triesGoing } from "../workspace/account.ts";
 import { GLOBAL_DB, LINK_KEYS_DB, OWNER_KEY } from "../workspace/hostlink/sign-out.ts";
 import { SIGNED_IN_KEY } from "../workspace/signed-in.ts";
@@ -32,18 +38,25 @@ if (!built.success) throw new Error(built.logs.join("\n"));
 const js = await built.outputs[0].text(), styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/g)].map((m) => m[0]).join("\n");
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div style="position:fixed;left:8px;bottom:8px;width:240px"><div id="slot"></div></div><script type="module">
 import { mountAccount, signOutGuard, openDeleteAccount, K, setSignedInHere } from "/e.js";
-window.T = { left: 0, stayed: 0, save: true, chats: [], saved: 0 }; Object.assign(window, { K, setSignedInHere, signOutGuard });
-await mountAccount(document.getElementById("slot"), { side: true, beforeNavigate: async () => { T.left++; return T.save; }, stayed: () => { T.stayed++; }, ...(location.search.includes("without") ? {} : { deleteAccount: (o) => openDeleteAccount(o, { models: () => T.chats, save: () => { T.saved++; } }) }) }).ready;
+window.T = { code: "ready", left: 0, stayed: 0, save: true, chats: [], saved: 0 }; Object.assign(window, { K, setSignedInHere, signOutGuard });
+await mountAccount(document.getElementById("slot"), { side: true, beforeNavigate: async () => { T.left++; return T.save; }, stayed: () => { T.stayed++; }, ...(location.search.includes("without") ? {} : { deleteAccount: (o) => openDeleteAccount(o, { models: () => T.chats, code: async () => { if (T.code === "breaks") throw new Error("no"); return T.code; }, save: () => { T.saved++; }, ...(location.search.includes("away") ? { away: () => (T.looks = (T.looks ?? 0) + 1, new Promise((y, n) => { T.away = y; T.noAway = n; })) } : {}) }) }) }).ready;
 window.dlg = () => document.querySelector("dialog.sbacct-dlg[open]");
 window.button = (t) => [...document.querySelectorAll("button")].find((b) => b.textContent === t && b.getClientRects().length);
 window.ready = true;</script></body></html>`;
 
-let me = "acct-1", offered = true, answer = null, got = [], outs = 0, stuck = false, asked = [], drop = false, page = null;
+let me = "acct-1", offered = true, answer = null, got = [], outs = 0, stuck = false, asked = [], drop = false, page = null, days = 0, cents = 123, tax = 11, closing = null, keepSays = null, keeps = [], goneSays = null, askedGone = [];
+// (the chunk with the account's keys: only what forgets one, over the same store)
+const E2E = `export async function forgetKeys(account) { if (window.stuckKey) throw new Error("no storage now"); const db = await new Promise((y, n) => { const q = indexedDB.open("sagebrush-e2e-v1"); q.onsuccess = () => y(q.result); q.onerror = () => n(q.error); }); await new Promise((y) => { const t = db.transaction("devices", "readwrite"); t.objectStore("devices").delete(account); t.oncomplete = y; }); db.close(); }`;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const u = new URL(r.url);
   got.push(J([r.url, [...r.headers], await r.clone().text()]));
   if (u.pathname === "/e.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
-  if (u.pathname === "/api/share/me") return me ? Response.json({ account_id: me, name: "Ada", email: "ada@example.org", ...(offered ? { delete_account: true } : {}) }) : Response.json({ error: "sign in first" }, { status: 401 });
+  if (u.pathname === "/api/share/me" && me && closing) return Response.json({ account_id: me, closing });
+  if (u.pathname === "/sagebrush-e2e.js") return new Response(E2E, { headers: { "content-type": "text/javascript" } });
+  if (u.pathname === GONE_URL) { askedGone.push([(await r.json()).word, r.headers.get("cookie")]); return goneSays(); }
+  if (u.pathname === W.PLAN_URL) return typeof cents === "number" ? Response.json({ closing: { cents, tax_cents: tax } }) : cents ? Response.json({}) : Response.json({ error: "x" }, { status: 404 });
+  if (u.pathname === C.KEEP_URL) { keeps.push({ method: r.method, body: await r.json() }); return keepSays(); }
+  if (u.pathname === "/api/share/me") return me ? Response.json({ account_id: me, name: "Ada", email: "ada@example.org", ...(offered ? { delete_account: true, ...(days ? { delete_after_days: days } : {}) } : {}) }) : Response.json({ error: "sign in first" }, { status: 401 });
   if (u.pathname === "/auth/logout") { outs++; if (stuck === "silent") return new Promise(() => {}); if (stuck) return Response.json({ error: "x" }, { status: 503 }); me = null; return Response.json({ ok: true }); }
   if (u.pathname === W.DELETE_URL) {
     asked.push({ method: r.method, body: await r.json() });
@@ -107,6 +120,24 @@ try {
   await P.ev(`(button("Cancel").click(), true)`); await P.until(`!dlg()`);
   await dialog(); await P.ev(`(dlg().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`); await P.until(`!dlg()`);
   ok(!asked.length && (await P.ev(`T.left`)) === 0, "Cancel and Escape: the site isn't asked, the page isn't left");
+
+  // ---- folders that were put away: named before the press, and nothing can be pressed before it's known
+  await open("?away"); await dialog(); await type(W.PHRASE); v = await look();
+  ok(v.text.includes(W.AWAY_LOOKS) && v.off, "while it isn't known whether folders are only here, its button is off", v);
+  const awayIs = async (a) => { await P.ev(`(T.away({ names: ${J(a.names)}, back: ${J(a.back)}.map((name) => ({ name, open: () => { T.back = name; } })) }), true)`); await P.until(`!dlg().innerText.includes(${J(W.AWAY_LOOKS)})`, 3000); return look(); };
+  v = await awayIs({ names: ["/home/a/<b>old</b> on Lab", null, null], back: ["Lab", "Attic"] });
+  ok(v.text.includes(W.AWAY_ONLY(3)) && v.text.includes("/home/a/<b>old</b> on Lab") && v.text.includes("and 2 more, whose names this browser can't open") && !v.off && v.text.indexOf(W.AWAY) < v.text.indexOf(W.GOES[0]), "each by its name, as text alone, and how many this browser can't open; above what goes", v); await shot("delete-away");
+  await P.ev(`(button(${J(W.AWAY_BACK("Attic"))}).click(), true)`); ok((await P.ev("T.back === 'Attic' && !dlg()")) && !asked.length, "bringing one back: this dialog closes, that computer's opens, and the site isn't asked");
+  // (a computer that answers slowly: the names don't wait for it)
+  await dialog(); await type(W.PHRASE); await P.ev(`(T.away({ names: ["/home/a/old on Lab"], back: [], more: new Promise((r) => { T.more = r; }) }), true)`); await P.until(`!dlg().innerText.includes(${J(W.AWAY_LOOKS)})`, 3000); v = await look();
+  ok(v.text.includes("/home/a/old on Lab") && v.text.includes(W.AWAY_WHERE) && !v.text.includes(W.AWAY_HOW) && !v.off, "the names are there before it's known which computer can bring one back", v);
+  await P.ev(`(T.more([{ name: "Lab", open() {} }]), true)`); ok(await P.until(`!!button(${J(W.AWAY_BACK("Lab"))})`, 3000).then(() => true, () => false) && !(await look()).text.includes(W.AWAY_WHERE), "…and then that computer's button", await look());
+  await P.ev(`(button("Cancel").click(), true)`); await P.until("!dlg()");
+  await dialog(); v = await awayIs({ names: [null], back: [] }); ok(v.text.includes("1 folder, whose name this browser can't open") && v.text.includes(W.AWAY_HOW) && v.text.includes("The copy here may be the only one there is."), "no computer reached: how to bring it back", v);
+  await P.ev(`(button("Cancel").click(), true)`); await P.until("!dlg()"); await dialog(); v = await awayIs({ names: [], back: [] }); ok(!v.text.includes(W.AWAY), "none: not a word of it", v);
+  await P.ev(`(button("Cancel").click(), true)`); await P.until("!dlg()"); await dialog(); await type(W.PHRASE); await P.ev(`(T.noAway(new Error("x")), true)`); await P.until(`dlg().innerText.includes(${J(W.AWAY_UNKNOWN)})`, 3000).catch(() => {}); v = await look();
+  ok(v.text.includes(W.AWAY_UNKNOWN) && !v.off, "it can't be told: said so, and the account can be deleted all the same", v);
+  await P.ev(`(button("Look again").click(), true)`); ok((await P.ev("T.looks")) === 6 && (await look()).off, "…and looked for again"); await P.ev(`(button("Cancel").click(), true)`); await P.until("!dlg()"); await open();
 
   // ---- not deleted
   await pair();
@@ -313,6 +344,110 @@ try {
   ok(J([...its, await kept("acct-1"), await P.ev(`T.saved`)]) === J([full("acct-2", false, true), full("acct-1", true, false), full("acct-1", true, false), 0]), "not deleted: the account's keys for open models and its answers are still here", its);
   answer = null; await press(); const said = await says(W.DONE), after = [await P.ev(`T.saved`), await P.ev(`K.everyKey().sort()`), await P.ev(`T.chats.map((m) => [m.allowBy?.length ?? 0, m.refusedBy?.length ?? 0])`), await kept("acct-1"), await kept("acct-2")];
   ok(said && J(after) === J([1, ["sk-fake-kept-acct-2", "sk-fake-tab-acct-2"], [[0, 1], [1, 0], [0, 0]], ["", "", 0, false, false, false, false], full("acct-2", false, true)]), "deleted: its keys go, also this tab's, with what it allowed and its answers in the chats, which are saved; the other account's stay", after);
+
+  // ---- a closed account that can be kept for some days: its words
+  const T0 = Date.UTC(2027, 1, 1, 20), zone = "America/Los_Angeles", sec = T0 / 1000, card = (c, now = T0) => C.closingWords(C.closingFrom({ asked: sec, goes: sec + 7 * 86400, plan: false, ...c }), now, zone).join(" ").replace(/\u202f/g, " ");
+  ok(card({ links: 3, computers: 2 }) === "It was closed on February 1 at 12:00 PM. On February 8 at 12:00 PM we delete your files and your account's data where Sagebrush runs. Until then you can keep it. If you keep it, the 3 links you shared stay off, and you turn saving on again at each of your 2 computers.", "the card: when, until when, and what doesn't come back", card({ links: 3, computers: 2 }));
+  ok(card({ links: 1, computers: 0 }).endsWith("If you keep it, the link you shared stays off.") && card({ links: 0, computers: 1 }).endsWith("If you keep it, you turn saving on again at your computer.") && card({ links: 0, computers: 0 }).endsWith("you can keep it.") && /links you shared stay off, and you turn saving on again at each computer\.$/.test(card({})), "…only what this person had, and where the site doesn't say it, both");
+  ok(card({ links: 0, computers: 0, plan: true }).endsWith("If you keep it, your plan stays cancelled.") && card({ links: 3, computers: 2, plan: true }).endsWith("If you keep it, the 3 links you shared stay off, you turn saving on again at each of your 2 computers, and your plan stays cancelled.") && card({ links: 0, computers: 0, plan: undefined }).endsWith("If you keep it, a plan you had stays cancelled."), "…a plan is named where there was one, or where the site doesn't say");
+  ok(/can be deleted at any moment/.test(card({}, T0 + 8 * 86400_000)) && !/Until then/.test(card({}, T0 + 8 * 86400_000)), "…once its days are over, no day is promised");
+  ok(card({ gone: sec + 10 * 86400, links: 0, computers: 0 }) === "It was closed on February 1 at 12:00 PM. From February 8 at 12:00 PM on we delete your files and your account's data where Sagebrush runs, by February 11 at 12:00 PM at the latest. Until February 8 at 12:00 PM you can keep it.", "…with the day by which that is done, where the site says one", card({ gone: sec + 10 * 86400, links: 0, computers: 0 }));
+  ok([null, undefined, {}, { goes: "x" }, { goes: NaN }, true].every((x) => C.closingFrom(x) === null) && J(C.closingFrom({ goes: 5, links: -1, computers: "2" })) === J({ goes: 5 }), "an answer that says no day is none");
+
+  // …closed here
+  days = 7; const day = Math.floor(Date.now() / 1000) + 7 * 86400;
+  await open(); await pair(); await dialog(); v = await look();
+  ok(v.text.includes(W.INTRO_DAYS("ada@example.org", 7)) && [...W.ENDS, ...W.LATER, ...W.STAYS_DAYS, W.AFTER_DAYS, "What is deleted after 7 days"].every((t) => v.text.includes(t)) && !v.text.includes(W.INTRO("ada@example.org")) && !v.text.includes(W.GOES[1]) && /so not once it's closed, unless you keep it\./.test(W.STAYS_DAYS[1]), "a site with days: what ends now, what is deleted only then, and that it can be kept", v.text);
+  await shot("close-dialog");
+  const costs = async (t) => P.until(`dlg()?.querySelector(".sbacct-costs")?.textContent === ${J(t)}`, 5000).then(() => true, () => false);
+  ok((await costs(W.chargeWords({ cents: 123, tax: 11 }))) && /At most \$1\.23 plus tax \(about \$0\.11\) is charged/.test(W.chargeWords({ cents: 123, tax: 11 })) && /Nothing more is charged/.test(W.chargeWords({ cents: 0, tax: 0 })), "what is charged is said before the press");
+  await P.ev(`(button("Cancel").click(), true)`); await P.until(`!dlg()`); cents = null; await dialog();
+  ok(await costs(W.chargeWords({ cents: 0, tax: 0 })), "a site that sells nothing: nothing is charged");
+  await P.ev(`(button("Cancel").click(), true)`); await P.until(`!dlg()`); cents = "unsaid"; await dialog(); await type(W.PHRASE);
+  ok((await costs(W.chargeWords(null))) && (await look()).off, "the site doesn't say it: the account can't be closed, for all the phrase");
+  cents = 1.5; await P.ev(`(button("Try again").click(), true)`); ok((await costs(W.chargeWords(null))) && (await look()).off, "…nor with a sum that isn't whole cents");
+  cents = 123; tax = null; await P.ev(`(button("Try again").click(), true)`); ok((await costs(W.chargeWords({ cents: 123, tax: null }))) && /\$1\.23 plus any tax is charged/.test(W.chargeWords({ cents: 123, tax: null })), "…it doesn't know the tax: said as such");
+  await P.ev(`(button("Cancel").click(), true)`); await P.until(`!dlg()`); cents = "unsaid"; tax = 11; await dialog(); await type(W.PHRASE); await costs(W.chargeWords(null));
+  cents = 456; asked = []; await P.ev(`(button("Try again").click(), true)`); ok((await costs(W.chargeWords({ cents: 456, tax: 11 }))) && !(await look()).off && !asked.length, "…till it does, at Try again");
+  answer = [409, { error: "x", code: "shown" }]; cents = 457; await press();
+  ok((await says(W.CHANGED)) && (await costs(W.chargeWords({ cents: 457, tax: 11 }))) && asked[0]?.body.shown === 456, "the sum that was shown goes with the press; it's another one by now: nothing is closed, and the new one is said", asked);
+  await type(W.PHRASE); answer = [401, { error: "sign in first" }]; await press();
+  ok((await says(W.SIGNED_OUT_DAYS)) && !(await look()).text.includes("wasn't deleted"), "signed out meanwhile: a sign-in alone isn't said to mean that it wasn't closed", await look());
+  await type(W.PHRASE); answer = [200, { ok: true, goes: "soon" }]; await press();
+  ok((await says(W.UNKNOWN)) && J(await paired()) === J([true, true, true]), "an answer without a day it can read: not known, and nothing here goes"); me = "acct-1";
+  answer = [200, { ok: true, goes: day, gone: day + 3 * 86400 }]; await press();
+  const shut = await P.until(`/^Your account is closed\\. .* From .* on we delete .* where Sagebrush runs, by .* at the latest\\. To keep it, sign in before .* and choose Keep my account\\.$/.test(dlg()?.querySelector("[role=status]")?.textContent ?? "")`, 8000).then(() => true, () => false);
+  ok(shut && J(await paired()) === J([false, false, false]) && !!(await P.ev(`!!button("Done")`)), "closed: the day it's deleted and how to keep it; this browser forgot its hosts", await look());
+  await shot("close-done"); days = 0;
+
+  // …this browser's key of My files: it stays, till the person or the site says otherwise
+  const ID = e2eAccountOf(await accountHash("acct-1")), HASH = await accountHash("acct-1");
+  const keyed = (on) => P.ev(`(async () => { const db = await new Promise((y, n) => { const q = indexedDB.open("sagebrush-e2e-v1"); q.onupgradeneeded = () => ["devices", "pins", "pending"].forEach((s) => q.result.createObjectStore(s)); q.onsuccess = () => y(q.result); q.onerror = () => n(q.error); });
+    const n = await new Promise((y) => { const t = db.transaction("devices", ${J(on ? "readwrite" : "readonly")}), s = t.objectStore("devices"); ${on ? `s.put({ id: "d" }, ${J(ID)});` : ""} const r = s.count(${J(ID)}); t.oncomplete = () => y(r.result); }); db.close(); return n; })()`);
+  const heldHere = () => P.ev(`JSON.parse(localStorage.getItem(${J(CLOSED_KEY)}) ?? "{}")`);
+  const close = async (code, more = {}) => { days = 7; cents = 0; await open(); await keyed(true); await P.ev(`(T.code = ${J(code)}, true)`); await dialog(); await costs(W.chargeWords({ cents: 0, tax: 0 })); await type(W.PHRASE); answer = [200, { ok: true, goes: day, word: "w-1", ...more }]; await press(); return P.until(`dlg()?.innerText.includes(${J(W.KEY_STAYS)})`, 8000).then(() => true, () => false); };
+  const forgets = (t) => P.ev(`(button(${J(t)}).click(), true)`), sees = (t) => P.until(`dlg()?.innerText.includes(${J(t)})`, 5000).then(() => true, () => false);
+  ok((await close("ready")) && (await keyed()) === 1 && J(await heldHere()) === J({ [HASH]: { word: "w-1", from: day * 1000 } }), "closed: the key stays, it's said, and the site's word is kept with the day", [await heldHere(), await look()]);
+  let kt = (await look()).text;
+  ok(kt.includes(W.THEN_ONLY) && !kt.includes(W.NO_CODE) && !kt.includes(W.MAYBE_NO_CODE) && kt.indexOf("Your account is closed.") < kt.indexOf(W.KEY_STAYS), "…with what forgetting it means", kt);
+  await shot("close-key");
+  await P.ev(`(window.stuckKey = true)`); await forgets(W.NOT_MINE); ok((await sees(W.NOT_FORGOTTEN)) && (await keyed()) === 1, "it can't be forgotten now: said, and the key is there");
+  await P.ev(`(window.stuckKey = false, true)`); await forgets(W.NOT_MINE); ok((await sees(W.FORGOTTEN)) && (await keyed()) === 0 && J(await heldHere()) === "{}" && !(await P.ev(`!!button(${J(W.NOT_MINE)})`)), "This isn't my computer: the key is gone at once, and so is the word");
+  for (const [code, says] of [["no_code", W.NO_CODE], ["unsaved", W.NO_CODE], ["failed", W.MAYBE_NO_CODE], ["breaks", W.MAYBE_NO_CODE]]) {
+    await close(code); kt = (await look()).text; await forgets(W.NOT_MINE);
+    ok(kt.includes(says) && kt.indexOf(says) < kt.indexOf(W.NOT_MINE) && (await keyed()) === 1 && !!(await P.ev(`!!button(${J(W.SURE)})`)), `the recovery code (${code}): said first, and the first press forgets nothing`, kt);
+  }
+  await shot("close-key-no-code");
+  await forgets(W.SURE); ok((await sees(W.FORGOTTEN)) && (await keyed()) === 0, "…the second does");
+  // (the site's word that it's gone)
+  const reload = async (id = null) => { me = id; askedGone = []; await P.send("Page.navigate", { url: `${site}/agents/?r=${++rn}` }); await P.until(`window.ready === true && location.search === "?r=${rn}"`, 10000); await new Promise((r) => setTimeout(r, 400)); };
+  let rn = 0;
+  const due = (more = {}) => P.ev(`(localStorage.setItem(${J(CLOSED_KEY)}, ${J(J({ [HASH]: { word: "w-1", from: 5, ...more } }))}), true)`);
+  await close("ready"); goneSays = () => Response.json({ gone: true }); await reload();
+  ok(!askedGone.length && (await keyed()) === 1, "before its day the site isn't asked");
+  for (const [what, says] of [["not gone", () => Response.json({ gone: false })], ["a word it doesn't know", () => Response.json({ error: "x" }, { status: 404 })], ["down", () => new Response("", { status: 503 })], ["a page of something else", () => new Response("<h1>gone</h1>", { headers: { "content-type": "text/html" } })], ["\"true\", as a word", () => Response.json({ gone: "true" })], ["gone, but not with 200", () => Response.json({ gone: true }, { status: 404 })]]) {
+    await due(); goneSays = says; await reload();
+    ok(askedGone.length === 1 && askedGone[0][0] === "w-1" && !askedGone[0][1] && (await keyed()) === 1 && (await heldHere())[HASH]?.word === "w-1", `${what}: the key stays, and the word`, [askedGone, await heldHere()]);
+  }
+  await reload(); ok(!askedGone.length, "asked a moment ago: not again");
+  await due(); goneSays = () => Response.json({ gone: true }); await reload();
+  ok(askedGone.length === 1 && (await keyed()) === 0 && J(await heldHere()) === "{}", "gone, in so many words: the key goes, with nobody signed in", [askedGone, await keyed()]);
+  await keyed(true); await due(); await reload("acct-1");
+  ok(!askedGone.length && (await keyed()) === 1 && J(await heldHere()) === "{}", "the same account signed in again: the word is let go of, the key stays, and the site isn't asked");
+  await due(); await reload("acct-2"); ok(askedGone.length === 1 && (await keyed()) === 0, "another account signed in: that one's key goes all the same, by the site's word"); days = 0; cents = 123;
+
+  // …and signed in again
+  const cardOpen = () => P.until(`dlg()?.querySelector("h2")?.textContent === ${J(C.TITLE)}`, 8000).then(() => true, () => false), slot = () => P.ev(`document.getElementById("slot").innerText`);
+  await open(); await pair(); await note(true); const before = await P.ev(`[localStorage.getItem(${J(OWNER_KEY)}), localStorage.getItem(${J(SIGNED_IN_KEY)})]`);
+  closing = { asked: day - 7 * 86400, goes: day, links: 3, computers: 2, plan: true };
+  await open();
+  ok((await cardOpen()) && (await slot()) === "Account closed" && (await P.ev(`document.activeElement.textContent`)) === C.KEEP && J(await P.ev(`[...dlg().querySelectorAll("button")].map((b) => b.textContent)`)) === J([C.OUT, C.KEEP]) && /3 links you shared stay off/.test((await look()).text), "one card, by itself: the day, what doesn't come back, Sign out and Keep my account", await look());
+  await shot("closed-card");
+  ok(!keeps.length && !(await P.ev(`!!document.querySelector(".sbacct-menu")`)) && J(await paired()) === J([true, true, true]) && (await noted()) === 1 && J(await P.ev(`[localStorage.getItem(${J(OWNER_KEY)}), localStorage.getItem(${J(SIGNED_IN_KEY)})]`)) === J(before), "nothing is pressed for them, there is no other menu, and nothing of this browser's went by it", await P.ev(`Object.keys(localStorage)`));
+  await P.ev(`(dlg().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`); await P.until(`!dlg()`);
+  await P.ev(`(button("Account closed").click(), true)`); ok(await cardOpen(), "Escape closes it, and the account's place opens it again");
+  const line = async (t) => P.until(`dlg()?.querySelector("[role=status]")?.textContent === ${J(t)} && !button(${J(C.KEEP)}).disabled`, 8000).then(() => true, () => false), pressKeep = () => P.ev(`(button(${J(C.KEEP)}).click(), true)`);
+  keepSays = () => Response.json({ error: "x" }, { status: 503 }); await pressKeep();
+  ok((await line(C.NOT_KEPT)) && J(keeps) === J([{ method: "POST", body: { account: "acct-1" } }]), "it can't be kept now: said, and it can be tried again", keeps);
+  keepSays = () => new Response("<h1>Welcome</h1>", { headers: { "content-type": "text/html" } }); await pressKeep();
+  ok(await line(C.NOT_KEPT), "a page of something else with 200: what counts is that the site still calls it closed");
+  keepSays = () => { me = null; return Response.json({ error: "sign in first" }, { status: 401 }); }; await pressKeep();
+  ok(await line(C.NOBODY_IN), "signed out meanwhile: said"); me = "acct-1";
+  // (another account by now, closed itself or not: the card is about the first, which is asked for by its id)
+  for (const shut of [null, { goes: day }]) { const was = closing; keeps = []; await P.ev(`(window.stays = 1, true)`); keepSays = () => { me = "acct-2"; closing = shut; return Response.json({ error: "x" }, { status: 409 }); }; await pressKeep();
+    ok((await line(C.OTHER_IN)) && J(keeps) === J([{ method: "POST", body: { account: "acct-1" } }]) && (await P.ev("window.stays")) === 1 && !(await look()).text.includes(C.KEPT), `another account is signed in by now${shut ? ", closed too" : ""}: said, and nothing is said to be kept`, [keeps, await look()]); me = "acct-1"; closing = was; }
+  // (it was kept, though the answer is lost)
+  keepSays = () => { closing = null; return new Response("", { status: 502 }); }; await P.ev(`(window.ready = false, true)`); await pressKeep();
+  await P.until(`window.ready === true && !!document.querySelector(".sbacct-btn")`, 10000).catch(() => {});
+  ok(!(await P.ev(`!!dlg()`)) && (await slot()).includes("Ada") && J(await paired()) === J([true, true, true]) && (await noted()) === 1, "kept: the page loads again, signed in, with all this browser had", await slot());
+  // (Sign out, from the card)
+  closing = { goes: day }; await open(); await cardOpen(); const left = outs;
+  await P.ev(`(button(${J(C.OUT)}).click(), true)`); await P.until(`!!dlg() && dlg().innerText.includes("Sign out?")`, 5000).catch(() => {});
+  const asks_ = (await look())?.text ?? ""; ok(/Your account stays closed\. Until .* you can sign in again to keep it\./.test(asks_) && !/files and chats stay/.test(asks_), "Sign out, from the card: it says that the account stays closed, not that files stay", asks_);
+  await P.ev(`(window.ready = false, [...dlg().querySelectorAll("button")].at(-1).click(), true)`);
+  await P.until(`window.ready === true && !!document.querySelector("a.sbacct-in")`, 10000).catch(() => {});
+  ok(outs === left + 1 && (await slot()) === "Sign in", "Sign out: asked as ever, then signed out", { outs, left, slot: await slot() });
+  closing = null;
 
   // ---- a phone
   await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: true });

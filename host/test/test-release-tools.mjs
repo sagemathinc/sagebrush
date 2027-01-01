@@ -16,6 +16,7 @@ import { buildKeys, checkCore } from "../build.ts";
 import { checkCommit, firstParents } from "../release/commit.mjs";
 import { installScript } from "../release/install-sh.ts";
 import { checkNewer, unsignedManifest } from "../release/manifest.ts";
+import { OWN_BUN } from "../release/own-bun.ts";
 import { PROTOTYPE_KEY, releaseKeysProblem } from "../src/release/key.ts";
 import { KEYS_FORMAT, verifyKeyStatement, verifyManifest } from "../src/release/upgrade.ts";
 import { check, tempHome } from "./kit.mjs";
@@ -622,8 +623,17 @@ ok(sign(["keys", kfile], rFile).code !== 0, "a statement without a sequence numb
     ok(ends(m) === JSON.stringify({ ...m, commit: c }, null, 1) + "\n", "a manifest made by a commit from before manifests named theirs: the commit is put in, and nothing else is changed", ends(m));
     ok(ends({ ...m, commit: c }) === JSON.stringify({ ...m, commit: c }, null, 1) + "\n" && /names another commit/.test(ends({ ...m, commit: "d".repeat(40) })), "…one that names it stays as it is, and one that names another stops the build");
     writeFileSync(join(home, "release/install.sh"), "x");
-    const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("", { status: 404 }) }), cli = async (...a) => { rmSync(f, { force: true }); const r = Bun.spawn([process.execPath, new URL("../release/manifest.ts", import.meta.url).pathname, "--version", "0.1.23", "--channel", "dev", "--out", join(home, "release"), "--published", `http://127.0.0.1:${srv.port}`, `linux-x64=${exe}`, ...a], { stdout: "ignore", stderr: "pipe" }), e = await new Response(r.stderr).text(); await r.exited; return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).commit ?? "none" : e; };
+    // (stand-ins for programs, as releaseProgram looks at them)
+    const its = join(home, "its-program"), notices = `Notice: {{PROGRAM}} is made with Bun ${Bun.version} (`;
+    writeFileSync(its, `..${notices}..`);
+    const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("", { status: 404 }) }), cli = async (...a) => { rmSync(f, { force: true }); const r = Bun.spawn([process.execPath, new URL("../release/manifest.ts", import.meta.url).pathname, "--version", "0.1.23", "--channel", "dev", "--out", join(home, "release"), "--published", `http://127.0.0.1:${srv.port}`, `linux-x64=${its}`, ...a], { stdout: "ignore", stderr: "pipe" }), e = await new Response(r.stderr).text(); await r.exited; return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).commit ?? "none" : e; };
     ok(await cli("--commit", c) === c && await cli() === "none" && /--commit=c+: the value goes after a space/.test(await cli(`--commit=${c}`)) && /--commit: 40 characters/.test(await cli("--commit")), "manifest.ts names the commit it's given, and refuses one said otherwise or left out");
+    writeFileSync(its, `..${notices}..${OWN_BUN}..`); const own = await cli("--commit", c);
+    writeFileSync(its, `..${notices.replace(Bun.version, "9.9.9")}..`); const other = await cli("--commit", c);
+    const wide = (at, ...t) => { writeFileSync(its, Buffer.concat([Buffer.alloc(at), ...t.map((x) => Buffer.from(x, "utf16le"))])); return cli("--commit", c); };
+    const as16 = []; for (const at of [6, 7]) as16.push(await wide(at, notices) === c, /made with --own-bun/.test(await wide(at, notices, OWN_BUN)));
+    ok(as16.every(Boolean), "(also where they're stored with 16 bits a character, wherever that begins)", as16);
+    ok(/its-program was made with --own-bun: it's never published/.test(own) && /its-program doesn't have the notices for Bun/.test(other), "…and makes none for a program made with somebody's own Bun, or without this one's notices", [own, other]);
     srv.stop(true);
   }
   ok(runsOf(build).concat(runsOf(promote), runsOf(signing), runsOf(publish)).every((r) => !r.includes("${{")), "no input is pasted into a script");

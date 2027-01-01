@@ -40,11 +40,12 @@ export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messa
         within_minutes: { type: "number", description: "if it can't be delivered within this many minutes (messages paused, its computer not connected), discard it" },
         expect_reply: { type: "boolean", description: "true when you need an answer or a result: if that agent's turn ends and it sent you nothing, Sagebrush tells you. Leave it out for thanks, notices and answers" },
         tell_after_minutes: { type: "number", description: "if that agent hasn't even begun on it after this many minutes, Sagebrush tells you" },
+        priority: { type: "string", enum: ["urgent", "normal", "low"], description: "urgent only if it's wrong to wait: something breaks, or that agent is about to do harm; it's given at once, also into a turn that runs. Left out, or normal: as that agent's turn ends, or after 15 minutes. low if it's enough that it reads this some time: with its next message, or after 2 hours" },
         person_said: { type: "array", items: { type: "string" }, description: `the person's own messages this rests on, at most ${WORDS_MAX}, each by its address (message:<chat>/<message>, from find_message): Sagebrush shows the other agent the person's words, when they were written, and what they answered, from its own record. For an agent on another computer only what the person's browser signed can go, and Sagebrush there checks it` },
       },
       required: ["to", "text"],
       additionalProperties: false,
     },
-    handler: (chat, a) => msgs.send(chat, a.to, a.text, a.within_minutes, a.person_said, undefined, { expects: a.expect_reply, after: a.tell_after_minutes }),
+    handler: (chat, a) => msgs.send(chat, a.to, a.text, a.within_minutes, a.person_said, undefined, { expects: a.expect_reply, after: a.tell_after_minutes, priority: a.priority }),
   });
 }

@@ -69,23 +69,23 @@ export async function workshop(root) {
   const mv = (dir, a, b) => { const p = join(dir, b); mkdirSync(join(p, ".."), { recursive: true }); renameSync(join(dir, a), p); };
   const RULES = { git: false, skip: [], never: [], homes: [] }, PASS = "p".repeat(43);
   const counted = () => ({ sent: 0, got: 0 });
-  async function volumeStore(v, mode = "rw", n = counted()) {
-    const c = await store.mint(v, { mode });
+  async function volumeStore(v, mode = "rw", n = counted(), of = store) {
+    const c = await of.mint(v, { mode });
     return new VolumeStore({ volume: v.volume, creds: async () => c, pace: new Pace(0), sent: (x) => { n.sent += x; }, got: (x) => { n.got += x; } });
   }
   let states = 0;
   const repos = new Map(), readers = new Map();
-  /** One save in this process, its own list unless given one. */
+  /** One save in this process, its own list unless given one. (What's gone goes at once, unless `away` says how long it stays) */
   async function saveIn(v, folder, o = {}) {
     const n = counted(), state = o.state ?? join(root, `state${++states}`);
-    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied }, { store: o.store ?? (await volumeStore(v, "rw", n)), core, step: o.step, progress: o.progress, ...(o.now ? { now: o.now } : {}) }).catch((e) => ({ error: e }));
+    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied, goes: o.goes, asked: o.asked, answer: o.answer, away: o.away ?? 0, about: o.about, last: o.last }, { store: o.store ?? (await volumeStore(v, "rw", n)), core, step: o.step, progress: o.progress, ...(o.mayAdd ? { mayAdd: o.mayAdd } : {}), ...(o.told ? { away: o.told } : {}), ...(o.now ? { now: o.now } : {}) }).catch((e) => ({ error: e }));
     return { ...r, sent: n.sent, got: n.got, state };
   }
-  /** What the volume holds now, as a browser reads it: {path: text}, with modes and times. */
-  async function copyOf(v, password = PASS) {
+  /** What the volume holds now, as a browser reads it: {path: text}, with modes and times. (`of`: another store than this one) */
+  async function copyOf(v, password = PASS, of = store) {
     // (its access asked for once: a test looks many times, and the store gives a volume only so many a minute)
     let s = readers.get(v.volume), top = await s?.get("HEAD").catch(() => null);
-    if (!top) { s = await volumeStore(v, "ro"); readers.set(v.volume, s); top = await s.get("HEAD"); }
+    if (!top) { s = await volumeStore(v, "ro", counted(), of); readers.set(v.volume, s); top = await s.get("HEAD"); }
     const head = JSON.parse(new TextDecoder().decode(top.body));
     // (opened once for each volume: making the key out of the password is most of the work)
     const config = (await s.get("repo/config")).body, [k] = await s.names("repo/keys/"), as = `${v.volume} ${k} ${password}`;
@@ -95,7 +95,7 @@ export async function workshop(root) {
     await repo.loadIndex(head.index, fetch);
     const snap = await repo.snapshot(head.snapshot, fetch), files = {}, nodes = {}, dirs = [""];
     while (dirs.length) { const d = dirs.pop(); for (const n of await repo.list(snap, d, fetch)) { const p = d ? `${d}/${n.name}` : n.name; if (n.type === "dir") dirs.push(p); else { nodes[p] = n; files[p] = Buffer.from(await repo.read(snap, p, fetch)); } } }
-    return { head, files, nodes, repo, snap };
+    return { head, files, nodes, repo, snap, fetch };
   }
   const same = (files, want) => JSON.stringify(Object.keys(files).sort()) === JSON.stringify(Object.keys(want).sort()) && Object.entries(want).every(([p, b]) => files[p].equals(Buffer.from(b)));
   return { store, core, old, put, mv, RULES, PASS, volumeStore, saveIn, copyOf, same };
