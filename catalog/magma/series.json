@@ -15,7 +15,7 @@
       }
     ],
     "differs": [
-      "Only integer, rational and prime field coefficients. Printing a ring requires a named variable over the rationals without a fixed precision.",
+      "Only integer, rational and prime field coefficients.",
       "IsUnit is false for 0, and for 2 over the integers; Magma 2.18-5 answers true."
     ],
     "status": "partial",
@@ -27,8 +27,8 @@
   {
     "name": "LaurentSeriesRing",
     "kind": "function",
-    "signature": "(<Rng> R) -> RngSerLaur",
-    "summary": "Laurent series in a named variable, allowing negative exponents.",
+    "signature": "(<Rng> R [, <RngIntElt> prec]) -> RngSerLaur",
+    "summary": "Laurent series in a named variable, allowing negative exponents; each has the relative precision prec where that is given.",
     "examples": [
       {
         "code": "L<t> := LaurentSeriesRing(Rationals()); L;",
@@ -36,7 +36,7 @@
       }
     ],
     "differs": [
-      "Only integer, rational and prime field coefficients. Printing a ring requires a named variable over the rationals."
+      "Only integer, rational and prime field coefficients."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18-5",
@@ -56,7 +56,7 @@
       }
     ],
     "differs": [
-      "Only powers of the series variable. Printing terms of order less than two is refused. Inverting a nonmonomial requires a precision."
+      "Only of a series."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18-5",
@@ -76,7 +76,7 @@
       }
     ],
     "differs": [
-      "Requires finite precision and all divisions in the coefficient ring."
+      "Requires all divisions in the coefficient ring."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18-5",
@@ -127,18 +127,438 @@
   {
     "name": "Precision",
     "kind": "function",
-    "signature": "(<RngSerPowElt> f)",
-    "summary": "A power series element is an invalid argument to Precision in Magma 2.18-5.",
+    "signature": "(x) -> RngIntElt",
+    "summary": "The precision that a ring of series was made with. A power series is an invalid argument to Precision in Magma 2.18-5.",
     "examples": [
       {
         "code": "P<q> := PowerSeriesRing(Rationals());\nf := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);",
         "expected": "1 + q + O(q^5)\n1 + 2*q + q^2 + O(q^5)\n1 - q + q^2 - q^3 + q^4 + O(q^5)\n\n>> f := 1 + q + O(q^5); f; f^2; 1/f; Precision(f);\n                                              ^\nRuntime error in 'Precision': Bad argument types\nArgument types given: RngSerPowElt[FldRat]\n\n"
+      },
+      {
+        "code": "Precision(PowerSeriesRing(Rationals(), 7));",
+        "expected": "7\n"
       }
     ],
     "differs": [
-      "Only this type error is reproduced. Other inputs are refused."
+      "Of a ring of series without a fixed precision it is refused, where Magma 2.18-5 answers Infinity."
     ],
-    "status": "stub-error",
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "AbsolutePrecision",
+    "kind": "function",
+    "signature": "(f) -> RngIntElt",
+    "summary": "The exponent from which on the terms of a series are unknown.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); AbsolutePrecision(t^2+O(t^9));",
+        "expected": "9\n"
+      }
+    ],
+    "differs": [
+      "Refused for an exact series, where Magma 2.18-5 answers Infinity."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "RelativePrecision",
+    "kind": "function",
+    "signature": "(f) -> RngIntElt",
+    "summary": "The number of known terms of a series from its first nonzero one on.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); RelativePrecision(t^2+O(t^9));",
+        "expected": "7\n"
+      }
+    ],
+    "differs": [
+      "Refused for an exact series, where Magma 2.18-5 answers Infinity."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "ChangePrecision",
+    "kind": "function",
+    "signature": "(f, <RngIntElt> n) -> RngSerElt",
+    "summary": "The series with its terms known below exponent n.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); ChangePrecision(1+t+t^5,3);",
+        "expected": "1 + t + O(t^3)\n"
+      }
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "IsWeaklyZero",
+    "kind": "function",
+    "signature": "(f) -> BoolElt",
+    "summary": "Whether no nonzero term of a series is known.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); IsWeaklyZero(O(t^3)), IsZero(O(t^3));",
+        "expected": "true false\n"
+      }
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "IsWeaklyEqual",
+    "kind": "function",
+    "signature": "(f, g) -> BoolElt",
+    "summary": "Whether two series have the same terms where both are known.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); IsWeaklyEqual(1+t,1+O(t));",
+        "expected": "true\n"
+      }
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "IsIdentical",
+    "kind": "function",
+    "signature": "(f, g) -> BoolElt",
+    "summary": "Whether two series of one ring have the same terms and the same precision.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); IsIdentical(1+t,1+t+O(t^5));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only for series."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Sin",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The sine of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Sin(t+O(t^6));",
+        "expected": "t - 1/6*t^3 + 1/120*t^5 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Cos",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The cosine of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Cos(t+O(t^5));",
+        "expected": "1 - 1/2*t^2 + 1/24*t^4 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Sincos",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt, RngSerElt",
+    "summary": "The sine and the cosine of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Sincos(t+O(t^3));",
+        "expected": "t + O(t^3)\n1 - 1/2*t^2 + O(t^4)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Sinh",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The hyperbolic sine of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Sinh(t+O(t^6));",
+        "expected": "t + 1/6*t^3 + 1/120*t^5 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Cosh",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The hyperbolic cosine of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Cosh(t+O(t^6));",
+        "expected": "1 + 1/2*t^2 + 1/24*t^4 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Tan",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The tangent of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Tan(t+O(t^6));",
+        "expected": "t + 1/3*t^3 + 2/15*t^5 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Tanh",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The hyperbolic tangent of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Tanh(t+O(t^6));",
+        "expected": "t - 1/3*t^3 + 2/15*t^5 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Arcsin",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The inverse sine of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Arcsin(t+O(t^6));",
+        "expected": "t + 1/6*t^3 + 3/40*t^5 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Arctan",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The inverse tangent of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Arctan(t+O(t^6));",
+        "expected": "t - 1/3*t^3 + 1/5*t^5 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Argsinh",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The inverse hyperbolic sine of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Argsinh(t+O(t^6));",
+        "expected": "t - 1/6*t^3 + 3/40*t^5 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Argtanh",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The inverse hyperbolic tangent of a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Argtanh(t+O(t^6));",
+        "expected": "t + 1/3*t^3 + 1/5*t^5 + O(t^6)\n"
+      }
+    ],
+    "differs": [
+      "Only for series over the rationals: numbers are refused for now."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Composition",
+    "kind": "function",
+    "signature": "(f, g) -> RngSerElt",
+    "summary": "The series f at g, a series without a constant term.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Composition(1+t+t^2+O(t^5),t^2+O(t^4));",
+        "expected": "1 + t^2 + O(t^4)\n"
+      }
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Reversion",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The series g with f(g) = t, for a series f that begins with the first power of t.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Reversion(t+t^2+O(t^6));",
+        "expected": "t - t^2 + 2*t^3 - 5*t^4 + 14*t^5 + O(t^6)\n"
+      }
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Laplace",
+    "kind": "function",
+    "signature": "(f) -> RngSerElt",
+    "summary": "The series with the coefficient of t^n multiplied by n!.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Laplace(1+t+t^2+t^3+O(t^5));",
+        "expected": "1 + t + 2*t^2 + 6*t^3 + O(t^5)\n"
+      }
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "Convolution",
+    "kind": "function",
+    "signature": "(f, g) -> RngSerElt",
+    "summary": "The series whose coefficients are the products of those of f and g.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); Convolution(1+2*t+3*t^2+O(t^4),1+t+t^2+O(t^3));",
+        "expected": "1 + 2*t + 3*t^2 + O(t^3)\n"
+      }
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "power and Laurent series"
+    ]
+  },
+  {
+    "name": "ElementToSequence",
+    "kind": "function",
+    "signature": "(x) -> SeqEnum",
+    "summary": "The sequence of an object's coefficients or elements, also called Eltseq.",
+    "examples": [
+      {
+        "code": "S<t> := PowerSeriesRing(Rationals()); ElementToSequence(1+2*t^3);",
+        "expected": "[ 1, 0, 0, 2 ]\n0 1\n"
+      }
+    ],
+    "status": "full",
     "upstream_version": "Magma 2.18-5",
     "tags": [
       "power and Laurent series"

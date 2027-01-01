@@ -18,6 +18,28 @@ import sys as _sys
 
 # name -> (areas, summary), written for Sagebrush
 TABLE = {
+    "AbsolutePrecision": (["power and Laurent series"], "The exponent from which on the terms of a series are unknown."),
+    "RelativePrecision": (["power and Laurent series"], "The number of known terms of a series from its first nonzero one on."),
+    "ChangePrecision": (["power and Laurent series"], "The series with its terms known below exponent n."),
+    "IsWeaklyZero": (["power and Laurent series"], "Whether no nonzero term of a series is known."),
+    "IsWeaklyEqual": (["power and Laurent series"], "Whether two series have the same terms where both are known."),
+    "IsIdentical": (["power and Laurent series"], "Whether two series of one ring have the same terms and the same precision."),
+    "Sin": (["power and Laurent series"], "The sine of a series without a constant term."),
+    "Cos": (["power and Laurent series"], "The cosine of a series without a constant term."),
+    "Sincos": (["power and Laurent series"], "The sine and the cosine of a series without a constant term."),
+    "Sinh": (["power and Laurent series"], "The hyperbolic sine of a series without a constant term."),
+    "Cosh": (["power and Laurent series"], "The hyperbolic cosine of a series without a constant term."),
+    "Tan": (["power and Laurent series"], "The tangent of a series without a constant term."),
+    "Tanh": (["power and Laurent series"], "The hyperbolic tangent of a series without a constant term."),
+    "Arcsin": (["power and Laurent series"], "The inverse sine of a series without a constant term."),
+    "Arctan": (["power and Laurent series"], "The inverse tangent of a series without a constant term."),
+    "Argsinh": (["power and Laurent series"], "The inverse hyperbolic sine of a series without a constant term."),
+    "Argtanh": (["power and Laurent series"], "The inverse hyperbolic tangent of a series without a constant term."),
+    "Composition": (["power and Laurent series"], "The series f at g, a series without a constant term."),
+    "Reversion": (["power and Laurent series"], "The series g with f(g) = t, for a series f that begins with the first power of t."),
+    "Laplace": (["power and Laurent series"], "The series with the coefficient of t^n multiplied by n!."),
+    "Convolution": (["power and Laurent series"], "The series whose coefficients are the products of those of f and g."),
+    "ElementToSequence": (["power and Laurent series"], "The sequence of an object's coefficients or elements, also called Eltseq."),
     "PowerSeriesRing": (["power and Laurent series"], "Power series in a named variable, optionally truncated at absolute precision prec."),
     "LaurentSeriesRing": (["power and Laurent series"], "Laurent series in a named variable, allowing negative exponents."),
     "O": (["power and Laurent series"], "The series error term starting at the indicated power of the variable."),
@@ -415,6 +437,74 @@ TABLE = {
 # lists where the two differ.
 EXAMPLES = {
     "AbelianGroup": "> A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;\n12",
+    "AbsolutePrecision": """\
+> S<t> := PowerSeriesRing(Rationals()); AbsolutePrecision(t^2+O(t^9));
+9""",
+    "RelativePrecision": """\
+> S<t> := PowerSeriesRing(Rationals()); RelativePrecision(t^2+O(t^9));
+7""",
+    "ChangePrecision": """\
+> S<t> := PowerSeriesRing(Rationals()); ChangePrecision(1+t+t^5,3);
+1 + t + O(t^3)""",
+    "IsWeaklyZero": """\
+> S<t> := PowerSeriesRing(Rationals()); IsWeaklyZero(O(t^3)), IsZero(O(t^3));
+true false""",
+    "IsWeaklyEqual": """\
+> S<t> := PowerSeriesRing(Rationals()); IsWeaklyEqual(1+t,1+O(t));
+true""",
+    "IsIdentical": """\
+> S<t> := PowerSeriesRing(Rationals()); IsIdentical(1+t,1+t+O(t^5));
+false""",
+    "Sin": """\
+> S<t> := PowerSeriesRing(Rationals()); Sin(t+O(t^6));
+t - 1/6*t^3 + 1/120*t^5 + O(t^6)""",
+    "Cos": """\
+> S<t> := PowerSeriesRing(Rationals()); Cos(t+O(t^5));
+1 - 1/2*t^2 + 1/24*t^4 + O(t^6)""",
+    "Sincos": """\
+> S<t> := PowerSeriesRing(Rationals()); Sincos(t+O(t^3));
+t + O(t^3)
+1 - 1/2*t^2 + O(t^4)""",
+    "Sinh": """\
+> S<t> := PowerSeriesRing(Rationals()); Sinh(t+O(t^6));
+t + 1/6*t^3 + 1/120*t^5 + O(t^6)""",
+    "Cosh": """\
+> S<t> := PowerSeriesRing(Rationals()); Cosh(t+O(t^6));
+1 + 1/2*t^2 + 1/24*t^4 + O(t^6)""",
+    "Tan": """\
+> S<t> := PowerSeriesRing(Rationals()); Tan(t+O(t^6));
+t + 1/3*t^3 + 2/15*t^5 + O(t^6)""",
+    "Tanh": """\
+> S<t> := PowerSeriesRing(Rationals()); Tanh(t+O(t^6));
+t - 1/3*t^3 + 2/15*t^5 + O(t^6)""",
+    "Arcsin": """\
+> S<t> := PowerSeriesRing(Rationals()); Arcsin(t+O(t^6));
+t + 1/6*t^3 + 3/40*t^5 + O(t^6)""",
+    "Arctan": """\
+> S<t> := PowerSeriesRing(Rationals()); Arctan(t+O(t^6));
+t - 1/3*t^3 + 1/5*t^5 + O(t^6)""",
+    "Argsinh": """\
+> S<t> := PowerSeriesRing(Rationals()); Argsinh(t+O(t^6));
+t - 1/6*t^3 + 3/40*t^5 + O(t^6)""",
+    "Argtanh": """\
+> S<t> := PowerSeriesRing(Rationals()); Argtanh(t+O(t^6));
+t + 1/3*t^3 + 1/5*t^5 + O(t^6)""",
+    "Composition": """\
+> S<t> := PowerSeriesRing(Rationals()); Composition(1+t+t^2+O(t^5),t^2+O(t^4));
+1 + t^2 + O(t^4)""",
+    "Reversion": """\
+> S<t> := PowerSeriesRing(Rationals()); Reversion(t+t^2+O(t^6));
+t - t^2 + 2*t^3 - 5*t^4 + 14*t^5 + O(t^6)""",
+    "Laplace": """\
+> S<t> := PowerSeriesRing(Rationals()); Laplace(1+t+t^2+t^3+O(t^5));
+1 + t + 2*t^2 + 6*t^3 + O(t^5)""",
+    "Convolution": """\
+> S<t> := PowerSeriesRing(Rationals()); Convolution(1+2*t+3*t^2+O(t^4),1+t+t^2+O(t^3));
+1 + 2*t + 3*t^2 + O(t^3)""",
+    "ElementToSequence": """\
+> S<t> := PowerSeriesRing(Rationals()); ElementToSequence(1+2*t^3);
+[ 1, 0, 0, 2 ]
+0 1""",
     "PowerSeriesRing": """\
 > P<q> := PowerSeriesRing(Rationals()); P;
 Power series ring in q over Rational Field""",

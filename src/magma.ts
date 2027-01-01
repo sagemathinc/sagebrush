@@ -284,6 +284,7 @@ export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose AssociativeArr
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo Remove " +
   "Coefficient Exp Pi Precision " +
+  "AbsolutePrecision RelativePrecision ChangePrecision IsWeaklyZero IsWeaklyEqual IsIdentical Sin Cos Sincos Sinh Cosh Tan Tanh Arcsin Arctan Argsinh Argtanh Composition Reversion Laplace Convolution ElementToSequence " +
   "Abs DivisorSigma Floor Gamma0 IsPrime Seqint " +
   "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +

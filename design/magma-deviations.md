@@ -123,3 +123,21 @@ An element of `GF(p)` has two square roots. For `p` = 3 modulo 4 and 5 modulo 8 
 |---|---|---|
 | `Sqrt(GF(13)!-1);` | `8` | `8` |
 | `Sqrt(GF(1009)!9);` | `3` or `1006` | `3` |
+
+## Power and Laurent series: how much of an answer is known
+
+Magma 2.18-5 sometimes states more terms of a series than its input determines, and sometimes the exact value where only some terms are known. Sagebrush gives the terms that are determined. With `P<t> := PowerSeriesRing(Rationals())` and `G<v> := PowerSeriesRing(GF(3))`:
+
+| Input | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `Evaluate(t^3 + O(t^5), t^2);` | `t^6 + O(t^11)` | `t^6 + O(t^10)` |
+| `Evaluate(t + O(t^2), t + t^2 + O(t^5));` | `t + t^2 + O(t^3)` | `t + O(t^2)` |
+| `Evaluate(O(t^3), t^2);` | `O(t^9)` | `O(t^6)` |
+| `Reversion(v + O(v^6));` | `v` | `v + O(v^6)` |
+
+The first line shows the reason: `t^5` may be a term of the series, and it becomes `t^10`.
+
+- In a ring of fixed precision 4, `Derivative(1 + u + u^3)` is `1 + 3*u^2 + O(u^3)`. Magma gives `O(u^4)`, though a term in `u^4` of the series would contribute one in `u^3`.
+- Over the integers, `(2*z) div 2` is `z`; Magma gives `4*z`. `IsUnit` of the series `2` and of `0` is `false`; Magma gives `true`.
+- `Integral(2*z)` over the integers is `z^2`; Magma 2.18-5 stops with an internal error.
+- `Root(8 + t, 3)` is refused. Magma says that there is no solution, but there is one, which begins with `2`.

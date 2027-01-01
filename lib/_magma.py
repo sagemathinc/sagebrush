@@ -1773,6 +1773,8 @@ def _key(x):
         # (an integral one by its integer, which it equals and hashes as, so that most of a set over the rationals is
         # looked up without Python's fractions)
         return x._numerator if x._denominator == 1 else x
+    if isinstance(x, _MSeries):
+        return x
     if isinstance(x, _MAnalytic):
         raise MagmaError("a set of series or complex elements is not supported yet")
     if isinstance(x, _Fraction):
@@ -2646,6 +2648,17 @@ def _perm_items(items, kind, made, pos=None):
     return _groups().collected(items, kind, type(made) is _PermComp, pos)
 
 
+def _series_universe(items, kind, pos):
+    """The ring of a literal collection that holds series, None for another one."""
+    if not any(isinstance(x, _MSeries) for x in items):
+        return None
+    import _magma_series
+    R = _magma_series.universe_of(items)
+    if R is _NOCOERCE:
+        raise MagmaError("The elements have no common ring", _UNIVERSE_ERRORS[kind][1], True, pos)
+    return R
+
+
 def _seq(items, universe=None, pos=None):
     made, items = items, list(items)
     if universe is not None:
@@ -2653,7 +2666,7 @@ def _seq(items, universe=None, pos=None):
     if universe is None and _MSeries:
         # Fix the parent before a scalar can survive as an integer in
         # positive characteristic, including when the scalar comes first.
-        universe = next((x.R for x in items if isinstance(x, _MAnalytic)), None)
+        universe = _series_universe(items, "seq", pos) or next((x.R for x in items if isinstance(x, _MAnalytic)), None)
         if isinstance(universe, _MComplexField):
             universe = ComplexField(min(x.R.prec if isinstance(x, _MComplex) else x.prec for x in items if isinstance(x, MReal) or isinstance(x, _MComplex)))
     if universe is None:
@@ -2766,6 +2779,8 @@ def _set(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
     if universe is not None:
         _hold(universe)
+    elif _MSeries:
+        universe = _series_universe(items, "set", pos)
     if universe is None:
         _no_common_universe(items, "set", pos)
         if items and _is_struct(items[0]):
@@ -2793,6 +2808,8 @@ def _iset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
     if universe is not None:
         _hold(universe)
+    elif _MSeries:
+        universe = _series_universe(items, "iset", pos)
     if universe is None:
         _no_common_universe(items, "indexed set", pos)
         items = _collection_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
@@ -2814,6 +2831,8 @@ def _mset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
     if universe is not None:
         _hold(universe)
+    elif _MSeries:
+        universe = _series_universe(items, "mset", pos)
     if universe is None:
         _no_common_universe(items, "multiset", pos)
         items = _collection_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
@@ -6446,6 +6465,8 @@ def _idiv(a, b, pos=None):
 
 
 def _idiv1(a, b, pos):
+    if isinstance(a, _MSeries) or isinstance(b, _MSeries):
+        return _analytic_binary("div", a, b)
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         raise _bad_types("div", _fun_shown(a, b), pos)
     _no_rationals("div", a, b, pos)
@@ -7025,7 +7046,7 @@ def _eq(a, b, pos=None, op="eq"):
         if a is b:
             return True
         if isinstance(a, _MSeriesRing) and isinstance(b, _MSeriesRing):
-            if a.laurent != b.laurent or Characteristic(a) != Characteristic(b):
+            if (a.laurent, a.prec, a.p) != (b.laurent, b.prec, b.p) or a.base is not b.base and not a.p:
                 return False
         raise _AnalyticRefusal("comparison of distinct series or complex parents is not supported yet")
     if isinstance(a, _AssocBase) or isinstance(b, _AssocBase):
@@ -9311,6 +9332,12 @@ def _coerce(R, x, pos=None):
             return _matalg().from_entries(R, x, pos)
         if _MADE and isinstance(x, _MADE):
             x = _made().representative(R, x, pos)
+        if isinstance(x, _MSeries) and not isinstance(R, _MSeriesRing):
+            import _magma_series
+            c = _magma_series.constant(x)
+            if c is None:
+                raise MagmaError("Only a series that is a constant has an image there", "'!'", True, pos)
+            x = c
         if hasattr(R, "_magma_coerce"):
             return R._magma_coerce(x)
         if isinstance(R, _ECurveQ):
@@ -9765,20 +9792,15 @@ def _analytic_binary(op, a, b):
 
 def PowerSeriesRing(R, prec=None):
     import _magma_series
-    return _magma_series.SeriesRing(R, prec, False)
+    return _magma_series.series_ring(R, prec, False)
 
 
 _laurent_fields = {}
 
 
-def LaurentSeriesRing(R):
+def LaurentSeriesRing(R, prec=None):
     import _magma_series
-    # A quotient of rational power series uses the session's named field.
-    if R is not _QQ:
-        return _magma_series.SeriesRing(R, None, True)
-    if R not in _laurent_fields:
-        _laurent_fields[R] = _magma_series.SeriesRing(R, None, True)
-    return _laurent_fields[R]
+    return _magma_series.series_ring(R, prec, True)
 
 
 def O(x):
@@ -9790,7 +9812,29 @@ def O(x):
 def Precision(x):
     if isinstance(x, _MSeries) and not x.R.laurent:
         raise _bad_types("Precision", (x,))
+    if isinstance(x, _MSeriesRing) and x.prec is not None:
+        return x.prec
     raise MagmaError("Precision of this argument is not supported yet", "'Precision'")
+
+
+def _of_series(name):
+    """An intrinsic that Sagebrush has for series only (_own_intrinsics, lib/_magma_series.py): numbers wait, anything
+    else is not for it."""
+    def f(*args):
+        R = next((x.R for x in args if isinstance(x, _MSeries)), None)
+        if R is not None and (_num(args[0]) or _is_ff(args[0])) and R.coefficient(args[0]) is not None:
+            return R._own_element(name)(R._magma_coerce(args[0]), *args[1:])
+        if args and (_num(args[0]) or isinstance(args[0], (MReal, _MComplex))) and not isinstance(args[0], bool):
+            raise MagmaError("%s of a number is not supported yet" % name, "'%s'" % name)
+        raise _bad_types(name, args, _call_pos(name))
+    f.__name__ = f.__qualname__ = name
+    f.__doc__ = name + " of a power series or Laurent series."
+    return f
+
+
+for _n in ("AbsolutePrecision RelativePrecision ChangePrecision IsWeaklyZero IsWeaklyEqual IsIdentical Sin Cos Sincos Sinh Cosh Tan "
+           "Tanh Arcsin Arctan Argsinh Argtanh Composition Reversion Laplace Convolution").split():
+    globals()[_n] = _of_series(_n)
 
 
 _complex_fields = {}
@@ -14519,6 +14563,7 @@ _CALL_POS_NAMES = frozenset((
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo Remove "
     "Coefficient Exp Pi Precision "
+    "AbsolutePrecision RelativePrecision ChangePrecision IsWeaklyZero IsWeaklyEqual IsIdentical Sin Cos Sincos Sinh Cosh Tan Tanh Arcsin Arctan Argsinh Argtanh Composition Reversion Laplace Convolution ElementToSequence "
     "Abs DivisorSigma Floor Gamma0 IsPrime Seqint "
     "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
@@ -17228,6 +17273,11 @@ def Explode(s):
     if not n or isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("Explode of an empty or incomplete sequence is not supported yet", "'Explode'")
     return _multi(s)
+
+
+def ElementToSequence(x):
+    """Eltseq(x), by its long name."""
+    return Eltseq(x)
 
 
 def Eltseq(x):

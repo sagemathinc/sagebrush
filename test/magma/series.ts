@@ -107,7 +107,8 @@ C<i> := ComplexField(10); (2+i)^(10^10);
 "continued";
 `).replace(/\s+/g, " ");
   assert.equal(out.split("Not enough memory").length - 1, 5, out);
-  assert.equal(out.split("not supported yet").length - 1, 4, out);
+  assert.equal(out.split("not supported yet").length - 1, 2, out);
+  assert.match(out, /Runtime error in 'Exp': The first exponent of the series must be positive 1 - q \+ q\^2 - .* - q\^19 \+ O\(q\^20\)/);
   assert.match(out, / continued $/);
 });
 
@@ -230,7 +231,7 @@ C2<j> := ComplexField(10); C eq C2; [C!1] eq [C2!1]; i in [j]; [<i>] eq [<j>];
 `), "true\n".repeat(10));
 });
 
-test("unsupported collections refuse, and a renamed complex generator prints by its latest name", () => {
+test("a set of complex numbers is refused, and a renamed complex generator prints by its latest name", () => {
   const out = run(`F<x> := PowerSeriesRing(GF(5),5); C<i> := ComplexField(10); D<j> := ComplexField(10);
 {x};
 {i};
@@ -238,7 +239,8 @@ test("unsupported collections refuse, and a renamed complex generator prints by 
 1+2*j;
 "continued";
 `).replace(/\s+/g, " ");
-  assert.equal(out.split("not supported yet").length - 1, 2, out);
+  assert.equal(out.split("not supported yet").length - 1, 1, out);
+  assert.match(out, /^\{ x \+ O\(x\^5\) \}/);
   assert.match(out, / 1\.000000000 \+ 2\.000000000\*j 1\.000000000 \+ 2\.000000000\*j continued $/);  // (Magma 2.18-5's)
   assert.doesNotMatch(out, /TypeError|false/);
   assert.match(out, / continued $/);
