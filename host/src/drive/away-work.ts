@@ -102,7 +102,7 @@ export function awayDeps(o: { drive: AwayWork; dir: string; host: string; key: H
       async back({ place: p, to, version, goOn, signal, tell, gently }) {
         const { never, homes } = o.drive.asideRules();
         const r = await run<Restored>({ restore: { folder: to, password: p.password, never, homes, generation: 0, whole: { version, goOn } }, ...line(p.volume, true) }, { signal, tell, gently, volume: p.volume, grant: p.grant, speed: "back" });
-        const { made = [], without = [] } = r.trees ?? {}, named = (l: string[]) => l.slice(0, 3).map((x) => x || "the folder itself").join(", ") + (l.length > 3 ? "…" : "");
+        const { made = [], without = [] } = r.trees ?? {}, named = (l: string[]) => l.slice(0, 3).map((x) => (x ? JSON.stringify(x) : "the folder itself")).join(", ") + (l.length > 3 ? "…" : "");
         const said = [...(made.length ? [`git had forgotten a worktree in it and knows it again (${named(made)})`] : []), ...(without.length ? [`git doesn't know a worktree in it any more (${named(without)}): its repository isn't where it was, or no longer has a commit or a staged file that was only in this one, or its branch is open elsewhere. Nothing was changed in that repository`] : [])];
         if (said.length) return { words: `All its files are back, but ${said.join("; and ")}.` };
       },

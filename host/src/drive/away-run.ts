@@ -487,7 +487,7 @@ export function awayHost(d: AwayDeps): AwayHost {
       set(r, { begun: true, ...(ours ? { cleared: true } : {}) });
     }
     // (our own text about it gives way; also after a stop right here. Gone on with, the folder itself lies there)
-    if (r.cleared) { const m = textOf(r); const c = m && clearPlace(r.to!, m.text!, m.run); if (c === "aside") throw new End("stays", { why: "taken", words: `Something else lay there. It's beside it now, as ${basename(besideText(r.to!, m!.run))}.` }); if (c === "other" && !went) throw new End("stays", { why: "taken" }); }
+    if (r.cleared) { const m = textOf(r); const c = m && clearPlace(r.to!, m.text!, m.run); if (c === "aside") throw new End("stays", { why: "taken", words: `Something else lay there. It's beside it now, as ${JSON.stringify(basename(besideText(r.to!, m!.run)))}.` }); if (c === "other" && !went) throw new End("stays", { why: "taken" }); }
     await step(r, "fetch");
     let goOn = went;
     const said = await lasting(r, signal, () => { const on = goOn; goOn = true; return d.work.back({ ...with1(r, signal), to: r.to!, version: r.version!, goOn: on }); });
