@@ -789,8 +789,13 @@ try {
     m.keepNow(S.UNSAVED_PREFIX + J(["browser", "/note.txt"]), { text: "n".repeat(530_000), base: null });
     m.keepNow(S.UNSAVED_PREFIX + J(["browser", "/short.txt"]), { text: "n", base: null });
     const inTabs = Object.keys(sessionStorage).length, said = m.filesUnsaved();
-    S.forgetKept();
-    ok(inTabs === 1 && J(said) === J(["note.txt", "short.txt"]) && !Object.keys(sessionStorage).length, "the keeper: an account's text that only the tab has room for is named before it's removed, as a short one is", { inTabs, said, left: Object.keys(sessionStorage) });
+    // (nobody pressed Sign out, then another account signs out: both stay. Then that account's own sign-out)
+    const left = () => Object.keys(sessionStorage).filter((k) => k.startsWith(S.UNSAVED_PREFIX)).length + Object.keys(localStorage).filter((k) => k.startsWith(KEPT) && /note|short/.test(k)).length, all = left();
+    S.forgetKept(); const still = [left()];
+    S.forgetKept(undefined, false, undefined, true, { of: null, hash: "another account" }); still.push(left());
+    S.forgetKept(undefined, false, undefined, true, { of: null, hash: "an account" });
+    ok(inTabs === 1 && J(said) === J(["note.txt", "short.txt"]) && all === 2 && J(still) === "[2,2]", "the keeper: an account's text that only the tab has room for is named, as a short one is, and both stay where nobody pressed Sign out or another account signs out", { inTabs, said, all, still });
+    ok(!left(), "the keeper: …and both go as that account signs out", Object.keys(sessionStorage));
   }
 } catch (e) { ok(false, "the run threw", String(e?.stack ?? e).slice(0, 900)); }
 finally { await end(); }

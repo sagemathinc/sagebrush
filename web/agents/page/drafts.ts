@@ -7,7 +7,7 @@ import { follow, mend, readKept, writeKept } from "./kept-together";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
-import { DRAFTS_AT_KEY, DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, DRAFT_OF, draftFor, draftMark, isHostChat, isNewHostChat, othersApart, ownerNow, tabOwner } from "../../workspace/hostlink/sign-out";
+import { DRAFTS_AT_KEY, DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, DRAFT_OF, draftFor, draftMark, isHostChat, isNewHostChat, othersApart, ownerNow, tabOwner, wordsHiddenLong } from "../../workspace/hostlink/sign-out";
 import { inserting } from "../../workspace/agent-chat/insert";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
@@ -302,7 +302,7 @@ const ofHost = (id: string) => isNewHostChat(id) || isHostChat(id);
 const EARLY_DAYS = 30, of = typeof localStorage === "undefined" ? "" : ownerNow() ?? "";
 const readEarly = (text?: string | null): Early[] => {
   // (this browser's own chats' words wait as long as their drafts do)
-  try { const v = JSON.parse((text === undefined ? readKept(HOST_EARLY) : text) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && ((!!e.chat && !ofHost(e.chat)) || e.at > Date.now() - EARLY_DAYS * 86_400_000)) : []; } catch { return []; }
+  try { const v = JSON.parse((text === undefined ? readKept(HOST_EARLY) : text) ?? "[]"); return Array.isArray(v) ? v.filter((e) => e && [e.chat, e.page, e.of, e.text].every((x) => typeof x === "string") && ((!!e.chat && !ofHost(e.chat)) || (e.of ? !wordsHiddenLong(e.at, e.of) : e.at > Date.now() - EARLY_DAYS * 86_400_000))) : []; } catch { return []; }
 };
 // (storage that is full keeps nothing new: they're in the box, as any draft then)
 const writeEarly = (l: Early[], from: string | null) => { try { writeKept(HOST_EARLY, JSON.stringify(l), from); } catch {} };

@@ -93,6 +93,32 @@ export const signedInHere = (): string | null => get(SIGNED_IN_KEY);
 export const signedInSince = (): number => turns().at(-1)?.read ?? 0;
 /** Whether another account than the one that is in now was ever signed in here. */
 export const othersEver = (): boolean => { const who = signedInHere(); return turns().some((t) => t.who !== "" && t.who !== who); };
+const HIDDEN_KEY = "sagebrush-hidden-since", HIDDEN_DAYS = 30;
+/** Since when what `who` typed here and nothing else has is out of sight, or 0 while it isn't. `here`: whether that account is in
+ *  now. `left`: when it was last in, where that's known; else the first look that finds it so is the day it began. */
+function hiddenSince(who: string, here: boolean, left = 0): number {
+  const now = Date.now();
+  let days: Record<string, number> = {};
+  try { const v = JSON.parse(get(HIDDEN_KEY) ?? "{}"); if (v && typeof v === "object" && !Array.isArray(v)) days = v; } catch {}
+  const was = typeof days[who] === "number" && days[who] <= now ? days[who] : 0;
+  if (here ? days[who] !== undefined : !was) {
+    if (here) delete days[who]; else days[who] = now;
+    // (of those gone long ago, nothing is left here)
+    put(HIDDEN_KEY, JSON.stringify(Object.fromEntries(Object.entries(days).filter(([, t]) => typeof t === "number" && t > now - 3 * HIDDEN_DAYS * 86_400_000))));
+  }
+  return here ? 0 : Math.max(was || (left && left <= now ? left : now), left <= now ? left : 0);
+}
+/** Whether a text typed at `at` has been out of sight for its 30 days: they count from when it was hidden, or typed if that's
+ *  later, and none of them runs while its account is in. `who`, `here`, `left` as above. */
+export function hiddenLong(at: number, who: string, here: boolean, left?: number): boolean {
+  const since = hiddenSince(who, here, left);
+  return since > 0 && Math.max(at, since) <= Date.now() - HIDDEN_DAYS * 86_400_000;
+}
+/** The same of an account by its hash, as the files of this browser have it. */
+export function hiddenLongOf(at: number, hash: string): boolean {
+  const now = signedInHere(), l = turns();
+  return hiddenLong(at, hash, now === hash || now === null, l.findLast((t) => t.who === hash)?.to ?? 0);
+}
 /** What is made here from this time on is undecided: a page asked for the account and has no answer yet (Infinity: none). */
 export const unreadSince = (): number => unread()?.first ?? Infinity;
 

@@ -67,7 +67,7 @@ const chunk = async () => ({ removeBrowser, DeviceKeys: { load: async () => (loc
 const repo = { loadIndex: async () => {}, snapshot: async () => ({}), list: async (_, d) => drive[d] ?? [], read: async (_, p, fetch) => { await fetch("data/a"); await fetch("data/b"); return new TextEncoder().encode(p); } };
 const keys = new DriveKeys({ account: "a", core: { openWithKey: async () => repo }, client: { ownVolume: async () => "v", head: async () => ({ index: [], snapshot: "s" }), read }, chunk });
 const mf = { view: { state: "locked", need: "unseen", pending: 0, conflicts: [] }, sync: null, onChange: (f) => (f(mf.view), () => {}), unlock: async () => true, recheck: async () => {} };
-window.ui = new KeysUI(mf, keys);
+window.ui = new KeysUI((window.mf = mf), keys);
 keys.use(device);
 Object.assign(window, { keys, others });
 window.dlg = () => document.querySelector("dialog.mfk[open]");
@@ -579,6 +579,20 @@ try {
     return { yes: await go(true), no: await go(false), asks };
   })()`);
   ok(out.yes === false && out.no === true && out.asks.length === 1 && /begun here, may still finish/.test(out.asks[0]), "a sign-out where My files isn't open says that what was begun here may still finish, and only then", out);
+
+  // ---- a sign-out that deletes the copies, but for files with something typed that isn't in them
+  for (const [open, typed, want] of [[[], ["/paper.tex"], ["This file stays in this browser: what was last typed in it isn't saved in it yet. Once you're signed in here again, open it to go on.", "paper.tex"]],
+    [["/Plan.board.json"], ["/paper.tex"], ["This file is still open in a tab. What was typed there last and isn't saved yet is deleted.", "click outside the note", "Plan", "paper.tex"]], [["/Plan.board.json"], [], ["isn't saved yet is deleted"]], [[], [], null]]) {
+    await P.ev(`(mf.clear = async () => ({ done: true, wiped: 1, kept: 1, open: ${J(open)}, typed: ${J(typed)} }), window.end = null, void ui.signOut(0).then((x) => { window.end = x; }), true)`); await has("Sign out?"); await press("Sign out");
+    if (want) {
+      await has("isn't saved"); const t = await P.ev(`dlg().innerText`);
+      ok(want.every((w) => t.includes(w)) && (typed.length > 0 || !/stays? in this browser/.test(t)), `a sign-out with ${open.length} open and ${typed.length} closed: each named, and what becomes of its last words`, t);
+      await press("Sign out");
+    }
+    await P.until(`window.end === true`, 5000).catch(() => {});
+    ok((await P.ev(`window.end`)) === true, `…and it goes on to sign out${want ? "" : ": with nothing of the kind, nothing is asked"}`);
+    await gone();
+  }
 
   // ---- two tabs of an iPhone's browser, the account's only one, which doesn't know whether the code was saved
   const Q = await B.tab();
