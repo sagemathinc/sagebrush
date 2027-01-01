@@ -35,7 +35,7 @@ function check(file) {
   // (in the ⋯ menu, as a menu item: between its opening tag and its close)
   const menu = html.match(/<div id="moremenu"[\s\S]*?<\/div>/)?.[0] ?? "";
   ok(tag !== "" && menu.includes(tag), `inside: ${file}: #supportlink is inside #moremenu`);
-  ok(/<a\b[^>]*id="supportlink"[^>]*>Support: help@sagemath\.com<\/a>/.test(html), `address: ${file}: #supportlink shows the address`);
+  ok(/<a\b[^>]*id="supportlink"[^>]*><span>Support: help@sagemath\.com<br><small>Never send your recovery code\.<\/small><\/span><\/a>/.test(html), `address: ${file}: #supportlink shows the address, and says never to send the recovery code`);
   // (a link that opens a new tab says so to a screen reader, in the page's own visually hidden .sr class)
   for (const [id, label] of [["howruns", "How cells run"]]) {
     const body = html.match(new RegExp(`<a\\b[^>]*id="${id}"[^>]*>([\\s\\S]*?)</a>`))?.[1] ?? null;

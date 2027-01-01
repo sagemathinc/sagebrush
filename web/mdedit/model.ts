@@ -53,6 +53,22 @@ export class Model {
     if (texty(L)) walk(this.inl(L));
     return o;
   }
+  // A rich selection may start or end on either side of invisible markup.
+  // Cross one delimiter of a fully selected mark and the other goes with it.
+  // Leave a selection of just the contents alone. Work from nested marks out.
+  balanceSelection() {
+    let s = this.lo, e = this.hi;
+    if (s === e) return;
+    for (const n of this.marksAt(s).reverse()) {
+      if (s === n.os && e >= n.e) s = n.s;
+      else if (s === n.cs && e > n.e) s = n.e;
+    }
+    for (const n of this.marksAt(e).reverse()) {
+      if (e === n.cs && s <= n.s) e = n.e;
+      else if (e === n.os && s < n.s) e = n.s;
+    }
+    [this.a, this.f] = this.a < this.f ? [s, e] : [e, s];
+  }
   /** The nearest place a caret can be: never inside a marker, a prefix or a picture. */
   snap(p) {
     const L = this.leafAt(Math.max(0, Math.min(p, this.T.length)));

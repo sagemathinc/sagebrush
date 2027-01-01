@@ -189,6 +189,8 @@ function answersWhich(thread: Thread, turn: Turn): string {
   }
   return "";
 }
+/** Whether a later turn of the chat was answered: what stopped `turn` (a sign-in) is over, and asks nothing any more. */
+export const answeredSince = (thread: Thread, turn: Turn): boolean => thread.entries.slice(thread.entries.indexOf(turn) + 1).some((e) => e.kind === "turn" && e.outcome === "completed");
 export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement {
   const div = document.createElement("div");
   div.className = "turn";
@@ -278,7 +280,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
   if (older) parts.push(`<div class="model-prep">${older} is being installed there. Send your message again in a minute.</div>`);
   else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
-  else if (turn.error?.signIn) parts.push(`<div class="turn-error">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its computer")}.${turn.error.waits && rt && !rt.says ? " Your message waits until it is." : ""}</div>`);
+  else if (turn.error?.signIn) parts.push(`<div class="turn-error${answeredSince(thread, turn) ? " past" : ""}">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its computer")}.${turn.error.waits && rt && !rt.says ? " Your message waits until it is." : ""}</div>`);
   else if (turn.error) parts.push(`<div class="turn-error">${esc((h.next && creditWords(turn.error)) || errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);

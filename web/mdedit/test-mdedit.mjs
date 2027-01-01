@@ -214,6 +214,32 @@ if (!part || part === "source") {
   await src("in code nothing is bold", "```\nx ‹y› z\n```", S("strong"), "```\nx ‹y› z\n```");
   await pg.evaluate(() => { __me.editor.o.ask = async () => "https://a.b/c"; });
   await src("link", "a ‹word› b", S("link"), "a [word](https://a.b/c)¦ b"); await src("link, nothing selected", "a ¦", K("Control+k"), "a [https://a.b/c](https://a.b/c)¦");
+  await pg.evaluate(() => __me.editor.setRaw(false));
+  await t("a leading space with bold", "a‹ red› b", ["Control+b", "Control+Shift+m", "~X", "Control+Shift+m"], "aX¦ b");
+  await t("the space between two marks", "**red‹** [›blue](url)", ["Control+Shift+m", "~X", "Control+Shift+m"], "**red**X¦[blue](url)");
+  // A space selected with a styled word takes just one delimiter into the range.
+  // Switching views must include its partner too, whichever end the person moved.
+  for (const [left, right] of [["**", "**"], ["*", "*"], ["`", "`"], ["~~", "~~"], ["[", "](url)"], ["[**", "**](url)"]]) {
+    for (const before of [true, false]) for (const back of [false, true]) for (const source of [false, true]) {
+      const text = "a " + left + "red" + right + " b", word = text.indexOf("red");
+      const lo = before ? 1 : word, hi = before ? word + 3 : text.length - 1;
+      await pg.evaluate(({ text, lo, hi, back, source }) => {
+        const e = __me.editor;
+        e.setRaw(source); e.load(text); e.focus();
+        if (source) { e.ta.setSelectionRange(lo, hi, back ? "backward" : "forward"); e.readRaw(); }
+        else e.go(back ? hi : lo, back ? lo : hi);
+      }, { text, lo, hi, back, source });
+      await keys("Control+Shift+m");
+      const range = await pg.evaluate(() => {
+        const { ta, m } = __me.editor;
+        return ta ? [ta.selectionStart, ta.selectionEnd, ta.selectionDirection === "backward"] : [m.lo, m.hi, m.f < m.a];
+      });
+      await keys("~X");
+      const name = [source ? "to rich" : "to source", left, before ? "leading" : "trailing", back ? "backward" : "forward"].join(" ");
+      eq(name, range + " " + await val(), [before ? 1 : 2, text.length - (before ? 2 : 1), back] + (before ? " aX¦ b" : " a X¦b"));
+    }
+  }
+  await pg.evaluate(() => __me.editor.setRaw(false));
   // the menu itself
   const n = () => pg.evaluate(() => document.querySelectorAll(".me-menu, .me-colors").length), on = () => pg.evaluate(() => document.activeElement?.dataset?.k ?? (document.activeElement === (__me.editor.ta ?? __me.editor.c) ? "text" : "other"));
   await pg.evaluate(() => { window.__keys = []; addEventListener("keydown", (e) => window.__keys.push(e.key)); });

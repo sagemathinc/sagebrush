@@ -23,6 +23,7 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string, res
   d.className = `conn ${dot}`;
   const s = document.createElement("small");
   s.textContent = small;
+  who.toggleAttribute("data-choose", name === "Choose an agent"); // (that much of it stays beside a long name of the chat)
   // (the same words stay as they are: a press under way on them is a click still)
   const to = (...parts: (Node | string)[]) => { const now = document.createElement("span"); now.append(...parts); if (now.innerHTML !== who.innerHTML) who.replaceChildren(...now.childNodes); };
   if (!rest || late) { to(d, ...(name ? [name + " "] : []), s); return; }
@@ -37,6 +38,7 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string, res
 const LONGEST = "medium";
 let held: { whose: string; model: string; width: number } | null = null, heldFor = "";
 function holdWidth(who: HTMLElement, whose: string, model: string, rest: string) {
+  if (innerWidth <= 900) whose += `\n${who.dataset.chat ?? ""}`; // (a narrow one names the chat too)
   const now = JSON.stringify([whose, rest, who.textContent, innerWidth]);
   if (now === heldFor) return;
   if (held && (held.whose !== whose || (held.model && model && held.model !== model))) held = null;
@@ -94,6 +96,7 @@ export function renderHeader() {
   if (on) who.title = `${on.agent}${on.lacks ? ` · ${on.lacks}` : on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || otherTabLive || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
+  if (!waits) who.removeAttribute("data-choose"); // (whoText's: not every line is written by it)
   if (!waits && !on) { who.title = ""; who.style.width = ""; held = null; heldFor = ""; }
   if (waits) {
     // (as it is)

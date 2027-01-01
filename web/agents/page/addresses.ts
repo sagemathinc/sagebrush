@@ -218,6 +218,7 @@ function start() {
   // (@ in the composer: the files menu)
   const box = document.getElementById("editor");
   if (box) atMenu = mountAtMenu(box, {
+    agents: () => hostAgents?.agentsFor(current().id) ?? [],
     first: () => {
       const out = openHere().filter((f) => !gone.has(f.text));
       for (const t of new Set(recentFiles().map(known))) {

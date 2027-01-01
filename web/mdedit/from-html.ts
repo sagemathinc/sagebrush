@@ -1,5 +1,6 @@
 // Formatted text pasted from another page, as Markdown. The HTML is read in an inert document: nothing in it runs or loads.
-export function fromHtml(html) {
+// `always`: also where nothing in it is formatted (else that gives ""), and a formula shown by itself stays one.
+export function fromHtml(html, always = false) {
   const body = new DOMParser().parseFromString(html, "text/html").body;
   let rich = false, cell = false, inLink = false;
   // (characters that no text has, for what is settled at the end: START, a "#" or "- " here would start a block at a line's
@@ -36,7 +37,7 @@ export function fromHtml(html) {
       let end = 0; // (a space at its end goes, "\\ " too, however many, and a lone backslash: no "$" ends a formula after one)
       for (const m of r.matchAll(/\\[\s\S]|[^\\\s]+|\\|\s+/g)) if (!/^\\?\s*$/.test(m[0])) end = m.index + m[0].length;
       r = r.slice(0, end).trim();
-      return r && `$${r}$`; } }
+      return r && (always && n.classList.contains("display") ? `$$${r}$$` : `$${r}$`); } }
     if (BLOCK.test(t)) return "\n\n" + block(n) + "\n\n";
     return inl(n);
   }
@@ -57,12 +58,13 @@ export function fromHtml(html) {
     const o = [];
     let run = "";
     const flush = () => { const t = run.replace(/\n{3,}/g, "\n\n").trim(); if (t) o.push(t); run = ""; };
-    for (const c of n.childNodes) if (c.nodeType === 1 && BLOCK.test(c.tagName)) { flush(); const b = block(c).trim(); if (b) o.push(b); } else run += one(c);
+    // (a formula shown by itself: a block, read whole)
+    for (const c of n.childNodes) if (c.nodeType === 1 && c.matches("div.math")) { flush(); const f = one(c); if (f) o.push(f); } else if (c.nodeType === 1 && BLOCK.test(c.tagName)) { flush(); const b = block(c).trim(); if (b) o.push(b); } else run += one(c);
     flush();
     return o.join(tight && o.length === 2 && /^([-*]|\d+\.) /.test(o[1]) ? "\n" : "\n\n");
   }
   const md = settle(all(body)).split("\n").map((l) => { let e = l.length; while (e && (l[e - 1] === " " || l[e - 1] === "\u00a0")) e--; return l.slice(0, e); }).join("\n").replace(/\\\n(?=\n|$)/g, "\n").trim();
-  return rich ? md.replaceAll(KEEP, "") : "";
+  return rich || always ? md.replaceAll(KEEP, "") : "";
 }
 
 // The ends of bold, italic and struck out text as "**", "*", "~~", or as tags where those wouldn't be read as such ("**(a)**b",

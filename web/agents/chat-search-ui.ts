@@ -12,6 +12,7 @@
 //     listed says how many more it has on its own line, and another goes below. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
+import { byRank } from "../workspace/agent-name";
 import { isNamed } from "../workspace/agent-chat/title";
 import { untilLetGo } from "../workspace/agent-chat/held-key";
 import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchField, type SearchOptions } from "../workspace/agent-chat/search";
@@ -45,20 +46,26 @@ function style() {
   .top button.sb-find-btn:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink); }
   .sb-cs-btn { border: 0; background: transparent; color: var(--muted); padding: 3px 6px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; }
   .sb-cs-btn:hover, .sb-cs-btn[aria-expanded="true"] { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink); }
-  .sb-cs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; min-height: 0; flex: 1 1 auto; }
+  .sb-cs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; flex: none; } .sb-cs-whole { min-height: 0; flex: 1 1 auto; }
+  .sb-cs:not(.sb-cs-whole) > :is(.sb-cs-status, .sb-cs-results):empty { margin-top: -6px; }
   #threads[hidden] { display: none !important; }
   .sb-cs[hidden] { display: none; }
-  .sb-cs-row { display: flex; gap: 4px; align-items: center; }
+  .sb-cs-row { display: flex; flex: none; gap: 4px; align-items: center; }
   .sb-cs-row input[type=search] { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   .sb-cs-row select { font: inherit; font-size: 12.5px; max-width: 100%; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 4px; }
   .sb-cs-row button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 7px; cursor: pointer; }
   .sb-cs-row button[aria-pressed="true"] { background: var(--accent2); color: light-dark(#fff, #10140f); border-color: var(--accent2); }
+  .sb-cs-agents { flex: 0 1 auto; min-height: 60px; max-height: 60%; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+  .sb-cs-agents[hidden] { display: none; } .sb-cs-agents .sb-cs-hit b, .sb-cs-agents .sb-cs-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-cs-agents .sb-cs-all { color: var(--accent2); }
   .sb-cs-status { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 1px; flex: none; max-height: 78px; overflow: auto; }
   .sb-cs-results { display: flex; flex-direction: column; gap: 8px; overflow: auto; scrollbar-gutter: stable; flex: 1 1 auto; min-height: 0; }
   .sb-cs-group { flex: none; border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
   .sb-cs-status div { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sb-cs-ghead { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 20px; font-weight: 600; padding: 5px 8px; background: light-dark(rgba(0,0,0,.03), rgba(255,255,255,.0405)); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .sb-cs-ghead > b { flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; } .sb-cs-ghead:has(> b) { flex-wrap: wrap; gap: 0 6px; }
   .sb-cs-ghead > span { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
+  .sb-cs-ghead > b ~ span { flex: 1 1 0; font-weight: 400; } .sb-cs-ghead > b ~ small { max-width: 50%; }
   .sb-cs-ghead small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--muted); }
   .sb-cs-ghead button { all: unset; flex: none; margin-left: auto; font-size: 12px; font-weight: 400; color: var(--accent2); cursor: pointer; padding: 0 3px; border-radius: 4px; }
   .sb-cs-ghead button:hover { text-decoration: underline; } .sb-cs-ghead button:focus-visible { outline: 2px solid var(--accent2); }
@@ -285,10 +292,10 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const ask = (mine: Asked, go: boolean) => {
     // (asked for by the person while it's on its way: gone to as it comes)
     if (go) mine.go = true;
-    if (mine.asking) return;
-    mine.asking = true;
     // (as it loads, matches come one by one: which is the one to go to is known once it's all here)
     if (!hits.length && o.lacking?.()) lost = true;
+    if (mine.asking) return;
+    mine.asking = true;
     // (a moment later: a person still typing asks once)
     setTimeout(async () => {
       const all = far === mine ? o.lacking?.() : null, no = await all?.load().catch(() => "it failed");
@@ -579,7 +586,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
 // ======== search chats
 
 /** A title belongs to the chat itself, outside the messages searched by Find in this chat. */
-type ChatField = SearchField | { kind: "title"; field: "title"; text: string; entry: ""; time: 0; part?: never; key?: never };
+type ChatField = SearchField | { kind: "title"; field: "title" | "name"; text: string; entry: ""; time: 0; part?: never; key?: never };
 
 /** A result: a field of a chat with a match (its first match's snippet, how many: `more`, at least that many). `part`:
  *  where this browser has the chat; `piece`: which part of a message a steer split (0: the first); `seq`: its event's
@@ -595,10 +602,13 @@ export interface SearchPlace {
   name: string;
   /** what this browser has of its chats, searched now */
   here(query: string, o: SearchOptions): Found;
-  /** its chats found by name, as they're named now: a name that only repeats a message isn't one, once that's known */
-  names(query: string, o: SearchOptions): Found;
+  /** its chats found by name, as they're named now: a name that only repeats a message isn't one, once that's known.
+   *  `only`: of these chats, and then all there is */
+  names(query: string, o: SearchOptions, only?: Set<string>): Found;
   /** what its chats are called now, by id: of those that are known to be there */
   titles(): Map<string, string>;
+  /** the names of their agents for messages, with the @, by the chat's id */
+  called?(): Map<string, string>;
   /** what's kept of them read for that, from now on: null once it is */
   ready(): Promise<void> | null;
   /** it couldn't be reached when last tried */
@@ -626,9 +636,13 @@ export interface ChatsSearchOptions {
   closed?(): void;
   /** Close this search once its hit opens, if the person hasn't started another search meanwhile. */
   open(h: OpenHit, closeSearch: () => void): void | Promise<void>;
+  /** the agents that what's typed finds, the nearest first, by their names and where they are */
+  agents?(typed: string): { id: string; name: string; note: string }[];
+  /** one of them shown (false: it couldn't be) */
+  openAgent?(id: string): Promise<boolean>;
 }
 
-const PER_CHAT = 50, PER_FIELD = 1000;
+const /** so many agents are listed before "more" */ AGENTS = 8, PER_CHAT = 50, PER_FIELD = 1000;
 /** Chats searched, each given by its texts: a result per field with a match (its first match's snippet, how many). `cut`:
  *  the chats with more results than their PER_CHAT here; `more`: there are results past these (a chat's, or past `max`). */
 export function searchFields(chats: Iterable<{ id: string; title: string; fields: Iterable<ChatField> }>, query: string, o: SearchOptions = {}, max = 300): Found {
@@ -652,6 +666,8 @@ export function searchFields(chats: Iterable<{ id: string; title: string; fields
   return { hits, cut, more: cut.size > 0 };
 }
 export const titleField = (text: string): ChatField => ({ kind: "title", field: "title", text, entry: "", time: 0 });
+/** …and its agent's name for messages, as it's written: @relay-tests */
+export const nameField = (handle: string): ChatField => ({ kind: "title", field: "name", text: `@${handle}`, entry: "", time: 0 });
 function* localFields(t: Thread): Generator<ChatField> {
   yield* fieldsOf(t);
   // A title the page made would repeat a message. Include the person's own, even before the first message.
@@ -665,7 +681,7 @@ export const searchLocal = (threads: Thread[], query: string, o: SearchOptions =
 /** Where a search looked (this browser, or a host) and what it found there. */
 type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement; away?: boolean; /** its line said again, by what's listed of it now */ tell?: () => void; /** the chats known to have been there since the search began */ known: Set<string> };
 /** A chat's results as listed; `later`: those that came after it was. */
-type Group = { src: Source; chat: string; title: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
+type Group = { src: Source; chat: string; title: string; /** its agent's @name */ called?: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
 
 export interface ChatsSearch {
   /** scope: "all", "browser" or a host's id */
@@ -679,15 +695,15 @@ export interface ChatsSearch {
 
 const ago = (t: number) => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
 const NONE = { off: "offline", old: "older version without search", slow: "didn't answer", long: "too many words", failed: "couldn't search" } as const;
-const FIELD_WORD: Record<ChatField["field"], string> = { title: "title", text: "", summary: "tool", body: "tool output" };
+const FIELD_WORD: Record<ChatField["field"], string> = { title: "title", name: "name", text: "", summary: "tool", body: "tool output" };
 
 export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   style();
-  const btn = iconButton("sb-cs-btn", "Search chats (Ctrl+Shift+F)", "Search chats");
+  const btn = iconButton("sb-cs-btn", "Find an agent, or words in the chats (/ or Ctrl+Shift+F)", "Search chats");
   btn.setAttribute("aria-expanded", "false");
   // (at the end: a button that comes later, once a host is there, comes before it and doesn't move it)
   o.head.append(btn);
-  const input = el("input", { type: "search", placeholder: "Search chats", spellcheck: false, autocomplete: "off" });
+  const input = el("input", { type: "search", placeholder: "Agent, or words in chats", spellcheck: false, autocomplete: "off" });
   input.setAttribute("aria-label", "Search chats");
   const scope = el("select");
   scope.setAttribute("aria-label", "Where to search");
@@ -710,9 +726,12 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   caseB.setAttribute("aria-pressed", "false"); wordB.setAttribute("aria-pressed", "false");
   const status = el("div", { cls: "sb-cs-status" });
   status.setAttribute("role", "status");
-  const results = el("div", { cls: "sb-cs-results" });
-  const box = el("div", { cls: "sb-cs", hidden: true }, el("div", { cls: "sb-cs-row" }, input, closeB), el("div", { cls: "sb-cs-row" }, scope, caseB, wordB), status, results);
+  const results = el("div", { cls: "sb-cs-results" }), agents = el("div", { cls: "sb-cs-agents", hidden: true });
+  agents.setAttribute("aria-label", "Agents"); agents.setAttribute("role", "group");
+  const box = el("div", { cls: "sb-cs", hidden: true }, el("div", { cls: "sb-cs-row" }, input, closeB), agents, el("div", { cls: "sb-cs-row" }, scope, caseB, wordB), status, results);
   box.setAttribute("role", "search");
+  /** The list below, or what was found in its place: the box has the whole room only then, else just its own height. */
+  const listed = (yes: boolean) => { o.list.hidden = !yes; box.classList.toggle("sb-cs-whole", !yes); };
   o.body.prepend(box);
 
   const opts = { matchCase: false, wholeWord: false };
@@ -726,7 +745,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     const s = h.snippet;
     const b = el("button", { type: "button", cls: "sb-cs-hit" },
       s.text.slice(0, s.start), el("mark", { textContent: s.text.slice(s.start, s.end) }), s.text.slice(s.end),
-      el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", h.field === "title" ? "" : ago(h.t)].filter(Boolean).join(" · ") }));
+      el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", h.kind === "title" ? "" : ago(h.t)].filter(Boolean).join(" · ") }));
     b.dataset.entry = h.entry;
     b.onclick = async () => {
       // (its place may have to be read from its host first)
@@ -740,7 +759,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   /** A group's results and its heading: the chat, its host, and how many came later (a press shows them). */
   const drawGroup = (g: Group) => {
     const { src } = g, title = g.title || "Chat";
-    const head = el("div", { cls: "sb-cs-ghead", title: src.id === "browser" ? title : `${title} · ${src.name}` }, el("span", { textContent: title }));
+    const name = g.called && g.called !== `@${title}` ? g.called : "";
+    const head = el("div", { cls: "sb-cs-ghead", title: [name, title, ...(src.id === "browser" ? [] : [src.name])].filter(Boolean).join(" · ") }, ...(name ? [el("b", { textContent: name })] : []), el("span", { textContent: title }));
     if (src.id !== "browser") head.append(el("small", { textContent: `· ${src.name}` }));
     if (src.cut.has(g.chat)) head.append(el("small", { textContent: src.id === "browser" ? `· the first ${g.hits.length}` : `· ${g.hits.length + g.later.length}+` }));
     if (g.later.length) {
@@ -760,7 +780,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   /** What was found in a place joins the list: nothing that's in it moves. A chat's later results are counted on its own
    *  line; chats not listed yet go below, the one with the newest result first. */
   const join = (found: { src: Source; r: Found }[]) => {
-    const fresh = new Map<string, Group>(), changed = new Set<Group>();
+    const fresh = new Map<string, Group>(), changed = new Set<Group>(), called = new Map(places().map((p) => [p.id, p.called?.()]));
     for (const { src, r } of found) {
       for (const c of r.cut) src.cut.add(c);
       src.more ||= r.more;
@@ -776,7 +796,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
           else {
             const box = el("div", { cls: "sb-cs-group" });
             box.dataset.chat = h.chat; box.dataset.source = src.id;
-            fresh.set(k, { src, chat: h.chat, title: h.title, box, hits: [h], later: [] });
+            fresh.set(k, { src, chat: h.chat, title: h.title, called: called.get(src.id)?.get(h.chat), box, hits: [h], later: [] });
           }
         }
         src.hits.push(h);
@@ -784,7 +804,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     }
     for (const g of changed) drawGroup(g);
     const newest = (g: Group) => g.hits.reduce((t, h) => Math.max(t, h.t), 0);
-    for (const [k, g] of [...fresh].sort((a, b) => newest(b[1]) - newest(a[1]))) { groups.set(k, g); drawGroup(g); results.append(g.box); }
+    // (an agent found by its name is what was looked for: first, the one called just that, then those whose name begins so)
+    const nameOf = (g: Group) => g.hits.find((h) => h.field === "name")?.snippet.text.slice(1) ?? "", nearer = byRank(query);
+    for (const [k, g] of [...fresh].sort(([, a], [, b]) => { const x = nameOf(a), y = nameOf(b); return (x && y ? nearer(x, y) : +!!y - +!!x) || newest(b) - newest(a); })) { groups.set(k, g); drawGroup(g); results.append(g.box); }
   };
 
   /** A host's results joined by its chats' names as they are now, which may have come, changed or gone since the search
@@ -794,17 +816,19 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     for (const id of titles.keys()) src.known.add(id);
     for (const [k, g] of groups) if (g.src === src && gone(g.chat)) { g.box.remove(); groups.delete(k); src.cut.delete(g.chat); }
     src.hits = src.hits.filter((h) => !gone(h.chat));
-    const named = p.names(query, opts), now = new Set(named.hits.map((h) => `${h.chat}\n${h.title}`)), stale = (h: ChatHit) => h.field === "title" && !now.has(`${h.chat}\n${h.title}`);
-    // (more names than are listed: which of them went isn't known)
-    const less = named.more ? [] : [...groups.values()].filter((g) => g.src === src && [...g.hits, ...g.later].some(stale));
+    // (the names of the chats listed, each looked at itself: what's found of all of them ends somewhere)
+    const listed = new Set([...[...groups.values()].filter((g) => g.src === src).map((g) => g.chat), ...(r?.hits ?? []).map((h) => h.chat)]);
+    const named = p.names(query, opts), its = p.names(query, opts, listed), as = (h: ChatHit) => `${h.chat}\n${h.field}\n${h.field === "name" ? h.snippet.text : h.title}`, now = new Set(its.hits.map(as)), stale = (h: ChatHit) => h.kind === "title" && !now.has(as(h));
+    const less = [...groups.values()].filter((g) => g.src === src && [...g.hits, ...g.later].some(stale));
     if (less.length) src.hits = src.hits.filter((h) => !stale(h));
     for (const g of less) { g.hits = g.hits.filter((h) => !stale(h)); g.later = g.later.filter((h) => !stale(h)); if (!g.hits.length) g.hits = g.later.splice(0); g.box.replaceChildren(); }
     // (the names first, as each was before)
-    join([{ src, r: named }, ...(r ? [{ src, r: { ...r, hits: r.hits.filter((h) => !gone(h.chat) && (named.more || !stale(h))) } }] : [])]);
+    join([{ src, r: named }, { src, r: its }, ...(r ? [{ src, r: { ...r, hits: r.hits.filter((h) => !gone(h.chat) && !stale(h)) } }] : [])]);
     for (const g of less) if (g.hits.length) drawGroup(g); else { g.box.remove(); groups.delete(`${src.id}\n${g.chat}`); }
+    const called = p.called?.();
     for (const g of groups.values()) {
       const title = g.src === src ? titles.get(g.chat) : undefined;
-      if (title !== undefined && title !== g.title) { g.title = title; drawGroup(g); }
+      if (title !== undefined && (title !== g.title || called?.get(g.chat) !== g.called)) { g.title = title; g.called = called?.get(g.chat); drawGroup(g); }
     }
   };
 
@@ -838,13 +862,36 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     setTimeout(() => { if (now()) void ask(); }, 120);
   };
 
+  /** The agents what's typed finds, at each letter, with nothing asked of a host. */
+  let allOf = "";
+  const drawAgents = () => {
+    const typed = input.value, l = scope.value === "all" ? o.agents?.(typed) ?? [] : [], n = allOf === typed || l.length <= AGENTS + 1 ? l.length : AGENTS;
+    agents.hidden = !l.length;
+    // (one that stays as it is stays in the page too: it may be pressed just now, or have the focus)
+    const had = new Map([...agents.children].map((b) => [(b as HTMLElement).dataset.is, b as HTMLElement]));
+    const its = l.slice(0, n).map((a) => {
+      const is = JSON.stringify([a.id, a.name, a.note]), was = had.get(is);
+      if (was) return was;
+      const b = el("button", { type: "button", cls: "sb-cs-hit" }, el("b", { textContent: a.name }), el("span", { cls: "sb-cs-meta", textContent: a.note }));
+      b.dataset.agent = a.id; b.dataset.is = is; b.title = `${a.name}\n${a.note}`;
+      b.onclick = async () => { if (await o.openAgent?.(a.id)) { input.value = ""; api.close(); } };
+      return b;
+    });
+    if (n < l.length) {
+      const is = `${l.length - n} more`, more = had.get(is) ?? el("button", { type: "button", cls: "sb-cs-hit sb-cs-all", textContent: is, onclick: () => { allOf = input.value; drawAgents(); (agents.children[AGENTS] as HTMLElement | undefined)?.focus(); } });
+      more.dataset.is = is; its.push(more);
+    }
+    for (const b of had.values()) if (!its.includes(b)) b.remove();
+    its.forEach((b, at) => { if (agents.children[at] !== b) agents.insertBefore(b, agents.children[at] ?? null); });
+  };
   const run = () => {
+    drawAgents();
     query = input.value;
     asked++;
     sources = []; groups = new Map();
     results.replaceChildren(); status.replaceChildren();
-    if (!query.trim()) { o.list.hidden = false; return; }
-    o.list.hidden = true;
+    if (!query.trim()) { listed(true); return; }
+    listed(false);
     scopes();
     // (every place at once: this browser's chats, and what it keeps of each host's; the first drawing is all of them, the
     //  chat with the newest result first)
@@ -861,11 +908,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
 
   let typing: ReturnType<typeof setTimeout> | undefined;
   // (the words as they were, changed and back: what was found stays, a result being pressed too)
-  input.oninput = () => { clearTimeout(typing); typing = setTimeout(now, 150); };
+  // (none left: the results go at once, as the list is there again)
+  input.oninput = () => { drawAgents(); const none = !input.value.trim(); listed(none); clearTimeout(typing); if (none) now(); else typing = setTimeout(now, 150); };
   input.onkeydown = (e) => {
     // (never the Enter or the arrows of an input method choosing a word)
     if (e.isComposing) return;
-    if (e.key === "Enter") { e.preventDefault(); clearTimeout(typing); run(); }
+    // (the nearest agent; none: the words are searched for)
+    if (e.key === "Enter") { e.preventDefault(); clearTimeout(typing); const first = agents.querySelector<HTMLElement>("[data-agent]"); if (first && !agents.hidden) first.click(); else run(); }
   };
   /** What was typed searched for at once, unless it has been. */
   const now = () => { clearTimeout(typing); if (input.value !== query) run(); };
@@ -875,10 +924,10 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     // (from any of its buttons too, as ✕'s title says)
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); api.close(); return; }
     const down = e.key === "ArrowDown", from = e.target as HTMLElement;
-    if ((!down && e.key !== "ArrowUp") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !(from === input || results.contains(from))) return;
+    if ((!down && e.key !== "ArrowUp") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !(from === input || results.contains(from) || agents.contains(from))) return;
     e.preventDefault();
     if (from === input) now();
-    const hits = [...results.querySelectorAll<HTMLElement>(".sb-cs-hit")];
+    const hits = [...(agents.hidden ? [] : agents.querySelectorAll<HTMLElement>(".sb-cs-hit")), ...results.querySelectorAll<HTMLElement>(".sb-cs-hit")];
     const at = from === input ? -1 : hits.findIndex((h) => h === from || !!(h.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_PRECEDING));
     // (from a chat's "3 more", in its heading: `at` is the result just below it)
     const to = from === input || hits[at] === from ? at + (down ? 1 : -1) : down ? at : at - 1;
@@ -893,6 +942,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   btn.onclick = () => (box.hidden ? api.open() : api.close());
   addEventListener("keydown", (e) => {
     if (e.defaultPrevented || e.altKey || !(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== "f") return;
+    e.preventDefault();
+    api.open();
+  });
+  // ("/" too, where nobody is typing)
+  document.addEventListener("keydown", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (e.key !== "/" || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !box.hidden || t?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), iframe, .xterm, [role=application]") || [...document.querySelectorAll("dialog[open], [role=dialog], [role=alertdialog]")].some((x) => x.checkVisibility())) return;
     e.preventDefault();
     api.open();
   });
@@ -919,11 +975,12 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       btn.setAttribute("aria-expanded", "false");
       clearTimeout(typing);
       asked++;
-      o.list.hidden = false;
+      listed(true);
       if (had) { btn.focus(); untilLetGo(); }
       o.closed?.();
     },
     placesChanged() {
+      if (!box.hidden) drawAgents();
       const now = new Set(["browser", ...places().map((p) => p.id)]);
       for (const [k, g] of groups) if (!now.has(g.src.id)) { g.box.remove(); groups.delete(k); }
       for (const s of sources) if (!now.has(s.id)) s.line.remove();

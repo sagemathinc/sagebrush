@@ -34,7 +34,12 @@ const shared = (part: string) => /^(project|host):(.+)$/.exec(part)?.[2];
 /** The order of a part's agents, if the person made one. (Nobody signed in here: only this browser's own.) */
 export const orderOf = (part: string): string[] | undefined => (shared(part) && copyHidden() ? undefined : all()[part]);
 
-type Row = { id: string; pinned?: boolean; /** when it was made */ created: number };
+/** A part that goes by its agents' names has this first in its order, before the one the person made by hand, if any. (A page
+ *  from before that shows the one made by hand.) */
+// (an id as the shared record takes them, which no agent has: theirs are 16 letters and digits)
+const NAMED = "by-name";
+export const namedOrder = (part: string) => orderOf(part)?.[0] === NAMED;
+type Row = { id: string; /** what it's called, for the order by name */ name?: string; pinned?: boolean; /** when it was made */ created: number };
 /** What each part had as the list was last made, by the latest activity. */
 const drawn = new Map<string, string[]>();
 /** A part's agents as the list has them: by the latest activity (`l`, as it comes), or as the person sorted them. */
@@ -42,6 +47,7 @@ export function arranged<T>(part: string, l: T[], of: (x: T) => Row): T[] {
   const order = orderOf(part);
   drawn.set(part, l.map((x) => of(x).id));
   if (!order) return l;
+  if (order[0] === NAMED) return l.map((x) => ({ x, r: of(x) })).sort((a, b) => Number(!!b.r.pinned) - Number(!!a.r.pinned) || (a.r.name ?? "").localeCompare(b.r.name ?? "", undefined, { numeric: true, sensitivity: "base" }) || (a.r.id < b.r.id ? -1 : 1)).map((y) => y.x);
   const at = new Map(order.map((id, i) => [id, i]));
   return l.map((x) => ({ x, r: of(x), i: at.get(of(x).id) ?? -1 }))
     .sort((a, b) => Number(!!b.r.pinned) - Number(!!a.r.pinned) || a.i - b.i || b.r.created - a.r.created || (a.r.id < b.r.id ? -1 : 1)).map((y) => y.x);
@@ -66,7 +72,7 @@ export function movedIn(order: string[] | undefined, ids: string[], id: string, 
 }
 /** One agent put elsewhere in a part. What takes that back, if nobody has changed it since. */
 export function place(part: string, ids: string[], id: string, to: Place): () => void {
-  const had = orderOf(part), was = all()[wasKey(part)], next = movedIn(had, ids, id, to);
+  const had = orderOf(part), was = all()[wasKey(part)], next = movedIn(had?.[0] === NAMED ? [...ids, ...had.slice(1).filter((x) => !ids.includes(x))] : had, ids, id, to);
   set(part, next);
   return () => { if (JSON.stringify(orderOf(part)) === JSON.stringify(next)) set(part, had ?? [], was); };
 }
@@ -77,6 +83,12 @@ export function byHand(part: string, /** as the list shows them (none: it's fold
   const was = all()[wasKey(part)], seen = new Set(rows), now = [...rows, ...(drawn.get(part) ?? []).filter((id) => !seen.has(id))];
   set(part, was ?? short(now, new Set(now)));
   return !was;
+}
+
+/** A part goes by its agents' names, or no longer: in the order the person made, else by the latest activity. */
+export function byName(part: string, on: boolean) {
+  const hand = (orderOf(part) ?? all()[wasKey(part)] ?? []).filter((x) => x !== NAMED);
+  set(part, on ? [NAMED, ...hand] : hand);
 }
 
 /** `was`: the order it had, for one that goes by the latest activity now. */

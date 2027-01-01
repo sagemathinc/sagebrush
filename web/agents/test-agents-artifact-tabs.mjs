@@ -63,7 +63,7 @@ try {
   await P.ev(`(document.querySelector('#all-arts-chat').click(), true)`);
   await P.until(`!!document.querySelector('dialog.arts-dlg[open]')`, 5000);
   const l5 = await P.ev(`[...document.querySelectorAll('dialog.arts-dlg[open] .arts-item')].map((b) => [b.dataset.art, b.textContent])`);
-  ok(l5.length === 3 && l5.every(([, t]) => /closed/.test(t)) && /src\/stats\.py/.test(l5[0][1]), "T5: All artifacts lists every artifact of the chat, closed ones said so", l5);
+  ok(l5.length === 3 && l5.every(([, t]) => /closed/.test(t)) && l5.map(([a]) => a).join() === "doc-eig,plot-code,stats-diff" && /src\/stats\.py/.test(l5[2][1]), "T5: All artifacts lists every artifact of the chat, the newest first, closed ones said so", l5);
   await P.ev(`(document.querySelector('dialog.arts-dlg[open] .arts-item[data-art="doc-eig"]').click(), true)`);
   await P.until(`document.querySelector('#artifacts .tab.on')?.dataset.tab === 'doc-eig'`, 5000).catch(() => {});
   ok(JSON.stringify(await tabs(P)) === '["doc-eig"]' && !(await P.ev(`!!document.querySelector('dialog.arts-dlg[open]')`)), "T5: choosing one opens it, its tab alone back", await tabs(P));

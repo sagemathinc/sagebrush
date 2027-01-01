@@ -160,7 +160,7 @@
     // (none of them is known: as many bars as there are chats, one at a first visit)
     if (!F.list) list.style.setProperty("--first-n", Math.max(1, titles.size));
     // (its files' button in the header: page/home.ts)
-    if (here && num(S.arts, 1, 1e5)) { $("#arts-top").textContent = `☰ Artifacts (${Math.round(S.arts)})`; $("#arts-top").hidden = false; }
+    if (here && num(S.arts, 1, 1e5)) { $("#arts-top").innerHTML = `☰<span class="arts-w"> Artifacts</span> (${Math.round(S.arts)})`; $("#arts-top").hidden = false; }
     if (here && S.w === innerWidth) { const t = num(S.topH, 0, 400); if (t) $("main > .top").style.minHeight = `${t}px`; }
     if (same) { try { head(); talk(log); } catch { clear(log); } }
     box();
@@ -192,6 +192,8 @@
     F.list = true;
   }
   function head() {
+    // (a narrow header names the chat: index.html, #who[data-chat])
+    if (!home && titles.get(F.chat)) $("#who").dataset.chat = titles.get(F.chat);
     const h = S.head;
     if (!h || typeof h.name !== "string" || typeof h.where !== "string") return;
     // (whether it's connected isn't known: no green dot)
@@ -312,7 +314,7 @@
     at = to; F.send = null;
     ta.value = begin(); fit();
     if (home) { on(); setTimeout(on); }
-    else if (!over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
+    else if (!over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); delete $("#who").dataset.chat; F.head = false; setTimeout(on); on(); }
   }, true);
   // (left before the page was there: the words typed are the chat's draft. Where another tab has saved a newer one since,
   //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till

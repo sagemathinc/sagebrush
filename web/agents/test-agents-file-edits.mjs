@@ -19,7 +19,7 @@ import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 94);
+const mine = await inParts(import.meta.url, 4, 95);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -657,6 +657,21 @@ try {
       await ev(`(document.getElementById('page-reload').click(), true)`); await sleep(1500); stay = false;
       const r = { asked: left.length, same: await ev(`!!window.__same`), typed: await ev(`${own}?.value ?? ""`), again: await ev(`!document.getElementById('page-reload').disabled`), said: await ev(`/Not reloaded: a change in an open file/.test(document.querySelector('#toast')?.textContent ?? "")`) };
       ok("FE-mine-refused", !r.asked && r.same && /mine/.test(r.typed) && r.again && r.said, "text that couldn't be saved: Reload keeps the page and the text, and says so", r);
+    },
+    async aboutRefused() {
+      // (signed in, as the site would say: About is in the account's menu)
+      const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const f = window.fetch; window.fetch = (u, o) => (String(u?.url ?? u).includes("/api/share/me") ? Promise.resolve(Response.json({ name: "Ada", email: "ada@example.org", account_id: "a1" })) : f(u, o)); })();` });
+      try {
+        await fresh(1440, "&ui=next"); await register(); await mine0("/words.txt", "original\n"); await type(own, "!");
+        await until(`/Saved/.test(document.querySelector('#artifacts').innerText)`, 8000);
+        await ev(`(() => { window.__same = true; for (const k of ["put", "add"]) IDBObjectStore.prototype[k] = () => { throw new DOMException("no room", "QuotaExceededError"); }; return true; })()`);
+        await type(own, "mine"); await until(`/Not saved/.test(document.querySelector('#artifacts').innerText)`, 8000).catch(() => {});
+        left = []; stay = true; await stale(); await ev(`(document.querySelector(".sbacct-btn").click(), true)`);
+        const pressed = async (within, re) => { const b = `[...document.querySelectorAll(${JSON.stringify(within + " button")})].find((b) => ${re}.test(b.textContent) && b.getClientRects().length)`; await until(`!!${b}`, 8000); await ev(`(${b}.click(), true)`); };
+        await pressed(".sbacct-menu", /^About/); await pressed("dialog[open]", /^Reload$/); await sleep(1500);
+        const r = { asked: left.length, same: await ev(`!!window.__same`), typed: await ev(`${own}?.value ?? ""`), shut: await ev(`!document.querySelector("dialog[open]")`), said: await ev(`/Not reloaded: a change in an open file/.test(document.querySelector('#toast')?.textContent ?? "")`) };
+        ok("FE-about-refused", !r.asked && r.same && /mine/.test(r.typed) && r.shut && r.said, "About's Reload, with text that couldn't be saved: the page stays with the text, and says why", r);
+      } finally { stay = false; await send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
     },
     async reloadOpened() {
       await ev(`${REG}.create("/here.tex", new TextEncoder().encode(${JSON.stringify(FILES["/paper.tex"])})).then(() => true)`);

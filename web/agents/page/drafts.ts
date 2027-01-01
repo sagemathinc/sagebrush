@@ -310,6 +310,14 @@ const writeEarly = (l: Early[], from: string | null) => { try { writeKept(HOST_E
 function changeEarly(f: (l: Early[]) => Early[]) { const from = readKept(HOST_EARLY), l = readEarly(from), next = f(l); if (next.length !== l.length || next.some((e, i) => e !== l[i])) writeEarly(next, from); }
 // (an account that never comes back: its old words go from the storage too)
 try { const from = readKept(HOST_EARLY), l = readEarly(from); if (JSON.parse(from ?? "[]")?.length !== l.length) writeEarly(l, from); } catch {}
+// (nobody's, with an account known since: those for a chat in its hosts' lists here are that account's, as the chat is. Whose the
+//  others are can't be told: they stay as they are)
+if (of) changeEarly((l) => {
+  if (!l.some((e) => e.of === "" && isHostChat(e.chat))) return l;
+  const its = new Set<unknown>();
+  try { for (const c of Object.values(JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}")).flat()) its.add((c as { id?: unknown } | null)?.id); } catch {}
+  return l.map((e) => (e.of === "" && isHostChat(e.chat) && its.has(e.chat) ? { ...e, of } : e));
+});
 /** Whether an account's words are for the one the hosts are of now. Nobody's: in this browser's own chats everybody's, else
  *  only while none is known (they become the first one's that is: sign-out.ts, ownerSeen). */
 const ours = (e: Early) => e.of === (ownerNow() ?? "") || (e.of === "" && !!e.chat && !ofHost(e.chat));

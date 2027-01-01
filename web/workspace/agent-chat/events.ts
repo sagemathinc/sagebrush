@@ -184,6 +184,8 @@ export interface Artifact {
   turn_id: string;
   /** the number of the event that wrote it last, as its turn's `seq` */
   seq?: number;
+  /** when that was (ms) */
+  at?: number;
   // a workspace file: the pane shows (and edits) the file itself
   path?: string;
   /** its text isn't here: the number of the event that has it (HostChats.fill) */
@@ -581,7 +583,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       const existing = thread.artifacts.find((a) => a.id === e.id);
       // (an agent's artifact is always its turn's: one the event doesn't name a turn for is this turn's, so it is never
       //  taken for one the person opened from the sidebar (turn_id "": a board's live frame rather than its card))
-      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}), ...(typeof e.file === "string" && !e.path ? { file: e.file } : {}), ...(e.open === true ? { opened: e.seq } : {}), ...(e.body_left ? { left: e.seq } : {}) };
+      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, at: time, ...(e.path ? { path: e.path } : {}), ...(typeof e.file === "string" && !e.path ? { file: e.file } : {}), ...(e.open === true ? { opened: e.seq } : {}), ...(e.body_left ? { left: e.seq } : {}) };
       // (one the person had opened from the sidebar, now written by the agent: it becomes the agent's, with its card here)
       const personOpened = !!existing && !existing.turn_id;
       // (a host's, written again: said as its host names it, so put in its place anew (page/host-agents.ts))
