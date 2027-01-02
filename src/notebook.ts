@@ -1,6 +1,6 @@
 // `sagebrush notebook [DIR]`: the notebook of sagebrush.space on this
 // computer.  A local web server shows the same page; Python runs natively
-// here (a Node worker thread per open notebook, src/notebook-session.ts), with
+// here (a Node worker thread per open notebook, in a process of its own for the native engine, src/notebook-session.ts), with
 // this computer's files, and each notebook is an .ipynb file in DIR.
 //
 //   sagebrush notebook [DIR] [--port N] [--no-browser]
@@ -14,9 +14,8 @@ import { moveNoReplace, MoveError, isLink } from "./fs-move";
 import { writeReplacing } from "./fs-write";
 import { join, resolve, relative, dirname, basename, sep } from "path";
 import { createHash, randomBytes } from "crypto";
-import { requestCtrlC } from "./runtime/interrupt";
-import { Worker, parentPort, workerData } from "worker_threads";
-import { sessionLimits } from "./limits";
+import { nativeSessions, processPort, workerPort, type WorkerHandle } from "./local-gateway";
+import { parentPort, workerData } from "worker_threads";
 import { spawn } from "child_process";
 
 // ---- the page's files: embedded in the bundle (scripts/build-cli.mjs), or
@@ -135,7 +134,8 @@ export function notebookWorker(data: { dir: string }) {
   port.postMessage({ ready: true, version: (globalThis as any).__SAGEBRUSH_VERSION__, interrupt: null, $intr: R.INTR.buffer });
 }
 
-interface Session { worker: Worker; intr: Int32Array | null; clients: Set<http.ServerResponse>; backlog: string[]; timer: any }
+// (ended: why its interpreter ended by itself, if it did)
+interface Session { worker: WorkerHandle; clients: Set<http.ServerResponse>; backlog: string[]; timer: any; ended: string | null }
 
 export async function runNotebookServer(args: string[]) {
   // (--pair paired this computer with a page of sagebrush.space; hosts do that now)
@@ -186,17 +186,20 @@ export async function runNotebookServer(args: string[]) {
   };
 
   const startSession = (sid: string, nbDir: string): Session => {
-    const worker = new Worker(entry, { workerData: { sagebrushNotebook: { dir: nbDir }, sagebrushLimits: sessionLimits() }, stdout: false, stderr: false });
-    const s: Session = { worker, intr: null, clients: new Set(), backlog: [], timer: null };
-    worker.on("message", (m: any) => {
-      if (m.$intr) { s.intr = new Int32Array(m.$intr); delete m.$intr; }
+    // (the native engine takes one session for the life of a process, so each notebook's interpreter has its own)
+    const port = nativeSessions() ? processPort(nbDir, entry) : workerPort(nbDir, entry);
+    const s: Session = { worker: null as any, clients: new Set(), backlog: [], timer: null, ended: null };
+    s.worker = port.start((m: any) => {
       const line = `data: ${JSON.stringify(m)}\n\n`;
       if (s.clients.size) for (const c of s.clients) c.write(line);
       else s.backlog.push(line);
-    });
-    worker.on("error", (e: any) => {
-      const line = `data: ${JSON.stringify({ id: -1, stream: "stderr", text: String(e?.stack ?? e) })}\n\n`;
-      for (const c of s.clients) c.write(line);
+    }, (why) => {
+      // (its page is told by the end of its events, which it takes for its interpreter's: the other notebooks go on)
+      s.ended = `the interpreter ended (${why})`;
+      process.stderr.write(`sagebrush notebook: ${s.ended}\n`);
+      const line = `data: ${JSON.stringify({ id: -1, stream: "stderr", text: s.ended })}\n\n`;
+      if (s.clients.size) for (const c of s.clients) c.end(line);
+      else s.backlog.push(line);
     });
     sessions.set(sid, s);
     return s;
@@ -342,9 +345,12 @@ const p=${htmlJson(rel)}?${htmlJson(rel)}+"/"+n:n;location.href="/nb/"+encodeURI
           const nb = /^\/nb\/(.*)\/api\//s.exec(path)?.[1] ?? "";
           const s = sessions.get(sid) ?? startSession(sid, dirname(inside(nb) ?? join(dir, "x")));
           clearTimeout(s.timer);
+          // (ended, and everything it said is told; no content: an EventSource doesn't ask again)
+          if (s.ended !== null && !s.backlog.length) { s.timer = setTimeout(() => endSession(sid), 30000); res.writeHead(204, { "Cache-Control": "no-store" }).end(); return; }
           res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
           res.write(": sagebrush\n\n");
           for (const line of s.backlog.splice(0)) res.write(line);
+          if (s.ended !== null) { s.timer = setTimeout(() => endSession(sid), 30000); res.end(); return; }
           s.clients.add(res);
           req.on("close", () => {
             s.clients.delete(res);
@@ -356,11 +362,11 @@ const p=${htmlJson(rel)}?${htmlJson(rel)}+"/"+n:n;location.href="/nb/"+encodeURI
         if (method !== "POST") { res.writeHead(405, { Allow: "POST" }).end(); return; }
         const s = sessions.get(sid);
         if (!s) { res.writeHead(404).end("no such session"); return; }
-        if (what === "send") s.worker.postMessage(JSON.parse((await body(req)).toString("utf8")));
+        if (s.ended !== null && what !== "stop") { res.writeHead(410).end(s.ended); return; }
+        if (what === "send") s.worker.post(JSON.parse((await body(req)).toString("utf8")));
         else if (what === "interrupt") {
           const { upTo } = JSON.parse((await body(req)).toString("utf8"));
-          // (bit 0 set, and a time.sleep waiting on the word woken: requestCtrlC)
-          if (s.intr) { Atomics.store(s.intr, 1, Number(upTo)); requestCtrlC(s.intr); }
+          s.worker.interrupt(Number(upTo));
         } else endSession(sid);
         res.writeHead(200).end("ok");
         return;

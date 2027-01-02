@@ -705,6 +705,20 @@ pub fn div(a: &Expr, b: &Expr) -> Expr {
     }
     mul(vec![a.clone(), pow(b, &int(-1))])
 }
+/// [`div`], a division by zero an Err rather than a thrown error (which, in WebAssembly, costs the engine's instance).
+pub fn try_div(a: &Expr, b: &Expr) -> crate::err::R<Expr> {
+    if b.is_zero() && !crate::err::soft_division() {
+        return Err(SymError::DivisionByZero);
+    }
+    Ok(div(a, b))
+}
+/// [`pow`], 0 to a negative power an Err, as [`try_div`].
+pub fn try_pow(b: &Expr, x: &Expr) -> crate::err::R<Expr> {
+    if b.is_zero() && x.as_num().is_some_and(|n| n.is_negative()) && !crate::err::soft_division() {
+        return Err(SymError::Value(ZERO_POWER.into()));
+    }
+    Ok(pow(b, x))
+}
 pub fn recip(a: &Expr) -> Expr {
     pow(a, &int(-1))
 }
@@ -713,6 +727,9 @@ pub fn sqrt(a: &Expr) -> Expr {
 }
 
 // ------------------------------------------------------------------ powers
+
+/// (Sage's error for 0 to a negative power: SR(0)^-1)
+const ZERO_POWER: &str = "power::eval(): division by zero";
 
 fn has_trig(e: &Expr) -> bool {
     match &e.kind {
@@ -743,8 +760,7 @@ pub fn pow(b: &Expr, x: &Expr) -> Expr {
                 if crate::err::soft_division() {
                     return constant(Const::UnsignedInfinity);
                 }
-                // (Sage's error for 0 to a negative power: SR(0)^-1)
-                crate::err::value_error("power::eval(): division by zero");
+                crate::err::value_error(ZERO_POWER);
             }
             if n.is_positive() {
                 return zero();
@@ -1010,7 +1026,7 @@ pub fn float_pow(b: &Num, x: &Num) -> Num {
             return Num::rat(Q::one());
         }
         if xr < 0.0 {
-            value_error("power::eval(): division by zero");
+            value_error(ZERO_POWER);
         }
         if xr == 0.0 {
             value_error("power::eval(): pow(0,I) is undefined");

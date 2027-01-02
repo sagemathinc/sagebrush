@@ -39,6 +39,26 @@ const PANIC_MAX: usize = 512;
 static PANIC: [std::sync::atomic::AtomicU8; PANIC_MAX] = [const { std::sync::atomic::AtomicU8::new(0) }; PANIC_MAX];
 static PANIC_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+// ---- an allocation the computer refused, for the host
+//
+// When the memory can't grow, Rust ends the call with a trap that leaves no
+// panic and no words.  So the module's allocator keeps the size it couldn't
+// give (sagebrush_ledger::not_given), and the host reads it after the trap
+// (sb_refused_bytes) to raise a MemoryError.  0: the call didn't end so (the
+// hook below forgets a refusal that the call lived with, when it ends by a
+// Stop or by a panic of another kind).
+
+/// The size of the allocation that ended the call, read by the host after a
+/// trap; 0 when it ended otherwise.  An optional export: a host that doesn't
+/// look for it reports the trap as it is.
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation.
+#[allow(unsafe_code)]
+pub extern "C" fn sb_refused_bytes() -> usize {
+    sagebrush_ledger::not_given()
+}
+
 /// The panic record's writer: the first PANIC_MAX bytes, cut back to whole
 /// UTF-8 characters by the reader (`panic_record`).
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -63,11 +83,16 @@ fn record_panics() {
     // (a record is this call's: a panic traps and the instance is retired,
     // so none could be left, but per call it needs no such argument)
     PANIC_LEN.store(0, std::sync::atomic::Ordering::Relaxed);
+    sagebrush_ledger::forget_not_given();
     #[cfg(target_arch = "wasm32")]
     static ONCE: std::sync::Once = std::sync::Once::new();
     #[cfg(target_arch = "wasm32")]
     ONCE.call_once(|| {
         std::panic::set_hook(Box::new(|info| {
+            // (dashu's own words for an allocation that failed: the one panic that is a refusal)
+            if info.payload().downcast_ref::<&str>() != Some(&"out of memory") {
+                sagebrush_ledger::forget_not_given();
+            }
             if info.payload().is::<sagebrush_interrupt::Interrupted>() {
                 return;
             }
@@ -128,6 +153,7 @@ pub extern "C" fn sb_panic_len() -> usize {
 // the block is leaked to the host, which returns it through sb_free with its length.
 #[allow(unsafe_code)]
 pub extern "C" fn sb_alloc(len: usize) -> *mut u8 {
+    sagebrush_ledger::forget_not_given();
     let mut v = Vec::<u8>::with_capacity(len);
     let p = v.as_mut_ptr();
     std::mem::forget(v);
