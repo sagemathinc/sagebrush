@@ -293,20 +293,26 @@ await suite(async ({ tab: another, ev, seen, until, press, rename, row, go, send
     // (which text a record is of: its words, and when they were typed. That is known once a store has it; one typed again is another)
     const made = new Set(), is = (y) => (x) => x.text === y.text && (y.at === undefined ? !made.has(x.at) : x.at === y.at);
     const known = (l) => { if (it && it.at === undefined) { const x = l.find(is(it)); if (x) { it.at = x.at; made.add(x.at); } } };
+    // (the file as it is now: whether something was saved since the last look, which had to be the last text, unasked)
+    const wrote = (now, chosen = false) => {
+      if (now === disk) return false;
+      check("nothing earlier is saved, or unasked", chosen || (it && now === it.text && !it.old && !it.on && it.ver === ver && !refused), [short(now), it && { text: short(it.text), old: it.old, on: it.on, ver: it.ver }, ver]);
+      ver++; disk = now; return true;
+    };
     const settle = async (chosen = false) => {
       const bars = await bar(), at = await shown(), now = read(name);
       check("the text is shown", at === (it ? it.text : now), [short(at), short(it?.text ?? now)]);
       check("earlier only if it is", /This is an earlier text/.test(bars) === (!!it?.old && !chosen), [bars, it?.old]);
       check("typed on only if it is", /You typed on/.test(bars) === (!!it?.on && !chosen), [bars, it?.on]);
-      if (now !== disk) {
-        check("nothing earlier is saved, or unasked", chosen || (it && now === it.text && !it.old && !it.on && it.ver === ver && !refused), [short(now), it && { text: short(it.text), old: it.old, on: it.on, ver: it.ver }, ver]);
-        ver++; disk = now;
-      } else if (it && !it.old && !it.on && it.ver === ver && !refused && it.text !== now) check("saved", false, [short(now), short(it.text)]);
+      if (!wrote(now, chosen) && it && !it.old && !it.on && it.ver === ver && !refused && it.text !== now) check("saved", false, [short(now), short(it.text)]);
       if (it && (chosen || it.text === now)) { done(it); it = null; }
     };
     // (the page goes; this tab again, or another, each with its own copy)
     const page = async (next) => {
       await away();
+      // (its last text saved in the moment the page went: done with, as is what it was typed after)
+      const left = read(name);
+      if (wrote(left) && it?.text === left) { done(it); it = null; }
       const mineNow = await ev(`((k) => (k ? [k, sessionStorage.getItem(k)] : null))(${mine(name)})`);
       tabs[tabNo] = mineNow;
       known((await kept()).flat());
