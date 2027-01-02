@@ -616,8 +616,8 @@ await suite(async () => {
         if (name === "fence") {
           await putRecord(fence0 ?? { id: FENCE });
           if (!fence0) await ev(`(async () => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => ok(r.result); }); await new Promise((ok) => { const t = db.transaction("notebooks", "readwrite"); t.objectStore("notebooks").delete(${JSON.stringify(FENCE)}); t.oncomplete = ok; }); db.close(); })()`);
-          // (the page, fresh, binds to the fence as it is again)
-          await pair();
+          // (the page, fresh, binds to the fence as it is again; what was typed is in no file, so leaving asks)
+          await pair({ asks: true });
           await converse();
         }
       }
