@@ -582,7 +582,8 @@ try {
       const P = await tab(`${link}?f=${n}.ipynb`, TA), Q = await tab("/space/", SKETCH);
       // (B's words in the pages that don't open the files later: nothing of them is that account's, loaded again either)
       const R = who && (await unanswered()), rest = [];
-      if (who) for (const url of ["/", "/board/"]) rest.push(await tab(url));
+      // (each once it has what is typed in: a field to write in, the board's own document)
+      if (who) for (const [url, ready] of [["/", `[...document.querySelectorAll("textarea, .mb, [contenteditable=true]")].some((x) => x.offsetParent !== null && !x.readOnly)`], ["/board/", "window.sagebrush?.board?.snapshot?.()?.doc"]]) rest.push(await tab(url, ready));
       if (who) { await typing(rest[0]); await add(rest[1], "typed on")(); await sleep(1500); }
       await end(P, "  # the first words");
       await P.until(`/couldn't be saved/.test(${STATUS})`, 15000);
