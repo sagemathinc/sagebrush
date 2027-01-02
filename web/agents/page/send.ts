@@ -1,7 +1,7 @@
 // The Agents page (web/agents/page.ts): sending.
 import type { Thread, UserEntry } from "../../workspace/agent-chat/events";
 import { toast } from "./dom";
-import { putDraft } from "./drafts";
+import { putDraft, sentFrom } from "./drafts";
 import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
 import { noAgent, showWays } from "./no-agent";
@@ -46,9 +46,12 @@ export function submit(mode: UserEntry["mode"]) {
   if (!session.submit(editor.value, mode)) { for (const f of hooks.sending) f(null); return; }
   let stays = false;
   for (const f of hooks.sent) if (f(current()) === true) stays = true;
+  const id = draftOf || current().id;
+  // (a host's chat has seen to that already: host-agents.ts)
+  if (!hostAgents?.has(id)) sentFrom(id, editor.value.trim());
   editor.value = "";
   fitComposer();
-  putDraft(draftOf || current().id, "", true);
+  putDraft(id, "", true);
   renderAll();
   if (!stays) scrollToEnd(true);
   if (stay) editor.focus();

@@ -781,6 +781,9 @@ export class ChatStore {
     return p;
   }
 
+  /** Whether the last write failed (storage full, say): what it had is in memory, and written with the next that works. */
+  get failing(): boolean { return this.failures > 0; }
+
   /** The ids this tab knows to be stored (read or written by it), and those the index lists. */
   storedIds(): Set<string> {
     const s = new Set(this.base.keys());
