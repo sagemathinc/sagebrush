@@ -72,6 +72,8 @@ export const DURATIONS = (() => {
 //  whose median was 16 minutes by then: both by their suites' times that day.  The short tier's parts: the long tier has one more)
 // (modes: the medians of five master runs of Dec 30 2026, 80 s of setup in each part; the .sage files in three parts for two)
 // (web-runner: master's run of Dec 30 2026, 06:40, three suites at a time and 108 s of setup in each part)
+// (web-runner-sync: both halves in their first full run, Jan 1 2027, two suites at a time and 90 s of setup in each; whole, the median of three that day.
+//  long: the parts that the long tier adds after the others, here the Numbl corpus and the Python tutorial)
 export const SPLITS = {
   "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
   "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
@@ -79,6 +81,7 @@ export const SPLITS = {
   "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 } },
   "web-hosts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
   "web-runner": { since: "2026-12-30T06:40", timeout_minutes: 40, whole: 2040, parts: { "1/2": 1102, "2/2": 1113 } },
+  "web-runner-sync": { since: "2027-01-01T21:06", timeout_minutes: 25, whole: 1453, parts: { 1: 741, 2: 723 }, long: { 3: 725 } },
   "web-sync": { since: "2026-12-29T19:00", timeout_minutes: 40, runs: 11, whole: 11161, parts: { core: 730, "core-b": 498, client: 396, pwa: 951, lti: 933, "lti-b": 500, "my-files": 700, "hosted-sync": 990, "hosted-site": 1054, "hosted-ui": 1470, "hosted-tiered": 1384, "hosted-long": 1410, "hosted-portable": 734 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
@@ -238,7 +241,7 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   // (each combination's weight, in the matrix's order)
   const last = durations?.window?.last;
   const perPart = (j) => {
-    const x = Object.hasOwn(splits, j.name) ? splits[j.name] : null, parts = x ? Object.values(x.parts) : [];
+    const x = Object.hasOwn(splits, j.name) ? splits[j.name] : null, parts = x ? [...Object.values(x.parts), ...Object.values((plan.long === true && x.long) || {})] : [];
     const holds = x && typeof last === "string" && last < x.since && parts.length === j.runs && j.timeout_minutes <= x.timeout_minutes;
     return Array.from({ length: j.runs }, (_, i) => perRun(j) * (holds ? ((x.runs ?? 1) * parts[i]) / x.whole : 1));
   };
