@@ -702,7 +702,7 @@ const toSign = async (env: HostDriveEnv, hash: string, last: number | null) => j
 async function signedBy(req: Request, env: HostDriveEnv, given: string, hash: string, host: string, last: number | null, text: (origin: string, sum: string, challenge: string, b: Record<string, unknown>) => string | null): Promise<{ made: number; b: Record<string, unknown> } | Response> {
   // (what is signed names the site by the address in its settings, never by the one that was asked)
   const address = env.SITE_ORIGIN || env.AUTH_ORIGIN;
-  if (!address) return err(503, "this site's own address isn't set yet, so no computer can sign for its access");
+  if (!address) return json({ error: "this site's own address isn't set yet, so no computer can sign for its access", code: "unset" }, 503);
   let b: Record<string, unknown> | null = null;
   try { const t = await req.text(); b = t.length <= 4096 ? JSON.parse(t) : null; } catch {}
   const made = await madeAt(env, hash, b?.challenge, last ?? 0);

@@ -374,7 +374,7 @@ export function startTransport(o: TransportOptions) {
   const direct = o.direct ? startDirect({ ...o.direct, keys, handlers, log }) : null;
   if (direct) registerLinkVerbs(o.verbs, direct);
   let link: ReturnType<typeof relayLink> | null = null;
-  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, onUp: (m) => { stopping.linked(m); chain?.relay(true); o.hosts?.relayUp?.(); }, onDown: () => { stopping.unlinked(); chain?.relay(false); }, onLine: (m) => stopping.told(m), accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
+  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, onUp: (m) => { stopping.linked(m); chain?.relay(true); o.hosts?.relayUp?.(); }, onDown: () => { stopping.unlinked(); chain?.relay(false); }, onLine: (m) => stopping.told(m), ...(chain ? { onLook: () => chain.look() } : {}), accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
   catch (e) { loop?.stop(); clearInterval(clock); throw e; }
 
   return {

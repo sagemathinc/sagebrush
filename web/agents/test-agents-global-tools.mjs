@@ -45,7 +45,9 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   const m2 = P.tools.forMessage("chat-3", "hello there");
   ok(m2.includes("two people") && /changed: this is all of it now/.test(m2), "a decision made since goes with the next message");
   P.tools.forget("chat-3");
-  ok(P.tools.forMessage("chat-3", "x").includes(id), "an agent that starts afresh is given all of it again");
+  // (a start says how many notes there are, and has only those that go with the message: not the whole index)
+  const m3 = P.tools.forMessage("chat-3", "the quokka harness once more");
+  ok(["Deploy on Fridays", "two people", id, "2 notes besides"].every((x) => m3.includes(x)), "an agent that starts afresh is given all of it again", m3);
   for (let i = 0; i < AGENT_HOUR; i++) await P.tools.call(`flood-${i % 9}`, "memory_write", { kind: "fact", description: `f${i}` });
   ok((await T("memory_write", { kind: "fact", description: "one more" })).isError && (await P.call("memory.write", { kind: "fact", description: "mine" })).result, `more than ${AGENT_HOUR} notes an hour by the page's agents: refused, whatever chat says it; the person still writes`);
   for (const n of ["memory_import", "memory_confirm", "memory.import", "memory.change", "board.post"]) ok((await T(n, { id, confirmed: true, confirm: true, notes: [{ kind: "decision", description: "From an agent" }], title: "x", text: "y" })).isError && ![...P.notes.all().values()].some((n) => n.description === "From an agent"), `an agent has no ${n}`);

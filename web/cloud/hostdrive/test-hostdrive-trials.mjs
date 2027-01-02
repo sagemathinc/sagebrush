@@ -165,6 +165,8 @@ try {
     return walk(P, [...kit(P),
       [/Make a new recovery code\?/, button1(P, renew ? "Make a new code" : "Keep my code")],
       [/^Your other browsers/, async () => { await P.ev(`(${MFK}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`); await button1(P, "Remove the ticked ones")(); }],
+      // (a computer that only an earlier list has is asked about by itself, before this is over or after: those that are gone)
+      [/^Use this computer\?/, button1(P, "Take it off")],
       [/./, button1(P, "Get a new code", "Go on", "Done", "Close")]], () => on(P));
   };
   const chooseSave = async (P, H) => { if (!(await find(P, H.id, "/proj"))) throw new Error("no folder to save"); await menu(P, row(H.id, "/proj"), "Save in Cloud…"); await press(P, "Save in Cloud", DLG); };
@@ -239,9 +241,13 @@ try {
   ok(!(await on(d)) && (await line(d, L.id)) === null, "the code there was before gives nothing any more", await text(d));
   await browsers[2].close();
   const e = await tab(3);
-  await recover(e, 3, second);
+  const asks = /^Use this computer\?[^]*“lab box”/;
+  let answered = (await recover(e, 3, second)).some((t) => asks.test(t));
+  // (the one it was put back on is asked about, too, first or second)
+  if (!answered) await walk(e, [[/^Use this computer\?/, async (t) => { await button1(e, "Take it off")(); answered = asks.test(t); }]], async () => answered, 30000).catch(() => {});
   const r2 = await back(e, 3, await host("third box", {}));
   ok(r2.said && r2.wrong.length === 0, "the new code: the copy opens, and every file is put back, byte for byte", r2);
+  ok(answered && r2.said, "the computer that's gone was asked about, and taken off the list: its saved copy still opens", { answered });
   await browsers[3].close();
 
   // ======== 2. a removed browser, still signed in, and signed in anew

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadCore } from "../../../host/src/drive/core-module.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
 import { save } from "../../../host/src/drive/save.ts";
+import { withParts } from "./parts-kit.mjs";
 import { partsOf } from "../../../web/workspace/cloud-core.ts";
 import { spawnTracked, until } from "../../../host/test/kit.mjs";
 
@@ -61,9 +62,9 @@ export function startSite(store) {
 
 /** For a suite with its own folder `root` (removed at its end): the store and the core, and what saves a folder in this
  *  process and reads its copy back. */
-export async function workshop(root) {
+export async function workshop(root, o = {}) {
   if (process.env.KEEP !== "1") process.on("exit", () => rmSync(root, { recursive: true, force: true }));
-  const store = await startStore(join(root, "store"), { SB_STORE_CREATE_PER_MIN: "1000" }), core = await loadCore();
+  const store = await startStore(join(root, "store"), { SB_STORE_CREATE_PER_MIN: "1000" }), core = o.parts ? withParts(await loadCore()) : await loadCore();
   const old = (p, s = 60) => { const t = Date.now() / 1000 - s; utimesSync(p, t, t); };
   const put = (dir, path, bytes, s) => { const p = join(dir, path); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, bytes); old(p, s); return p; };
   const mv = (dir, a, b) => { const p = join(dir, b); mkdirSync(join(p, ".."), { recursive: true }); renameSync(join(dir, a), p); };
@@ -78,7 +79,7 @@ export async function workshop(root) {
   /** One save in this process, its own list unless given one. (What's gone goes at once, unless `away` says how long it stays) */
   async function saveIn(v, folder, o = {}) {
     const n = counted(), state = o.state ?? join(root, `state${++states}`);
-    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied, goes: o.goes, asked: o.asked, answer: o.answer, away: o.away ?? 0, about: o.about, last: o.last }, { store: o.store ?? (await volumeStore(v, "rw", n)), core, step: o.step, progress: o.progress, ...(o.mayAdd ? { mayAdd: o.mayAdd } : {}), ...(o.told ? { away: o.told } : {}), ...(o.now ? { now: o.now } : {}) }).catch((e) => ({ error: e }));
+    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied, goes: o.goes, asked: o.asked, answer: o.answer, away: o.away ?? 0, about: o.about, last: o.last, whole: o.whole }, { store: o.store ?? (await volumeStore(v, "rw", n)), core: o.core ?? core, step: o.step, progress: o.progress, ...(o.mayAdd ? { mayAdd: o.mayAdd } : {}), ...(o.told ? { away: o.told } : {}), ...(o.now ? { now: o.now } : {}) }).catch((e) => ({ error: e }));
     return { ...r, sent: n.sent, got: n.got, state };
   }
   /** What the volume holds now, as a browser reads it: {path: text}, with modes and times. (`of`: another store than this one) */
@@ -94,7 +95,7 @@ export async function workshop(root) {
     const fetch = partsOf(async (key) => (await s.get(`repo/${key}`)).body);
     await repo.loadIndex(head.index, fetch);
     const snap = await repo.snapshot(head.snapshot, fetch), files = {}, nodes = {}, dirs = [""];
-    while (dirs.length) { const d = dirs.pop(); for (const n of await repo.list(snap, d, fetch)) { const p = d ? `${d}/${n.name}` : n.name; if (n.type === "dir") dirs.push(p); else { nodes[p] = n; files[p] = Buffer.from(await repo.read(snap, p, fetch)); } } }
+    while (dirs.length) { const d = dirs.pop(); for (const n of await repo.list(snap, d, fetch)) { const p = d ? `${d}/${n.name}` : n.name; if (n.type === "dir") dirs.push(p); else { nodes[p] = n; if (n.type === "file") files[p] = Buffer.from(await repo.read(snap, p, fetch)); } } }
     return { head, files, nodes, repo, snap, fetch };
   }
   const same = (files, want) => JSON.stringify(Object.keys(files).sort()) === JSON.stringify(Object.keys(want).sort()) && Object.entries(want).every(([p, b]) => files[p].equals(Buffer.from(b)));

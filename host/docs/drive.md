@@ -77,6 +77,8 @@ What a copy is of (the host's name, the folder, the home folder) and its number 
 copy's password, bound to that version (`host/src/drive/about.ts`): a browser that never met the host goes by it, and
 notes the newest time it has seen for each host. One that's older isn't opened unless the person says so, and Files says that there is one. A browser that never saw
 this host's copy before has nothing to compare with: it shows the time that's inside the copy, for the person to judge.
+For a folder that's put away with a git worktree in it, that also names a second, small version in the same store: what the
+worktree's repository keeps of it (HEAD, the index, a merge under way; `host/src/drive/away-tree.ts`).
 
 ## When something is lost
 
@@ -150,14 +152,22 @@ The files of one folder: names, bytes, modification times and permission bits. L
   folder marked with a `CACHEDIR.TAG`; what the person adds to the list: a name, a pattern of names (`*.iso`), or a path,
   where a star stands for a part of one name (`runs/*/*.tmp`). `/data` is the one at the folder's top alone, and
   `/ data/`, between slashes, a path with a space at an end. (A host put back to a version from before these two doesn't
-  know them: it saves that folder again.)
+  know them: it saves that folder again.) A virtual environment made in the midst of a person's own files
+  (`python3 -m venv .`) isn't left out whole: its installed packages are, and everything else there is saved,
+  its few small files too. So with `.cargo`: a project's `config.toml` is saved, its downloads and sign-in aren't.
+  **None of these rules takes out what's in the copy.** A folder with files in the newest version that looks like something a
+  program makes from now on (a `CACHEDIR.TAG` put into it, a newer Sagebrush with a longer list) goes on being saved, new changes
+  too, and the page asks: saved like any other, or left out. The answer is kept for that folder (`drive.made`, `made` in the
+  status) until the person changes it; what they leave out goes with the next save, and stays out for as long as the folder looks
+  like that: an ordinary folder of that name is saved again, and the word is over. It's known by the list of what's saved, also
+  under another name. A folder with a `CACHEDIR.TAG` that never was in the copy is left out, and named before all others.
 - a home folder's own settings, where sign-ins and keys are: the names right in it that start with a dot, and `Library`
   (macOS) or `AppData` (Windows), also when the folder that's saved is one above the home folder. None of them can be
   chosen as the folder itself. Putting a copy back goes by the same rule (`host/src/drive/settings.ts`).
 - `.git`: the person's choice, off at first: a repository's packs are rewritten often, are often big, and are usually
   somewhere else already. What isn't pushed anywhere else is only on the host then; the page says so where it asks.
-- links, sockets and devices; files over 64 MB (the browser's own reading limit). Each is counted, and the first of
-  them named.
+- links, sockets and devices. Each is counted, and the first of them named.
+- files over 64 MB, where the core has no `Repo.parts`; where it has, see "Large files" below.
 - always, whatever the list says: the host's own state folder, and the one it hands its agents' files in.
 - the files right in a folder when these, and the folders in it that have something to save, are more than its list can
   have (64 MB of names, times and pieces: some 300,000 files, fewer with long names): counted, and the folder named, before
@@ -179,7 +189,7 @@ folders to leave out so that the rest fits (at most five, and as few files as th
 and says so; its menu has the same choice.
 
 The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
-that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
+that is a step of its own; very many small files are about ten steps), so memory stays bounded. While one step is on its way the next is read and sealed, never more than one ahead, so a stop loses at most those two. On a line that's fast enough for all of them to end within a minute, up to four of a step's objects go at once; on a slow one, or once the store has said that it's asked too much, one after the other. A save starts a minute after the
 last change, at least five minutes after the save before it, and once every six hours in any case, since a watch can miss
 changes. Only changed files are read; when the host's list of what it saved is lost, each file is read once more, and what
 is stored already isn't sent again. What's gone from the folder is taken out of the copy last, after what's new is in it,
@@ -189,7 +199,7 @@ go in one step, with nothing else when they're more than a step. Where the new f
 (in a folder's list, or in what can be put back), they're stored first, in versions that `HEAD` doesn't name, and one step
 puts them all in their place. (A move is known by which file it is, as above, or else
 by the file's size and time. Not covered: names exchanged among files of more than 128 MB together, a copy made without its time over a
-file that was saved, and files of one size and time that were exchanged by copying.) Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
+file that was saved, and files of one size and time that were exchanged by copying.) How fast it sends is said below ("How fast"). On a line that
 fails, it waits longer each time, up to half an hour.
 
 **Deleted by hand.** What's gone from the folder stays in the newest version for a day (`AWAY_MS`, counted only while the
@@ -206,7 +216,40 @@ what the person chose to keep only in Cloud stays. Where the host's list was los
 something, what's gone is asked about, and nothing goes by itself. Tried in `test-drive-gone.mjs` and
 `test-drive-host.mjs`. A host before this one, started on the same folder again, takes out what's gone, as it always did.
 
-**Nothing is left out in silence.** `left.bigs` has the largest 50 files over 64 MB with their sizes, `left.out` everything
+**Became empty.** A file that had something in it and has nothing now (a writing that was cut off, a disk that was full) is taken as a
+deleted one is: what was in it stays in the newest version for a day, then the file is saved empty; much of it, counted together
+with what's deleted, stays until the person has said what's to be done (`empty` in `asks`, `waits` and `kept`: how many of the files).
+At once is saved: a file that has something in it again, and an empty one whose former contents have another name now, as when a
+log begins anew. What this doesn't see: a file that was cut short but isn't empty, and one that was overwritten with something
+else. Both are saved as they are, and the versions before have what was there. Tried in `test-drive-empty.mjs`.
+
+Where a copy is put back and the file there is empty, but not in the copy, the copy's one is put beside it, as `NAME (from Cloud).EXT`;
+the empty one stays (`beside` in the answer: how many, `besideAs`: the first).
+
+**Large files.** A file over 64 MB is stored in pieces of 1 MB (`host/src/drive/large.ts`), after everything smaller, the smallest
+of them first. All its pieces are read and named by their SHA-256 before anything is sent. Those that the copy has already
+aren't sent. For the rest there has to be room (`left` in the site's answer, else `may_add`): where there isn't, nothing of
+the file is sent, and it's named; what's known of its pieces stays, so the next save reads nothing of it to say so again. They go in steps of 256 MB or five minutes: each stores its packs and an index, and `HEAD`
+names the index beside the same version as before. (A step is refused when `HEAD` names other index files than those loaded;
+when the index is loaded anew, every piece is looked up again.) So a file that's cut off goes on from its last step, and counts as room from
+its first. It's in a version only when every piece is there, looked up in what `HEAD` names at that moment, and when the file
+is still the one that was opened: which one it is, its size and both its times are looked at after every reading. One that
+was written to in the last minute waits. One that
+never rests, as a log, is saved all the same once it has waited for half an hour: as long as it was when the save looked, and only if two readings of the
+whole of it, one after the other, are the same: then it was so at the moment between them, unless something was written over and put back exactly meanwhile. Where something is written over in it
+(a disk in use, a database), or it can't be read twice in five minutes, it's named, and tried again after an hour, then after two, and at last once in 16 hours. One that has come to rest is saved like any other, however long it was written to. After five minutes the turn ends: what's small and new by then is saved, and the
+large file goes on at once. Where a folder was, or in one that was a file, it takes that place in the step that names it. Until it's whole, the copy keeps what it had of the file before, and the status names it (`left.bigs` with `why`:
+`later`, `changes`, `room`, or `list`, too many pieces for its folder's list; `saved.half`: how much of it is there). The
+names of its pieces are in the host's own folder, in `saved.sqlite`, and are deleted when it's whole or given up. Half of a
+file isn't damage, and isn't a version: `halfStored` tells whatever removes old versions to wait for it, for seven days
+after its last step. A browser opens none of these: it's brought back with the computer.
+
+Such a file is brought back piece by piece into a private file beside its place, `.sb-….restoring`. Each piece is compared with
+its name, then the whole file is read once more from the disk, and only then does it get its name. Cut off, it goes on with
+the pieces that aren't there. When the disk is full, the private file is removed, and it's said. A whole run takes away the private
+files that runs before it left in the folders of this version, but for those of its own large files. Tried in `test-drive-large.mjs`.
+
+**Nothing is left out in silence.** `left.bigs` has the largest 50 files over 64 MB that the copy doesn't have as they are now, `left.out` everything
 else by reason (.git, made by a program, the person's own list, a home folder's settings, the host's own folder, a desktop's own files,
 links, unreadable, too many for one list) with how many and the first 50 names of each.
 
@@ -234,7 +277,7 @@ A copy can be put into a folder of a host: the one that saved it, or another. Th
 only reads this one volume, for a limited time (`POST /api/drive/v1/hosts/restore`; turning off, deleting, a sign-out
 everywhere and the next one end it), and gives it, with the password, to the host the person chose, over their paired
 channel (`drive.restore`). What the site gives out for that grant never lasts longer than the grant. That host keeps
-neither. The saving process does the work, at 5 MB/s at most.
+neither. The saving process does the work, with no brake ("How fast").
 
 - Nothing there is ever replaced. A file of the same size, time and bytes is taken as put back already, so one that was
   stopped goes on where it was (it's read there and compared; none of it is fetched for that); any other file of the name
@@ -245,6 +288,9 @@ neither. The saving process does the work, at 5 MB/s at most.
 - When it's the disk that fails (no room, no inodes, a quota, an error of its own, read only), it ends there and says so;
   another time goes on from there, a flush that failed included. So also when it's a file that's there that can't be read
   for that. Bytes and inodes are looked at before it begins, for what can be put there.
+- The packs of the files that come next are asked for while those before are written: up to four at once, where the line is fast enough for all of
+  them to end within a minute. They count into the 64 MB of packs that are kept, so memory stays bounded. One that fails is told of when its
+  first file's turn comes, and all before it is put back.
 - A file gets its name once its bytes are on the disk. Small ones are written out up to 8 at once, those already written
   before the line is asked for more. So one that's stopped, or killed, leaves only whole files under their names (after a
   kill, also up to 8 files named `.sb-….restoring`, and one or two empty ones named `.sb-….probe`; no save takes them).
@@ -270,11 +316,114 @@ neither. The saving process does the work, at 5 MB/s at most.
   began, couldn't write a file, or the host was stopped or started again, at any moment. The status says `restore` as the
   reason. It ends in two ways: all of it is there, or the person says that what isn't there isn't wanted
   (`drive.save {emptied: true}`).
-- 5 MB/s is the most, not only what's usual: a higher rate, or none (0), is refused.
+- It goes with no brake. A fixed rate for it (`rate`) makes it slower, so it's less than 5 MB/s: 5,000,000 stands for none, and a
+  higher one, or 0, is refused. `drive.restoreGently {}` while it runs: from then on it gives way as what goes by itself does (below).
+- Room on the disk is looked at before the first file, and again before each one, since others write there too. Some stays free for
+  the person: 1 GB, or a tenth of what was free at the start where that's less. With less than that left it ends, says `room`, and
+  another time goes on from there.
 - The host it's put back on doesn't go on saving there: only the host that made a copy writes to it. A host that takes
   another's place is turned on by itself, with a copy of its own.
 - It takes a browser that has the password: one that was paired with the host that saved it, and hasn't signed out or
   forgotten it, or one that has the account's keys.
+
+## Little room left
+
+When the disk of the home folder has less than a tenth of its room free, and less than 20 GB, `drive.status` has `room`: `{free, total, asked,
+rate?, folders: [{path, bytes, unchanged_since}]}`, times in ms (`host/src/drive/short-room.ts`). It goes once there's half as much again.
+The page asks with it, once, whether a large folder is to be put away; the host only looks. It saves, moves and removes nothing for this.
+
+- The room is asked of the system every ten minutes. Only while there's little are folders looked for: at most once a day, by a process of
+  low priority that rests as long as it works, also while it looks at one closely. It goes by names and stats, and reads no file's contents.
+- Named are the five largest folders in the home folder, of 1 GB at least, in which nothing has changed for four weeks: no entry in them has a
+  time of change or of its own that's later. What a program may make again, hidden folders, a home folder's settings, the host's own
+  folder and the one that's saved already aren't named. Nor is a folder that another program keeps the same on other devices, one that has such a folder in it
+  or lies in one: what's put away would be deleted there too. They're known by what those programs' own
+  settings say (Dropbox, Syncthing, Nextcloud, ownCloud, OneDrive on Linux, Unison, git-annex, our own `sb-cloud`; also as Flatpak or Snap), by the marks they leave and by their names (`synced.ts`); where such a
+  settings file is there and doesn't say, none is named, and none can be put away (`unsaid`, not `synced`). But
+  no list of them is whole, so the page's question has to ask it too. Nor is one that the look before putting away finds anything against: then the
+  large ones in it that have none of that in them are tried. A file with other names counts for its part. Since that look can't be done on a Mac or on Windows yet, no folder is named there.
+- Nothing changed doesn't say that nobody uses it: a folder that's only read counts as unchanged.
+- `unchanged_since` is as of that look, up to a day ago. Putting a folder away looks again.
+- `rate` is what was measured of folders that were put away ("How fast it was"), or half of what saves did, since a folder that's put away is
+  sent and then read back whole. Where neither was measured in four weeks, it isn't there.
+- "Not now" is `drive.roomAsked`: `asked` is its time then, also after a restart, until there has been room again.
+
+Tried in `web/cloud/hostdrive/test-drive-room.mjs`.
+
+## Put away
+
+A folder of the person's choice, put into the cloud whole and held there for good, so that it needn't lie on the disk
+(`host/src/drive/away-run.ts`). Nothing here moves or removes the folder: it's saved, compared and held, and stays where it is.
+
+- **The order is fixed**, each step can be done twice, and what a run is at is written down before it's done: looked at again (it has to be what
+  the yes was for), a place in the cloud, the proof, the save, all of it compared with the disk, a small part fetched back, the hold, the second
+  copy's signed word, all compared once more, and final. Any difference before "final": the hold is taken back, and the folder stays.
+- **The proof comes before the save.** One small file with a random value is saved in the folder's own place, a browser of the person's opens
+  it with what the account keeps, and signs what it found (`signed-proof.ts`). The host checks that against the account's own list of browsers,
+  asked anew. After that no page has to stay open, unless the account's keys change: then it's asked for once more, by a small file of the copy.
+  A computer that can't ask for that list puts nothing away, and says so before it looks. No browser for a day: the run ends, and nothing was saved.
+- **A git worktree** in it: what its repository keeps of it is in the copy too, and goes back there only if the repository still has all that those
+  files name. It's brought back only to its own place, and is locked in the repository while the copy may be the only one.
+- **Where the folder was**, once it's gone, a small text file can lie by its name (`away-place.ts`): it says that nothing was deleted, and how to
+  open it. It's put only where nothing lies. It's ours only while each byte of it is as written, and only then gives way when the folder comes
+  back. What says that a folder is put away is the host's record, never that file.
+- **Without bringing it back**, this computer can read the names in a copy that it made (`away-names.ts`), and fetch one file of it to where nothing lies.
+
+## How fast
+
+A save goes as fast as the line allows, and gives way to the person's own traffic on it (`host/src/drive/line.ts`): within two or three
+seconds, so what begins suddenly may wait for that long.
+A line that is full makes everything on it late, a video call above all, on every device that shares it. So while the drive sends or
+fetches, it sends one tiny request a second to the store, on a connection of its own (a `HEAD` of the bucket, which needs no
+access, reads nothing and is written down nowhere there). When the answers come later than on the line at rest, the drive goes
+slower; when they don't, faster.
+
+- **A copy that's put back**, and a folder put away, go with no brake at all, and nothing is asked: the person waits for just that.
+  A rate of their own (`rate`) makes it slower, and `drive.restoreGently` lets it go as what goes by itself.
+- **When the store says that it's asked too much** (429, or 503 with `SlowDown`), the drive waits as long as it says, or 2 seconds and twice
+  as long each time, up to half a minute, and asks again; after five minutes of that the save or the restoring ends, to be tried again.
+- **What agents hear of it:** the tool `computers` lists the person's computers that work together, by name, whether each is connected, and the speeds measured there; of the one the agent is on also which folder is saved, how that stands and when it was last saved (`drive/speed-words.ts`; another host is asked with `peer.speeds`). What was never measured is called that. An agent that asks for a folder to be put away or brought back is told how long that takes, by the same numbers.
+- **What the person asked for** (turning it on, "Save now") may use nearly the whole line (0.97 of what
+  it did when it was last full). It gives way when answers come more than 60 ms late: by a third, or by half when they're far later,
+  within two or three seconds. Its first 500 KB go at
+  1 MB/s, unmeasured, so a small save is over at once. One that fails is tried again as one that goes by itself.
+- **What goes by itself** gives way at 20 ms already, and takes at most nine tenths of what the line did when it was
+  last full. When the person presses
+  "Save now" during such a save, it goes on as one they asked for.
+- Others may have had most of the line when it was last full. So after a minute without a late answer (20 seconds, when the person
+  waits) it tries more, and more again: quickly up to half of the most it ever did, slowly from there.
+- One late answer makes it slower for some seconds. It says something of the line only when the next ones are late too, when it comes
+  again at such a speed within 20 seconds, or when more had just been tried. Else it's the answer itself that was late, as happens on
+  Wi-Fi: what the line can do stays as it was known, and more is tried after 20 seconds.
+- Beside another large transfer it goes down to little where the line's queue holds much, and shares about evenly, as one more download
+  would, where the queue is so short that no answer comes late.
+- The line at rest is measured before the start, and again every five minutes: for three seconds the drive goes at a quarter of its
+  speed, or for up to fifteen while the answers still come sooner and sooner (a queue is running empty). A line whose answers
+  vary by themselves, as on Wi-Fi, gets a wider bound.
+- It never goes slower than 50 KB/s, since what's sent in one piece (16 MB) has to be at the store within nine minutes. So a
+  line of less than about 1 Mbit/s has little left beside it while the drive sends; "Pause" stops it.
+- Where the store never answers the small request, it sends 1 MB/s, as hosts before this did.
+- A rate asked for with `drive.set {rate}` holds instead of all this. 1,000,000 stands for none; 0 is no limit at all, and gives no way.
+
+In a model of a 10 Mbit/s line with a video call that needs 6.4 of them, the call's data waited 0.03 s in the mean, and 0.8 s with
+the fixed 1 MB/s there was before. These are the numbers of a made-up line (`web/cloud/hostdrive/test-drive-line.mjs`), not of a real one.
+
+
+## How fast it was
+
+The host keeps how fast the last runs really went, for a forecast ("100 GB takes about …"): `drive.speeds()`, `host/src/drive/speed.ts`.
+
+- Four kinds: `up`, a save; `down`, a saved copy put back; `put` and `back`, a folder put away and brought back, which their own process
+  tells (`drive.measured`). Each has `{at, bytes, ms, limit, usual}`: when it was over, what went over the line and how long
+  that took, what kept it from going faster (`line`, `processor`, `disk`, `storage`, or `unknown`), and the middle of the last five in bytes a second. A
+  kind that was never measured is absent.
+- It's counted from the first piece of the files' bytes to the last, without what it waited for the site, the person or a line, and
+  without the time the computer slept.
+- Kept only when it says something: 20 MB, or 5 MB that took ten seconds. Not what goes by itself, or at a rate of the person's own. What the
+  person waits for has a brake too ("How fast"): it counts from when the line was full, and only if that goes on for a minute.
+- Nor when less than a quarter of the files' bytes had to go: most of it was there already then, and as much that's new would take far
+  longer. (Files that compress to less than that aren't counted for the same reason.)
+- `speeds.json` in the drive's folder has these numbers and nothing else: no name, no path, no address.
 
 ## At the storage limit
 
@@ -343,8 +492,10 @@ agent.
 | `drive.set {paused?, git?, skip?, rate?}` | pause or go on; what is left out; how fast |
 | `drive.save {emptied?}` | save now; `emptied`: the folder is empty on purpose, or the rest of its copy isn't wanted back |
 | `drive.gone {keep, n}`, `drive.gone {keep: false, kept: true}` | the person's word on what's gone from the folder and still in the copy: question `n`, or what they had kept before |
+| `drive.roomAsked {}` | the person was asked about `room`, and said "Not now" |
 | `drive.access {}` | the site, the volume and its password, the folder and the home folder, and the number and time of the last save, for a browser to read it |
 | `drive.restore {folder, site, volume, grant, password, …}`, `drive.restoreStop {}` | put a copy into a folder here, or stop |
+| `drive.restoreGently {}` | the copy that's being put back gives way to others on the line from now on; `restore` in the status has `gentle: true` then, and `gentle: false` as long as that can be asked for |
 | `drive.off {}` | stop, and forget the grant (the password stays, so the same copy can go on later) |
 
 The host sends its clients `drive.changed` with the status, at most twice a second.

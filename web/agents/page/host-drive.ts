@@ -24,21 +24,22 @@ import type { FileLocation } from "../../workspace/locations";
 import { readingWords, type Room, roomOf, roomSize, roomWords, tightWords } from "../../workspace/cloud-room";
 import { openAbout } from "../../../host/src/drive/about";
 import { type Away, goneBlock, goneLine } from "./drive-gone";
+import { type Big, bigWords, type Half, largeLine, type OnItsWay } from "./drive-large";
 import { type Made, madeBlock, type Said } from "./drive-made";
 import { type HostLink, linkOf, openLink } from "./host-live";
 import { button, el } from "./view-bits";
 import { onForgot } from "./forgot";
 import { accountHere, onAccount } from "./account-here";
 
-type Left = { empty?: number; big: number; bigBytes: number; bigs?: { path: string; size: number }[]; out?: { why: string; n: number; paths: string[] }[]; other: number; unreadable: number; folders: number; git?: number; full?: number; fullFiles?: number; names: { path: string; why: string }[] };
+type Left = { empty?: number; big: number; bigBytes: number; bigs?: Big[]; out?: { why: string; n: number; paths: string[] }[]; other: number; unreadable: number; folders: number; git?: number; full?: number; fullFiles?: number; names: { path: string; why: string }[] };
 type Status = {
   /** it can wait with a new copy until the recovery code opens that: `why` "seal" */
   seals?: boolean;
   /** ("key") the site's own address, if the computer was given another */
   address?: string;
   on: boolean; state: "off" | "paused" | "saving" | "saved" | "changed" | "offline" | "stopped"; why?: string; full?: { path: string; files: number }[]; whose?: string; mixed?: true; away?: Away; made?: Made; said?: Said; folder?: string; site?: string; volume?: string; git?: boolean; skip?: string[];
-  saved?: { time: number; files: number; bytes: number; left: Left } | null; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number };
-  restore?: { folder: string; state: "running" | "done" | "stopped"; why?: string; /** it gives way to others on the line; none: that computer can't */ gentle?: boolean; progress?: Status["progress"]; done?: { files: number; bytes: number; had: number; kept: number; missing?: number; names: string[]; settings?: number; setting?: string; bare?: true; unfinished?: true; mended?: number; partial?: number; part?: string }; /** ("older": which one it is) */ asks?: { snapshot: string; time?: number; volume: string } };
+  saved?: { time: number; files: number; bytes: number; left: Left; half?: Half[] } | null; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number; large?: OnItsWay };
+  restore?: { folder: string; state: "running" | "done" | "stopped"; why?: string; /** it gives way to others on the line; none: that computer can't */ gentle?: boolean; progress?: Status["progress"]; done?: { files: number; bytes: number; had: number; beside?: number; besideAs?: string; kept: number; missing?: number; names: string[]; settings?: number; setting?: string; bare?: true; unfinished?: true; mended?: number; partial?: number; part?: string }; /** ("older": which one it is) */ asks?: { snapshot: string; time?: number; volume: string } };
 };
 const access = accessStore();
 /** what opens a copy here: what its host gave this browser, or else what's sealed under the account's keys. Of the second
@@ -401,10 +402,10 @@ export function followDrive(record: HostRecord): () => void {
 
 const WHY: Record<string, string> = {
   gone: "the folder isn't there", empty: "the folder is empty now", many: "too many files", "other-host": "another computer saves there", password: "its key doesn't open the copy",
-  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", ended: "it was turned off on this site", reading: "your account has no plan now", key: "this site doesn't take that computer's signature", full: "Cloud is full", room: "that computer's disk is full", error: "it didn't work; trying again",
+  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", costly: "its key file asks for more memory or work than that computer's program gives it", ended: "it was turned off on this site", reading: "your account has no plan now", key: "this site doesn't take that computer's signature", full: "Cloud is full", room: "that computer's disk is full", error: "it didn't work; trying again",
 };
 const WHY_BACK: Record<string, string> = {
-  gone: "that folder can't be used", many: "too many files", password: "its key doesn't open the copy", broken: "the copy can't be read", room: "there isn't enough room on the disk: up to 1 GB of it stays free",
+  gone: "that folder can't be used", many: "too many files", password: "its key doesn't open the copy", broken: "the copy can't be read", costly: "its key file asks for more memory or work than that computer's program gives it", room: "there isn't enough room on the disk: up to 1 GB of it stays free",
   older: "Cloud has an older copy than the last one that was saved, or another one", moved: "that copy isn't the one in Cloud any more",
   ended: "Cloud gives no more access to it", offline: "Cloud can't be reached", error: "it didn't work",
 };
@@ -423,6 +424,7 @@ function words(s: Status): string {
   if (s.state === "stopped" && s.why === "seal") return WAITS;
   if (reading(s)) return s.saved && !s.mixed ? `saved in Cloud ${agoWords(s.saved.time)}, nothing new since: ${WHY.reading}` : `${not}: ${WHY.reading}`;
   if (s.state === "stopped") return `${not}: ${s.why === "full" && s.whose === "computer" ? "it has reached the most you set for its computer" : s.why === "key" && s.address ? `this site's own address is ${s.address}: open Sagebrush there and turn saving on` : WHY[s.why ?? "error"] ?? WHY.error}${s.why === "many" ? inThese(s.full) : ""}`;
+  if (s.state === "saving" && s.progress?.large && !s.mixed) return largeLine(s.progress.large);
   if (!s.saved || s.mixed) return s.state === "offline" ? `${not} yet: trying again` : s.state === "changed" && s.mixed ? `${not} yet` : `saving in Cloud…${percent(s.progress)}`;
   if (s.state === "saving" && (s.progress?.ofBytes ?? 0) > 20_000_000) return `saving in Cloud…${percent(s.progress)}`;
   return `saved in Cloud ${agoWords(s.saved.time)}${goneLine(s.away)}${s.saved.left?.big ? ` (without ${many(s.saved.left.big, "file")} over 64 MB)` : ""}`;
@@ -468,12 +470,11 @@ function leftWords(l: Left): string {
   const git = Math.min(l.git ?? 0, l.folders), x = [git ? many(git, ".git folder") : "", l.folders > git ? many(l.folders - git, "folder") + " a program makes again or you left out" : "", l.full ? `${many(l.fullFiles ?? 0, "file")} in ${many(l.full, "folder")} with too many` : "", l.other ? many(l.other, "link") : "", l.empty ? many(l.empty, "empty folder") + ", for which a copy has no room" : "", l.unreadable ? `${l.unreadable} that can't be read` : ""].filter(Boolean);
   return x.length ? `Left out: ${x.join(", ")}.` : "";
 }
-/** Files too large to be saved, by name and size: what fills a disk, and isn't in the copy */
-function bigNode(l: Left | undefined): HTMLElement[] {
+/** Files over 64 MB that aren't in the copy, by name and size: what fills a disk */
+function bigNode(l: Left | undefined, half?: Half[]): HTMLElement[] {
   if (!l?.big) return [];
-  const text = `${many(l.big, "file")} ${l.big === 1 ? "isn't" : "aren't"} in the copy: too large (over 64 MB${l.big === 1 ? "" : " each"}), ${sizeText(l.bigBytes)}${l.big === 1 ? "" : " in all"}.`;
-  const list = l.bigs ?? l.names.filter((n) => n.why === "big").map((n) => ({ path: n.path, size: 0 })), more = l.big - list.length;
-  return [el("details", { className: "sb-drive-big" }, el("summary", { textContent: text }), ...list.map((n) => el("div", { textContent: n.size ? `${n.path}, ${sizeText(n.size)}` : n.path })), ...(more > 0 ? [el("div", { textContent: `and ${more.toLocaleString("en")} more` })] : []))];
+  const { text, lines } = bigWords(l, half);
+  return [el("details", { className: "sb-drive-big" }, el("summary", { textContent: text }), ...lines.map((textContent) => el("div", { textContent })))];
 }
 /** everything else that isn't in the copy, by reason and by name */
 const OUT: Record<string, [string, string]> = {
@@ -485,7 +486,7 @@ function outNode(out: NonNullable<Left["out"]>): HTMLElement {
   return el("details", { className: "muted small sb-drive-left" }, el("summary", { textContent: `Not in the copy: ${out.map(words).join(", ")}.` }),
     ...out.map((o) => el("div", {}, el("b", { textContent: words(o) }), ...o.paths.map((p) => el("div", { textContent: p })), ...(o.n > o.paths.length ? [el("div", { textContent: `and ${(o.n - o.paths.length).toLocaleString("en")} more` })] : []))));
 }
-const leftNode = (l: Left | undefined): HTMLElement => el("div", {}, ...bigNode(l), l?.out?.length ? outNode(l.out) : otherNode(l));
+const leftNode = (l: Left | undefined, half?: Half[]): HTMLElement => el("div", {}, ...bigNode(l, half), l?.out?.length ? outNode(l.out) : otherNode(l));
 function otherNode(l: Left | undefined): HTMLElement {
   const text = l ? leftWords(l) : "", names = l?.names.filter((n) => n.why !== "big") ?? [];
   if (!names.length) return el("p", { className: "muted small sb-drive-left", textContent: text });
@@ -504,7 +505,7 @@ function backWords(r: NonNullable<Status["restore"]>, home: string): string {
   if (r.state === "running") return `Restoring to ${to}…${percent(r.progress)}`;
   if (r.state === "stopped" && r.why === "older") return `Nothing was restored to ${to}: ${WHY_BACK.older}.${r.asks?.time === undefined ? "" : ` It's from ${whenLong(r.asks.time)}.`}`;
   if (r.state === "stopped") return `Restoring to ${to} stopped: ${WHY_BACK[r.why ?? "error"] ?? WHY_BACK.error}. Restore it again to go on from there. An older copy needs another new folder.`;
-  return `Restored to ${to}: ${many(d?.files ?? 0, "file")}.${d?.had ? ` ${many(d.had, "file")} had been there already.` : ""}${d?.kept ? ` ${many(d.kept, "file")} not restored, the first: ${d.names[0]}.${d.missing ? ` ${d.missing.toLocaleString("en")} of them can't be written there.` : ""}${d.kept > (d.missing ?? 0) ? " What was there is as it was." : ""}` : ""}${d?.settings ? ` ${many(d.settings, "file")} left out, the first: ${d.setting}. A home folder's settings aren't restored.` : ""}${d?.unfinished ? " The last save of this copy wasn't finished: files may be missing." : ""}${d?.bare ? ` This copy may have been saved without its empty folders.${d.mended ? ` Those a repository needs were made again, in ${many(d.mended, "repository", "repositories")}.` : ""}` : d?.mended ? ` Empty folders that a repository needs were made again, in ${many(d.mended, "repository", "repositories")}.` : ""}${d?.partial ? ` ${many(d.partial, "repository", "repositories")} not complete in the copy, left as saved, the first: ${d.part}.` : ""}`;
+  return `Restored to ${to}: ${many(d?.files ?? 0, "file")}.${d?.beside ? ` ${many(d.beside, "file")} beside one that's empty here, the first: ${d.besideAs}.` : ""}${d?.had ? ` ${many(d.had, "file")} had been there already.` : ""}${d?.kept ? ` ${many(d.kept, "file")} not restored, the first: ${d.names[0]}.${d.missing ? ` ${d.missing.toLocaleString("en")} of them can't be written there.` : ""}${d.kept > (d.missing ?? 0) ? " What was there is as it was." : ""}` : ""}${d?.settings ? ` ${many(d.settings, "file")} left out, the first: ${d.setting}. A home folder's settings aren't restored.` : ""}${d?.unfinished ? " The last save of this copy wasn't finished: files may be missing." : ""}${d?.bare ? ` This copy may have been saved without its empty folders.${d.mended ? ` Those a repository needs were made again, in ${many(d.mended, "repository", "repositories")}.` : ""}` : d?.mended ? ` Empty folders that a repository needs were made again, in ${many(d.mended, "repository", "repositories")}.` : ""}${d?.partial ? ` ${many(d.partial, "repository", "repositories")} not complete in the copy, left as saved, the first: ${d.part}.` : ""}`;
 }
 
 /** The saving of a host's folder: turned on for one (`path`, in its Files), or seen to. `older`: its copy put back though it isn't the newest known,
@@ -797,7 +798,7 @@ export function openDriveDialog(record: HostRecord, path?: string, older?: { sna
     const doubt = doubtWords(there);
     if (doubt) at.textContent = `${shown ? `${shown}: ` : ""}${doubt.text}`;
     const going = goingWords(there), goes = !!going && !there!.stands, stopped = !going && endedHere(s);
-    body.replaceChildren(el("h3", { textContent: `${record.name} in Cloud` }), at, ...(going ? [el("p", { className: "sb-drive-goes", textContent: going })] : there?.kept ? [el("p", { className: "muted small sb-drive-kept-on", textContent: `You kept this copy on ${dayOf(there.kept)}.` })] : []), el("p", { className: "sb-drive-size", textContent: n ? `${many(n.files, "file")}, ${sizeText(n.bytes)}.` : "" }), leftNode(n?.left),
+    body.replaceChildren(el("h3", { textContent: `${record.name} in Cloud` }), at, ...(going ? [el("p", { className: "sb-drive-goes", textContent: going })] : there?.kept ? [el("p", { className: "muted small sb-drive-kept-on", textContent: `You kept this copy on ${dayOf(there.kept)}.` })] : []), el("p", { className: "sb-drive-size", textContent: n ? `${many(n.files, "file")}, ${sizeText(n.bytes)}.` : "" }), leftNode(n?.left, n?.half),
       ...(stopped ? [el("p", { className: "sb-drive-ended", textContent: `Saving stopped when a browser was removed from your account, as that browser may have been able to write to this copy. ${s && L.client ? "Turn it on again to go on." : `To go on, turn it on again from a browser that reaches ${record.name}.`}` })] : []),
       ...(waits && !going ? [waitsNode(s!)] : keysNode(there)),
       ...(s?.mixed ? [el("p", { className: "sb-drive-mixed", textContent: "The copy isn't finished: some files in it are new, and others are still from before. The next save goes on from there." })] : []),

@@ -95,6 +95,8 @@ let acts = 0;
 let thread = null, turnN = 0;
 const signIn = () => { try { return readFileSync(join(process.env.CODEX_HOME, "stub-signin"), "utf8"); } catch { return ""; } }, signedInAs = signIn();
 // (what each thread used in all; what this conversation's runs on: kept in its rollout)
+// (a text may come in pieces, cut behind a "$": parts.ts inPieces. Each input, as it came, goes to $STUB_LOG.input)
+const wordsOf = (input) => { const l = (input ?? []).map((x) => String(x?.text ?? "")); if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".input", JSON.stringify(l) + "\n"); return l.join(""); };
 const REQ = { inputTokens: 10, cachedInputTokens: 4, cacheWriteInputTokens: 1, outputTokens: 3, reasoningOutputTokens: 2 };
 let used = {}, lastUse = null, lastTurn = null, on = { model: "gpt-stub", effort: null };
 const uses = (threadId, turnId, x) => { const t = (used[threadId] ??= {}); if (x) for (const k of Object.keys(x)) t[k] = (t[k] ?? 0) + x[k]; if (x) lastUse = x; note("thread/tokenUsage/updated", { threadId, turnId, tokenUsage: { total: { ...t }, last: { ...(x ?? lastUse) }, modelContextWindow: 1000 } }); };
@@ -415,7 +417,7 @@ for await (const chunk of process.stdin) {
       if (p.effort) on.effort = p.effort;
       const id = `tu${++turnN}`;
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
-      const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
+      const whole = wordsOf(p.input), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
       // (into its own record first, and then into the tally, as Claude's stand-in: ended between the two it has it, and isn't told again. But
       //  for one that it refuses, or takes late)
       const tally = () => { if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, text }) + "\n"); }, late = !!process.env.STUB_TAKE_MS;
@@ -436,7 +438,7 @@ for await (const chunk of process.stdin) {
     } else if (m.method === "turn/steer") {
       const t = turns.get(p.expectedTurnId);
       if (t?.confirm) {
-        const id = p.expectedTurnId, text = p.input[0].text;
+        const id = p.expectedTurnId, text = wordsOf(p.input);
         log({ turnSteer: { text } });
         const exits = t.confirm.endsWith("then exit");
         if (!exits) send({ id: m.id, result: {} });
@@ -449,7 +451,7 @@ for await (const chunk of process.stdin) {
         }
       } else if (process.env.STUB_STEER_HOLD === "1" && t && !t.done) held.push(m.id);
       else if (!t || t.done) send({ id: m.id, error: { code: -32000, message: "no active turn" } });
-      else { log({ turnSteer: { text: String(p.input?.[0]?.text ?? "") } }); t.steers.push({ n: t.steers.length + 1, text: String(p.input?.[0]?.text ?? "") }); send({ id: m.id, result: {} }); }
+      else { const words = wordsOf(p.input); log({ turnSteer: { text: words } }); t.steers.push({ n: t.steers.length + 1, text: words }); send({ id: m.id, result: {} }); }
     } else if (m.method === "turn/interrupt" && process.env.STUB_INTERRUPT_REFUSE_MS) {
       // (the interrupt refused late, the turn left running: as Codex does when the turn it names is already over)
       const id = m.id;

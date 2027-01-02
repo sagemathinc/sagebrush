@@ -86,6 +86,10 @@ fn change(path: &str, bytes: Option<Vec<u8>>) -> Change {
         mode: Some(0o640),
         from: None,
         of: None,
+        pieces: None,
+        link: None,
+        dir: None,
+        mark: None,
         folder: None,
         bytes,
     }
@@ -182,6 +186,84 @@ fn rustic_checks_and_restores_every_snapshot() {
             assert!(actual[&path] == data, "{path}");
         }
     }
+}
+
+// Links, and folders' rights and times, by another program of the format.
+#[cfg(unix)]
+#[test]
+fn rustic_restores_a_whole_folder() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (key, config) = Key::create().unwrap();
+    let kdf = Kdf {
+        n: 1 << 17,
+        r: 8,
+        p: 1,
+    };
+    let file = key.wrap(b"made up", kdf).unwrap();
+    fs::write(root.join("config"), &config).unwrap();
+    fs::create_dir(root.join("keys")).unwrap();
+    fs::write(root.join("keys").join(hash(&file)), &file).unwrap();
+    let mut core = Repo::new(Key::open(&config, &file, b"made up").unwrap());
+    let link = |path: &str, to: &str| Change {
+        link: Some(to.into()),
+        ..change(path, None)
+    };
+    let folder = |path: &str, mode, mtime_ms| Change {
+        dir: Some(true),
+        mode: Some(mode),
+        mtime_ms,
+        ..change(path, None)
+    };
+    let changes = vec![
+        folder("shut", 0o555, -1_500),
+        change("shut/a file", Some(b"in it".to_vec())),
+        link("shut/inside", "a file"),
+        folder("empty", 0o700, 1_700_000_000_000),
+        link("outside", "../../elsewhere"),
+        link("nothing", "no such file"),
+    ];
+    let mut fetch = async |key: String| disk(root, &key);
+    let staged = run(core.edit(None, changes, "", 1234567890123, &mut fetch));
+    save(root, &staged);
+    let id = staged.snapshot;
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password("made up"))
+        .unwrap();
+    repo.check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+    let indexed = repo.to_indexed().unwrap();
+    let node = indexed.node_from_snapshot_path(&id, |_| true).unwrap();
+    let ls = indexed.ls(&node, &LsOptions::default()).unwrap();
+    let restore = tempdir().unwrap();
+    let dest = LocalDestination::new(restore.path().to_str().unwrap(), true, false).unwrap();
+    let opts = RestoreOptions::default();
+    let plan = indexed
+        .prepare_restore(&opts, ls.clone(), &dest, false)
+        .unwrap();
+    indexed.restore(plan, &opts, ls, &dest).unwrap();
+    let at = restore.path().join("volume");
+    for (path, to) in [
+        ("shut/inside", "a file"),
+        ("outside", "../../elsewhere"),
+        ("nothing", "no such file"),
+    ] {
+        assert_eq!(fs::read_link(at.join(path)).unwrap(), Path::new(to));
+    }
+    assert_eq!(fs::read(at.join("shut/inside")).unwrap(), b"in it");
+    for (path, mode, seconds) in [("shut", 0o555, -2), ("empty", 0o700, 1_700_000_000)] {
+        let m = fs::metadata(at.join(path)).unwrap();
+        assert_eq!(
+            (m.permissions().mode() & 0o7777, m.mtime()),
+            (mode, seconds),
+            "{path}"
+        );
+    }
+    fs::set_permissions(at.join("shut"), fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 #[test]
