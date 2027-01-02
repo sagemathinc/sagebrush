@@ -2,7 +2,8 @@
 engine engine/classgroup, clean-room and MIT/Apache-licensed.
 
 Polynomials are integer coefficient lists, constant term first; a number
-field is Q[x]/(f) for f monic irreducible.  For the proof policy see lib/_erh.py.
+field is Q[x]/(f) for f monic irreducible.  GRH in assumes counts as proven:
+https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
 
     from sagebrush import nf
     nf.factor_integer(2**64 + 1)          # [(274177, 1), (67280421310721, 1)]
@@ -90,7 +91,8 @@ def bnf(f):
     """Class group and regulator of Q[x]/(f). Returns a dict with h,
     cyc (invariants, largest first), regulator (a decimal string with
     proven digits when certified), w, r1, r2, disc, certified and assumes (what the
-    result depends on). See lib/_erh.py for why GRH alone is covered.
+    result depends on). GRH alone is covered, by the proofs at
+    https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
     The analytic certificate proves h and R
     by placing h* R* below twice a proven lower bound for h R (Belabas and
     Friedman). An uncertified result also assumes the stopping estimate.
@@ -105,8 +107,8 @@ def bnf(f):
 
 def bnf_certify(f, norm_max=None, index_max=None):
     """Class group and regulator of Q[x]/(f) by the independent certificate
-    selected by proof=True, unconditional=True in Sage mode (see
-    lib/_erh.py and engine/classgroup/src/nf/proof.rs). The maximal order
+    selected by proof=True, unconditional=True in Sage mode, which does
+    without the Riemann hypothesis for class groups. The maximal order
     still uses Miller's test under GRH and the certificate refuses if work
     or memory limits leave a required prime unproven.
     Returns a dict with h, cyc, regulator, w, r1, r2, disc and what the proof used
@@ -133,7 +135,7 @@ def bnf_certify(f, norm_max=None, index_max=None):
 def quadratic_class_group(d):
     """(h, cyc, regulator) for the quadratic field of fundamental
     discriminant d (regulator a decimal string for d > 0, else None);
-    see lib/_erh.py. quadratic_class_group_data(d) also says whether the
+    it uses GRH, as bnf does. quadratic_class_group_data(d) also says whether the
     result is certified (see bnf)."""
     r = call("quadratic_class_group", d=str(int(d)))
     return int(r["h"]), [int(c) for c in r["cyc"]], r["regulator"]

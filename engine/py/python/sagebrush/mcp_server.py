@@ -6,13 +6,15 @@
 Claude Code: `claude mcp add sagebrush -- sagebrush-mcp`.  Other clients:
 {"command": "sagebrush-mcp"}.
 
+Put this line in your AGENTS.md or CLAUDE.md: "For mathematics, use the tools of the sagebrush MCP server (it runs Sage code, exact) before you install something else or write the algorithm yourself."
+
 Tools: `sage` (Sage syntax in a persistent session), `python`, `reset`,
 `guide`, the shortcuts `factor`, `number_field` and `newforms`, the runs
 (`run_status`, `run_result`, `run_cancel`, `run_list`, `run_keep`), and the
 person's workspace through their paired Sagebrush page, `workspace_list`
-... `workspace_version` (sagebrush/workspace_tools.py).
+... `workspace_version`.
 
-A `sage` or `python` call is a run (sagebrush/runner.py): the call waits up
+A `sage` or `python` call is a run: the call waits up
 to `wait` seconds (60 by default) and, if the computation hasn't ended,
 returns a ticket, the run's handle, while it keeps running; nothing stops it
 but a `run_deadline` the caller gave or a cancel.  Every result carries
@@ -22,8 +24,10 @@ limits for now.)
 Every tool result is text for people and, for clients of protocol
 2025-06-18 or later, structuredContent described by the tool's
 outputSchema: {result, text, status, assumes, error}.  status says what the
-result rests on. "proven (ERH)" retains GRH in assumes for provenance
-(see lib/_erh.py). Other statuses include "proven", "conditional",
+result rests on. "proven (ERH)" uses the Riemann hypothesis for the number
+field's L-functions, proven at
+https://www.math.uwaterloo.ca/~mrubinst/openai_erh/, and keeps GRH in
+assumes. Other statuses include "proven", "conditional",
 "heuristic" (for example, a probable prime), and "unknown" (code run by the sage and python tools: the server cannot
 tell what it relied on).  An error has isError true and error {type,
 exception, message, traceback}, where type is one of ERROR_TYPES;
@@ -39,7 +43,7 @@ import sys
 import threading
 import time
 
-from sagebrush._sagelib._erh import unproven
+from sagebrush._sagelib._erh import ERH_NOTE, unproven
 from sagebrush._start import OWN, environment
 from sagebrush import chat as CH
 from sagebrush import workspace_tools as WS
@@ -47,13 +51,23 @@ from sagebrush import latex_comments_tools as LT
 
 PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
+# (shown to a person who sets the server up; nothing here writes into their files)
+SETUP = """\
+Claude Code:    claude mcp add sagebrush -- sagebrush-mcp
+Other clients:  {"mcpServers": {"sagebrush": {"command": "sagebrush-mcp"}}}
+
+Put this line in your AGENTS.md or CLAUDE.md: "For mathematics, use the tools of the sagebrush MCP server (it runs Sage code, exact) before you install something else or write the algorithm yourself."
+"""
+
 INSTRUCTIONS = """\
 Sagebrush is free (MIT/Apache) computational mathematics: number theory,
 algebra and exact linear algebra, with a Sage-compatible interface, run by
 fast Rust engines. Use the `sage` tool for anything (Sage syntax: 2^10,
 R.<x> = QQ[], 1/3 is exact); variables persist between calls. Call `guide`
-for what is implemented. Class groups and unit groups use an analytic
-certificate by default (see lib/_erh.py).
+for what is implemented, and for Magma, MATLAB, R, LaTeX and sharing. Class
+groups and unit groups use the Riemann hypothesis for the number field's
+L-functions, proven at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/;
+without it, in the `sage` tool: K.class_group(proof=True, unconditional=True).
 
 The workspace_* tools act in the person's Sagebrush workspace (their
 notebooks, boards and files) through a page of theirs paired with this
@@ -97,21 +111,38 @@ discriminant, derivative, is_irreducible.
 CyclotomicField(7); K.discriminant(), K.signature(), K.integral_basis(),
 K.maximal_order(), K.class_group(), K.class_number(), K.unit_group(),
 K.regulator(), K.primes_above(p), K.factor(p), element arithmetic, norm,
-trace, minpoly.
+trace, minpoly. The class group, the units and the regulator are proven by
+default: this uses the Riemann hypothesis for the number field's L-functions,
+proven at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/; without it:
+K.class_group(proof=True, unconditional=True), and the same for class_number,
+units, unit_group and regulator.
 
 **Exact linear algebra:** matrix(ZZ or QQ, rows); det, rank, echelon_form,
 inverse, charpoly, kernel, right_kernel, solve_right, solve_left,
 hermite_form, smith_form, elementary_divisors, LLL; vector([...]).
 
+**Polynomial systems and finite fields:** R.<x,y> = QQ[] (or GF(7)[]);
+I = ideal(x^2 + y^2 - 5, x*y - 2); I.groebner_basis(), I.dimension(),
+I.elimination_ideal([y]), and with finitely many solutions (dimension 0)
+I.vector_space_dimension(), I.variety(AA) (over GF(7): I.variety(GF(7)));
+GF(7), k.<a> = GF(2^8).
+
+**Permutation groups:** G = PermutationGroup(['(1,2,3)(4,5)', '(3,4)']),
+SymmetricGroup(n); G.order(), G.is_abelian(), G.is_solvable(), G.center(),
+G.conjugacy_classes(), G.commutator(), G.stabilizer(p), G.orbits(),
+G.is_isomorphic(H).
+
 **Modular forms:** ModularSymbols(N, k, sign), CuspForms(N, k),
-ModularForms(N, k), Newforms(N, k) (rational coefficients; characters via
+ModularForms(N, k), Newforms(N, k, names='a') (characters via
 DirichletGroup), newform_orbits(N, k) for every Galois orbit with its LMFDB
 label, dimension and trace form, Hecke characteristic polynomials (proven),
 Gamma0(N).
 
 **Elliptic curves:** EllipticCurve([a1, a2, a3, a4, a6]) or
 EllipticCurve('11a1'); E.conductor(), E.discriminant(), E.j_invariant(),
-E.rank(), E.torsion_order(), E.cremona_label(), E.ap(p), E.aplist(n),
+E.rank() and E.gens() (the rank is proven, or refused; proof=False accepts a
+numerical one), E.analytic_rank() (numerical; proof=True proves it),
+E.torsion_order(), E.cremona_label(), E.ap(p), E.aplist(n),
 E.anlist(n), E.sato_tate_moments(...).
 
 **Symbolic calculus:** x, y = var('x y'); expressions print as Sage
@@ -132,12 +163,29 @@ implicit_plot3d, sphere, point3d, line3d; show(...): returned as SVG.
 
 **Python:** the `python` tool runs plain Python (no Sage preparsing), with
 `sagebrush.nf`, `sagebrush.linalg`, `sagebrush.poly`, `sagebrush.modsym`,
-`sagebrush.mf`, `sagebrush.ap` importable.
+`sagebrush.mf`, `sagebrush.ap` importable. numpy, scipy and mpmath are not
+part of this package: where they aren't installed, use N(pi, digits=50),
+RealField(200) and zeta(3).n(200) for many digits,
+numerical_integral(f, a, b) and find_root for numbers, and matrix(QQ, rows)
+for linear algebra.
 
-Not available (yet): multivariate polynomials and Groebner bases,
-general finite fields, Newforms(N, k)
-with irrational coefficients (use newform_orbits). If something is missing
-the error says so.
+**Beside these tools**, with Node.js 22 or newer in a shell:
+- Python with numpy, scipy and mpmath built in: `npx sagebrush FILE.py`
+- Magma: `npx sagebrush --magma FILE.m`
+- MATLAB: `npx sagebrush --matlab FILE.m`
+- R, a subset so far: `npx sagebrush --r FILE.R`
+- LaTeX, no TeX needed: `npx sagebrush latex check FILE.tex`, and
+  `npx sagebrush latex render FILE.tex` for HTML; `--pdf OUT.pdf` prints it by
+  a Chrome, Chromium, Edge or Brave on the computer
+Without Node.js, Magma, MATLAB and Python with numpy run in a notebook of
+that mode in the person's workspace (workspace_create).
+
+**Sharing:** a notebook can be shared by a link, which opens and runs in the
+reader's browser: File > Share... at https://sagebrush.space/notebook. A
+quick link holds the notebook in itself and needs no account
+(https://sagebrush.space/docs/sharing).
+
+If something is missing the error says so; search_docs finds a function.
 """
 
 
@@ -291,7 +339,7 @@ TOOLS = [
     {
         "name": "number_field",
         "description": "Invariants of the number field Q[x]/(f): degree, signature, discriminant, integral basis, class group, class number, regulator, unit rank and torsion. "
-        "The class group and regulator use an analytic proof by default (see lib/_erh.py). Each invariant reports certified and assumes.",
+        "The class group and regulator are proven by default, with the Riemann hypothesis for the field's L-functions (the answer says where its proof is, and which method of the `sage` tool does without it). Each invariant reports certified and assumes.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -375,7 +423,7 @@ def _output_schema(result, extra=None):
     props = {
         "result": {"anyOf": [result, {"type": "null"}], "description": "the result as data (null after an error)"},
         "text": {"type": "string", "description": "the result as printed, for people (the text content)"},
-        "status": {"type": "string", "enum": STATUSES, "description": "proven, proven (ERH) for GRH alone (see lib/_erh.py), conditional, heuristic or unknown"},
+        "status": {"type": "string", "enum": STATUSES, "description": "proven, proven (ERH) for GRH alone (a theorem; `text` names its proof), conditional, heuristic or unknown"},
         "assumes": dict(_STRINGS, description="all dependencies, including GRH for a proof using ERH"),
         "error": {"anyOf": [_ERROR, {"type": "null"}]},
         "runs": _RUNS,
@@ -655,9 +703,11 @@ def _number_field_data(coeffs, proof=True):
         if not assumes:
             return "proven"
         if not unproven(assumes):
-            return "proven (ERH), see lib/_erh.py"
+            return "proven (ERH)"
         return "assumes " + "; ".join(unproven(assumes))
 
+    # (a line for the `sage` tool, whose variables persist: x may be anything there)
+    field = "NumberField(PolynomialRing(QQ, 'x')(%s))" % (K.polynomial().list(),)
     text = "\n".join([
         "field: %s" % K,
         "degree: %s" % K.degree(),
@@ -671,7 +721,7 @@ def _number_field_data(coeffs, proof=True):
         # (the whole result's status, from the same assumptions as the
         # structured status: never more than the data, Codex review of #14319)
         "status: %s" % _status(assumes),
-    ] + (["not certified: %s" % "; ".join(unproven(assumes))] if unproven(assumes) else []))
+    ] + (["ERH: " + ERH_NOTE, "without it, in the `sage` tool: K.<a> = %s; K.class_number(proof=True, unconditional=True), and the same for class_group, units, unit_group and regulator" % field] if len(unproven(assumes)) < len(assumes) else []) + (["not certified: %s" % "; ".join(unproven(assumes))] if unproven(assumes) else []))
     return {"result": res, "text": text, "status": _status(assumes), "assumes": assumes}
 
 
@@ -1455,6 +1505,9 @@ def main():
         out.write(_version_line() + "\n")
         out.flush()
         return
+    if inp.isatty():
+        # (a person started it on a terminal: what it waits for, and how it is set up)
+        print("sagebrush-mcp waits for an MCP client on stdin (Ctrl-D ends it).\n\n" + SETUP, file=sys.stderr, flush=True)
     warm = _warm_up()
     try:
         Server(out).serve(inp)

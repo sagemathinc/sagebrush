@@ -448,7 +448,7 @@ class Order:
     def class_number(self, proof=None, *, unconditional=False):
         """The class number of the maximal order.
 
-        Proof options follow the field (see lib/_erh.py).
+        Proof options follow the field's class_group.
 
         EXAMPLES::
 

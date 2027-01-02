@@ -305,7 +305,23 @@ def structured():
     r = sc["result"]
     assert r["class_group"]["certified"] and r["class_group"]["assumes"] == ["GRH"] and r["regulator"]["assumes"] == r["class_group"]["assumes"], r
     assert r["discriminant"]["certified"] and sc["status"] == "proven (ERH)" and sc["assumes"] == ["GRH"], sc
-    assert r["not_certified_because"] is None and "lib/_erh.py" in sc["text"], sc
+    assert r["not_certified_because"] is None and sc["text"].count("(proven (ERH))") == 2, sc
+    # (what it uses, where the proof is, and what to write in the `sage` tool to do without it; no file of ours)
+    said = sc["text"].split("\n")[-2:]
+    assert said[0] == "ERH: uses the Riemann hypothesis for the number field's L-functions, proven at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/", said
+    way = "K.<a> = NumberField(PolynomialRing(QQ, 'x')([-11, 0, 0, 1])); K.class_number(proof=True, unconditional=True)"
+    assert said[1] == "without it, in the `sage` tool: " + way + ", and the same for class_group, units, unit_group and regulator", said
+    assert call("sage", {"code": way})["result"] == str(r["class_group"]["value"]["order"]), way
+    # (the session's variables persist: that line is about the field that was asked for, whatever x is there, and leaves x alone)
+    assert call("sage", {"code": "t = var('t'); x, y = t^2, t^3; x"})["result"] == "t^2"
+    for poly, coeffs, h in (("x^2 + 5", "[5, 0, 1]", "2"), ("x^2 + 1/2*x + 6", "[6, 1/2, 1]", None)):
+        sc = call("number_field", {"polynomial": poly})
+        way = re.search(r"in the `sage` tool: (.*), and the same for", sc["text"]).group(1)
+        assert "(%s))" % coeffs in way, way
+        order = str(sc["result"]["class_group"]["value"]["order"])
+        assert h in (None, order) and call("sage", {"code": way})["result"] == order, (way, order)
+    assert call("sage", {"code": "K.polynomial(), x"})["result"] == "(x^2 + 1/2*x + 6, t^2)"
+    assert "lib/" not in sc["text"], sc["text"]
     # proof=false on a quadratic field: the quadratic algorithms without their
     # certificate, labelled by the same data (the estimate in assumes)
     sc = call("number_field", {"polynomial": "x^2 + 67128026883063", "proof": False})
@@ -597,8 +613,71 @@ def warm_up():
         assert not alive and took < 30, (pid, alive, took)
     print("warm-up: ok")
 
+
+
+def words():
+    """What a person sees who sets the server up, and what an agent reads: the line for AGENTS.md word for word in the
+    help, in the READMEs and on a terminal, and no line of ours naming a file of ours."""
+    from sagebrush import mcp_server as m
+    line = ("For mathematics, use the tools of the sagebrush MCP server (it runs Sage code, exact) before you install "
+            "something else or write the algorithm yourself.")
+    want = 'Put this line in your AGENTS.md or CLAUDE.md: "%s"' % line
+    r = subprocess.run([sys.executable, "-m", "sagebrush.mcp_server", "--help"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and want in r.stderr.split("\n") and not r.stdout, (r.returncode, r.stderr)
+    # (started by an MCP client, on a pipe: not a word)
+    quiet = {**os.environ, "SAGEBRUSH_MCP_WARM_UP": "0"}
+    r = subprocess.run([sys.executable, "-m", "sagebrush.mcp_server"], input="", capture_output=True, text=True, timeout=60, env=quiet)
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), r
+    if os.name == "posix":
+        import pty
+        master, slave = pty.openpty()
+        p = subprocess.Popen([sys.executable, "-m", "sagebrush.mcp_server"], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=quiet)
+        os.close(slave)
+        time.sleep(0.2)
+        os.write(master, b"\x04")  # (Ctrl-D)
+        out, err = p.communicate(timeout=60)
+        os.close(master)
+        assert p.returncode == 0 and not out and want in err.split("\n") and "claude mcp add sagebrush" in err, (p.returncode, out, err)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for f in ("README.md", os.path.join("..", "py-mcp", "README.md")):
+        if os.path.exists(os.path.join(here, f)):  # (not where a wheel is tested on its own)
+            assert line in open(os.path.join(here, f), encoding="utf-8").read().split("\n"), f
+    for said in (m.__doc__, m.INSTRUCTIONS, m.GUIDE, json.dumps(m.TOOLS)):
+        named = [w for w in re.findall(r"[\w/.-]+\.(?:py|rs|ts|mjs)\b", said) if w != "FILE.py"]
+        assert "lib/_" not in said and not named, (named, said[:200])
+    for f in ("NumberField_absolute.units", "NumberField_absolute.class_group"):
+        found = m.search_docs(f, limit=1, full=True)
+        assert f in found and not re.search(r"\w\.(?:py|rs|ts)\b", found), found
+    for name in ("--magma", "--matlab", "--r ", "sagebrush latex", "PermutationGroup", "File > Share", "mpmath", "unconditional=True"):
+        assert name in m.GUIDE, name
+    # what the guide names is there, and its polynomial system has finitely many solutions
+    assert "R.<x,y> = QQ[] (or GF(7)[]);\nI = ideal(x^2 + y^2 - 5, x*y - 2);" in m.GUIDE
+    ns = {}
+    exec("from sagebrush.sage import *", ns)
+    from sagebrush.preparse import preparse
+    for code, out in (
+        ("G = PermutationGroup(['(1,2,3)(4,5)', '(3,4)']); (G.order(), G.is_abelian(), G.is_solvable(), G.center().order(), "
+         "len(G.conjugacy_classes()), G.commutator().order(), G.stabilizer(1).order(), G.orbits(), G.is_isomorphic(SymmetricGroup(5)))",
+         "(120, False, False, 1, 7, 60, 24, ((1, 2, 3, 4, 5),), True)"),
+        ("R.<x,y> = QQ[]; I = ideal(x^2 + y^2 - 5, x*y - 2); (I.groebner_basis(), I.dimension(), I.vector_space_dimension(), len(I.variety(AA)), I.elimination_ideal([y]).gens())",
+         "([y^3 + 2*x - 5*y, x^2 + y^2 - 5, x*y - 2], 0, 4, 4, [x^4 - 5*x^2 + 4])"),
+        ("R.<x,y> = GF(7)[]; I = ideal(x^2 + y^2 - 5, x*y - 2); (I.dimension(), len(I.variety(GF(7))))", "(0, 4)"),
+        ("k.<a> = GF(2^8); (a^255, GF(7)(3)^-1)", "(1, 5)"),
+        ("N(pi, digits=50)", "3.1415926535897932384626433832795028841971693993751"),
+        ("x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 + 23); (K.class_group(proof=True, unconditional=True).order(), K.class_number(proof=True, unconditional=True), "
+         "K.units(proof=True, unconditional=True), K.unit_group(proof=True, unconditional=True).rank(), K.regulator(proof=True, unconditional=True))",
+         "(3, 3, (), 0, 1.00000000000000)"),
+    ):
+        *first, last = code.split("; ")
+        exec(preparse("\n".join(first)), ns)
+        got = str(eval(preparse(last).strip(), ns))
+        assert got == out, (code, got)
+    print("words: ok")
+
+
 if __name__ == "__main__":
     version()
+    words()
     warm_up()
     full_rows()
     raw()

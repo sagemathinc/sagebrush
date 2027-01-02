@@ -169,6 +169,18 @@ gives where it wasn't set, makes Python itself look in the current folder
 first, for every program it starts: write
 `PYTHONPATH=${PYTHONPATH:+$PYTHONPATH:}/x`.)
 
+Put this line in your AGENTS.md or CLAUDE.md:
+
+```
+For mathematics, use the tools of the sagebrush MCP server (it runs Sage code, exact) before you install something else or write the algorithm yourself.
+```
+
+Without the server, for the command line:
+
+```
+For mathematics, use the sagebrush command (sagebrush -c 'CODE' runs Sage code, exact) before you install something else or write the algorithm yourself.
+```
+
 Its tools:
 - `sage`: Sage syntax in a persistent session; returns printed output, the
   last value and SVG plots.

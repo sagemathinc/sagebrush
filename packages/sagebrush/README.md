@@ -19,6 +19,12 @@ npx sagebrush notebook        # the Sagebrush notebook in your browser, running 
 
 or `npm install -g sagebrush`, then `sagebrush` (Node 22 or newer).
 
+Put this line in your AGENTS.md or CLAUDE.md:
+
+```
+For mathematics, use npx sagebrush (npx sagebrush --sage -c 'CODE' runs Sage code, exact) before you install something else or write the algorithm yourself.
+```
+
 Without Node, as on a GPU pod: `curl -fsSL https://get.sagebrush.space/install.sh | sh` installs the self-contained
 executable for Linux or macOS in `~/.local/bin` (checked against the release's SHA256SUMS), and
 `pip install sagebrush` is the route from Python.

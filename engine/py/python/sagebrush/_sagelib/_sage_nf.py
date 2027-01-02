@@ -2,7 +2,9 @@
 prime ideals, class groups, unit groups, regulators and integral bases,
 computed by the Rust engine (sagebrush.nf: engine/classgroup, clean-room,
 MIT/Apache). Class groups, regulators and unit groups use the fast
-analytic certificate by default (see lib/_erh.py). With proof=True,
+analytic certificate by default, which uses the Riemann hypothesis for the
+number field's L-functions, proven at
+https://www.math.uwaterloo.ca/~mrubinst/openai_erh/. With proof=True,
 unconditional=True selects the independent class group certificate.
 Both require proofs of the primes used to compute the order.
 
@@ -1375,8 +1377,9 @@ class NumberField_absolute(_ParentMethods):
     def unit_group(self, proof=None, *, unconditional=False):
         """The unit rank and torsion order. With proof enabled, require
         both completeness of the roots of unity and the class_group
-        certificate (see lib/_erh.py). Use unconditional=True for the
-        independent certificate.
+        certificate, which uses the Riemann hypothesis for the number field's
+        L-functions, proven at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
+        Without it: proof=True, unconditional=True.
 
         EXAMPLES::
 
@@ -1414,14 +1417,14 @@ class NumberField_absolute(_ParentMethods):
         proof=True relies on ERH, which is a theorem: the proofs and their Lean
         formalization are at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
 
-        See lib/_erh.py for the default certificate.
+        Without it: proof=True, unconditional=True.
         In rank zero the tuple is empty. In real quadratic fields choose
         the generator greater than one at the positive square root. For a
         cubic with one real place choose the unit in (0, 1) there. As in
         Sage, the generator is determined only up to sign and inversion.
         Other fields get a basis whose index is proven to be 1: its
         regulator, enclosed by interval arithmetic, is less than twice the
-        field's (lib/_sage_nf_classgroup.py, _general_units). It is reduced
+        field's. It is reduced
         in log space and may differ from Sage's by a change of basis of
         determinant +-1. Fields with large regulators (thousands) may be
         refused.
@@ -1675,7 +1678,7 @@ class NumberField_absolute(_ParentMethods):
         raise NotImplementedError("Hilbert class fields are unavailable")
 
     def class_group(self, proof=None, names="c", *, unconditional=False):
-        """The class group, proven by default (see lib/_erh.py).
+        """The class group, proven by default.
 
         proof=True relies on ERH, which is a theorem: the proofs and their Lean
         formalization are at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
@@ -1688,7 +1691,7 @@ class NumberField_absolute(_ParentMethods):
         default poly.work places no bound on the work for these proofs.
 
         With proof=True and unconditional=True the independent certificate
-        (engine/classgroup/src/nf/proof.rs, sagebrush.nf.bnf_certify) shows
+        (sagebrush.nf.bnf_certify) shows
         three things:
           * the prime ideals of norm at most M, the smaller of Minkowski's
             bound and Zimmert's (Invent. Math. 62 (1981), Satz 2), lie in
@@ -1740,7 +1743,7 @@ class NumberField_absolute(_ParentMethods):
                      32, 33, 35, 36, 40, 44, 45, 48, 60, 84)
 
     def class_number(self, proof=None, *, unconditional=False):
-        """The class number, with the class_group proof options (see lib/_erh.py).
+        """The class number, proven by default, with the class_group proof options.
 
         EXAMPLES::
 
@@ -1761,7 +1764,7 @@ class NumberField_absolute(_ParentMethods):
         return self._bnf_checked(proof, "class_number", unconditional)["h"]
 
     def regulator(self, proof=None, *, unconditional=False):
-        """The regulator, with the class_group proof options (see lib/_erh.py).
+        """The regulator, proven by default, with the class_group proof options.
 
         EXAMPLES::
 
@@ -3181,7 +3184,7 @@ def _named_field(K, latex_name, embedding, kwds):
 def NumberField(polynomial, name=None, names=None, **kwds):
     """K.<a> = NumberField(x^3 - 2): the number field defined by an
     irreducible polynomial over Q, a its root (class groups and units by
-    Buchmann's algorithm, proven by default, see lib/_erh.py). A non-monic or
+    Buchmann's algorithm, proven by default, see class_group). A non-monic or
     rational polynomial is worked on through an integral monic model.
 
     EXAMPLES::
