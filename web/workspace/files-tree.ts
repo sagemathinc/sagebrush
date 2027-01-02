@@ -64,7 +64,8 @@ export interface TreeHooks {
   trashing?(items: TreeAddr[], work: Promise<void>): void;
   /** After each successful move to Trash, including a partially successful selection. */
   trashed?(at: TreeAddr): void;
-  toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
+  /** something said for a moment; answers whether that very notice is still there (not closed, replaced or over) */
+  toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): () => boolean;
   copyText(text: string): void;
   /** a deleted file shown, read only, in `box` (a notebook as a notebook, Markdown drawn, text as text) */
   preview?(box: HTMLElement, name: string, bytes: Uint8Array): void;
@@ -541,7 +542,16 @@ function dragItems(v: unknown, places: string[]): Clip["items"] | null {
   return out;
 }
 
-export function createFiles(hooks: TreeHooks) {
+export function createFiles(page: TreeHooks) {
+  // (the Undo of the last thing said here, while that shows: Ctrl+Z in the list is a press on it)
+  let undoing: { run: () => unknown; shown: () => boolean } | null = null;
+  const hooks: TreeHooks = Object.create(page, { toast: { value: ((text, o) => {
+    let done = false;
+    const run = o?.undo && (() => { if (done) return; done = true; undoing = null; return o.undo!(); });
+    const shown = page.toast(text, run ? { ...o, undo: run } : o);
+    undoing = run ? { run, shown } : null;
+    return shown;
+  }) satisfies TreeHooks["toast"] } });
   /** A place by its key: its files, how it's doing. */
   function placeOf(name: string): { io: PlaceIO; pl: TreePlace } | null {
     const pl = hooks.places().find((p) => p.place === name);
@@ -2017,7 +2027,7 @@ export function createFiles(hooks: TreeHooks) {
       ...(r.kind === "file" && sel.length < 2 ? (hooks.acts?.(addrOf(r), "file") ?? []).map((a) => [a.label, a.run] as Item) : []),
       ["Copy address", () => copyAddress(r), "", !p?.io.address?.(r.path || "/")],
       ...(isFile && sel.length < 2 && !r.off && hooks.earlier?.(addrOf(r)) ? [["Earlier versions…", hooks.earlier(addrOf(r))!, "", false, "", "What this file was before: look at it, or bring it back"] as Item] : []),
-      ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => void trashRows(take(sel)), "Delete", ro] as Item] : []),
+      ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => { focusRow(r.key, true); void trashRows(take(sel)); }, "Delete", ro] as Item] : []),
       ...(r.kind === "place" || r.kind === "dir" ? [["Refresh", () => void refreshFolder(r)] as Item] : []),
       ...(r.kind === "place" ? [
         null,
@@ -2249,6 +2259,8 @@ export function createFiles(hooks: TreeHooks) {
       else if (e.key === "Enter") { e.preventDefault(); if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, { pin: true }); }
       else if (e.key === "F2" && r.kind !== "place" && r.kind !== "note" && r.kind !== "trash" && r.kind !== "slot") { e.preventDefault(); void rename(r); }
       else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void trashRows(take(selection(r))); } // (held down: once, as the next row has the focus by then)
+      // (never the browser's own Undo, which would take back what was typed last in an editor beside)
+      else if (mod && e.key.toLowerCase() === "z" && !e.altKey) { e.preventDefault(); const u = undoing; if (u && !e.shiftKey && !e.repeat && u.shown()) void u.run(); }
       else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); if (!e.repeat) setClip(false, take(selection(r))); }
       else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); if (!e.repeat) setClip(true, take(selection(r))); }
       else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); if (!e.repeat) void paste(r); }
