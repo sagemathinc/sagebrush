@@ -1,4 +1,4 @@
-// An open model's settings under the composer: ONE quiet line (its name, where it runs, its temperature and steps,
+// An open model's settings in the message box: ONE quiet line (its name, where it runs, its temperature and steps,
 // what's left of its key) that opens a "Model settings" dialog, where each is changed (William, Dec 20: the row of
 // boxed menus was "ugly and huge and cluttered ... Maybe some very minimal compact version of it, and click for a modal
 // to adjust each parameter"). The line warns, in one short amber word each, only when it matters: a key that has
@@ -49,7 +49,6 @@ function style() {
   .om-line .om-l-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .om-line .om-l-warn { flex: none; margin-left: 8px; color: light-dark(#a3530f, #d99060); font-weight: 600; }
   .om-line .om-l-gear { flex: none; display: inline-flex; margin-left: 7px; }
-  @media (max-width: 640px) { .om-line .om-l-where, .om-line .om-l-bit { display: none; } }
   .om-menu { position: fixed; z-index: 60; box-sizing: border-box; min-width: min(240px, calc(100vw - 16px)); max-width: min(360px, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--card, #fff); color: var(--ink, #24231f); border: 1px solid var(--line, #e3e0d6); border-radius: 12px; box-shadow: 0 8px 28px #0000002a; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
   .om-menu [role=group] + [role=group] { border-top: 1px solid var(--line, #e3e0d6); margin-top: 5px; padding-top: 5px; }
   .om-menu h4 { margin: 0; padding: 3px 10px 2px; font-size: 12px; font-weight: 600; color: var(--muted, #6b6a63); }

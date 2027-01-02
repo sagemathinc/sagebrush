@@ -1847,7 +1847,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   body.querySelector("select")?.focus();
 }
 
-// ---- the line under the composer, as an open model in the page has it: what the chat runs on, and the menu to change it
+// ---- the line in the message box, as an open model in the page has it: what the chat runs on, and the menu to change it
 /** The models a chat with these choices may have, and the row that's chosen. (Claude's default is one of its rows, by its
  *  version: the first. An open model has none: it's the one that's chosen) */
 function modelRows(l: Live, c: Choice): { rows: Row[]; now: string } {

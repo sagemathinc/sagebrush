@@ -123,7 +123,7 @@ try {
 
   // ---- the header
   await press(row(docs));
-  ok(await seen(`document.querySelector("#in-project")?.textContent === "Sagebrush · @docs" && !document.querySelector("#in-project").hidden`), "PJ-header: the chat's header says both, and opens the window", await P.ev(`document.querySelector("#in-project")?.textContent`));
+  ok(await seen(`document.querySelector("#in-project")?.textContent === "Sagebrush" && !document.querySelector("#in-project").hidden && document.querySelector("#who b")?.textContent === "@docs"`), "PJ-header: the chat's header says its name and its project, and opens the window", await P.ev(`document.querySelector("#in-project")?.textContent`));
   await press("#in-project"); ok(await seen(`!!${D}`), "…"); await go("Cancel"); await shut();
   if (process.env.SHOTS) await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1250, deviceScaleFactor: 1, mobile: false });
   await shot("wide");
