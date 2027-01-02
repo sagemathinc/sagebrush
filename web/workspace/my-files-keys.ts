@@ -48,6 +48,8 @@ export class DriveKeys implements MyFilesKeys {
   private said: Need | null = null;
   /** the device this browser was, found removed */
   private gone: string | null = null;
+  /** …by its name, and by a browser that was one of the account's for a while (e2e/removed-by.ts) */
+  byOlder = false;
   /** the key here that can't be read, as the look that stands found it; null: it found none */
   private lost_: Lost | null = null;
   get lost(): Lost | null { return this.lost_; }
@@ -111,9 +113,9 @@ export class DriveKeys implements MyFilesKeys {
     } catch (e) {
       const c = codeOf(e), status = (e as { status?: number }).status;
       if (c === "no_device") {
-        const { removed, device: was } = e as { removed?: boolean; device?: string };
+        const { removed, device: was, older } = e as { removed?: boolean; device?: string; older?: boolean };
         need = removed ? "removed" : "approve";
-        if (removed) this.gone = was ?? null;
+        if (removed) { this.gone = was ?? null; this.byOlder = older === true; }
       }
       else if (c === "key_lost") { need = "lost"; lost = (e as { lost?: Lost }).lost ?? null; }
       else if (c === "enroll_pending") need = "finishing";

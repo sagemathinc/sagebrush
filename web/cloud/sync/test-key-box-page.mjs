@@ -191,7 +191,8 @@ const parts = {
     let r;
     const X = await new_(7), one = await X.b(false), code = (await begin(one)).ok, it = await X.b(true), id = (await enroll(one, it, "it")).ok;
     const look = `const was = await said(await row()), pin = await said(await at("pins", "get", acct)); sent.length = 0; const e = await load(told).catch((e) => e), keys = new DriveKeys({ account: await (await fetch("/account")).text(), chunk: async () => ({ ...K, VolumeKeys }) }), need = await keys.need(); return { code: e.code, lost: e.lost, need, sent, same: was === await said(await row()), pin: pin === await said(await at("pins", "get", acct)) }`;
-    await it.run(`window.good = await row(); return 1`);
+    // (the first load notes in the pin which devices it saw: from then on nothing there changes)
+    await it.run(`await load(); window.good = await row(); return 1`);
     for (const [what, change, dev] of [["the row is null", `null`, null], ["its AES key is gone", `{ ...good, kem: { ...good.kem, under: null } }`, id], ["a byte of the box is changed", `(x = structuredClone(good), x.kem.box[20] ^= 1, x)`, id], ["a byte of the iv is", `(x = structuredClone(good), x.kem.iv[0] ^= 1, x)`, id], ["a byte of the public key is", `(x = structuredClone(good), x.kem.pub[0] ^= 1, x)`, id], ["the key is missing", `{ ...good, kem: null }`, id]]) {
       r = await it.run(`let x; await at("devices", "put", ${change}, acct); ${look}`);
       ok(r.ok?.code === "key_lost" && r.ok.lost.device === dev && r.ok.need === "lost" && r.ok.sent.length === 0 && r.ok.same && r.ok.pin, `KB-13: ${what}: said to be lost; nothing is sent and nothing changes here`, r);

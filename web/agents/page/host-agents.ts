@@ -28,7 +28,7 @@ import { asKept, behind, claim, fates, keepAsked, keepFailed, keepLeft, keepStay
 import { type Pressed, sign, signedBefore } from "../../workspace/hostlink/press";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
 import { dropMarks, leaveMarks, leftFiles, moveLeft, takeMarks, type LeftMarks } from "./host-reader";
-import { byHand, forgetKept, forgetSeen, forgetSent, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_ARRANGED, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, signingOut, isHostChat, isNewHostChat, linkEpoch, newHostChat, waitApart, onceSeen } from "../../workspace/hostlink/sign-out";
+import { byHand, forgetKept, forgetSeen, forgetSent, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_ARRANGED, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, signingOut, isHostChat, isNewHostChat, linkEpoch, newHostChat, TYPED_GONE, waitApart, onceSeen } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { wordsKey } from "./global";
 import { finish } from "../moves";
@@ -452,6 +452,10 @@ let swept = false;
 let going: { id: string; files: Artifact[]; shown?: string; out: boolean }[] = [];
 /** what was written for the questions of the chat shown, as it went */
 let answers: { chat: string; words: string[] } | null = null;
+/** the chat shown, where what was typed in it went with the account's removal of this browser: nothing of it is shown to copy; and the
+ *  computers whose messages on their way went so */
+let wordless = "";
+const typedWent = new WeakSet<Live>();
 /** a sign-out is being seen to */
 let out = false;
 /** A chat goes from this page (its host forgotten or paired anew, or it was removed there): what's known of it here goes,
@@ -511,7 +515,8 @@ function settle(words = true) {
   forgetAnswers(was, !missing(was));
   if (deleting.has(was)) { goOn(was); return; }
   // (what was on its way to it too: whether it went isn't known)
-  const left = [...[...held].filter((x) => nowId(x.id) === was).map((x) => x.text), draftOf === was ? editor.value.trim() : "", ...typed].filter(Boolean).join("\n\n"), typing = !!document.activeElement?.closest("#editor");
+  const left = was === wordless ? "" : [...[...held].filter((x) => nowId(x.id) === was).map((x) => x.text), draftOf === was ? editor.value.trim() : "", ...typed].filter(Boolean).join("\n\n"), typing = !!document.activeElement?.closest("#editor");
+  wordless = "";
   leave();
   if (typing) (document.activeElement as HTMLElement | null)?.blur();
   for (const x of held) if (nowId(x.id) === was) told.add(x.at);
@@ -1449,6 +1454,7 @@ type Left = { at: number; id: string; of: string; text: string; sent?: KeptSent 
 let left: Left[] = [];
 const LEFT_MS = 10_000;
 function takeTheirs(host: string, l: Live) {
+  if (typedWent.has(l)) return;
   const at = Date.now(), its: Left[] = waiting(host, l, at).map(({ boxed: _, ...x }) => ({ at, id: x.id, of: x.of ?? "", text: x.text, sent: x }));
   for (const x of [...held].sort((a, b) => a.at - b.at)) if (drafts.get(nowId(x.id))?.host === host) its.push({ at, id: x.mid, of: x.of, text: x.text });
   left = [...left.filter((x) => at - x.at < LEFT_MS && !its.some((y) => y.id === x.id)), ...its];
@@ -2579,6 +2585,16 @@ if (typeof window !== "undefined" && uiNext()) {
   // (while the page's modules still load no chat is here yet, and none of the hosts: the start reads them)
   const changed = () => { if (!ran) return; sync(); if (begun) restoreSent(); settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
+  // (the account has removed this browser: what was typed in the chats of its computers goes, also out of the box shown)
+  window.addEventListener(TYPED_GONE, (e) => {
+    const at = (e as CustomEvent<(place: unknown) => boolean>).detail, was = state.current;
+    for (const [host, l] of live) if (at(`machine:${host}`)) {
+      const its = (id: string) => hostOf(id) === l || drafts.get(id)?.host === host;
+      typedWent.add(l);
+      for (const x of [...held]) if (its(nowId(x.id))) { told.add(x.at); held.delete(x); }
+      if (its(was)) { wordless = was; if (draftOf === was) setUnsent(was, ""); }
+    }
+  });
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     signedOut = sends; hiddenAt = null;

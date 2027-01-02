@@ -220,7 +220,7 @@ try {
     const idle = `(ui.mf.view = { state: "idle", pending: 0, conflicts: [] }, true)`, asked = () => P.ev(`site.asked.join()`), kept = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-end-sign-ins")).length`);
     let before = await begin({ can: true });
     const early = await asked(); await press("Remove"); await code(); await has(OUT); let said = await text();
-    ok(/Your other browsers are signed out too: sign in there again/.test(before) && /What you typed there stays, and your computers stay connected/.test(before) && /secure your email first/.test(before) && early === "" && /Removed “There”/.test(said) && (await asked()) === "remove o,out a" && (await kept()) === 0 && (await note()) === "", "a browser removed: said before that the others are signed out, and what to secure first; done once it's removed, and nothing is left to do", { before, said, asked: await asked() });
+    ok(/Your other browsers are signed out too: sign in there again/.test(before) && /What you typed in those stays, and your computers stay connected/.test(before) && /secure your email first/.test(before) && early === "" && /Removed “There”/.test(said) && (await asked()) === "remove o,out a" && (await kept()) === 0 && (await note()) === "", "a browser removed: said before that the others are signed out, and what to secure first; done once it's removed, and nothing is left to do", { before, said, asked: await asked() });
     await press("Close"); await gone();
 
     await begin({ can: true, say: [FAILED, FAILED, FAILED] }); await press("Remove"); await has(IN);
@@ -446,6 +446,18 @@ try {
     }
     await P.ev(`(earlier.stop?.(), true)`);
   }
+
+  // ---- this browser counts as removed only where its own reading of the key chain found that; else it's asked to be approved, or nothing is said
+  {
+    const is = await P.ev(`(async () => { const out = {}, no = (code, more = {}) => async () => { throw Object.assign(new Error(code), { code, ...more }); };
+      for (const [k, load, standing] of [["removed", no("no_device", { removed: true, device: "d" }), "one"], ["not in it", no("no_device", { removed: false, device: "d" }), "one"], ["no word on it", no("no_device"), "one"], ["begun anew", async () => null, "one"], ["refused", no("server", { status: 403 }), "one"], ["sign-in refused", no("sign_in", { status: 401 }), "one"]])
+        out[k] = await new DriveKeys({ account: "a", core: {}, client: {}, chunk: async () => ({ DeviceKeys: { load, standing: async () => standing } }) }).need().catch(() => "error");
+      return out; })()`);
+    const by = await P.ev(`(async () => { const out = []; for (const older of [true, false, undefined]) { const k = new DriveKeys({ account: "a", core: {}, client: {}, chunk: async () => ({ DeviceKeys: { load: async () => { throw Object.assign(new Error("no_device"), { code: "no_device", removed: true, device: "d", older }); }, standing: async () => "one" } }) }); await k.need(); out.push(k.byOlder); } return out; })()`);
+    ok(J(by) === J([true, false, false]), "…and whether by one that had been there for a while: only where the key chain's reader says so", by);
+    ok(is.removed === "removed" && Object.entries(is).every(([k, v]) => k === "removed" || v !== "removed"), "removed: only as the key chain says it of this very browser; not where it's missing there, the chain was begun anew, or the site refuses", is);
+  }
+
   // ---- the recovery kit
   {
     const kit = (o) => P.ev(`new DOMParser().parseFromString(sheetPage(${J({ code: "ab-cd", site: "a.site", account: "me@x.org", date: "today", ...o })}), "text/html").body.innerText.replace(/\\s+/g, " ")`);
@@ -502,8 +514,8 @@ try {
     // (the removal's own words, with the switch and without)
     for (const on of [false, true]) {
       await P.ev(`(async () => { const its = keys.chunk, c = await keys.chunk(); keys.chunk = async () => ({ ...c, TURNS: { on: ${on} } }); window.box = { name: () => {}, ask: async (x) => { window.asked = x.map((y) => y.textContent).join(" "); return "Keep it"; } }; await ui.remove(box, keys.current, { id: "x", name: "Laptop" }); keys.chunk = its; return true; })()`);
-      const words = await P.ev(`asked`);
-      ok(/files already on that device stay there/.test(words) && /What it could open before, it may still be able to open/.test(words) && /What you save in My files from now on it can't read/.test(words) === on, `removing a browser: ${on ? "both halves are said" : "nothing is promised of a new key"}`, words);
+      const names = await P.ev(`!!ui.hosts?.names().length`), words = await P.ev(`asked`);
+      ok(/files already on that device stay there/.test(words) && /Once it hears of this, it no longer shows what was typed there for your computers, in chats or files, and isn't sent or saved yet\. That text may still be on that device\./.test(words) === names && /What it could open before, it may still be able to open/.test(words) && /What you save in My files from now on it can't read/.test(words) === on, `removing a browser: ${on ? "both halves are said" : "nothing is promised of a new key"}`, words);
     }
     await P.ev(`(delete ui.mf.keyNotes, delete ui.mf.readKeyNotes, ui.mf.view = { state: "locked", need: "unseen", pending: 0, conflicts: [] }, true)`);
   }
@@ -516,6 +528,14 @@ try {
     await has("Sign out all the same"); const told = await P.ev(`dlg()?.innerText`);
     ok(/it wasn't forgotten/.test(told) && words.test(told), `a sign-out that leaves a file (${what}) and can't forget this browser: both are said, with the file's name`, told);
     await press("Sign out all the same"); ok((await P.ev(`outs`)) === true, "…and signed out all the same"); await gone();
+  }
+  // ---- …and where it was forgotten, the question about the files that stay says what staying means; where it wasn't asked for, not
+  for (const on of [true, false]) {
+    await P.ev(`(ui.forgotten = false, ui.keys.forget = async () => {}, ui.forgets = async () => true, ui.mf.clear = async () => (${J({ done: true, wiped: 2, kept: 1, open: ["/open.txt"] })}), window.outs = ui.signOut(0), true)`);
+    await has("Forget this browser too"); await P.ev(`(dlg().querySelector("input[type=checkbox]").checked = ${on}, true)`); await press("Sign out");
+    await has("still open in a tab"); const told = await P.ev(`dlg()?.innerText`);
+    ok(/This browser was forgotten already: if you stay, it has to be approved again\./.test(told) === on && (await P.ev(`ui.forgotten`)) === on, `a file still open, this browser ${on ? "forgotten: staying needs an approval, and that is said" : "not forgotten: nothing of an approval"}`, told);
+    await press("Sign out"); ok((await P.ev(`outs`)) === true, "…and signed out"); await gone();
   }
   // ---- a browser that came in with the recovery code, locked out: stopped halfway, then finished, its last step later
   {

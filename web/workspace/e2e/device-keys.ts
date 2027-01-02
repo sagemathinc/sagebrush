@@ -32,6 +32,7 @@ import { seenAny } from "./volume-seen.ts";
 import { HOST_VOLUME_ID } from "./volume-key.mjs";
 import { sealedForNext, unlimited, wantsSignIn, type CarriedKey, type Limit } from "./volume-keys.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
+import { byOlder } from "./removed-by.ts";
 
 // (the fleet core's bytes and Ed25519 helpers, through the page's one way into it: fleet/install.ts)
 const b64 = (b: Uint8Array): string => fleetCore().b64(b);
@@ -99,7 +100,8 @@ type Pin = { seq: number; hash: string; generation: string };
 /** `kem`: the pair, or a box (account-box.ts). What opens a box is never put in a record. */
 /** (Stored only once the chain has it: until then it is a try, `PendingTry`, or an approval, `PendingN`.) */
 type DeviceRecord = { id: string; sign: CryptoKeyPair; signRaw: Uint8Array; kem: KeptKem; kemRaw: Uint8Array; created: number; recoveryShown?: boolean; newCode?: string; savedCode?: string; savedAt?: number };
-type PinRecord = Pin & { forked?: { at: number; code: string } };
+/** `seen`: when this browser first saw each device in the chain (removed-by.ts). */
+type PinRecord = Pin & { forked?: { at: number; code: string }; seen?: Record<string, number> };
 /** The verified chain state as chain.mjs makes it (the fields read here). */
 type State = {
   readonly head: string; readonly generation: string; readonly seq: number; readonly base: number; readonly hashes: readonly string[];
@@ -246,7 +248,7 @@ const notKept = () => new DeviceKeysError("no_crypto", "this browser can't keep 
 const onChain = (pin: Pin, state: { generation: string; base: number; hashes: readonly string[] }): boolean => pin.generation === state.generation && pin.seq >= state.base && state.hashes[pin.seq - state.base] === pin.hash;
 
 /** Move the pin forward to `next`, which the caller verified as extending the stored pin, in one transaction. */
-async function advance(account: string, next: Pin, hashes: readonly string[], base: number): Promise<void> {
+async function advance(account: string, next: Pin, { hashes, base, devices }: Pick<State, "hashes" | "base" | "devices">): Promise<void> {
   const tx = (await open()).transaction("pins", "readwrite");
   const s = tx.objectStore("pins");
   const cur = (await req(s.get(account))) as PinRecord | undefined;
@@ -257,7 +259,8 @@ async function advance(account: string, next: Pin, hashes: readonly string[], ba
     await done(tx);
     throw new DeviceKeysError("forked", "this device saw a forked key chain");
   }
-  if (!cur || cur.seq < next.seq) s.put({ seq: next.seq, hash: next.hash, generation: next.generation } satisfies PinRecord, account);
+  const now = Date.now(), fresh = [...devices.keys()].filter((id) => !Object.hasOwn(cur?.seen ?? {}, id));
+  if (!cur || cur.seq < next.seq || (cur.seq === next.seq && fresh.length)) s.put({ seq: next.seq, hash: next.hash, generation: next.generation, seen: { ...cur?.seen, ...Object.fromEntries(fresh.map((id) => [id, now])) } } satisfies PinRecord, account);
   await done(tx);
 }
 async function markForked(account: string, code: string): Promise<void> {
@@ -432,10 +435,14 @@ export class DeviceKeys implements OpKeys {
     const signer = await asKey(rec.signRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", rec.sign.privateKey, m as BufferSource)));
     const me = E.currentDevice(state, rec.id);
     // (`removed`: this browser's own replay of the chain names the entry that removed `device`. Not in the chain at all: it was
-    //  made to begin the chain, and another one did)
+    //  made to begin the chain, and another one did. `older`: removed by name, by one that had been there for a while)
     const was = state.devices.get(rec.id);
-    if (!me || me.signKey !== signer.key) throw Object.assign(new DeviceKeysError("no_device", "this device isn't one of the account's current devices"), { removed: !!was && was.removed !== null && was.signKey === signer.key, device: rec.id });
-    await advance(c.account, E.pinOf(state), state.hashes, state.base);
+    if (!me || me.signKey !== signer.key) {
+      const removed = !!was && was.removed !== null && was.signKey === signer.key;
+      throw Object.assign(new DeviceKeysError("no_device", "this device isn't one of the account's current devices"), { removed, device: rec.id,
+        older: removed && byOlder({ entries: c.entries, times: c.times, at: was.removed! - state.base, device: rec.id, seen: pin?.seen }) });
+    }
+    await advance(c.account, E.pinOf(state), state);
     // (after what the chain says of this device: one removed is told that, whatever became of its key)
     if (b64(me.kem) !== b64(rec.kemRaw)) throw lost({ device: rec.id, other: b64(rec.kemRaw) });
     const priv = await kemOf(c.account, rec);
@@ -559,7 +566,7 @@ export class DeviceKeys implements OpKeys {
         if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet");
         throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
       }
-      await advance(c.account, E.pinOf(state), state.hashes, state.base);
+      await advance(c.account, E.pinOf(state), state);
       const keys = new DeviceKeys(c.account, ctx, { ...rec, recoveryShown: false, newCode: rk.sign.key }, priv, signer, state as State, t);
       keys.#current = { n: 0, S: Sn };
       kept = true;
@@ -589,7 +596,7 @@ export class DeviceKeys implements OpKeys {
       const c = await fetchChain(t, null);
       if (c.account !== this.account) throw new DeviceKeysError("server", "the signed-in account changed");
       const next = await DeviceKeys.verify(E, c.entries, this.ctx, pin ?? E.pinOf(this.state), this.account);
-      await advance(this.account, E.pinOf(next), next.hashes, next.base);
+      await advance(this.account, E.pinOf(next), next);
       // (an answer from before an entry that this page made or read meanwhile takes nothing back)
       if (next.generation !== this.state.generation || next.seq >= this.state.seq) {
         this.state = next;
@@ -867,7 +874,7 @@ export class DeviceKeys implements OpKeys {
   async #send(state: State, next: State, entry: Uint8Array, keyring: Uint8Array | null, wrappers: string[], volumes: CarriedKey[] = [], t = this.t, limit: Limit = unlimited, anyway = false): Promise<void> {
     const E = e2eCore();
     await sendEntry(t, this.ctx, state, entry, keyring, wrappers, volumes, anyway);
-    await limit(() => advance(this.account, E.pinOf(next), next.hashes, next.base));
+    await limit(() => advance(this.account, E.pinOf(next), next));
     this.state = next;
   }
 
@@ -1060,7 +1067,7 @@ export class DeviceKeys implements OpKeys {
       const mine = (await deviceRow(account))?.id;
       if (mine === undefined) throw new DeviceKeysError("unconfirmed", "this change couldn't be confirmed; look at the devices list again");
       if (mine !== rec.id) throw new DeviceKeysError("exists", "this browser already has a device for the account");
-      await advance(account, E.pinOf(next), next.hashes, next.base);
+      await advance(account, E.pinOf(next), next);
       const keys = new DeviceKeys(account, ctx, { ...rec, ...codeOf(rk.sign.key, Date.now()) }, priv, signer, next, t);
       keys.#current = { n: n + 1, S: Sn };
       keys.#times = [...c.times, Date.now()];
@@ -1343,7 +1350,7 @@ async function settleTries(account: string, state: State): Promise<string | null
       }
       if (is === "in" && !had) {
         ds.add((had = { ...p.rec, ...(state.recovery.signKey === p.code ? codeOf(p.code, p.saved) : {}) }), account);
-        pins.put(e2eCore().pinOf(state) satisfies PinRecord, account);
+        pins.put({ ...e2eCore().pinOf(state), ...(pin?.seen ? { seen: pin.seen } : {}) } satisfies PinRecord, account);
         found = p.rec.id;
       }
       ps.delete(rKey(account, p.rec.id));
@@ -1778,7 +1785,7 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   if (cur && cur.seq <= state.seq && !onChain(cur, state)) { tx.abort(); return { state: "pending" }; }
   const pinNext = E.pinOf(state) as Pin;
   ds.add({ ...rec, ...known } satisfies DeviceRecord, account);
-  if (!cur || cur.seq < pinNext.seq) ps.put({ seq: pinNext.seq, hash: pinNext.hash, generation: pinNext.generation } satisfies PinRecord, account);
+  if (!cur || cur.seq < pinNext.seq) ps.put({ seq: pinNext.seq, hash: pinNext.hash, generation: pinNext.generation, ...(cur?.seen ? { seen: cur.seen } : {}) } satisfies PinRecord, account);
   tx.objectStore("pending").delete(nKey(account));
   await done(tx);
   return { state: "device", keys: DeviceKeys.adopt(account, ctx, { ...rec, ...known }, priv, signer, state, t) };

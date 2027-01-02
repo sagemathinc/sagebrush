@@ -75,7 +75,7 @@ ok(log.puts === 0 && !dbs.has(HOST_COPIES_DB), "the hosts forgotten before it's 
 paired("a"); n = 0;
 // (opened for the row before, for the key, to make one, for the key again, and to write the row: all of it deleted just before that; and once
 //  more, to see whether anything but that row is there)
-hold.opened = async () => { if (++n === 5) await forgetHosts(); };
+hold.opened = async (name) => { if (name === HOST_COPIES_DB && ++n === 5) await forgetHosts(); };
 await S.put("a", ONE);
 hold.opened = null; await tick();
 ok(n === 6 && log.puts === 1 && !dbs.has(HOST_COPIES_DB), "…as it's written: gone again", [n, [...dbs.keys()]]);
