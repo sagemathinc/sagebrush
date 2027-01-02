@@ -138,7 +138,7 @@ function start({ headerTools }: PageSlots) {
   setStays(() => reader!.turns(current()));
   hostAgents?.placesChanged.add(() => chatsSearch!.placesChanged());
   // (tests: the find bar's, the search's and the Turns view's state)
-  (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId(), past: () => hostAgents?.past.state() ?? null, kept: () => hostAgents?.keptHere() ?? 0 };
+  (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId(), past: () => hostAgents?.past.state() ?? null, part: () => hostAgents?.past.part(state.current) ?? null, kept: () => hostAgents?.keptHere() ?? 0 };
 }
 
 if (uiNext()) {
