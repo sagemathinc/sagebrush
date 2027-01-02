@@ -180,7 +180,7 @@ try {
   H.memory.change(more, { archived: true }, { by: "person" });
   ok("M-count-live-less", await onPage(2), "and one fewer", await text("dialog.host-page-dlg"));
   await ev(`[...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => b.textContent.startsWith("Memory…")).click()`);
-  ok("M-open", await has(D + ".win-body", /Waiting for you[^]*Never push on Fridays[^]*Kept[^]*Use tabs/, 10000) && !/far disk/.test(await body()), "a computer's page opens its memory, what waits first", await body());
+  ok("M-open", await has(D + ".win-body", /^2 new notes. Your agents say you said 1 of them.\s+Keep all\s+Show[^]*Never push on Fridays\s+new ·/, 10000) && !/far disk/.test(await body()), "a computer's page opens its memory, what is new first", await body());
   ok("M-inert", (await body()).includes("<b>Builds</b> take nine minutes") && !(await ev(`!!window.pwned || !!document.querySelector("dialog.win .mem-t b, dialog.win img")`)), "an agent's markup is text");
   await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ""; s.onchange(); })()`);
   ok("M-both", await has(D + ".win-body", /The far disk fills up[^]*workshop/, 5000), "every computer's, in one list", await body());
@@ -190,18 +190,18 @@ try {
   await press(`note ${ID}/${says}`);
   ok("M-whole", await has(D + ".mem-md", /They said so\.U\+202E\s+In the morning\./) && /An agent says you said this/.test(await body()), "opened: the whole of it, what doesn't show written out", await body());
   await ev(`document.querySelector(${JSON.stringify(key("confirm"))}).click()`); await sleep(300);
-  ok("M-person", (await note(says)).provenance === "relayed", "a script's click on Confirm confirms nothing");
+  ok("M-person", (await note(says)).provenance === "relayed", "a script's click on Keep keeps nothing");
   await shot("memory-open");
   await press("confirm");
-  ok("M-confirm", await said(/^Confirmed/) && (await note(says)).provenance === "confirmed" && await seen(`!document.querySelector(${JSON.stringify(key("confirm"))})`), "the person's click does", await text(D));
+  ok("M-confirm", await said(/^Kept/) && (await note(says)).provenance === "confirmed" && await seen(`!document.querySelector(${JSON.stringify(key("confirm"))})`), "the person's click does", await text(D));
   ok("M-count-less", await seen(`${waits}?.textContent === "1"`), "one confirmed: one fewer waits");
   const tabs2 = await write(helper, { kind: "decision", description: "Use spaces", body: "Two.", replaces: mine });
-  ok("M-version", await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${tabs2}`))})`) && await press(`note ${ID}/${tabs2}`) && await has(D + ".mem-more", /replace “Use tabs”\. That one holds until you confirm this/), "a new version an agent wrote of the person's note says so", await body());
-  await press("confirm"); await said(/^Confirmed/);
+  ok("M-version", await seen(`!!document.querySelector(${JSON.stringify(key(`note ${ID}/${tabs2}`))})`) && await press(`note ${ID}/${tabs2}`) && await has(D + ".mem-more", /replace the note below it\. That one holds until you keep this\.[^]*Until now:\s+Use tabs\s+Everywhere\./), "a new version an agent wrote of the person's note says so", await body());
+  await press("confirm"); await said(/^Kept/);
   // (what a note has the computer look up is under it, before it's confirmed)
   const looked = await write(helper, { kind: "decision", description: "Ship once it's merged", body: "They said so.", checks: [{ kind: "gh-pr", repo: "a/b", number: 7, expect: { state: "MERGED" } }, { kind: "file-exists", path: join(home, "work", "plan<b>.md") }] });
   await press(`note ${ID}/${looked}`);
-  ok("M-checks", await has(D + ".mem-checks", /pull request a\/b#7 on GitHub, expecting state: MERGED\s+whether there's a file: \S*plan<b>\.md/) && await ev(`(() => { const b = document.querySelector(${JSON.stringify(key("confirm"))}), c = document.querySelector("dialog.win .mem-checks"); return !!b && !!(c.compareDocumentPosition(b) & 4) && !c.querySelector("b"); })()`), "what it has the computer look up is listed over Confirm, as text", await body());
+  ok("M-checks", await has(D + ".mem-checks", /pull request a\/b#7 on GitHub, expecting state: MERGED\s+whether there's a file: \S*plan<b>\.md/) && await ev(`(() => { const b = document.querySelector(${JSON.stringify(key("confirm"))}), c = document.querySelector("dialog.win .mem-checks"); return !!b && !!(c.compareDocumentPosition(b) & 4) && !c.querySelector("b"); })()`), "what it has the computer look up is listed over Keep, as text", await body());
   await verb(c1, "memory.change", { id: looked, archived: true });
   // (each name whole, and told from what's expected of it; a task's pull request, which is looked up too)
   const rows = () => ev(`[...document.querySelectorAll("dialog.win .mem-checks li")].map((e) => e.innerText)`), lists = async (note, n) => { const id = await write(helper, note); await press(`note ${ID}/${id}`); await seen(`document.querySelectorAll("dialog.win .mem-checks li").length === ${n}`); const r = { rows: await rows(), body: await body() }; await verb(c1, "memory.change", { id, archived: true }); await seen(`!document.querySelector("dialog.win .mem-checks")`); return r; };
@@ -400,13 +400,13 @@ try {
   {
     const p = await write(helper, { kind: "profile", description: "Likes\u202eshort answers" }), l = await write(helper, { kind: "lesson", description: "Run the tests", triggers: ["run\u202etest"] });
     await show(p); await press("pinned");
-    ok("M-pin-words", await said(/are given it once you confirm it, while there's room/), "a pin says when it holds only once confirmed", await text(D + ".win-said"));
+    ok("M-pin-words", await said(/are given it once you keep it, while there's room/), "a pin says when it holds only once confirmed", await text(D + ".win-said"));
     // (longer than all the room there is for its kind: agents aren't given it, and it isn't said)
     const long = [];
     for (const [kind, n] of [["fact", 8100], ["profile", 1600]]) {
       const x = await write(helper, { kind, description: `Long ${kind}`, body: "w ".repeat(n / 2) });
       await show(x); const b = await text(key(`pinned ${ID}/${x}`)); await press(`pinned ${ID}/${x}`); await said(/at the top of this list now/);
-      const s = await text(D + ".win-said"); if (kind === "profile") { await press(`confirm ${ID}/${x}`); await said(/^Confirmed/); }
+      const s = await text(D + ".win-said"); if (kind === "profile") { await press(`confirm ${ID}/${x}`); await said(/^Kept/); }
       long.push([b, s, await seen(`/at the top/.test(document.querySelector(${JSON.stringify(key(`note ${ID}/${x}`))}).innerText)`), await text(D + `[data-key="note ${ID}/${x}"]`), H.memory.given(H.memory.get(x))]);
       H.memory.change(x, { archived: true }, { by: "person" });
     }

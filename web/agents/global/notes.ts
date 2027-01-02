@@ -61,6 +61,15 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     if (version !== undefined && version !== n.version) throw new Error(`the note changed since it was shown (version ${n.version}, not ${String(version).slice(0, 20)}): look again`);
     return n;
   };
+  /** …which the person's change says; and, where it says which note is over by it (`ends`), that it's still so. */
+  const asShown = (p: Record<string, unknown>): Note => {
+    const n = noteAt(p.id, p.version);
+    if (p.ends !== undefined) {
+      const old = n.replaces ? all().get(n.replaces) : undefined, is = old && !old.superseded_by ? old : undefined, said = p.ends as { id?: unknown; version?: unknown } | null;
+      if (said?.id !== is?.id || said?.version !== is?.version) throw new Error("the note it takes the place of changed since it was shown: look again");
+    }
+    return n;
+  };
   const guarded = <T>(run: () => Promise<R<T>>): Promise<R<T>> => copy.turn(async () => { try { return await run(); } catch (e) { return no((e as Error).message); } });
 
   const edit = (p: Record<string, unknown>) => guarded<{ note: Note; warn?: string }>(async () => {
@@ -76,7 +85,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     return r.ok && n.approved ? { ...r, warn: "its text changed, so its approval no longer matches: agents don't get it until you approve it again" } : r;
   });
   const change = (p: Record<string, unknown>) => guarded<{ note: Note }>(async () => {
-    const n = noteAt(p.id, p.version), next: Note = { ...n }, old = n.replaces ? all().get(n.replaces) : undefined, waits = !!old && !old.superseded_by;
+    const n = asShown(p), next: Note = { ...n }, old = n.replaces ? all().get(n.replaces) : undefined, waits = !!old && !old.superseded_by;
     if (p.confirm === true && !OWN_WORD(n.kind) && !waits && !n.claims) return no("only a decision or profile note, or a new version waiting to replace another, is confirmed");
     if (p.approve !== undefined && n.kind !== "brief") return no("only a brief is approved");
     if (p.pinned !== undefined) next.pinned = p.pinned === true;
@@ -122,7 +131,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const r = await tried(() => sign({ ...n, description: before!.description, body: before!.body, edits: sameTriggers(before!.triggers, n.triggers) ? before!.edits : n.edits }));
     return r.ok === false ? r : { ok: true, entry: { id: currentOf(copy.of(n.id))!.id } };
   });
-  const upload = openUpload(copy, { all, noteAt }, now);
+  const upload = openUpload(copy, { all, asShown }, now);
   return {
     ...reader, all, get: (id: string) => all().get(id), place: copy.place, write, edit, change,
     archive,

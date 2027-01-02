@@ -135,15 +135,15 @@ try {
   const says = H1.memory.write({ kind: "decision", description: "Never deploy on Fridays", scope: "global" }, { by: "agent", conversation: chat }).note.id;
   H1.memory.change(says, { confirm: true }, { by: "person" });
   await openMem();
-  ok("G-one-host", await soon(() => H2.memory.get(says)?.provenance === "relayed") && ![H1, H2].some((h) => h.memory.standing(S).includes("Fridays")) && await seen(`/Waiting for you[^]*Never deploy on Fridays[^]*Kept[^]*zebra/.test(document.querySelector("dialog.win .win-body").innerText)`), "one host's word that the person confirmed something: it waits for them everywhere, there and here too", await text(D));
+  ok("G-one-host", await soon(() => H2.memory.get(says)?.provenance === "relayed") && ![H1, H2].some((h) => h.memory.standing(S).includes("Fridays")) && await seen(`/^1 new note. Your agents say you said this.[^]*Never deploy on Fridays[^]{1,3}new ·[^]*zebra/.test(document.querySelector("dialog.win .win-body").innerText)`), "one host's word that the person confirmed something: it waits for them everywhere, there and here too", await text(D));
   ok("G-list-once", ((await text(D)).match(/zebra disk/g) ?? []).length === 1, "a note three have is listed once", await text(D));
   ok("G-count", await seen(`document.querySelector("#side-memory .bcount").checkVisibility() && document.querySelector("#side-memory .bcount").textContent === "1"`) && !(await ev(`!!document.querySelector("#threads .twaits")`)), "the sidebar's Memory row says that one waits; no host does, as it's every host's", await text("nav.side"));
   await mouse(key(`note global/${says}`));
   await until(`!!document.querySelector(${JSON.stringify(key("confirm"))})`);
   await ev(`(document.querySelector(${JSON.stringify(key("confirm"))}).click(), true)`); await sleep(400);
-  const byScript = await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`, 500);
+  const byScript = await seen(`/^Kept/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`, 500);
   await mouse(key("confirm"));
-  ok("G-confirm", !byScript && await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Never deploy on Fridays"))), "a script's click confirms nothing; the person's does, and it's theirs on both", await text(D));
+  ok("G-confirm", !byScript && await seen(`/^Kept/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Never deploy on Fridays"))), "a script's click keeps nothing; the person's does, and it's theirs on both", await text(D));
   await closeMem();
 
   ok("G-count-none", await seen(`document.querySelector("#side-memory .bcount").hidden`), "confirmed: nothing waits any more");
@@ -213,7 +213,7 @@ try {
   await H1.memory.importNotes(Array.from({ length: 230 }, (_, i) => ({ kind: "decision", description: `Rule ${i}`, provenance: "confirmed" })));
   const held = () => H1.memory.all().filter((n) => /^Rule \d/.test(n.description) && n.provenance === "confirmed").length;
   await openMem();
-  ok("G-uploads", await seen(`/200 uploaded notes wait for you to confirm/.test(document.querySelector("dialog.win .win-body").innerText)`) && held() === 0, "uploaded notes that wait: one line for all of them", (await text(D)).slice(0, 600));
+  ok("G-uploads", await seen(`/200 uploaded notes aren't marked as your word/.test(document.querySelector("dialog.win .win-body").innerText)`) && held() === 0, "uploaded notes that wait: one line for all of them", (await text(D)).slice(0, 600));
   await sleep(300); await mouse(key("uploads ask"));
   ok("G-uploads-ask", await seen(`/Agents will take all 200 as your word/.test(document.querySelector("dialog.win .win-body").innerText)`) && held() === 0, "…what it means is said first");
   await ev(`(document.querySelector(${JSON.stringify(key("uploads yes"))}).click(), true)`); await sleep(500);
@@ -284,7 +284,7 @@ try {
   await ev(`([...document.querySelectorAll("dialog[open]:not(.sb-whose)")].forEach((d) => d.close()), document.querySelector("${Q.trim()}").close(), document.querySelector("#side-memory").click(), true)`);
   ok("G-whose-later", await seen(`!!document.querySelector("${Q.trim()}")`) && !/Releases need/.test(await text("dialog.win .win-body")), "…left open, and Memory opened: asked again, and nothing of it is listed", await text(D));
   await mouse(`${Q}.sb-yes`);
-  ok("G-whose-keep", await soon(() => H1.memory.all().some((n) => /Releases need/.test(n.description) && !n.archived && n.provenance === "confirmed")) && (await ev(`localStorage.getItem("sb-global-whose")`)) === null && !(await ev(`!!document.querySelector("${Q.trim()}")`)), "…kept: theirs, and the host has it", H1.memory.all().filter((n) => /Releases need/.test(n.description)).map((n) => [n.provenance, n.archived]));
+  ok("G-whose-keep", await soon(() => H1.memory.all().some((n) => /Releases need/.test(n.description) && !n.archived && n.provenance === "confirmed")) && (await seen(`localStorage.getItem("sb-global-whose") === null`)) && !(await ev(`!!document.querySelector("${Q.trim()}")`)), "…kept: theirs, and the host has it", H1.memory.all().filter((n) => /Releases need/.test(n.description)).map((n) => [n.provenance, n.archived]));
   await load(); await sleep(1500);
   ok("G-whose-once", !(await ev(`!!document.querySelector("${Q.trim()}")`)), "…and they aren't asked again");
   await ev(`(localStorage.removeItem("sb-hosts-v1"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);

@@ -11,7 +11,8 @@ export type Note = {
   id: string; kind: string; scope: string; description: string; body: string; created: number; updated: number; version: number;
   author: { by: "person" | "agent"; host: string }; source?: { conversation: string };
   provenance: "confirmed" | "relayed" | "agent"; replaces?: string; superseded_by?: string;
-  pinned?: boolean; archived?: boolean; private?: boolean; triggers?: string[]; name?: string;
+  pinned?: boolean; archived?: boolean; private?: boolean; /** from a file of the person's */ imported?: boolean; /** it says it's the person's, which isn't known here */ claims?: boolean; triggers?: string[]; name?: string;
+  /** the person changed its words */ edits?: unknown[];
   approved?: { fingerprint: string; at: number }; to?: string; from?: string; pr?: { repo: string; number: number }; untrusted?: true;
   /** what its computer looks up for whoever is shown it: what these say is given to agents with the note */
   checks?: Check[];
@@ -64,6 +65,31 @@ export function waits(h: Host, n: Note): "confirm" | "approve" | null {
   if (n.untrusted || n.author.by === "person") return null;
   const old = n.replaces ? h.notes.get(n.replaces) : undefined;
   return ((n.kind === "decision" || n.kind === "profile") && n.provenance !== "confirmed") || (old && !old.superseded_by) ? "confirm" : null;
+}
+
+/** Which note is over once the person confirms this one (host/src/memory/store.ts, placeOf): the one it replaces, or,
+ *  where that one was over as the next was written and never held, the one that was to replace, and so on, each of the
+ *  same conversation and scope. null: none; undefined: it can't be told here, or an older one stays beside it. */
+export function ending(h: Host, n: Note): Note | null | undefined {
+  const seen = new Set([n.id]);
+  for (let x = n; x.replaces; ) {
+    const old = h.notes.get(x.replaces);
+    if (!old) return undefined;
+    if (seen.has(old.id)) return null;
+    if (!old.superseded_by) return x === n || (h.id !== EVERY && !old.archived && old.updated <= n.created && old.scope === n.scope) ? old : undefined;
+    const neverHeld = !old.untrusted && old.author.by === "agent" && old.provenance !== "confirmed" && !old.pinned && !(old.kind === "brief" && old.approved) && !old.edits?.length;
+    if (old.superseded_by !== x.id || old.scope !== n.scope || !n.source || old.source?.conversation !== n.source.conversation || !neverHeld) return null;
+    seen.add(old.id); x = old;
+  }
+  return null;
+}
+/** Whether that one isn't the note it names: a computer of before host 0.1.39 lets it stand beside the new one. */
+export const further = (h: Host, n: Note) => { const old = ending(h, n); return !!old && old.id !== n.replaces; };
+export type Ends = { ends?: { id: string; version: number } | null };
+/** …as a confirm says it: what the person was shown, so that nothing is confirmed if it's another by now. */
+export function endsOf(h: Host, n: Note): Ends {
+  const old = n.replaces ? ending(h, n) : undefined;
+  return old === undefined ? {} : { ends: old && { id: old.id, version: old.version } };
 }
 
 /** How many of a computer's notes wait for the person. */

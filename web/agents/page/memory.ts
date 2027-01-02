@@ -16,6 +16,7 @@ import { openUploads } from "./memory-uploads";
 import { howToUpdate, UNTOLD, untold } from "./untold";
 import { md, typeset } from "./render";
 import { renderSidebar } from "./sidebar";
+import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
 type Mod = typeof import("../memory/view");
@@ -63,6 +64,7 @@ async function load(): Promise<View | null> {
       markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
       typeset: (e) => typeset(e),
       untold: () => (untold() ? UNTOLD : ""), update: (id) => howToUpdate(id)(),
+      agent: (host, chat) => { const c = hostAgents?.hosts(true).find((h) => h.id === host)?.chats.find((c) => c.id === chat); return !c ? "" : c.handle ? `@${c.handle}` : `“${c.title}”`; },
     }));
   }, () => { opening = null; return null; });
   return opening;

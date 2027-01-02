@@ -5,6 +5,7 @@
 import { fingerprintOf, markedIn, wordsOf } from "../../../host/src/memory/read";
 import { sha256Hex } from "../../sha256";
 import type { Asks } from "../window/computers";
+import type { Ends } from "./data";
 
 /** notes in one call, and their characters (the verbs take 200; the channel, 16 MiB) */
 export const PART = 200, PART_CHARS = 1_000_000, NOTE_CHARS = 200_000;
@@ -52,14 +53,34 @@ export async function importAll(ask: Asks, notes: unknown[], o: { confirmed?: bo
   }
   return out;
 }
+/** what a computer of before `ends` says to it */
+export const NO_ENDS = /no field ends/, STAYS = "the program there is older and would keep the older note beside this one: update it first. Nothing was changed.";
+/** versions: the notes as they are by it, where their computer says so (what takes it back names them) */
+export type Confirmed = { confirmed: number; refused: number; versions: { id: string; version: number }[]; stopped?: string; /** no answer came: what it was asked for last may be done */ unsure?: true };
 /** Confirm notes that wait (a brief: approve), each as the person was shown it. */
-export async function confirmAll(ask: Asks, notes: { id: string; version: number }[], progress?: (done: number, of: number) => void): Promise<{ confirmed: number; refused: number; stopped?: string }> {
-  const out: { confirmed: number; refused: number; stopped?: string } = { confirmed: 0, refused: 0 };
-  for (const { from, part } of parts(notes.map(({ id, version }) => ({ id, version })))) {
-    const r = await ask<{ confirmed: string[]; refused: unknown[] }>("memory.confirm", { notes: part }, 120_000);
-    if ("no" in r) { out.stopped = r.no; break; }
+export async function confirmAll(ask: Asks, notes: ({ id: string; version: number; /** the older note stays there on an older computer (data.ts, further) */ further?: boolean } & Ends)[], progress?: (done: number, of: number) => void): Promise<Confirmed> {
+  const out: Confirmed = { confirmed: 0, refused: 0, versions: [] };
+  for (const { from, part } of parts(notes.map(({ id, version, ends }) => ({ id, version, ...(ends !== undefined ? { ends } : {}) })))) {
+    const send = (l: object[]) => ask<{ confirmed: string[]; refused: unknown[]; versions?: Record<string, number> }>("memory.confirm", { notes: l }, 120_000);
+    let r = await send(part);
+    // (a computer that doesn't look at `ends` yet has done nothing: it's asked as before)
+    if ("no" in r && NO_ENDS.test(r.no) && notes.slice(from, from + part.length).some((x) => x.further)) { out.stopped = STAYS; break; }
+    if ("no" in r && NO_ENDS.test(r.no)) r = await send(part.map(({ ends: _, ...x }) => x));
+    if ("no" in r) { out.stopped = r.no; if (r.unsure) out.unsure = true; break; }
     out.confirmed += r.ok.confirmed.length; out.refused += r.ok.refused.length;
+    for (const [id, version] of Object.entries(r.ok.versions ?? {})) out.versions.push({ id, version });
     progress?.(from + part.length, notes.length);
+  }
+  return out;
+}
+/** What takes a confirm back, asked in parts as well. left: those it wasn't asked for, or said no to as a whole; of a part
+ *  that got no answer nothing is known. */
+export async function unconfirmAll(ask: Asks, notes: { id: string; version: number }[]): Promise<{ back: number; refused: number; left: { id: string; version: number }[]; unsure?: true }> {
+  const out: Awaited<ReturnType<typeof unconfirmAll>> = { back: 0, refused: 0, left: [] };
+  for (const { from, part } of parts(notes)) {
+    const r = await ask<{ back: string[]; refused: unknown[] }>("memory.unconfirm", { notes: part }, 120_000);
+    if ("no" in r) { out.left = notes.slice(r.unsure ? from + part.length : from); if (r.unsure) out.unsure = true; break; }
+    out.back += r.ok.back.length; out.refused += r.ok.refused.length;
   }
   return out;
 }
