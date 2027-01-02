@@ -70,6 +70,9 @@
 //                                                             has: had, those of them that it knows, and the lead has
 //                                                             them (but any after the page, or too much for it); the
 //                                                             others never came)
+//                                                             Either way: for a number that the log has no event for,
+//                                                             chat.lost {conversation} is given (it's in no log), as a
+//                                                             page takes a chat's events number by number
 //   chat.body {conversation, seq}                          -> {event}   (that event, whole)
 //   chat.files {conversation}                              -> {files}   (the latest event of each of its agent's files, the
 //                                                             latest FILES_MAX of them, without a text the page can read
@@ -163,6 +166,26 @@ import { keepStamp } from "../xchat/signed.ts";
 import type { By } from "../xchat/word.ts";
 
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+type Asked = { conversation: string; after: number; max: number; before?: number };
+const lostAt = (p: Asked, seq: number, t: number): LogEvent => ({ seq, t, method: "chat.lost", params: { conversation: p.conversation } });
+/** These events after p.after, with a chat.lost for each number that isn't there, between them or after them all. */
+function numbered(events: LogEvent[], p: Asked, last: number): LogEvent[] {
+  const out: LogEvent[] = [];
+  let n = p.after;
+  for (const e of events) { while (++n < e.seq && out.length < p.max) out.push(lostAt(p, n, e.t)); if (out.length >= p.max) return out; out.push(e); n = e.seq; }
+  if (!events.length) while (++n <= last && out.length < p.max) out.push(lostAt(p, n, 0));
+  return out;
+}
+/** …for the last ones, where chat.lost doesn't count toward p.max: some of the others are always there. */
+function numberedEnd(events: LogEvent[], p: Asked, last: number): LogEvent[] {
+  const out: LogEvent[] = [];
+  let n = Math.min(p.before ?? Infinity, last + 1), t = events.at(-1)?.t ?? 0;
+  for (const e of [...events].reverse()) { while (--n > e.seq && out.length < LOST_MAX) out.push(lostAt(p, n, t)); if (n > e.seq) return out.reverse(); out.push(e); n = e.seq; t = e.t; }
+  if (!events.length) while (--n > p.after && out.length < LOST_MAX) out.push(lostAt(p, n, t));
+  return out.reverse();
+}
+/** with so many events an end has no more chat.lost */
+const LOST_MAX = 20_000;
 /** the messages asked about at once (chat.events), at most */
 const ABOUT_MAX = 200;
 const idsOf = (v: unknown): string[] | undefined => {
@@ -320,8 +343,8 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       //  lead hold. Looked up first: what follows is of one moment)
       const its = p.end && p.about?.length && chats.unreadLog(p.conversation) ? await l.messages() : undefined;
       const last = l.last, said = p.brief ? { brief: true } : {};
-      if (!p.end) return { events: l.after(p.after, p.max, p.bytes, as), last, ...said };
-      const events = l.end(p.after, p.max, p.bytes, p.before, as), first = events[0]?.seq ?? Math.min(p.before ?? Infinity, last + 1);
+      if (!p.end) return { events: numbered(l.after(p.after, p.max, p.bytes, as), p, last), last, ...said };
+      const events = numberedEnd(l.end(p.after, p.max, p.bytes, p.before, as), p, last), first = events[0]?.seq ?? Math.min(p.before ?? Infinity, last + 1);
       const all = first <= p.after + 1, on = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : "")));
       const had = p.about?.filter((id) => chats.knows(p.conversation, id) || its?.has(id)), far = (had ?? []).filter((id) => !on.has(id));
       const more = had ? { ...said, had } : said;

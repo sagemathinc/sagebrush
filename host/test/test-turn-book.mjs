@@ -81,7 +81,7 @@ B.stop(); B = null; for (let k = 1; k <= 600; k++) turn(long, k, 20); start();
 }
 {
   const y = chat(4); for (let k = 1; k <= 3; k++) turn(y, k); logs.get(y).close(); turn(y, 4);
-  B.stop(); B = null; rmSync(file(y), { force: true }); const c = join(dirOf(y), "chunks"); const f = (await import("node:fs")).readdirSync(c)[0]; writeFileSync(join(c, f), "not a log\n"); start();
+  B.stop(); B = null; rmSync(file(y), { force: true }); const c = join(dirOf(y), "chunks"); const f = (await import("node:fs")).readdirSync(c)[0]; rmSync(join(c, f)); mkdirSync(join(c, f)); start();
   const r = await B.ask([y, a], 20_000); ok(same(r.unread, [y]) && r.lines.has(a) && !r.reading.length && said.some((s) => s.includes("[turns]")), "one whose log can't be read is said to be so; the others are answered", [r.unread, said]);
   logs.delete(y);
 }

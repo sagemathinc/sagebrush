@@ -34,7 +34,7 @@ import { runningPrograms } from "./agents/left.ts";
 import { markBy, marked } from "./agents/marks.ts";
 import { modelChoices } from "./agents/models.ts";
 import { PACKED, recordCopy } from "./agents/record-packed.ts";
-import { agentEnv, copyRecord } from "./agents/turn.ts";
+import { agentEnv, keepRecord } from "./agents/turn.ts";
 import { installs } from "./agents/prepare.ts";
 import { type AgentFiles, openAgentFiles } from "./agentfile/files.ts";
 import { openImport, type Import } from "./agentfile/take.ts";
@@ -317,7 +317,7 @@ export function startHost(o: HostOptions) {
     const d = keptDir(chat);
     mkdirSync(d, { recursive: true, mode: 0o700 });
     // (a copy keeps the program's own mode: the host's copy is the host's alone)
-    copyRecord(from, join(d, name), 0o600);
+    keepRecord(from, join(d, name), 0o600);
   };
 
   const tools = new ToolTable(log);

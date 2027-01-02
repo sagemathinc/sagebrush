@@ -414,7 +414,7 @@ await w.start();
   x.I.stop();
 }
 
-// ---- a conversation whose log is damaged: left out, and said; the others are searched
+// ---- a line of a log that can't be read: the others are searched. A log that can't be read at all: left out, and said
 {
   const x = world((d) => { for (const id of [A, B, C]) synthChat(d, { id, title: id, turns: 120, say: (i) => (i === 100 ? { person: "where the badger is" } : {}) }); });
   const chunk = (id, k) => { const d = join(x.chats, id, "chunks"); return join(d, readdirSync(d).sort()[k]); };
@@ -422,11 +422,32 @@ await w.start();
   rmSync(chunk(B, 0));
   await x.start(); await x.quiet();
   const r = await x.find("badger"), one = await x.find("badger", { conversation: C }), lost = JSON.stringify([...(r.unread ?? [])].sort());
-  ok(!x.I.problem && x.I.ready && r.hits.length === 1 && r.hits[0].conversation === C && lost === JSON.stringify([A, B]) && !one.unread, "a line cut short in one, a part missing in another: the third is searched, and they're named", { r, said: x.said });
+  ok(!x.I.problem && x.I.ready && r.hits.map((h) => h.conversation).sort().join() === [A, C].sort().join() && lost === JSON.stringify([B]) && !one.unread, "a line cut short in one: what follows it is found; a part that goes while it's open in another: that one is named", { r, said: x.said });
   const [a, b] = [await x.agents("badger", C), await x.agents("badger", C, null)];
-  ok(a.includes("badger is") && b.includes("badger is") && /2 chats couldn't be read/.test(a) && /2 chats couldn't be read/.test(b), "…for an agent too, either way it's searched", { a, b });
+  ok(a.includes("badger is") && b.includes("badger is") && /1 chat couldn't be read/.test(a) && /1 chat couldn't be read/.test(b), "…for an agent too, either way it's searched", { a, b });
   x.logs.get(A).append("chat.message", { id: "new", author: "person", text: "after the damage" });
   ok(x.logs.get(A).last > 0 && !x.I.problem, "…and the damaged one goes on");
+  x.I.stop();
+}
+
+// ---- a log that has no events for some numbers: the others are found
+for (const gone of [0, 1]) {
+  const x = world((d) => { const l = empty(d); for (const t of ["an otter one", "two", "an otter three"]) { l.append("chat.message", { id: t.slice(-3), author: "person", text: t }); l.close(); } l.append("chat.message", { id: "end", author: "person", text: "an otter at the end" }); rmSync(l.chunks[gone].file); });
+  await x.start(); await x.quiet();
+  const r = await x.find("otter");
+  x.logs.get(A).append("chat.message", { id: "new", author: "person", text: "a new otter" }); await x.quiet();
+  const all = await x.find("otter");
+  ok(r.hits.length === 3 - (gone === 0) && !r.unread && all.hits.length === r.hits.length + 1, `none in part ${gone + 1}: the others are found, and what comes after`, { r, all, said: x.said });
+  x.I.stop();
+}
+
+// ---- a log whose last line can't be read: its number stays free, and what comes after is found
+{
+  const x = world((d) => { const l = empty(d); for (const t of ["an otter one", "an otter two"]) l.append("chat.message", { id: t.slice(-3), author: "person", text: t }); const f = join(l.dir, "live.jsonl"), s = readFileSync(f, "utf8").split("\n"); s[1] = s[1].slice(0, 30); writeFileSync(f, s.join("\n")); });
+  await x.start(); await x.quiet();
+  const r = await x.find("otter"), l = x.logs.get(A), e = l.append("chat.message", { id: "new", author: "person", text: "a new otter" }); await x.quiet();
+  const all = await x.find("otter");
+  ok(r.hits.length === 1 && !r.unread && x.I.ready && e.seq === 3 && all.hits.length === 2, "the last line of a log can't be read: the others are found, and what comes after", { r, all, seq: e.seq, said: x.said });
   x.I.stop();
 }
 
