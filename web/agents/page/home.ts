@@ -506,7 +506,7 @@ async function newHere(base: string, ext: string, content?: string) {
     if (!p) { toast("No free name for a new file here.", 4000); early?.lost(); return; }
     const e = await ws.createByPerson(p, content === undefined ? {} : { content });
     await refreshSideFiles();
-    await openFromSide(e, "here");
+    await openFromSide(e, "here", { made: true });
     // Home's New notebook: ready to type in as soon as the cells show, unless the person went elsewhere meanwhile.
     const nb = e.kind === "notebook" && hosts.get(hostKey(FILES.id, e.path))?.nb;
     if (nb) await nb.drawn;

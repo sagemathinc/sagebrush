@@ -53,10 +53,13 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map(), exceptions = [];
+  let without = false;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    // (asked for while there's `without` it: can't be had)
+    else if (m.method === "Fetch.requestPaused") cdp.send(JSON.stringify({ id: ++n, ...(without ? { method: "Fetch.failRequest", params: { requestId: m.params.requestId, errorReason: "InternetDisconnected" } } : { method: "Fetch.continueRequest", params: { requestId: m.params.requestId } }) }));
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
@@ -202,6 +205,29 @@ try {
   ok("TP-nomove-none", !(await seen(`!!${spare}`, 3000)), "a browser that can't move a loaded frame: none is kept ready");
   await press(row("one.tex"));
   ok("TP-nomove", await seen(`${named("one.tex")} && /The very own first/.test(${src}?.value ?? "")`, 40000), "…and a .tex opens all the same");
+  // ---- the editor can't be fetched: said where it would be, and opened by Try again, or by itself once there's a network
+  await send("Network.enable");
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
+  await send("Network.setBypassServiceWorker", { bypass: true });
+  const no = `[${shown}, ${shown}?.querySelector("iframe.tex-frame")?.contentDocument].map((d) => d?.querySelector(".tex-no")).find(Boolean)`;
+  const opened = `!(${no}) && ${named("one.tex")} && /The very own first/.test(${src}?.value ?? "")`;
+  for (const [what, urlPattern] of [["the editor", "*/sagebrush-latex.js*"], ["its page's script", "*/sagebrush-latex-frame.js*"], ["its page", "*/tex-frame/*"]]) {
+    for (const how of ["Try again", "online"]) {
+      without = true;
+      await send("Fetch.enable", { patterns: [{ urlPattern }] });
+      await go(`${origin}/agents/?speed=20`);
+      await until(`!!${row("one.tex")}`, 20000);
+      await press(row("one.tex"));
+      const said = await seen(`/LaTeX editor (can't|couldn't) be loaded/.test(${no}?.textContent ?? "") && !!${no}.querySelector("button")`, 20000);
+      without = false;
+      if (how === "online") await ev(`([window, ${shown}?.querySelector("iframe.tex-frame")?.contentWindow].forEach((w) => { try { w.dispatchEvent(new Event("online")); } catch {} }), true)`);
+      else if (said) await press(`${no}.querySelector("button")`);
+      ok("TP-none", said && await seen(opened, 20000), `${what} can't be had: said in the pane, and ${how === "online" ? "it opens by itself once there's a network" : "Try again opens it"}`, [said, await ev(`${no}?.textContent ?? null`)]);
+      await send("Fetch.disable");
+    }
+  }
+  await send("Network.setCacheDisabled", { cacheDisabled: false });
+  await send("Network.setBypassServiceWorker", { bypass: false });
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
   // ---- the page alone: nothing in it

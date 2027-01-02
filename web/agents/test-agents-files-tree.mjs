@@ -639,6 +639,23 @@ try {
   await until(`!!${row("/homelier.md")}`, 10000);
   await ev(`(document.querySelector("#brand").click(), true)`);
   ok("FT-rename-home", await until(`!!document.querySelector('#artifacts .tab-wrap.on [data-tab="/homelier.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Homely")`, 10000).catch(() => false), "open in Home and renamed while a chat is shown: Home shows it still", await ev(`[location.href, [...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)]`));
+  // (two files of one name open in Home, and one of another)
+  const pair = ["/morning", "/evening"];
+  await ev(`(document.querySelector('#artifacts [data-tab="/homelier.md"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`);
+  for (const dir of pair) {
+    const path = dir + "/talk.txt", tab = `document.querySelector('#artifacts [data-tab="${path}"]')`;
+    await ev(`${REG}.mkdir("${dir}").then(() => true)`);
+    await make(path, dir);
+    await until(`!!${row(dir)}`, 10000);
+    await click(row(dir));
+    await until(`!!${row(path)}`, 10000);
+    await click(row(path));
+    await until(`!!${tab}`, 10000);
+    if (dir === pair[0]) await ev(`(${tab}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`);
+  }
+  const labels = await ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => [b.dataset.tab, b.title, b.getAttribute("aria-label"), b.nextElementSibling.title, b.nextElementSibling.getAttribute("aria-label")])`);
+  const talks = labels.filter(([p]) => p.endsWith("/talk.txt")), rest = labels.filter(([p]) => !p.endsWith("/talk.txt"));
+  ok("FT-tab-where", talks.length === 2 && talks.every(([p, ...words]) => words.every((w) => w?.includes(p))) && rest.length > 0 && rest.every(([p, title, name]) => !title.includes(p) && name === null), "two tabs of one name: each says on hover, and to a screen reader, where its file lies, its ✕ too; another tab doesn't", labels);
   ok("FT-back-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: its file browser, as before; no tree
