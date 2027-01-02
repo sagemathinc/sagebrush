@@ -401,16 +401,27 @@ try {
     await turn({ subject: "Look at this", priority: "high" });
     const came = await upTo((s) => s.now.length === 1 && s.now[0].title === "tests needs you");
     let went = true;
+    if (!first) {
+      // (what another tab says went is an older turn of the same chat, and what has another form: this one stays)
+      await N.ev(`(() => { const c = new BroadcastChannel("sb-notices"); c.postMessage({ gone: ["${M}/told", 7, null] }); setTimeout(() => c.close(), 200); return true; })()`); await sleep(600);
+      ok((await shown()).now.length === 1, "another tab says that another turn of that chat went, an older one or another computer's: this one is still told of", await shown());
+    }
     const teller = first ? await speaks() : null;
     const only = first ? tabs.filter((x) => x !== teller) : [];
     if (first) {
       for (const x of only) await x.ev(`cut(true)`);
       await sleep(600);
       const alone = (await teller?.ev(`window.__shown.some((x) => x.open)`)) === true;
+      await N.ev(`(window.__said = [], window.__ear = new BroadcastChannel("sb-notices"), window.__ear.onmessage = (e) => window.__said.push(e.data), true)`);
+      const its = await N.ev(`JSON.parse(localStorage.getItem("sb-notices-told-v1")).up`);
       for (const d of H.transport.sessions.list().devices) H.transport.sessions.removeHere(d.key);
       went = alone && await upTo((s) => !s.now.length);
       // (and no other tab shows it on)
       await sleep(1000); went &&= !(await shown()).now.length;
+      // (the other tabs hear of that turn alone: one of them may have a newer one of the same chat, the computer paired again,
+      //  or one of a chat of that id on another computer)
+      const heard = await N.ev(`(window.__ear.close(), window.__said.filter((m) => m.gone || m.seen))`);
+      ok(its.length === 1 && its[0].startsWith(`${M}/t`) && JSON.stringify(heard) === JSON.stringify([{ gone: its }]), "…and the other tabs are told of that turn by its key, not of the whole chat", { its, heard });
     }
     await N.ev(`(window.confirm = () => true, document.querySelector("#threads .thost .thost-name").click(), true)`);
     const PAGE = `document.querySelector("dialog.host-page-dlg[open]")`; await N.until(`!!${PAGE}`);
