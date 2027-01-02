@@ -44,3 +44,13 @@ print(e.shape, np.concatenate([np.zeros((0, 4), dtype=complex), np.zeros((0, 4),
     "(3, 2) (0, 4)",
   ].join("\n"));
 });
+
+// (the same list read many times: which read lost the bits depended on what had run before)
+test("a list of complex numbers keeps the bits of its NaNs", () => {
+  const out = run(`
+import numpy as np, struct
+pay = struct.unpack(">d", bytes.fromhex("fff8000000000042"))[0]
+l = [complex(pay, 1.5), complex(2, -0.0), 3j]
+print({np.array(l, dtype=np.complex128).tobytes()[:8].hex() for _ in range(300)})`);
+  assert.equal(out, "{'420000000000f8ff'}");
+});

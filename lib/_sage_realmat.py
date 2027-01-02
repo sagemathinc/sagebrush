@@ -2132,6 +2132,7 @@ class _Similar:
         n = len(a)
         try:
             import numpy as np
+            inv = getattr(np.linalg, "_inv_rounded", np.linalg.inv)     # (NumPy itself, in the Python package, has no such name)
             a, b, size, shifts, zoom = _balanced(np, a, b, size)
             scale = 1 << size
             A = np.array([[x / scale for x in r] for r in a])
@@ -2148,7 +2149,7 @@ class _Similar:
                 P = V[:n] + 1j * V[n:]
                 P = P / np.sqrt((P.real ** 2 + P.imag ** 2).sum(axis=0))
                 X = P.real, P.imag
-                Q = np.linalg.inv(np.vstack([np.hstack([X[0], -X[1]]), np.hstack([X[1], X[0]])]))
+                Q = inv(np.vstack([np.hstack([X[0], -X[1]]), np.hstack([X[1], X[0]])]))
                 R = Q[:n, :n], Q[n:, :n]
             elif all(a[i][j] == a[j][i] for i in range(n) for j in range(i)):
                 w, V = np.linalg.eigh(A)
@@ -2163,7 +2164,7 @@ class _Similar:
                 if k < n:
                     V = np.hstack([V.real[:, order[0]], V.real[:, order[1]], V.imag[:, order[1]]])
                     w = np.array([zs[j] for j in order[0] + order[1]] + [zs[j].conjugate() for j in order[1]])
-                X, R = (V, None), (np.linalg.inv(V), None)
+                X, R = (V, None), (inv(V), None)
             gaps = np.abs(w.reshape(n, 1) - w.reshape(1, n)) + np.eye(n)
             top = max(float(np.abs(t).max()) for t in R if t is not None)
             if not float(gaps.min()) > 1e-13 or not top < 1e15:
