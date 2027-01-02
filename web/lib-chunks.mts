@@ -190,7 +190,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (top === "_matlab_fn") return matlabFnGroup(path);
   if (/^_matlab/.test(top)) return "matlab-more";
-  if (top === "_magma_assoc") return "magma-everyday";
+  if (/^_magma_(assoc|everyday)$/.test(top)) return "magma-everyday";
   if (top === "_magma_curves") return "magma-curves";
   if (top === "_magma_groups_more") return "magma-groups";
   // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a

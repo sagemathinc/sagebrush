@@ -403,6 +403,33 @@ TABLE = {
     "IsVerbose": (["structures"], "Whether the verbose flag is set to level n or higher; without n, whether it is set to 1 or higher."),
     "AssociativeArray": (["sequences and sets"], "An empty associative array, whose indexes are in the structure or collection U; without U, in the structure of the first index."),
     "IsDefined": (["sequences and sets"], "Whether the sequence or list S has a term at place i."),
+    "CodeToString": (["strings and printing"], "The character of the code n."),
+    "ContinuedFraction": (["integers"], "The partial quotients of the continued fraction of a rational number."),
+    "Convergents": (["integers"], "The matrix of the last two convergents of the continued fraction s, numerators above denominators."),
+    "Cputime": (["structures"], "The processor time used so far in seconds, or since t."),
+    "ExactQuotient": (["integers"], "The quotient a/b, an error where b does not divide a."),
+    "Ilog": (["integers"], "The integer part of the logarithm of n to the base b."),
+    "Ilog2": (["integers"], "The integer part of the logarithm of n to the base 2."),
+    "IsPower": (["integers"], "Whether n is a k-th power, and its root; without k, whether it is any perfect power, with the root and the largest exponent."),
+    "Iroot": (["integers"], "The integer part of the n-th root of a."),
+    "JacobiSymbol": (["integers"], "The Jacobi symbol (n/m) for an odd m of at least 3."),
+    "KroneckerSymbol": (["integers"], "The Kronecker symbol (n/m)."),
+    "LegendreSymbol": (["integers"], "The Legendre symbol (n/m) for an odd prime m."),
+    "Modorder": (["integers"], "The multiplicative order of a modulo m, 0 if a is no unit."),
+    "Multinomial": (["integers"], "The multinomial coefficient n!/(s_1! ... s_k!), where the s_i add up to n."),
+    "NumberOfPartitions": (["integers"], "The number of partitions of n."),
+    "Partition": (["sequences and sets"], "S cut into sequences of length n, or of the lengths in a second sequence."),
+    "Partitions": (["integers"], "The partitions of n (into k parts), the largest parts first."),
+    "Permutations": (["sequences and sets"], "The sequences of k different elements of the set S (of all of them)."),
+    "PrimitiveRoot": (["integers"], "The least primitive root modulo m, or 0 when there is none."),
+    "RandomPrime": (["integers"], "A random prime below 2^n, each as likely as another."),
+    "Realtime": (["structures"], "The seconds since the start of 1970, or since t."),
+    "RestrictedPartitions": (["integers"], "The partitions of n (into k parts) with parts from the set S."),
+    "Rotate": (["sequences and sets"], "S with its terms moved n places to the right, round the end; also Rotate(~S, n)."),
+    "Split": (["strings and printing"], "The pieces of S between the characters of D (a newline)."),
+    "StringToCode": (["strings and printing"], "The code of the first character of S."),
+    "Subsequences": (["sequences and sets"], "The sequences of length k with terms from the set S."),
+    "Substring": (["strings and printing"], "The k characters of S from the n-th on."),
     "Keys": (["sequences and sets"], "The set of the indexes at which A has a value."),
     "Strings": (["strings and printing"], "The structure of the strings."),
 }
@@ -1928,6 +1955,109 @@ false""",
 > IsDefined([4, 5], 2); IsDefined([4, 5], 3);
 true
 false""",
+    "CodeToString": """\
+> CodeToString(97);
+a""",
+    "ContinuedFraction": """\
+> ContinuedFraction(22/7);
+[ 3, 7 ]""",
+    "Convergents": """\
+> Convergents([3, 7, 15]);
+[333  22]
+[106   7]""",
+    "Cputime": """\
+> Cputime() ge 0;
+true""",
+    "ExactQuotient": """\
+> ExactQuotient(12, 3);
+4""",
+    "Ilog": """\
+> Ilog(10, 999);
+2""",
+    "Ilog2": """\
+> Ilog2(1024);
+10""",
+    "IsPower": """\
+> IsPower(64); IsPower(27, 3); IsPower(28, 2);
+true 2 6
+true 3
+false""",
+    "Iroot": """\
+> Iroot(30, 3);
+3""",
+    "JacobiSymbol": """\
+> JacobiSymbol(5, 21);
+1""",
+    "KroneckerSymbol": """\
+> KroneckerSymbol(5, 8);
+-1""",
+    "LegendreSymbol": """\
+> LegendreSymbol(3, 7);
+-1""",
+    "Modorder": """\
+> Modorder(3, 7); Modorder(2, 6);
+6
+0""",
+    "Multinomial": """\
+> Multinomial(6, [1, 2, 3]);
+60""",
+    "NumberOfPartitions": """\
+> NumberOfPartitions(100);
+190569292""",
+    "Partition": """\
+> Partition([1, 2, 3, 4, 5], [2, 3]);
+[
+    [ 1, 2 ],
+    [ 3, 4, 5 ]
+]""",
+    "Partitions": """\
+> Partitions(4); Partitions(6, 3);
+[
+    [ 4 ],
+    [ 3, 1 ],
+    [ 2, 2 ],
+    [ 2, 1, 1 ],
+    [ 1, 1, 1, 1 ]
+]
+[
+    [ 4, 1, 1 ],
+    [ 3, 2, 1 ],
+    [ 2, 2, 2 ]
+]""",
+    "Permutations": """\
+> #Permutations({1, 2, 3});
+6""",
+    "PrimitiveRoot": """\
+> PrimitiveRoot(41); PrimitiveRoot(8);
+6
+0""",
+    "RandomPrime": """\
+> IsPrime(RandomPrime(20));
+true""",
+    "Realtime": """\
+> Realtime() gt 0;
+true""",
+    "RestrictedPartitions": """\
+> RestrictedPartitions(4, {1, 3});
+[
+    [ 3, 1 ],
+    [ 1, 1, 1, 1 ]
+]""",
+    "Rotate": """\
+> Rotate([1, 2, 3, 4], 1);
+[ 4, 1, 2, 3 ]""",
+    "Split": """\
+> Split("a,b;c", ",;");
+[ a, b, c ]""",
+    "StringToCode": """\
+> StringToCode("a");
+97""",
+    "Subsequences": """\
+> #Subsequences({1, 2, 3}, 2);
+9""",
+    "Substring": """\
+> Substring("hello", 2, 3);
+ell""",
     "Keys": """\
 > A := AssociativeArray(); A[1] := 5; A[4] := 6; Keys(A);
 { 1, 4 }""",
@@ -2162,6 +2292,30 @@ LANGUAGE = [
 ]
 
 
+# The parameters of the intrinsics whose Python functions take any (lib/_magma_everyday.py checks them itself).
+FORMS = {n: form for form, names in {
+    "(n, s)": "Multinomial",
+    "(m)": "PrimitiveRoot",
+    "(a, n)": "Iroot",
+    "(b, n)": "Ilog",
+    "(n)": "Ilog2 RandomPrime NumberOfPartitions CodeToString",
+    "(n, m)": "KroneckerSymbol JacobiSymbol LegendreSymbol",
+    "(a, m)": "Modorder",
+    "(n [, k])": "IsPower Partitions",
+    "(a, b)": "ExactQuotient",
+    "(n [, k], S)": "RestrictedPartitions",
+    "(r)": "ContinuedFraction",
+    "(s)": "Convergents",
+    "(S, n)": "Rotate Partition",
+    "(S, k)": "Subsequences",
+    "(S [, k])": "Permutations",
+    "(S [, D])": "Split",
+    "(S, n, k)": "Substring",
+    "(S)": "StringToCode",
+    "([t])": "Realtime Cputime",
+}.items() for n in names.split()}
+
+
 def _magma_signature(name, f):
     """name(x, y [, z] : Param): from the parameters of Sagebrush's own
     function (optional positional arguments in brackets; capitalized ones
@@ -2169,6 +2323,8 @@ def _magma_signature(name, f):
     # The one-argument form omits R. Q is positional in both forms.
     if name == "DiagonalMatrix":
         return name + "(R, Q)"
+    if name in FORMS:
+        return name + FORMS[name]
     from _pyjs_help import signature
     try:
         sig = signature(f) or ""

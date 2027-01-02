@@ -41,3 +41,13 @@ A := AssociativeArray(); A[1] := 2; A[E] := 3;
 A := AssociativeArray(); A[<1,2>] := 5; B := A;
 Remove(~A,<1,2>); C := A; C[<3,4>] := 1;
 B[<1,2>], C[<3,4>], #Keys(A);
+// The indexes declared by a set or sequence of curves.
+E := EllipticCurve([0,1]); D := EllipticCurve([0,2]);
+A := AssociativeArray({E,D}); A[E] := 8; A[D] := 7;
+A[E], A[D], #Keys(A);
+Remove(~A,E); IsDefined(A,D);
+Remove(~A,D); A[E] := 4; A[E];
+A[1] := 2;
+A := AssociativeArray([E,D]); A[E] := 8; A[D] := 7;
+A[E], A[D], #Keys(A);
+A := AssociativeArray({1,2}); A[E] := 2;

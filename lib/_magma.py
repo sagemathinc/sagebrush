@@ -14405,6 +14405,7 @@ def Sqrt(x):
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
     "SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove "
+    "CodeToString ContinuedFraction Convergents Cputime ExactQuotient Ilog Ilog2 IsPower Iroot JacobiSymbol KroneckerSymbol LegendreSymbol Modorder Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RestrictedPartitions Rotate Split StringToCode Subsequences Substring "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed Exclude Random "
     "AbelianInvariants BaseChange BaseExtend bInvariants cInvariants Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing "
     "AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure "
@@ -19785,6 +19786,22 @@ def Strings(*args):
 def IsDefined(*args):
     import _magma_assoc
     return _magma_assoc.IsDefined(*args)
+
+
+def _everyday(name):
+    """The intrinsic `name` of lib/_magma_everyday.py, which is loaded at the first call of one of them."""
+    def intrinsic(*args):
+        import _magma_everyday
+        return getattr(_magma_everyday, name)(*args)
+    intrinsic.__name__ = intrinsic.__qualname__ = name
+    return intrinsic
+
+
+for _name in """CodeToString ContinuedFraction Convergents Cputime ExactQuotient Ilog Ilog2 IsPower Iroot JacobiSymbol KroneckerSymbol LegendreSymbol Modorder
+Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RestrictedPartitions
+Rotate Split StringToCode Subsequences Substring""".split():
+    globals()[_name] = _everyday(_name)
+del _name
 def _curves_intrinsic(name):
     """The intrinsic `name` of lib/_magma_curves.py, loaded at the first call of one of them."""
     def intrinsic(*args):
@@ -20839,6 +20856,8 @@ for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf", "Polynomial"):
 for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup", "Regulator", "UnitRank", "Decomposition"):
     _FF_SIGS[_n] = lambda a: False
 _FF_SIGS["AssociativeArray"] = lambda a: len(a) == 1 and isinstance(a[0], (_MFinField, _MFFPolyRing, _MFFVecSpace))
+for _n in ("ExactQuotient", "IsPower"):
+    _FF_SIGS[_n] = lambda a: any(isinstance(x, _MFFPoly) or _is_ff(x) for x in a)
 _FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 for _n in ("BaseRing", "CoefficientRing"):
     _FF_SIGS[_n] = lambda a: len(a) == 1 and isinstance(a[0], (_MFFPolyRing, _MFFPoly, _MFFMat, _MFFMatSpace, _MFFVecSpace))
@@ -20848,13 +20867,15 @@ for _n in ("Content PrimitivePart ContentAndPrimitivePart Contpp HasRoot IsMonic
 for _n in ("Basis", "Zero"):
     _FF_SIGS[_n] = lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None
 # (those that only move a collection's elements, or count them: any collection)
-for _n in ("Seqset", "SequenceToSet", "Set", "Setseq", "SetToSequence", "IsEmpty", "Remove", "Subsets"):
+for _n in ("Seqset", "SequenceToSet", "Set", "Setseq", "SetToSequence", "IsEmpty", "Remove", "Subsets", "Rotate",
+           "IsDefined", "Subsequences", "Permutations"):
     _FF_SIGS[_n] = lambda a: (_ff_collection(a) and all(map(_int, a[1:]))) or None
 for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Reverse", "Multiplicity", "Sort", "ParallelSort", "Prune"):
     _FF_SIGS[_n] = _ff_collection
 _LINE_NAMES = "SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn".split()
 for _n in _LINE_NAMES:
     _FF_SIGS[_n] = lambda a: True  # (they check their arguments themselves)
+_FF_SIGS["Partition"] = lambda a: _ff_collection(a) or None
 
 
 for _n in _CURVES + ["EllipticCurve"]:
@@ -21941,7 +21962,7 @@ def _identity(G):
 # intrinsics have no signature for them: every intrinsic refuses a string
 # or a boolean argument with Magma's error, except in the positions listed
 # here (None: any position).  Checked against Magma.
-_STR_ARGS = {"IsDefined": {1}, "Remove": {1}, "Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
+_STR_ARGS = {"Split": None, "Substring": {0}, "StringToCode": {0}, "IsDefined": {1}, "Remove": {1}, "Error": None, "SetVerbose": None, "GetVerbose": None, "IsVerbose": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "Prune": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
