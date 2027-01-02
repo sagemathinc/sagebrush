@@ -56,6 +56,10 @@ members = [
     "algo-kmeans-check",
     "algo-linkage",
     "algo-linkage-check",
+    # combinatorial
+    "algos-combinatorial",
+    "algo-combinatorial-combinatorial-float",
+    "algo-combinatorial-combinatorial-float-check",
     # cones
     "algos-cones",
     "algo-cones-sdp-ipm",
@@ -102,10 +106,18 @@ members = [
     "algos-eigen",
     # eigs
     "algos-eigs",
+    # elliptic
+    "algos-elliptic",
+    "algo-elliptic-carlson",
+    "algo-elliptic-carlson-check",
     # ensemble
     "algos-ensemble",
     # errors
     "algos-errors",
+    # expint
+    "algos-expint",
+    "algo-expint-expint",
+    "algo-expint-expint-check",
     # factors
     "algos-factors",
     # finance
@@ -128,6 +140,8 @@ members = [
     "algos-hulls",
     # hypergeo
     "algos-hypergeo",
+    "algo-hypergeo-hyp2f1",
+    "algo-hypergeo-hyp2f1-check",
     # hypothesis
     "algos-hypothesis",
     # image
@@ -146,12 +160,19 @@ members = [
     "algos-kernels",
     # krylov
     "algos-krylov",
+    # kummer
+    "algos-kummer",
+    "algo-kummer-hyp1f1",
+    "algo-kummer-hyp1f1-check",
     # latent
     "algos-latent",
     # layout
     "algos-layout",
     # leastsq
     "algos-leastsq",
+    # legendre
+    "algos-legendre",
+    "algo-legendre-legendre",
     # linear
     "algos-linear",
     # linmod
@@ -252,6 +273,9 @@ members = [
     "algo-polyfit-lsq-polyfit-check",
     # polygons
     "algos-polygons",
+    # polynomials
+    "algos-polynomials",
+    "algo-polynomials-orthopoly",
     # power
     "algos-power",
     # quadprog
@@ -333,6 +357,9 @@ members = [
     "algos-spectra",
     # spectrum
     "algos-spectrum",
+    # spheroidal
+    "algos-spheroidal",
+    "algo-spheroidal-spheroidal",
     # statespace
     "algos-statespace",
     # survey
@@ -360,6 +387,10 @@ members = [
     "algos-wavelets",
     # waves
     "algos-waves",
+    # wigner
+    "algos-wigner",
+    "algo-wigner-wigner",
+    "algo-wigner-wigner-check",
     # windows
     "algos-windows",
     "algo-windows-roll-moments",
@@ -370,6 +401,8 @@ members = [
     "algos-zeta",
     "algo-zeta-misc-elementary",
     "algo-zeta-misc-elementary-check",
+    "algo-zeta-zeta-polylog",
+    "algo-zeta-zeta-polylog-check",
 ]
 
 # Unsafe code is the trusted boundary of the engine ledger's safe-Rust proof

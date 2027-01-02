@@ -1,0 +1,12 @@
+{
+ "engine/algos-polynomials/src/orthopoly.rs ::  :: use spf_orthopoly::{eval, precision_max, real_precision_max, stopped, stopping, with_stop, Error, Evaluator, Family, Poly}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-polynomials/src/orthopoly.rs :: complex :: let (mut bad, mut why) = (usize::MAX, \"\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

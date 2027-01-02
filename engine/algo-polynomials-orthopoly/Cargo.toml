@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-polynomials-orthopoly"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Classical orthogonal polynomials: evaluation with certified rounding, derivatives, real degree, and the data of SciPy's orthopoly1d objects"
+
+[lib]
+name = "spf_orthopoly"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-interrupt = { path = "../interrupt" }
+
+[lints]
+workspace = true
