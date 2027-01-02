@@ -24,6 +24,37 @@ test("wide NumPy integer scalar operators and ufuncs match NumPy 2.5.1", () => {
   for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `wide scalar row ${i + 1}`);
 });
 
+test("sums in dtypes of 32 bits or fewer wrap at each step, as NumPy 2.5.1's", () => {
+  const name = "numpy_narrow_sums_cases";
+  const want = readFileSync(TEST + name + ".out", "utf8").trimEnd().split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name + ".py"], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `narrow sum row ${i + 1}`);
+});
+
+test("sums of products in dtypes of 32 bits or fewer wrap where the total passes 2**53, as NumPy 2.5.1's", () => {
+  const name = "numpy_narrow_products_cases";
+  const want = readFileSync(TEST + name + ".out", "utf8").trimEnd().split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name + ".py"], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `narrow product row ${i + 1}`);
+});
+
+test("a total of int64 or uint64 values that is one number is exact in 64 bits, as NumPy 2.5.1's", () => {
+  const name = "numpy_int64_totals_cases";
+  const want = readFileSync(TEST + name + ".out", "utf8").trimEnd().split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name + ".py"], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `total row ${i + 1}`);
+});
+
+// (against Python's integers: what an array of doubles can't hold is refused, never rounded)
+test("numbers out of int64 and uint64 arrays past 2**53 are right or refused", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + "numpy_int64_right_or_refused.py"], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(out[0], "wrong 0", out[0]);
+  assert.ok(Number(out[1].split(" ")[1]) >= 168, out[1]);
+});
+
 // (the correctness review CORR-76A-1/2: the protocols a Python object is converted
 // through, counted, and the float64 products' order)
 test("a Python object into int64 or uint64 converts through NumPy's protocol, once", () => {
@@ -53,10 +84,10 @@ for (const name of ["numpy_prod_order_cases.py", "numpy_prod3d64_cases.py", "num
 test("an int64 or uint64 value Sagebrush cannot hold exactly is refused, never rounded", () => {
   const cases = [
     "np.array([2**53 + 1])", "np.array([3]) ** 50", "np.array([3]) ** 40", "np.array([1]) + 2**60", "np.array([1]) + (2**60 + 1)",
-    "np.prod(np.array([3**20, 3**20, 3]))", "np.cumprod(np.array([3**20, 3**20, 3]))",
+    "np.prod(np.array([[3**20, 3**20, 3]]), axis=1)", "np.cumprod(np.array([3**20, 3**20, 3]))",
     "np.array([-1]).astype(np.uint64)", "np.array([3], np.uint64) - np.array([5], np.uint64)",
     "np.square(np.array([2**31 + 1]))", "np.array([1]) & (2**60 + 1)", "np.array([2**62 + 1])",
-    "np.sum(np.array([2**62, 2**62, 1]))", "~np.array([2**62])", "np.array([2**62]) // np.array([3])",
+    "np.sum(np.array([[2**62, 2**62, 1]]), axis=1)", "~np.array([2**62])", "np.array([2**62]) // np.array([3])",
     "np.array([2**53], np.uint64) + np.array([1], np.uint64)", "(lambda a: a.__setitem__(0, 2**53 + 1))(np.zeros(3, dtype=np.int64))",
     "(lambda a: a.__setitem__(slice(None), 2**53 + 1))(np.zeros(3, dtype=np.int64))", "np.full(2, 2**53 + 1)", "np.full(2, 2**53 + 1, dtype=np.int64)",
     "np.arange(2**53, 2**53 + 4)", "np.array([0]) + np.int64(2**53 + 1)",

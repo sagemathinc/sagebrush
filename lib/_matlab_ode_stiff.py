@@ -329,7 +329,7 @@ class _Rosenbrock:
             W = M - h * _D * J
             self.nlu += 1
             try:
-                Wi = np.linalg.inv(W)
+                Wi = np.linalg._inv_rounded(W)
             except np.linalg.LinAlgError:
                 self.h = h / 2
                 self.nfailed += 1
@@ -394,7 +394,7 @@ class _NDF:
 
     def _factor(self, c):
         self.nlu += 1
-        self.LU = (c, np.linalg.inv(self.M - c * self.J))
+        self.LU = (c, np.linalg._inv_rounded(self.M - c * self.J))
 
     def step(self, tf, maxstep, direction):
         t, D, M = self.t, self.D, self.M
