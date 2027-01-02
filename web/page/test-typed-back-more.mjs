@@ -870,6 +870,17 @@ try {
     ok(back && did.length === 1 && (await until(async () => !(await keptNb(ref)).length)), `a notebook's cell ${how} by its keys, and the tab closed before that's saved: ${picture ? "its text is back, and the cell with the picture stays" : "it's so when it's opened again"}`, { did, now: await cellsOf(f), here: await P.ev(CELLS), kept: await keptNb(ref) });
     await close(P);
   }
+  // (the only cell deleted by D D, or cut by X: what comes next is a command still, not a letter in the empty cell there is then)
+  if (on("cells")) for (const [how, ks] of [["deleted by D D, and Z", "ddz"], ["cut by X, and V", "xv"]]) {
+    const f = `/k${++n}.ipynb`, ref = await A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: "abc" }] } }).then((e) => e.ref)`), P = await B.tab();
+    await show(P, ref); await P.send("Page.bringToFront");
+    await P.ev(`(document.querySelector("#cells .cell textarea").focus(), 1)`);
+    for (const k of ["Escape", ...ks]) { const e = { key: k, windowsVirtualKeyCode: k === "Escape" ? 27 : k.toUpperCase().charCodeAt(0) }; await P.send("Input.dispatchKeyEvent", { type: k === "Escape" ? "rawKeyDown" : "keyDown", ...(k === "Escape" ? {} : { text: k }), ...e }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...e }); }
+    const now = (await P.ev(CELLS)).filter(Boolean);
+    await sleep(1200); const its = (await cellsOf(f)).map((c) => c[1]).filter(Boolean);
+    ok(J([now, its]) === J([["abc"], ["abc"]]), `a notebook's only cell ${how}: it's back`, { now: await P.ev(CELLS), its: await cellsOf(f) });
+    await close(P);
+  }
 
   // (an earlier text, not the last one typed, with a deleted cell, of a page that ends only as this one waits for it: offered, and no cell goes by itself)
   if (on("cells")) for (const yes of [true, false]) {

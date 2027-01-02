@@ -121,7 +121,7 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     "t.innerHTML = renderMarkdown(text, { attachments, fileFolder: folder,", // (mergedMarkdown: the person's own Markdown cells, in an inert <template> never put in the page, to compare what they show)
     "return t.innerHTML.replace(", // (the same, read)
     "completer.innerHTML = `<li class=\"sbnb-comp-wait\" aria-disabled=\"true\">loading ${esc(LANG_NAME[mode] ?? mode)}…</li>`;", // (a language's name)
-    "el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\">", // (a constant)
+    "el.innerHTML = `<div class=\"gutter\" title=\"Drag to move the cell\">", // (a constant)
     "cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value", // (the person's own Markdown cell)
     "code.innerHTML = html;", // (a rendered Markdown cell's own fence text, highlighted again: escaped)
     "d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null });", // (an HTML widget: a local kernel's, sanitized (in the else of the line above: a remote one's set as text); HTMLMath's math marked in its text after)
