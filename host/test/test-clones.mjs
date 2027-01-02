@@ -367,12 +367,16 @@ H.stop();
   t += CLONE_LIMITS.ttlMs; const q1 = C.get(r1.id); t += 1;
   ok(q1.state === "waiting" && !C.approve(r1.id, q1.sha).ok && C.get(r1.id).state === "void" && /within a day/.test(C.get(r1.id).why) && w.chats.size === 6, "a request is good for a day, then void");
   ok(w.told.length === 1 && w.told[0].key === `clone-${r1.id}`, "…and its agent is told, once");
-  const three = [0, 1, 2, 3].map(() => C.ask(A, { reason: "x" }));
-  ok(three.slice(0, 3).every((r) => r.ok) && /wait for the person already/.test(three[3].why), "three of a conversation's requests wait at most");
-  ok(new Set(three.slice(0, 3).map((r) => C.get(r.id).facts.handle)).size === 3, "…each for a handle of its own");
-  C.decline(three[0].id);
-  for (let i = 1; i < 6; i++) { C.ask(at(i), { reason: "x" }); C.ask(at(i), { reason: "x" }); }
-  ok(C.list().filter((r) => r.at === t).length === 10 && /in the last hour/.test(C.ask(at(5), { reason: "x" }).why) && /in the last hour/.test(w.open().ask(at(5), { reason: "x" }).why), "ten an hour from the whole host, a restart included, whatever was decided");
+  const many = Array.from({ length: 13 }, () => C.ask(A, { reason: "x" })), dozen = many.slice(0, 12), shas = dozen.map((r) => C.get(r.id)?.sha), had = w.chats.size;
+  ok(dozen.every((r) => r.ok) && /wait for the person already/.test(many[12].why), "twelve of a conversation's requests wait at most");
+  ok(new Set(dozen.map((r) => C.get(r.id).facts.handle)).size === 12, "…each for a handle of its own");
+  // (a page shows them as one card: one press approves each by its own id and sha, as they stood when it was shown)
+  C.decline(dozen[0].id);
+  const made = dozen.slice(1).map((r, i) => C.approve(r.id, shas[i + 1]));
+  ok(made.every((m) => m.ok) && w.chats.size === had + 11 && new Set(made.map((m) => m.made.conversation)).size === 11 && C.get(dozen[0].id).state === "declined", "…approved right after one another, each is made, and the one declined isn't", made.filter((m) => !m.ok));
+  ok(!C.approve(dozen[1].id, shas[1]).ok && w.chats.size === had + 11, "…pressed again: nothing is made twice");
+  for (let i = 1; i < 6; i++) for (let k = 0; k < 3; k++) C.ask(at(i), { reason: "x" });
+  ok(C.list().filter((r) => r.at === t).length === 24 && /in the last hour/.test(C.ask(at(5), { reason: "x" }).why) && /in the last hour/.test(w.open().ask(at(5), { reason: "x" }).why), "24 an hour from the whole host, a restart included, whatever was decided");
   t += 3_600_001;
   ok(C.ask(at(5), { reason: "x" }).ok, "…and more an hour later");
 

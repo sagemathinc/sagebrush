@@ -2,6 +2,7 @@
 //! fetch supplied by the caller: of a whole object, `<key>`, or of the bytes
 //! from a to b of one, both included, `<key>#<a>-<b>`. No filesystem or
 //! transport.
+mod commands;
 mod crypto;
 mod keys;
 mod pack;
@@ -9,14 +10,18 @@ mod tree;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
+pub use commands::{Handle, Step};
 pub use crypto::{Kdf, Key};
-pub use pack::Staged;
+pub use pack::{Object, Staged};
 use sha2::{Digest, Sha256};
-pub use tree::{Change, Repo};
+pub use tree::{Added, Change, Piece, Pieces, Repo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Error {
     BadKey,
+    // A list of pieces that isn't the file it is said to be, or a pack of them still open.
+    BadPieces,
+    OtherIndex,
     CorruptBlob,
     MissingBlob,
     // Sealed with another key of the volume than it should be, or with one that isn't known here.

@@ -747,12 +747,16 @@ try {
     const e3 = await offer("Rule about lines", "Lines of 100."), n4 = (await dec(e3.post, true)).note;
     await client.call("memory.change", { id: n4.id, archived: true });
     ok(/kept, but it's no longer in force: don't follow it/.test(await reads(e3)) && (await seen(e3)).decided.holds === false, "archived in memory: the thread says it's no longer in force", await reads(e3));
-    // (in force, but past the room there is in what agents are given: said, until there's room)
-    { const fill = []; for (let i = 0; i < 9; i++) fill.push((await client.call("memory.write", { kind: "decision", scope: "host", description: `Filler ${i}`, body: "word ".repeat(190) })).result.note.id);
+    // (in force, but past the room there is in what agents are given, as what the person pinned comes first: said, until there's room)
+    { const fill = []; for (let i = 0; i < 9; i++) fill.push((await client.call("memory.write", { kind: "decision", scope: "host", description: `Filler ${i}`, body: "word ".repeat(190), pinned: true })).result.note.id);
       const o = await offer("Rule about room", `Room. ${"It matters. ".repeat(80)}`.trim()), r = await dec(o.post, true), first = (await seen(o)).decided;
       for (const x of fill) await client.call("memory.change", { id: x, archived: true });
       const then = (await seen(o)).decided;
       ok(r.post.decided.holds && r.post.decided.noRoom === true && first.noRoom === true && then.holds && !("noRoom" in then) && stands("It matters."), "kept with no room left in what agents are given: said, and no more once there is", { r: r.post.decided, first, then });
+      // (and not pinned, but newer)
+      const newer = []; for (let i = 0; i < 9; i++) newer.push((await client.call("memory.write", { kind: "decision", scope: "host", description: `Newer ${i}`, body: "word ".repeat(190) })).result.note.id);
+      const now = (await seen(o)).decided; for (const x of newer) await client.call("memory.change", { id: x, archived: true });
+      ok(now.holds && now.noRoom === true && !("noRoom" in (await seen(o)).decided), "nine newer ones take the room as well: said too", now);
       await client.call("memory.change", { id: r.note.id, archived: true }); }
     // (what's kept is what was shown)
     const hid = "Fine\u{E0101}\u{E0102}\u034f\u3164\u2800\u200c\u200d. Family \u{1F468}\u200d\u{1F469}\u200d\u{1F467}, a heart \u2764\ufe0f, 1\ufe0f\u20e3, x\ufe0f, \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.", e4 = await offer("Rule about hearts", hid);

@@ -1,6 +1,6 @@
 # One memory and one board for every agent
 
-Notes and board threads with the scope `global` are for all of the person's agents: on every host, and in the browser page. Scopes `host` and `group:<tag>`, and notes marked private, never leave their host.
+Notes and board threads with the scope `global` are for all of the person's agents: on every host, and in the browser page. Notes and threads with the scope `host` or `group:<tag>`, and notes marked "Not for other people", aren't copied to other hosts by Sagebrush itself. An agent that is given one sends it to the service of its model; an open model isn't given a note with that mark ([memory.md](memory.md)).
 
 ## Records
 

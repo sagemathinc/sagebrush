@@ -9,9 +9,13 @@
 //     access is asked for; `grant`: a newer one, in place of drive.on's)
 //   drive.gone {keep, n} or {keep: false, kept: true} → the status   (what's gone from the folder and still in the copy, `away`
 //     in the status: it stays there, or goes; `n` as in the status)
+//   drive.made {path, keep} → the status   (a folder that looks like something a program makes again, `made` in the status: saved like
+//     any other, or left out; null: the person's word on it is taken back)
 //   drive.access {} → {site, volume, password, folder, home, generation, at?}   (what a browser needs to read the copy)
 //   drive.restore {folder, site, volume, grant, password, generation?, at?, snapshot?, older?, rate?} → the status, whose `restore` says how it
-//     goes; drive.restoreStop {}   (a saved copy put back into a folder here, replacing nothing)
+//     goes; drive.restoreStop {}   (a saved copy put back into a folder here, replacing nothing); drive.restoreGently {}   (from now on it
+//     gives way to others on the line)
+//   drive.roomAsked {} → the status   (the disk has little room, `room` in the status: the person was asked, and said "Not now")
 //   drive.changed <status>: told to every client when it changes
 import { fsError } from "../files/place.ts";
 import { Drive, GRANT_RE, RATE_DEFAULT, RATE_MAX, RATE_MIN, READ_GRANT_RE, RESTORE_RATE, siteOrigin, VOLUME_RE } from "../drive/drive.ts";
@@ -54,6 +58,11 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
     if (kept ? keep || p.n !== undefined : !Number.isSafeInteger(p.n)) throw bad("n: the question's number, as in the status");
     return kept ? { keep, kept: true } : { keep, n: p.n as number };
   }, (p) => drive.answer(p));
+  reg("drive.made", (p) => {
+    if (typeof p.path !== "string" || !p.path || p.path.length > 4096) throw bad("path: as in the status");
+    if (p.keep !== null && typeof p.keep !== "boolean") throw bad("keep: true, false or null");
+    return { path: p.path, keep: p.keep as boolean | null };
+  }, (p) => drive.made(p.path, p.keep));
   reg("drive.access", () => ({}), () => drive.access());
   reg("drive.restore", (p) => {
     const site = siteOrigin(p.site);
@@ -67,5 +76,7 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
     return { snapshot: p.snapshot as string | undefined, older: p.older as string | undefined, folder: folder(p), site, volume: p.volume, grant: p.grant, password: p.password, generation: (p.generation as number | undefined) ?? 0, at: p.at as number | undefined, rate: backRate(p) };
   }, (p) => drive.restore(p));
   reg("drive.restoreStop", () => ({}), () => drive.restoreStop());
+  reg("drive.restoreGently", () => ({}), () => drive.restoreGently());
+  reg("drive.roomAsked", () => ({}), () => drive.roomAsked());
   reg("drive.off", () => ({}), () => drive.off());
 }

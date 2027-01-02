@@ -19,6 +19,7 @@ import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
 import { type AgentNow, stateOf, type Wants } from "./ends.ts";
+import { byOf, isTask, nextWords } from "./messages.ts";
 import type { Passed } from "../xchat/passed.ts";
 import { type Word, WORDS_MAX } from "../xchat/word.ts";
 import { type As, AWAY_MAX, type Core, type Held, HOST_MINUTE, HOST_SAID, MASKED, MAX_TAGS, type Named, thatOne, toHold } from "./messages.ts";
@@ -31,18 +32,18 @@ export type Others = { place: string; list(): { id: string; name: string; connec
 /** Why another host doesn't take a message (receive), and what its sender is told of that. */
 /** What the author of a message for a group is told where that host is from before a waiting message kept its group. */
 export const LOOSE = "has an older Sagebrush", looseOn = (place: string, to: string) => `${place} ${LOOSE}: if @${to} leaves the group before it reads this, it's given it all the same.`;
-const NO = { archived: `that agent was ${ARCHIVED}`, message: "it isn't one it reads", agent: "no agent of that name there shares a project or tag with you", several: "two agents there have that name for you: the person can give one another name", credential: "it contains what looks like a credential", words: "it names more of the person's messages than may go with one", repeat: "it's the same message again and again" };
+const NO = { archived: `that agent was ${ARCHIVED}`, message: "it isn't one it reads", agent: "no agent of that name there shares a project or tag with you", several: "two agents there have that name for you: the person can give one another name", credential: "it contains what looks like a credential", words: "it names more of the person's messages than may go with one", repeat: "it's the same message again and again", room: "as much waits there already as is kept of messages that begin no turn. That agent reads them with its next turns. Send this one as normal only if it matters before that" };
 /** …doesn't now. The first two hold for all that goes there; "order": it lacks the one that goes before. */
 const LATER = { paused: "the person paused messages between agents", many: "this computer's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
 /** What became of a message at its recipient's host. starting: its turn has begun, and its agent isn't given it yet. ago: how long since its turn began, in ms, if that's known. */
-export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** "stopped", as its agent was archived before it got to it */ archived?: true; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true; /** it went into a turn, whose agent hasn't read it yet */ unread?: true };
+export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** "stopped", as its agent was archived before it got to it */ archived?: true; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true; /** it went into a turn, whose agent hasn't read it yet */ unread?: true; /** (queued) it was to begin a turn at a time, and doesn't any more: the person stopped its agent, or cleared its context */ untimed?: true };
 /** ends: that host says how the turn that had it ends (ends.ts); an older one doesn't */
 export type Told = Became & { ends?: true };
 /** At this part of the day's limit it's said that it comes near. */
 const NEAR = 0.8, more = (place: string) => `Only the person can have it take more: on the page of ${place}, under Details.`;
 const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-export type Received = Told & { /** it keeps the group that this is for */ group?: true } | { no: keyof typeof NO } | { later: keyof typeof LATER; /** many: as many as in a day */ day?: true };
+export type Received = Told & { /** it keeps the group that this is for */ group?: true; /** it lets this one begin no turn, or one at its time */ next?: true } | { no: keyof typeof NO } | { later: keyof typeof LATER; /** many: as many as in a day */ day?: true };
 /** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
 type Over = { ok: true; ago?: number } | { no: string; /** nor is that known */ unsure?: true };
 type End = Over | { there: true; queued: boolean; /** for a group, on a host from before messages kept theirs */ loose?: true } | { later: string; all?: true; order?: true };
@@ -232,6 +233,8 @@ export function openAway(c: Core, others: Others | undefined) {
     (setTimeout(() => { if (still(m)) void go(m.host!, true); }, SOON_MS) as any).unref?.();
   }
   /** What its host says became of one that it has, or had. */
+  /** the hosts that let a message marked low begin no turn, as they last said (one before 0.1.40 has it begin one) */
+  const lets = new Set<string>();
   function settle(m: Held, x: any): End | null {
     const st = x?.state;
     if ((st === "started" || st === "queued" || st === "starting") && x.ends !== true && !x.unsure) c.ends?.old(m.id, !ends.has(m.id));
@@ -241,6 +244,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (st === "stopped") { const r = { no: x.archived === true ? `@${m.to} was ${ARCHIVED} before it got to it.` : x.late === true ? late(m) ? "its deadline passed." : `it waited there for more than a day before @${m.to} got to it.` : `the person stopped @${m.to} before it got to it.` }; cut.set(m.id, r); discard(m); return r; }
     if (st !== "queued" && st !== "starting") return null;
     if (st === "starting") askSoon(m);
+    if (x.untimed === true && m.wakeAt !== undefined) try { change(new Set([m.id]), { wakeAt: undefined }); c.untimed(m.fromConversation, `@${m.to}@${placeNow(m.host!) ?? m.place}`, m.at); } catch (e) { log(`[messages] ${m.id}: ${(e as Error).message}`); }
     if (!still(m)?.there) try { change(new Set([m.id]), { there: true }); } catch (e) { log(`[messages] ${m.id}: ${(e as Error).message}`); }
     return { there: true, queued: st === "queued" };
   }
@@ -315,9 +319,10 @@ export function openAway(c: Core, others: Others | undefined) {
     const attempt = { pending: true };
     attempts.set(m.id, attempt);
     let r: Reply;
-    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, by: isOf(id, m.fromConversation), tags: both.map((t) => tagAs(id, t)), to: m.to, ...(m.is ? { is: m.is } : {}), ...(m.tag !== undefined ? { group: true } : {}), ...(m.priority ? { priority: m.priority } : {}), text: c.mask(m).text, ...(words.length ? { words } : {}), ...(before ? { after: before.id } : {}), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
+    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, by: isOf(id, m.fromConversation), tags: both.map((t) => tagAs(id, t)), to: m.to, ...(m.is ? { is: m.is } : {}), ...(m.tag !== undefined ? { group: true } : {}), ...(m.wakeAt !== undefined ? { wake: Math.max(0, m.wakeAt - now()) } : m.priority ? { priority: m.priority } : {}), ...(m.task !== undefined ? { task: m.task } : {}), text: c.mask(m).text, ...(words.length ? { words } : {}), ...(before ? { after: before.id } : {}), ago: Math.max(0, now() - m.at), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
     finally { attempt.pending = false; }
     const x = r.result;
+    if (typeof x?.state === "string" && m.priority === "low") { if (x.next === true) lets.add(id); else lets.delete(id); }
     if (!still(m)) return { no: "it isn't held any more." };
     const is = settle(m, x);
     if (is) return "there" in is && m.tag !== undefined && x.group !== true ? { ...is, loose: true } : is;
@@ -411,7 +416,7 @@ export function openAway(c: Core, others: Others | undefined) {
   async function send(fromConversation: string, handle: string, name: string, text: string, at: number, mins?: number, as?: As, wants: Wants = {}, word: string[] = []): Promise<string> {
     const host = hostBy(name);
     if (Array.isArray(host)) return host.length ? `Not sent: "${name}" could be any of ${host.map((p) => `"${p}"`).join(", ")}: write @${handle}@ and one of those.` : `There's no computer "${name.slice(0, 70)}" that works with this one (list_agents shows who you can write to).`;
-    const { id, place } = host, to = `@${handle}@${place}`, expires = mins ? at + mins * 60_000 : undefined;
+    const wake = byOf(wants, at), { id, place } = host, to = `@${handle}@${place}`, expires = mins ? at + mins * 60_000 : undefined;
     let end!: Promise<End>;
     const m = await inLine(`${fromConversation}>${handle}@${id}`, async (): Promise<Held | string> => {
       const tags = () => inGroup(c.entry(fromConversation)?.tags ?? [], as?.tag);
@@ -453,7 +458,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this computer's disk can't be written now).";
       const full = c.full(fromConversation, text, id);
       if (full) return `Not sent: ${full}. They go by themselves${connected(id) ? "" : ` once ${place} is connected`}. Go on with your work, and send it once some have gone.`;
-      const m = c.mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(is ? { is } : {}), ...(word.length ? { word, sent: keys[0] } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(priorityOf(wants.priority) ? { priority: priorityOf(wants.priority) } : {}), ...(expires !== undefined ? { expires } : {}), ...(g.rest ? { notBefore: g.rest.until } : {}), ...(connected(id) && !c.waits() && !g.rest ? { went: true as const } : {}) });
+      const m = c.mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(is ? { is } : {}), ...(word.length ? { word, sent: keys[0] } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(priorityOf(wants.priority) ? { priority: priorityOf(wants.priority) } : {}), ...(typeof wake === "number" ? { wakeAt: wake } : {}), ...(isTask(wants.task) ? { task: wants.task } : {}), ...(expires !== undefined ? { expires } : {}), ...(g.rest ? { notBefore: g.rest.until } : {}), ...(connected(id) && !c.waits() && !g.rest ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
       back.add(m.id);
       end = new Promise<End>((done) => {
@@ -472,9 +477,10 @@ export function openAway(c: Core, others: Others | undefined) {
     void go(id);
     const r = await end, told = `${(wants.expects === true && c.ends?.isOld(m.id)) ? ` ${place} has an older Sagebrush, which can't say when a turn ends: expect_reply does nothing there.` : ""}${m.text === text ? "" : MASKED}`;
     if ("no" in r) return r.unsure ? `It isn't known whether ${to} had it: ${r.no}` : `Not delivered: ${r.no}`;
-    if ("ok" in r) return `Delivered to ${to}.${told}`;
+    const next = m.priority !== "low" ? "" : lets.has(id) ? nextWords(m.wakeAt) : ` ${place} has an older Sagebrush: there it ${m.wakeAt === undefined ? "may begin" : "begins"} a turn all the same.`;
+    if ("ok" in r) return `Delivered to ${to}.${next}${told}`;
     const loose = "there" in r && r.loose ? ` ${looseOn(place, handle)}` : "";
-    if ("there" in r && !r.queued) return `Delivered to ${to}.${loose}${told}`;
+    if ("there" in r && (!r.queued || next)) return `Delivered to ${to}.${next}${loose}${told}`;
     if ("there" in r) return `Delivered to ${to}: it waits there till that agent is done with what it's doing.${loose}${told}`;
     return `Held: ${r.later}. It goes as soon as it can.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
   }
@@ -531,7 +537,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (x === "unsure") return { state: "started", unsure: true };
     if (x === "late") return { state: "stopped", late: true };
     if (x === "archived") return { state: "stopped", archived: true };
-    if (x !== "had") return { state: x };
+    if (x !== "had") return { state: x, ...(x === "queued" && at && chats.untimed?.(at, idHere(host, m.id)) ? { untimed: true as const } : {}) };
     const t = at && chats.messageState(at, idHere(host, m.id))?.at;
     const f = at ? chats.fateOf?.(at, idHere(host, m.id)) : null;
     return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}), ...(f?.is === "queued" && !f.soon ? { unread: true as const } : {}) };
@@ -539,10 +545,10 @@ export function openAway(c: Core, others: Others | undefined) {
   /** (group: as it's kept here, not as it came: it may have been here before, brought without its group) */
   function receive(host: string, p: Parameters<typeof take>[1]): Received {
     const r = take(host, p), its = idHere(host, p.id);
-    const said = "state" in r ? { ...r, ends: true as const } : r;
+    const said = "state" in r ? { ...r, ends: true as const, ...(p.wake !== undefined || p.priority === "low" ? { next: true as const } : {}) } : r;
     return p.group && "state" in r && c.hadName(p.to).some((chat) => chats.groupOf?.(chat, its) !== undefined) ? { ...said, group: true } as Received : said;
   }
-  function take(host: string, p: { id: string; from: string; /** which agent of its that is, as it names them for this host */ by?: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; /** the person's own messages it names (xchat/passed.ts), not checked yet */ words?: unknown[]; after?: string; left?: number; priority?: Priority }): Received {
+  function take(host: string, p: { id: string; from: string; /** which agent of its that is, as it names them for this host */ by?: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; /** the person's own messages it names (xchat/passed.ts), not checked yet */ words?: unknown[]; after?: string; left?: number; /** how long ago it was written, by its host's clock */ ago?: number; priority?: Priority; /** marked low: in how many ms it begins a turn all the same */ wake?: number; task?: number }): Received {
     if ((p.words?.length ?? 0) > WORDS_MAX) return { no: "words" };
     if (!HANDLE_RE.test(p.from) || !p.id || !p.text.trim()) return { no: "message" };
     // (first what became of it, if it came before: whatever changed here since, that stays so)
@@ -593,7 +599,8 @@ export function openAway(c: Core, others: Others | undefined) {
     try { c.ends?.took({ id, host, orig: p.id, from: p.from, ...(p.by ? { by: p.by } : {}), chat: to }); } catch (e) { log(`[messages] one from ${from} couldn't be written down: ${(e as Error).message}`); return { later: "failed" }; }
     // (what can't be checked is said to be so: the message itself still comes)
     const words = (p.words ?? []).map((x): Word => c.passed?.(host, x, to) ?? { link: "a message", no: "Sagebrush here can't check it" });
-    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to, ...(p.priority ? { priority: p.priority } : {}), ...(p.group ? { tag: c.entry(to)!.tags.find((x) => theirs(host, [x], p.tags).length) } : {}) }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}), ...(words.length ? { words } : {}) });
+    const r = c.deliver({ id, from, to: p.to, text: p.text, at: p.ago === undefined ? t : t - p.ago, fromConversation: "", toConversation: to, ...(p.wake !== undefined ? { priority: "low" as const, wakeAt: t + p.wake } : p.priority ? { priority: p.priority } : {}), ...(p.task !== undefined ? { task: p.task } : {}), ...(p.group ? { tag: c.entry(to)!.tags.find((x) => theirs(host, [x], p.tags).length) } : {}) }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}), ...(words.length ? { words } : {}) });
+    if (!r.ok && r.room) { c.ends?.untook(id); return { no: "room" }; }
     if (!r.ok) { c.ends?.untook(id); log(`[messages] one from ${from} couldn't be given to @${p.to}: ${r.why}`); return { later: "failed" }; }
     count(); c.ends?.paid(thatOne(host, p.from, p.by), to);
     return became(host, p) ?? { later: "failed" };

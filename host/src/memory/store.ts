@@ -11,8 +11,8 @@
 //     it archives only notes its own conversation wrote; it changes a note by writing a new version (replaces).
 //   - nothing an agent types stamps a note: its id, time, author and source are the host's.
 // Notes never hold credentials (refused; a known key of 8 to 15 characters is masked in a note's text, and refused in its
-// names: `masked`, below; one learned later is masked in all that's shown of a note, its names too: `shownNote`). A private note never leaves this host (never global; part 2's messaging checks
-// what leaves for its words). A brief is given to an agent only as the person approved it (its fingerprint).
+// names: `masked`, below; one learned later is masked in all that's shown of a note, its names too: `shownNote`). A note marked "Not for other people" (private: true) is never
+// global, so it isn't copied to other hosts by itself, and an open model isn't given it. An agent that is given one sends it to the service of its model. A brief is given to an agent only as the person approved it (its fingerprint).
 // An agent's new version of a note supersedes the old one only when the old one is its own conversation's (the
 // person's, one they confirmed, pinned, approved or edited, or another conversation's waits for the person to confirm it).
 // Everything shown to an agent is one-line where it's a line (no control, line or paragraph separators) and a note's
@@ -588,7 +588,7 @@ export function openMemory(o: MemoryOptions) {
       if (inName([name && i.name, name], kn)) return no(NAMED);
       const l = there.get(lineKey({ kind, scope, description, name })) ?? [], alike = l.find((n) => n.description === description && n.body === body), twin = l.find((n) => n.description === description && n.body === body && sameTriggers(n.triggers, triggers));
       // (kept once already, and for more than the file says it may be: said, not passed over)
-      if (twin && i.private === true && !twin.private) return no(`it's there already, as ${twin.id}, and not private: mark it private there`);
+      if (twin && i.private === true && !twin.private) return no(`it's there already, as ${twin.id}, without the mark "Not for other people": mark it there`);
       if (twin) {
         same++;
         if (!own || !change(twin.id, kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" }).ok) return;

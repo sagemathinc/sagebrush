@@ -117,8 +117,8 @@ export function openPageRuns(o: {
   return {
     /** Before a turn of this conversation begins, with the mode and folder that it begins with. */
     begins: (m: Meta) => note(() => writes(m)),
-    /** Before the host writes at `path` itself for this conversation's agent. */
-    wrote: (m: Meta | undefined, path: string) => { if (!m || m.mode !== undefined || m.held || m.agent === "open") note(() => (list!.folders.some((f) => under(path, f.path)) ? [] : [path])); },
+    /** Before the host writes at `path` itself for this conversation's agent: noted by where that leads, also through a link in its own folder. */
+    wrote: (m: Meta | undefined, path: string) => { if (!m || m.mode !== undefined || m.held || m.agent === "open") note(() => { const at = real(path); return list!.folders.some((f) => under(at, f.path)) ? [] : [path]; }); },
     /** May the page at `path` run at once? `data`: with its bytes. */
     of(path: string, data = false): Runs {
       const s = o.place.stat(path);

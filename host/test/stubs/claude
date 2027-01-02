@@ -173,6 +173,7 @@ async function handle(x) {
   if (process.env.STUB_REQUESTS) appendFileSync(process.env.STUB_REQUESTS, JSON.stringify({ model, text: given }) + "\n");
   if (process.env.STUB_THINK_MS) await sleep(Number(process.env.STUB_THINK_MS));
   if (text.startsWith("compact") && transcript) appendFileSync(transcript, JSON.stringify({ summary: true }) + "\n");
+  if (/^helpers \d/.test(text)) out({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "w", task_type: "local_bash", description: "its own", ambient: true }, ...Array.from({ length: Number(text[8]) }, (_, i) => ({ task_id: `a${i}`, task_type: "local_agent", description: "looks" }))] });
   if (text.startsWith("compact")) out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: 150000 } });
   if (text.startsWith("hold")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
