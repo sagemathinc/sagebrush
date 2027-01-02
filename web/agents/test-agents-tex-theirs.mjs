@@ -56,7 +56,7 @@ async function scene(name, f) {
   const go = (q = "") => P.load(() => P.open(`${origin}/agents/?ui=next&speed=20${q}`));
   const x = { say, P, seen, press, work, on: (f) => { const g = (raw, after) => (String(raw.path).startsWith(work) ? f(raw, after) : undefined); ears.add(g); heard.push(g); return () => ears.delete(g); },
     site: (v) => { who = v; }, away: (v) => { cut = v; }, off: () => H.stop(), back: () => { H = start(at); }, go,
-    names: () => readdirSync(work).sort(), bytes: (n) => readFileSync(join(work, n)), text: (n) => readFileSync(join(work, n), "utf8"), put: (n, b) => writeFileSync(join(work, n), b),
+    names: () => readdirSync(work).sort(), bytes: (n) => readFileSync(join(work, n)), text: (n) => (existsSync(join(work, n)) ? readFileSync(join(work, n), "utf8") : null), put: (n, b) => writeFileSync(join(work, n), b),
     pair: async () => {
       await go(`&n=${Math.random()}#${H.transport.pairing().query}`);
       await press(`document.querySelector("dialog[open] .sb-yes")`);
@@ -79,13 +79,14 @@ async function scene(name, f) {
       await press(`${D}.querySelector("[data-view=source]")`);
       return seen(`!!${SRC}?.offsetParent && !${SRC}.readOnly`);
     },
-    /** Typed in, and changed there before that is written: `theirs` is the file's then. */
+    /** Typed in, and changed there before that is written: `theirs` is the file's then. Put there as the computer is asked to
+     *  write what was typed: any sooner, the page could hear of it before the typing and take it as it is, nothing to ask. */
     both: async (n, theirs, add = " Mine.") => {
       await P.send("Page.bringToFront");
       await P.ev(`(() => { const f = ${F}, e = ${SRC}, at = e.value.lastIndexOf("\\n\\\\end{document}"); f.focus(); f.contentWindow.focus(); e.focus(); e.setSelectionRange(at, at); return true; })()`);
-      writeFileSync(join(work, n), theirs);
+      const off = x.on((raw, after) => { if (!after && !raw.create && raw.path === join(work, n)) { off(); writeFileSync(join(work, n), theirs); } });
       await P.send("Input.insertText", { text: add });
-      const up = await seen(`!!${button("tex-mine")}`); await sleep(400);
+      const up = await seen(`!!${button("tex-mine")}`); off(); await sleep(400);
       return up;
     },
     keep: () => press(button("tex-mine")), said: (re, ms) => seen(`${re}.test(${SAYS})`, ms), page: () => P.ev(SAYS) };
@@ -112,7 +113,8 @@ for (const how of ["signed in", "signed out", "never signed in", "no answer from
   await x.keep(); say(await x.said("/Saved: yours kept, theirs is in a \\(theirs\\)\\.tex/"), "it says where theirs is", await x.page());
   say(x.names().join() === "a (theirs).tex,a.tex" && x.text("a.tex") === MINE && x.text("a (theirs).tex") === THEIRS, "mine in the file, theirs beside it", [x.names(), x.names().map(x.text)]);
   say(!/TimeTravel/.test(await x.page()), "nothing speaks of TimeTravel");
-  await x.both("a.tex", "% again\n" + MINE, " More."); await x.keep(); await x.said("/theirs is in a \\(theirs 2\\)\\.tex/");
+  say(await x.both("a.tex", "% again\n" + MINE, " More."), "(changed there again: it asks again)", await x.page());
+  await x.keep(); await x.said("/theirs is in a \\(theirs 2\\)\\.tex/");
   say(x.text("a (theirs).tex") === THEIRS && x.text("a (theirs 2).tex") === "% again\n" + MINE && x.text("a.tex") === MINE.replace("Mine.", "Mine. More."), "once more: a second copy, the first one as it was", x.names().map((n) => [n, x.text(n)]));
 };
 // (the bytes, whatever they are)
