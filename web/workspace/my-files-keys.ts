@@ -12,6 +12,7 @@ import { accountHash } from "../sync-protocol/protocol";
 import type { CloudClient, CloudDevice } from "./cloud-client";
 import { b64, keepParts, sha256, volumeFetch } from "./cloud-volume";
 import type { Bytes, Core, Repo } from "./cloud-core";
+import type { Lost } from "./e2e/device-keys";
 import type { FileLocation, FolderWalk } from "./locations";
 import { e2eAccountOf } from "./e2e-here";
 import type { CopyWaits } from "./e2e/volume-keys";
@@ -47,6 +48,9 @@ export class DriveKeys implements MyFilesKeys {
   private said: Need | null = null;
   /** the device this browser was, found removed */
   private gone: string | null = null;
+  /** the key here that can't be read, as the look that stands found it; null: it found none */
+  private lost_: Lost | null = null;
+  get lost(): Lost | null { return this.lost_; }
   private readonly subs = new Set<() => void>();
   private finishing: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -76,7 +80,7 @@ export class DriveKeys implements MyFilesKeys {
   /** This browser as one of the account's, once it was found to be. */
   get current(): Device | null { return this.device_; }
   /** …taken as such: just set up, approved or recovered here. */
-  use(d: Device) { this.answered = this.asked; this.said = null; this.device_ = d; this.tell(); }
+  use(d: Device) { this.answered = this.asked; this.said = null; this.lost_ = null; this.device_ = d; this.tell(); }
   /** Whether which of the account's other browsers stay is still to be said here, since a recovery. */
   async undecided(): Promise<boolean> { return othersUnsaid(await this.id()); }
   /** …it is from now on (before a recovery code is used), or isn't any more. */
@@ -97,7 +101,7 @@ export class DriveKeys implements MyFilesKeys {
   async need(): Promise<Need | null> {
     // (two looks at once: the later one's answer stands)
     const n = ++this.asked, m = await this.chunk(), id = await this.id();
-    let need: Need | null = null, device: Device | null = null;
+    let need: Need | null = null, device: Device | null = null, lost: Lost | null = null;
     try {
       device = await m.DeviceKeys.load(id);
       if (!device) {
@@ -111,6 +115,7 @@ export class DriveKeys implements MyFilesKeys {
         need = removed ? "removed" : "approve";
         if (removed) this.gone = was ?? null;
       }
+      else if (c === "key_lost") { need = "lost"; lost = (e as { lost?: Lost }).lost ?? null; }
       else if (c === "enroll_pending") need = "finishing";
       else if (c === "no_chain") need = "gone";
       else if (c === "plaintext_log") need = "earlier";
@@ -124,6 +129,7 @@ export class DriveKeys implements MyFilesKeys {
     const was = this.device_;
     this.answered = n;
     this.said = need;
+    this.lost_ = lost;
     this.device_ = device;
     if (!was !== !device) this.tell();
     return all(need);
@@ -297,6 +303,15 @@ export class DriveKeys implements MyFilesKeys {
     this.made?.key.fill(0);
     this.made = null;
     this.tell();
+  }
+  /** Whether this browser could be added again, once its lost key is forgotten. */
+  async canBeAdded(): Promise<boolean> { return (await this.chunk()).DeviceKeys.canBe(await this.id()); }
+  /** The key `l` that couldn't be read forgotten, at the person's word, if it's still that one and still can't be: nothing else
+   *  goes with it. (A look since then may have found it good.) */
+  async forgetLost(l: Lost): Promise<boolean> {
+    const now = this.lost_;
+    if (!now || now.device !== l.device || !now.approval !== !l.approval || now.other !== l.other) return false;
+    return (await this.chunk()).forgetLost(await this.id(), l);
   }
   /** `removed`: only those of the device found removed; another tab may have had this browser approved again since. (What a
    *  recovery left to be said stays: e2e/others-stay.ts.) */
