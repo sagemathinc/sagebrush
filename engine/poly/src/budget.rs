@@ -10,7 +10,7 @@
 //!
 //! All size and work arithmetic is checked; an overflow is a refusal.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 
 /// The phases of a factorization, for refusals and the tests' debit log.
@@ -35,6 +35,9 @@ pub enum Phase {
 }
 
 pub const PHASES: usize = 14;
+
+/// How many phase guards a Budget tracks inline (see `Budget::enter`).
+const PHASE_DEPTH: usize = 32;
 
 impl Phase {
     fn index(self) -> usize {
@@ -240,6 +243,14 @@ pub struct Budget {
     subsets: Cell<u64>,
     divisions: Cell<u64>,
     phase: Cell<Phase>,
+    /// The phases entered and not yet popped, innermost last, each with
+    /// whether its guard still lives: a guard may drop out of nesting order
+    /// (an explicit drop), and the phase is then the innermost live guard's.
+    /// The first PHASE_DEPTH inline, as entering a phase must not allocate
+    /// (the tests' audit); deeper ones in `spill` (entry PHASE_DEPTH + i).
+    entered: [Cell<(Phase, bool)>; PHASE_DEPTH],
+    spill: RefCell<Vec<(Phase, bool)>>,
+    depth: Cell<usize>,
     /// Debits per phase (for the tests' coverage log; also cheap).
     debits: [Cell<u64>; PHASES],
     peak: Cell<u64>,
@@ -293,6 +304,9 @@ impl Budget {
             subsets: Cell::new(limits.subsets),
             divisions: Cell::new(limits.divisions),
             phase: Cell::new(Phase::Admission),
+            entered: std::array::from_fn(|_| Cell::new((Phase::Admission, false))),
+            spill: RefCell::new(Vec::new()),
+            depth: Cell::new(0),
             debits: Default::default(),
             peak: Cell::new(0),
             #[cfg(test)]
@@ -364,10 +378,27 @@ impl Budget {
         self.debits[p.index()].get() > 0
     }
 
-    /// Enter a phase until the guard drops.
+    /// Enter a phase until the guard drops.  Guards may drop in any order:
+    /// the phase is then the innermost live guard's, or Admission with none.
     pub fn enter(&self, p: Phase) -> PhaseGuard<'_> {
-        let prev = self.phase.replace(p);
-        PhaseGuard { b: self, prev }
+        self.phase.set(p);
+        let d = self.depth.get();
+        if d < PHASE_DEPTH {
+            self.entered[d].set((p, true));
+        } else {
+            self.spill.borrow_mut().push((p, true));
+        }
+        self.depth.set(d + 1);
+        PhaseGuard { b: self, slot: d }
+    }
+
+    /// Entry i of the phase stack (see `entered`).
+    fn entry(&self, i: usize) -> (Phase, bool) {
+        if i < PHASE_DEPTH {
+            self.entered[i].get()
+        } else {
+            self.spill.borrow()[i - PHASE_DEPTH]
+        }
     }
 
     pub fn refuse(&self, what: &'static str, need: u64, remaining: u64) -> FactorLimit {
@@ -452,7 +483,7 @@ impl Budget {
         let mut r = self.reserve(bytes)?;
         #[cfg(test)]
         {
-            crate::alloc_spy::tag_reserved(_name, r.bytes as i64);
+            crate::alloc_spy::tag_reserved(_name, spy_bytes(r.bytes));
             r.tag = Some(_name);
         }
         Ok(r)
@@ -481,15 +512,37 @@ impl Drop for TagGuard {
     }
 }
 
-/// Restores the previous phase when dropped.
+/// Bytes as the tests' spy counts reservations (i128, exactly: a
+/// reservation of 2^63 bytes or more is possible with an unlimited budget).
+#[cfg(test)]
+fn spy_bytes(n: u64) -> i128 {
+    n as i128
+}
+
+/// Leaves its phase when dropped (see `Budget::enter`).
 pub struct PhaseGuard<'a> {
     b: &'a Budget,
-    prev: Phase,
+    /// Its entry in the Budget's phase stack.
+    slot: usize,
 }
 
 impl Drop for PhaseGuard<'_> {
     fn drop(&mut self) {
-        self.b.phase.set(self.prev);
+        let b = self.b;
+        let i = self.slot;
+        if i < PHASE_DEPTH {
+            b.entered[i].set((b.entered[i].get().0, false));
+        } else {
+            b.spill.borrow_mut()[i - PHASE_DEPTH].1 = false;
+        }
+        // pop the ended guards above the innermost live one
+        let mut d = b.depth.get();
+        while d > 0 && !b.entry(d - 1).1 {
+            d -= 1;
+        }
+        b.spill.borrow_mut().truncate(d.saturating_sub(PHASE_DEPTH));
+        b.depth.set(d);
+        b.phase.set(if d == 0 { Phase::Admission } else { b.entry(d - 1).0 });
     }
 }
 
@@ -522,10 +575,10 @@ impl Reservation<'_> {
         #[cfg(test)]
         {
             if let Some(t) = other.tag {
-                crate::alloc_spy::tag_reserved(t, -(other.bytes as i64));
+                crate::alloc_spy::tag_reserved(t, -spy_bytes(other.bytes));
             }
             if let Some(t) = self.tag {
-                crate::alloc_spy::tag_reserved(t, other.bytes as i64);
+                crate::alloc_spy::tag_reserved(t, spy_bytes(other.bytes));
             }
         }
         other.bytes = 0;
@@ -539,7 +592,7 @@ impl Reservation<'_> {
         self.bytes -= less;
         #[cfg(test)]
         if let Some(t) = self.tag {
-            crate::alloc_spy::tag_reserved(t, -(less as i64));
+            crate::alloc_spy::tag_reserved(t, -spy_bytes(less));
         }
     }
 }
@@ -549,7 +602,7 @@ impl Drop for Reservation<'_> {
         self.b.live.set(self.b.live.get() - self.bytes);
         #[cfg(test)]
         if let Some(t) = self.tag {
-            crate::alloc_spy::tag_reserved(t, -(self.bytes as i64));
+            crate::alloc_spy::tag_reserved(t, -spy_bytes(self.bytes));
         }
     }
 }
@@ -672,5 +725,160 @@ mod tests {
         assert!(r.is_err());
         assert_eq!(b.live(), 0);
         assert_eq!(b.phase(), Phase::Admission);
+    }
+
+    #[test]
+    fn phase_guards_drop_in_any_order() {
+        let b = Budget::unlimited();
+        // out of nesting order: the outer guard ends first
+        let g1 = b.enter(Phase::Squarefree);
+        let g2 = b.enter(Phase::Modular);
+        drop(g1);
+        assert_eq!(b.phase(), Phase::Modular);
+        drop(g2);
+        assert_eq!(b.phase(), Phase::Admission);
+        // three guards, the middle one first, then the outer, then the inner
+        let g1 = b.enter(Phase::Squarefree);
+        let g2 = b.enter(Phase::Modular);
+        let g3 = b.enter(Phase::Hensel);
+        drop(g2);
+        assert_eq!(b.phase(), Phase::Hensel);
+        drop(g3);
+        assert_eq!(b.phase(), Phase::Squarefree);
+        let g4 = b.enter(Phase::Lll);
+        drop(g1);
+        assert_eq!(b.phase(), Phase::Lll);
+        drop(g4);
+        assert_eq!(b.phase(), Phase::Admission);
+        // in nesting order, as before
+        {
+            let _a = b.enter(Phase::Hensel);
+            {
+                let _b = b.enter(Phase::Hensel);
+                assert_eq!(b.phase(), Phase::Hensel);
+            }
+            assert_eq!(b.phase(), Phase::Hensel);
+            let _c = b.enter(Phase::Cld);
+            assert_eq!(b.phase(), Phase::Cld);
+        }
+        assert_eq!(b.phase(), Phase::Admission);
+        // deeper than the tracked guards, dropped in order
+        {
+            let all = [Phase::Squarefree, Phase::Modular, Phase::Hensel, Phase::Lll];
+            let gs: Vec<_> = (0..PHASE_DEPTH + 8).map(|i| b.enter(all[i % 4])).collect();
+            assert_eq!(b.phase(), all[(PHASE_DEPTH + 7) % 4]);
+            for (i, g) in gs.into_iter().enumerate().rev() {
+                assert_eq!(b.phase(), all[i % 4]);
+                drop(g);
+            }
+        }
+        assert_eq!(b.phase(), Phase::Admission);
+        // and on unwind, out of order
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let g1 = b.enter(Phase::Squarefree);
+            let _g2 = b.enter(Phase::Modular);
+            drop(g1);
+            panic!("unwind");
+        }));
+        assert!(r.is_err());
+        assert_eq!(b.phase(), Phase::Admission);
+    }
+
+    #[test]
+    fn a_reused_phase_slot_never_outlives_its_guard() {
+        // 31 Modular, Squarefree in the last inline entry, one Modular past
+        // it; Squarefree ends and Hensel reuses its entry, then ends
+        let b = Budget::new(Limits { work: 0, ..Limits::DEFAULT });
+        let mut gs: Vec<_> = (0..PHASE_DEPTH - 1).map(|_| b.enter(Phase::Modular)).collect();
+        let sq = b.enter(Phase::Squarefree);
+        let m = b.enter(Phase::Modular);
+        drop(sq);
+        assert_eq!(b.phase(), Phase::Modular);
+        drop(b.enter(Phase::Hensel));
+        assert_eq!(b.phase(), Phase::Modular);
+        assert_eq!(b.debit(Some(1)).unwrap_err().phase, Phase::Modular);
+        drop(m);
+        gs.clear();
+        assert_eq!(b.phase(), Phase::Admission);
+        // 32 Squarefree and one Modular past them: the Squarefree ones end
+        // first, then the Modular one
+        let sqs: Vec<_> = (0..PHASE_DEPTH).map(|_| b.enter(Phase::Squarefree)).collect();
+        let m = b.enter(Phase::Modular);
+        drop(sqs);
+        assert_eq!(b.phase(), Phase::Modular);
+        drop(m);
+        assert_eq!(b.phase(), Phase::Admission);
+    }
+
+    #[test]
+    fn phase_guards_match_the_live_guard_model() {
+        // random enters and drops, up to past twice the inline depth: the
+        // phase is always the newest live guard's (Admission with none)
+        const ALL: [Phase; 5] = [Phase::Squarefree, Phase::Modular, Phase::Hensel, Phase::Lll, Phase::Cld];
+        let b = Budget::unlimited();
+        let mut live: Vec<(Phase, PhaseGuard<'_>)> = Vec::new();
+        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+        for step in 0..20_000 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let cap = 2 * PHASE_DEPTH + 8;
+            if live.is_empty() || (live.len() < cap && x % 5 < 3) {
+                let p = ALL[(x >> 8) as usize % ALL.len()];
+                live.push((p, b.enter(p)));
+            } else {
+                // a random live guard ends (often not the newest)
+                let i = (x >> 8) as usize % live.len();
+                live.remove(i);
+            }
+            assert_eq!(b.phase(), live.last().map_or(Phase::Admission, |e| e.0), "step {step}");
+        }
+        live.clear();
+        assert_eq!(b.phase(), Phase::Admission);
+    }
+
+    #[test]
+    fn the_spy_counts_oversized_reservations_exactly() {
+        // a tagged reservation past 2^63 shrunk to 8 bytes still covers an
+        // 8-byte allocation under its tag
+        let (_, rep) = crate::alloc_spy::audit(|| {
+            let b = Budget::unlimited();
+            let mut r = b.reserve_as("t", Some((1 << 63) + 9)).unwrap();
+            r.shrink(8);
+            let v = {
+                let _t = tag("t");
+                std::hint::black_box(vec![0u8; 8])
+            };
+            b.debit(Some(1)).unwrap();
+            drop(v);
+        });
+        assert_eq!(rep.tag_breaches, 0, "{:?}", rep.first_breach);
+        // the excess over a 2^63-byte reservation made before the audit
+        let b = Budget::unlimited();
+        let _r = b.reserve(Some(1 << 63)).unwrap();
+        let (_, rep) = crate::alloc_spy::audit(|| {
+            let v = std::hint::black_box(vec![0u8; 8]);
+            b.debit(Some(1)).unwrap();
+            drop(v);
+        });
+        assert_eq!(rep.excess, i64::MIN + 8, "{rep:?}");
+    }
+
+    #[test]
+    fn merging_a_tagged_reservation_of_2_pow_63_bytes() {
+        let (_, rep) = crate::alloc_spy::audit(|| {
+            let b = Budget::unlimited();
+            let mut big = b.reserve_as("donor", Some(1 << 63)).unwrap();
+            let mut r = b.reserve_as("recipient", Some(1)).unwrap();
+            r.merge(&mut big).unwrap();
+            assert_eq!((r.bytes(), big.bytes(), b.live()), ((1 << 63) + 1, 0, (1 << 63) + 1));
+            r.shrink(0);
+            assert_eq!(b.live(), 0);
+            let mut huge = b.reserve_as("donor", Some(u64::MAX)).unwrap();
+            let mut z = b.reserve_as("recipient", Some(0)).unwrap();
+            z.merge(&mut huge).unwrap();
+            assert_eq!(b.live(), u64::MAX);
+        });
+        assert_eq!(rep.tag_breaches, 0, "{rep:?}");
     }
 }

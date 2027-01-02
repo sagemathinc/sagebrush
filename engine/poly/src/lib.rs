@@ -1111,7 +1111,8 @@ pub(crate) mod alloc_spy {
         // the live and reserved bytes of each tag
         static TAG: Cell<Option<&'static str>> = const { Cell::new(None) };
         static BLOCKS: RefCell<HashMap<usize, (&'static str, i64)>> = RefCell::new(HashMap::new());
-        static TAGS: RefCell<HashMap<&'static str, (i64, i64)>> = RefCell::new(HashMap::new());
+        // (reserved bytes in i128: a reservation can reach u64::MAX bytes)
+        static TAGS: RefCell<HashMap<&'static str, (i64, i128)>> = RefCell::new(HashMap::new());
         // set while the spy's own bookkeeping runs (its maps allocate)
         static BUSY: Cell<bool> = const { Cell::new(false) };
     }
@@ -1228,8 +1229,13 @@ pub(crate) mod alloc_spy {
     }
 
     /// A reservation of a tagged object made (n > 0) or released.
-    pub fn tag_reserved(t: &'static str, n: i64) {
+    pub fn tag_reserved(t: &'static str, n: i128) {
         book(|| TAGS.with(|m| m.borrow_mut().entry(t).or_insert((0, 0)).1 += n));
+    }
+
+    /// An exact i128 count as the report's i64 (saturating past it).
+    fn clamp(n: i128) -> i64 {
+        n.clamp(i64::MIN as i128, i64::MAX as i128) as i64
     }
 
     /// A debit or a reservation (`reserved`: the budget's live reservation),
@@ -1238,16 +1244,16 @@ pub(crate) mod alloc_spy {
         book(|| {
             let Some(base) = AUDIT.with(|a| a.get()) else { return };
             let mut r = REPORT.with(|r| r.get());
-            let excess = LIVE.with(|l| l.get()) - base - reserved as i64;
+            let excess = clamp((LIVE.with(|l| l.get()) - base) as i128 - reserved as i128);
             if excess > r.excess {
                 r.excess = excess;
                 r.excess_phase = phase;
             }
             TAGS.with(|m| {
                 for (&t, &(live, res)) in m.borrow().iter() {
-                    if live > res {
+                    if live as i128 > res {
                         r.tag_breaches += 1;
-                        r.first_breach.get_or_insert((t, live, res, phase));
+                        r.first_breach.get_or_insert((t, live, clamp(res), phase));
                     }
                 }
             });
