@@ -508,11 +508,20 @@ try {
     const bd = await S.ev(`${W}.create("/Late.board.json", { content: ${J({ title: "Late", nodes: [{ id: "n", text: "as it was" }], edges: [] })} }).then((e) => e.ref)`);
     await S.ev(`${W}.create("/Late.space.json", { content: ${J(J(SPACE))} }).then(() => true)`);
     await S.ev(`${W}.putFile("/late.txt", new TextEncoder().encode("as it was")).then(() => true)`);
-    const pages = [["the notebook page", `/?nb=${nb}`, "/Late.ipynb"], ["the LaTeX editor", `/?tex=${tex}`, "/late.tex"], ["the code editor", `/?code=${code}`, "/late.py"], ["a board", `/board/?doc=local:${bd}`, "/Late.board.json"], ["a space", "/space/?file=%2FLate.space.json", "/Late.space.json"]];
+    // (each page is waited for until words can go in it. A board has no field until a note is opened: a note is added. The
+    //  page of a space that isn't there has nothing to type in: what it says is all there is)
+    const FIELDS = `[...document.querySelectorAll("textarea, .mb, [contenteditable=true]")]`;
+    const field = { ready: `${FIELDS}.some((x) => x.offsetParent !== null && !x.readOnly)`, types: typing, holds: (P) => P.ev(`${FIELDS}.map((x) => x.value ?? x.textContent).join("\\n").split("typed on").length - 1`) };
+    const board = { ready: `!!${BD}?.snapshot?.()?.doc`, types: (P) => add(P, "typed on")(), holds: async (P) => JSON.parse(await onBoard(P)).filter((t) => t === "typed on").length };
+    const nothing = { ready: `/couldn't load/.test(document.body.innerText) && !globalThis.space3d?.space`, types: async () => {}, holds: null };
+    const pages = [["the notebook page", `/?nb=${nb}`, "/Late.ipynb", field], ["the LaTeX editor", `/?tex=${tex}`, "/late.tex", field], ["the code editor", `/?code=${code}`, "/late.py", field], ["a board", `/board/?doc=local:${bd}`, "/Late.board.json", board], ["a space", "/space/?file=%2FLate.space.json", "/Late.space.json", nothing]];
+    /** Types in each of them, and how often the words are in each then (null: a page with nothing to type in). */
+    const typeAll = async () => { for (const [i, P] of tabs.entries()) await pages[i][3].types(P); };
+    const held = () => Promise.all(tabs.map(async (P, i) => (pages[i][3].holds ? pages[i][3].holds(P) : (await P.ev(pages[i][3].ready)) ? null : "something is open there")));
     const before = await Promise.all(pages.map(([, , path]) => bytes(path)));
     await as(null);
     const tabs = [];
-    for (const [, url] of pages) tabs.push(await tab(url));
+    for (const [, url, , { ready }] of pages) tabs.push(await tab(url, ready));
     const agents = await tab("/agents/?ui=next&chat&speed=20", SHUT);
     const retry = await unanswered(), slowRetry = await unanswered();
     const sketch = await tab("/space/", SKETCH), other = await tab("/space/", SKETCH), slow = await tab("/space/", SKETCH);
@@ -523,7 +532,8 @@ try {
     for (const P of [sketch, other]) { await makes(P, "Early"); refused.push(await outcome(P)); }
     ok(refused.every((t) => /sign in as that account/.test(t)), "a space loaded signed out: Save says to sign in as that account", refused);
     await as(A);
-    for (const P of tabs) await typing(P);
+    await typeAll();
+    const typed = await held();
     await sleep(2500);
     const seen = await Promise.all(tabs.map((P) => P.ev(`({ same: window.__same === true, shows: /as it was|Initial/.test(document.body.innerText + [...document.querySelectorAll("textarea")].map((t) => t.value).join(" ")), says: document.body.innerText.slice(0, 300) })`)));
 
@@ -553,11 +563,14 @@ try {
     const slowSays = { says: await outcome(slow), same: await slow.ev("window.__same === true") };
     ok(slowSays.same && /sign in as that account/.test(slowSays.says), "a space whose files were still opening then: Save says to sign in as that account", slowSays);
     const last = await Promise.all(tabs.map((P) => P.ev("window.__same === true")));
-    for (const P of tabs) await typing(P);
+    const kept = await held();
+    await typeAll();
+    const typedAgain = await held();
     await sleep(1500);
     await as(A);
     await sleep(500);
     const after = await Promise.all(pages.map(([, , path]) => bytes(path)));
+    pages.forEach(([name, , , { holds }], i) => ok(!holds ? typed[i] === null && kept[i] === null && typedAgain[i] === null : typed[i] === 1 && kept[i] === 1 && typedAgain[i] === 2, holds ? `${name}, loaded signed out: what is typed there is in it, and still is once somebody has signed in and out` : `${name}, loaded signed out: there is nothing to type in`, { typed: typed[i], kept: kept[i], typedAgain: typedAgain[i] }));
     pages.forEach(([name], i) => ok(seen[i].same && !seen[i].shows && last[i] && after[i] === before[i], `${name}, loaded signed out: it stays as it is, without the files, and what is typed there never goes in them`, { seen: seen[i], last: last[i], before: before[i], after: after[i] }));
     ok(went && (await bytes("/One.space.json")) === one, "a space loaded signed out, with a copy saved since: signed out again, it lets go of the files as any other page does", { went });
     const none = await bytes("/Slow.space.json");
