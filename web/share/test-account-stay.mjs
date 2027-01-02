@@ -53,6 +53,15 @@ const go = async (P, path, ready = "true") => {
     throw new Error(`${path}: ${e.message}: ${await P.ev(`document.visibilityState + " " + document.body.innerText.slice(0, 600)`).catch(String)}`);
   });
 };
+// (a .tex opens as the document alone: its source shown by the page's own button, as a person does to type in it)
+const showSource = async (P, TA) => { await P.until(`!!document.querySelector('button[data-view="both"]')`, 20000); await P.ev(`(document.querySelector('button[data-view="both"]').click(), true)`); await P.until(`${TA}?.offsetParent != null`, 5000); };
+// (what the field `TA` has once `text` is typed at its end, if the keys went there; else why not)
+const typeIn = async (P, TA, text) => {
+  const at = await P.ev(`(${TA}.focus(), ${TA}.setSelectionRange(1e6, 1e6), { focused: document.activeElement === ${TA}, shown: ${TA}.offsetParent !== null })`);
+  await type(P, text);
+  return { ...at, there: await P.ev(`${TA}.value.endsWith(${J(text)})`) };
+};
+const inField = (t) => t?.focused && t.shown && t.there;
 const type = (P, text) => P.send("Input.insertText", { text });
 const key = async (P, key, code, vk, modifiers = 0) => { for (const t of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type: t, key, code, windowsVirtualKeyCode: vk, modifiers }); };
 const NOTICE = `(document.querySelector("#sagebrush-reload-notice span")?.textContent ?? "")`;
@@ -439,6 +448,7 @@ try {
   // ---- a page asleep while another account was in, and awake once the first one is back: it heard of it only then
   if (want("asleep")) {
     const asleep = async (name, P, { text, more, kept }) => {
+      const isTex = name === "the LaTeX editor";
       const before = await kept(), shown = await text();
       asked.length = 0;
       await P.ev("(window.__same = true)");
@@ -450,10 +460,10 @@ try {
       await P.send("Page.bringToFront");
       await quiet(P.until(`${NOTICE} !== ""`, 8000));
       const now = await P.ev(`({ same: window.__same === true, says: ${NOTICE} })`).catch((e) => ({ error: String(e) }));
-      await quiet(more());
+      const typed = await more().catch((e) => ({ error: String(e) }));
       await sleep(2500);
       const after = await kept(), there = await text().catch(() => null);
-      ok(now.same && now.says.includes(OTHER) && !asked.length && there?.length > shown.length && !/^none/.test(before) && after === before, `${name}, asleep while another account was in: it says it can't save any more, what is typed is still there, and nothing is saved`, { now, shown, there, before, after });
+      ok(now.same && now.says.includes(OTHER) && !asked.length && (!isTex || inField(typed)) && there?.length > shown.length && !/^none/.test(before) && after === before, `${name}, asleep while another account was in: it says it can't save any more, what is typed is still there, and nothing is saved`, { now, ...(isTex ? { typed } : {}), shown, there, before, after });
       await shut(P);
     };
     const end = (P, TA, t) => async () => { await P.ev(`(${TA}.focus(), ${TA}.setSelectionRange(1e6, 1e6), true)`); await type(P, t); };
@@ -465,7 +475,8 @@ try {
     {
       const fid = await S.ev(`${W}.putFile("/asleep.tex", new TextEncoder().encode("as it was")).then(() => ${W}.stat("/asleep.tex")).then((e) => e.fid)`), TA = `[...document.querySelectorAll("textarea")].find((t) => t.value.startsWith("as it was"))`;
       const P = await tab(`/?tex=${fid}`, TA);
-      await asleep("the LaTeX editor", P, { text: () => P.ev(`${TA}.value`), more: end(P, TA, " and more"), kept: () => bytes("/asleep.tex") });
+      await showSource(P, TA);
+      await asleep("the LaTeX editor", P, { text: () => P.ev(`${TA}.value`), more: () => typeIn(P, TA, " and more"), kept: () => bytes("/asleep.tex") });
     }
     {
       const P = await space("/Asleep.space.json");
@@ -648,7 +659,7 @@ try {
     const IN = `[...document.querySelectorAll("textarea")].find((t) => t.value.startsWith("as it was"))`;
     const words = (P) => async () => { await P.ev(`(${IN}.focus(), ${IN}.setSelectionRange(1e6, 1e6), true)`); await type(P, ", the last words"); };
     for (const [name, path, open, write] of [
-      ["a LaTeX file", "/again.tex", async () => tab(`/?tex=${await put("/again.tex")}`, IN), words],
+      ["a LaTeX file", "/again.tex", async () => { const P = await tab(`/?tex=${await put("/again.tex")}`, IN); await showSource(P, IN); return P; }, (P) => () => typeIn(P, IN, ", the last words")],
       ["a code file", "/again.py", async () => { const P = await tab(`/?code=${await put("/again.py")}`, `document.querySelector("button")`); for (let i = 0; i < 40 && !(await P.ev(`!!${IN} && ${IN}.offsetParent !== null`)); i++) { await P.ev(`(document.querySelector(".code-toggle:not([hidden])")?.click(), true)`); await sleep(500); } return P; }, words],
       ["a board", "/Again.board.json", () => boardOf("Again"), (P) => add(P, "the last words")],
     ]) {
@@ -657,7 +668,7 @@ try {
       await P.send("Page.bringToFront");
       await sleep(1000);
       await P.ev("(window.__same = true)");
-      await write(P)();
+      const typed = await write(P)();
       // (at once: as the other tab's page says it, once it has read that nobody is signed in)
       await S.ev(`(localStorage.setItem("sagebrush-signed-in", ""), true)`);
       await quiet(P.until("!window.__same", 15000));
@@ -665,7 +676,7 @@ try {
       await as(A);
       await sleep(1000);
       const kept = await bytes(path);
-      ok(out && !asked.length && /the last words/.test(kept), `${name}, signed out in another tab right after typing: saved first, nothing asked, and all there once the same person is in again`, { out, asked: asked.map((d) => d.says), kept });
+      ok(out && !asked.length && (name !== "a LaTeX file" || inField(typed)) && /the last words/.test(kept), `${name}, signed out in another tab right after typing: saved first, nothing asked, and all there once the same person is in again`, { out, ...(typed ? { typed } : {}), asked: asked.map((d) => d.says), kept });
       await shut(P);
     }
   }
