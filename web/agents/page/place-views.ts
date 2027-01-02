@@ -11,6 +11,7 @@ import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../wor
 import { toast } from "./dom";
 import { md } from "./render";
 import { askFrame, TEX_READY, filesTree, type Released } from "./files";
+import { noEditor } from "../../latex/no-editor";
 import { FILE_VERBS, type FileOp } from "../../latex/place-ws";
 import type { Workspace } from "../../workspace/api";
 import { sha256Hex } from "../../workspace/sha256-hex";
@@ -207,9 +208,19 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   box.append(host);
   const { frame, fid, asked, stop } = texFrameIn(host);
   frame.title = o.path.split("/").pop()!;
+  host.style.position = "relative";
   // (typed in the frame's page: said at once, before its own save; one kept ready has loaded already)
   const typing = () => { try { frame.contentDocument?.addEventListener("input", (e) => { if ((e.target as Element | null)?.closest?.(".tex-src, .tex-main")) o.edited?.(); }, true); } catch {} };
   if (asked.length) typing(); else frame.addEventListener("load", typing);
+  // (the editor's page itself not there: its script, which sets this first of all, didn't run)
+  let none: HTMLElement | null = null;
+  const came = () => {
+    let there = false;
+    try { there = !!(frame.contentWindow as { __sbTexSplit?: unknown } | null)?.__sbTexSplit; } catch { /* (the browser's own page) */ }
+    none?.remove(); none = null;
+    if (!there && alive) host.append((none = noEditor(() => { const at = frame.src; frame.src = at; })));
+  };
+  frame.addEventListener("load", came);
   const reply = (id: unknown, r: { value?: unknown; error?: string; code?: string }) => frame.contentWindow?.postMessage({ t: "place-reply", fid, id, ...r }, location.origin);
   const changed = (path: string) => { if (alive) frame.contentWindow?.postMessage({ t: "place-changed", fid, path }, location.origin); };
   const missing = (e: unknown) => isGone(e) || /no such|not found|isn't there|missing/i.test(String((e as Error)?.message ?? e));

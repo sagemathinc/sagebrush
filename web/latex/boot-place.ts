@@ -6,6 +6,7 @@ import { render as markdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
 import type { DraftStore } from "./autosave";
+import { noEditor } from "./no-editor";
 import { frameBridge, pageWorkspace, placeWorkspace, type PlaceBridge, type PlaceInfo } from "./place-ws";
 
 // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
@@ -84,7 +85,10 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   // (a file of this browser's own: by its id there, wherever it is; drafts kept when it was known by its name (`doc`) are
   //  looked for too)
   const at = info.file, own = at && { ws: pageWorkspace(bridge), fid: at, named: { at: fid, fid: at }, runs: true, drafts: (s: DraftStore) => draftsAlsoOf(s, doc) };
-  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane(own ? undefined : "Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, ...own, markdown: commentMarkdown,
+  // (not there: asked for once more, as this page may have been kept ready since before the network was back)
+  const editor = await page.catch(() => import(PAGE)).catch(() => null);
+  if (!editor) return void document.body.append(noEditor(() => location.reload()));
+  await editor.mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane(own ? undefined : "Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, ...own, markdown: commentMarkdown,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
