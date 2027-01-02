@@ -543,7 +543,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let loads = 0;
   let toldSage = false; // (whether a Python cell that imports sage after a Sage cell has had its note)
   const LOAD: Record<string, [string, "main" | "host"]> = {
-    sage: ["import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", "main"],
+    // (from the host's namespace, where a person's own `globals` or `_sage_lazy_` is not in the way)
+    sage: ["import _sage_lazy, __main__\n_sage_lazy.session(__main__.__dict__)\n", "host"],
     magma: ["import _magma\n", "host"],
     matlab: ["import _matlab\n", "host"],
     r: ["import _rill\n", "host"],
