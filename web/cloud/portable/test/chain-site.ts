@@ -55,16 +55,16 @@ const { g } = x.s.d1.db.query("SELECT credential_generation AS g FROM selfhost_a
 cookie = `${SESSION}=${(issueSession(x.s.d1.db, { account_id: ann, credential_generation: g }) as { token: string }).token}`;
 x.stop();
 const ctx = { aud: OTHER, account: idOfBytes(Uint8Array.from(Buffer.from(createHash("sha256").update("sagebrush-account\n" + ann).digest("hex").slice(0, 32), "hex"))) }, text = (b: Uint8Array) => new TextDecoder().decode(b);
-const device = async (name: string) => { const id = newId(), sign = await keyFromSeed(random(32)), kem = await E.newKem(); return { id, sign, kem, rec: { id, name, kind: "browser", sign: b64(sign.raw), kem: b64(kem.publicRaw) }, signer: E.deviceSigner(id, sign) }; };
+const device = async (name: string) => { const id = newId(), sign = await keyFromSeed(random(32)), kem = await E.newKem(); return { id, sign, kem, rec: { id, name, kind: "browser", sign: b64(sign.raw), kem: b64(kem.publicRaw) }, by: E.deviceSigner(id, sign) }; };
 const S = E.newEpochSecret(), d = await device("laptop"), rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
 const pack = async (state: any, entry: any, who: { kind: string; id: string }[]) => {
   const next = (await E.applyChainEntry(state, entry, ctx)).state, wrappers: string[] = [];
   for (const recipient of who) wrappers.push(text(await E.wrapEpoch({ hpke, state: next, ctx, sender: d, recipient, n: 0, S })));
   return { next, body: { entry: text(entry), keyring: null, wrappers } };
 };
-const first = await pack(null, await E.sealEntry(d.signer, E.nextBody(null, ctx, "genesis", { device: d.rec, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch: { n: 0, suite: 1, commit: await E.epochCommit(S, ctx.account, 0), keyring: null } }), d.sign, { recovery: rk.sign }), [{ kind: "device", id: d.id }, { kind: "recovery", id: ctx.account }]);
+const first = await pack(null, await E.sealEntry(d.by, E.nextBody(null, ctx, "genesis", { device: d.rec, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch: { n: 0, suite: 1, commit: await E.epochCommit(S, ctx.account, 0), keyring: null } }), d.sign, { recovery: rk.sign }), [{ kind: "device", id: d.id }, { kind: "recovery", id: ctx.account }]);
 const phone = await device("phone"), draft = E.nextBody(first.next, ctx, "add", { device: phone.rec, pop: null }), pre = await E.preEntryHash(draft), ch = await E.challenge(hpke, phone.kem.publicRaw, pre), mac = await E.respond(hpke, phone.kem, ch.enc, pre);
-const second = await pack(first.next, await E.sealEntry(d.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, d.sign, { device: phone.sign }), [{ kind: "device", id: phone.id }]);
+const second = await pack(first.next, await E.sealEntry(d.by, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, d.sign, { device: phone.sign }), [{ kind: "device", id: phone.id }]);
 
 ok(chainSites(join(A, "data")).size === 0, "a site without a chain has no name to hold to");
 ok((await why(() => start(A, ann, { SYNC_CHAIN_SITE: "https://site.example.test" }))).includes("isn't a name"), "a name that browsers don't know: it doesn't start");
