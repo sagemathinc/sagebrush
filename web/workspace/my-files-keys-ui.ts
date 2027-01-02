@@ -1680,7 +1680,8 @@ const codeAsked = (asks: Ask[]) => {
   // (both ends of an hour, so that one that came after the person has read of the first is named too)
   const one = (x: Ask) => form.formatRange(x.at, x.last) + (x.n > 1 ? ` (${x.n} times)` : "");
   const late = asks.slice(-5).map(one), before = asks.slice(0, -5).reduce((k, x) => k + x.n, 0);
-  return `Somebody asked for the keys that your recovery code opens${asks.length === 1 ? ` on ${late[0]}` : `: ${late.join("; ")}${before ? `; and ${before} more before, the first on ${on(asks[0].at)}` : ""}`}. We can't tell whether they had the code. If ${asks.length === 1 ? "it" : "any of these"} wasn't you, somebody else can sign in as you: get a new recovery code.`;
+  // (never by whom: this browser can't know of the person's others, nor of an ask of its own that its storage had no room for)
+  return `The keys that your recovery code opens were asked for${asks.length === 1 ? ` on ${late[0]}` : `: ${late.join("; ")}${before ? `; and ${before} more before, the first on ${on(asks[0].at)}` : ""}`}. We can't tell whether the code was typed. If ${asks.length === 1 ? "it" : "any of these"} wasn't you, somebody else can sign in as you: get a new recovery code.`;
 };
 /** Which half of a lock-out isn't done. */
 const halfOut = (x: LockedOut) => (x.left.length ? `${and(x.left.map((n) => `“${n}”`))} can still open your files${x.code ? ", and the old recovery code still works" : ""}.` : "it's removed, but the old recovery code still works. Whoever has it can come in again.");

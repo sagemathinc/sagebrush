@@ -310,6 +310,8 @@ export function noAccounts(asked: number) {
   put(NONE_KEY, String(asked));
   if (typeof dispatchEvent === "function") dispatchEvent(new Event(ANSWERED_EVENT));
 }
+// (signed out in another tab: this one's own part of it goes too)
+if (typeof addEventListener === "function") addEventListener("storage", (e: StorageEvent) => { if (e.key === null || (e.key === SIGNED_IN_KEY && !e.newValue)) forgetAsks(true); });
 /** `f` is called when that changes, in this tab or another, till the function given back is called. */
 export function onWhose(f: () => void): () => void {
   if (typeof addEventListener !== "function") return () => {};
