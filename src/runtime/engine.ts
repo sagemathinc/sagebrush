@@ -20,6 +20,7 @@ import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, readIntr, consumeCtrlC, ctrlCPe
 import { loadNativeAddon } from "./native-load";
 import { stdout, stderr } from "./builtins";
 import * as P from "./progress";
+import { fullGc } from "./gc";
 
 interface Engine {
   memory: WebAssembly.Memory;
@@ -1643,6 +1644,21 @@ newBuiltinModule("_sbengine", (m) => {
     parts.push(Obj.tuple(["js heap", heapLimit(), typeof used === "number" && used >= 0 ? Math.floor(used) : null, only("js-heap"), only("js-heap")]));
     return Obj.tuple(parts);
   }, "capacity_parts");
+  // What V8 can't hand out any more though used_heap_size leaves it out, in bytes: the gaps in its pages (350 MB of a
+  // 4 GB heap full of 45 KB arrays: V8 gave up while used_heap_size still showed 435 MB free).  Pages whose values are
+  // gone count too until V8 has collected, so a caller about to refuse asks again with collect.  0 where V8 doesn't say.
+  m.heap_gaps = Obj.builtin((collect: any) => {
+    try {
+      const p = (globalThis as any).process;
+      if (!p?.versions?.v8 || p.versions.bun || p.versions.deno) return 0;
+      if (collect === true) fullGc();
+      const h = p.getBuiltinModule?.("node:v8")?.getHeapStatistics?.();
+      const gaps = h?.heap_size_limit - h?.total_available_size - h?.used_heap_size;
+      return gaps > 0 ? Math.floor(gaps) : 0;
+    } catch {
+      return 0;
+    }
+  }, "heap_gaps");
   // The JavaScript engine, for the estimates whose object sizes are its own
   // (./js-engine.ts: decided once, before any user code).
   m.js_engine = Obj.builtin(() => JS_ENGINE, "js_engine");
