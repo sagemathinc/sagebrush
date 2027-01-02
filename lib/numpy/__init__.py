@@ -131,6 +131,8 @@ class generic:
         if not _builtins.all(k is None or k is Ellipsis or isinstance(k, (_builtins.bool, bool_))
                              or (isinstance(k, ndarray) and k.ndim == 0 and k.dtype.kind == "b") for k in items):
             raise IndexError("invalid index to scalar variable.")
+        if type(key) is tuple and not key:
+            return self  # (itself, not through an array: a 64-bit integer past 2**53 too)
         return asarray(self)[key]
 
     # (a mapping's subscript, as NumPy's C type has it: no sequence, so iter() refuses the scalar)
@@ -5476,13 +5478,19 @@ def _sum0(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoValu
         if rt.kind in "fc":
             r = asarray(_np.sum(a, axis, keepdims, dtype, False, m, _pack(initial, rt)))
         else:
-            r = asarray(_np.sum(a, axis, keepdims, dtype, False, m))
+            r = _np.sum(a, axis, keepdims, dtype, False, m)
+            if not isinstance(r, generic):
+                r = asarray(r)
             # (a 0-d sum added to initial as a NumPy scalar: a wide int64 or uint64 one adds exactly, past 2**53;
             # wrapping silently, as NumPy's integer sum loop does, where a scalar add would warn)
             # (initial converted first, under the caller's errstate: only the add is the loop's silent wrap)
+            # (a total that is one number: initial a scalar of its dtype too, which holds every int64 where a 0-d array
+            # doesn't)
             init = _pack(initial, r.dtype)
+            if r.ndim == 0 and isinstance(init, ndarray):
+                init = init[()]
             with errstate(over="ignore"):
-                r = (r[()] if r.ndim == 0 else r) + init
+                r = (r[()] if isinstance(r, ndarray) and r.ndim == 0 else r) + init
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
     # (without an identity, each sum starts from its first element, as NumPy's)
     return _np.sum(a, axis, keepdims, dtype, initial is None, m)
@@ -9844,7 +9852,8 @@ def vdot(a, b):
     a, b = _dot_args(a, b)
     if "O" in (a.dtype.kind, b.dtype.kind):
         return asarray(_np.matmul(a.ravel().conj(), b.ravel()))[()]
-    return asarray(_np.matmul(a if a.ndim == 1 else a.reshape(-1), b if b.ndim == 1 else b.reshape(-1), False, "vdot"))[()]
+    r = _np.matmul(a if a.ndim == 1 else a.reshape(-1), b if b.ndim == 1 else b.reshape(-1), False, "vdot")
+    return r if isinstance(r, integer) else asarray(r)[()]  # (an integer scalar holds what an array doesn't)
 
 
 def inner(a, b, /):
@@ -9861,7 +9870,7 @@ def inner(a, b, /):
     if a.ndim <= 2 and b.ndim <= 2:
         r = _dot2(a, b.T)
         if type(r) is not ndarray:
-            if not isinstance(r, generic):
+            if not isinstance(r, generic) or isinstance(r, integer):
                 return r
             r = asarray(r)
         return r if r.ndim else r[()]
@@ -9906,6 +9915,8 @@ def _tensordot(a, b, axa, axb, blas):
         n *= b.shape[x]
     A = transpose(a, fa + axa).reshape(m, k)
     B = transpose(b, axb + fb).reshape(k, n)
+    if not fa and not fb and a.dtype.kind in "biu" and b.dtype.kind in "biu":
+        return _dot2(A.reshape(-1), B.reshape(-1))  # (one integer: a scalar, which holds all 64 bits)
     r = asarray(_dot2(A, B) if blas else A @ B).reshape(tuple(a.shape[i] for i in fa) + tuple(b.shape[i] for i in fb))
     return r if r.ndim else r[()]
 

@@ -154,7 +154,8 @@ def _adj(a):
 
 
 def _dense_solve(a, b, rconds=None, general=False):
-    """The solution of a @ x = b. rconds, a list, receives a's reciprocal
+    """The solution of a @ x = b; LinAlgError if a is singular as stored
+    (src/runtime/exact_singular.ts). rconds, a list, receives a's reciprocal
     condition number (each one's, for a stack), as a tuple of _condition's
     arguments."""
     if a.ndim > 2 or b.ndim > 2:
@@ -165,14 +166,16 @@ def _dense_solve(a, b, rconds=None, general=False):
         # (a triangle by substitution, so a zero on its diagonal isn't hidden behind a rounding error)
         m = np.ascontiguousarray(_work(a))
         parts = _work(b) if b.dtype.kind != "c" else np.concatenate([_work(b).real, _work(b).imag], axis=1)
-        x, code, _column, _structure, rc = _lu_or_triangle(m, np.ascontiguousarray(parts))
+        x, code, _column, _structure, rc = _lu_or_triangle(m, np.ascontiguousarray(parts), True)
+        if code == 5:
+            raise _singular()
         if code == 2 or code == 3 and _triangle(m) is not None and (np.diag(m) == 0).any():
             raise _singular()
         if rc < 1e-10 and _triangle(m) is None:
             # (it multiplies by a pivot's reciprocal, and 107 * (1 / 107) isn't 1: a rounding error where a singular
             # matrix has a 0. NumPy's solve divides, so near a singular matrix that one decides)
             try:
-                x = np.linalg.solve(m, parts)
+                x = (np.linalg.solve if code == 2 else np.linalg._solve_rounded)(m, parts)
             except LinAlgError:
                 raise _singular() from None
         if code == 3:
@@ -206,7 +209,7 @@ def _dense_solve(a, b, rconds=None, general=False):
     else:
         f, piv = _lu_packed(a)
         factors = _back(f, _single(a)), piv
-        if (np.diag(factors[0]) == 0).any():
+        if (np.diag(factors[0]) == 0).any() or _singular_complex(_work(a), f, piv):
             raise _singular()
         x = lu_solve(factors, b, check_finite=False)
         if rconds is not None:
@@ -217,13 +220,39 @@ def _dense_solve(a, b, rconds=None, general=False):
     return x
 
 
-def _lu_or_triangle(m, b):
+def _singular_complex(m, f=None, piv=None, order=None):
+    """Whether the complex m is singular as stored; f, its packed factors, are
+    made if they aren't given, with LAPACK's interchanges piv or the rows'
+    order. m is singular exactly if the real
+    matrix [[re, -im], [im, re]] is, whose determinant is |det m|**2."""
+    import _nplinalg
+    if not np.isfinite(m).all():
+        return False
+    if f is None:
+        f, piv = _lu_packed(m)
+    if order is None:
+        order = list(range(len(m)))
+        for i, j in enumerate(piv.tolist()):
+            order[i], order[j] = order[j], order[i]
+    if not _nplinalg.maybe_singular(m.real, m.imag, f.real, f.imag, np.array(order, dtype=np.float64)):
+        return False
+    return _exactly_singular(m)
+
+
+def _exactly_singular(m):
+    """Whether the finite m, real or complex, is singular as stored, whatever its elimination gave"""
+    import _nplinalg
+    return _nplinalg.singular(m if m.dtype.kind != "c" else np.block([[m.real, -m.imag], [m.imag, m.real]]))
+
+
+def _lu_or_triangle(m, b, exact=False):
     """_nplinalg.mldivide without its Cholesky factorization, whose rounding hides that a matrix is singular:
-    -m has no positive diagonal, and LU does the same with it as with m"""
+    -m has no positive diagonal, and LU does the same with it as with m. With exact, code 5
+    for an m that is singular as stored although no pivot is 0"""
     import _nplinalg
     if len(m) > 16 and m[0, 0] > 0 and np.array_equal(m[0], m[:, 0]) and np.array_equal(m, m.T):
         m, b = -m, -b
-    return _nplinalg.mldivide(m, b)
+    return _nplinalg.mldivide(m, b, exact)
 
 
 def _condition(a, rc, general=False):
@@ -304,8 +333,17 @@ def _rcond(a, solve, solve_adjoint):
         return _ratio(_norm1(a), best)
 
 
-def _rcond_real(a):
-    return _lu_or_triangle(a, np.zeros((len(a), 1)))[4]
+def _rcond_real(a, exact=False):
+    """the reciprocal condition number of a; with exact, LinAlgError if a is singular as stored"""
+    _x, code, _column, _structure, rc = _lu_or_triangle(a, np.zeros((len(a), 1)), exact)
+    if code == 5:
+        raise _singular()
+    if exact and code == 2 and _triangle(a) is None:
+        # (this elimination, which isn't the one that solved, has a pivot of exactly 0)
+        import _nplinalg
+        if _nplinalg.singular(a):
+            raise _singular()
+    return rc
 
 
 def _warn_ill_conditioned(rconds, single):
@@ -421,10 +459,10 @@ def _balanced(a, d):
 def _solve_complex(m, b):
     """m @ y = b for a complex m, as the real system of twice the size"""
     if not m.imag.any():
-        y = np.linalg.solve(m.real, np.stack([b.real, b.imag], axis=1))
+        y = np.linalg._solve_rounded(m.real, np.stack([b.real, b.imag], axis=1))
         return y[:, 0] + 1j * y[:, 1]
     n = m.shape[0]
-    y = np.linalg.solve(np.block([[m.real, -m.imag], [m.imag, m.real]]), np.concatenate([b.real, b.imag]))
+    y = np.linalg._solve_rounded(np.block([[m.real, -m.imag], [m.imag, m.real]]), np.concatenate([b.real, b.imag]))
     return y[:n] + 1j * y[n:]
 
 
@@ -861,7 +899,7 @@ def eigvalsh(a, b=None, *, lower=True, overwrite_a=False, overwrite_b=False, typ
 # ---------------------------------------------------------------- inverse, solve, determinant
 
 def inv(a, overwrite_a=False, check_finite=True, *, assume_a=None, lower=False):
-    """The inverse of the square matrix a; LinAlgError if a is singular."""
+    """The inverse of the square matrix a, real or complex; LinAlgError if a is singular as stored (see solve)."""
     a = _validated(a, check_finite)
     if a.ndim < 2:
         raise ValueError("Expected at least ndim=2, got a1.ndim=%d" % a.ndim)
@@ -955,7 +993,13 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
           transposed=False):
     """The solution x of a @ x = b for the square matrix a (b a vector or a
     matrix of right-hand sides); LinAlgError if a is singular, LinAlgWarning
-    if it is nearly so (its reciprocal condition number below epsilon)."""
+    if it is nearly so (its reciprocal condition number below epsilon).
+    Singular means found singular as stored, for a complex a too: a counts as
+    regular if four fixed test vectors say so, which a singular one passes
+    with a chance of at most 2^-40, unless it was made to pass them; otherwise
+    whole numbers decide it exactly. A pivot of exactly 0 in the elimination
+    counts as singular too, though a regular matrix can meet one. With
+    check_finite=False an a with an Inf or NaN isn't asked."""
     rconds = []
     x = _solve(a, b, lower, overwrite_a, overwrite_b, check_finite, assume_a, transposed, rconds)
     _warn_ill_conditioned(rconds, _single_pair(np.asarray(a), np.asarray(b)))
@@ -1017,10 +1061,12 @@ def _solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite
                 raise _singular()
             x = lu_solve(factors, b2, trans=int(transposed), check_finite=False)
             if original.dtype.kind == "c":
+                if _singular_complex(original, f, piv):
+                    raise _singular()
                 rc = _rcond(original, lambda y: lu_solve((f, piv), y, check_finite=False),
                             lambda y: lu_solve((f, piv), y, trans=2, check_finite=False))
             else:
-                rc = _rcond_real(original)
+                rc = _rcond_real(original, True)
             if rconds is not None:
                 rconds.append((original, rc, True))
         elif kind == "pos":
@@ -1031,7 +1077,9 @@ def _solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite
                 x = _dense_solve(m, b2, rconds)
             else:
                 x = cho_solve(factors, b2, check_finite=False)
-                rc = (_rcond_real(original) if original.dtype.kind != "c" else
+                if original.dtype.kind == "c" and _singular_complex(original):
+                    raise _singular()
+                rc = (_rcond_real(original, True) if original.dtype.kind != "c" else
                       _rcond(original, *[lambda y: cho_solve(factors, y, check_finite=False)] * 2))
                 if not rc:
                     raise _singular()
@@ -1172,7 +1220,11 @@ def cho_solve(c_and_lower, b, overwrite_b=False, check_finite=True):
 
 
 def det(a, overwrite_a=False, check_finite=True):
-    """The determinant of the square matrix a (an array of them for a stack)."""
+    """The determinant of the square matrix a (an array of them for a stack);
+    0 for one found singular as stored, real or complex (see solve: four test
+    vectors first, then exactly), and where elimination meets a pivot of
+    exactly 0, which a regular matrix can do. One with an Inf or NaN
+    (check_finite=False) isn't asked."""
     a = _validated(a, check_finite)
     if a.ndim < 2:
         raise ValueError("The input array must be at least two-dimensional.")
@@ -1183,9 +1235,17 @@ def det(a, overwrite_a=False, check_finite=True):
         return r[()]
     if a.dtype.kind == "c":
         def complex_det(x):
-            f, perm = _lu_one(_work(x))
+            m = _work(x)
+            f, perm = _lu_one(m)
+            finite = np.isfinite(m).all()
+            if finite and not (np.diag(f) == 0).any() and _singular_complex(m, f, order=perm):
+                return np.complex128(0)
             swaps = sum(i > j for k, i in enumerate(perm) for j in perm[k+1:])
-            return np.prod(np.diag(f)) * (-1)**swaps
+            r = np.prod(np.diag(f)) * (-1)**swaps
+            if finite and (np.diag(f) == 0).any() and (r == 0 or _exactly_singular(m)):
+                # (singular: also where the product overflows before it comes to the pivot 0)
+                return np.complex128(0)
+            return r
         return _batch(complex_det, (a, 2))
     # (as SciPy's: the product of U's diagonal from the LU factorization, in order, and the permutation's sign;
     # numpy.linalg.det's own product rounds otherwise, det([[2, 0], [0, 4]]) not 8.0)
@@ -1194,7 +1254,10 @@ def det(a, overwrite_a=False, check_finite=True):
     stack = _work(a).reshape((-1, n, n))
     out = []
     for i in range(stack.shape[0]):
-        d, _perm, sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(stack[i]), False, False, False, True)
+        d, _perm, sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(stack[i]), False, False, False, True, True)
+        if info == -2:
+            out.append(0.0)
+            continue
         if info == -1:
             # (an Inf or NaN)
             out.append(_det_not_finite(stack[i]))
@@ -1202,6 +1265,9 @@ def det(a, overwrite_a=False, check_finite=True):
         r = 1.0
         for v in np.asarray(d).tolist():
             r *= v
+        if info > 0 and r != 0 and _exactly_singular(stack[i]):
+            # (a pivot of 0, and the product overflows before it; a regular matrix keeps the NaN)
+            r = 0.0
         # (a zero determinant is +0.0, as SciPy's, whatever the signs of the product)
         out.append(r * sign + 0.0)
     return np.array(out, dtype=np.float64).reshape(a.shape[:-2])[()]
