@@ -58,6 +58,7 @@ check bash $P/compare-controls.sh
 # round trip with its refusals, tampering, crash points and S3 on loopback)
 check bun $P/backup-tar.ts "$out/backup-tar"
 check bun $P/backup-vectors.ts
+check bun $P/earlier-names.ts "$out/earlier-names"
 check bun $P/backup-e2e.ts "$out/backup-e2e"
 if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
 echo "all portable checks passed"
