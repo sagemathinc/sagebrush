@@ -89,6 +89,85 @@ print(MatrixGroup(matrix(GF(10^9+7),[[5]])).order())
 `), ["True False", "False False", "True True", "[True, False, False, False]", "True", "1000000006"]);
 });
 
+test("matrix groups as permutation groups: every element's action and order", () => {
+  assert.deepEqual(rows(`
+from collections import Counter
+def checked(G):
+    P = G.as_permutation_group(); n = int(G.degree())
+    assert P is G.as_permutation_group()
+    # the points again, from the elements themselves: the images of the unit rows' multiples by a basis of the field
+    K = G.base_ring(); basis = [K.gen()**i for i in range(K.degree())]
+    L = [x.matrix() for x in G]; points = {tuple(b*c for c in A.row(i)) for A in L for i in range(n) for b in basis}
+    generators = set()
+    for g in G.gens():
+        A = g.matrix(); moved = {v: tuple(vector(G.base_ring(), v)*A) for v in points}
+        assert set(moved.values()) == points
+        generators.add(tuple(sorted(Counter(cycle(moved, v) for v in points).items())))
+    assert generators == {tuple(sorted(Counter(cycle({i: h(i) for i in range(1, P.degree()+1)}, i) for i in range(1, P.degree()+1)).items())) for h in P.gens()}
+    assert Counter(int(x.order()) for x in G) == Counter(int(x.order()) for x in P)
+    return int(P.degree()), int(P.order()), len(points) == P.degree()
+def cycle(f, v):
+    k, w = 1, f[v]
+    while w != v:
+        k, w = k+1, f[w]
+    return k
+for G in (GL(1,2), GL(1,5), GL(2,2), GL(2,3), SL(2,5), GL(3,2), GL(2,4), MatrixGroup(matrix(GF(4),2,[1,1,0,1])), MatrixGroup(matrix(GF(3),[[1,1],[0,1]])), MatrixGroup(matrix(GF(7),2,[1,0,0,3]), matrix(GF(7),2,[2,0,0,1]))):
+    print(*checked(G))
+print(SL(2,2).as_permutation_group().is_isomorphic(SymmetricGroup(3)), SL(2,3).as_permutation_group().is_isomorphic(SymmetricGroup(4)))
+try:
+    GL(2,3).as_permutation_group('smaller')
+except NotImplementedError as e:
+    print(e)
+`), ["1 1 True", "4 4 True", "3 6 True", "8 48 True", "24 120 True", "7 168 True", "15 180 True", "6 2 True", "4 3 True", "9 18 True", "True False",
+    "as_permutation_group: algorithm must be None, not 'smaller': a smaller number of points is not looked for"]);
+});
+
+test("quotients of matrix groups against their cosets", () => {
+  assert.deepEqual(rows(`
+from collections import Counter
+def orders(G, N):
+    S, out = {x.matrix() for x in N}, Counter()
+    for g in G:
+        k, h = 1, g
+        while h.matrix() not in S:
+            k, h = k+1, h*g
+        out[k] += 1
+    return {k: v//len(S) for k, v in out.items()}
+for G in (GL(2,3), SL(2,5), GL(2,4), Sp(2,3), GL(1,7)):
+    for N in (G.center(), G, G.subgroup([]), G.subgroup([g for g in G if g.matrix().det() == 1])):
+        Q = G/N
+        assert Q.order()*N.order() == G.order() and Counter(int(x.order()) for x in Q) == orders(G, N), (G, N)
+    print(G.quotient(G.center()).order(), end=' ')
+print()
+G = GL(2,3)
+print((SL(2,5)/SL(2,5).center()).is_isomorphic(AlternatingGroup(5)), (G/SL(2,3)).order())
+for f in (lambda: G/G.subgroup([matrix(GF(3), 2, [1,1,0,1])]), lambda: G/GL(3,3), lambda: SL(2,3)/G, lambda: G.quotient(3)):
+    try:
+        f()
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__, ' '.join(str(e).split())[-60:])
+`), ["24 60 60 12 1 ", "True 2",
+    ...["f General Linear Group of degree 2 over Finite Field of size 3", "f General Linear Group of degree 2 over Finite Field of size 3", "f Special Linear Group of degree 2 over Finite Field of size 3"].map((e) => "ValueError " + e.slice(-60)),
+    "TypeError expected a matrix group, not 3"]);
+});
+
+test("Sylow subgroups of matrix groups: matrices of the group, closed, of the right order", () => {
+  assert.deepEqual(rows(`
+for G in (GL(2,3), SL(2,5), GL(2,4), GL(3,2), Sp(4,2), GL(1,9), MatrixGroup(matrix(GF(4), 2, [1,1,0,1]))):
+    for p in (2, 3, 5, 7):
+        P = G.sylow_subgroup(p); L = [x.matrix() for x in P]; S = set(L)
+        assert len(S) == P.order() == p^valuation(G.order(), p) and all(x in G for x in P), (G, p)
+        assert all(x*g.matrix() in S for x in L for g in P.gens()), (G, p)
+    print(G.sylow_subgroup(2).order(), end=' ')
+print()
+for p in (4, 1):
+    try:
+        GL(2,3).sylow_subgroup(p)
+    except ValueError as e:
+        print(e)
+`), ["16 8 4 8 16 8 2 ", "p (=4) must be a prime number", "p (=1) must be a prime number"]);
+});
+
 test("matrix groups: structure against the definitions", () => {
   assert.deepEqual(rows(`
 from itertools import product

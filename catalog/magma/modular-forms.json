@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Basis",
+    "kind": "function",
+    "signature": "(<ModFrm> S) -> SeqEnum",
+    "summary": "The normalized integral basis of a new cusp space of dimension zero or one.",
+    "examples": [
+      {
+        "code": "S := CuspForms(1,12); #Basis(S);",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Full cuspidal spaces of weight at least two with no old part and dimension at most one."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "modular forms"
+    ]
+  },
+  {
+    "name": "qExpansion",
+    "kind": "function",
+    "signature": "(<ModFrmElt> f, <RngIntElt> n) -> RngSerPowElt",
+    "summary": "The Fourier series of a supported normalized cusp form through degree n−1.",
+    "examples": [
+      {
+        "code": "f := Basis(CuspForms(1,12))[1]; Coefficient(qExpansion(f,4), 3);",
+        "expected": "252\n"
+      }
+    ],
+    "differs": [
+      "Normalized rational newforms only. Specify an integer precision of at least two. Default precision 12."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "modular forms"
+    ]
+  }
+]

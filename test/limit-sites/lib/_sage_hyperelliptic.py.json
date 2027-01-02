@@ -1,0 +1,22 @@
+{
+ "lib/_sage_hyperelliptic.py :: HyperellipticCurve :: raise NotImplementedError(\"Characteristic two is unsupported. Use a field of odd characteristic.\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "hyperelliptic curves other than y^2 = f(x), f squarefree of odd degree, over a finite field of odd characteristic: refused in words, not available yet"
+ },
+ "lib/_sage_hyperelliptic.py :: HyperellipticCurve :: raise NotImplementedError(\"Only y^2 = f(x) is supported here. Omit the h polynomial.\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "hyperelliptic curves other than y^2 = f(x), f squarefree of odd degree, over a finite field of odd characteristic: refused in words, not available yet"
+ },
+ "lib/_sage_hyperelliptic.py :: HyperellipticCurve :: raise NotImplementedError(\"Use a squarefree polynomial of odd degree at least three.\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "hyperelliptic curves other than y^2 = f(x), f squarefree of odd degree, over a finite field of odd characteristic: refused in words, not available yet"
+ },
+ "lib/_sage_hyperelliptic.py :: HyperellipticCurve :: raise NotImplementedError(\"Use a univariate polynomial over a finite field of odd characteristic.\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "hyperelliptic curves other than y^2 = f(x), f squarefree of odd degree, over a finite field of odd characteristic: refused in words, not available yet"
+ }
+}

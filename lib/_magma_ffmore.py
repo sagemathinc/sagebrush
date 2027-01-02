@@ -315,3 +315,94 @@ def arith(R):
     if a is None:
         a = R._arith = FFPolyArith(R)
     return a
+
+
+def _untowered(op, F, K, pos):
+    """F and K are of one characteristic and lie in one tower that Sagebrush knows."""
+    if F.p != K.p:
+        raise _FFRefusal("Arguments have no covering field", "'%s'" % op, True, pos)
+    if F is not K and (F.tower_base is not None or K.tower_base is not None):
+        raise MagmaError("'%s' of a field made by ext< ... > and another field is not supported yet" % op, "'%s'" % op, True, pos)
+
+
+def field_subset(a, b, op, pos):
+    """a subset b (or notsubset) for two finite fields."""
+    _untowered(op, a, b, pos)
+    return (b.n % a.n == 0) == (op == "subset")
+
+
+def field_meet(a, b, pos):
+    """The largest field in both."""
+    _untowered("meet", a, b, pos)
+    n = _m._math.gcd(a.n, b.n)
+    return a if n == a.n else b if n == b.n else _m.GF(a.p) if n == 1 else _m.GF(a.p, n)
+
+
+def common_ring(P, S, name):
+    """The polynomial ring over the least field that holds the coefficient fields of P and of S."""
+    F, K = P.F, S.F
+    _untowered(name, F, K, None)
+    n = _m._math.lcm(F.n, K.n)
+    return P if n == F.n else S if n == K.n else _m._ffpoly_ring(_m.GF(F.p, n))
+
+
+def _value_in(x, R, op, args, pos):
+    """Whether the number or finite field element x is in R by its value: the integers, the rationals or a finite field."""
+    number = _int(x) or isinstance(x, _m._Fraction)
+    if R is _m._ZZ:
+        return x.denominator == 1 if number else x ** x.parent().characteristic() == x
+    if R is _m._QQ and number:
+        return True
+    if number and (_int(x) or x.denominator == 1):
+        return True
+    if R is _m._QQ or number or _ffwrap(x.parent()).p != R.p:
+        raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
+    F = _ffwrap(x.parent())
+    _untowered(op, F, R, pos)
+    # (two fields neither of which holds the other: false for 1 too, as Magma 2.18-5)
+    return R.n % F.n == 0 or F.n % R.n == 0 and x ** R.q == x
+
+
+def set_in_ring(s, R, op, pos):
+    """s subset R (or notsubset): each element of the set s by its value, as Magma 2.18-5 ({2/1} subset Integers()
+    is true); refused for other rings and elements."""
+    if not (R is _m._ZZ or R is _m._QQ or isinstance(R, _m._MFinField)) or not all(
+            _int(x) or isinstance(x, _m._Fraction) or _is_ff(x) for x in s.items):
+        raise MagmaError("'%s' of a set of these elements and this ring is not supported yet" % op, "'%s'" % op, True, pos)
+    return all([_value_in(x, R, op, (s, R), pos) for x in s.items]) == (op == "subset")
+
+
+def is_normal(args, pos):
+    """IsNormal(a) and IsNormal(a, K): whether the conjugates a^(q^i) of a are a basis of a's field over K = GF(q) (over
+    its prime field): their matrix (a^(q^(i+j))) is then invertible, as its square is the matrix of the traces."""
+    a, F = args[0], _ffwrap(args[0].parent())
+    if len(args) == 2:
+        K = args[1]
+        if not isinstance(K, _m._MFinField):
+            raise _m._bad_types("IsNormal", args, pos)
+        if K.p != F.p or F.n % K.n:
+            raise MagmaError("Argument 2 is not a subfield of the parent of argument 1", "'IsNormal'", True, pos)
+        _untowered("IsNormal", F, K, pos)
+        q = K.q
+    elif F.tower_base is not None and F.tower_base.n > 1:
+        raise MagmaError("IsNormal in a tower of fields is not supported yet", "'IsNormal'", True, pos)
+    else:
+        K, q = None, F.p
+    n = F.n // (K.n if K else 1)
+    _m._matrix_admit(n ** 3 + 2 * n * q.bit_length(), F, "IsNormal", "'IsNormal'")
+    c = [a]
+    for _ in range(n - 1):
+        c.append(c[-1] ** q)
+    rows = [[c[(i + j) % n] for j in range(n)] for i in range(n)]
+    for k in range(n):
+        p = next((i for i in range(k, n) if rows[i][k]), None)
+        if p is None:
+            return False
+        rows[k], rows[p] = rows[p], rows[k]
+        inv = 1 / rows[k][k]
+        for i in range(k + 1, n):
+            t = rows[i][k]
+            if t:
+                t = t * inv
+                rows[i] = [x - t * y for x, y in zip(rows[i], rows[k])]
+    return True

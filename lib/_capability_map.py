@@ -50,6 +50,7 @@ MAGMA_QUERIES = {
     "sequences and sets": "sequence", "records": "record", "polynomials": "polynomial",
     "maps": "map", "modular forms": "modular", "elliptic curves": "elliptic", "number fields": "number field", "matrices": "matrix",
     "finite fields": "finite field", "function fields": "rational function", "power and Laurent series": "series",
+    "permutation groups": "character", "partitions": "partition", "codes": "code", "hyperelliptic curves": "hyperelliptic",
 }
 
 # MATLAB: areas by the module that implements a function, then by its name

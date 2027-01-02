@@ -69,6 +69,7 @@ NAMES = {
     'GroupAlgebra': '_sage_group_algebra',
     'HilbertModularForms': '_sage_hmf',
     'Hom': '_sage_ff',
+    'HyperellipticCurve': '_sage_hyperelliptic',
     'I': '_sage_expr',
     'Ideal': '_sage_mpoly',
     'IndexedSequence': '_sage_coding',
@@ -400,6 +401,7 @@ DEPS = {
     '_sage_real': ('_sage_cc',),
     '_sage_sdp': ('_sage_milp',),
     '_sage_units': ('_sage_expr',),
+    'sage_permgroup': ('_sage_permgroup_engine',),
     'sage_plot_fields': ('sage_plot',),
 }
 
@@ -492,6 +494,7 @@ ALL = (
     'GroupAlgebra',
     'HilbertModularForms',
     'Hom',
+    'HyperellipticCurve',
     'I',
     'Ideal',
     'IndexedSequence',

@@ -180,6 +180,28 @@ def _invariants(orders):
     return [d for d in ds if d > 1] + [0 for d in orders if not d]
 
 
+def abelian_question(name, A):
+    """What IsCyclic, Exponent, ... say of an abelian group, from its invariants d_1 | d_2 | ..., 0 for an infinite
+    cyclic factor (Magma 2.18-5, 20 groups)."""
+    d = _invariants(A.invs)
+    last = d[-1] if d else 1  # (the exponent, 0 for none)
+    if name == "Exponent":
+        return last
+    if name == "IsCyclic":
+        return len(d) <= 1
+    if name == "IsTrivial" or name == "IsPerfect":
+        return not d
+    if name == "IsElementaryAbelian":
+        return last == 1 or last > 1 and bool(_sa.is_prime(last))
+    if name == "IsSimple":
+        return len(d) == 1 and last > 1 and bool(_sa.is_prime(last))
+    if name == "FactoredOrder":
+        if not last:
+            raise _m._Refusal("FactoredOrder of an infinite group is not supported yet", "'FactoredOrder'")
+        return _m.Factorization(_math.prod(d))
+    return True  # (nilpotent, soluble)
+
+
 class _AbGroupKey:
     """Use subgroup equality for set keys. Inclusion paths still need
     the identity of each group, even for two equal subgroups."""
@@ -372,6 +394,9 @@ def _incompatible_types(op, a, b, pos):
 
 def binary(op, a, b, pos):
     """a op b for the elements, groups and ideals made here; op also with := at its end, or & before it (&+[a, b])."""
+    for x in (a, b):
+        if hasattr(type(x), "_magma_binary"):  # (matrix groups and their elements, lib/_magma_matgroups.py)
+            return x._magma_binary(op, a, b, pos)
     o = op.removeprefix("&").removesuffix(":=")
     if any(isinstance(x, _sfrac.QuotientElement) for x in (a, b)):
         if o == "^" and not (isinstance(a, _sfrac.QuotientElement) and _int(b)):
@@ -447,11 +472,24 @@ def _over(s):
     return _NUMBERS if u is None or u is _ZZ or u is _QQ else _OTHER
 
 
+def _no_common(a, b, op, pos):
+    """Magma's error for op on two sets or sequences whose elements are in no common structure."""
+    sets = isinstance(a, _m.MSet) and a.kind == "set" and b.kind == "set"
+    text = ("Incompatible sequences" if not isinstance(a, _m.MSet) else "Arguments 1 and 2 have incompatible universes" if not sets
+            else "No valid universe containing all elements" if op in ("join", "meet", "diff", "sdiff")
+            else "Arguments 1 and 2 have incompatible universal sets")
+    return _m._Fault(text, "'%s'" % op, True, pos)
+
+
 def common_operands(a, b, op, pos):
     """The sets or sequences a and b with their elements in one structure U, and U, as Magma compares and combines them: numbers
     go into the polynomial quotient of the other's elements, elements of two abelian groups into the group both lie in; Magma's
     error for op where there is none.  U is None when neither is over a quotient or an abelian group, or one is empty and over
     nothing: a and b are then as they were."""
+    x, y = (next((x for x in (s.items if isinstance(s, _m.MSet) else s) if x is not _m._UNDEF), None) if not isinstance(s, _m.MRange)
+            else s.a if s.size() else None for s in (a, b))
+    if x is not None and y is not None and (hasattr(type(x), "_magma_desc") or hasattr(type(y), "_magma_desc")) and not _m._compatible(x, y):
+        raise _no_common(a, b, op, pos)  # (elements of matrix groups of two sizes, over two fields, or beside other values)
     A, B = _over(a), _over(b)
     if A is None or B is None or not (isinstance(A, _STRUCTURES) or isinstance(B, _STRUCTURES)):
         return a, b, None
@@ -463,11 +501,7 @@ def common_operands(a, b, op, pos):
     elif isinstance(A, _AbGroup) and isinstance(B, _AbGroup):
         U = A._common_ambient(B)[0]
     if U is None:
-        sets = isinstance(a, _m.MSet) and a.kind == "set" and b.kind == "set"
-        text = ("Incompatible sequences" if not isinstance(a, _m.MSet) else "Arguments 1 and 2 have incompatible universes" if not sets
-                else "No valid universe containing all elements" if op in ("join", "meet", "diff", "sdiff")
-                else "Arguments 1 and 2 have incompatible universal sets")
-        raise MagmaError(text, "'%s'" % op, True, pos)
+        raise _no_common(a, b, op, pos)
     return a if A is U else _converted(a, U), b if B is U else _converted(b, U), U
 
 
@@ -562,6 +596,9 @@ def _vector_subspace(V, gens, pos):
 
 def subset(a, b, pos):
     """a subset b for two groups of one abelian group, or two ideals of one ring."""
+    for x in (a, b):
+        if hasattr(type(x), "_magma_binary"):  # (matrix groups and their elements, lib/_magma_matgroups.py)
+            return x._magma_binary("subset", a, b, pos)
     if isinstance(a, _AbGroup) and isinstance(b, _AbGroup):
         if a is b:
             return True
@@ -577,6 +614,9 @@ def subset(a, b, pos):
 
 
 def meet(a, b, pos):
+    for x in (a, b):
+        if hasattr(type(x), "_magma_binary"):  # (matrix groups and their elements, lib/_magma_matgroups.py)
+            return x._magma_binary("meet", a, b, pos)
     if isinstance(a, _sfrac.PrincipalIdeal) and isinstance(b, _sfrac.PrincipalIdeal) and a.ring() is b.ring():
         f, g = a.gen(), b.gen()
         return _ideal(a.ring(), f * g // _gcd(a.ring(), f, g) if f and g else f * g)
@@ -585,6 +625,9 @@ def meet(a, b, pos):
 
 def order(a, b, op, pos):
     """a lt b and the others: Magma orders neither abelian groups' elements nor their groups."""
+    for x in (a, b):
+        if hasattr(type(x), "_magma_binary"):  # (matrix groups and their elements, lib/_magma_matgroups.py)
+            return x._magma_binary(op, a, b, pos)
     if isinstance(a, _AbElt) and isinstance(b, _AbElt):
         raise MagmaError("No comparison algorithm exists for given objects", "'%s'" % op, True, pos)
     if isinstance(a, _AbElt) or isinstance(b, _AbElt):
@@ -616,7 +659,7 @@ def _ideal_or_quotient(kind, R, gens, pos):
         # (over the integers the inclusion too, as Magma's)
         return _multi([I, _m._MNaturalMap(I, R, rule=lambda x: x)]) if R is _ZZ else I
     if R is _ZZ and f >= 2:
-        Q = Integers(f)
+        Q, _ = Integers(f)
     elif R is not _ZZ and f.degree() > 0:
         Q = _MPolyQuotient(R, f.monic())
     else:
@@ -685,6 +728,9 @@ def _hom_images(A, B, images, pos):
 def _group_built(kind, first, gens, pos, params):
     if kind == "PermutationGroup":
         return _groups().construct(first, gens, pos)
+    if type(first).__name__ == "MMatGroup" and kind == "sub" and not params:
+        import _magma_matgroups
+        return _magma_matgroups.sub(first, gens, pos)
     vectors = isinstance(_m._vector_universe_base(first), _MFinField)
     if params:
         if vectors or kind == "ideal":

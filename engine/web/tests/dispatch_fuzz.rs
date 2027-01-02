@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 fn requests() -> Vec<Value> {
     vec![
         json!({"fn": "perm_group", "n": 4, "gens": [[1, 2, 3, 0]], "what": ["order", "orbit"], "point": 0}),
+        json!({"fn": "perm_group", "n": 4, "gens": [[1, 2, 3, 0], [1, 0, 2, 3]], "what": ["sylow", "composition_series", "chief_series", "minimal_normal"], "p": 2}),
         json!({"fn": "perm_group_named", "n": 4, "name": "symmetric"}),
         json!({"fn": "perm_group_named", "n": 7, "name": "psl2"}),
         json!({"fn": "characters", "n": 15}),

@@ -1,0 +1,66 @@
+[
+  {
+    "name": "AbsolutePrecision",
+    "kind": "function",
+    "signature": "(f) -> RngIntElt",
+    "summary": "The exponent of the error term of a series.",
+    "examples": [
+      {
+        "code": "P<t> := PowerSeriesRing(Rationals()); AbsolutePrecision(t^3+O(t^8));",
+        "expected": "8\n"
+      }
+    ],
+    "differs": ["Requires a power or Laurent series of finite precision."],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": ["power and Laurent series"]
+  },
+  {
+    "name": "RelativePrecision",
+    "kind": "function",
+    "signature": "(f) -> RngIntElt",
+    "summary": "The absolute precision of a series minus its valuation.",
+    "examples": [
+      {
+        "code": "P<t> := PowerSeriesRing(Rationals()); RelativePrecision(t^3+O(t^8));",
+        "expected": "5\n"
+      }
+    ],
+    "differs": ["Requires a power or Laurent series of finite precision."],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": ["power and Laurent series"]
+  },
+  {
+    "name": "Reversion",
+    "kind": "function",
+    "signature": "(<RngSerPowElt> f) -> RngSerPowElt",
+    "summary": "The inverse under substitution of a power series of valuation one.",
+    "examples": [
+      {
+        "code": "P<t> := PowerSeriesRing(Rationals()); Reversion(t+2*t^2+O(t^4)) eq t - 2*t^2 + 8*t^3 + O(t^4);",
+        "expected": "true\n"
+      }
+    ],
+    "differs": ["Requires finite precision and an invertible linear coefficient."],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": ["power and Laurent series"]
+  },
+  {
+    "name": "Composition",
+    "kind": "function",
+    "signature": "(<RngSerPowElt> f, <RngSerPowElt> g) -> RngSerPowElt",
+    "summary": "Substitute g for the variable of f.",
+    "examples": [
+      {
+        "code": "P<t> := PowerSeriesRing(Rationals()); Composition(1+2*t+O(t^3),t^2) eq 1 + 2*t^2 + O(t^6);",
+        "expected": "true\n"
+      }
+    ],
+    "differs": ["Use one power series ring, a finite precision for f and a known leading term of positive degree in g."],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": ["power and Laurent series"]
+  }
+]

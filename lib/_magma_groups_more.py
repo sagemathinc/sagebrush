@@ -15,7 +15,7 @@ import _magma_groups as _g
 from _magma import MagmaError, MRange, MSeq, MSet, MTuple, _MPerm, _MSymGroup, _MDihedralGroup, _arg_error, _bad_types, _int, _math
 from _magma_groups import MPermGroup, gens_of, is_group, show_points, _known, _private, _product, _used
 
-_KINDS = {"G": is_group, "g": lambda x: isinstance(x, _MPerm), "n": _int}
+_KINDS = {"p": _int, "G": is_group, "g": lambda x: isinstance(x, _MPerm), "n": _int}
 
 
 def _want(name, args, *forms):
@@ -348,7 +348,7 @@ def Orbit(*args):
 
 
 def _stabilizer(name, args):
-    """The elements of G that fix a point, or each entry of a sequence or tuple of points."""
+    """The elements of G that fix a point, or each entry of a sequence or tuple of points, or a set of points as a whole."""
     if len(args) != 2 or not is_group(args[0]):
         raise _bad_types(name, args, _m._call_pos(name))
     G, x = args
@@ -364,7 +364,12 @@ def _stabilizer(name, args):
         H.up = G if H is not G else getattr(G, "up", None)
         return H
     if isinstance(x, MSet):
-        raise MagmaError("%s of a set is not supported yet" % name, "'%s'" % name, True, _m._call_pos(name))
+        if x.kind == "multi" or len(x) and all(isinstance(y, MSet) for y in x):
+            raise _m._Fault("Argument 2 must be a set of points, not a multiset or a set of sets", "'%s'" % name, True, _m._call_pos(name))
+        if any(not _int(y) for y in x):
+            raise MagmaError("%s of a set of anything but points is not supported yet" % name, "'%s'" % name, True, _m._call_pos(name))
+        H = _g.set_stabilizer(G, x, name)
+        return H if H is G else _m._own_gens(H)
     return _m._own_gens(_g.stabilizer(G, x, name))
 
 
@@ -565,6 +570,85 @@ def DerivedSeries(*args):
 def LowerCentralSeries(*args):
     _want("LowerCentralSeries", args, "G")
     return MSeq(_lower_central(args[0]))
+
+
+def _found(G, what, **extra):
+    """The engine's subgroups of G for one of its operations, the largest first."""
+    _known(G)
+    _used(G)
+    return [_made(G, r) for r in _g._engine_group(G, what, **extra)]
+
+
+def UpperCentralSeries(*args):
+    """From the trivial group up, as Magma lists it."""
+    _want("UpperCentralSeries", args, "G")
+    return MSeq(_found(args[0], "upper_central_series")[::-1])
+
+
+def ChiefSeries(*args):
+    _want("ChiefSeries", args, "G")
+    return MSeq(_found(args[0], "chief_series"))
+
+
+def CompositionSeries(*args):
+    _want("CompositionSeries", args, "G")
+    return MSeq(_found(args[0], "composition_series"))
+
+
+def MinimalNormalSubgroups(*args):
+    _want("MinimalNormalSubgroups", args, "G")
+    return MSeq(_found(args[0], "minimal_normal"))
+
+
+def SolubleRadical(*args, name="SolubleRadical"):
+    _want(name, args, "G")
+    return _found(args[0], "solvable_radical")[0]
+
+
+def SolvableRadical(*args):
+    return SolubleRadical(*args, name="SolvableRadical")
+
+
+def Radical(*args):
+    return SolubleRadical(*args, name="Radical")
+
+
+def _by_sage(G, find):
+    """A subgroup that lib/_sage_permgroup_more.py finds from the engine's."""
+    from sage_permgroup import PermutationGroup
+    _known(G)
+    gens = _used(G)
+    H = find(PermutationGroup([list(g) for g in gens], domain=range(1, G._n + 1)))
+    return _made(G, {"gens": [g for g in H._gens if any(i != x for i, x in enumerate(g))], "order": H.order()})
+
+
+def FittingSubgroup(*args):
+    _want("FittingSubgroup", args, "G")
+    return _by_sage(args[0], lambda P: P.fitting_subgroup())
+
+
+def FrattiniSubgroup(*args):
+    _want("FrattiniSubgroup", args, "G")
+    return _by_sage(args[0], lambda P: P.frattini_subgroup())
+
+
+def Socle(*args):
+    _want("Socle", args, "G")
+    return _by_sage(args[0], lambda P: P.socle())
+
+
+def pCore(*args):
+    _want("pCore", args, "Gp")
+    G, p = args
+    if p < 2 or not _m.IsPrime(p):
+        raise _arg_error("pCore", "Argument 2 must be a prime number, not %d" % p, _m._Fault)
+    from _sage_permgroup_more import core
+    return _by_sage(G, lambda P: core(P, p))
+
+
+def Sylow(*args):
+    _want("Sylow", args, "Gp")
+    return _m.SylowSubgroup(*args)
 
 
 def DerivedLength(*args):

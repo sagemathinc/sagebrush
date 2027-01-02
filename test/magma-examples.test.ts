@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { prSample, sampleSkip, slowSkip } from "./slow-tests";
 
@@ -10,11 +10,15 @@ import { prSample, sampleSkip, slowSkip } from "./slow-tests";
 // example shows, so an example can't go stale.  Magma 2.18's output for the
 // same input (test/magma-examples.json, made by
 // scripts/magma-examples-table.py, Magma run as a black box) must be the same
-// too, except for the names listed in MAGMA_DIFFERS.
+// too, except for the names listed in MAGMA_DIFFERS. Independent checks
+// live separately and make no claim about Magma's output.
 const cli = join(__dirname, "..", "src", "cli.js");
 const root = join(__dirname, "..", "..");
 const examples: Record<string, string> = JSON.parse(spawnSync(process.execPath, [cli, "-m", "_magma_docsearch", "--examples"], { encoding: "utf8" }).stdout);
 const magma: Record<string, string> = JSON.parse(readFileSync(join(root, "test", "magma-examples.json"), "utf8")).magma;
+// (and the recorded prints of the examples of lib/_magma.py's _PIECES, a file for each module that has some)
+const prints = join(root, "test", "magma", "prints");
+for (const f of readdirSync(prints)) Object.assign(magma, JSON.parse(readFileSync(join(prints, f), "utf8")));
 
 // where Magma 2.18 prints something else, and why (none now: the index
 // has only Magma's own intrinsics, with Magma's meaning)
@@ -134,10 +138,38 @@ test(`a fixed sample of ${PR_SAMPLE} Magma index examples prints what each shows
   await checkExamples(sample);
 });
 
-test("Magma 2.18 prints the same for every example but the listed ones", () => {
-  assert.deepEqual(Object.keys(magma).sort(), Object.keys(examples).sort());
+type Checks = Record<string, { example: string; check: string }>;
+
+function checkSources(index: Record<string, string>, transcripts: Record<string, string>, checked: Checks) {
+  // Sorting without deduplication also rejects a key present in both sources.
+  assert.deepEqual([...Object.keys(transcripts), ...Object.keys(checked)].sort(), Object.keys(index).sort());
+  for (const [name, row] of Object.entries(checked)) {
+    assert.ok(typeof row.check === "string" && row.check.trim(), name + " needs an independent check");
+    assert.equal(row.example, index[name], name);
+  }
+}
+
+test("Magma example checks reject duplicate, missing, unexplained or changed examples", () => {
+  const index = { A: "one" };
+  const row = { example: "one", check: "counted by hand" };
+  assert.throws(() => checkSources(index, index, { A: row }));
+  assert.throws(() => checkSources(index, {}, {}));
+  assert.throws(() => checkSources(index, {}, { A: { ...row, check: " " } }));
+  assert.throws(() => checkSources(index, {}, { A: { ...row, example: "two" } }));
+});
+
+test("every Magma example has a matching 2.18 transcript or an independent check", () => {
+  const checked: Checks = JSON.parse(readFileSync(join(root, "test", "magma-examples-checked.json"), "utf8"));
+  // (the examples of _PIECES stand beside their functions, each with the way its answer is known: "the output of Magma"
+  // has its print in test/magma/prints, another is checked by the definition)
+  const checks: Record<string, string> = JSON.parse(spawnSync(process.execPath, [cli, "-m", "_magma_docsearch", "--checks"], { encoding: "utf8" }).stdout);
+  assert.deepEqual(Object.keys(checks).filter((n) => checks[n].startsWith("the output of Magma") !== n in magma), []);
+  assert.deepEqual(Object.keys(checks).filter((n) => n in checked), []);
+  for (const n of Object.keys(checks)) if (!(n in magma)) checked[n] = { example: examples[n], check: checks[n] };
+  checkSources(examples, magma, checked);
   const bad: string[] = [];
-  for (const [n, ex] of Object.entries(examples)) {
+  for (const n of Object.keys(magma)) {
+    const ex = examples[n];
     const same = magma[n] === ex;
     if (n in MAGMA_DIFFERS ? same : !same) bad.push(`${n}: ${same ? "now the same in Magma (remove it from MAGMA_DIFFERS)" : `Magma prints\n${magma[n]}`}`);
   }

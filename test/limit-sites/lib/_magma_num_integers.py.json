@@ -1,0 +1,102 @@
+{
+ "lib/_magma_num_integers.py :: BestApproximation :: _unsupported(\"BestApproximation\", \"a bound below the reduced denominator\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The best approximation when the bound excludes the exact value."
+ },
+ "lib/_magma_num_integers.py :: ContinuedFraction :: _unsupported(\"ContinuedFraction\", \"negative arguments\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Negative rational arguments."
+ },
+ "lib/_magma_num_integers.py :: Convergents :: _unsupported(\"Convergents\", \"an empty sequence\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Empty or nonregular continued fractions."
+ },
+ "lib/_magma_num_integers.py :: Convergents :: _unsupported(\"Convergents\", \"negative quotients or a zero after the first quotient\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Empty or nonregular continued fractions."
+ },
+ "lib/_magma_num_integers.py :: ExactQuotient :: _unsupported(\"ExactQuotient\", \"a negative integer that the other does not divide exactly\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_integers.py :: ExactQuotient :: _unsupported(\"ExactQuotient\", \"division by zero\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_integers.py :: Ilog :: _unsupported(\"Ilog\", \"bases zero and one\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_integers.py :: Ilog :: _unsupported(\"Ilog\", \"nonpositive integers\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Nonpositive logarithm arguments."
+ },
+ "lib/_magma_num_integers.py :: Ilog2 :: _unsupported(\"Ilog2\", \"nonpositive integers\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Nonpositive logarithm arguments."
+ },
+ "lib/_magma_num_integers.py :: Iroot :: _unsupported(\"Iroot\", \"negative radicands\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Negative radicands."
+ },
+ "lib/_magma_num_integers.py :: Iroot :: _unsupported(\"Iroot\", \"root degrees zero and one\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_integers.py :: IsIntegral :: _unsupported(\"IsIntegral\", \"rational field elements with denominator one\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Integral elements of the rational field."
+ },
+ "lib/_magma_num_integers.py :: IsPower :: _unsupported(\"IsPower\", \"exponents below two\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Unsettled choices of exponent and auxiliary return values."
+ },
+ "lib/_magma_num_integers.py :: IsPower :: _unsupported(\"IsPower\", \"integers below two\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_integers.py :: IsPower :: _unsupported(\"IsPower\", \"integers with several possible exponents\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Unsettled choices of exponent and auxiliary return values."
+ },
+ "lib/_magma_num_integers.py :: IsPower :: _unsupported(\"IsPower\", \"the extra return values of an exact power with a specified exponent\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Unsettled choices of exponent and auxiliary return values."
+ },
+ "lib/_magma_num_integers.py :: PrimeBasis :: _unsupported(\"PrimeBasis\", \"zero and units\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Zero and units."
+ },
+ "lib/_magma_num_integers.py :: ShiftLeft :: _unsupported(\"ShiftLeft\", \"negative shifts\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Negative shift counts."
+ },
+ "lib/_magma_num_integers.py :: ShiftRight :: _unsupported(\"ShiftRight\", \"negative shifts\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Negative shift counts."
+ },
+ "lib/_magma_num_integers.py :: Squarefree :: _unsupported(\"Squarefree\", \"nonpositive integers\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Nonpositive integers."
+ },
+ "lib/_magma_num_integers.py :: _unsupported :: def _unsupported(name, detail): #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Shared error for integer operations outside the supported domain."
+ }
+}

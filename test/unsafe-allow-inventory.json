@@ -56,6 +56,7 @@
    "algos-frames",
    "algos-glm",
    "algos-graphcore",
+   "algos-groups",
    "algos-hazards",
    "algos-hulls",
    "algos-hypergeo",
@@ -506,6 +507,12 @@
    "item": "fn alg_entry",
    "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-graphcore (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
+  },
+  {
+   "file": "engine/algos-groups/src/lib.rs",
+   "item": "fn alg_entry",
+   "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-groups (its own wasm module; its dependencies are algohost, packs, engine/algo-*, and what those are built on: engine crates that don't reach sagebrush-ledger) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure; and by scripts/packs.mjs, in test/packs.test.ts: no pack is built on a crate that reaches the ledger.)"
   },
   {
    "file": "engine/algos-hazards/src/lib.rs",
@@ -1800,8 +1807,8 @@
   {
    "file": "engine/wasmheap/src/lib.rs",
    "item": "impl GlobalAlloc for Heap",
-   "hash": "acde7c633e586ff68a939d6e673900483359d7366c4cb314036663c9b35ac6e1",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-wasmheap (no workspace deps; the heap of Sagebrush's own wasm modules) does not depend on sagebrush-ledger, so it cannot name those types, and it forwards allocator calls to dlmalloc, grows the module's own memory within the host's page bound and records a refusal in its own atomics. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "1f93f346c351824b8d8996ba164878ec7264b9b1b3340b0a6f99779bf91c0a45",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-wasmheap (no workspace deps; the heap of Sagebrush's own wasm modules) does not depend on sagebrush-ledger, so it cannot name those types, and it forwards allocator calls to dlmalloc (a refused one once more, after a function of the module's own was asked, with no reference to the allocator live), grows the module's own memory within the host's page bound and records a refusal in its own atomics. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/web/src/lib.rs",

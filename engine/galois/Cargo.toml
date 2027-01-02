@@ -7,7 +7,7 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 sagebrush-bigint = { path = "../bigint" }
-sagebrush-group = { path = "../group" }
+sagebrush-group = { path = "../group", features = ["ledger"] }
 sagebrush-poly = { path = "../poly" }
 sagebrush-interrupt = { path = "../interrupt" }
 num-integer = "0.1"

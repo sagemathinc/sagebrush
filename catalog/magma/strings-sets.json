@@ -1,0 +1,122 @@
+[
+  {
+    "name": "IntegerToSequence",
+    "kind": "function",
+    "signature": "(<RngIntElt> n [ , b, s ]) -> SeqEnum",
+    "summary": "Digits of a nonnegative integer, least significant first. The base defaults to 10. A third argument sets a minimum length.",
+    "examples": [
+      {
+        "code": "IntegerToSequence(43, 6, 4);",
+        "expected": "[ 1, 1, 1, 0 ]\n"
+      }
+    ],
+    "differs": [
+      "Use a nonnegative integer, a base of at least two and an optional nonnegative minimum length."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "SequenceToInteger",
+    "kind": "function",
+    "signature": "(<SeqEnum> s [ , b ]) -> RngIntElt",
+    "summary": "Read a sequence of digits, least significant first, in base 10 or a supplied base.",
+    "examples": [
+      {
+        "code": "SequenceToInteger([2, 0, 3], 5);",
+        "expected": "77\n"
+      }
+    ],
+    "differs": [
+      "Use a complete sequence of integer digits in the given base."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Lucas",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "Lucas number of nonnegative index n, starting with 2 and 1 at indices 0 and 1.",
+    "examples": [
+      {
+        "code": "Lucas(8);",
+        "expected": "47\n"
+      }
+    ],
+    "differs": [
+      "Only nonnegative integer indices are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "TupleToList",
+    "kind": "function",
+    "signature": "(<Tup> t) -> List",
+    "summary": "Copy a tuple into a list, preserving its entry order.",
+    "examples": [
+      {
+        "code": "TupleToList(<5,8>)[2];",
+        "expected": "8\n"
+      }
+    ],
+    "differs": [
+      "Only ordinary tuples are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Tuplist",
+    "kind": "function",
+    "signature": "(<Tup> t) -> List",
+    "summary": "Convert a tuple to a list as in TupleToList.",
+    "examples": [
+      {
+        "code": "#Tuplist(<1,4,9>);",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "Only ordinary tuples are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Isetset",
+    "kind": "function",
+    "signature": "(<SetIndx> S) -> SetEnum",
+    "summary": "Convert an indexed set to an ordinary set with the same elements.",
+    "examples": [
+      {
+        "code": "Isetset({@ 7, 4 @}) eq {4, 7};",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only ordinary indexed sets are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  }
+]

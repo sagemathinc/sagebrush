@@ -22,10 +22,12 @@ export function isLazyLib(p) {
 export const LAZY_FAMILIES = {
   // (the packs' Python files, imported by the functions that use them)
   packs: ["_packs/"],
-  "magma-more": ["_magma_coeffpoly.py", "_magma_constructors.py", "_magma_ffmore.py", "_magma_inplace.py", "_magma_matrix.py", "_magma_mpoly.py", "_magma_polyfamilies.py", "_magma_polyparts.py",
+  "magma-more": ["_magma_codes.py", "_magma_modforms.py", "_magma_coeffpoly.py", "_magma_constructors.py", "_magma_ffmore.py", "_magma_inplace.py", "_magma_matrix.py", "_magma_mpoly.py", "_magma_polyfamilies.py", "_magma_polyparts.py",
     "_magma_ratfun.py", "_magma_series.py", "_magma_try.py", "_magma_verbose.py"],
   "magma-everyday": ["_magma_assoc.py"],
-  "magma-groups": ["_magma_groups_more.py"],
+  "magma-groups": ["_magma_groups_more.py", "_magma_matgroups.py"],
+  "magma-mat": ["_magma_mat_*"],
+  "magma-num": ["_magma_num_*", "_magma_seq_*"],
   "magma-curves": ["_magma_curves.py"],
   "magma-universe": ["_magma_universe.py"],
   "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],
@@ -46,7 +48,7 @@ export const LIB_FAMILIES = {
   base: ["operator.py", "_operator.py", "fractions.py", "functools.py", "abc.py", "_py_abc.py", "_weakrefset.py", "_pytypes.py", "collections/", "_collections_abc.py", "itertools.py", "reprlib.py", "_thread.py", "numbers.py", "weakref.py", "copy.py", "copyreg.py", "json/", "codecs.py", "_codecs.py", "importlib/__init__.py", "warnings.py", "posixpath.py", "random.py", "_pytime.py", "_tzrules.py", "_limits.py", "_memguard.py", "_display_budget.py", "_capacity.py", "_figures.py", "_graphics.py", "_interact.py", "_pyjs_docsearch.py"],
   sage: ["sage_all.py", "_parents.py", "_sage_lazy.py", "_sage_expr.py", "_sage_poly.py", "_sage_frac.py", "_sage_real.py", "_sage_cc.py", "_sage_matrix.py", "_sage_shim.py", "_sage_lang.py", "_sage_integer.py", "_sage_names.py", "sagebrush/__init__.py", "sagebrush/modsym.py", "sagebrush/_farey.py", "sagebrush/_engine.py", "sagebrush/ap.py", "sagebrush/mf.py", "sagebrush/poly.py", "sagebrush/nf.py", "sagebrush/linalg.py"],
   // (what factoring a polynomial or a determinant loads first)
-  "sage-fields": ["_sage_qqbar.py", "_sage_ff.py", "_sage_ffmat.py", "_sage_padic.py", "_padic.py"],
+  "sage-fields": ["_sage_hyperelliptic.py", "_sage_qqbar.py", "_sage_ff.py", "_sage_ffmat.py", "_sage_padic.py", "_padic.py"],
   "sage-more": ["_sage_*", "sage_*", "sagebrush/"],
   magma: ["_magma.py"],
   "magma-rest": ["_magma*"],

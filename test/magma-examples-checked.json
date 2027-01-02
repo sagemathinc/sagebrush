@@ -1,0 +1,106 @@
+{
+  "TwoTorsionSubgroup": {
+    "example": "> #TwoTorsionSubgroup(EllipticCurve([-9,0]));\n4",
+    "check": "Negation sends y to -y. The fixed points are the point at infinity and the three points with y = 0 and x in {0, 3, -3}."
+  },
+  "IsMinimalModel": {
+    "example": "> IsMinimalModel(EllipticCurve([-81,0]));\nfalse",
+    "check": "Substituting x = 9X and y = 27Y gives the integral equation Y^2 = X^3 - X and divides the discriminant by 3^12."
+  },
+  "MinimalModel": {
+    "example": "> Discriminant(MinimalModel(EllipticCurve([0,0,8,-16,0])));\n37",
+    "check": "Divide x by 4 and y by 8. The resulting discriminant 64 minus 27 is squarefree, hence minimal."
+  },
+  "MinimalModel(CrvEll)": {
+    "example": "> Discriminant(MinimalModel(EllipticCurve([0,0,8,-16,0])));\n37",
+    "check": "Divide x by 4 and y by 8. The resulting discriminant 64 minus 27 is squarefree, hence minimal."
+  },
+  "BadPrimes": {
+    "example": "> BadPrimes(EllipticCurve([0,0,8,-16,0]));\n[ 37 ]",
+    "check": "Scaling gives a squarefree minimal discriminant of 37. The factor 2 belongs only to the scaled equation."
+  },
+  "BadPrimes(CrvEll)": {
+    "example": "> BadPrimes(EllipticCurve([0,0,8,-16,0]));\n[ 37 ]",
+    "check": "Scaling gives a squarefree minimal discriminant of 37. The factor 2 belongs only to the scaled equation."
+  },
+  "DerivedGroup": {
+    "example": "> #DerivedGroup(Sym(3));\n3",
+    "check": "Sign kills commutators and the commutator of two distinct transpositions generates A3."
+  },
+  "DerivedGroup(GrpPerm)": {
+    "example": "> #DerivedGroup(Sym(3));\n3",
+    "check": "Sign kills commutators and the commutator of two distinct transpositions generates A3."
+  },
+  "CharacterTable": {
+    "example": "> #CharacterTable(Sym(4));\n5",
+    "check": "The five partitions of four give the five conjugacy classes of S4 and hence five irreducible characters."
+  },
+  "CharacterTable(GrpPerm)": {
+    "example": "> #CharacterTable(Sym(4));\n5",
+    "check": "The five partitions of four give the five conjugacy classes of S4 and hence five irreducible characters."
+  },
+  "InnerProduct": {
+    "example": "> T := CharacterTable(Sym(3)); InnerProduct(T[3]^2, T[3]);\n1",
+    "check": "The standard character has values 2, 0, -1. The sum of cubes weighted by class sizes is 8 - 2 = 6, equal to the group order."
+  },
+  "InnerProduct(AlgChtrElt, AlgChtrElt)": {
+    "example": "> T := CharacterTable(Sym(3)); InnerProduct(T[3]^2, T[3]);\n1",
+    "check": "The standard character has values 2, 0, -1. The sum of cubes weighted by class sizes is 8 - 2 = 6, equal to the group order."
+  },
+  "InnerProduct(ModTupFldElt, ModTupFldElt)": {
+    "example": "> A := Matrix(GF(5),2,2,[3,1,2,2]); InnerProduct(A[1],A[2]);\n3",
+    "check": "Three times two plus one times two is eight, which reduces to three modulo five."
+  },
+  "Genus": {
+    "example": "> R<x> := PolynomialRing(GF(5)); Genus(HyperellipticCurve(x^5-x+1));\n2",
+    "check": "The five roots are simple by the derivative -1. Including infinity there are six branch points of a double cover, so Riemann-Hurwitz gives genus two."
+  },
+  "Genus(CrvHyp)": {
+    "example": "> R<x> := PolynomialRing(GF(5)); Genus(HyperellipticCurve(x^5-x+1));\n2",
+    "check": "The five roots are simple by the derivative -1. Including infinity there are six branch points of a double cover, so Riemann-Hurwitz gives genus two."
+  },
+  "HammingCode": {
+    "example": "> Dimension(HammingCode(GF(2),3));\n4",
+    "check": "Seven nonzero columns of length three span the three-dimensional parity space."
+  },
+  "HammingCode(FldFin, RngIntElt)": {
+    "example": "> Dimension(HammingCode(GF(2),3));\n4",
+    "check": "Seven nonzero columns of length three span the three-dimensional parity space."
+  },
+  "WeightDistribution": {
+    "example": "> WeightDistribution(HammingCode(GF(2),2));\n[ <0, 1>, <3, 1> ]",
+    "check": "The only binary dependency of the three parity columns besides zero is their sum."
+  },
+  "WeightDistribution(Code)": {
+    "example": "> WeightDistribution(HammingCode(GF(2),2));\n[ <0, 1>, <3, 1> ]",
+    "check": "The only binary dependency of the three parity columns besides zero is their sum."
+  },
+  "Stabilizer(GrpPerm, SetEnum)": {
+    "example": "> #Stabilizer(Sym(7), {2,3,5});\n144",
+    "check": "3! permutations of the three points times 4! of the others."
+  },
+  "Stabiliser(GrpPerm, SetEnum)": {
+    "example": "> #Stabiliser(Alt(6), {1,4});\n24",
+    "check": "Half of the 2! times 4! permutations that keep the pair are even."
+  },
+  "Classes": {
+    "example": "> [ c[2] : c in Classes(Alt(5)) ];\n[ 1, 15, 20, 12, 12 ]",
+    "check": "Cycle types 1, 2+2, 3 and 5: 15 double transpositions, 20 three-cycles, and the 24 five-cycles in two halves."
+  },
+  "Classes(GrpPerm)": {
+    "example": "> #Classes(Alt(6));\n7",
+    "check": "The even cycle types of six points are 1, 2+2, 3, 3+3, 4+2 and 5+1; the last, odd and different lengths, gives two."
+  },
+  "SpecialLinearGroup": {
+    "example": "> #SpecialLinearGroup(2, 3);\n24",
+    "check": "There are (9 - 1)(9 - 3) = 48 invertible matrices, and half of them have determinant 1."
+  },
+  "Solution(RngIntElt, RngIntElt, RngIntElt)": {
+    "example": "> Solution(6, 10, 14);\n4 7",
+    "check": "6*4 = 24 = 10 + 14, and 6*x for x = 0, 1, 2, 3 is 0, 6, 12, 4 modulo 14. Two solutions differ by a multiple of 14/gcd(6, 14) = 7."
+  },
+  "Solution(SeqEnum, SeqEnum, SeqEnum)": {
+    "example": "> Solution([3, 5], [2, 1], [7, 9]);\n38",
+    "check": "3*38 = 114 = 2 + 16*7 and 5*38 = 190 = 1 + 21*9; 7 and 9 are coprime, so it is the only one from 0 to 62."
+  }
+}

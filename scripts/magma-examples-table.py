@@ -27,6 +27,11 @@ def examples():
     for name, sigs in g.get("SIGNATURES", {}).items():
         for types, (_, example) in sigs.items():
             out["%s(%s)" % (name, types)] = example
+    # Independently checked examples have their own provenance. Never
+    # give a key both a mathematical check and a black-box transcript.
+    with open(os.path.join(HERE, "..", "test", "magma-examples-checked.json")) as f:
+        for key in json.load(f):
+            out.pop(key, None)
     return out
 
 
@@ -64,7 +69,7 @@ if __name__ == "__main__":
     with cf.ThreadPoolExecutor(8) as pool:
         got = dict(zip(sorted(ex), pool.map(lambda n: run(magma, ex[n]), sorted(ex))))
     print(json.dumps({
-        "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by "
+        "about": "Magma 2.18's output for the black-box examples of lib/_magma_docsearch.py (run as a black box); made by "
                  "scripts/magma-examples-table.py",
         "magma": got,
     }, indent=1))

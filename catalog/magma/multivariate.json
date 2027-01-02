@@ -11,7 +11,7 @@
       }
     ],
     "differs": [
-      "Supports the integers, rationals and prime fields. Weights and explicit orders are refused."
+      "Supports the integers, rationals and prime fields. Only unweighted variables and lexicographic order are supported."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18-5",
@@ -273,6 +273,26 @@
     "differs": [],
     "status": "full",
     "upstream_version": "Magma 2.18-5",
+    "tags": [
+      "polynomials"
+    ]
+  },
+  {
+    "name": "PolynomialRing",
+    "kind": "function",
+    "signature": "(<Rng> R, <RngIntElt> n, <MonStgElt> order) -> RngMPol",
+    "summary": "A polynomial ring with an explicit lexicographic order.",
+    "examples": [
+      {
+        "code": "P<x,y> := PolynomialRing(Rationals(), 2, \"lex\"); x + y^5;",
+        "expected": "x + y^5\n"
+      }
+    ],
+    "differs": [
+      "Only lex is supported over the integers, rationals and prime fields."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
     "tags": [
       "polynomials"
     ]

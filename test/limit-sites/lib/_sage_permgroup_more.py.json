@@ -9,6 +9,30 @@
   "owner": "permutation groups",
   "reason": "The limit given to the engine is the group's own order, after its memory is admitted: it refuses nothing."
  },
+ "lib/_sage_permgroup_more.py :: frattini :: \"\"\"The intersection of the maximal subgroups. For a p-group P it is #0": {
+  "class": "none",
+  "owner": "permutation groups"
+ },
+ "lib/_sage_permgroup_more.py :: frattini :: for H in maximal: #0": {
+  "class": "none",
+  "owner": "permutation groups"
+ },
+ "lib/_sage_permgroup_more.py :: frattini :: if int(H.order()) < whole and not any(_contains(n, _gens(K, n), _gens(H, n)) for K in maximal #0": {
+  "class": "none",
+  "owner": "permutation groups"
+ },
+ "lib/_sage_permgroup_more.py :: frattini :: maximal.append(H) #0": {
+  "class": "none",
+  "owner": "permutation groups"
+ },
+ "lib/_sage_permgroup_more.py :: frattini :: the maximal subgroups are found among all subgroups, unless there is no #0": {
+  "class": "none",
+  "owner": "permutation groups"
+ },
+ "lib/_sage_permgroup_more.py :: frattini :: whole, maximal = int(G.order()), [] #0": {
+  "class": "none",
+  "owner": "permutation groups"
+ },
  "lib/_sage_permgroup_more.py :: intersection :: raise NotImplementedError(\"the intersection of groups on other points than 1, ..., n is not supported in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "permutation groups",

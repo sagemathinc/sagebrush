@@ -529,5 +529,125 @@
       "finite fields",
       "polynomials"
     ]
+  },
+  {
+    "name": "AbsoluteTrace",
+    "kind": "function",
+    "signature": "(<FldFinElt> x) -> FldFinElt",
+    "summary": "Sum of the conjugates of a GF element over its prime field.",
+    "examples": [
+      {
+        "code": "AbsoluteTrace(GF(25)!4);",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "Extensions by degree that reuse a canonical GF field are included. Explicit polynomial extensions and stored towers are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "finite fields"
+    ]
+  },
+  {
+    "name": "AbsoluteNorm",
+    "kind": "function",
+    "signature": "(<FldFinElt> x) -> FldFinElt",
+    "summary": "Product of the conjugates of a GF element over its prime field.",
+    "examples": [
+      {
+        "code": "AbsoluteNorm(GF(25)!3);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Extensions by degree that reuse a canonical GF field are included. Explicit polynomial extensions and stored towers are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "finite fields"
+    ]
+  },
+  {
+    "name": "Frobenius",
+    "kind": "function",
+    "signature": "(<FldFinElt> x) -> FldFinElt",
+    "summary": "Raise an element of GF(q) to the characteristic of its field.",
+    "examples": [
+      {
+        "code": "F<a> := GF(8); Frobenius(a) eq a^2;",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Extensions by degree that reuse a canonical GF field are included. Explicit polynomial extensions and stored towers are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "finite fields"
+    ]
+  },
+  {
+    "name": "IsPrimeField",
+    "kind": "function",
+    "signature": "(<FldFin> F) -> BoolElt",
+    "summary": "Whether a finite field has degree one over its prime field.",
+    "examples": [
+      {
+        "code": "IsPrimeField(GF(49));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only finite fields and their elements are supported here."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "finite fields"
+    ]
+  },
+  {
+    "name": "One",
+    "kind": "function",
+    "signature": "(<FldFin> F) -> FldFinElt",
+    "summary": "The multiplicative identity of a finite field.",
+    "examples": [
+      {
+        "code": "One(GF(13));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Only finite fields and their elements are supported here."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "finite fields"
+    ]
+  },
+  {
+    "name": "IsIdempotent",
+    "kind": "function",
+    "signature": "(<FldFinElt> x) -> BoolElt",
+    "summary": "Whether a finite field element equals its square.",
+    "examples": [
+      {
+        "code": "IsIdempotent(GF(11)!4);",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only finite fields and their elements are supported here."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "finite fields"
+    ]
   }
 ]

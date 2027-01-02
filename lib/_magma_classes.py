@@ -1,4 +1,4 @@
-"""Magma mode's conjugacy classes of Sym(n) (ConjugacyClasses) and its
+"""Magma mode's characters and conjugacy classes of permutation groups and its
 elliptic curves over finite fields (ChangeRing(E, GF(q))): lib/_magma.py's
 signatures call into this module, loaded the first time one is used, so
 that Magma mode's start doesn't carry it."""
@@ -129,7 +129,8 @@ class _MClasses(MSeq):
     changed (C[1] := x, Append, Remove: then a sequence as any other, as in
     Magma; a copy, D := C, keeps the table)."""
 
-    __slots__ = ("_G", "_classes_table")
+    __slots__ = ("_G", "_classes_table", "_own_order")
+    _table_what = "the conjugacy classes"
 
     def _plain(self):
         self._classes_table = False
@@ -181,36 +182,38 @@ class _MClasses(MSeq):
     def _table_copy(self, t):
         """The copy _own made of it, t, as such a sequence (D := C keeps the
         table)."""
-        c = _MClasses(t, t.universe, t.sample)
+        c = type(self)(t, t.universe, t.sample)
         for a in ("_inf", "_wit", "_null"):
             if hasattr(t, a):
                 setattr(c, a, getattr(t, a))
-        c._G, c._classes_table = self._G, self._classes_table
+        c._G, c._classes_table, c._own_order = self._G, self._classes_table, getattr(self, "_own_order", False)
         return c
 
     def _table(self):
         """The table (Magma 2.18's layout): a heading naming the group if a
         variable holds it, then each class's order and length on one line
         and its representative on the next, a line wrapped at 80 columns
-        indented by 12."""
+        indented by 12.  A list in an order of our own says so under the
+        heading."""
         name = _global_name(self._G)
         head = "Conjugacy Classes" + (" of group %s" % name if name else "")
         blocks = []
         for i, (o, n, r) in enumerate(self, 1):
             blocks.append(("[%d]" % i).ljust(8) + "Order %-7d Length %-7d\n" % (o, n) + " " * 8 + _wrap("Rep " + repr(r), 8, 12) + "\n")
-        return head + "\n" + "-" * len(head) + "\n" + "\n".join(blocks) + "\n"
+        own = "(Sagebrush's own order and representatives, not Magma's)\n" if getattr(self, "_own_order", False) else ""
+        return head + "\n" + "-" * len(head) + "\n" + own + "\n".join(blocks) + "\n"
 
 
 class _ClassCount(_m._ValueNotModelled):
-    """ConjugacyClasses(G) of an abelian group G whose classes Magma lists in an order, or with generators, not known
-    here: a sequence of which only the length, G's order (each element is its own class), is known.  Whatever shows an
+    """ConjugacyClasses(G) of an abelian group G whose classes Magma lists in an order, or with representatives, not known
+    here, or of a group whose list (why) needs too much memory: a sequence of which only the length is known.  Whatever shows an
     entry, or depends on their order, is refused."""
 
     _lazy_magma_type = _lazy_ext_type = "SeqEnum"
     _count_only = True
 
-    def __init__(self, count, group):
-        _m._ValueNotModelled.__init__(self, "the order in which Magma lists the %d conjugacy classes of %s is not supported yet (their number is)"
+    def __init__(self, count, group, why=None):
+        _m._ValueNotModelled.__init__(self, why or "the order in which Magma lists the %d conjugacy classes of %s is not supported yet (their number is)"
                                       % (count, group), "'ConjugacyClasses'")
         self._count = count
 
@@ -240,14 +243,128 @@ def number_of_classes(G):
         C = conjugacy_classes(G, True)
         if C is not None:
             return C
+    return _partition_numbers(G.n)[G.n]
+
+
+def _partition_numbers(n):
+    """The numbers of partitions of 0, 1, ..., n."""
     p = [1]
-    for m in range(1, G.n + 1):
+    for m in range(1, n + 1):
         s, k = 0, 1
         while (j := k * (3 * k - 1) // 2) <= m:
             t = p[m - j] + (p[m - j - k] if j + k <= m else 0)
             s, k = s + t if k % 2 else s - t, k + 1
         p.append(s)
-    return p[G.n]
+    return p
+
+
+# ---- the classes of Alt(n), n > 3.  A class of Sym(n) whose elements are even is one class of Alt(n), or two of the same
+# size: two exactly when its cycles have odd lengths, all different (then only even permutations commute with its elements;
+# Dummit and Foote, 4.3, exercises on Alt(n); James and Kerber, The Representation Theory of the Symmetric Group, 1.2).
+# An odd permutation carries one of the two to the other.
+
+def _alternating_count(n):
+    """The number of classes of Alt(n).  Let p be the number of partitions of n and d that of its partitions into
+    different odd parts.  p = even + odd types, and even - odd = d, so that the classes are (p + d)/2 + d.  And
+    (-1)^n d is the sum of (-1)^k p(n - k^2) over all integers k: the product over m of (1 - x^(2m-1)) is that of
+    1/(1 - x^m) times Gauss's sum of (-1)^k x^(k^2) (G. E. Andrews, The Theory of Partitions, corollary 2.10)."""
+    p = _partition_numbers(n)
+    d = p[n] + 2 * sum((-1) ** k * p[n - k * k] for k in range(1, _math.isqrt(n) + 1))
+    return (p[n] + 3 * abs(d)) // 2
+
+
+def _alternating_classes(G):
+    """The classes of G = Alt(n), n > 3, in Sagebrush's own order: as Sym(n)'s, by the order of their elements, then by
+    length, then with the larger sequence of images first; of a cycle type's two classes that of the type's own
+    representative, 1, 2, ... in turn, comes first, and the other's is the same with 1 and 2 exchanged."""
+    n = G.n
+    allow = _m._COLLECT_MAX * _m._COLLECT_COST
+    # (at least half of Sym(n)'s: refused without listing any)
+    least = _partition_count(n, 2 * (allow // _CLASS_BYTES) + 1) // 2
+    count = least if least * _CLASS_BYTES > allow else _alternating_count(n)
+    if count * _CLASS_BYTES > allow:
+        raise _classes_refusal(n, count, allow, "Alt(%d)" % n)
+    rows = []
+    for o, size, img, lam in _cycle_types(n):
+        if (n - len(lam)) % 2 == 0:
+            split = all(k % 2 for k in lam) and len(set(lam)) == len(lam)
+            rows.append((o, size // 2 if split else size, _MPerm(G, img), split))
+    rows.sort(key=lambda t: t[2].images, reverse=True)
+    rows.sort(key=lambda t: (t[0], t[1]))
+    out = []
+    for o, size, p, split in rows:
+        out.append(MTuple([o, size, p]))
+        if split:
+            swap = {1: 2, 2: 1}
+            img = [swap.get(y, y) for y in p.images]
+            img[0], img[1] = img[1], img[0]
+            out.append(MTuple([o, size, _MPerm(G, img)]))
+    C = _own_list(G, out)
+    C._own_order = n > _ALTERNATING_CHECKED
+    return C
+
+
+# (up to this n the list is the one a recorded run of Magma 2.18-5 gives; for a larger n the same rule, not compared)
+_ALTERNATING_CHECKED = 9
+
+
+def _own_list(G, rows):
+    """The classes rows of G, in an order of our own."""
+    C = _MClasses(rows)
+    C._G, C._classes_table, C._own_order = G, True, True
+    return C
+
+
+def _own_row(images, size):
+    return _math.lcm(*(len(z) for z in _cycles_of(images))), size, images
+
+
+def _own_classes(G, count, rows):
+    """The count classes of G, each the order of its elements, its length and an element's images, in an order of our own:
+    by the order of their elements, then by length, then as they come."""
+    allow, each = _m._COLLECT_MAX * _m._COLLECT_COST, 2 * _CLASS_BYTES + 24 * G.n
+    if count * each > allow:
+        return _ClassCount(count, None, "a list of the %d conjugacy classes of a group of degree %d needs about %d MB, more than the %d MB Sagebrush "
+                                        "allows for one collection here (their number is known)" % (count, G.n, count * each >> 20, allow >> 20))
+    if count * each >= _m._HEAP_CHECK_BYTES:
+        _m._heap_admit(count * each, "A list of %d conjugacy classes of a group of degree %d" % (count, G.n))
+    out = [MTuple([o, size, _MPerm(G, g)]) for o, size, g in rows]
+    out.sort(key=lambda t: (t[0], t[1]))
+    return _own_list(G, out)
+
+
+def _dihedral_classes(G):
+    """The classes of DihedralGroup(n), n > 3, r and s its generators: of r^k and r^-k for k up to n/2, and of the
+    reflections s, and for n even r*s (Dummit and Foote, 4.3)."""
+    n = G.n
+    r, s = (p.images for p in G._gens())
+    points = tuple(range(1, n + 1))
+    for k in range(n // 2 + 1):
+        # (r = (1, 2, ..., n))
+        yield n // _math.gcd(n, k), 1 if k == 0 or 2 * k == n else 2, points[k:] + points[:k]
+    if n % 2:
+        yield 2, n, s
+    else:
+        yield 2, n // 2, s
+        yield 2, n // 2, tuple(s[x - 1] for x in r)
+
+
+def _cycle_types(n):
+    """For each partition of n: the order of Sym(n)'s elements with these cycle lengths, their number, the images of
+    the one whose cycles are, from the longest, on 1, 2, ... in turn, and the partition."""
+    for lam in _partitions(n):
+        img, a, o = list(range(1, n + 1)), 1, 1
+        size = _math.factorial(n)
+        for k in lam:
+            if k > 1:
+                for j in range(k):
+                    img[a + j - 1] = a + (j + 1) % k
+                a += k
+                o = o * k // _math.gcd(o, k)
+        for k in set(lam):
+            m = lam.count(k)
+            size //= k ** m * _math.factorial(m)
+        yield o, size, img, lam
 
 
 def _classes_group(G):
@@ -469,8 +586,12 @@ def _other_classes(G, count):
         if _is_abelian(gens):
             _known(G, _g.order(G))
             return G._order if count else _ClassCount(G._order, "an abelian group that is not cyclic")
-        name = "NumberOfClasses" if count else "ConjugacyClasses"
-        raise MagmaError("%s of a permutation group other than Sym(n) or an abelian group is not supported yet" % name, "'%s'" % name)
+        if all(_MPerm(G, g)._sign() > 0 for g in gens) and 2 * _g.order(G) == _math.factorial(n):
+            _known(G, G._order)
+            return _alternating_count(n) if count else _alternating_classes(G)
+        classes = _g._call(["classes"], n, gens)["classes"]
+        _known(G, _g.order(G))
+        return len(classes) if count else _own_classes(G, len(classes), (_own_row([x + 1 for x in g], int(size)) for g, size in classes))
     m, cycles, exps = cyclic
     _known(G, m)
     if m > 1 and n == 2:
@@ -515,13 +636,14 @@ def conjugacy_classes(G, count=False):
     with the representative whose sequence of images is the larger first;
     each representative is the type's cycles from the longest, on 1, 2, ...
     in turn.  (Checked against Magma for every n up to 30; the same rule
-    for any n.)  A dihedral
-    group's representatives are those of Magma's own algorithm, not
-    modelled (DihedralGroup(3) is Sym(3)).  With count, the number of a
+    for any n.)  Alt(n)'s are in an order of our own (_alternating_classes), and so are
+    those of a dihedral group (DihedralGroup(3) is Sym(3)) and of any other
+    that isn't abelian (_own_classes).  With count, the number of a
     group's classes that isn't Sym(n) (None when it is after all)."""
     if isinstance(G, _MDihedralGroup) and G.n != 3:
-        name = "NumberOfClasses" if count else "ConjugacyClasses"
-        raise MagmaError("%s of a dihedral group is not supported yet" % name, "'%s'" % name)
+        # (the identity, for n even the half turn, the other rotations in pairs, and the reflections in one class or two)
+        classes = (G.n + 3) // 2 if G.n % 2 else G.n // 2 + 3
+        return classes if count else _own_classes(G, classes, _dihedral_classes(G))
     if not isinstance(G, (_MSymGroup, _MDihedralGroup)):
         C = _other_classes(G, count)
         if C is not None or count:
@@ -541,18 +663,7 @@ def conjugacy_classes(G, count=False):
     # each row becomes its class's tuple in place, so the peak is about the
     # result itself; LIMIT-2209-1)
     rows = []
-    for lam in _partitions(n):
-        img, a, o = list(range(1, n + 1)), 1, 1
-        size = _math.factorial(n)
-        for k in lam:
-            if k > 1:
-                for j in range(k):
-                    img[a + j - 1] = a + (j + 1) % k
-                a += k
-                o = o * k // _math.gcd(o, k)
-        for k in set(lam):
-            m = lam.count(k)
-            size //= k ** m * _math.factorial(m)
+    for o, size, img, _ in _cycle_types(n):
         rows.append((o, size, _MPerm(H, img)))
     rows.sort(key=lambda t: t[2].images, reverse=True)
     rows.sort(key=lambda t: (t[0], t[1]))
@@ -562,3 +673,176 @@ def conjugacy_classes(G, count=False):
     del rows
     C._G, C._classes_table = H, True
     return C
+
+
+def _character_index(i, size):
+    if not _m._int_index(i) or not 1 <= i <= size:
+        if _m._int_index(i):
+            raise _m._Fault("The index of a character's value must be from 1 to %d, not %d" % (size, i), "'[]'", True)
+        raise _m._Refusal("an index of a character that is no integer is not supported yet; use one from 1 to %d" % size, "'[]'")
+    return i - 1
+
+
+class _Character:
+    """A class function in the shared library's order of classes, shown in the table's order; its values are in the
+    cyclotomic field of order n, the table's (_order)."""
+
+    _lazy_magma_type = _lazy_ext_type = "AlgChtrElt"
+    _applies = True  # (x(g), lib/_magma.py _magma_callable)
+
+    def __init__(self, chi, columns, n):
+        self.chi, self.columns, self.n, self._field = chi, columns, n, 0
+
+    def _order(self):
+        """The order of the values' field: the table's, or where Magma mode has no cyclotomic field of that degree, the
+        least that has this character's values; None where it has none of that degree either (each value is then in the
+        least field that has it)."""
+        from _sage_characters import _cyclotomic_coordinates
+        from _sage_nf import _prime_divisors
+        if self._field == 0:
+            for n in (self.n, None):
+                if n is None:
+                    n = _math.lcm(*(len(_cyclotomic_coordinates(x)) for x in self.chi._entries))
+                degree = n
+                for p in _prime_divisors(n):
+                    degree = degree // p * (p - 1)
+                if degree <= _m._CYCLO_DEGREE_MAX:
+                    self._field = n
+                    break
+            else:
+                self._field = None
+        return self._field
+
+    def _value(self, j):
+        from _sage_characters import _cyclotomic_coordinates, _embed
+        c = _cyclotomic_coordinates(self.chi._entries[j])
+        n = self._order() or len(c)
+        return _m.CyclotomicField(n)._from_model(_embed(c, n))
+
+    def __repr__(self):
+        # (values in a field too large for Magma mode's arithmetic can still be shown)
+        known = self._order() is not None
+        return "( " + ", ".join(str(self._value(j)) if known else str(self.chi._entries[j]).replace("zeta", "zeta_") for j in self.columns) + " )"
+
+    def _require_same_group(self, other, name):
+        if self.chi.domain() != other.chi.domain():
+            raise _m._Fault("The two characters must be of the same group", "'%s'" % name, True)
+
+    def __add__(self, other):
+        if not isinstance(other, _Character):
+            raise _m._Refusal("the sum of a character and something else is not supported yet; add a character of the same group", "'+'")
+        self._require_same_group(other, "+")
+        return _Character(self.chi + other.chi, self.columns, _math.lcm(self.n, other.n))
+
+    def __pow__(self, exponent):
+        if _m._int(exponent) and exponent < 0 and not all(self.chi):
+            raise _m._Fault("Argument 1, a character with a value 0, has no negative powers", "'^'", True)
+        if not _m._int(exponent) or exponent < 0:
+            raise _m._Refusal("this power of a character is not supported yet; use an integer exponent, not negative", "'^'")
+        return _Character(self.chi ** exponent, self.columns, self.n)
+
+    def __neg__(self):
+        return self._times(-1)
+
+    def __sub__(self, other):
+        if not isinstance(other, _Character):
+            raise _m._Refusal("the difference of a character and something else is not supported yet; subtract a character of the same group", "'-'")
+        self._require_same_group(other, "-")
+        return self + other._times(-1)
+
+    def __radd__(self, other):
+        raise _m._Refusal("the sum of something else and a character is not supported yet; add a character of the same group", "'+'")
+
+    def __rsub__(self, other):
+        raise _m._Refusal("the difference of something else and a character is not supported yet; subtract a character of the same group", "'-'")
+
+    def _times(self, k):
+        return _Character(self.chi * k, self.columns, self.n)
+
+    def __rmul__(self, k):
+        if not _m._int(k):
+            raise _m._Refusal("the product of something else and a character is not supported yet; multiply by an integer or a character", "'*'")
+        return self._times(int(k))
+
+    def __truediv__(self, other):
+        raise _m._Refusal("Division of a character is not supported yet.", "'/'")
+
+    def __mul__(self, other):
+        if _m._int(other):
+            return self._times(int(other))
+        if not isinstance(other, _Character):
+            raise _m._Refusal("this product of a character is not supported yet; multiply by an integer or a character of the same group", "'*'")
+        self._require_same_group(other, "*")
+        return _Character(self.chi * other.chi, self.columns, _math.lcm(self.n, other.n))
+
+    def __call__(self, g):
+        S = self.chi.domain()
+        if not isinstance(g, _MPerm) or len(g.images) != S.degree():
+            if isinstance(g, _MPerm):
+                raise _m._Fault("The permutation must be an element of the character's group", "character application")
+            raise _m._Refusal("a character of something that is no permutation is not supported yet; use an element of its group, of degree %d" % S.degree(), "'( ... )'")
+        try:
+            return self._value(S._class_index(S(list(g.images))))
+        except ValueError:
+            raise _m._Fault("The permutation must be an element of the character's group", "character application") from None
+
+    def _magma_degree(self):
+        return int(self.chi.degree())
+
+    def _magma_index(self, i):
+        return self._value(self.columns[_character_index(i, len(self.columns))])
+
+    def __eq__(self, other):
+        return isinstance(other, _Character) and self.chi == other.chi
+
+    def __hash__(self):
+        return hash(self.chi)
+
+
+class _CharacterTable(_MClasses):
+    """CharacterTable(G): the sequence of the characters, printed as a table in a layout of our own (one row a line) until it
+    is changed."""
+
+    _table_what = "a character table"
+
+    def __init__(self, rows, universe=None, sample=None):
+        MSeq.__init__(self, rows, universe, sample)
+        self._G, self._classes_table, self._own_order = None, True, True
+
+    def _table(self):
+        return "\n".join(map(repr, self))
+
+
+def character_table(G):
+    """The irreducible characters of a permutation group, in an order of our own: by degree, the trivial one first, then as the
+    shared library has them (of Sym(n), from the partition (n) down).  The columns are ConjugacyClasses' where that lists
+    the classes; else they go by the order of their elements, then by length."""
+    if getattr(G, "_marked", False):
+        raise MagmaError("CharacterTable of a quotient group is not supported yet", "'CharacterTable'")
+    from sage_permgroup import AlternatingGroup, PermutationGroup, SymmetricGroup
+    import _magma_groups as _g
+    listed = conjugacy_classes(G)
+    if _m._is_sym(G) or getattr(G, "_symmetric", False):
+        S = SymmetricGroup(G.n)
+    elif G.n > 3 and 2 * _g.order(G) == _math.factorial(G.n):
+        S = AlternatingGroup(G.n)
+    else:
+        S = PermutationGroup([list(g) for g in _g.gens_of(G)], domain=list(range(1, G.n + 1)))
+    if isinstance(listed, _ClassCount):
+        classes = S._classes()
+        columns = sorted(range(len(classes)), key=lambda j: (int(classes[j][0].order()), int(classes[j][1])))
+    else:
+        # (the class of each representative, not its order and size alone: those need not tell two classes apart)
+        columns = [S._class_index(S(list(c[2].images))) for c in listed]
+    n = S._character_data()[0]._cyclotomic_order
+    chars = S.irreducible_characters()
+    if isinstance(S, SymmetricGroup):
+        # (the library's run from the sign's partition to the trivial one's)
+        chars.reverse()
+    chars.sort(key=lambda c: (int(c.degree()), any(x != 1 for x in c)))
+    return _CharacterTable([_Character(c, columns, n) for c in chars])
+
+
+def inner_product(x, y):
+    x._require_same_group(y, "InnerProduct")
+    return _m._qelt(int(x.chi.scalar_product(y.chi)))  # (an element of the rational field, whole as it is)

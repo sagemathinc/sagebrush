@@ -18,6 +18,8 @@
 //! memory outcome; an infallible one traps (handle_alloc_error), and the host
 //! finds the refusal recorded here.
 //!
+//! A module may be asked first (when_full): it can have the host raise the bound (begin) in the middle of a call.
+//!
 //! The bound and the refusal are atomics, not `static mut`: the modules are
 //! single-threaded, so these compile to plain loads and stores, and nothing
 //! but the allocator itself needs an unsafe block.
@@ -28,6 +30,7 @@ use core::ptr::{addr_of, addr_of_mut, null_mut};
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
 use dlmalloc::{Allocator, Dlmalloc};
 use std::alloc::{GlobalAlloc, Layout};
+use std::cell::Cell;
 
 const PAGE: usize = 64 * 1024;
 
@@ -54,6 +57,30 @@ fn refuse(need: usize, size: usize, limit: usize) {
     REFUSAL.need_pages.store(need as u32, Relaxed);
     REFUSAL.size_pages.store(size as u32, Relaxed);
     REFUSAL.limit_pages.store(limit as u32, Relaxed);
+}
+
+thread_local! {
+    static WHEN_FULL: Cell<Option<fn(usize)>> = const { Cell::new(None) };
+}
+
+/// From now on, where the bound refuses an allocation, `more` is asked with the bytes that are missing, and the allocation is tried once
+/// again: `more` may have the bound raised (`begin`).  None: nothing is asked.
+pub fn when_full(more: Option<fn(usize)>) {
+    WHEN_FULL.set(more);
+}
+
+/// An allocation, and once more after `when_full`'s function was asked.  It is asked when the allocator has returned, so
+/// it may allocate, too (then without being asked itself).
+fn asking(get: impl Fn() -> *mut u8) -> *mut u8 {
+    let p = get();
+    let Some(more) = (if p.is_null() { WHEN_FULL.take() } else { None }) else { return p };
+    let pages = |x: &AtomicU32| x.load(Relaxed) as usize;
+    let missing = (pages(&REFUSAL.size_pages) + pages(&REFUSAL.need_pages)).saturating_sub(pages(&REFUSAL.limit_pages));
+    if missing > 0 {
+        more(missing.saturating_mul(PAGE));
+    }
+    WHEN_FULL.set(Some(more));
+    if missing > 0 { get() } else { p }
 }
 
 struct Bounded;
@@ -128,20 +155,21 @@ struct Heap;
 
 // SAFETY: each method forwards to the one dlmalloc instance with the caller's
 // layout, so dlmalloc's malloc/calloc/free/realloc contract is GlobalAlloc's;
-// DL is used on the module's single thread, with no other reference live.
+// DL is used on the module's single thread, with no other reference live (`asking` calls the host between two calls of it).
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Heap {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        (*addr_of_mut!(DL)).malloc(l.size(), l.align())
+        asking(|| unsafe { (*addr_of_mut!(DL)).malloc(l.size(), l.align()) })
     }
     unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
-        (*addr_of_mut!(DL)).calloc(l.size(), l.align())
+        asking(|| unsafe { (*addr_of_mut!(DL)).calloc(l.size(), l.align()) })
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         (*addr_of_mut!(DL)).free(p, l.size(), l.align())
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new_size: usize) -> *mut u8 {
-        (*addr_of_mut!(DL)).realloc(p, l.size(), l.align(), new_size)
+        // (where it returns null, p is as it was)
+        asking(|| unsafe { (*addr_of_mut!(DL)).realloc(p, l.size(), l.align(), new_size) })
     }
 }
 

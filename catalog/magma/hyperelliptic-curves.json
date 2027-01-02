@@ -1,0 +1,65 @@
+[
+  {
+    "name": "HyperellipticCurve",
+    "kind": "function",
+    "signature": "(<RngUPolElt> f) -> CrvHyp",
+    "summary": "The curve y^2 = f(x) over the rationals or a finite field.",
+    "examples": [
+      {
+        "code": "R<x> := PolynomialRing(GF(5)); Type(HyperellipticCurve(x^5-x+1));",
+        "expected": "CrvHyp\n"
+      }
+    ],
+    "differs": [
+      "Over finite fields, use odd characteristic and a squarefree polynomial of odd degree at least three. The two-polynomial form is unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "hyperelliptic curves"
+    ]
+  },
+  {
+    "name": "Genus",
+    "kind": "function",
+    "signature": "(<CrvHyp> C) -> RngIntElt",
+    "summary": "The genus of a smooth hyperelliptic curve of odd degree over a finite field of odd characteristic.",
+    "examples": [
+      {
+        "code": "R<x> := PolynomialRing(GF(5)); Genus(HyperellipticCurve(x^5-x+1));",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Only the supported finite-field models are available."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "hyperelliptic curves"
+    ]
+  },
+  {
+    "name": "Points",
+    "aliases": [
+      "RationalPoints"
+    ],
+    "kind": "function",
+    "signature": "(<CrvHyp> C) -> SetIndx",
+    "summary": "The base-field points of a smooth odd-degree hyperelliptic curve over a finite field of odd characteristic.",
+    "examples": [
+      {
+        "code": "R<x> := PolynomialRing(GF(5)); C := HyperellipticCurve(x^5-x+1); #Points(C);",
+        "expected": "11\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush lists infinity first, then affine points in its own field and root order. Only the one-argument form is supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "hyperelliptic curves"
+    ]
+  }
+]

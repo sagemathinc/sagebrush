@@ -1,16 +1,12 @@
 //! rewritten from public sources: Holt, Eick and O'Brien, Handbook of
 //! Computational Group Theory, chapters 4 and 7; Seress, Permutation Group
 //! Algorithms, chapter 4; Sage 10.10 printed answers.
+use crate::memory::{reserve, Reservation};
 use crate::{Group, Perm, Rng};
 use num_traits::{One, ToPrimitive, Zero};
 use sagebrush_bigint::BigInt;
 use sagebrush_interrupt::check;
-use sagebrush_ledger::Reservation;
 use std::collections::{BTreeMap, HashSet};
-
-fn reserve(what: &str, bytes: u64) -> Result<Reservation, String> {
-    sagebrush_ledger::reserve(what, bytes).map_err(|e| e.to_string())
-}
 
 // Move the base along cycles, without building another stabilizer chain.
 // At each level choose an image which follows a point already placed.
@@ -131,6 +127,12 @@ impl Constraint<'_> {
 
 // Postcomposition by a solution fixing the previous images
 // permutes the branches at this node. Recompute those orbits on growth.
+//
+// The first branch at every level keeps the base point, so the search first
+// goes down the identity's path, and on its way back up from level i + 1 has
+// found all solutions that fix b_0, ..., b_i.  Those that fix b_0, ..., b_(i-1)
+// and take b_i to c are one coset of that subgroup: off the path the first
+// solution ends the search of its branch.
 struct Search<'a> {
     g: &'a Group,
     base: Vec<u32>,
@@ -140,21 +142,24 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
+    /// On the identity's path a solution joins the subgroup known and the
+    /// search goes on; elsewhere it is handed up.
+    fn keep(&mut self, found: Option<Perm>, on_path: bool) -> Result<Option<Perm>, String> {
+        let Some(t) = found.as_ref().filter(|_| on_path) else { return Ok(found) };
+        if !self.known.contains(t) {
+            let mut gens = self.known.gens.clone();
+            gens.push(t.clone());
+            self.known = Group::with_base(self.g.n, gens, &self.base)?;
+        }
+        Ok(None)
+    }
+
     fn visit(&mut self, depth: usize, t: &Perm) -> Result<Option<Perm>, String> {
         check();
         let Some(l) = self.g.chain.levels.get(depth) else {
-            if self.test.accepts(t) {
-                if self.first {
-                    return Ok(Some(t.clone()));
-                }
-                if !self.known.contains(t) {
-                    let mut gens = self.known.gens.clone();
-                    gens.push(t.clone());
-                    self.known = Group::with_base(self.g.n, gens, &self.base)?;
-                }
-            }
-            return Ok(None);
+            return Ok((self.test.accepts(t) && (self.first || !t.is_identity())).then(|| t.clone()));
         };
+        let on_path = !self.first && t.is_identity();
         // A previously mapped point in this cycle forces the next
         // image. Solve for the transversal before walking its orbit.
         if let Constraint::Edges(_, y, c, _) = &self.test {
@@ -172,7 +177,8 @@ impl Search<'_> {
                             u,
                             depth + 1 == self.base.len(),
                         ) {
-                            return self.visit(depth + 1, &u.mul(t));
+                            let found = self.visit(depth + 1, &u.mul(t))?;
+                            return self.keep(found, on_path);
                         }
                     }
                     return Ok(None);
@@ -193,7 +199,8 @@ impl Search<'_> {
                 .test
                 .partial(&self.base[..=depth], t, u, depth + 1 == self.base.len())
             {
-                if let Some(z) = self.visit(depth + 1, &u.mul(t))? {
+                let found = self.visit(depth + 1, &u.mul(t))?;
+                if let Some(z) = self.keep(found, on_path)? {
                     return Ok(Some(z));
                 }
             }
@@ -251,14 +258,14 @@ fn transport(g: &Group, x: &Perm, y: &Perm, first: bool) -> Result<Vec<Perm>, St
     Ok(gens.iter().map(|p| p.conj(&change)).collect())
 }
 
-fn central(g: &Group, x: &Perm) -> Result<Vec<Perm>, String> {
+pub(crate) fn central(g: &Group, x: &Perm) -> Result<Vec<Perm>, String> {
     if g.gens.iter().all(|p| p.mul(x) == x.mul(p)) {
         return Ok(g.gens.clone());
     }
     transport(g, x, x, false)
 }
 
-fn natural_action(g: &Group, order: &BigInt) -> Option<(bool, BigInt)> {
+pub(crate) fn natural_action(g: &Group, order: &BigInt) -> Option<(bool, BigInt)> {
     let twice = order + order;
     let mut factorial = BigInt::one();
     for i in 2..=g.n {
@@ -390,7 +397,7 @@ pub fn stabilizing(g: &Group, h: &Group, normalize: bool) -> Result<Vec<Perm>, S
     Ok(out)
 }
 
-fn stabilizer_gens(g: &Group, h: &Group, normalize: bool) -> Result<Vec<Perm>, String> {
+pub(crate) fn stabilizer_gens(g: &Group, h: &Group, normalize: bool) -> Result<Vec<Perm>, String> {
     if normalize && g.is_normal(h) {
         return Ok(g.gens.clone());
     }

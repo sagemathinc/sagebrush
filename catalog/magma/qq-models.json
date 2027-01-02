@@ -1,0 +1,42 @@
+[
+  {
+    "name": "TwoTorsionSubgroup",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> GrpAb",
+    "summary": "The abstract group of rational points killed by 2, found from the roots of the two-division polynomial.",
+    "examples": [
+      {
+        "code": "#TwoTorsionSubgroup(EllipticCurve([-9,0]));",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Only one elliptic curve over the rationals is accepted. The embedding map is unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsMinimalModel",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> BoolElt",
+    "summary": "Whether an integral Weierstrass equation over the rationals has minimal discriminant at every prime.",
+    "examples": [
+      {
+        "code": "IsMinimalModel(EllipticCurve([-81,0]));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only a single integral equation over the rationals is accepted. A prime argument is unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  }
+]

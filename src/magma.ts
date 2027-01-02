@@ -268,19 +268,58 @@ export const PY_BUILTINS = new Set(("ArithmeticError AssertionError AttributeErr
  * any name that ends in "_", so that no two Magma names meet (list is list_, list_ is list__); a Python name that
  * ends in "_" is a Magma name with one "_" more. */
 export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.startsWith("_m") || /^__/.test(s) || s.endsWith("_") ? s + "_" : s);
+/** lib/_magma.py's _PIECES: a line for each of its modules, with a line of comment between two. */
+const PIECES = [
+  // 1. Making matrices and taking them apart
+  "RemoveRowColumn DiagonalJoin Rows Diagonal ElementToSequence ReverseRows RowSequence Row RowSubmatrix ColumnSubmatrix ExtractBlock KroneckerProduct TensorProduct",
+  // 2. Questions about a matrix and its entries
+  "IsDiagonal IsUpperTriangular IsLowerTriangular IsScalar IsSingular IsInvertible IsUnipotent HasFiniteOrder IsPositiveDefinite Weight DotProduct Density",
+  // 3. Kernels, images and linear systems
+  "NullspaceMatrix",
+  // 4. Integer matrices
+  "",
+  // 5. Canonical forms over a field
+  "Eigenvalues FactoredCharacteristicPolynomial Eigenspace JordanForm",
+  // 6. Sparse matrices and matrix algebras
+  "",
+  "RemoveZeroRows NumberOfNonZeroEntries Pfaffian",
+  // 7. Sequences and sets
+  "Rotate Undefine IsComplete IsNull IsDisjoint ExtractRep IndexedSetToSequence Isetseq SetToIndexedSet SequenceToMultiset SetToMultiset MultisetToSet Seqlist ChangeUniverse CanChangeUniverse Partition IsSubsequence Subsequences",
+  // 8. Rings, residues and symbols
+  "Modorder Modsqrt IsCoercible RationalReconstruction PrimitiveRoot LegendreSymbol JacobiSymbol KroneckerSymbol CarmichaelLambda Modulus Category IsCommutative IsField IsEuclideanDomain IsDomain IsPID IsUFD IsZeroDivisor IsFinite ModByPowerOf2",
+  // 9. Integers
+  "ContinuedFraction Convergents FactorizationToInteger Facint IsPower Iroot IsIntegral IsSquarefree Squarefree PrimeBasis ExactQuotient BestApproximation Conjugate AbsoluteValue ShiftLeft ShiftRight BitwiseAnd BitwiseOr BitwiseXor Ilog2 Ilog IsCoprime",
+  // 10. Counting numbers
+  "Partitions NumberOfPartitions Bernoulli BernoulliNumber Multinomial StirlingFirst StirlingSecond EulerianNumber Catalan Bell HarmonicNumber",
+  // F. Permutation groups
+  "Centralizer IsSpecial IsExtraSpecial IsSharplyTransitive",
+  // Strings, sets and integers
+  "IntegerToSequence SequenceToInteger Lucas TupleToList Tuplist Isetset",
+  "RootNumber AnalyticRank HasComplexMultiplication IsPartition NumberOfStandardTableaux",
+  // A. Real functions and complex components
+  "Sin Cos Tan Sec Cosec Cot Arcsin Arccos Arctan Sinh Cosh Tanh Argsinh Argcosh Argtanh Erf Erfc AGM Re Im GetDefaultRealField",
+  "AbsoluteDegree AbsoluteDiscriminant IsTotallyReal EquationOrder RamificationDegree InertiaDegree IsRamified IsUnramified IsTotallyRamified IsInert IsSplit",
+  // 11. Finite fields
+  "AbsoluteTrace AbsoluteNorm Frobenius IsPrimeField One IsIdempotent",
+  // E. Linear codes
+  "LinearCode Dual Length MinimumDistance MinimumWeight IsSelfDual IsSelfOrthogonal IsMDS",
+  // Precision and series
+  "AbsolutePrecision RelativePrecision Reversion Composition",
+].join(" ");
 /** The intrinsics whose errors Magma points at the "(" of the failing call
  * (lib/_magma.py's _CALL_POS_NAMES, which a test keeps equal): their calls
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove " +
-  "AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure " +
+export const CALL_POS = new Set((PIECES + " " + "SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove " +
+  "GL GeneralLinearGroup SL SpecialLinearGroup AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure " +
   "DerivedLength DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect " +
   "IsRegular IsSemiregular IsSimple IsSoluble IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal " +
+  "ChiefSeries CompositionSeries FittingSubgroup FrattiniSubgroup MinimalNormalSubgroups pCore Radical Socle SolubleRadical SolvableRadical Sylow UpperCentralSeries " +
   "SolubleResidual Transitivity Transversal WreathProduct Exponent FactoredOrder IsNilpotent Rep Representative Support " +
   "AbelianInvariants BaseChange BaseExtend bInvariants cInvariants Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing " +
   "aInvariants jInvariant " +
-  "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed Exclude Random " +
+  "BadPrimes CharacterTable DerivedGroup Genus HammingCode InnerProduct MinimalModel WeightDistribution Alt Append Center ChangeRing CharacteristicPolynomial Classes Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed Exclude Random " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo Remove " +
   "Coefficient Exp Pi Precision " +
@@ -288,12 +327,12 @@ export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose AssociativeArr
   "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
   "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin " +
-  "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent " +
+  "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint IsConsistent " +
   "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup NumberOfClasses Nclasses Evaluate NumberField IsSquare IsUnit Sqrt" +
   " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition " +
   "Sort ParallelSort Prune Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn " +
   "LeadingMonomial Content PrimitivePart ContentAndPrimitivePart Contpp HasRoot IsMonic Reductum TrailingTerm TrailingCoefficient Exponents Support SquarefreePart IsDivisibleBy " +
-  "Interpolation ChebyshevT ChebyshevFirst ChebyshevU ChebyshevSecond HermitePolynomial LegendrePolynomial LaguerrePolynomial GegenbauerPolynomial BernoulliPolynomial DicksonFirst DicksonSecond CyclotomicPolynomial SwinnertonDyerPolynomial BaseRing CoefficientRing Denominator Terms Monomials Degree").split(" "));
+  "Interpolation ChebyshevT ChebyshevFirst ChebyshevU ChebyshevSecond HermitePolynomial LegendrePolynomial LaguerrePolynomial GegenbauerPolynomial BernoulliPolynomial DicksonFirst DicksonSecond CyclotomicPolynomial SwinnertonDyerPolynomial BaseRing CoefficientRing Denominator Terms Monomials Degree").split(" ").filter((w) => w));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -3452,6 +3491,23 @@ class Parser {
       }
       this.i = start; this.witnessDepths.length = startW; this.uses.length = startU;
     }
+    if (t.v === "MatrixGroup") {
+      const start = this.i, startW = this.witnessDepths.length, startU = this.uses.length;
+      const n = this.expr();
+      if (this.eat(",")) {
+        const K = this.expr();
+        if (this.eat("|")) {
+          const gens: string[] = [], list = this.listStart(gens);
+          if (!this.at(">") && !this.at(":")) {
+            do {
+              gens.push(this.expr(list));
+            } while (this.eat(","));
+          }
+          if (this.eat(">")) return this.firstValue(`_m._matrix_group(${n}, ${K}, [${gens.join(", ")}], (${lt.line}, ${lt.col}))`);
+        }
+      }
+      this.i = start; this.witnessDepths.length = startW; this.uses.length = startU;
+    }
     if (["PermutationGroup", "sub", "quo", "ideal", "elt"].includes(t.v)) {
       // These all take a parent (or degree) and a list of generators or entries.
       const start = this.i, startW = this.witnessDepths.length, startU = this.uses.length;
@@ -3588,7 +3644,7 @@ class Parser {
    * builds a collection (not a quantifier's test), so that x, y in S
    * without a condition admits #S^2 elements before iterating
    * (HARD-FCC-1). */
-  comprehension(start: ItemList, head: string, close: string, collect = false): { head: string; loops: string; cond: string | null } {
+  comprehension(start: ItemList, head: string, close: string, collect = false, ordered = true): { head: string; loops: string; cond: string | null } {
     const h0 = start.uses, w0 = start.witnesses;
     const h1 = this.uses.length, w1 = this.witnessDepths.length, d0 = this.hoisted[this.hoisted.length - 1].length;
     const loops: ((cond: boolean) => string)[] = [];
@@ -3676,16 +3732,17 @@ class Parser {
       for (let k = d0; k < defs.length; k++) defs[k] = this.resolveUses(defs[k], r0, this.uses.length);
       this.uses.length = r0;
     }
+    const iter = ordered ? "_iter" : "_iter_set";  // (a set or a yes/no answer doesn't show the order)
     for (const { vars: names, positions, set } of clauses) {
       const vars = names.map((v) => renamed.get(v) ?? v);
       // x, y in S: each over S (evaluated once), x the outer loop, as
       // Magma does ([ <a, b> : a, b in [1..2] ] is <1,1>, <1,2>, <2,1>, <2,2>)
-      if (vars.length === 1) loops.push(() => `for ${vars[0]} in _m._iter(${set}, ${positions[0]})`);
+      if (vars.length === 1) loops.push(() => `for ${vars[0]} in _m.${iter}(${set}, ${positions[0]})`);
       else {
         const t = this.fresh();
         const k = vars.length;
         loops.push((cond) => [`for ${t} in (${collect && !cond ? `_m._admit_power(${set}, ${k})` : set},)`,
-          ...vars.map((v, i) => `for ${v} in _m._iter(${t}, ${positions[i]})`)].join(" "));
+          ...vars.map((v, i) => `for ${v} in _m.${iter}(${t}, ${positions[i]})`)].join(" "));
       }
     }
     const c0 = this.uses.length, wc = this.witnessDepths.length;
@@ -3739,7 +3796,7 @@ class Parser {
     this.expect("{");
     const list = this.listStart([]), first = this.expr();
     this.expect(":");
-    const { head, loops, cond } = this.comprehension(list, first, "}");
+    const { head, loops, cond } = this.comprehension(list, first, "}", false, wit.length > 0);
     const test = cond ? `_m._bool(${cond})` : "True";
     if (!wit.length) return `${kw === "exists" ? "any" : "all"}(${test} ${loops})`;
     // the first witness (in a 1-tuple, so that any value is one), assigned
@@ -3840,7 +3897,7 @@ class Parser {
     if (this.eat(":")) {
       // [ e : x in S, y in T | cond ]
       // (its elements through one bounded collector (HARD-FCC-1))
-      const { head, loops, cond } = this.comprehension(list, first, close, true);
+      const { head, loops, cond } = this.comprehension(list, first, close, true, open === "[" || open === "{@");
       if (universe !== "None") {
         const tail = `${loops}${cond ? ` if _m._bool(${cond})` : ""}`;
         return this.inUniverse(ctor, universe, `_m._collect((_m._in_ctx(${head}) ${tail}))`, `_m._collect((${head} ${tail}))`, open, ot, w0, depth, true);
@@ -3957,7 +4014,7 @@ interface ChainMark {
 
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
-const IN_PLACE = new Set("Append AssignNames ChangeUniverse ExtractRep Insert Remove Reverse Rotate Undefine".split(" "));
+const IN_PLACE = new Set("Append AssignNames ChangeUniverse Insert Remove Reverse Rotate Undefine".split(" "));
 /** The place in toks of the variable whose part S[i], S[i]`f, r``k, r``(e)[i], ... ends at toks[k]. */
 function pathHead(toks: Tok[], k: number): number {
   for (;;) {

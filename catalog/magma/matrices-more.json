@@ -1,0 +1,64 @@
+[
+  {
+    "name": "RemoveZeroRows",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "Keep the nonzero rows in their original order.",
+    "examples": [
+      {
+        "code": "RemoveZeroRows(Matrix(3,2,[3,0,0,0,1,2]));",
+        "expected": "[3 0]\n[1 2]\n"
+      }
+    ],
+    "differs": [
+      "Dense matrices over the integers, rationals or finite fields.",
+      "At least one nonzero row is required."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "NumberOfNonZeroEntries",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> RngIntElt",
+    "summary": "Count the entries of a matrix that are nonzero in its base ring.",
+    "examples": [
+      {
+        "code": "NumberOfNonZeroEntries(Matrix(GF(5),2,2,[1,5,0,3]));",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Dense matrices over the integers, rationals or finite fields."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Pfaffian",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> RngElt",
+    "summary": "Compute the Pfaffian of an alternating matrix.",
+    "examples": [
+      {
+        "code": "Pfaffian(Matrix(2,2,[0,-7,7,0]));",
+        "expected": "-7\n"
+      }
+    ],
+    "differs": [
+      "Dense matrices over the integers, rationals or finite fields.",
+      "Only nonempty alternating matrices of even size."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  }
+]

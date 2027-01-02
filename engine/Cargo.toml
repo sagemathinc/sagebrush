@@ -122,6 +122,9 @@ members = [
     # graphcore
     "algos-graphcore",
     "algo-graphcore-graph-core",
+    # groups
+    "algos-groups",
+    "algo-groups-permutations",
     # hazards
     "algos-hazards",
     # hulls

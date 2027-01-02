@@ -18,6 +18,71 @@
     ]
   },
   {
+    "name": "CharacterTable",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> SeqEnum",
+    "summary": "The ordinary character table of a permutation group: the sequence of its irreducible characters.",
+    "doc": "The order is Sagebrush's own: rows by increasing degree, the trivial character first; columns as ConjugacyClasses lists the classes, and where it only counts them, by the order of their elements, then by length. x(g) is the value of the character x at g.",
+    "examples": [
+      {
+        "code": "#CharacterTable(Sym(4));",
+        "expected": "5\n"
+      },
+      {
+        "code": "T := CharacterTable(DihedralGroup(5)); [Degree(x) : x in T]; T[3](DihedralGroup(5)!(2,5)(3,4));",
+        "expected": "[ 1, 1, 2, 2 ]\n0\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush chooses its own layout and order of the rows and columns: a row a line, without Magma's heading, power maps and symbols for irrational values. A quotient group is refused. The values are in one cyclotomic field; where Magma mode has none of that degree (above 24), each character's values are in the least field that has them, or if that is too large too, each value."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Degree",
+    "kind": "function",
+    "signature": "(<AlgChtrElt> x) -> RngIntElt",
+    "summary": "The value of a character on the identity element.",
+    "examples": [
+      {
+        "code": "T := CharacterTable(Sym(3)); [Degree(c) : c in T];",
+        "expected": "[ 1, 1, 2 ]\n"
+      }
+    ],
+    "differs": [
+      "Only the characters of CharacterTable, their sums, products and nonnegative powers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "InnerProduct",
+    "kind": "function",
+    "signature": "(<AlgChtrElt> x, <AlgChtrElt> y) -> FldRatElt",
+    "summary": "The inner product of two characters of the same group. Use a power or product for a tensor character.",
+    "examples": [
+      {
+        "code": "T := CharacterTable(Sym(3)); InnerProduct(T[3]^2, T[3]);",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Only the characters of CharacterTable, their sums, tensor products and nonnegative powers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
     "name": "CycleStructure",
     "kind": "function",
     "signature": "(<GrpPermElt> g) -> [ <RngIntElt, RngIntElt> ]",
@@ -468,6 +533,246 @@
       {
         "code": "[ #H : H in LowerCentralSeries(DihedralGroup(8)) ];",
         "expected": "[ 16, 4, 2, 1 ]\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "ChiefSeries",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> [ GrpPerm ]",
+    "summary": "A chief series of a permutation group: normal subgroups from G down to 1 with no normal subgroup of G between two neighbours.",
+    "examples": [
+      {
+        "code": "[ #H : H in ChiefSeries(Sym(4)) ];",
+        "expected": "[ 24, 12, 4, 1 ]\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own, and so is the choice among several such series."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "CompositionSeries",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> [ GrpPerm ]",
+    "summary": "A composition series of a permutation group, from G down to 1: each is normal in the one before, with a simple quotient.",
+    "examples": [
+      {
+        "code": "[ #H : H in CompositionSeries(Sym(4)) ];",
+        "expected": "[ 24, 12, 4, 2, 1 ]\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own, and so is the choice among several such series."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "FittingSubgroup",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The largest nilpotent normal subgroup of a permutation group.",
+    "examples": [
+      {
+        "code": "#FittingSubgroup(Sym(4));",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "FrattiniSubgroup",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The intersection of the maximal subgroups of a permutation group.",
+    "examples": [
+      {
+        "code": "#FrattiniSubgroup(DihedralGroup(8));",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "MinimalNormalSubgroups",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> [ GrpPerm ]",
+    "summary": "The minimal normal subgroups of a permutation group.",
+    "examples": [
+      {
+        "code": "[ #H : H in MinimalNormalSubgroups(Sym(4)) ];",
+        "expected": "[ 4 ]\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "pCore",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <RngIntElt> p) -> GrpPerm",
+    "summary": "The largest normal p-subgroup of a permutation group, p a prime.",
+    "examples": [
+      {
+        "code": "#pCore(Sym(4), 2);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Radical",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The largest soluble normal subgroup of a permutation group; the same as SolubleRadical.",
+    "examples": [
+      {
+        "code": "#Radical(Sym(5));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Socle",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The subgroup generated by the minimal normal subgroups of a permutation group.",
+    "examples": [
+      {
+        "code": "#Socle(PermutationGroup<10 | (1,2,3,4,5), (1,2,3), (6,7,8,9,10), (6,7,8)>);",
+        "expected": "3600\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "SolubleRadical",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The largest soluble normal subgroup of a permutation group.",
+    "examples": [
+      {
+        "code": "#SolubleRadical(Sym(4));",
+        "expected": "24\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "SolvableRadical",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> GrpPerm",
+    "summary": "The largest soluble normal subgroup of a permutation group; the same as SolubleRadical.",
+    "examples": [
+      {
+        "code": "#SolvableRadical(Sym(4));",
+        "expected": "24\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own (the same group as Magma's, other generators)."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "Sylow",
+    "kind": "function",
+    "signature": "(<GrpPerm> G, <RngIntElt> p) -> GrpPerm",
+    "summary": "A Sylow p-subgroup of a permutation group; the same as SylowSubgroup.",
+    "examples": [
+      {
+        "code": "#Sylow(Sym(9), 2);",
+        "expected": "128\n"
+      }
+    ],
+    "differs": [
+      "A computed subgroup's generators are Sagebrush's own, and so is the choice among conjugate subgroups."
+    ],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "UpperCentralSeries",
+    "kind": "function",
+    "signature": "(<GrpPerm> G) -> [ GrpPerm ]",
+    "summary": "The upper central series of a permutation group, from 1 up: each is the center modulo the one before.",
+    "examples": [
+      {
+        "code": "[ #H : H in UpperCentralSeries(DihedralGroup(8)) ];",
+        "expected": "[ 1, 2, 4, 16 ]\n"
       }
     ],
     "differs": [

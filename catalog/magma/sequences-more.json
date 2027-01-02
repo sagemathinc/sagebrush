@@ -1,0 +1,362 @@
+[
+  {
+    "name": "Rotate",
+    "kind": "function",
+    "signature": "(S, k) -> SeqEnum",
+    "summary": "Shift a sequence cyclically by k positions, right for positive k and left for negative k. Rotate(~S, k) updates S.",
+    "examples": [
+      {
+        "code": "Rotate([15,4,3,8],1);",
+        "expected": "[ 8, 15, 4, 3 ]\n"
+      }
+    ],
+    "differs": [
+      "Takes complete sequences and integer shifts."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Undefine",
+    "kind": "function",
+    "signature": "(S, i) -> SeqEnum",
+    "summary": "Clear position i in a copy, trimming undefined positions at the end. Undefine(~S, i) updates S.",
+    "examples": [
+      {
+        "code": "s := [11,6,8]; Undefine(s,3); #s;",
+        "expected": "[ 11, 6 ]\n3\n"
+      }
+    ],
+    "differs": [
+      "Takes ordinary sequences and ranges with positive indices."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "IsComplete",
+    "kind": "function",
+    "signature": "(S) -> BoolElt",
+    "summary": "Test whether every position in a sequence is defined.",
+    "examples": [
+      {
+        "code": "s := [9,5,8]; Undefine(~s,1); IsComplete(s);",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Takes ordinary sequences and ranges."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "IsNull",
+    "kind": "function",
+    "signature": "(S) -> BoolElt",
+    "summary": "Test a sequence or set for the empty value with no universe.",
+    "examples": [
+      {
+        "code": "IsNull({Integers() | });",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "An empty collection whose universe information was lost is not supported yet."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "IsDisjoint",
+    "kind": "function",
+    "signature": "(S, T) -> BoolElt",
+    "summary": "Test whether two sets have an empty intersection.",
+    "examples": [
+      {
+        "code": "IsDisjoint({3,7},{8,9});",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Takes two ordinary sets or two indexed sets."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "ExtractRep",
+    "kind": "procedure",
+    "signature": "(~S, ~x)",
+    "summary": "Remove one representative from a nonempty set S and store it in x.",
+    "examples": [
+      {
+        "code": "s := {23}; ExtractRep(~s,~x); x;",
+        "expected": "23\n"
+      }
+    ],
+    "differs": [
+      "Takes two variables and an ordinary set. The choice from several members can depend on enumeration order."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "IndexedSetToSequence",
+    "kind": "function",
+    "signature": "(S) -> SeqEnum",
+    "summary": "Read an indexed set in index order.",
+    "examples": [
+      {
+        "code": "IndexedSetToSequence({@ 8,3,5 @});",
+        "expected": "[ 8, 3, 5 ]\n"
+      }
+    ],
+    "differs": [
+      "Takes ordinary indexed sets."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Isetseq",
+    "kind": "function",
+    "signature": "(S) -> SeqEnum",
+    "summary": "Convert an indexed set to a sequence in index order.",
+    "examples": [
+      {
+        "code": "Isetseq({@ 11,6 @});",
+        "expected": "[ 11, 6 ]\n"
+      }
+    ],
+    "differs": [
+      "Takes ordinary indexed sets."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "SetToIndexedSet",
+    "kind": "function",
+    "signature": "(S) -> SetIndx",
+    "summary": "Give the members of a set indices in enumeration order.",
+    "examples": [
+      {
+        "code": "SetToIndexedSet({@ 6,3 @});",
+        "expected": "{@ 6, 3 @}\n"
+      }
+    ],
+    "differs": [
+      "Uses Sagebrush's set order for ordinary sets."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "SequenceToMultiset",
+    "kind": "function",
+    "signature": "(S) -> SetMulti",
+    "summary": "Count each occurrence of each entry in a sequence.",
+    "examples": [
+      {
+        "code": "SequenceToMultiset([8,6,8]);",
+        "expected": "{* 6, 8^^2 *}\n"
+      }
+    ],
+    "differs": [
+      "Requires a complete sequence."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "SetToMultiset",
+    "kind": "function",
+    "signature": "(S) -> SetMulti",
+    "summary": "Make a multiset from a set or a complete sequence.",
+    "examples": [
+      {
+        "code": "SetToMultiset({@ 8,6 @});",
+        "expected": "{* 6, 8 *}\n"
+      }
+    ],
+    "differs": [
+      "Takes ordinary sets, indexed sets and complete sequences."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "MultisetToSet",
+    "kind": "function",
+    "signature": "(S) -> SetEnum",
+    "summary": "Keep each distinct member of a multiset once.",
+    "examples": [
+      {
+        "code": "MultisetToSet({* 7,6,6 *});",
+        "expected": "{ 6, 7 }\n"
+      }
+    ],
+    "differs": [
+      "Takes finite enumerated multisets."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Seqlist",
+    "kind": "function",
+    "signature": "(S) -> List",
+    "summary": "Copy the elements of a sequence into a list in the same order.",
+    "examples": [
+      {
+        "code": "Seqlist([3,6]);",
+        "expected": "[* 3, 6 *]\n"
+      }
+    ],
+    "differs": [
+      "Requires a complete sequence."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "ChangeUniverse",
+    "kind": "function",
+    "signature": "(S, R) -> collection",
+    "summary": "Convert the entries to the rational field. ChangeUniverse(~S, R) updates S.",
+    "examples": [
+      {
+        "code": "s := ChangeUniverse([8,9],Rationals()); Type(s[1]);",
+        "expected": "FldRatElt\n"
+      }
+    ],
+    "differs": [
+      "Takes ordinary sets and complete sequences of integers or rationals."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "CanChangeUniverse",
+    "kind": "function",
+    "signature": "(S, R) -> BoolElt, collection",
+    "summary": "Test conversion to the rational field and return the converted collection on success.",
+    "examples": [
+      {
+        "code": "CanChangeUniverse([6,8],Rationals());",
+        "expected": "true [ 6, 8 ]\n"
+      }
+    ],
+    "differs": [
+      "Supports conversion to the rational field and detects nonintegral rational entries in sequences tested against the integers."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Partition",
+    "kind": "function",
+    "signature": "(S, k) -> SeqEnum",
+    "summary": "Split a nonempty sequence into successive blocks of k entries.",
+    "examples": [
+      {
+        "code": "Partition([3,8,11,14,1,5],2)[2];",
+        "expected": "[ 11, 14 ]\n"
+      }
+    ],
+    "differs": [
+      "Requires a complete sequence and a positive block size that divides the length."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "IsSubsequence",
+    "kind": "function",
+    "signature": "(S, T) -> BoolElt",
+    "summary": "Test whether S is a subsequence of T. Supports equal sequences and a longer first argument.",
+    "examples": [
+      {
+        "code": "IsSubsequence([12,5,9],[12,5]);",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Requires complete sequences. A shorter first argument or different entries at equal length are not supported yet."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Subsequences",
+    "kind": "function",
+    "signature": "(S, k) -> SetEnum",
+    "summary": "Form the set of length-k sequences with entries drawn from S, allowing repetition.",
+    "examples": [
+      {
+        "code": "#Subsequences({6,7,8},2);",
+        "expected": "9\n"
+      }
+    ],
+    "differs": [
+      "Takes an ordinary set and a nonnegative length. The order of printing the set may differ."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  }
+]

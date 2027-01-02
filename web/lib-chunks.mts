@@ -192,10 +192,12 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (/^_matlab/.test(top)) return "matlab-more";
   if (top === "_magma_assoc") return "magma-everyday";
   if (top === "_magma_curves") return "magma-curves";
-  if (top === "_magma_groups_more") return "magma-groups";
+  if (top === "_magma_groups_more" || top === "_magma_matgroups") return "magma-groups";
   // (rational functions with the parts and families of polynomials; and Sort with the row and column operations: a
   // group each, so that magma-more's other users don't fetch them)
   if (/^_magma_(ratfun|polyparts|polyfamilies)$/.test(top)) return "magma-polys";
+  if (/^_magma_mat_/.test(top)) return "magma-mat";
+  if (/^_magma_(num|seq)_/.test(top)) return "magma-num";
   if (top === "_magma_inplace") return "magma-inplace";
   if (/^_magma/.test(top)) return "magma-more";
   // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,

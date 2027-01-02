@@ -1,0 +1,30 @@
+{
+ "lib/_magma_num_counts.py :: Multinomial :: _unsupported(\"Multinomial\", \"with a single count or a zero total\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_counts.py :: Multinomial :: _unsupported(\"Multinomial\", \"with noninteger counts\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_counts.py :: Multinomial :: _unsupported(\"Multinomial\", \"without a sequence of counts\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_counts.py :: Partitions :: _unsupported(\"Partitions\", \"with a negative number of parts\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_counts.py :: _bernoulli :: _unsupported(name, \"at this negative index\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_counts.py :: _integer :: _unsupported(name, \"with a noninteger argument\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_num_counts.py :: _unsupported :: def _unsupported(name, form): #0": {
+  "class": "none",
+  "owner": "Magma compatibility"
+ }
+}

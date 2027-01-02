@@ -1,0 +1,442 @@
+[
+  {
+    "name": "ContinuedFraction",
+    "kind": "function",
+    "signature": "(<FldRatElt> x) -> SeqEnum",
+    "summary": "The partial quotients of a nonnegative rational number.",
+    "examples": [
+      {
+        "code": "ContinuedFraction(37/11);",
+        "expected": "[ 3, 2, 1, 3 ]\n"
+      }
+    ],
+    "differs": [
+      "Only nonnegative rational numbers and integers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Convergents",
+    "kind": "function",
+    "signature": "(<SeqEnum> q) -> Mtrx",
+    "summary": "The last two convergents as columns of numerators and denominators, most recent first.",
+    "examples": [
+      {
+        "code": "Convergents(ContinuedFraction(8/5));",
+        "expected": "[8 3]\n[5 2]\n"
+      }
+    ],
+    "differs": [
+      "Supply a nonempty sequence of positive integer quotients. The first quotient can also be zero."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "FactorizationToInteger",
+    "kind": "function",
+    "signature": "(<RngIntEltFact> F) -> RngIntElt",
+    "summary": "The product of the prime powers of an integer factorization, without the sign.",
+    "examples": [
+      {
+        "code": "FactorizationToInteger(Factorization(147));",
+        "expected": "147\n"
+      }
+    ],
+    "differs": [
+      "Only integer factorizations are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Facint",
+    "kind": "function",
+    "signature": "(<RngIntEltFact> F) -> RngIntElt",
+    "summary": "Reconstruct the absolute value from an integer factorization.",
+    "examples": [
+      {
+        "code": "Facint(Factorization(242));",
+        "expected": "242\n"
+      }
+    ],
+    "differs": [
+      "Only integer factorizations are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "IsPower",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> BoolElt, RngIntElt, RngIntElt",
+    "summary": "Test an integer at least two for a perfect power and return its base and exponent when unique.",
+    "examples": [
+      {
+        "code": "IsPower(343);",
+        "expected": "true 7 3\n"
+      }
+    ],
+    "differs": [
+      "Multiple possible exponents and positive results with an explicit exponent are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Iroot",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> RngIntElt",
+    "summary": "The largest integer whose k-th power is at most n, for n nonnegative and k at least two.",
+    "examples": [
+      {
+        "code": "Iroot(126,3);",
+        "expected": "5\n"
+      }
+    ],
+    "differs": [
+      "Negative radicands are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "IsIntegral",
+    "kind": "function",
+    "signature": "(<FldRatElt> x) -> BoolElt",
+    "summary": "Whether a rational number is an integer.",
+    "examples": [
+      {
+        "code": "IsIntegral(13/8);",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Integers and nonintegral rational numbers are supported. Rational field elements with denominator one are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "IsSquarefree",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> BoolElt",
+    "summary": "Whether no prime square divides the integer n.",
+    "examples": [
+      {
+        "code": "IsSquarefree(42);",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only integers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Squarefree",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt, RngIntElt",
+    "summary": "Return s and m with n equal to s times m squared, s squarefree and m positive.",
+    "examples": [
+      {
+        "code": "Squarefree(150);",
+        "expected": "6 5\n"
+      }
+    ],
+    "differs": [
+      "Only positive integers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "PrimeBasis",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> SeqEnum",
+    "summary": "The distinct prime divisors of an integer of absolute value at least two, in increasing order.",
+    "examples": [
+      {
+        "code": "PrimeBasis(539);",
+        "expected": "[ 7, 11 ]\n"
+      }
+    ],
+    "differs": [
+      "Zero and units are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "ExactQuotient",
+    "kind": "function",
+    "signature": "(<RngIntElt> x, <RngIntElt> n) -> RngIntElt",
+    "summary": "Divide by an integer, requiring exact divisibility for integer dividends.",
+    "examples": [
+      {
+        "code": "ExactQuotient(391,17);",
+        "expected": "23\n"
+      }
+    ],
+    "differs": [
+      "The dividend may also be rational. The divisor must be a nonzero integer."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "BestApproximation",
+    "kind": "function",
+    "signature": "(<FldRatElt> x, <RngIntElt> bound) -> FldRatElt",
+    "summary": "Return x when its reduced denominator already meets the bound.",
+    "examples": [
+      {
+        "code": "BestApproximation(18/33,12);",
+        "expected": "6/11\n"
+      }
+    ],
+    "differs": [
+      "A bound smaller than the reduced denominator is unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Conjugate",
+    "kind": "function",
+    "signature": "(<FldRatElt> x) -> FldRatElt",
+    "summary": "The conjugate of an integer or rational number is the number itself.",
+    "examples": [
+      {
+        "code": "Conjugate(19/8);",
+        "expected": "19/8\n"
+      }
+    ],
+    "differs": [
+      "Only integers and rational numbers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "AbsoluteValue",
+    "kind": "function",
+    "signature": "(<FldRatElt> x) -> FldRatElt",
+    "summary": "The absolute value of an integer or rational number.",
+    "examples": [
+      {
+        "code": "AbsoluteValue(-23/13);",
+        "expected": "23/13\n"
+      }
+    ],
+    "differs": [
+      "Only integers and rational numbers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "ShiftLeft",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> RngIntElt",
+    "summary": "Shift n left by k bits, multiplying by two to the power k.",
+    "examples": [
+      {
+        "code": "ShiftLeft(13,5);",
+        "expected": "416\n"
+      }
+    ],
+    "differs": [
+      "Only nonnegative shifts are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "ShiftRight",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> RngIntElt",
+    "summary": "Shift n right by k bits, rounding toward negative infinity.",
+    "examples": [
+      {
+        "code": "ShiftRight(-37,3);",
+        "expected": "-5\n"
+      }
+    ],
+    "differs": [
+      "Only nonnegative shifts are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "BitwiseAnd",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> b) -> RngIntElt",
+    "summary": "The bitwise intersection of two signed integers.",
+    "examples": [
+      {
+        "code": "BitwiseAnd(43,30);",
+        "expected": "10\n"
+      }
+    ],
+    "differs": [
+      "Only integers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "BitwiseOr",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> b) -> RngIntElt",
+    "summary": "The bitwise union of two signed integers.",
+    "examples": [
+      {
+        "code": "BitwiseOr(43,30);",
+        "expected": "63\n"
+      }
+    ],
+    "differs": [
+      "Only integers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "BitwiseXor",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> b) -> RngIntElt",
+    "summary": "The bitwise exclusive or of two signed integers.",
+    "examples": [
+      {
+        "code": "BitwiseXor(43,30);",
+        "expected": "53\n"
+      }
+    ],
+    "differs": [
+      "Only integers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Ilog2",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The largest exponent e with two to the power e at most n.",
+    "examples": [
+      {
+        "code": "Ilog2(511);",
+        "expected": "8\n"
+      }
+    ],
+    "differs": [
+      "Only positive integers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Ilog",
+    "kind": "function",
+    "signature": "(<RngIntElt> base, <RngIntElt> n) -> RngIntElt",
+    "summary": "The largest exponent e with base to the power e at most n.",
+    "examples": [
+      {
+        "code": "Ilog(5,624);",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "The base must be an integer at least two and n a positive integer."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "IsCoprime",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> b) -> BoolElt",
+    "summary": "Whether the greatest common divisor of a and b is one.",
+    "examples": [
+      {
+        "code": "IsCoprime(35,64);",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only integers are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  }
+]

@@ -3830,7 +3830,15 @@ class EllipticCurve_rational_field:
                 self._minimal = True
                 return True
             import _sage_ec_local as _ec
-            self._minimal = _ec._disc(self.minimal_model()._a) == _ec._disc(self._a)
+            # A change of scale by p requires p^4 | c4 and p^6 | c6.
+            # Only their common primes can matter. Check the actual scale
+            # with Tate's algorithm, since divisibility alone can mislead
+            # at 2 and 3. No need to construct a reduced model here.
+            a = tuple(int(x) for x in self._a)
+            c4, c6 = _ec._c(a)
+            self._minimal = all(_ec.tate(a, p)[3] == 0
+                                for p, e in _ec._factor_int(_gcd(c4, c6))
+                                if e >= 4 and c6 % (p ** 6) == 0)
         return self._minimal
 
     def minimal_model(self):

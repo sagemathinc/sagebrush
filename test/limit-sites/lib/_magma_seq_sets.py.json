@@ -1,0 +1,22 @@
+{
+ "lib/_magma_seq_sets.py :: Subsequences :: if cells > m._COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Check that a single word fits in the collection heap before allocating its entries."
+ },
+ "lib/_magma_seq_sets.py :: Subsequences :: if cells > m._COLLECT_MAX: #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Stop as soon as the total number of entries of all words exceeds the collection heap."
+ }
+}

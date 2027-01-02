@@ -52,6 +52,10 @@
   "class": "none",
   "owner": "wasm heap (shared by raster and the mp core)"
  },
+ "engine/wasmheap/src/lib.rs :: asking :: let missing = (pages(&REFUSAL.size_pages) + pages(&REFUSAL.need_pages)).saturating_sub(pages(&REFUSAL.limit_pages)); #0": {
+  "class": "none",
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
  "engine/wasmheap/src/lib.rs :: begin :: LIMIT_PAGES.store(wasm32::memory_size(0).saturating_add(pages as usize), Relaxed); #0": {
   "class": "2",
   "disposition": {

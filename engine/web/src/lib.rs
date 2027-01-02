@@ -1920,6 +1920,23 @@ fn perm_json(gs: &[sagebrush_group::Perm]) -> Value {
     json!(gs.iter().map(|g| g.0.clone()).collect::<Vec<_>>())
 }
 
+/// One of sagebrush_group::ask's questions.  In WebAssembly they are a pack's (engine/algo-groups-permutations), which a page
+/// fetches when it asks one (lib/_sage_permgroup_engine.py): this module is without them.
+#[cfg(target_arch = "wasm32")]
+fn larger(_: &sagebrush_group::Group, what: &str, _: &Value) -> Result<Value, String> {
+    Err(format!("{what}: asked of engine/algos-groups in WebAssembly"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn larger(g: &sagebrush_group::Group, what: &str, v: &Value) -> Result<Value, String> {
+    use sagebrush_group::ask::{ask, With};
+    let with = With { sub: perms(g.n, v.get("sub"))?, g: perms(g.n, v.get("g").map(|x| json!([x])).as_ref())?.pop(), p: v.get("p").and_then(Value::as_u64), natural: v["natural"] == true };
+    let text = ask(g, what, with)?;
+    // (its parsed form: a number of the text takes a Value of 32 bytes, and it has at least two characters)
+    hold_for_reply(op_reserve("permutation group reply", 16 * text.len() as u64)?);
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
 /// {"fn": "perm_group", "n": n, "gens": [images...], "what": [...]} -> one
 /// answer per requested property (points are 0..n-1).
 fn perm_group(v: &Value) -> Result<Value, String> {
@@ -1937,6 +1954,7 @@ fn perm_group(v: &Value) -> Result<Value, String> {
     let mut out = serde_json::Map::new();
     for w in &what {
         let r = match w.as_str() {
+            q if sagebrush_group::ask::QUESTIONS.contains(&q) => larger(&g, q, v)?,
             "order" => json!(g.order().to_string()),
             "orbits" => json!(g.orbits()),
             "orbit" => json!(g.orbit(point()?)),
@@ -1978,47 +1996,6 @@ fn perm_group(v: &Value) -> Result<Value, String> {
             "random" => {
                 let k = size(v, "count", Some(1), 1 << 20)?;
                 perm_json(&(0..k).map(|_| g.random(&mut rng)).collect::<Vec<_>>())
-            }
-            "centralizer" | "normalizer" => {
-                let h = Group::new(n, perms(n, v.get("sub"))?)?;
-                let generators = sagebrush_group::characters::stabilizing(&g, &h, w == "normalizer")?;
-                hold_for_reply(op_reserve("stabilizer reply", generators.len() as u64 * (n as u64 + 1) * 96)?);
-                perm_json(&generators)
-            }
-            "classes" | "characters" | "class_index" | "class_members" => {
-                let exact_count = |x: &sagebrush_bigint::BigInt| {
-                    let text = x.to_string();
-                    text.parse::<u32>().map(Value::from).unwrap_or_else(|_| Value::String(text))
-                };
-                let c = sagebrush_group::characters::Classes::new(&g, v["natural"] == true)?;
-                match w.as_str() {
-                    "classes" => {
-                        let classes = c.summary();
-                        hold_for_reply(op_reserve("class summary reply", classes.len() as u64 * (n as u64 + 3) * 96)?);
-                        Value::Array(classes.into_iter().map(|(images, size)| {
-                            json!([images, exact_count(size)])
-                        }).collect())
-                    }
-                    "characters" => {
-                        // (each row: the eigenvalues' multiplicities for the first element of every entry of "cyclic")
-                        let t = c.characters()?;
-                        let powers: u64 = t.cyclic.iter().map(|(_, map)| 3 + map.len() as u64).sum();
-                        hold_for_reply(op_reserve("character spectra reply", (t.rows.len() as u64 + 1) * (powers + 1) * 96)?);
-                        let count = |x: &u64| u32::try_from(*x).map(Value::from).unwrap_or_else(|_| Value::String(x.to_string()));
-                        let rows = t.rows.iter().map(|row| row.iter().map(|s| s.iter().map(count).collect::<Value>()).collect::<Value>()).collect::<Value>();
-                        json!({"cyclic": t.cyclic, "rows": rows})
-                    }
-                    _ => {
-                        let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
-                        if w == "class_members" {
-                            let orbit = c.orbit(&x[0])?;
-                            hold_for_reply(op_reserve("class members reply", orbit.len() as u64 * (n as u64 + 1) * 96)?);
-                            perm_json(&orbit)
-                        } else {
-                            json!(c.locate(&x[0])?)
-                        }
-                    }
-                }
             }
             "elements" => {
                 let limit = v.get("limit").and_then(Value::as_u64).unwrap_or(100_000);

@@ -1,0 +1,62 @@
+{
+ "lib/_magma_real_fns.py :: AGM :: _unsupported(\"AGM\", \"except for positive arguments of equal precision\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Mixed precision and nonpositive arguments have unsettled result conventions."
+ },
+ "lib/_magma_real_fns.py :: Im :: _unsupported(\"Im\", \"for this argument\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only complex field elements have a supported imaginary component here."
+ },
+ "lib/_magma_real_fns.py :: Re :: _unsupported(\"Re\", \"for this argument\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Only complex field elements have a supported real component here."
+ },
+ "lib/_magma_real_fns.py :: _evaluate :: _unsupported(name, \"at this argument and precision\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The backend could not evaluate this input in the requested field."
+ },
+ "lib/_magma_real_fns.py :: _evaluate :: except (ArithmeticError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Translate arithmetic backend errors into explicit refusals."
+ },
+ "lib/_magma_real_fns.py :: _evaluate.at :: _unsupported(name, \"at this argument\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The real element type cannot represent a nonfinite result."
+ },
+ "lib/_magma_real_fns.py :: _real :: _unsupported(name, \"with this argument\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "These functions currently take only real and exact scalar arguments."
+ },
+ "lib/_magma_real_fns.py :: _unary :: _unsupported(name, \"at zero\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The reciprocal function has a pole at zero."
+ },
+ "lib/_magma_real_fns.py :: _unary :: _unsupported(name, \"outside its real domain\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The real inverse function is undefined at the supplied point."
+ },
+ "lib/_magma_real_fns.py :: _unary :: _unsupported(name, \"outside the real exponent range\") #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The hyperbolic result exceeds the existing MReal exponent range."
+ },
+ "lib/_magma_real_fns.py :: _unary :: _unsupported(name, \"outside the real exponent range\") #1": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The complementary error function result lies below the existing MReal exponent range."
+ },
+ "lib/_magma_real_fns.py :: _unsupported :: def _unsupported(name, detail): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Shared diagnostic helper."
+ }
+}

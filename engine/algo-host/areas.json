@@ -124,5 +124,6 @@
  "latent": "latent variables",
  "survey": "survey statistics",
  "spatial": "spatial statistics",
- "graphcore": "operations on graphs"
+ "graphcore": "operations on graphs",
+ "groups": "permutation groups"
 }

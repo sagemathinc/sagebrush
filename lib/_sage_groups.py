@@ -1520,6 +1520,14 @@ class _MatrixParent:
     """
     _chain_ = None
     _gens = None
+    _as_permutations = None
+
+    def __getattr__(self, name):
+        # (only for a name found nowhere else)
+        if name.startswith("_"):
+            raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name), name=name, obj=self)
+        from _sage_permgroup_more import missing_name
+        raise missing_name(self, name)
 
     def _generators(self):
         if self._gens is None:
@@ -1600,9 +1608,9 @@ class _MatrixParent:
     def is_trivial(self):
         return self.order() == 1
 
-    def _permutations(self):
-        """The action on the images of the unit rows, which is faithful."""
-        from sage_all import PermutationGroup
+    def _row_action(self):
+        """What the group does to the images of the unit rows, which tells its elements apart: the coordinates,
+        the rows (the unit rows first) and each row's number, from 1."""
         c = _Coordinates(self._K, self._n)
         gens = [c.flat(g) for g in self._generators()] or [c.one]
         place = {v: i for i, v in enumerate(c.one, 1)}
@@ -1614,7 +1622,104 @@ class _MatrixParent:
                     _admit("The action of a matrix group", (len(points) + 1) * (300 + 16 * c.size + 80 * len(gens)))
                     points.append(w)
                     place[w] = len(points)
+        return c, points, place
+
+    def _permutations(self, action=None):
+        """That action as a permutation group."""
+        from sage_all import PermutationGroup
+        c, points, place = action or self._row_action()
+        gens = [c.flat(g) for g in self._generators()] or [c.one]
         return PermutationGroup([[place[_row_times(v, g, c.p)] for v in points] for g in gens])
+
+    def as_permutation_group(self, algorithm=None):
+        """A permutation group isomorphic to this group.
+
+        It is the action, from the right, on the row vectors that the group
+        takes the multiples b*e of the unit vectors e to, b running over the
+        powers of the field's generator that are a basis over GF(p): over
+        GF(p) itself, the images of the unit vectors.
+        Its generators are what the generators of this group do, sorted as
+        PermutationGroup sorts them. A smaller number of points is not
+        looked for: Sage's algorithm='smaller' is refused.
+
+        EXAMPLES::
+
+            sage: P = GL(2, 3).as_permutation_group()
+            sage: P.degree(), P.order(), GL(2, 3).is_isomorphic(P)
+            (8, 48, True)
+        """
+        if algorithm is not None:
+            raise NotImplementedError(f"as_permutation_group: algorithm must be None, not {algorithm!r}: a smaller number of points is not looked for")
+        if self._as_permutations is None:
+            self._as_permutations = self._permutations()
+        return self._as_permutations
+
+    def sylow_subgroup(self, p):
+        """A Sylow p-subgroup: its order is the largest power of p dividing the group's.
+
+        EXAMPLES::
+
+            sage: P = GL(2, 5).sylow_subgroup(2)
+            sage: P.order(), all(g in GL(2, 5) for g in P.gens())
+            (32, True)
+        """
+        action = self._row_action()
+        c, points, _ = action
+        gens = []
+        for g in self._permutations(action).sylow_subgroup(p).gens():
+            # (the rows of a matrix are where it takes the unit rows, the first points)
+            gens.append(self._matrix(c.entries(tuple(points[int(g(i)) - 1] for i in range(1, c.size + 1)))))
+        return _MatrixSubgroup(self, gens)
+
+    def quotient(self, N):
+        """The quotient by a normal subgroup, as a permutation group.
+
+        The points are Sagebrush's choice, as for the quotient of a
+        permutation group: compare quotients by is_isomorphic. G/N is the
+        same.
+
+        EXAMPLES::
+
+            sage: G = SL(2, 5); Q = G.quotient(G.center())
+            sage: Q.order(), Q.is_isomorphic(AlternatingGroup(5))
+            (60, True)
+        """
+        if not isinstance(N, _MatrixParent):
+            raise TypeError("expected a matrix group, not %r" % (N,))
+        if N._n != self._n or N._K != self._K or not all(g in self for g in N._generators()):
+            raise ValueError("%s is not a subgroup of %s" % (N, self))
+        action = self._row_action()
+        c, points, place = action
+        P = self._permutations(action)
+        S = P.subgroup([P([place[_row_times(v, c.flat(g), c.p)] for v in points]) for g in N._generators()])
+        if not S.is_normal(P):
+            raise ValueError("%s is not a normal subgroup of %s" % (N, self))
+        return P.quotient(S)
+
+    def abelian_invariants(self):
+        """The orders of the cyclic groups of prime power order whose product is G/G', increasing.
+
+        EXAMPLES::
+
+            sage: GL(2, 7).abelian_invariants(), SL(2, 5).abelian_invariants()
+            ((2, 3), ())
+        """
+        return self._permutations().abelian_invariants()
+
+    def abelianization(self):
+        """The largest abelian quotient G/G', as an AbelianGroup with the orders of abelian_invariants().
+
+        EXAMPLES::
+
+            sage: GL(2, 3).abelianization().order()
+            2
+        """
+        return self._permutations().abelianization()
+
+    def __truediv__(self, N):
+        if not isinstance(N, _MatrixParent):
+            return NotImplemented
+        return self.quotient(N)
 
     def is_isomorphic(self, other):
         """Whether the group is isomorphic to a matrix or permutation group.

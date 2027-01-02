@@ -1,0 +1,12 @@
+{
+ "lib/_magma_padic.py :: _admit :: lambda: m._Refusal(\"This series calculation exceeds the configured field work and is not supported yet\", #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "Reserve finite field coefficient products against the existing opt-in work allowance."
+ }
+}

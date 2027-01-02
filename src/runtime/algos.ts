@@ -345,7 +345,11 @@ function call(area: any, name: any, arrays: any, numbers: any, functions: any = 
     put(NUMBERS, F64, Float64Array.from(ns));
     xs.forEach((a, i) => a === null || put(i, TYPES.indexOf(a.dt.name), storage(a)));
     const code = x.alg_entry(RUN, k.number);
-    if (code === MEMORY) refused(inst, what);
+    if (code === MEMORY) {
+      if (failed !== null) throw (failed as { e: unknown }).e;
+      O.pollInterrupt();
+      refused(inst, what);
+    }
     if (code === HOST) Obj.raise(Obj.T.SystemError, `${what}: the kernel refused its arguments`);
     done = true;
     if (failed !== null) throw (failed as { e: unknown }).e;
@@ -365,11 +369,17 @@ function call(area: any, name: any, arrays: any, numbers: any, functions: any = 
     return Obj.tuple(out);
   } catch (e) {
     if (!done && e instanceof WebAssembly.RuntimeError) {
+      // (more memory was refused in the middle of an engine crate's work: that is why it stopped)
+      if (failed !== null) throw (failed as { e: unknown }).e;
       if (stopping) {
         O.pollInterrupt();
         Obj.raise(Obj.T.KeyboardInterrupt);
       }
-      if (refusedIn(x) > 0) refused(inst, what);
+      if (refusedIn(x) > 0) {
+        // (Stop, while the module asked for more memory, is no refusal)
+        O.pollInterrupt();
+        refused(inst, what);
+      }
       Obj.raise(Obj.T.SystemError, `${what}: the kernel failed: ${e.message}`);
     }
     throw e;

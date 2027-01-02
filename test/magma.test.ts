@@ -193,7 +193,6 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Random(1, 4);",
     "Universe({ {1} });",
     "H<h> := GF(2^11); J<j> := GF(2^10); h + j;",
-    "ConjugacyClasses(DihedralGroup(4));",
     "[ConjugacyClasses(Sym(2))];",
     "Sprint(ConjugacyClasses(Sym(2)));",
     "#ConjugacyClasses(Sym(80));",
@@ -203,7 +202,6 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "PermutationGroup<4 | (1,2)>;",
         "PH := PermutationGroup<40 | [i mod 40 + 1 : i in [1..40]]>; PH;",
     "IsAbelian(CyclicGroup(12000));",
-    "ConjugacyClasses(Alt(4));",
     "IsSquare(Integers(64)!17);",
     "IsSquare(Integers((2^127 - 1) * (2^89 - 1))!3^200);",
     "IsIrreducible(PolynomialRing(Integers())!0);",
@@ -213,7 +211,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
   const flat = out.replace(/\s+/g, " ");
   for (const said of [
     "Runtime error in 'Integers': Integers(1), the zero ring, is not supported yet",
-    "Runtime error in 'PolynomialRing': PolynomialRing with weights, an explicit order or an invalid rank is not supported yet",
+    "Runtime error in 'PolynomialRing': PolynomialRing of a rank below 1 is not supported yet. Use PolynomialRing(R, n) for unweighted variables.",
     "Runtime error in `: the attribute __class__ of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute real of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute f of this object (not a record) is not supported yet",
@@ -229,8 +227,6 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'Random': Random after SetSeed or GetSeed is not supported yet",
     "Runtime error in 'Universe': Universe of this SetEnum is not supported yet",
     "Runtime error in '+': arithmetic of elements of GF(2^11) and GF(2^10) is not supported yet (subfields are computed here only in fields of at most 10^7 elements",
-    "Runtime error in 'ConjugacyClasses': ConjugacyClasses of a dihedral group is not supported yet",
-    "Runtime error in 'ConjugacyClasses': ConjugacyClasses of a permutation group other than Sym(n) or an abelian group is not supported yet",
     "Runtime error in 'IsSquare': IsSquare's root in Integers(m) for m divisible by 2^6 is not supported yet",
     "Runtime error in 'IsSquare': IsSquare in Integers(m) for m of more than 128 bits is not supported yet",
     "Runtime error in 'IsIrreducible': Argument 1 is not non-zero",
@@ -1288,13 +1284,13 @@ test("the intrinsics agents reached for refuse as Magma does, and a missing one 
   assert.match(out, /\nend\n$/);
   // Sagebrush's own refusals, in words
   const own = run("Integers(1);\nSolution(Matrix(Rationals(), 2, 2, [1, 2, 2, 4]), Vector(Rationals(), [1, 2]));\n" +
-    "G := Graph<3 | [ {1, 2} ]>;\nLegendreSymbol(3, 7);\n\"end\";\n");
+    "G := Graph<3 | [ {1, 2} ]>;\nResidueClassRing(5);\n\"end\";\n");
   // (long messages wrap at 80 columns: compared unwrapped)
   assert.ok(own.replace(/\s+/g, " ").includes("Integers(1), the zero ring, is not supported yet"), own);
   assert.ok(own.replace(/\s+/g, " ").includes("Solution of a system with more than one solution is not supported yet"), own);
   // (a missing function's refusal names what to use instead: agents read refusals)
   assert.ok(own.replace(/\s+/g, " ").includes("Graph< ... > is not supported yet; instead: Sage mode's Graph"), own);
-  assert.ok(own.replace(/\s+/g, " ").includes("'LegendreSymbol' is a Magma intrinsic not implemented in Sagebrush; instead: Modexp(n, (m - 1) div 2, m)"), own);
+  assert.ok(own.replace(/\s+/g, " ").includes("'ResidueClassRing' is a Magma intrinsic not implemented in Sagebrush; instead: GF(p) for a prime m"), own);
   assert.match(own, /\nend\n$/);
 });
 
@@ -1971,7 +1967,7 @@ test("the argument guard for finite fields' polynomials and matrices walks withi
   assert.ok(Date.now() - t0 < WALL(30000), `${Date.now() - t0} ms`);
 });
 
-test("ConjugacyClasses of a permutation group that is neither Sym(n) nor abelian is refused, never answered with another group's classes", () => {
+test("ConjugacyClasses of a permutation group that is neither Sym(n) nor abelian: its own classes, never another group's, in an order said to be Sagebrush's", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
@@ -1987,8 +1983,8 @@ test("ConjugacyClasses of a permutation group that is neither Sym(n) nor abelian
   const r = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stderr.slice(-400));
   const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal(out.match(/ConjugacyClasses of a permutation group other than Sym\(n\) or an abelian group is not supported yet/g)?.length, 3, r.stdout);
-  assert.ok(!/(^|\n)[0-9]+\n/.test(r.stdout), "no class count is printed: " + r.stdout);
+  assert.ok(out.startsWith("5 4 Conjugacy Classes of group D ---------------------------- (Sagebrush's own order and representatives, not Magma's) "
+    + "[1] Order 1 Length 1 Rep Id(D) [2] Order 2 Length 1 Rep (1, 3)(2, 4) [3] Order 2 Length 2 Rep "), r.stdout);
   assert.match(r.stdout, /end\n$/);
 });
 

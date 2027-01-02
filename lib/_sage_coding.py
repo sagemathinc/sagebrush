@@ -2091,6 +2091,36 @@ class HammingCode(AbstractLinearCode):
 
     __hash__ = AbstractLinearCode.__hash__
 
+    def weight_distribution(self, algorithm=None):
+        """Compute all weight counts from the two weights of the dual code."""
+        from _sage_frac import QuotientRing_
+        if (algorithm not in (None, "gap", "leon", "binary")
+                or isinstance(self._base_field, QuotientRing_)):
+            return super().weight_distribution(algorithm)
+        from _capacity import room
+        from _memguard import memory_guard
+        n, q = int(self._length), int(self._base_field.order())
+        # One integer per weight, at most q^(n-r) words in any bin.
+        need = (n + 1) * (128 + ((n - self._order) * (q - 1).bit_length() + 7) // 8)
+        available = room()
+        if need > available:
+            raise memory_guard("Hamming weight distribution", need, available, "one distribution")
+        # MacWilliams applied to the simplex dual (Tonchev, Thm 11.1).
+        # Every nonzero linear form is nonzero at x=q^(r-1) projective
+        # points. K=(1-z)^x (1+(q-1)z)^(n-x) therefore satisfies
+        # (1-z)(1+(q-1)z) K' = (-1-(q-1)n z) K.
+        Integer = _sa().Integer
+        nonzero = (q - 1) * n
+        counts = [Integer(1)]
+        b, prev, k = 1, 0, 1
+        for j in range(n):
+            b = b * (q - 1) * (n - j) // (j + 1)
+            prev, k = k, ((-1 - (q - 2) * j) * k - (q - 1) * (n - j + 1) * prev) // (j + 1)
+            counts.append(Integer((b + nonzero * k) // (1 + nonzero)))
+        return counts
+
+    spectrum = weight_distribution
+
     def minimum_distance(self, algorithm=None):
         """3.
 

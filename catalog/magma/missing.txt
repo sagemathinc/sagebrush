@@ -1,6 +1,5 @@
 aInvariants
 AssignNames
-Basis
 ClassGroup
 ClassNumber
 Codomain
@@ -17,7 +16,6 @@ DivisorSigma
 Domain
 EchelonForm
 ElementaryDivisors
-EllipticCurve
 Eltseq
 Format
 FourDescent
@@ -25,7 +23,6 @@ Gamma0
 HeckeOperator
 HeckePolynomial
 HermiteForm
-HyperellipticCurve
 Image
 Insert
 IntegralBasis
@@ -66,7 +63,6 @@ NumberOfRows
 Parent
 PrimeDivisors
 PrimesInInterval
-qExpansion
 QuadraticField
 Quotrem
 RamificationIndex
