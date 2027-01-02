@@ -181,7 +181,7 @@ test("observability as cf fills it in", () => { assert.deepEqual(observed(undefi
 const wf = readFileSync(join(ROOT, ".github/workflows/cloud-prod.yml"), "utf8"), lines = wf.split("\n");
 const script = (name) => { const at = lines.findIndex((l) => l.startsWith(`      - name: ${name}`)), from = lines.indexOf("        run: |", at) + 1; assert.ok(at > 0 && from > at); return lines.slice(from, lines.findIndex((l, i) => i > from && /^ {6}- /.test(l))).map((l) => l.replace(/^ {10}/, "")).join("\n"); };
 const step = script("deploy the PROD site and files Workers"), lookStep = script("PROD's settings read and compared");
-function runStep({ once, commit = M, look = 0, before = 0, after = 0, deploy = 0, files = 0, change = false, text = step }) {
+function runStep({ once, commit = M, look = 0, before = 0, after = 0, deploy = 0, files = 0, change = false, versions = null, text = step }) {
   const d = mkdtempSync(join(tmpdir(), "step-")), calls = join(d, "calls");
   try {
     for (const p of ["bin", "tmp/release/prod/output", "tmp/release/files-prod/output", "web/cloud/site", "web/cloud/files", ".workflow/web/cloud/deploy"]) mkdirSync(join(d, p), { recursive: true });
@@ -190,8 +190,9 @@ function runStep({ once, commit = M, look = 0, before = 0, after = 0, deploy = 0
     copyFileSync(join(ROOT, "web/cloud/deploy/prod-settings.mjs"), join(d, ".workflow/web/cloud/deploy/prod-settings.mjs"));
     if (change) writeFileSync(join(d, ".workflow/web/cloud/deploy/prod-settings.mjs"), "// another\n");
     const bin = (n, t) => { writeFileSync(join(d, "bin", n), `#!/bin/bash\n${t}\n`); chmodSync(join(d, "bin", n), 0o755); };
-    bin("node", `case "$1" in *prod-settings.mjs) shift; echo "settings $1 \${*:3}" | sed "s/ *$//" >> ${calls}; set -- x "$@"; [ "$2" = look ] && exit ${look}; [ "$2" = before ] && exit ${before}; exit ${after};; *) exec ${process.execPath} "$@";; esac`);
     bin("npx", `echo "deploy $(basename "$PWD")" >> ${calls}; echo "${PLANT}"; echo "  - ${PLANT}: x"; [ "$(basename "$PWD")" = files ] && exit ${files}; exit ${deploy}`);
+    bin("node", `case "$1" in *prod-versions.mjs) [ -s "$3" ] && echo "version of $2" >> ${calls}; exit ${versions ?? 0};; *prod-settings.mjs) shift; echo "settings $1 \${*:3}" | sed "s/ *$//" >> ${calls}; set -- x "$@"; [ "$2" = look ] && exit ${look}; [ "$2" = before ] && exit ${before}; exit ${after};; *) exec ${process.execPath} "$@";; esac`);
+    if (versions !== null) writeFileSync(join(d, "web/cloud/deploy/prod-versions.mjs"), "");
     writeFileSync(join(d, "step.sh"), text);
     const r = spawnSync("bash", ["-e", join(d, "step.sh")], { cwd: d, encoding: "utf8", env: { PATH: `${join(d, "bin")}:/usr/bin:/bin`, RUNNER_TEMP: join(d, "tmp"), COMMIT: commit, PAST_STRICT_ONCE: once, PROD_MESSAGE: "x", SCAN_NAMES: "CLOUDFLARE_API_TOKEN", CLOUDFLARE_API_TOKEN: "made-up-token" } });
     return { rc: r.status, out: r.stdout + r.stderr, calls: existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [], step: existsSync(join(d, "tmp/step")) ? readFileSync(join(d, "tmp/step"), "utf8").trim() : "" };
@@ -201,6 +202,13 @@ const PLAIN = ["deploy site", "deploy files"];
 test("the step: no commit named, or another: deploys as always, and the check never runs", () => {
   for (const once of ["", "b".repeat(40)]) { const r = runStep({ once }); assert.deepEqual([r.rc, r.calls], [0, PLAIN]); assert.ok(r.out.includes(PLANT)); }
   const r = runStep({ once: "", commit: "" }); assert.deepEqual(r.calls, PLAIN);
+});
+test("the step: each Worker's version is written down right after its own deploy, one that failed too; whether that works changes nothing", () => {
+  for (const versions of [0, 1]) {
+    let r = runStep({ once: "", versions }); assert.deepEqual([r.rc, r.calls], [0, ["deploy site", "version of site", "deploy files", "version of files"]], r.out);
+    r = runStep({ once: "", versions, deploy: 7 }); assert.deepEqual([r.rc, r.calls], [7, ["deploy site", "version of site"]], r.out);
+    r = runStep({ once: "", versions, files: 9 }); assert.deepEqual([r.rc, r.calls, r.step], [9, ["deploy site", "version of site", "deploy files", "version of files"], "cf-deploy-files"], r.out);
+  }
 });
 test("the step: the commit named: before, both deploys, after; cf's log stays unseen", () => {
   const r = runStep({ once: M }); assert.deepEqual([r.rc, r.calls], [0, ["settings before", ...PLAIN, "settings after site files"]], r.out); assert.ok(!r.out.includes(PLANT)); assert.match(r.out, /site: deployed\nfiles: deployed/); assert.equal(r.step, "cf-deploy-settings-after");
