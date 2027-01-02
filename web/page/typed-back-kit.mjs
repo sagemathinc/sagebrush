@@ -43,11 +43,12 @@ const open = async (P, f, page) => {
   await P.ev(`(${row(f)}.click(), 1)`);
   await P.until(`(${PANE})?.textContent.includes(${J(f.slice(1))})`, 15_000);
 };
-/** the file opened and "zqzq" typed at its end */
-const typeIn = async (P, f, page) => {
+/** the file opened and "zqzq" typed at its end (`shown`: done once the file is shown, before anything is typed) */
+const typeIn = async (P, f, page, shown) => {
   await open(P, f, page);
   await P.send("Page.bringToFront");
   await P.until(`/first/.test(${TEXT(page)})`, 15_000);
+  await shown?.();
   if (!(await P.ev(`!!(${FIELD(page)})`))) await P.ev(`(${EDIT(page)}?.click(), 1)`);
   await P.until(`!!(${FIELD(page)})`, 15_000);
   await P.ev(`(() => { const e = ${FIELD(page)}; e.focus(); if (e.setSelectionRange) e.setSelectionRange(e.value.length, e.value.length); else { const s = getSelection(); s.selectAllChildren(e); s.collapseToEnd(); } })()`);
