@@ -242,14 +242,27 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
   const own = ownRelay(location);
   // (hosts are paired browser by browser: in another one of the person's, nothing has to be installed again)
-  const already = () => p("sb-hosts-already", tag("b", "Already installed?"), ...(accountHosts() ? [" One that another of your browsers uses comes here by itself once Sagebrush is open there. Else run "] : [" Run "]), tag("code", "~/.sagebrush-host/bin/current pair"), " on that computer and follow the instructions in the terminal. Without a relay, open the link on that same computer unless you forward the port.");
+  // (in an app on a phone's Home Screen a link can't be opened: the camera and other apps open it in the browser. What is pasted
+  //  is asked about as if it had been opened)
+  const paste = () => {
+    const f = document.createElement("form"), at = document.createElement("input"), no = p("sb-hosts-msg");
+    f.className = "sb-hosts-paste";
+    Object.assign(at, { type: "text", placeholder: "Pairing link", autocomplete: "off", spellcheck: false, autocapitalize: "off", inputMode: "url" });
+    at.setAttribute("aria-label", "Pairing link"); no.setAttribute("role", "status");
+    at.oninput = () => { no.textContent = ""; };
+    // (copied from a terminal, it may have spaces where a line ended)
+    f.onsubmit = (e) => { e.preventDefault(); if (!pairPasted(at.value.replace(/\s+/g, ""), () => { at.value = ""; box.closest("dialog")?.close(); })) no.textContent = at.value.trim() ? "That isn't a pairing link. Copy the whole link that the terminal shows." : ""; };
+    f.append(at, Object.assign(tag("button", "Continue"), { type: "submit" }), no);
+    return f;
+  };
+  const already = () => p("sb-hosts-already", tag("b", "Already installed?"), ...(accountHosts() ? [" One that another of your browsers uses comes here by itself once Sagebrush is open there. Else run "] : [" Run "]), tag("code", "~/.sagebrush-host/bin/current pair"), " on that computer and follow the instructions in the terminal. Without a relay, open the link on that same computer unless you forward the port. Or paste the link here:");
   const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
-    ? [p("", "Computers can't be added from this site yet: it doesn't offer the installer."), already(), ...(t ? [t.make, t.list] : [])]
+    ? [p("", "Computers can't be added from this site yet: it doesn't offer the installer."), already(), paste(), ...(t ? [t.make, t.list] : [])]
     // (before the line: what a host installed by it lets its agents do)
     : [p("sb-hosts-reach", ...asYou("there").flatMap((x, i) => (i ? [tag("br", ""), x] : [x]))), p("", tag("b", none ? "On that computer" : "To add another, on that computer"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay, askToken: !!t })), ...(t ? [t.make] : []),
       p("muted small", relay
         ? `The installer prints a pairing link. Open it in this browser.${t ? "" : " Put your relay token in SB_RELAY_TOKEN there first."}`
-        : "The installer prints a pairing link. Open it in a browser on that same computer."), already(), ...(t ? [t.list] : [])];
+        : "The installer prints a pairing link. Open it in a browser on that same computer."), already(), paste(), ...(t ? [t.list] : [])];
   const room = document.createElement("div");
   room.className = "sb-hosts-room";
   room.inert = true;
