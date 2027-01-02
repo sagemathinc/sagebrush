@@ -1023,7 +1023,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/reader.ts :: mountReader :: list.innerHTML = `<div class=\"rl-head\"><span class=\"rl-count\"></span><button type=\"button\" class=\"rl-unread\" title=\"Go to the first unread turn (u)\"></button><span class=\"grow\"></span><span class=\"rl-rest\"><button type=\"button\" class=\"rl-allread\">Mark all read</button><label class=\"rl-high\" title=\"Only the turns the agent marked high, and those that need you\"><input type=\"checkbox\" class=\"rl-hi\"> High only</label><label title=\"In this browser, open every chat you haven't set either way in the Turns view\"><input type=\"checkbox\" class=\"rl-dflt\"> Open chats in Turns</label></span><button type=\"button\" class=\"rl-menu\" aria-label=\"More\" aria-expanded=\"false\">⋯</button></div><div class=\"rl-before\" hidden><span role=\"status\"></span> <button type=\"button\" class=\"rl-more\">Load more</button> <button type=\"button\" class=\"rl-all\">Load all</button></div><div class=\"rl-body\"></div><div class=\"rl-none\" hidden>No high-priority turns. <button type=\"button\" class=\"rl-showall\">Show all</button></div>`; #0": {
+  "web/workspace/agent-chat/reader.ts :: mountReader :: list.innerHTML = `<div class=\"rl-head\"><button type=\"button\" class=\"rl-unread\" title=\"Go to the first unread turn (u)\"></button><span class=\"grow\"></span><span class=\"rl-rest\"><button type=\"button\" class=\"rl-allread\">Mark all read</button><label class=\"rl-high\" title=\"Only the turns the agent marked high, and those that need you\"><input type=\"checkbox\" class=\"rl-hi\"> High only</label><label title=\"In this browser, open every chat you haven't set either way in the Turns view\"><input type=\"checkbox\" class=\"rl-dflt\"> Open chats in Turns</label></span><button type=\"button\" class=\"rl-menu\" aria-label=\"More\" aria-expanded=\"false\">⋯</button></div><div class=\"rl-before\" hidden><span role=\"status\"></span> <button type=\"button\" class=\"rl-more\">Load earlier turns</button> <button type=\"button\" class=\"rl-all\">Load all</button></div><div class=\"rl-body\"></div><div class=\"rl-none\" hidden>No high-priority turns. <button type=\"button\" class=\"rl-showall\">Show all</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1036,10 +1036,6 @@
    "owner": "host"
   },
   "web/workspace/agent-chat/reader.ts :: drawBar :: (bar.querySelector(\".rb-state\") as HTMLElement).innerHTML = chip(it, true); #0": {
-   "kind": "host",
-   "owner": "host"
-  },
-  "web/workspace/agent-chat/reader.ts :: drawBar :: (bar.querySelector(\".rb-pos\") as HTMLElement).innerHTML = `<span class=\"rb-t\">Turn </span>${k + 1} of ${cur && d.before?.(cur.t) ? \"the latest \" : \"\"}${vis.length}`; #0": {
    "kind": "host",
    "owner": "host"
   },

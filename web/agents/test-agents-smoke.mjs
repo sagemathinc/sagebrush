@@ -184,11 +184,11 @@ try {
     ok("SM-next-search-closed", await ev(`document.querySelector('.sb-cs').hidden && !document.getElementById('threads').hidden && document.querySelector('.sb-find').hidden`), "…closed: the chat list back");
 
     // (the Turns view: a chat read in Turns for the first time starts read; a turn after that is unread until opened)
-    const rd = () => ev(`(() => { const L = document.getElementById('reader-list'); return { list: document.body.classList.contains('reader-list'), item: document.body.classList.contains('reader-item'), rows: L.querySelectorAll('.rl-row').length, unread: L.querySelectorAll('.rl-row.unread').length, count: L.querySelector('.rl-count').textContent, un: L.querySelector('.rl-unread').textContent, allDisabled: L.querySelector('.rl-allread').disabled, badge: document.querySelector('.rd-toggle .rd-n').hidden ? '' : document.querySelector('.rd-toggle .rd-n').textContent, logShown: getComputedStyle(document.getElementById('log')).display !== 'none', pressed: document.querySelector('.rd-toggle [data-view=turns]').getAttribute('aria-pressed') }; })()`);
+    const rd = () => ev(`(() => { const L = document.getElementById('reader-list'); return { list: document.body.classList.contains('reader-list'), item: document.body.classList.contains('reader-item'), rows: L.querySelectorAll('.rl-row').length, unread: L.querySelectorAll('.rl-row.unread').length, un: L.querySelector('.rl-unread').textContent, allDisabled: L.querySelector('.rl-allread').disabled, badge: document.querySelector('.rd-toggle .rd-n').hidden ? '' : document.querySelector('.rd-toggle .rd-n').textContent, logShown: getComputedStyle(document.getElementById('log')).display !== 'none', pressed: document.querySelector('.rd-toggle [data-view=turns]').getAttribute('aria-pressed') }; })()`);
     await click(".rd-toggle [data-view=turns]");
     await sleep(150);
     const r1 = await rd();
-    ok("SM-next-turns", r1.list && r1.rows === 1 && r1.count === "1 turn" && r1.unread === 0 && r1.un === "No unread" && r1.allDisabled && !r1.logShown && r1.pressed === "true", "Turns: one row per turn, the log hidden; a chat first shown in Turns starts read", r1);
+    ok("SM-next-turns", r1.list && r1.rows === 1 && r1.unread === 0 && r1.un === "No unread" && r1.allDisabled && !r1.logShown && r1.pressed === "true", "Turns: one row per turn, the log hidden; a chat first shown in Turns starts read", r1);
     await click(".rd-toggle [data-view=log]");
     await say("What can you do?", `document.querySelector('#stop').hidden && document.querySelectorAll('#log .turn').length >= 2`);
     const r2 = await rd();
@@ -204,8 +204,8 @@ try {
     // (a row opened: that turn alone in the log, its bar; Mark unread: back to the list, unread)
     await click("#reader-list .rl-row[data-k='1']");
     await sleep(150);
-    const o1 = await ev(`({ item: document.body.classList.contains('reader-item'), pos: document.querySelector('#reader-bar .rb-pos').textContent, turns: [...document.querySelectorAll('#log .turn')].filter((n) => n.offsetParent).length, open: window.__sbFind.openTurn() })`);
-    ok("SM-next-turns-open", o1.item && o1.pos === "Turn 2 of 2" && o1.turns === 1 && !!o1.open, "a row opened: its turn alone in the log, with its bar", o1);
+    const o1 = await ev(`({ item: document.body.classList.contains('reader-item'), at: document.querySelector('#reader-bar .rb-pos').textContent, turns: [...document.querySelectorAll('#log .turn')].filter((n) => n.offsetParent).length, open: window.__sbFind.openTurn() })`);
+    ok("SM-next-turns-open", o1.item && /^(Yesterday )?\d{1,2}:\d\d\s[AP]M$/.test(o1.at) && o1.turns === 1 && !!o1.open, "a row opened: its turn alone in the log, with its bar, which says when it was", o1);
     await click("#reader-bar .rb-mark");
     await sleep(150);
     const r5 = await rd();

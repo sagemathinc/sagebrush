@@ -187,10 +187,11 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   await go(`${origin}/agents/?speed=62&chat=${LONG}`);
   await until(`/Answer ${TURNS}:/.test(${log}.textContent)`, 8000);
   await ev(`([...document.querySelectorAll("header button, .top button")].find((b) => /^Turns/.test(b.textContent.trim())).click(), true)`);
-  const count = `document.querySelector("#reader-list .rl-count").textContent`;
-  ok("LO-turns", await seen(`/^Latest \\d+ turns$/.test(${count}) && !document.querySelector("#reader-list .rl-before").hidden`, 5000), "the Turns view says that these are the latest, and that earlier ones aren't loaded", await ev(count));
+  // (the place of the last row: the list at its end, where only the rows in sight are drawn)
+  const lastRow = `(() => { const l = document.querySelector("#reader-list"); l.scrollTop = l.scrollHeight; return +[...l.querySelectorAll(".rl-row")].at(-1)?.dataset.k; })()`, top = `document.querySelector("#reader-list .rl-before").innerText`;
+  ok("LO-turns", await seen(`${lastRow} < ${TURNS} && document.querySelector("#reader-list .rl-more").checkVisibility() && /^\\s*Load earlier turns\\s+Load all\\s*$/.test(${top})`, 5000), "the Turns view has a button over the list that loads earlier turns", [await ev(top), await ev(lastRow)]);
   await ev(`(document.querySelector("#reader-list .rl-all").click(), true)`);
-  ok("LO-turns-all", await seen(`${count} === "${TURNS + 1} turns" && document.querySelector("#reader-list .rl-before").hidden`, 20000), "…Load all: all of them", await ev(count));
+  ok("LO-turns-all", await seen(`${lastRow} === ${TURNS} && document.querySelector("#reader-list .rl-before").hidden`, 20000), "…Load all: all of them", await ev(lastRow));
 
   // ---- Copy, of a chat that isn't all here
   await ev(`(() => { window.copied = null; navigator.clipboard.write = async (l) => { window.copied = await (await l[0].getType("text/plain")).text(); }; navigator.clipboard.writeText = async (t) => { window.copied = t; }; return true; })()`);
