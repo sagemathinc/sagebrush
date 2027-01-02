@@ -2,8 +2,8 @@
 // only), a place of its own
 // like Home: the sidebar's Board row, with how many threads need the person, its address (?board, or ?board=<computer>/<thread>)
 // and the board itself, a file fetched when it's first opened (agents/board.js, board/view.ts).
-import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
-import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
+import { BOARD_DRAFTS, HOSTS_FORGOTTEN, TYPED_GONE } from "../../workspace/hostlink/sign-out";
+import { HOSTS_CHANGED, hostRecords } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
 import { boardPlace, fileMode, leavePlaces, onlyPlace, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
@@ -12,6 +12,7 @@ import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } 
 import { onAccountHosts } from "./host-follow";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
+import { pageOnly } from "./page-only";
 import { howToUpdate, UNTOLD, untold } from "./untold";
 import { keepPlace } from "./read-place";
 import { md, renderThread, typeset } from "./render";
@@ -38,6 +39,7 @@ function drawRow() {
   c.hidden = !n; c.title = title;
   b.setAttribute("aria-label", title ? `Board: ${title}` : "Board");
 }
+pageOnly.posts = () => view?.unkept() ?? 0;
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./board.js", import.meta.url).href) as Promise<typeof import("../board/view")>).then((m) => (view = m.mountBoard(root(), {
@@ -126,6 +128,8 @@ export function mountBoardPlace() {
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
   // (nothing of it was drawn yet: it stays at its address, for whoever is here next)
+  // (the account has removed this browser: what was typed in posts went, and with no other computer here this view goes too)
+  window.addEventListener(TYPED_GONE, (e) => { const at = (e as CustomEvent<(place: unknown) => boolean>).detail; if (hostRecords().every((r) => at(`machine:${r.id}`))) gone(); });
   window.addEventListener(HOSTS_FORGOTTEN, () => { if (!boardPlace.on || view) return gone(); boards.sync(); void show(at, false); });
   onShut.add(() => { if (!boardPlace.on || view) return gone(); boards.sync(); waitsHere(); drawRow(); });
   onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });

@@ -182,10 +182,10 @@ try {
     await P.go();
     // (a whole word: a random id in the storage may begin with those letters.
     //  What stands apart for its own account (its mark), and nothing else of it)
-    const ada = `(() => { const { "sb-host-early-v1": early, "sb-host-answers-v1": answers, ...rest } = { ...localStorage }, its = (l) => l.every((x) => !/\\bada\\b/i.test(JSON.stringify(x)) || (x.of === "acct-1" && Date.now() - x.at < 30 * 86400000)); return /\\bada\\b/i.test(${ALL} + JSON.stringify({ ...rest, ...sessionStorage })) || !its(JSON.parse(early ?? "[]")) || !its(Object.values(JSON.parse(answers ?? "{}"))); })()`;
+    const ada = `(() => { const { "sb-host-early-v1": early, "sb-host-answers-v1": answers, ...rest } = Object.fromEntries([localStorage, sessionStorage].flatMap((s) => Object.entries(s).filter(([k]) => !k.startsWith('sb-host-aside-v1:["acct-1",')))), its = (l) => l.every((x) => !/\\bada\\b/i.test(JSON.stringify(x)) || (x.of === "acct-1" && Date.now() - x.at < 30 * 86400000)); return /\\bada\\b/i.test(${ALL} + JSON.stringify(rest)) || !its(JSON.parse(early ?? "[]")) || !its(Object.values(JSON.parse(answers ?? "{}"))); })()`;
     const asked = await seen(P, `!!${NOTICE}`, 8000); await sleep(500);
     const listed = await P.ev(TYPED), left = await P.ev(ada);
-    ok(asked && listed === "[]" && !left, "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown; its draft is kept for its own account alone, 30 days at most", { asked, listed, left, tab: await P.ev(`JSON.stringify(sessionStorage)`) });
+    ok(asked && listed === "[]" && !left, "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown; its draft is kept for its own account alone", { asked, listed, left, tab: await P.ev(`JSON.stringify(sessionStorage)`) });
     asks.length = 0;
     await P.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
     await seen(P, `!${NOTICE}`, 8000);
@@ -193,6 +193,68 @@ try {
   };
   const H2 = startHost({ ...opts(join(home, "two")), name: "other box" });
   try { await other(H2, "a host of its own"); await other(H, "the same host", true); } finally { H2.stop(); }
+
+  // ---- the account has removed this browser: files of its computers open here with text that isn't saved (the computer can't be reached)
+  const H3 = startHost({ ...opts(join(home, "three")), name: "third box" });
+  let on3 = true;
+  try {
+    writeFileSync(join(home, "three", "open.txt"), "as it is\n");
+    writeFileSync(join(home, "three", "open.ipynb"), JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "code", id: "c1", metadata: {}, source: "1", execution_count: null, outputs: [] }] }));
+    who = "acct-1";
+    // (and words in the box of a chat of another computer of the account's, shown in another tab)
+    ok(await pair(P), "(the first computer paired again)", said);
+    await P.go(`&chat=${chat}`);
+    await seen(P, `/first words/.test(${LOG})`, 15_000);
+    await P.type(" left in the box"); await sleep(700);
+    await T.go("&home");
+    await T.go(`&n=${Math.random()}#${H3.transport.pairing().query}`);
+    await seen(T, `!!document.querySelector("dialog[open] .sb-yes")`);
+    await T.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
+    ok(await seen(T, `/third box/.test(${SIDE})`, 30_000), "(a computer paired)", said);
+    await T.go("&home");
+    const file = (name) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === ${JSON.stringify(`machine:${H3.transport.keys.id}`)} && (r.dataset.path ?? "").split("/").pop() === ${JSON.stringify(name)})`;
+    const TA = `document.querySelector("textarea.lf-edit")`, CELL = `document.querySelector(".cell textarea")`, set = (t, v) => T.ev(`(() => { const t = ${t}; t.focus(); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "x" })); return true; })()`);
+    // (its tab pressed twice, so the next one opened doesn't take its place)
+    const TAB = (name) => `[...document.querySelectorAll("#artifacts [data-tab]")].find((t) => t.dataset.tab.endsWith(${JSON.stringify(name)}))`;
+    const show = async (name, ready) => { ok(await seen(T, `(() => { if (${ready}) return true; const r = ${file(name)}; if (r && window.__row !== r) (window.__row = r).click(); const e = ${EDIT}; if (r && window.__row === r && e && !(${ready.includes(CELL) ? CELL : TA})) e.click(); return false; })()`, 20_000), `(${name} opened)`, said); await T.ev(`(${TAB(name)}?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`); await sleep(300); };
+    const to = async (name, ready) => { await T.ev(`(${TAB(name)}?.click(), true)`); return seen(T, ready, 8000); };
+    await show("open.ipynb", `!!${CELL} && ${CELL}.value === "1"`);
+    await show("open.txt", `!!${TA} && /as it is/.test(${TA}.value)`);
+    H3.stop(); on3 = false;
+    await sleep(1500);
+    ok(await to("open.txt", `!!${TA}`), "(the text file shown)", said); await set(TA, "typed in the text file"); await sleep(900);
+    ok(await to("open.ipynb", `!!${CELL}`), "(the notebook shown)", said); await set(CELL, "typed_in_the_notebook = 1"); await sleep(900);
+    // (what each of the two shows, in its tab if it has one still, and what is kept of both)
+    const WORDS = { "open.txt": "typed in the text file", "open.ipynb": "typed_in_the_notebook" };
+    const here = async () => { const l = {}; for (const [name, w] of Object.entries(WORDS)) { await T.ev(`(${TAB(name)}?.click(), true)`); await sleep(500); l[name] = await T.ev(`[[...document.querySelectorAll("textarea, pre, .cell")].some((e) => (e.value ?? e.textContent).includes(${JSON.stringify(w)})), JSON.stringify({ ...localStorage, ...sessionStorage }).includes(${JSON.stringify(w)})]`); } return l; };
+    const before = await here();
+    ok(Object.values(before).every(([shown, kept]) => shown && kept), "(text typed in both while their computer is away)", before);
+    // (the sign-in runs out while the text file is open and typed in: nobody pressed Sign out)
+    const MORE = "typed in the text file, and on as it ran out", keeps = () => T.ev(`JSON.stringify({ ...localStorage, ...sessionStorage }).includes(${JSON.stringify(MORE)})`), shows = () => T.ev(`(${ALL} + [...document.querySelectorAll("pre, .cell")].map((e) => e.textContent).join(" ")).includes("typed in the text file")`);
+    ok(await to("open.txt", `!!${TA}`), "(the text file shown again)", said);
+    await sleep(5100); who = null; await set(TA, MORE); await T.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    ok(await seen(T, `!!${NOTICE}`, 8000), "(its sign-in has run out)", said); await sleep(1200);
+    const ranOut = { shown: await shows(), kept: await keeps() };
+    ok(!ranOut.shown && ranOut.kept, "a sign-in that runs out while a file is open and typed in: its words, the last ones too, are out of sight and kept", ranOut);
+    who = "acct-1"; await T.look();
+    ok(await seen(T, `!${NOTICE}`, 10_000), "(signed in again)", said); await sleep(1200);
+    ok(await keeps(), "…and signed in again, they are still here, for that file", await T.ev(FILES));
+    // (its record gone here, and nothing read of a removal: nobody's word that the text is to go)
+    await R.ev(`(localStorage.setItem("sb-hosts-v1", JSON.stringify(JSON.parse(localStorage.getItem("sb-hosts-v1")).filter((r) => r.id !== ${JSON.stringify(H3.transport.keys.id)}))), true)`);
+    await sleep(1200);
+    const shorter = await here();
+    ok(Object.values(shorter).every(([, kept]) => kept), "a computer that's only missing in this browser: what was typed in its open files is kept still", { before, shorter });
+    // (another tab has read the removal in the account's key chain, and then the computers go: hostlink/sign-out.ts)
+    const inBox = await P.ev(`${BOX}`);
+    await R.ev(`(localStorage.setItem("sb-hosts-removed-v1", JSON.stringify({ of: "acct-1", stay: [] })), localStorage.setItem("sb-hosts-v1", "[]"), true)`);
+    await sleep(1500);
+    const after = await here();
+    ok(Object.values(after).every(([shown, kept]) => !shown && !kept), "this browser was removed: what was typed in a computer's open text file and notebook is gone, from the page and from this browser", after);
+    await T.ev(`(dispatchEvent(new PageTransitionEvent("pagehide")), true)`); await sleep(700);
+    ok(Object.values(await here()).every(([, kept]) => !kept), "…and isn't written again as the page goes", await here());
+    const box = await P.ev(`[${ALL}.includes("left in the box"), JSON.stringify({ ...localStorage, ...sessionStorage }).includes("left in the box")]`);
+    ok(/left in the box/.test(inBox) && !box[0] && !box[1], "…nor are the words in a chat's box there, in another tab, or shown to copy", { inBox, box });
+  } finally { if (on3) H3.stop(); }
   ok(!P.errors.length && !T.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...T.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 1500)} (still being answered: ${[...atIt].join(" ") || "nothing"}; last asked: ${JSON.stringify(asks.at(-1) ?? null)})`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }

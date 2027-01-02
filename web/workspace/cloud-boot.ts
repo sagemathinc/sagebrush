@@ -296,7 +296,7 @@ export function bootMyFiles(ws: Workspace, o: { account: string; email?: string;
   const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ account: o.account, core: CORE, client });
   const host: MyFilesHost = {
     ws, account: o.account, client, keys, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
-    removed: async (r) => { await hosts?.gone(); return ui.removed(r); },
+    removed: async (r) => { await hosts?.gone(keys.byOlder); return ui.removed(r); },
     leave: (over) => { ui.clearing(over); return o.leave?.(over) ?? { files: [], left: Promise.resolve([]) }; },
     ...(o.open ? { open: o.open } : {}), bring: (e) => bringFile(ws, e, () => {}),
     ...(o.chats ? { chats: o.chats } : {}), ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
