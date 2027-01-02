@@ -1899,8 +1899,9 @@ export class VolumeSync {
       const at = [...((stood ??= standsAt(marks)).get(id) ?? []), ...((of && standsAt(of).get(id)) ?? [])];
       // (by the record it is p's own by now. But where it is another's too, which this sync removes, or puts another file at,
       //  it was moved to and fro while syncs ran: with the one name taken off here and the other there, it would be at
-      //  neither. Not where the volume itself has it at the other name no more: what became of each was done there)
-      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && ours.has(q) && q in baseFiles && !offThere.has(q));
+      //  neither. Nor where it was listed at the other name, and came to this one since: it is gone from there too, though
+      //  that isn't known yet. Not where the volume itself has it at the other name no more: what became of each was done there)
+      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && q in baseFiles && !offThere.has(q));
       return other(at);
     };
     // (by the record, and by what each listed without its contents says: identity -> paths. Made once it is asked for)
@@ -2918,7 +2919,9 @@ export class VolumeSync {
       const m = marks.find((x) => !x.trashed && x.path === q);
       if (m || isToken(agreed[p])) return m?.mark.at === p;
       const id = whose.get(q)?.[1], l = was(p);
-      return !(q in agreed) || (asListed.get(q) !== agreed[q] && (!id || !l.length || l.includes(id)));
+      // (by the record both names may be of that one file, moved to and fro as a sync ran: with the contents the record has for q
+      //  it is p all the same)
+      return !(q in agreed) || (id && l.length ? l.includes(id) : asListed.get(q) !== agreed[q]);
     });
     // (…neither deleted there, nor written over: not by another file at its name, nor, where that isn't known, by another text.
     //  An edit goes)
