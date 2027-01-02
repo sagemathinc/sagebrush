@@ -47,3 +47,10 @@
 .win .mem-keep { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; }
 .win .mem-refused { margin: 0 0 8px; padding-left: 20px; max-height: 30vh; overflow-y: auto; overflow-wrap: anywhere; } .win .mem-why { color: var(--muted); }
 .win .mem-write { margin: 8px 0; }
+.win .mem-all { margin-top: 4px; white-space: break-spaces; overflow-wrap: anywhere; }
+.win .mem-old { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--line); }
+.win .mem-open .mem-old { margin-bottom: 8px; }
+.win .mem-was { white-space: pre-wrap; overflow-wrap: anywhere; }
+.win :is(.mem-all, .mem-was) mark { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; font-size: 12px; }
+.win .mem-waits { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 10px; }
+.win .mem-waits > span { flex: 0 1 auto; margin-right: 4px; font-weight: 600; overflow-wrap: anywhere; }

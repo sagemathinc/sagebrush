@@ -4,14 +4,18 @@
 // reaches the other through the page; whose word it is; what a host that lies or floods can put here; two browsers of one
 // person's.
 //   bun web/agents/test-agents-global-data.mjs
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { idOf as hostId, openGlobal } from "../../host/src/global/store.ts";
 import { COPY_MAX, textOf, THREAD_MAX, WORDS_MAX } from "../../host/src/global/records.ts";
 import { HOST_DAY_BYTES, HOST_HOUR, LetGo } from "../../host/src/global/shares.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { openCarry } from "../../host/src/global/carry.ts";
+import { openMemory as openStore } from "../../host/src/memory/store.ts";
 import { codeOf, idOf } from "./global/copy.ts";
-import { EVERY, openMemory, replaced } from "./memory/data.ts";
+import { EVERY, openMemory, replaced, waits } from "./memory/data.ts";
+import { isNew } from "./memory/waiting.ts";
 import { after, browser, clock, host, pair, said, settle, signer, tabsOf } from "./test-global-kit.mjs";
 
 const { ok, done } = check("agents-global-data");
@@ -483,6 +487,24 @@ for (const share of [3, 2]) {
   await S.copy.add([said("note", says, note({ kind: "decision", description: "Said on a host", confirmed: true }))], "hostA");
   await S.call("memory.change", { id: says, archived: true }); await S.call("memory.change", { id: says, archived: false });
   ok(S.notes.get(says).provenance === "relayed" && (await S.call("memory.change", { id: says, confirm: true })).result?.note.provenance === "confirmed", "…and so one a host says is theirs");
+  // a confirm says which note is over by it, as the person was shown that one
+  const held = (await S.call("memory.write", { kind: "decision", description: "Two reviews" })).result.note.id, one = nid(92);
+  await S.copy.add([said("note", one, note({ kind: "decision", description: "One review", replaces: held }))], "hostA");
+  const was = { id: held, version: S.notes.get(held).version }, yes = (ends) => S.call("memory.confirm", { notes: [{ id: one, version: S.notes.get(one).version, ends }] });
+  await S.call("memory.edit", { id: held, body: "always" });
+  const no = [await yes(was), await yes(null), await S.call("memory.change", { id: one, version: S.notes.get(one).version, confirm: true, ends: was })];
+  ok(no.slice(0, 2).every((r) => !r.result.confirmed.length && /changed since/.test(r.result.refused[0].why)) && /changed since/.test(no[2].error?.message) && S.notes.get(one).provenance === "relayed" && !S.notes.get(held).superseded_by, "the one it takes the place of changed since it was shown: nothing is confirmed", no);
+  const now = await yes({ ...was, version: S.notes.get(held).version });
+  ok(now.result.confirmed.length === 1 && S.notes.get(held).superseded_by === one, "…and as it was shown: confirmed", now);
+}
+{
+  // what one press in the Memory window keeps (memory/waiting.ts): never a brief whose file its computer didn't write
+  const dir = tempHome("sb-touched-"), open = () => openStore({ dir, host: "h", macKey: Buffer.alloc(32, 7) }), M = open();
+  const [touched, fine] = ["plant", "water"].map((name) => M.write({ kind: "brief", name, description: `How we ${name}`, body: "Short." }, { by: "agent", conversation: chat }).note.id), file = join(dir, "notes", `${touched}.md`);
+  const counted = (m) => { const h = { id: "h", on: true, notes: new Map(m.all().map((n) => [n.id, n])) }; return [touched, fine].map((id) => [waits(h, h.notes.get(id)), isNew({ h, n: h.notes.get(id) })].join()).join(" "); }, was = counted(M);
+  writeFileSync(file, readFileSync(file, "utf8").replace("Short.", "Anything goes."));
+  const after1 = counted(open());
+  ok(was === "approve,true approve,true" && after1 === "approve,false approve,true", "a brief whose file something else changed: it still waits for the person, but one press with others doesn't approve it", [was, after1]);
 }
 {
   // (one note changed in two browsers that don't have each other's change)

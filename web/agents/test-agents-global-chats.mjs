@@ -164,13 +164,13 @@ try {
   // the window, from a chat's menu; confirmed by the person
   const openMem = async () => { if (await ev(`(document.querySelector("#side-memory")?.click(), !!document.querySelector("#side-memory"))`)) return void (await until(`!!document.querySelector("dialog.win")`)); await ev(`(document.querySelector('#threads [data-thread="${turn.chat}"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 60, clientY: 200 })), true)`); await until(`[...document.querySelectorAll(".tmenu button")].some((b) => b.textContent === "Memory…")`); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Memory…").click(), true)`); await until(`!!document.querySelector("dialog.win")`); };
   await openMem();
-  ok("G-window", await seen(`/Waiting for you[^]*Never deploy on Fridays[^]*Kept[^]*quokka/.test(document.querySelector("dialog.win .win-body").innerText)`), "the Memory window opens from a chat's menu, what waits first", await text(D));
+  ok("G-window", await seen(`/^1 new note. Your agents say you said this.[^]*Never deploy on Fridays[^]{1,3}new ·[^]*quokka/.test(document.querySelector("dialog.win .win-body").innerText)`), "the Memory window opens from a chat's menu, what waits first", await text(D));
   await mouse(key(`note global/${says}`));
   await until(`!!document.querySelector(${JSON.stringify(key("confirm"))})`);
   await ev(`(document.querySelector(${JSON.stringify(key("confirm"))}).click(), true)`); await sleep(400);
-  const byScript = await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`, 500);
+  const byScript = await seen(`/^Kept/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`, 500);
   await mouse(key("confirm"));
-  ok("G-confirm", !byScript && await seen(`/^Confirmed/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`), "a script's click confirms nothing; the person's does", await text(D));
+  ok("G-confirm", !byScript && await seen(`/^Kept/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`), "a script's click keeps nothing; the person's does", await text(D));
   await mouse(key("new")); await until(`!!document.querySelector(${JSON.stringify(key("line new"))})`);
   ok("G-for", await ev(`document.querySelector(${JSON.stringify(key("scope new"))}).selectedOptions[0].textContent`) === "Every agent on every computer", "their own words are for every agent on every computer unless they choose otherwise");
   await ev(`(document.querySelector(${JSON.stringify(key("line new"))}).focus(), true)`); await send("Input.insertText", { text: "Releases need two people" });

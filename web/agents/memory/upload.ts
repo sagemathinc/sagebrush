@@ -104,7 +104,7 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
       stay ? line(`${many(stay)} marked “Not for other people” ${stay === 1 ? "is" : "are"} left out: choose one computer to take ${stay === 1 ? "it" : "them"} along.`) : "",
       groups && u.to === "global" ? line(`${many(groups)} of them ${groups === 1 ? "was" : "were"} for one group of agents only: here every agent gets ${groups === 1 ? "it" : "them"}.`) : "",
       marks ? el("label", "mem-keep", {}, keep, el("span", "", {}, `Keep the confirmed marks (${many(marks)})`)) : "",
-      marks ? el("p", "mem-none", {}, u.keep ? "Agents take those as your word at once." : "Without it those wait for you, and one press confirms them all.") : "",
+      marks ? el("p", "mem-none", {}, u.keep ? "Agents take those as your word at once." : "Without it agents have them as notes, not as your word. One press makes them that.") : "",
       busy ? el("p", "", { role: "status" }, `Uploading ${many(u.at!)} of ${many(n)}…`) : "",
       // (only the person's own press, never a script's)
       el("div", "mem-acts", {}, button(n === 1 ? "Upload it" : `Upload ${many(n)}`, "upload go", (e) => { if (e.isTrusted && !busy) void send(u); }, "btn primary", { disabled: busy || !n || !h?.on }), button("Cancel", "upload cancel", close, "btn", { disabled: busy })),
