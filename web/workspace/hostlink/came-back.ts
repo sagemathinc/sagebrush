@@ -49,3 +49,9 @@ export function cameBack(chat: string, have: string, l: Came[], m: Came & { at: 
   if (sooner.length) return { l: now, at: Math.max(...sooner), words: `\n\n${m.text}` };
   return { l: now, at: later.length ? Math.min(...later) : 0, words: have ? `${m.text}\n\n` : m.text };
 }
+
+/** The words of a message in the box, as they're known there (`x`: their length and sum, sent-record.ts); null: not there. */
+export function wordsIn(chat: string, have: string, id: string): string | null {
+  const x = sentBack(chat).find((y) => y.id === id), at = x ? find(have, x.len, x.is, () => false) : -1;
+  return at < 0 ? null : have.slice(at, at + x!.len);
+}
