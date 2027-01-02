@@ -213,7 +213,7 @@ export async function ensureLocal(m: { model: string; name: string; context?: nu
 export const isGpuLoss = (e: unknown) => !!(e as { lost?: unknown })?.lost || /mapAsync|GPUBuffer|device (was )?lost|GPU device|DXGI|OperationError/i.test(errText(e));
 /** A step's prep says it's a reload after a loss: the card's words. */
 export const RELOAD_WHY = "The GPU dropped the model (likely out of memory); reloading it, then trying that step again. ";
-const TOO_BIG = (said: string, twice: boolean) => `This model is too big for this device right now: the GPU dropped it ${twice ? "twice" : "again"} (${said}). Try a smaller model, a smaller context (Model settings, the line under the composer), or close other tabs that use the GPU.`;
+const TOO_BIG = (said: string, twice: boolean) => `This model is too big for this device right now: the GPU dropped it ${twice ? "twice" : "again"} (${said}). Try a smaller model, a smaller context (Model settings, the line in the message box), or close other tabs that use the GPU.`;
 /** A model on this browser's GPU as a chat's backend: each step loads its model if it isn't (another chat's, or after a
  *  loss) and generates, under one lock; a step the GPU drops is reloaded from this browser's cache and tried again,
  *  once a turn, said on the model's card; a second loss is said plainly, with what to do. */

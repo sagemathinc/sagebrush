@@ -153,7 +153,7 @@
   #threads .tmarks { flex: none; align-self: stretch; position: relative; width: 0; } #threads .tmarks > span { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; background: var(--side); } #threads .tmarks i { font-style: normal; }
   #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
-  @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }
+  @media (max-width: 700px) { #in-project { display: none; } }
   /* (its name for messages beside its title, where the two differ: in the same line, cut before the title is gone) */
   #threads .thread:has(.tas) .tname { flex-shrink: 1000000000; min-width: 40px; } #threads .thread:has(.tas) .tplace:not(.tagain) { flex-shrink: 1000000; min-width: 0; } #threads .tas { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   /* (when it goes on, beside it, whole: the chat's name gives way, its name for messages is in the tip) */
@@ -381,8 +381,6 @@
      screen reader, which has aria-expanded; in the button's own right padding, so a name cut short never hides it;
      pointing up while the popover is open) */
   .top button#who { position: relative; padding-right: 22px; }
-  /* (words its host is still to say: their room) */
-  #who .who-rest { visibility: hidden; }
   .top button#who::after { content: ""; position: absolute; right: 9px; top: calc(50% - 5px); width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; opacity: .55; transform: rotate(45deg); }
   .top button#who[aria-expanded="true"]::after { top: calc(50% - 2px); transform: rotate(-135deg); }
   #who-info { position: absolute; top: calc(100% + 4px); z-index: 40; width: max-content; max-width: min(440px, calc(100% - 16px)); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); padding: 10px 14px; font-size: 13.5px; line-height: 1.45; white-space: normal; }
@@ -647,11 +645,28 @@
   .stop-confirm { position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 14; box-sizing: border-box; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); font-size: 14px; }
   .stop-confirm button { min-height: 36px; }
   .stop-confirm button.danger { color: light-dark(#fff, #10140f); background: var(--bad); border-color: var(--bad); }
-  #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
-  body.line-room #agent-opts[hidden] { display: flex !important; visibility: hidden; height: 21.25px; } /* (its line's, om/settings.ts) */
+  /* (in the row's free space, never asking for more, so that Send stays on the row: with less room the level goes, then
+     the name is cut, and its icon stays) */
+  #agent-opts { flex: 1000 1 0; min-width: 20px; container: sb-model / inline-size; display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  #agent-opts[hidden] { display: none; } #agent-opts select { min-width: 0; flex: 0 1 auto; }
+  #agent-opts .lp-ver { min-width: 0; flex: 0 1000 auto; overflow: hidden; text-overflow: ellipsis; }
+  .composer .row:has(#agent-opts:not([hidden])) #queued:empty { flex: none; }
+  @media (max-width: 280px) { .composer .row { gap: 0; } .composer .row #send-mode.plain { min-width: 28px; padding-inline: 4px; } }
+  body.ui-classic .composer .row:has(#agent-opts:not([hidden])) { flex-wrap: wrap; } body.ui-classic #agent-opts { order: 98; flex: 1 0 100%; flex-wrap: wrap; }
+  .composer .row #agent-opts .om-line { min-height: 32px; } .composer .row #agent-opts .om-line .om-l-text { flex: 0 1000 auto; } .composer .row #agent-opts .om-line .om-l-warn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  body:not(.ui-classic) #agent-opts:not([data-word=""])::before { content: attr(data-word); flex: none; }
+  body:not(.ui-classic) .composer .row #agent-opts:not([hidden]) + #send-mode { font-size: 0; padding: 9px 7px; }
+  @container sb-model (max-width: 130px) { #agent-opts .om-line :is(.om-l-where, .om-l-bit) { display: none; } }
+  @container sb-model (max-width: 72px) { #agent-opts .om-line .om-l-text { display: none; } .composer .row #agent-opts .om-line { padding: 0 3px; } #agent-opts .om-line .om-l-gear { margin-left: 0; } }
+  @container sb-model (max-width: 60px) { body:not(.ui-classic) #agent-opts:not([data-word=""])::before { display: none; } }
   #agent-opts .no-ask { flex: none; font: inherit; font-size: 12.5px; padding: 0 4px; border-radius: 5px; border: 0; color: light-dark(#994906, #efa66d); background: transparent; cursor: pointer; }
   #agent-opts .no-ask:is(:hover,:focus-visible) { text-decoration: underline; }
-  @media (max-width: 640px) { #agent-opts:has(.no-ask) { gap: 2px; } }
+  /* (an agent that never asks: said whole. Where the row has no room for that, above it in the box, turn or no turn) */
+  @media (max-width: 640px) {
+    #agent-opts:has(.no-ask) { gap: 2px; }
+    body:not(.ui-classic) .composer .row:has(.no-ask) { flex-wrap: wrap; } body:not(.ui-classic) .composer .row #agent-opts:has(.no-ask) { order: -1; flex: 1 0 100%; box-sizing: border-box; }
+  }
+  body.has-artifact:not(.ui-classic) .composer .row:has(.no-ask) { flex-wrap: wrap; } body.has-artifact:not(.ui-classic) .composer .row #agent-opts:has(.no-ask) { order: -1; flex: 1 0 100%; box-sizing: border-box; }
   #agent-opts select { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; }
   #agent-opts select:hover { color: var(--ink); }
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
@@ -667,13 +682,15 @@
   .ws-error button { font-size: 12px; margin-left: 6px; }
   .ws-error .ws-why { color: light-dark(#9a5146, #d59186); }
   /* (the hint, when shown, on its own line under the row, by Send: neutral, not an error; board's N-a) */
-  .composer .row { flex-wrap: wrap; }
+  .composer .row { flex-wrap: wrap; align-content: flex-end; }
   /* (Send at the row's right end, also where the row wraps. While the agent works Stop is there too, and beside an open
      pane they don't all fit: Task… is then its icon alone, so that Send stays on the row, by its own menu) */
   .composer .row #send { margin-left: auto; }
   .composer .row #delegate { white-space: nowrap; }
   .composer .row #delegate svg { display: none; }
   .composer .row:has(#stop:not([hidden])) { gap: 2px; }
+  /* (Stop's place beside a host's model is kept between turns: nothing in the row moves as one begins or ends) */
+  @media (min-width: 641px) { body.ui-next .composer > .row:has(> #agent-opts:not([hidden])) > #stop[hidden] { display: block; visibility: hidden; } }
   .composer .row:has(#stop:not([hidden])) #delegate:not([hidden]) { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
   .composer .row:has(#stop:not([hidden])) #delegate span { display: none; }
   .composer .row:has(#stop:not([hidden])) #delegate svg { display: block; }
@@ -1528,9 +1545,9 @@
   /* (a narrow header names the chat first, then what it runs on in what is left of the line: one line, as tall before
      either is known. The dot has its own place, before the name) */
   @media (max-width: 900px) {
-    body.ui-next:not(.host-opening) .top #who[data-chat] { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
-    body.ui-next:not(.host-opening) .top #who[data-chat]::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; margin-right: 8px; font-weight: 600; color: var(--ink); }
-    body.ui-next:not(.host-opening) .top #who[data-chat] .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
+    body.ui-next:not(.host-opening) .top #who[data-chat]:not([data-named]) { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
+    body.ui-next:not(.host-opening) .top #who[data-chat]:not([data-named])::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; margin-right: 8px; font-weight: 600; color: var(--ink); }
+    body.ui-next:not(.host-opening) .top #who[data-chat]:not([data-named]) .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
     body.ui-next:not(.host-opening) .top #who[data-choose]::before { display: inline-block; vertical-align: bottom; max-width: calc(100% - 9.5em); overflow: hidden; text-overflow: ellipsis; }
   }
   /* (a section's heading is as tall before its buttons are there; "Use your own Claude" is the classic page's) */
@@ -1579,10 +1596,20 @@
   }
   /* (in a very narrow window the open file's tab needs the room) */
   @media (max-width: 340px) { .pane-head { gap: 0; padding-inline: 4px; } .pane-head .mark-b { width: 28px; } }
-  /* (the header is one line, whatever is in it: "Artifacts" goes from beside its number first, then the project and the
-     second name, then what the chat runs on is cut. Where Connect Claude or Review changes is there too they go under each
+  /* (the header is one line, whatever is in it: "Artifacts" goes from beside its number first, then the project, then the
+     computer and the agent's name are cut. Where Connect Claude or Review changes is there too they go under each
      other as before) */
   body.ui-next .top #arts-top { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* (whom a message goes to: the agent's name, then its computer, in every width. With too little room the computer is cut
+     first, but never away above 360 px: two agents of one name on two computers can be told apart) */
+  body.ui-next .top #who[data-named] { min-height: calc(1lh + 8px); height: calc(1lh + 8px); padding-right: 19px; display: flex; align-items: baseline; gap: 6px; text-align: left; font-weight: 400; color: var(--ink); }
+  body.ui-next .top #who[data-named] > .conn { position: static; flex: none; align-self: center; margin: 0 2px 0 0; }
+  body.ui-next .top #who[data-named] > :is(b, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.ui-next .top #who[data-named] > b { flex: 0 1 auto; font-size: 16px; line-height: 1.45; font-weight: 650; }
+  body.ui-next .top #who[data-named] > small { position: static; flex: 0 100000 auto; width: auto; height: auto; min-width: 3.6em; clip-path: none; font-size: 15px; color: var(--muted); }
+  @media (max-width: 360px) { body.ui-next .top #who[data-named] > small { min-width: 0; } }
+  /* (the narrowest: the name alone; the box under it says both) */
+  @media (max-width: 280px) { body.ui-next .top #who[data-named] > small { display: none; } }
   @media (min-width: 481px) {
     body.ui-next .top { flex-wrap: nowrap; container: sb-top / inline-size; } body.ui-next .top #who { flex: 0 1 auto; }
     /* (so much that the other gives not even a part of a pixel, which would cut its last word) */ body.ui-next .top #in-project { flex: 0 1000000 auto; }
@@ -1599,8 +1626,7 @@
     body.ui-next .top #who { display: block; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; }
     body.ui-next .top > :not(#menu, #who, #who-info, #new-top, #chat-close, .vh, .wordmark, .spacer, .ht-open) { order: 3; } body.ui-next .top > .ht-open { order: 3; }
     body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px; } body.ui-next .top .top-tools { gap: 4px !important; } body.ui-next .top .mark-chat { width: 24px; }
-    /* (two rows, never three: the second name has what the buttons leave of the second) */
-    body.ui-next .top #in-project { flex: 1 1 0; width: 0; text-align: left; } #arts-top .arts-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #arts-top .arts-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
   /* (the header's buttons keep their room, never over each other: the name gives way) */
   @media (min-width: 481px) { body.ui-next .top .top-actions { min-width: min-content; } body.ui-next .top :is(.top-tools, .ht-open) { flex: none; } }
@@ -1616,7 +1642,6 @@
   @media (max-width: 340px) {
     body.ui-next.chat-on-host .top #who { flex-basis: calc(100% - 172px); } body.ui-next.chat-on-host .top > button.ht-open:not([hidden]) { order: 1; margin-left: 0; }
   }
-  @media (max-width: 360px) { body.ui-next .top #in-project { display: none; } }
   @media (max-width: 280px) { body.ui-next main > .top { column-gap: 2px; } body.ui-next .top :is(.top-actions, .top-tools) { gap: 2px !important; } body.ui-next .top .rd-toggle .rd-n { display: none; } body.ui-next .top .rd-toggle button { padding-inline: 3px; } }
   /* (a narrow header's buttons: both rows end at the right) */
   @media (max-width: 900px) {
@@ -1758,6 +1783,8 @@
           <span id="queued"></span>
           <button id="stop" title="Stop the agent (Esc)" hidden>Stop</button>
           <span id="send-hint" hidden><span id="send-hint-text">Not connected: Connect Claude to send</span> <button id="send-hint-act">Connect</button></span>
+          <!-- (the agent's model and thinking level, beside Send; filled by the agent's client where it has them to choose) -->
+          <div id="agent-opts" hidden></div>
           <button id="send-mode" class="plain" type="button" aria-haspopup="menu" aria-expanded="false" title="More ways to send">Send</button>
           <button id="send" title="Send (Shift+Enter)">Send</button>
           <div id="send-menu" role="menu" hidden>
@@ -1769,9 +1796,6 @@
           </div>
         </div>
       </div>
-      <!-- (the agent's model and thinking level, under the composer as chat apps have them; filled by the agent's
-           client where it has them to choose) -->
-      <div id="agent-opts" hidden></div>
       <div id="conn-bar">
         <span id="conn-alert" role="alert"></span><span id="conn-status" role="status"></span>
         <span class="acts" hidden>
