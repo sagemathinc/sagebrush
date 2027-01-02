@@ -219,8 +219,8 @@ try {
     const shaOf = (n) => `${run}00dddd${n}`.repeat(8), one = at["clone.approve"], own = (n, facts = {}, more = {}) => reqOf(`d${n}00dddd${n}`.slice(0, 9), { reason: `Pack ${n}`, wider: [], reaches: { proj: ["builder", "lead"] }, sha: shaOf(n), ...more }, { source: { ...lead, model: null, effort: null, open: null }, handle: `pack-${n}`, tags: ["proj"], sensors: null, summary: false, ...facts });
     const ids = (l) => l.map((n) => `d${n}00dddd${n}`.slice(0, 9)).join(" "), all = (n) => ({ sha: shaOf(n), tags: ["proj"], summary: false, sensors: false }), approved = (...l) => JSON.stringify(l.map((n) => ["clone.approve", { id: ids([n]), ...all(n) }]));
     const shows = (...l) => seen(`JSON.stringify([...document.querySelectorAll(${JSON.stringify(card())})].map((c) => c.dataset.clone)) === ${JSON.stringify(JSON.stringify(l.map((x) => ids(x))))}`), names = (k) => `${card(ids(k))} .clq-scroll`;
-    // (its buttons wait a moment on a card just drawn)
-    const pressOn = async (q, n) => { await until(`document.querySelector(${JSON.stringify(q)})?.disabled === false`); await press(q, n); };
+    // (its buttons wait a moment on a card just drawn; while its last name isn't in sight, the first one only scrolls to it)
+    const pressOn = async (q, n, scrolls = false) => { await until(`(() => { const b = document.querySelector(${JSON.stringify(q)}); return b?.disabled === false && (${scrolls} || b.textContent !== "Show the rest"); })()`); await press(q, n); };
     // (each one made has the tag too, so the next could write to it: news to its request, by this press)
     const make = () => { let n = 0; answer("clone.approve", (p) => { const q = find(p.id), handle = q.facts.handle; q.state = "approved"; n++; for (const x of reqs) x.reaches = { proj: [...x.reaches.proj, handle] }; reqs = reqs.filter((x) => x !== q); changed(); return { result: { conversation: C, handle, tags: p.tags, summary: false, sensors: 0, sensorsLeft: 0 } }; }); return () => n; };
     make();
@@ -288,12 +288,14 @@ try {
     }
     run++;
     // (no answer to the second: the two after it aren't sent, and that's said. The page's own wait for an answer is over at once)
-    await ev(`(() => { const t = window.setTimeout; window.waits = []; window.waitsBack = () => { window.setTimeout = t; }; window.setTimeout = (f, ms, ...a) => { if (ms === 30000) waits.push(f); return t(f, ms, ...a); }; return true; })()`);
+    await ev(`(() => { const t = window.setTimeout; window.waits = []; window.waitsBack = () => { window.setTimeout = t; }; window.setTimeout = (f, ms, ...a) => { if (ms === 30000) waits.push(f); return t(f, ms, ...a); }; window.pressedOn = null; addEventListener("click", (e) => { pressedOn = e.target.textContent.slice(0, 40); }, { capture: true, once: true }); return true; })()`);
     asked.length = 0; reqs = [own(1), own(2), own(3), own(4)]; changed(); await shows([1, 2, 3, 4]);
     { const real = at["clone.approve"]; at["clone.approve"] = (p) => { if (p.id !== ids([2])) return real(p); asked.push(["clone.approve", p]); return new Promise(() => {}); }; }
     await pressOn(yes(ids([1, 2, 3, 4]))); for (const t = Date.now(); decided().length < 2 && Date.now() - t < 10000; ) await sleep(20);
-    await ev(`(waits.at(-1)(), waitsBack(), true)`);
-    ok("HC-many-unsent", await shows([2, 3, 4]) && await seen(`/@pack-2: Not approved: .* didn't answer in time, so it may be: look at its chats\\. 2 more not sent\\./.test(${text(card(ids([2, 3, 4])))})`) && JSON.stringify(decided()) === approved(1, 2), "one gets no answer: those after it aren't sent, and the card says so", [decided(), await words("")]);
+    // (no such wait: the press asked the host nothing. The row says what it was on, and what the card said)
+    const then = [await ev(`[waits.length, pressedOn]`), (await words("")).slice(-200)];
+    await ev(`(waits.at(-1)?.(), waitsBack(), true)`);
+    ok("HC-many-unsent", await shows([2, 3, 4]) && await seen(`/@pack-2: Not approved: .* didn't answer in time, so it may be: look at its chats\\. 2 more not sent\\./.test(${text(card(ids([2, 3, 4])))})`) && JSON.stringify(decided()) === approved(1, 2), "one gets no answer: those after it aren't sent, and the card says so", [then, decided(), await words("")]);
     make();
     // (a single fact differs)
     for (const [what, x] of [["model", { source: { ...lead, model: "claude-haiku-5-5", effort: null, open: null } }], ["sensors", { sensors: [{ title: "disk", kind: "script", sha: "ab".repeat(32) }] }], ["tags", { tags: [] }]]) {
@@ -305,7 +307,7 @@ try {
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); reqs[0].reason += "!"; reqs[0].sha = "ab".repeat(32); changed(); await sleep(600); asked.length = 0;
     const k5 = ids([1, 2, 3, 6, 7]), says = () => ev(text(yes(k5)));
     ok("HC-many-unseen", (await words(k5)).includes("Pack\\u{200b} one\\u{202e}!"), "signs that can't be seen are said", await words(k5));
-    const first = await says(); let n = 0; while ((await says()) === "Show the rest" && n++ < 40) await pressOn(yes(k5));
+    const first = await says(); let n = 0; while ((await says()) === "Show the rest" && n++ < 40) await pressOn(yes(k5), 1, true);
     ok("HC-many-rest", first === "Show the rest" && n > 0 && (await says()) === "Approve all 5" && decided().length === 0 && await ev(`(() => { const r = document.querySelector('${yes(k5)}').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; })()`), "long reasons: Approve only once the last was in sight, the button in view all the while", [first, n, await says()]);
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     reqs = []; changed(); await seen(`!document.querySelector("#host-clones")`);
