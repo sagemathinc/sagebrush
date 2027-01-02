@@ -1901,8 +1901,14 @@ export class VolumeSync {
       //  it was moved to and fro while syncs ran: with the one name taken off here and the other there, it would be at
       //  neither. Nor where it was listed at the other name, and came to this one since: it is gone from there too, though
       //  that isn't known yet. Not where the volume itself has it at the other name no more: what became of each was done there)
-      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && q in baseFiles && !offThere.has(q));
+      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return [...at, ...beganAt(id)].some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && q in baseFiles && !offThere.has(q));
       return other(at);
+    };
+    // (the names it was listed at as this began: the record may not know which file it has there)
+    let sorted: Map<string, string[]> | null = null;
+    const beganAt = (id: string) => {
+      if (!sorted) { sorted = new Map(); for (const [q, x] of first) sorted.set(x, [...(sorted.get(x) ?? []), q]); }
+      return sorted.get(id) ?? [];
     };
     // (by the record, and by what each listed without its contents says: identity -> paths. Made once it is asked for)
     let stood: Map<string, string[]> | null = null;
@@ -2558,7 +2564,9 @@ export class VolumeSync {
       }
       // (something new here, perhaps in the way of a file: listed again, and ours as any other, but for what this pull wrote)
       const again = async () => {
-        const found = await list(skipped, others, apart);
+        // (which file each name listed before had stays as it was: another put there since isn't the one this pull means)
+        const had = new Map(whose), found = await list(skipped, others, apart);
+        for (const q of local.keys()) { const x = had.get(q); if (x) whose.set(q, x); else whose.delete(q); }
         for (const q of (await this.putBack(found, base, journal.did, said)).back) back.add(q);
         for (const q of [...skipped, ...others, ...apart]) named(q);
         for (const [q, was] of found) {
@@ -2910,7 +2918,7 @@ export class VolumeSync {
     const missing: string[] = [];
     // (a file left out may be one of those that are gone from their names, under a new name: what was there stays in the volume
     //  till that one is sent)
-    const out = [...leftOut].filter((p) => skipped.has(p)), mayBe = (p: string, marks: Marked[]) => out.some((q) => {
+    const out = [...leftOut].filter((p) => skipped.has(p)), mayBe = (p: string, marks: Marked[], at = out) => at.some((q) => {
       // (its mark says where one listed only is from, or had its contents from; and what became of p, if p was one. Else it
       //  may be p, unless it is what the volume has there, or known to be another file, there before: a new one with another
       //  identity may be a copy)
@@ -2919,7 +2927,7 @@ export class VolumeSync {
       const id = whose.get(q)?.[1], l = was(p);
       // (by the record both names may be of that one file, moved to and fro as a sync ran: with the contents the record has for q
       //  it is p all the same)
-      return !(q in agreed) || (id && l.length ? l.includes(id) : asListed.get(q) !== agreed[q]);
+      return !(q in agreed) || (id && l.length ? l.includes(id) : asListed.get(q) !== agreed[q] || (!l.length && agreed[q] === agreed[p]));
     });
     // (…neither deleted there, nor written over: not by another file at its name, nor, where that isn't known, by another text.
     //  An edit goes)
@@ -2983,6 +2991,8 @@ export class VolumeSync {
     if (missing.length) {
       const staying = new Set<string>(); // (moved here, its new name not one the volume can take now: as it was there)
       const pending = new Set<string>(), still: Marked[] = [], backNow = new Map<string, string>(), found = await list(pending, others, pending, undefined, still, undefined, backNow), were = away.size, now = trackers(still);
+      // (left out by now as well: what is gone from p may have come to that name since this began)
+      const outNow = [...leftOut].filter((q) => skipped.has(q) || pending.has(q));
       journal.look();
       for (const p of missing) {
         if (pending.has(p) && !backNow.has(p)) continue; // (or a file that isn't the volume's is there now)
@@ -3013,7 +3023,7 @@ export class VolumeSync {
         }
         // (one taken back that is at its path still is none of those left out. And while what replaced another waits, it may be
         //  this one)
-        if (p in agreed && !backNow.has(p) && (instead.size || mayBe(p, still))) { staying.add(p); kept++; continue; }
+        if (p in agreed && !backNow.has(p) && (instead.size || mayBe(p, still, outNow))) { staying.add(p); kept++; continue; }
         if (p in agreed) changes.push({ path: p, bytes: null, mtime_ms: this.now() });
         pushed[p] = null;
       }
