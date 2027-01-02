@@ -13,6 +13,9 @@
 //   - a new recovery code, or a browser locked out, isn't said to be finished before the files' key is sealed for it;
 //   - a browser removed: the account's other sign-ins end too, which is said before; where that fails it is said, with Try again,
 //     over a reload too; and nobody is signed out for a removal that didn't happen, or for another account;
+//   - a key here that can't be read: said, and forgotten only once the person has read what follows; then this browser is
+//     approved again, and its old entry offered to be removed. Where it couldn't be added again, that is said instead;
+//   - the first browser's recovery kit says so when it keeps its key in a box;
 //   - a sign-out asks first when something begun here may still make this browser one of the account's.
 //   CHROME=google-chrome node web/workspace/test-my-files-keys-ui.mjs
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -69,7 +72,7 @@ const keys = new DriveKeys({ account: "a", core: { openWithKey: async () => repo
 const mf = { view: { state: "locked", need: "unseen", pending: 0, conflicts: [] }, sync: null, onChange: (f) => (f(mf.view), () => {}), unlock: async () => true, recheck: async () => {} };
 window.ui = new KeysUI((window.mf = mf), keys);
 keys.use(device);
-Object.assign(window, { keys, others });
+Object.assign(window, { keys, others, device });
 window.dlg = () => document.querySelector("dialog.mfk[open]");
 window.press = (l) => { const b = [...dlg().querySelectorAll("button")].find((b) => (b.ariaLabel || b.textContent).split(",")[0] === l); if (!b) throw new Error("no " + l + " in " + dlg().innerText); b.click(); };
 window.act = (l) => ui.notice().acts.find((a) => a.label === l).run();
@@ -443,7 +446,6 @@ try {
     }
     await P.ev(`(earlier.stop?.(), true)`);
   }
-
   // ---- the recovery kit
   {
     const kit = (o) => P.ev(`new DOMParser().parseFromString(sheetPage(${J({ code: "ab-cd", site: "a.site", account: "me@x.org", date: "today", ...o })}), "text/html").body.innerText.replace(/\\s+/g, " ")`);
@@ -592,6 +594,45 @@ try {
     await P.until(`window.end === true`, 5000).catch(() => {});
     ok((await P.ev(`window.end`)) === true, `…and it goes on to sign out${want ? "" : ": with nothing of the kind, nothing is asked"}`);
     await gone();
+  }
+
+  // ---- a key that can't be read
+  {
+    await P.ev(`(localStorage.clear(), true)`); await P.send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/?lost` });
+    await P.until(`window.ready === true && location.search === "?lost"`, 10000);
+    await P.ev(`(() => { window.did = []; window.can = false; const lost = { device: "me" };
+      window.DK = { load: async () => { if (!did.includes("forgot")) throw Object.assign(new Error("lost"), { code: "key_lost", lost }); return did.includes("added") ? device : null; }, standing: async () => "exists", canBe: async () => { did.push("can"); return can; },
+        enroll: async () => ({ code: async () => "123456", confirmCode() { did.push("confirmed"); }, approved: async () => {}, finish: async () => { did.push("added"); return device; }, cancel: async () => {} }),
+        create: async () => ({ keys: { ...device, boxed: did.includes("box") }, recoveryCode: "aaaa-bbbb", confirm: async () => {} }) };
+      keys.chunk = async () => ({ DeviceKeys: DK, sealAgain: async () => ({ left: 0 }), forgetLost: async (a, l) => { did.push(l === lost ? "forgot" : "another"); return true; } });
+      keys.undecide = async () => {}; mf.unlock = async () => { mf.view.need = (await keys.need()) ?? undefined; return !mf.view.need; };
+      return mf.unlock(); })()`);
+    const notice = await P.ev(`ui.notice().text`), asks = async () => { await P.ev(`(act("What now?"), true)`); await has("Your files here stay"); return P.ev(`dlg().innerText`); };
+    const never = await asks(), noButton = await P.ev(`[...dlg().querySelectorAll("button")].map((b) => b.textContent)`);
+    await press("Close"); await gone();
+    ok(/can't read its key for your files, so nothing is synced in this tab\. Every file here is kept/.test(notice) && /can't be added again here/.test(never) && J(noButton) === J(["Close"]) && J(await P.ev(`did`)) === J(["can"]), "a key that can't be read, where another couldn't be kept: that is said, and nothing is forgotten", [notice, never, noButton]);
+    await P.ev(`can = true`);
+    const words = await asks();
+    await press("Cancel"); await gone();
+    const kept = await P.ev(`did.includes("forgot")`);
+    // (found good while the question is open: a look that comes then, and one that was asked before and answers after it)
+    const good = [];
+    for (const late of [false, true]) {
+      await asks();
+      await P.ev(`(async () => { const load = (window.lostLoad = DK.load); let end; if (${late}) { const held = new Promise((r) => (end = r)); let n = 0; DK.load = () => (n++ ? Promise.resolve(device) : held.then(load)); const first = keys.need(); while (!n) await new Promise((r) => setTimeout(r, 5)); await keys.need(); end(); await first; } else { DK.load = async () => device; await keys.need(); } DK.load = async () => device; return true; })()`);
+      await press("Forget the key"); await has("can read its key again"); await press("Close"); await gone();
+      good.push(await P.ev(`did.includes("forgot")`));
+      await P.ev(`DK.load = lostLoad, mf.unlock().then(() => true)`);
+    }
+    ok(J(good) === J([false, false]), "…a key found good while the question is open isn't forgotten, and that is said", good);
+    await asks(); await press("Forget the key"); await has("123 456").catch(() => has("They match"));
+    const forgot = await P.ev(`did.filter((x) => x === "forgot").length`);
+    await press("They match"); await has("Its old entry is still in the list");
+    await press("Show the list"); await has("These can open your files");
+    ok(/changes not yet sent are kept/.test(words) && /you need another browser that opens your files, or your recovery code\./.test(words) && /remove this browser's old entry/.test(words) && !kept && forgot === 1, "…else it's told first, and forgotten only at the person's word; approved again, its old entry is offered to be removed", [words, kept, forgot]);
+    await press("Close"); await gone();
+    const sheet = async (box) => { await P.ev(`(did = ${J(box ? ["box"] : [])}, void ui.setUp(), true)`); await has("you need two things to open your files"); const t = await P.ev(`dlg().innerText`); await press("Later"); await gone(); return /only browser that can open your files so far/.test(t); };
+    ok((await sheet(true)) && !(await sheet(false)), "the first browser's sheet says that it's the only one, where its key is in a box");
   }
 
   // ---- two tabs of an iPhone's browser, the account's only one, which doesn't know whether the code was saved
