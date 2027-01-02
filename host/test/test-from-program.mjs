@@ -41,6 +41,32 @@ try {
   ok((await cli([C, "--text", "by its id"])).code === 0 && await until(() => texts(C).includes("by its id"), 20_000), "a chat's id will do for a name");
   await until(() => [A, B, C].every((c) => !H.chats.isRunning(c)), 20_000);
 
+  // ================= one that begins no turn
+  {
+    const ends = () => H.chats.get(C).after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").length, n = ends(), r = await cli(["quiet", "--text", "a line for later", "--low"]);
+    ok(r.code === 0 && /^@quiet  sent: it begins no turn: the agent gets it with its next one$/m.test(r.out), "--low: taken, and it says when it's read", r);
+    await Bun.sleep(1200); ok(ends() === n && !H.chats.isRunning(C) && !texts(C).includes("for later") && H.watches.held()[0]?.lows === 1, "…its agent isn't woken", [ends() - n, H.watches.held()]);
+    H.stop(); H = startHost(opts); await Bun.sleep(800); ok(ends() === n && !H.chats.isRunning(C), "…nor by a restart");
+    H.chats.send(C, { id: "low-1", text: "what's new" }); ok(await until(() => ends() > n && texts(C).includes("a line for later") && !H.chats.isRunning(C), 20_000) && times(texts(C), "a line for later") === 1, "…and gets it with its next turn, once", texts(C).slice(-400));
+    const k = ends(); await cli(["quiet", "--text", "another for later", "--low"]); const u = await cli(["quiet", "--text", "one that matters"]);
+    ok(/^@quiet  sent$/m.test(u.out) && await until(() => ends() > k && !H.chats.isRunning(C), 20_000) && ["another for later", "one that matters"].every((x) => times(texts(C), x) === 1) && ends() === k + 1, "an ordinary one begins a turn, and takes it along", [u, ends() - k]);
+  }
+
+  // ================= as many as an agent is given wait for it
+  {
+    const many = async (name, more) => { const r = []; for (let i = 0; i < LIMITS.held; i++) r.push(await adminCall(dir, "send", { to: [name], text: `notice ${i} of many`, from: "watcher", key: `many-${name}-${i}`, ...more })); return r.every((x) => x.ok); };
+    const say = (name, text, more) => adminCall(dir, "send", { to: [name], text, from: "watcher", key: `${name}-${text.replace(/\W/g, "-")}`, ...more });
+    const L = agent("claude", "lows"), ends = (c) => H.chats.get(c).after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").length;
+    ok(await many("lows", { low: true }) && H.watches.held().find((h) => h.conversation === L)?.lows === LIMITS.held && /wait before it/.test((await say("lows", "one low more", { low: true })).sent[0].why) && !ends(L), "a hundred that begin no turn wait, and the next of these behind them", H.watches.held());
+    const u = await say("lows", "one that can't wait"); ok(u.sent[0].is === "sent" && await until(() => texts(L).includes("one that can't wait") && ends(L) >= 1, 20_000), "…an ordinary one of the same program goes at once", u);
+    await until(() => !H.chats.isRunning(L), 20_000); H.chats.remove(L); H.stop(); H = startHost(opts);
+    const N = agent("claude", "full"); H.watches.setPaused(true);
+    ok(await many("full") && (await say("full", "one more")).sent[0].is === "held" && H.watches.held().find((h) => h.conversation === N)?.n === LIMITS.held, "a hundred ordinary ones wait, and the next behind them", H.watches.held());
+    H.chats.send(N, { id: "urgent-1", text: "a letter that matters", from: "helper", priority: "urgent" });
+    ok(await until(() => ends(N) === 1, 20_000) && times(texts(N), "a letter that matters") === 1 && !texts(N).includes("of many"), "…another agent's urgent letter doesn't wait for them", [ends(N), texts(N).slice(-300)]);
+    H.chats.remove(N); H.watches.setPaused(false); H.stop(); H = startHost(opts);
+  }
+
   // ================= nothing is sent
   const n0 = [A, B, C].map((c) => got(c).length).join(), key = `sk-or-v1-${"b2".repeat(20)}`;
   const D = agent("claude", "twin", ["one"]), E = agent("claude", "twin", ["two"]);
@@ -83,6 +109,12 @@ try {
   ok(await until(() => !H.chats.isRunning(S), 10_000) && !(await until(() => H.chats.isRunning(S) || texts(S).includes("after a stop"), 1500)), "the person's own Stop: what waits starts no turn at once");
   await H.watches.pollNow();
   ok(await until(() => texts(S).includes("after a stop"), 5000), "…it comes at the next tick");
+  await until(() => !H.chats.isRunning(S), 20_000);
+  // (one that begins no turn, while the agent does nothing: along with the next turn, however short, and no tick comes in it)
+  H.watches.wakeSaved(S, "news that can wait", "other-3", undefined, undefined, true, true); await Bun.sleep(600);
+  ok(!H.chats.isRunning(S) && !texts(S).includes("can wait"), "one marked low begins no turn");
+  H.chats.send(S, { id: "m5", text: "hold for long" });
+  ok(await until(() => H.chats.isRunning(S), 10_000) && await until(() => texts(S).includes("can wait"), 4000) && H.chats.isRunning(S), "…and goes into the next turn as that begins, not at a tick");
   await until(() => !H.chats.isRunning(S), 20_000); H.stop(); H = startHost(opts);
   H.watches.setPaused(true);
   const held = await cli(["busy", "--text", "news two"]);
@@ -106,9 +138,9 @@ try {
   // ================= its limits, and a disk that won't take it
   {
     let t = 0, saves = true, paused = false;
-    const kept = new Map(), lines = [], taken = new Set(), gone = new Set(), qdir = join(home, "programs"), logs = [];
+    const lowly = new Set(), kept = new Map(), lines = [], taken = new Set(), gone = new Set(), qdir = join(home, "programs"), logs = [];
     const shut = new Set(), open = () => openFromProgram({ dir: qdir, everyMs: 1e9, log: (s) => logs.push(s), now: () => t, chats: { get: (c) => (c.startsWith("c") && !gone.has(c) && !shut.has(c) ? {} : null), shut: (c) => shut.has(c) }, messages: { directory: () => Array.from({ length: 60 }, (_, i) => ({ handle: `a${100 + i}`, conversation: `c${i}`, tags: [] })) },
-      watches: { hasWake: (c, k) => taken.has(k) || !!kept.get(c)?.includes(k), held: () => [...kept].filter(([, l]) => l.length).map(([conversation, l]) => ({ conversation, n: l.length, why: paused ? "wake-ups are paused" : "waiting", reason: paused ? "paused" : "soon" })), wakeSaved: (c, line, k) => { if (!saves) return false; const l = kept.get(c) ?? []; if (!l.includes(k) && !taken.has(k)) { kept.set(c, [...l, k]); lines.push([c, line]); } return true; } } });
+      watches: { hasWake: (c, k) => taken.has(k) || !!kept.get(c)?.includes(k), held: () => [...kept].filter(([, l]) => l.length).map(([conversation, l]) => ({ conversation, n: l.length, why: paused ? "wake-ups are paused" : "waiting", reason: paused ? "paused" : "soon", ...(lowly.size ? { lows: l.filter((k) => lowly.has(k)).length } : {}) })), wakeSaved: (c, line, k, _f, _c, _i, low) => { if (!saves) return false; if (low) lowly.add(k); const l = kept.get(c) ?? []; if (!l.includes(k) && !taken.has(k)) { kept.set(c, [...l, k]); lines.push([c, line]); } return true; } } });
     const takes = (c) => { for (const k of kept.get(c) ?? []) taken.add(k); kept.set(c, []); }, files = () => readdirSync(qdir).filter((f) => f.endsWith(".json")).length;
     let F = open(), k = 0;
     const go = (n, first = 0, text = "x", key = `key-${String(k++).padStart(8, "0")}`) => F.send({ to: Array.from({ length: n }, (_, i) => `a${100 + first + i}`), text, from: "x", key });
@@ -141,6 +173,15 @@ try {
     ok(go(1, 55, "x", "key-again-1").ok, "…but one that was taken before is still said to be");
     gone.add("c55"); F.pump();
     ok(files() === 0, "its agent is removed: what waited goes with it");
+
+    // (those that begin no turn are counted apart)
+    paused = false; takes("c54"); t += 61_000; F.pump(); takes("c54"); const low = (text) => F.send({ to: ["a153"], text, from: "x", key: `low-${String(k++).padStart(8, "0")}`, low: true });
+    for (let i = 0; i < LIMITS.held + 2; i++) { t += 1000; low(`l${i}`); }
+    const q = files(), plain = go(1, 53, "now"); ok(q === 2 && plain.sent[0].is === "sent" && to("c53").at(-1) === "now" && kept.get("c53").length === LIMITS.held + 1, "a message that begins a turn doesn't wait behind many that begin none", [q, plain]);
+    t += 61_000; for (let i = 0; i < 120; i++) go(1, i % 40); low("l-last"); go(1, 53, "next"); F.stop(); F = open(); t += 61_000; F.pump();
+    ok(to("c53").at(-1) === "next" && F.waiting().find((w) => w.conversation === "c53").n === 3, "…also where both wait on disk, over a restart", [to("c53").slice(-2), F.waiting()]);
+    for (let i = 0; i < 2; i++) { takes("c53"); t += 61_000; F.pump(); }
+    ok(to("c53").filter((x) => /^l/.test(x)).length === LIMITS.held + 3 && files() === 0 && /^nothing was sent: low: true or false$/.test(F.send({ to: ["a153"], text: "x", from: "x", key: "odd-low-1", low: "yes" }).error), "…and those go as its turns take them, each once", files());
 
     // (a file that was changed)
     paused = false; for (const c of [...kept.keys()]) takes(c);

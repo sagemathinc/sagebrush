@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { basename, join } from "node:path";
-import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
+import { forThePerson, inOwnRoom, readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 
 export type LogEvent = { seq: number; t: number; method: string; params: Record<string, unknown> };
@@ -216,7 +216,8 @@ function syncFolder(dir: string) {
 function eventIn(line: string): LogEvent | null {
   let e: LogEvent | null;
   try { e = JSON.parse(line); } catch { return null; }
-  return Number.isSafeInteger(e?.seq) && e!.seq > 0 && typeof e!.method === "string" && !!e!.params && typeof e!.params === "object" ? e : null;
+  // (a number that no chunk's name has room for is none)
+  return Number.isSafeInteger(e?.seq) && e!.seq > 0 && e!.seq < 1e12 && typeof e!.method === "string" && !!e!.params && typeof e!.params === "object" ? e : null;
 }
 /** The most of `all` whose numbers go up, in their order: one whose own number is wrong doesn't take the others with it. */
 function ordered<T>(all: T[], num: (x: T) => number): T[] {
@@ -246,6 +247,8 @@ export class ConversationLog {
   private live: LogEvent[] = [];
   private chunks: Chunk[] = [];
   last = 0;
+  /** the person's latest messages, by id: their receipts are written as theirs */
+  private theirs = new Set<string>();
   /** each new event, after it's on disk (the host sends it to every connected client) */
   onEvent: ((e: LogEvent) => void) | null = null;
   /** each chunk as it closes (Cloud keeps it) */
@@ -256,7 +259,7 @@ export class ConversationLog {
   /** Open a conversation's log; with `meta`, make a new one. */
   constructor(dir: string, meta?: ChatMeta) {
     this.dir = dir;
-    mkdirSync(join(dir, "chunks"), { recursive: true, mode: 0o700 });
+    inOwnRoom(dir, () => mkdirSync(join(dir, "chunks"), { recursive: true, mode: 0o700 }));
     if (meta) { this.meta = meta; this.saveMeta(); }
     else {
       const m = readMeta(join(dir, "meta.json"));
@@ -313,7 +316,7 @@ export class ConversationLog {
       if (!this.chunks.some((c) => c.file === file)) this.chunks.push({ a, b, file });
       this.chunks.sort((x, y) => x.a - y.a);
     };
-    for (const r of later) for (const { e } of r.lines) { this.live.push(e); this.last = e.seq; }
+    for (const r of later) for (const { e } of r.lines) { this.live.push(e); this.last = e.seq; this.isTheirs(e.method, e.params); }
     // (the list's order: the last event counts, even one whose meta wasn't written after it)
     const t = this.live.at(-1)?.t;
     if (Number.isSafeInteger(t) && t! > this.meta.updated) this.meta.updated = t!;
@@ -329,7 +332,7 @@ export class ConversationLog {
       const whole = text.lastIndexOf(10) + 1;
       if (!existsSync(kept)) {
         const tmp = join(this.dir, `.${basename(kept)}.tmp`);
-        try { writeFileSync(tmp, text, { mode: 0o600 }); synced(tmp); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+        inOwnRoom(kept, () => { try { writeFileSync(tmp, text, { mode: 0o600 }); synced(tmp); } catch (e) { rmSync(tmp, { force: true }); throw e; } }, text.length);
         renameSync(tmp, kept);
         syncFolder(this.dir);
       }
@@ -371,7 +374,8 @@ export class ConversationLog {
    *  where the file can't be read at all. */
   private lines(c: Chunk): string[] {
     const ls = readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim());
-    return this.look(c, ls).length ? good(c, ls).map((x) => x.l) : ls;
+    // (also where it has all of them, and a line more)
+    return this.look(c, ls).length || ls.length !== c.b - c.a + 1 ? good(c, ls).map((x) => x.l) : ls;
   }
   /** The numbers of a chunk that it has no event for, from and to: found once, by reading all of it. */
   private holes(c: Chunk): readonly Range[] { return this.lacks.get(c.file) ?? this.look(c, readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim())); }
@@ -392,6 +396,11 @@ export class ConversationLog {
     return out;
   }
 
+  private isTheirs(method: string, p: Record<string, unknown>) {
+    if (method !== "chat.message" || p?.author !== "person" || typeof p.id !== "string") return;
+    this.theirs.add(p.id); if (this.theirs.size > 200) this.theirs.delete(this.theirs.values().next().value!);
+  }
+
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
   saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), next.archived ? CHAT_META_ARCHIVED : isHeld(next) ? CHAT_META_HELD : CHAT_META, next); this.meta = next; }
 
@@ -410,11 +419,10 @@ export class ConversationLog {
     const lf = join(this.dir, "live.jsonl");
     let size = 0, isNew = false;
     try { size = statSync(lf).size; } catch { isNew = true; }
-    try {
+    const line = Buffer.from(JSON.stringify(e) + "\n"), put = () => inOwnRoom(lf, () => { try {
       const fd = openSync(lf, "a", 0o600);
       try {
-        const buf = Buffer.from(JSON.stringify(e) + "\n");
-        for (let at = 0; at < buf.length;) at += writeSync(fd, buf, at, buf.length - at);
+        for (let at = 0; at < line.length;) at += writeSync(fd, line, at, line.length - at);
         if (sync) fsyncSync(fd);
       } finally { closeSync(fd); }
       // (a new live.jsonl: its folder's entry too, so the file itself survives a power cut)
@@ -422,9 +430,15 @@ export class ConversationLog {
     }
     catch (err) {
       // (an append that failed part way leaves no part of its line behind, or the next event would run into it)
-      try { if (existsSync(lf) && statSync(lf).size > size) truncateSync(lf, size); } catch {}
+      try { if (existsSync(lf) && statSync(lf).size > size) truncateSync(lf, size); }
+      // (…and if a part is left all the same, it isn't tried again: the whole line would run into that)
+      catch { throw new Error((err as Error).message); }
       throw err;
-    }
+    } }, line.length);
+    // (the person's own message, and what became of it)
+    const ids = method === "chat.receipt" ? [params.id, ...(Array.isArray(params.ids) ? params.ids : [])] : [];
+    if (method === "chat.message" && params.author === "person" && typeof params.id === "string") { forThePerson(put); this.isTheirs(method, params); }
+    else if (ids.some((x) => typeof x === "string" && this.theirs.has(x))) forThePerson(put); else put();
     this.live.push(e);
     this.last = e.seq;
     this.meta.updated = e.t;
@@ -438,6 +452,10 @@ export class ConversationLog {
    *  place its events are closed, whatever follows: emptying live.jsonl and writing the meta are tried, and a reader
    *  of the folder skips what a chunk already holds. */
   close() {
+    // (on a full disk it can wait: never from the person's part of the host's own room, whoever's write it came after)
+    forThePerson(() => this.closes(), { left: 0 });
+  }
+  private closes() {
     this.mended();
     if (!this.live.length) { this.saveMeta(); return; }
     const a = this.live[0].seq, b = this.live.at(-1)!.seq;

@@ -129,9 +129,13 @@ ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1
   ok(JSON.stringify(readStatus("claude", '{"loggedIn":true,"email":"a@b.c","subscriptionType":"pro"}', "")).replace(/"mark":"[0-9a-f]{32}"/, '"mark":"…"') === '{"signedIn":true,"who":"a@b.c, pro","mark":"…"}', "Claude: signed in, with its email and plan");
   ok(readStatus("claude", '{"loggedIn":false}', "").signedIn === false && readStatus("claude", "not json", "").signedIn === false, "Claude: signed out, or words it can't read: not signed in");
   ok(readStatus("codex", "", "Logged in using an API key").signedIn && readStatus("codex", "", "Logged in using an API key").who === "an API key", "Codex: signed in, and how");
-  ok(JSON.stringify(readStatus("codex", "API key configured - sk-proj-***p1234\nAuthentication is checked when you send a request.", "")) === '{"signedIn":true,"who":"an API key"}', "Codex with an API key (0.177's words): signed in, and never the key's end");
+  ok(JSON.stringify(readStatus("codex", "API key configured - sk-proj-***p1234\nAuthentication is checked when you send a request.", "")) === '{"signedIn":true,"who":"an API key","paid":true}', "Codex with an API key (0.177's words): signed in, and never the key's end");
   ok(JSON.stringify(readStatus("codex", "", "Logged in using something new sk-proj-***p1234")) === '{"signedIn":true}', "…a way it doesn't know: signed in, its line not passed on");
   ok(JSON.stringify(readStatus("claude", JSON.stringify({ loggedIn: true, email: "sk-ant-oat01-secret", subscriptionType: "x\ny" }), "")).replace(/"mark":"[0-9a-f]{32}"/, '"mark":"…"') === '{"signedIn":true,"mark":"…"}', "Claude: only what looks like an address or a plan is passed on");
+  const pays = (k, o, e = "") => readStatus(k, o, e).paid === true, cl = (x) => pays("claude", JSON.stringify({ loggedIn: true, ...x }));
+  ok(!pays("codex", "", "Logged in using ChatGPT") && pays("codex", "", "Logged in using an API key") && !pays("codex", "", "Not logged in"), "Codex: with an API key it's paid by the piece, with ChatGPT it isn't");
+  ok(cl({ authMethod: "api_key", apiKeySource: "ANTHROPIC_API_KEY" }) && cl({ authMethod: "claude.ai", email: "a@b.c", subscriptionType: "max", apiKeySource: "ANTHROPIC_API_KEY" }) && cl({ email: "a@b.c", subscriptionType: null }) && cl({ apiProvider: "bedrock" })
+    && !cl({ authMethod: "claude.ai", apiProvider: "firstParty", email: "a@b.c", subscriptionType: "max" }) && !cl({ authMethod: "oauth_token", apiProvider: "firstParty" }) && !cl({}) && !pays("claude", '{"loggedIn":false,"authMethod":"api_key"}'), "Claude: a key (also beside a plan), another company, or an account without a plan is paid; a plan isn't, nor what it doesn't say");
   ok(!readStatus("codex", "Not logged in", "").signedIn, "Codex: 'Not logged in' is not signed in");
   const dir = join(home, "h7");
   const bin = join(home, "toggle-claude");

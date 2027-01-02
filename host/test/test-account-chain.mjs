@@ -6,7 +6,7 @@
 //   bun host/test/test-account-chain.mjs
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { askSite, chainUrl } from "../src/link/account-chain.ts";
+import { addsFrom, askSite, chainUrl } from "../src/link/account-chain.ts";
 import { channelText, voucherText } from "../src/link/vouch.ts";
 import { b64u, idOf, unb64u } from "../src/relay/wire.ts";
 import { openAdmission } from "../src/relay/admission.ts";
@@ -52,11 +52,24 @@ async function people(...names) { const x = await account(), l = []; for (const 
   const [x, A, P] = await people("Laptop", "Phone"), site = siteOf(x), h = host(site); await h.up(); await h.come(A, { code: true });
   const chain = h.T.chain, says = (b, account = x.of.account) => { const t = (acc) => `proof ${acc}`; return chain.signed(t, b.sign(t(account))); }, before = site.asked;
   ok((await says(A)) === true && (await says(P)) === true && site.asked >= before + 2, "signed by one of the account's browsers, also one that never came here: yes, and the list is asked for each time", site.asked - before);
+  const at = () => { const c = chain.chain(), s = x.state; return !!c && c.base === s.base && JSON.stringify(c.hashes) === JSON.stringify(s.hashes) && c.hashes.at(-1) === s.head; }, adds = () => chain.chain()?.adds, one = at(); await x.add(A, await x.dev("Third")); const stale = at(); await says(A);
+  ok(one && !stale && at() && adds() === 0, "the account's chain, entry by entry, as the list has it that was asked for last; since the first one only browsers were let in", [one, stale, chain.chain(), x.state.seq]);
+  { await x.newCode(A); await says(A); const code = [adds(), x.state.seq]; await x.add(A, await x.dev("Fourth")); await x.add(A, await x.dev("Fifth")); await says(A); const two = [adds(), x.state.seq - 2]; const asked = site.asked; await says(A); ok(code[0] === code[1] && two[0] === two[1] && at() && site.head === x.state.head && site.asked > asked, "a new code counts as a change, two browsers after it don't; with nothing new, the site is told which entry is known, and the chain stays known", [code, two]);
+    // (a browser brought the list with it: only its end is kept then)
+    await x.add(A, await x.dev("Sixth")); const L = chain.o.lists, was = L.all().at(-1); L.keep({ ...was, seq: x.state.seq, head: x.state.head }); const none = chain.chain(); await says(A); ok(none === null && at() && adds() === code[1], "a newer end came with a browser: the chain isn't known then, and it's read whole at the next question", [none, adds()]); }
   ok((await says({ sign: (await people("Other"))[1].sign })) === false && (await says(A, "another")) === false, "by a browser of another account, or over another account's name: no");
   const t = (acc) => `proof ${acc}`, n = x.state.epoch.n, named = (b, by) => chain.signed(t, b.sign(t(x.of.account)), by);
   ok((await named(P, { signer: P.dev.id, epoch: n })) === true && (await named(P, { signer: A.dev.id, epoch: n })) === false && (await named(P, { signer: "nobody", epoch: n })) === false && (await named(P, { signer: P.dev.id, epoch: n + 1 })) === false, "it has to be the browser that it says, and the epoch that the list is in");
-  await x.remove(A, P); ok((await named(A, { signer: A.dev.id, epoch: n })) === false && (await named(A, { signer: A.dev.id, epoch: x.state.epoch.n })) === true && x.state.epoch.n > n, "…and an epoch that's over is none"); ok((await says(P)) === false && (await says(A)) === true, "removed a moment ago: no, at once");
-  const real = site.says; site.says = silent; ok((await says(A)) === null, "the site doesn't answer: not known"); site.says = real; h.T.stop?.();
+  await x.remove(A, P); ok((await named(A, { signer: A.dev.id, epoch: n })) === false && adds() === x.state.seq && (await named(A, { signer: A.dev.id, epoch: x.state.epoch.n })) === true && x.state.epoch.n > n, "…and an epoch that's over is none"); ok((await says(P)) === false && (await says(A)) === true, "removed a moment ago: no, at once");
+  const real = site.says; site.says = silent; ok((await says(A)) === null && chain.chain() === null, "the site doesn't answer: not known, nor the chain"); site.says = real; h.T.stop?.();
+}
+
+// ---- which entries change nothing of what opens a folder: by a list of what's allowed
+{
+  const add = (kind = "browser") => ({ op: "add", device: { kind } }), first = { op: "genesis", device: { kind: "browser" } }, is = (ops, base = 0) => addsFrom([first, ...ops], base);
+  ok([is([]), is([add()]), is([add(), add(), add()]), is([add()], 7)].join() === "0,0,0,7", "browsers let in, and nothing else", [is([]), is([add()])]);
+  const odd = [{ op: "remove" }, { op: "epoch" }, { op: "recover", device: { kind: "browser" } }, { op: "replace-recovery" }, { op: "min-suite" }, { op: "reset", device: { kind: "browser" } }, { op: "something-new", device: { kind: "browser" } }, { op: "add" }, add("cli"), add("provisioned"), add("app"), add("something-new")];
+  ok(odd.every((o) => is([add(), o]) === 2 && is([add(), o, add(), add()]) === 2), "anything else counts as a change, also one between two browsers, and a kind that this version doesn't know", odd.map((o) => is([add(), o, add()])));
 }
 
 // ---- a phone that was removed while the host was off

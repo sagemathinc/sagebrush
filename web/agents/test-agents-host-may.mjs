@@ -174,6 +174,7 @@ try {
   const bypassShown = await ev(warned);
   await pick("default");
   ok("HM-first-manual", bypassShown && await seen(`!(${warned})`), "Manual takes that line away");
+  ok("HM-folder-settings", !/A folder's own settings/.test(words) && await seen(`/A folder's own settings can run programs when a chat starts there, in every mode\\./.test(${text("dialog.use-dlg")})`), "in any mode but the one that does everything: a folder's own settings can run programs all the same", await ev(text("dialog.use-dlg")));
   ok("HM-kept", modeOf(A) === "default" && (await chosen()) === "default", "chosen: the host keeps it");
   await ev(`(document.activeElement.closest("dialog") || document.querySelector('dialog.use-dlg input[value="bypassPermissions"]').focus(), true)`);
   at["chat.set"] = () => ({ error: { code: -32000, message: "the disk is full" } });

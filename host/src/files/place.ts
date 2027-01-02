@@ -28,7 +28,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { folderExpect, type FolderExpect, type FolderRow } from "../../../web/workspace/folder-expect.ts";
 import { startedAt } from "../kernels/started.ts";
-import { writeFileAtomic } from "../state-file.ts";
+import { forThePerson, inOwnRoom, writeFileAtomic } from "../state-file.ts";
 import { normPath } from "../address.ts";
 import { letGo, readLease, renameNoReplace } from "./noreplace.ts";
 
@@ -656,12 +656,12 @@ export class Place {
     }
   }
   /** To the Trash, whole: on the Trash's disk only (another disk's files are refused, never half moved). */
-  async trash(p: unknown, expect?: FolderExpect, signal?: AbortSignal): Promise<TrashItem> {
-    const abs = absOf(p);
+  async trash(p: unknown, expect?: FolderExpect, signal?: AbortSignal, /** the person does it, not an agent */ person = false): Promise<TrashItem> {
+    const abs = absOf(p), noted = <T>(f: () => T) => (person ? forThePerson(f) : f());
     let l: Stats; try { l = lstatSync(abs); } catch (e) { throw fsError(e); }
     this.movable(abs);
     try {
-      if (mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 })) {
+      if (noted(() => inOwnRoom(this.trashDir, () => mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 })))) {
         settleFolder(this.trashDir);
         settleFolder(this.dir);
       }
@@ -686,7 +686,8 @@ export class Place {
     const meta = join(this.trashDir, ".meta", id + ".json");
     if (!check && !link) {
       const tmp = `${meta}.${process.pid}.part`;
-      writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 });
+      try { noted(() => inOwnRoom(tmp, () => writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 }))); }
+      catch (e) { try { unlinkSync(tmp); } catch {} throw fsError(e); }
       renameSync(tmp, meta);
     }
     const marker = join(this.trashDir, ".meta", id + ".checking"), held = join(this.trashDir, id);
@@ -695,8 +696,8 @@ export class Place {
       const aside = link ? scratchName(dirname(abs), "moving") : undefined;
       if (check || link) {
         const by = { pid: process.pid, started: startedAt(process.pid), identity: moveIdentity(abs, l), aside };
-        writeFileAtomic(meta, JSON.stringify(item), settleFolder);
-        writeFileAtomic(marker, JSON.stringify(by), dir => settleFolder(dir, () => this.race("trash:sync")));
+        noted(() => writeFileAtomic(meta, JSON.stringify(item), settleFolder));
+        noted(() => writeFileAtomic(marker, JSON.stringify(by), dir => settleFolder(dir, () => this.race("trash:sync"))));
       }
       moveNoReplace(abs, held, this.race, { dev: l.dev, ino: l.ino }, aside);
       if (link) try { unlinkSync(marker); } catch {}

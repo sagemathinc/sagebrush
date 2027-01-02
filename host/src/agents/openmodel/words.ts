@@ -2,6 +2,7 @@
 // provider under the data policy asked, a free model rate-limited, and any other failure with its provider, its own
 // message, the tries and a hint. Also OpenRouter's privacy routing, its key endpoint, and the scrubbing of keys out of
 // anything a model or a page is shown. No DOM, no browser API: fetch only.
+import { directly } from "./direct.ts";
 
 export const OPENROUTER = "https://openrouter.ai/api/v1";
 
@@ -91,7 +92,7 @@ export type KeyInfo = { limit: number | null; remaining: number | null; usage: n
 const KEY_ENDS = /^[\w-]{1,20}\.\.\.[\w-]{1,6}$/;
 export async function keyInfoOf(base: string, key: string, signal?: AbortSignal): Promise<KeyInfo | null> {
   if (!key) return null;
-  const r = await fetch(base.replace(/\/+$/, "") + "/key", { redirect: "manual", signal, headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+  const url = base.replace(/\/+$/, "") + "/key", r = await fetch(url, { redirect: "manual", signal, headers: { Authorization: `Bearer ${key}` }, ...directly(url) } as RequestInit).catch(() => null);
   // (also where it names another address: that's never followed, nor its text read)
   if (!r?.ok) { void r?.body?.cancel().catch(() => {}); return null; }
   const d = (await r.json().catch(() => null))?.data;

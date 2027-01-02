@@ -44,6 +44,9 @@ A list has the same fields, and `first_text` for a message written there. A file
 NAME is an agent's name, or its chat's id. An idle agent is woken by the message; one at work gets it within its turn, as it does
 another agent's message, and the command says so. What can't go into a turn goes as that ends, before anything newer.
 
+With `--low` the message begins no turn: an idle agent gets it with its next one, whoever begins that, and one at work within its turn.
+Use it for news that nobody has to act on at once. What is sent without it doesn't wait behind such messages.
+
 - The command ends with 0 only once the host has written the message down for every agent named. After that a restart
   doesn't lose it, and it's sent once. With a name that isn't there, nothing is sent to anyone.
 - While the host restarts, the command waits up to 20 seconds for it (`--wait 60` for longer), and still sends once.

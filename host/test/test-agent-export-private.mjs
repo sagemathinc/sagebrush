@@ -103,6 +103,39 @@ for (const M of MARKS) {
   is(`{"text":"About:\\n- (${M}) likes`, `{"text":"About:\\n- ${OUT}`, "a line about the person in JSON that was cut");
   is(`It said: Brief "x" (${M}): a\n(approved by the person today)\n\nb`, `It said: ${OUT}`, "a brief after other words");
   is(`I read Brief "x" (${M}): a\nAnd then my own.`, `I read ${OUT}\nAnd then my own.`, "…and one that's only named in a sentence: to the line's end");
+  // ---- the same note as programs show it: nothing of its words is left, and the person's lines around it are
+  const N = [L("SECa"), "scope: host", "source: conversation abc", "text (quoted):", "  > SECb", "  > ", "  > - SECc", "  > SECd"], I = [`- ${L("SECa")}`, "  > SECb", "  > SECc"], E = "\x1b", at = (f, l = N) => l.map(f).join("\n");
+  const shown = {
+    ...Object.fromEntries(["- ", "# ", "// ", "| ", "* ", "-- ", "[out] ", "INFO ", "- - ", "out.txt: ", "a/b c.txt:12: ", "my notes/a b.txt-7-"].map((p) => [`with ${JSON.stringify(p)} before each line`, at((l) => p + l)])),
+    "with a path that has a blank, and the line's number": at((l, i) => `my notes/a.txt:${i + 9}:${l}`), "with a time": at((l, i) => `2026-12-31T10:00:0${i}Z ${l}`), "with a time of 12 hours": at((l, i) => `11:5${i} ${i < 4 ? "AM" : "PM"} ${l}`), "as a log": at((l, i) => `Dec 31 10:00:0${i} box app[12]: ${l}`),
+    "as a list of lines in JSON": JSON.stringify(N), "…as a notebook keeps what was printed": JSON.stringify({ cells: [{ outputs: [{ text: N.map((l) => `${l}\n`) }] }] }), "…over many lines": JSON.stringify(N, null, 2), "…in JSON of its own on each line": at((l, i) => JSON.stringify({ n: i, line: l })),
+    "in colour": at((l) => `${E}[32m${l}${E}[0m`), "with the mark in colour": at((l, i) => (i ? l : l.replace("never", `${E}[1mnever${E}[0m`))), "with grep's colours": at((l, i) => `${E}[35ma.txt${E}[m${E}[K:${E}[32m${i + 1}${E}[m:${l}`),
+    "broken at 80 letters": N.flatMap((l) => l.match(/.{1,80}/g) ?? [""]).join("\n"), "broken between words": N.flatMap((l) => l.replace(/(.{1,60})(?: |$)/g, "$1\n").trimEnd().split("\n")).join("\n"), "broken, in JSON": JSON.stringify({ text: N.flatMap((l) => l.match(/.{1,70}/g) ?? [""]).join("\n") }),
+    "cut in its mark": [N[0].slice(0, N[0].indexOf("quote it") + 5) + "…", ...N.slice(1)].join("\n"), "cut after its name": [`${N[0].slice(0, 28)}…`, ...N.slice(1)].join("\n"), "cut before its text": [N[0].slice(0, N[0].indexOf("SECa")) + "…", ...N.slice(1)].join("\n"),
+    "with every second line empty": N.join("\n\n"), "with nothing before its text": at((l) => l.trimStart()), "in HTML": at((l) => `<p>${l}</p>`), "with each line's end shown": at((l) => `${l}$`), "in a list of Python's": `[${N.map((l) => `'${l}',`).join("\n ")}]`,
+    "an item behind signs": at((l) => `# ${l}`, I), "an item in colour": at((l) => `${E}[32m${l}${E}[0m`, I), "an item, every second line empty": I.join("\n\n"), "an item in a list in JSON": JSON.stringify(I),
+  };
+  const first = (a, b, l = I) => l.map((x, i) => (i ? b : a) + x).join("\n"), box = (l, w) => l.flatMap((x) => x.match(new RegExp(`.{1,${w}}`, "g")) ?? [""]).map((x) => `│ ${x.padEnd(w)} │`).join("\n"), num = (a, b) => [a + I[0].slice(2), ...I.slice(1).map((x) => b + x)].join("\n");
+  Object.assign(shown, { "an item as Claude Code shows a tool's answer": first("  ⎿  ", "     "), "an item as Codex does": first("  └ ", "    "), "an item in an answer's words": first("⏺ ", "  "), "an item behind a dot": num("• ", ""), "an item with a number": num("1. ", " "), "an item with a number, quoted": num("> 1. ", "> "), "one that was read, as Claude Code shows it": first("  ⎿  ", "     ", N),
+    "in a narrow box": box(N, 76), "an item in a narrow box": box(I, 76) });
+  { const x = ["bash", "-c", `a\n- ${L("SECa")}\n  > SECb\nb`], left = JSON.parse(one(JSON.stringify(x))); ok(left.length === 3 && left[2] === `a\n- ${OUT}\nb`, "a list of texts that aren't lines keeps its parts", left); }
+  for (const [what, x] of Object.entries(shown)) { const left = one(`KEEP1\n\n${x}\n\nKEEP2\nKEEP3`); ok(!/SEC[a-d]/.test(left) && left.includes(OUT) && ["KEEP1", "KEEP2", "KEEP3"].every((w) => left.includes(w)), what, left); }
+  // (the next of a list is another note: it stays)
+  const more = ["- [my4z023g-9f2b511d] fact (by an agent): KEEP1", "  > KEEP2"];
+  for (const [what, p] of [["a list", ""], ["a list behind signs", "// "], ["a list behind times", "10:00 "]]) { const left = one([...I, ...more, ...I, ...more].map((l) => p + l).join("\n")); ok(left === [`- ${OUT}`, ...more, `- ${OUT}`, ...more].map((l) => p + l).join("\n"), `${what}: the notes between stay as they are`, left); }
+  { const left = one([...I.flatMap((l) => l.match(/.{1,80}/g)), ...more].join("\n")); ok(left === [`- ${OUT}`, ...more].join("\n"), "a list broken at 80 letters: the next note stays", left); }
+  { const left = JSON.parse(one(JSON.stringify([...I, ...more, ...I].map((l) => `${l}\n`)))); ok(left.join("") === [`- ${OUT}`, ...more, `- ${OUT}`].map((l) => `${l}\n`).join(""), "…a list of lines in JSON is still one", left); }
+  for (const x of ["- a\n  > quoted\n# head\n", `The mark reads "${M}".\nscope: host\n  > my own\n`, "[my4z023g-9f2b511c] is a note's name.\nscope: wide\n", "[my4z023g-9f2b511c] fact (by an agent): a long one that was cut…\nscope: host\n  > kept", JSON.stringify(["a", "b\n"]), `The mark says\n${M.replace("it in", "it\nin")}.\n`]) is(x, x, `no marked note: to the letter as it was (${JSON.stringify(x).slice(0, 40)})`);
+  // ---- what Claude Code (2.1.358) really printed of a made-up list and a made-up note, 200 and 80 wide: as a tool's answer, and in an answer's words, where it draws ▎ for >
+  const wide = (x) => x, narrow = (x) => x.replace(/^(\s*(?:⎿  )?(?:- )?)(\[.*)$/, (_, p, t) => t.replace(/(.{1,70})(?: |$)/g, `$1\n${" ".repeat(p.length)}`).trimEnd().replace(/^/, p));
+  const screen = (note, list) => ["❯ Show the two files", "", "● Bash(cat list.txt)", `  ⎿  - ${note}`, ...list("       > "), "     - [my4z023g-9f2b511d] fact (by an agent): KEEP1", "       > KEEP2", "", "● Bash(cat read.txt)", `  ⎿  ${note}`, ...list("       > ", "     "),
+    "", "● KEEP3 as it stands:", "", `  - ${note}`, ...list("  ▎ "), "  - [my4z023g-9f2b511d] fact (by an agent): KEEP4", "  ▎ KEEP5", "", "  KEEP6", "", `  ${note}`, ...list("    > ", "  "), "", "  KEEP7"];
+  for (const [what, fold] of [["wide", wide], ["narrow", narrow]]) {
+    const left = one(screen(L("SECa"), (q, p) => [...(p ? ["scope: host", "source: conversation abc", "text (quoted):"].map((x) => p + x) : []), `${q}SECb is its text`, `${q}SECc too`]).map(fold).join("\n"));
+    ok(left === screen(OUT, () => []).map(fold).join("\n"), `Claude Code's own screen, ${what}: every note is gone, all else stands as it was`, left);
+  }
+  // (known, and the file's own warning says so: with its first line gone nothing tells that it was a note, nor whose)
+  is(N.slice(1).join("\n"), N.slice(1).join("\n"), "a note's text without its first line stays");
   const long = "All sorts of words that stand in a long chat, note by note.\n".repeat(200_000) + `- ${L("a")}`, t0 = performance.now(); ok(one(long).endsWith(`- ${OUT}`) && performance.now() - t0 < 5000, "12 MB: a moment", performance.now() - t0);
 }
 done();

@@ -11,6 +11,7 @@
 //   - not a state file (bad JSON, no "v"): refused the same way; never overwritten.
 // Writing one: to a temporary file beside it (mode 0600), flushed to disk, then renamed over it, then the folder flushed.
 // The prototype's files had no version; a format names its unversioned form as version 0 with a migration from it.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -102,6 +103,38 @@ export const filesIn = (dir: string): string[] => (unmade.has(dir) && !isThere(d
  *  flushed): a crash leaves the old file or the new one, never a part. `settle` flushes the folder for a caller that has to
  *  know: what it throws is thrown, and the new file is there by then, but not for certain after a power cut. */
 export function writeFileAtomic(path: string, text: string, settle?: (dir: string) => void): void {
+  try { inOwnRoom(path, () => writeWhole(path, text, settle), Buffer.byteLength(text)); } catch (e) { try { failed?.(e, path); } catch {} throw e; }
+}
+/** Told of each such write that failed, and where (drive/reserve.ts gives up its room if there was none) */
+let failed: ((e: unknown, path: string) => void) | null = null;
+export const whenWriteFails = (f: typeof failed) => { failed = f; };
+/** A write of the host's own, to `path`, which leaves nothing behind where it fails. If it failed for want of room, a part of what's kept for exactly
+ *  this is cut off (drive/reserve.ts openOwnRoom) and it's done again at once, in the same step: so that it's there before whatever fills the
+ *  disk has taken that too. Each time more, till it's written or no more is given. `bytes`: how long it is, where that's known. */
+export function inOwnRoom<T>(path: string, write: () => T, bytes?: number): T {
+  for (let n = 0, m = 0; ; n++) try { return write(); } catch (e) {
+    const code = (e as { code?: string } | null)?.code; if (code !== "ENOSPC" && code !== "EDQUOT") throw e;
+    const of = person ?? personsTurn.getStore(), ask = { path, limit: code === "EDQUOT", ...(bytes === undefined ? {} : { bytes }) };
+    if (gives?.({ ...ask, n, person: false })) continue;
+    // (nothing is left for the agents, and it's the person's: from their part, as much as it may)
+    const got = of && of.left > 0 ? gives?.({ ...ask, n: m++, person: true, most: of.left }) ?? 0 : 0;
+    if (!got) throw e;
+    of!.left -= got;
+  }
+}
+/** What's written in `f`, at once, is the person's: their message, what became of it, what they put in the Trash. The last part of that room is for these alone */
+export function forThePerson<T>(f: () => T, may: Share = { left: Infinity }): T { const was = person; person = may; try { return f(); } finally { person = was; } }
+let person: Share | null = null;
+/** How much of it that may still take, in bytes */
+export type Share = { left: number };
+/** …and what `f` goes on to write later too: the beginning of the turn that their message starts, or the message is kept and nothing comes of it. So long as `may` has some left */
+export const forTheirTurn = <T>(may: Share, f: () => T): T => personsTurn.run(may, f);
+const personsTurn = new AsyncLocalStorage<Share>();
+export type Ask = { /** the n-th try of one write */ n: number; path: string; person: boolean; /** no more than that */ most?: number; /** it met a limit for this user: the disk may have room */ limit: boolean; bytes?: number };
+/** Cuts off the next part, and says how much; 0: nothing is left for it, or it wouldn't help */
+let gives: ((a: Ask) => number) | null = null;
+export const ownRoomGives = (f: typeof gives) => { gives = f; };
+function writeWhole(path: string, text: string, settle?: (dir: string) => void): void {
   const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   let fd: number;
   // (its folder couldn't be made as the host started, for want of room: now, maybe)

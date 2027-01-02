@@ -21,7 +21,7 @@ import { FILE_MAX, WHOLE_MAX } from "./walk.ts";
 /** gone: in the copy, not here. new: here, not in the copy. kind: a file here, a folder there, or the like. changing: it was written while it was
  *  read. unread: the disk doesn't give it */
 export type DiffersWhy = "gone" | "new" | "kind" | "bytes" | "time" | "rights" | "link" | "changing" | "unread";
-export type Compared = { same: boolean; /** when it was begun: what was changed later isn't in the copy */ at: number; files: number; bytes: number; folders: number; links: number; differs: { path: string; why: DiffersWhy }[]; differsTotal: number;
+export type Compared = { same: boolean; /** when it was begun: what was changed later isn't in the copy */ at: number; files: number; bytes: number; folders: number; links: number; differs: { path: string; why: DiffersWhy }[]; differsTotal: number; /** over all of them, in any order: more may differ than `differs` names */ differsSum?: string;
   /** with `sums`: all that lies in the store, for the second copy's word to be held against; and HEAD's number */
   store?: StoreList; generation?: number;
   /** …and with `pick`: files of it chosen by chance */
@@ -81,7 +81,8 @@ export async function compareAway(job: CompareJob, o: CompareOptions): Promise<C
 
   if (!snap.whole) throw new SaveError("broken", "that isn't the copy of a folder that is put away");
   const out: Compared = { same: false, at, files: 0, bytes: 0, folders: 0, links: 0, differs: [], differsTotal: 0 };
-  const differs = (path: string, why: DiffersWhy) => { out.differsTotal++; if (out.differs.length < NAMED) out.differs.push({ path, why }); };
+  const sums: string[] = [];
+  const differs = (path: string, why: DiffersWhy) => { out.differsTotal++; sums.push(sha256(Buffer.from(`${why} ${path}`))); if (out.differs.length < NAMED) out.differs.push({ path, why }); };
 
   // ---- what the repositories of its worktrees keep of them
   const said = job.trees?.length && head.about !== undefined ? await openAbout(job.password, { host: head.host, snapshot: head.snapshot }, head.about) : null, trees = said?.trees;
@@ -211,6 +212,7 @@ export async function compareAway(job: CompareJob, o: CompareOptions): Promise<C
   // (each file was looked at in its turn: what was changed in one after that, or put in a folder listed already, is seen by this)
   if (job.look && !out.differsTotal && (before !== job.look.id || (await job.look.of()) !== job.look.id)) differs(".", "changing");
   out.same = out.differsTotal === 0;
+  if (!out.same) out.differsSum = sha256(Buffer.from(sums.sort().join()));
   return out;
 }
 /** What went wrong isn't the disk's */

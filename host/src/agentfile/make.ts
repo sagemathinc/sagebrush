@@ -84,7 +84,7 @@ function forFile(chat: string) {
 export function make(j: Make): Made {
   let keys = j.keys ?? 0, others = 0, tools = 0, never = 0, bytes = 0;
   const relative = (s: string) => j.other ? s.replaceAll(j.attachments + "/", "Attachments/") : s;
-  // (a note marked private is never in a file for someone else, whoever wrote it down there)
+  // (a note marked private is taken out of a file for someone else where its mark is found, whoever wrote it down there)
   const notes = j.other ? privateOut() : null;
   const mask = (had: string) => { const s = notes ? notes.text(had) : had, t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   const unplaced = (s: string) => mask(withoutTime(s));

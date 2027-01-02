@@ -8,6 +8,7 @@
 //     the check's reason; a handler's own error answers INTERNAL with a short message (its stack stays in the host's
 //     log).
 import { ERR, familyOf } from "./protocol.ts";
+import { sayFull } from "./disk-full.ts";
 
 /** The kinds of the person's own clients (the protocol never assumes a browser: native clients, a terminal client and
  *  an app, speak it too), and a peer host's. A client says its kind at hello; the host keeps the kind it paired with. */
@@ -84,10 +85,10 @@ export class VerbTable {
     try { params = v.params(raw); } catch (e) { return { error: { code: e instanceof VerbError ? e.code : ERR.BAD_PARAMS, message: short(e) } }; }
     try { return { result: await v.handler(params, ctx) }; }
     catch (e) {
-      if (e instanceof VerbError) return { error: { code: e.code, message: short(e), ...(e.data ? { data: e.data } : {}) } };
+      if (e instanceof VerbError) return { error: { code: e.code, message: sayFull(short(e)), ...(e.data ? { data: e.data } : {}) } };
       // (the log never stops the reply: a logger that throws is ignored here)
       try { this.log(`${name}: ${text(() => (e as Error)?.stack) ?? text(() => String(e)) ?? "(an unprintable throw)"}`); } catch {}
-      return { error: { code: ERR.INTERNAL, message: `${name} failed: ${short(e)}` } };
+      return { error: { code: ERR.INTERNAL, message: sayFull(`${name} failed: ${short(e)}`) } };
     }
   }
 }

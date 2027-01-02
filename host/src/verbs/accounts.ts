@@ -5,12 +5,16 @@
 //                                       reported (pool.ts usedOf); {}: nothing yet. An older host has no such field, an older page passes it by)
 //                                       (size: not installed: how many bytes installing it downloads;
 //                                       unknown: the program couldn't say whether it's signed in; never told as signed out)
-//   host.facts {}                     -> {agents: [as accounts.list, each and each sign-in with asking?, unknown?], devices, left, chain?: [as device.list], ends: true, its: true}
+//   host.facts {}                     -> {agents: [as accounts.list, each and each sign-in with asking?, unknown?], devices, left, chain?: [as device.list], ends: true, its: true, container?: true}
+//                                       (container: it says that it runs in one. Nothing may be looser for that)
 //                                       all a host's own window shows, at once: the sign-ins as last heard (asking: not
 //                                       yet), asked again behind the answer. accounts.list waits for the programs
-//   accounts.choice {ask?, move?}     -> {ask, move}   (what's chosen for the subscriptions here, changed first by what's given. ask:
+//   accounts.choice {ask?, move?, connectors?, remote?} -> {ask, move, connectors, remote}   (what's chosen for the subscriptions here, changed first by what's given. ask:
 //                                       Claude Code and Codex are asked how much each is used, on until turned off; move: a chat goes to
-//                                       another one while its own has room, off until turned on. An older host has no such verb)
+//                                       another one while its own has room, off until turned on; connectors: agents get what the person
+//                                       connected to their Claude and ChatGPT accounts, on until turned off, and in a container off until
+//                                       turned on, from each agent's next turn; remote: Claude Code's Remote Control may be on in the agents here, the
+//                                       same. An older host has no such verb, or no such field)
 //   accounts.who {identity}           -> {who?} (a past turn, even after sign-out, till that sign-in is removed)
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
 //   accounts.signout {agent, id, key} -> {signedOut: true}
@@ -25,6 +29,7 @@
 import { AccountError, type AccountChoice } from "../agents/accounts.ts";
 import { AGENT_KINDS, type AgentKind } from "../agents/programs.ts";
 import { ERR } from "../protocol.ts";
+import { inContainer } from "../release/advice.ts";
 import { obj, str, VerbError, type CallContext, type VerbTable } from "../verbs.ts";
 
 const only = (raw: unknown, ...fields: string[]) => {
@@ -48,10 +53,10 @@ export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice,
   };
   t.register({ name: "accounts.who", params: (raw) => str(only(raw, "identity"), "identity", { max: 32 }), handler: (id) => ({ who: accounts.who(id) }) });
   t.register({ name: "accounts.list", params: (raw) => (only(raw), {}), handler: () => told("the list", async () => ({ agents: await accounts.list() })) });
-  t.register({ name: "host.facts", params: (raw) => (only(raw), {}), handler: (_p, ctx) => told("Sagebrush's facts", async () => ({ agents: accounts.now(), ...devices(ctx), ends: true, its: true })) });
+  t.register({ name: "host.facts", params: (raw) => (only(raw), {}), handler: (_p, ctx) => told("Sagebrush's facts", async () => ({ agents: accounts.now(), ...devices(ctx), ends: true, its: true, ...(inContainer() ? { container: true } : {}) })) });
   t.register({
     name: "accounts.choice",
-    params: (raw) => { const o = only(raw, "ask", "move"); for (const k of ["ask", "move"]) if (o[k] !== undefined && typeof o[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`); return o as { ask?: boolean; move?: boolean }; },
+    params: (raw) => { const o = only(raw, "ask", "move", "connectors", "remote"); for (const k of ["ask", "move", "connectors", "remote"]) if (o[k] !== undefined && typeof o[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`); return o as { ask?: boolean; move?: boolean; connectors?: boolean; remote?: boolean }; },
     handler: (c) => told("the choice for the subscriptions", async () => accounts.choice(c)),
   });
   t.register({

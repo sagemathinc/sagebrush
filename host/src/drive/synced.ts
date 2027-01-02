@@ -27,8 +27,8 @@ export const homeSynced = (inside: string[]): boolean => syncedBy("", inside.fil
 const xml = (s: string) => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (all, d, x, n) => (d || x ? String.fromCodePoint(d ? Number(d) : parseInt(x, 16)) : ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as Record<string, string>)[n] ?? all));
 /** a value of a Qt program's settings file: quoted where it has to be, letters beyond ASCII as \x and their number */
 const qt = (s: string) => s.replace(/^"(.*)"$/, "$1").replace(/\\(?:x([0-9a-f]{1,4})|(["\\]))/gi, (_, x, c) => (x ? String.fromCharCode(parseInt(x, 16)) : c));
-/** The folders that one such file names; it throws where the file doesn't say what's expected: that isn't a no. */
-type Says = (text: string) => string[];
+/** The folders that one such file names; it throws where the file doesn't say what's expected: that isn't a no. (beside: a file in the same folder; null: there's none) */
+type Says = (text: string, beside: (name: string) => string | null) => string[];
 const doubt = (what: string): never => { throw new Error(what); };
 const dropbox: Says = (t) => Object.values(JSON.parse(t) as Record<string, { path: string }>).map((x) => x.path);
 /** (what's in `defaults` is the pattern for new folders, whose path is mostly "~": no folder of anybody's) */
@@ -52,10 +52,19 @@ const onedrive: Says = (t) => {
   return l.length ? l : ["~/OneDrive"];
 };
 /** (a profile's two roots, one of them mostly on another computer; with `path` lines, only those parts of them) */
-const unison: Says = (t) => {
+const unison: Says = (profile, beside) => {
+  // (roots and paths may stand in files that it takes in, by name or by name and .prf; with "?" one may be missing)
+  const whole = (t: string, deep: number): string => t.replace(/^[ \t]*(include|source)(\??)[ \t]+(.*?)[ \t\r]*$/gm, (_, how, may, name) => {
+    if (deep > 9 || !name || /[\\/]/.test(name)) return doubt("one that's elsewhere");
+    const l = [beside(name), how === "include" ? beside(`${name}.prf`) : null].filter((x) => x !== null);
+    return l.length || may ? l.map((x) => whole(x, deep + 1)).join("\n") : doubt("one that isn't there");
+  }), t = whole(profile, 0);
   const of = (k: string) => [...t.matchAll(new RegExp(`^[ \\t]*${k}[ \\t]*=[ \\t]*(.*?)[ \\t\\r]*$`, "gm"))].map((m) => m[1]);
-  const parts = of("path");
-  return of("root").filter((r) => !/^(\w+:)?\/\//.test(r)).flatMap((r) => (parts.length ? parts.map((p) => join(r, p)) : [r]));
+  const parts = of("path"), roots = of("root").map((r) => r.replace(/^file:(\/\/)?(?=\/[^/])/, ""));
+  const here = roots.filter((r) => !/^(\w+:)?\/\//.test(r));
+  // (it needs two: with only one elsewhere, this computer's is given when it's started)
+  if (roots.length && !here.length) doubt("no root here");
+  return here.flatMap((r) => (parts.length ? parts.map((p) => join(r, p)) : [r]));
 };
 const annex: Says = (t) => t.split(/\r?\n/).filter((l) => l.trim());
 /** (our own sync program's: one file for each volume, by the folder's path. One whose folder is half pulled is there too) */
@@ -106,7 +115,7 @@ export function syncedFolders(homes: string[], env: Record<string, string | unde
   try {
     for (const [file, says, of, or] of places(homes, env)) {
       const t = read(file, or);
-      if (t !== null) for (const f of says(t)) for (const to of f === "~" || f.startsWith("~/") ? of.map((h) => join(h, f.slice(1))) : [f]) {
+      if (t !== null) for (const f of says(t, (n) => read(join(dirname(file), n)))) for (const to of f === "~" || f.startsWith("~/") ? of.map((h) => join(h, f.slice(1))) : [f]) {
         if (!isAbsolute(to)) return null;
         try { out.push(realpathSync(to)); } catch { out.push(resolve(to)); }
       }

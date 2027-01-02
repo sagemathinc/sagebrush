@@ -52,3 +52,22 @@ export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messa
     handler: (chat, a) => msgs.sendCopies(chat, a.to, a.text, a.within_minutes, a.person_said, { expects: a.expect_reply, after: a.tell_after_minutes, priority: a.priority, by: a.by, task: a.task }, a.copy_to),
   });
 }
+
+/** An agent's own word for how often what isn't urgent may begin a turn (chats/turn-rate.ts). What the person writes never waits. */
+export function registerCollectTool(t: Pick<ToolTable, "register">, rate: { every(chat: string): number; setEvery(chat: string, ms: number): void }, changed: (chat: string) => void = () => {}) {
+  t.register({
+    name: "collect",
+    uses: ["messages"],
+    description: "Have what isn't urgent collected for you: other agents' messages and what your watches, sensors and jobs say then begin at most one turn in so many minutes, with all that came. It spares the beginning of the turns it joins, not the work in them. Off until you set it. What the person writes, and what is marked urgent, still begins a turn at once; while you work, things come as before. minutes: at most 525,600, a year; 0 ends it; without minutes, it says how it is.",
+    inputSchema: { type: "object", properties: { minutes: { type: "integer", minimum: 0 } }, additionalProperties: false },
+    handler: (chat, a) => {
+      if (a.minutes !== undefined) {
+        if (!Number.isSafeInteger(a.minutes) || (a.minutes as number) < 0) return { text: "minutes is a whole number, 0 or more.", isError: true };
+        try { rate.setEvery(chat, (a.minutes as number) * 60_000); } catch (e) { return { text: `Not changed: ${(e as Error).message}.`, isError: true }; }
+        changed(chat);
+      }
+      const m = rate.every(chat) / 60_000;
+      return m ? `What isn't urgent begins at most one turn of yours in ${m} minute${m === 1 ? "" : "s"}, all of it together. What the person writes, and what is urgent, comes at once.` : "Everything comes as it's sent: nothing is collected.";
+    },
+  });
+}

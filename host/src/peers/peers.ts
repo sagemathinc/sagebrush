@@ -33,7 +33,7 @@ export type PeersOptions = {
   /** (tests) */
   times?: Partial<{ pingMs: number; awayMs: number; retryMs: number }>;
 };
-type Other = { key: string; host: HostData; call?: HostCall; budget: Budget; busy?: boolean; /** it called, or this host came to the relay, while it was being dialed */ again?: boolean; /** when it last called */ came?: number; tries: number; last: number; timer?: ReturnType<typeof setTimeout>; ping?: ReturnType<typeof setInterval> };
+type Other = { key: string; host: HostData; call?: HostCall; budget: Budget; busy?: boolean; /** it called, or this host came to the relay, while it was being dialed */ again?: boolean; /** when it was last seen to be there: it called, or this one's call to it ended */ there?: number; tries: number; last: number; timer?: ReturnType<typeof setTimeout>; ping?: ReturnType<typeof setInterval> };
 
 export function openPeers(o: PeersOptions) {
   const { global } = o, me = b64u(o.keys.noise.raw), T = { pingMs: DEFAULTS.hostPingMs, awayMs: DEFAULTS.hostAwayMs, retryMs: DEFAULTS.hostRetryMs, ...o.times };
@@ -103,9 +103,9 @@ export function openPeers(o: PeersOptions) {
     if (stopped || outs.get(x.key) !== x) { if ("call" in r) r.close(1000, "not linked any more"); return; }
     const retry = () => Math.min(T.retryMs, 1000 * 2 ** x.tries++) * (0.5 + Math.random() / 2);
     if ("failed" in r) {
-      // (not connected to the relay, or it doesn't know this one yet: it dials as either changes. But one that called a while ago is
-      //  there, and only about to be at the relay: it has its connection to this one by then, and won't dial again)
-      const near = x.came !== undefined && performance.now() - x.came < T.awayMs;
+      // (not connected to the relay, or it doesn't know this one yet: it dials as either changes. But one that was there a while ago
+      //  is perhaps only about to be at the relay again: it may have its connection to this one all the while, and won't dial then)
+      const near = x.there !== undefined && performance.now() - x.there < T.awayMs;
       soon(x, x.again ? 1000 : r.refused || r.failed.code === 4404 && !near ? T.awayMs : retry());
       return;
     }
@@ -118,6 +118,7 @@ export function openPeers(o: PeersOptions) {
     void r.closed.then((c) => {
       clearInterval(x.ping);
       x.call = undefined;
+      x.there = performance.now();
       if (outs.get(x.key) !== x) return;
       o.log(`[hosts] the connection to ${x.host.name} closed (${c.code}${c.reason ? ` ${theirLine(c.reason)}` : ""})`);
       carry.left(x.host.id);
@@ -156,7 +157,7 @@ export function openPeers(o: PeersOptions) {
     /** A call to one of them, by its id; closed: it isn't connected. */
     call: async (id: string, method: string, params: unknown, within?: number): Promise<Reply> => { const x = [...outs.values()].find((y) => y.host.id === id && y.call); return x ? ask(x, method, params, within) : { closed: { code: 4404, reason: "not connected" } }; },
     /** One of them connected to this one: it's there, so it's dialed too. */
-    came(key: string) { const x = outs.get(key); if (!x) return; x.came = performance.now(); if (x.call) return; if (x.busy) x.again = true; else soon(x, Math.max(0, x.last + 1000 - performance.now())); },
+    came(key: string) { const x = outs.get(key); if (!x) return; x.there = performance.now(); if (x.call) return; if (x.busy) x.again = true; else soon(x, Math.max(0, x.last + 1000 - performance.now())); },
     /** This host is connected to the relay (again). One that's being dialed was perhaps begun before it was: dialed once more if that fails. */
     up() { for (const x of outs.values()) if (!x.call) { x.tries = 0; if (x.busy) x.again = true; else soon(x, Math.random() * 500); } },
     /** For the person: whether this host works with their others, and which are connected. */

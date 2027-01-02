@@ -824,7 +824,7 @@ try {
 {
   const N = tempHome(), dir = join(N, "state"), requests = join(N, "requests");
   process.env.STUB_REQUESTS = requests;
-  const start = () => startHost({ dir, name: "lite", work: join(N, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const start = () => startHost({ inMinute: { toOne: 40, inAll: 120 }, dir, name: "lite", work: join(N, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
   mkdirSync(join(N, "work"), { recursive: true });
   let h = start();
   const link = async () => (await pairedClient({ yes: h, url: `ws://127.0.0.1:${h.transport.loopbackPort}/sagebrush`, hostId: h.transport.keys.id, hostKey: h.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: h.pairingLink().code })).client;

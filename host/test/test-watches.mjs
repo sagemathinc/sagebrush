@@ -883,7 +883,7 @@ await part("the assembled host", async () => {
       if (w.ok) H.watches.cancel(c.id, w.watch.id);
       return w.ok;
     };
-    ok(!minutes("openrouter", "test/paid") && minutes("openrouter", "test/model:free") && minutes("openrouter", "openrouter/free") && minutes("endpoint", "own"), "paid OpenRouter only, leaving free models and endpoints alone");
+    ok(!minutes("openrouter", "test/paid") && minutes("openrouter", "test/model:free") && minutes("openrouter", "openrouter/free") && minutes("endpoint", "own"), "models paid for by use only, leaving free ones and this computer's own alone");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
     ok(H.tools.uses("watch")?.join() === "gh" && ["unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
     const wid = list.items[0].id;

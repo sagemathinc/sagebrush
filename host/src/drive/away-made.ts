@@ -9,7 +9,7 @@
 //   - target: by the names that cargo makes. It has no record, and each build changes it.
 // What can't be told counts as changed: a node_modules without such a list (yarn's, bun's) isn't clean.
 // Not seen, and to be said where it matters (so the question says: "Changes you made inside node_modules yourself aren't kept"): a change within the
-// minute after the install; any change by hand once the project was copied without its times (cp -r), as nothing on the disk shows it any more; one in a package's file with its first date set back, once a copy
+// minute after the install; a file taken out of a package's top folder before the installer made a node_modules in it; any change by hand once the project was copied without its times (cp -r), as nothing on the disk shows it any more; one in a package's file with its first date set back, once a copy
 // of the project has renewed the second; what lies in a tool's cache (.cache, .vite: they're named in `caches`, and with `all` one of those isn't clean); and whether the lock file is
 // committed as it lies there: that's the caller's to look at.
 import { createHash } from "node:crypto";

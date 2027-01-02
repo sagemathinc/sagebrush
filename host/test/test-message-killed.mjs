@@ -164,8 +164,8 @@ for (const agent of ["claude", "codex"]) {
   const others = { place: "big-server", list: () => list, call: async () => ({ closed: {} }), secret: () => new Uint8Array(32) }, { createHmac } = await import("node:crypto"), tags = [createHmac("sha256", new Uint8Array(32)).update("t").digest("hex").slice(0, 32)];
   try {
     for (const agent of ["claude", "codex"]) {
-      const dir = fresh(); let M;
-      const up = () => { const C = open(dir, { works: (h, f) => M.works(h, f), contextNote: (_m, c) => ` (open: ${c})` }); M = openMessages({ dir: `${mdir}-${agent}`, chats: C, others, now: () => Date.now() }); return C; };
+      const dir = fresh(), chosen = []; let M;
+      const up = () => { const C = open(dir, { works: (h, f) => M.works(h, f), contextNote: (_m, c) => ` (open: ${c})`, augment: (_m, text, all) => { chosen.push(text); return all; } }); M = openMessages({ dir: `${mdir}-${agent}`, chats: C, others, now: () => Date.now() }); return C; };
       const off = (C) => { M.stop(); C.stopAll(); }, on = async (id) => { const C = up(); C.resume(); await until(() => !C.isRunning(id) && !C.busy(), 15_000); return C; };
       const drops = (C, id) => evs(C, id).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped").map((e) => e.params.reason).join(), notices = (C, id) => evs(C, id).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
       let C = up(), k = 0;
@@ -183,6 +183,7 @@ for (const agent of ["claude", "codex"]) {
         if (day) ok(given(`(open: ${agent}-late.md)`) === 1, "…and the person's behind them goes with what was open beside it"); else ok(given(w("the person's")) === 0, "…the person's own of the day before isn't");
         const one = texts().find((t) => t.includes(w(all[3]))) ?? "", at = all.slice(1).map((x) => one.indexOf(w(x)));
         ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2] && one.split(`written ${hours} hours ago (`).length === 4 && !one.slice(0, at[0]).split("\n").at(-2).startsWith(">"), "…in one turn, the oldest first, each with how long ago it was written", one.slice(0, 900));
+        const by = chosen.filter((t) => t.includes(w(all[3]))); ok(by.length > 0 && all.slice(1).every((x) => by.at(-1).includes(w(x))) && !by.some((t) => /hours ago|still holds/.test(t)), "…but notes are chosen by what was written alone, not by the host's line on its age", by);
         ok(says.join() === "stopped/late,started,started" && take("l1", w(all[0])).late === true && given(w(all[0])) === 0, "…its host is told that it was too old, also if it brings it again", says);
         off(C); C = await on(id); ok(was("l1")?.late === true && drops(C, id).split(",").filter((x) => x === "late").length === 1 && given(w(all[1])) === 1, "…and the start after that says the same", drops(C, id));
       }

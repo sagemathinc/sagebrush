@@ -234,15 +234,19 @@ names the index beside the same version as before. (A step is refused when `HEAD
 when the index is loaded anew, every piece is looked up again.) So a file that's cut off goes on from its last step, and counts as room from
 its first. It's in a version only when every piece is there, looked up in what `HEAD` names at that moment, and when the file
 is still the one that was opened: which one it is, its size and both its times are looked at after every reading. One that
-was written to in the last minute waits. One that
+was written to in the last minute waits (in a folder that's put away it doesn't: nobody works there, and what changes is found as it's compared). One that
 never rests, as a log, is saved all the same once it has waited for half an hour: as long as it was when the save looked, and only if two readings of the
 whole of it, one after the other, are the same: then it was so at the moment between them, unless something was written over and put back exactly meanwhile. Where something is written over in it
-(a disk in use, a database), or it can't be read twice in five minutes, it's named, and tried again after an hour, then after two, and at last once in 16 hours. One that has come to rest is saved like any other, however long it was written to. After five minutes the turn ends: what's small and new by then is saved, and the
-large file goes on at once. Where a folder was, or in one that was a file, it takes that place in the step that names it. Until it's whole, the copy keeps what it had of the file before, and the status names it (`left.bigs` with `why`:
+(a disk in use, a database), or it can't be read twice in five minutes, or there's no room for it, it's named, and tried again after an hour, then after two, and at last once in 16 hours. One that has come to rest is saved like any other, however long it was written to. After five minutes the turn ends: what's small and new by then is saved, and the
+large file goes on at once. Where a folder was, or in one that was a file, it takes that place in the step that names it. Until it's whole, the copy keeps what it had of the file before, and the status names it (`left.moments`: a busy one is tried again like this; `left.bigs` with `why`:
 `later`, `changes`, `room`, or `list`, too many pieces for its folder's list; `saved.half`: how much of it is there). The
 names of its pieces are in the host's own folder, in `saved.sqlite`, and are deleted when it's whole or given up. Half of a
 file isn't damage, and isn't a version: `halfStored` tells whatever removes old versions to wait for it, for seven days
 after its last step. A browser opens none of these: it's brought back with the computer.
+
+Each file is saved as it was at one moment, but not all files at the same moment. A program that keeps its data in several files at once, as a database
+does with its journal, can come back with two that don't fit together, if it was writing during the save. To be sure of such data, have the
+program write a copy of its own into the folder (`sqlite3 data.db ".backup copy.db"`, `pg_dump`): once that has come to rest, it's saved whole.
 
 Such a file is brought back piece by piece into a private file beside its place, `.sb-….restoring`. Each piece is compared with
 its name, then the whole file is read once more from the disk, and only then does it get its name. Cut off, it goes on with
@@ -293,7 +297,8 @@ neither. The saving process does the work, with no brake ("How fast").
   first file's turn comes, and all before it is put back.
 - A file gets its name once its bytes are on the disk. Small ones are written out up to 8 at once, those already written
   before the line is asked for more. So one that's stopped, or killed, leaves only whole files under their names (after a
-  kill, also up to 8 files named `.sb-….restoring`, and one or two empty ones named `.sb-….probe`; no save takes them).
+  kill, also up to 8 files named `.sb-….restoring`, one of them perhaps with a second name, `.sb-….probe` or its own, and the next run takes ours away, and one or two
+  empty ones named `.sb-….probe`; no save takes them).
 - The work for a file is the same however many are in its folder: the folder's list is read once, and kept while its files
   are read.
 - It's done once every file, every folder it's in and those above them are written out to the disk, and, for this host's own copy, once that
@@ -361,12 +366,43 @@ A folder of the person's choice, put into the cloud whole and held there for goo
 - **The proof comes before the save.** One small file with a random value is saved in the folder's own place, a browser of the person's opens
   it with what the account keeps, and signs what it found (`signed-proof.ts`). The host checks that against the account's own list of browsers,
   asked anew. After that no page has to stay open, unless the account's keys change: then it's asked for once more, by a small file of the copy.
-  A computer that can't ask for that list puts nothing away, and says so before it looks. No browser for a day: the run ends, and nothing was saved.
+  The signed text also says where the account's key chain ended then (`seq`, from 0, and `chain`, that entry's hash).
+- **How long it can be opened after the plan's end** is what the person was told as they said yes. "hold" names that yes and its days (`away-site.ts`), as their
+  browser signed them, and the site's answer has to have the same number. Another one, none, a yes that the site doesn't know or that's over a day old, or
+  one that named no days: the hold is taken back, and the folder stays.
+- **The signed yes is for the folders it names** (`yes-names.ts`). The site knows a yes by its number alone, so only this computer can tell. The whole signed
+  text is kept with each folder's run, and its signature, this folder in its list, what's left out and what's agreed to are checked from that text before the
+  folder begins, before each hold, before final, and with each question whether it may go. Which disk the folder is on, and its number there, are in the
+  run's record and weren't signed: they're compared with what lies there, not with the yes, and only this computer's own files could differ there.
+- **The person's own press** (`away.own`) makes the same question as an agent's `folder_close`, for one folder: the same look and the same signed yes, with
+  nobody in `by`. Agents don't hear of it, it counts for none of their limits, and a no to it keeps no agent from asking.
+- **The same keys in the second place.** The second copy's word (`away-word.ts`, v2) names the sealed row and the chain's end that lie there. The row has to
+  be the one that the browser opened. Both ends, the word's and the browser's, are looked up in the chain that this computer has read and checked itself
+  (`chainSays`): a folder that is there, with keys that no longer open it, would be lost. Since either of them only browsers may have been let in (`addsFrom`: a
+  list of one; a removal, a new code, another kind of device or anything unknown counts as a change), and what a browser showed stands for that a day at
+  most. A change since the browser looked: one shows it once more. The second place is behind by a change: it waits for a newer word. Another entry there at
+  that number: the folder stays. A word or a proof of the earlier form counts as none. Asked before all is read again, right before final, and with each
+  question whether the folder may go.
+- A computer that can't ask for the account's list puts nothing away, and says so before it looks. No browser for a day: the run ends, and nothing was saved.
+- **A git repository in a folder above** that has files of this one in its index, or has it as a submodule, or can't be asked: the folder stays. With it
+  closed, "git add -A" there would delete those files for everybody. A repository whose work tree is set by hand to a folder above isn't seen.
 - **A git worktree** in it: what its repository keeps of it is in the copy too, and goes back there only if the repository still has all that those
   files name. It's brought back only to its own place, and is locked in the repository while the copy may be the only one.
 - **Where the folder was**, once it's gone, a small text file can lie by its name (`away-place.ts`): it says that nothing was deleted, and how to
   open it. It's put only where nothing lies. It's ours only while each byte of it is as written, and only then gives way when the folder comes
   back. What says that a folder is put away is the host's record, never that file.
+- **Coming back**, it's fetched beside its place, into `.sagebrush-opening-<run>`, which is this user's alone; no save takes that for a
+  folder of the person's, and no count of sizes as long as it's on its way. It's compared there, and then moved to its place in one step that replaces nothing. The text lies there till then. After a stop of
+  the host it's found again and gone on with; after a Stop, with too little room, or where something differs, it's taken away, also where the
+  folder above was renamed meanwhile, and the folder stays put away. If the folder above was moved elsewhere, the run's end says that what was fetched
+  lies in it, and it goes with the first start at which that folder is at its place again. So much of the disk stays free as the computer warns at (a tenth, at most 20 GB): looked at before it begins, with what others have still to
+  write, and while it's fetched.
+- **Where it differs**, the names are kept with it (`odd` in `away.folders`), and no agent can have it fetched again. The person can open it all the same
+  (`anyway`), and that's for what they saw: with other names by then it stays. Of more than 20, where the first 20 are shown, just the same ones have to
+  be otherwise.
+- **The folder above** is written down when one is put away: its real path, which one it is, and where its disk begins. If it's another now, or gone, the
+  person's yes has to name that (`away.above`, then `above`; looked at again when its turn comes), and only after such a yes is a missing one made: for this account only (0700). The run's end says so only if it's sure by then (`onlyOurs`): on a Mac the folder above may hand down an access list, and a plugged-in disk may ignore who owns what. Else it says that others may be able to enter it, or that it couldn't be told. An empty folder at the place does then too. If the
+  disk isn't there (`disk`), what's opened lies under it, unseen, once it's back.
 - **Without bringing it back**, this computer can read the names in a copy that it made (`away-names.ts`), and fetch one file of it to where nothing lies.
 
 ## How fast
@@ -477,6 +513,30 @@ A HEAD lists the repository's index files, one more at each step. Past 200 the h
     are over. Without it no folder leaves its computer for its copy here (`final` answers 409 `later`);
   - migrations `0025_host_drives.sql` and `0026_host_drive_restore.sql` on the share database.
 
+## The reserve
+
+A full disk stops every agent's shell and every program that writes. So the host keeps a file it can give up at that moment,
+`drive/reserve` in its own folder (`host/src/drive/reserve.ts`). Off unless the host is started with it (`reserve`, and `roomTells`, as somebody has to hear it).
+
+- **2 GB, or 2 % of the disk** if that's less. Random bytes, really written, as some disks keep nothing for zeros or for an allocation.
+- **Given up when the disk is really full**: less than a tenth of that size is free. The host looks every 5 seconds, and each second while
+  little is free. The file is cut to nothing in its place, which needs no room. Then one agent is told, with what really came free.
+- **Back by itself** once three times its size has been free for ten minutes without a break. Before that nobody's room is taken for it.
+- It's the host's own: never saved, never closed, and uninstalling removes it. A backup program that takes the host's folder takes it too.
+- **A limit for each person** (a quota): writing fails though the disk has room. The host sees it in its own writes, and while others write on
+  the disk it tries once a minute with a megabyte that it cuts away again. The reserve counts in that limit, so it's given up, and none is made for a week. Any other failed write leaves it alone, also one for want of files, of watched folders, or on another disk.
+- **What it can't help with:** an ext4 disk that the administrator filled to the very end: what comes free goes to the part kept for
+  the administrator. And a disk whose snapshots hold what was removed (btrfs, ZFS, a Mac with Time Machine): there nothing comes free. That's
+  measured and said, and no reserve is made there for a week. Another disk than that of the host's folder has none.
+
+## The host's own room on a full disk
+
+A small file, `drive/own-room` (16 MB) in the host's own folder, is kept back for a person's message, a turn's log, the
+host's own small files, the Trash's record. Such a write that fails for want of room cuts a part off and is done again in the same step: 64 KB, then twice as much each
+time. So on a full disk a message still arrives, a turn can begin and end, and something can go to the Trash. It's made as the host starts and
+filled up again once twice its size is free. The last 4 MB are for the person alone: their message, its receipts, what the chat owed before it, the beginning of the turn that it starts (1 MB at most), and what they put in the Trash, however much the agents write. A write on another
+disk gets none of it. It can run out. An agent's own program (Claude Code, Codex) has none of this room, so on a full disk its work can still fail; and a long turn can still stop half way. It's only ever a plain file of the host's own: if a link, a folder or a file with a second name is there, or `drive/` itself is a link, nothing of it is touched, no room is kept, and the log says so once. It's off unless the host is started with `ownRoom`. Emptying the Trash is another matter: moving there frees nothing.
+
 ## The host's verbs
 
 For the person's own paired clients only (a browser, the `sagebrush-host` program, an app), never another host, never an
@@ -499,3 +559,52 @@ agent.
 | `drive.off {}` | stop, and forget the grant (the password stays, so the same copy can go on later) |
 
 The host sends its clients `drive.changed` with the status, at most twice a second.
+
+## Closing folders that an agent asks for
+
+An agent asks with `folder_close` for up to 20 folders at once (`host/src/drive/away-asks.ts`, `close-question.ts`). The host looks at each,
+leaves out what can't go, and puts one question to the person, one at a time on each computer. It stands for a day, since the person may be
+asleep: each folder is looked at again right before it goes. After a No nobody asks again for six hours.
+
+By the speed measured here, each folder in it has to begin within a day of the yes, and to be through within ten days: the site takes no yes that's 14 days
+old. What needs longer isn't asked for, and the reason says so. Where no speed was measured yet, `put.time` is a sentence that says it, for the page to show; it's
+part of what is signed. A folder that isn't saved in time stays as it is.
+
+- **The yes** is `away.approve {id, sha, yes, yesId, days, by, at, sig}`. The page sums what it shows (`ask-text.ts`, which the host uses too) and the
+  browser signs that sum, its list of folders, this computer, the time, the press itself (`yesId`) and the days that the folders can be opened
+  again if the plan ends (`days`), with its own key in the account (`link/vouch.ts`, `foldersYesText`).
+- **It's taken only** from the browser that is connected with that key, if the account's list of browsers, asked at that moment, still has
+  it. No answer from the site means no. The clocks may differ by five minutes. It's written down before anything begins, and counts once.
+- **The order**: a folder with links into another goes before it, and a yes to the second needs a yes to the first. A folder that one
+  outside of the question links into, or that somebody has worked in within a day, stays.
+- **Opening** (`folder_open`) needs no yes at the folder's own place, where nothing lies but our own text, the folder above is the very one that it was closed in,
+  and the disk has room afterwards; an agent is told to ask the person where that isn't so, or where it came back otherwise before. Anywhere else the person is asked.
+  Two are opened at a time, and the others wait for their turn, at which the room is measured again. Openings don't count in the 20 requests an hour. What's
+  said of it is whether it can be closed again (only with a plan) and until when the copy stays at least, if the site says so (`plan` in the site's answer to "look", `awayPlan`; its `goes`, a copy that the person asked to delete, is said in its place; once that day is over, that the copy may be deleted from now on), and never
+  a date of this host's own. An agent that's held to a folder isn't told that others are closed elsewhere. `closed_folders` lists what's closed (`closed.ts`), or one's file names; `closed_file` fetches one file.
+- **"Leave it closed"** (`away.leave {folder, closed}`, from a browser of the account only): no agent opens it or asks for it, one that's being opened for an agent
+  ends, and the mark is looked at again right before the folder is moved to its place. It's kept over a restart, and ends when the person opens the folder or takes it back.
+- **"Stop everything"** ends every opening, also those that wait for their turn: none begins later.
+- **What a folder is for** an agent says with `folder_keep`; with a time, at most seven days, nobody closes it before.
+- **On Linux alone so far.** On a Mac or on Windows nothing takes a closed folder from its place yet, so no room would come free: no agent
+  there has these tools.
+- **A copy that no browser could open** stops all closing on that computer, till one proves that it does, or the person takes it off the list
+  (`away.forget`, moved aside, not wiped).
+- **The agent hears one thing**, when all of it is over: what was closed, and what wasn't, with why.
+
+- **In the file tree.** `fs.list` says beside a folder's entries which ones in it were closed and aren't there (`closed`: name, id, when, by
+  whom, why, how large). The host's own record says so (`drive/closed.ts`), never the text at the place.
+- **The folder above, if it's saved.** The closed folder's files stay in that copy for a day, as all that's gone does, and then go without a
+  question, but only those that the closed folder's own copy has, with that size and time (the list of it is kept in `drive/away-lists`), and
+  what the person said isn't stored. All else is asked about as ever: what was lost before the closing, what changed after it, all of it when
+  that list isn't there or no browser could open the copy. The text at the place isn't taken for a file until then. What was asked about
+  before still waits for its answer.
+- **Open again.** Once a folder lies at its place again, whoever brought it there, that's noted for good: deleted later, it isn't one that was
+  closed. Its copy stays on the list.
+- **Left out of the copy** is only what `away-made.ts` finds to be all as its program made it (`node_modules`, a Python environment, cargo's
+  `target`), looked at for the question and once more before the folder begins. Everything else is stored.
+- **An agent that's held to one folder** hears why one can't be closed without a name: "it's in use, or something elsewhere needs it". The
+  person's question says it all, and those who work or keep a note in the agent's own folder are named to it.
+- **Told in time, and only one** (`drive/room-tell.ts`). When the disk would be full within two days at the speed of the last day, or within
+  twelve hours at that of the last hours, one agent is told: a project's coordinator, else the one with the largest folder of its own, else the
+  one that worked last. If it does nothing for half an hour, the next; three in all.

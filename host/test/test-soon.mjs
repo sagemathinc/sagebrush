@@ -7,7 +7,11 @@ import "../../web/own-home.mjs";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { WakeSize, wakeWords } from "../src/chats/wake-cost.ts";
+import { baseOf, paidByUse } from "../src/agents/openmodel/models.ts";
+import { TURNS_STATE } from "../src/chats/turn-rate.ts";
 import { startHost } from "../src/main.ts";
+import { readState } from "../src/state-file.ts";
+import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done, part } = check("soon", { atOnce: 1 });
@@ -30,7 +34,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(q) {
 const boot = (dir, more = {}) => { mkdirSync(join(home, `${dir}-w`), { recursive: true }); return startHost({ ...more, dir: join(home, dir), name: "lab", home, work: join(home, `${dir}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, goesOn: { waits: [] }, soon: SOON_T,  ends: { tick: 100, more: 200 }, watches: { every: { batch: 60, tick: 100 } }, log: () => {} }); };
 let n = 0, H;
 const evs = (c, m) => H.chats.get(c).after(0, 1e9).filter((e) => !m || e.method === m), ends = (c) => evs(c).filter((e) => e.params.event?.type === "turn_finished").map((e) => e.params.event);
-const agent = (kind, name) => { const c = H.chats.create(kind, name).id; if (kind === "open") H.chats.set(c, { model: (H.models.list()[0] ?? H.models.add({ provider: "openrouter", model: "a/b", name: "a", key: "sk-or-v1-0123456789abcdef0123" })).id }); H.messages.setAgent(c, { handle: name, tags: ["t"] }); return c; };
+const agent = (kind, name) => { const c = H.chats.create(kind, name).id; if (kind === "open") H.chats.set(c, { model: (H.models.list()[0] ?? H.models.add({ provider: "openrouter", model: "a/b", name: "a", key: ["sk-or-v1", "0123456789abcdef0123"].join("-") })).id }); H.messages.setAgent(c, { handle: name, tags: ["t"] }); return c; };
 const idle = (c) => until(() => !H.chats.isRunning(c), 20_000), its = (c) => H.chats.list().find((x) => x.id === c), waits = (c) => its(c).filterHeld?.waits;
 const turn = async (c, text) => { const k = ends(c).length; H.chats.send(c, { id: `p${++n}`, text }); await until(() => ends(c).length > k && !H.chats.isRunning(c), 20_000); return ends(c).at(-1); };
 const send = async (from, to, text, priority) => String(await H.messages.send(from, to, text, undefined, undefined, undefined, priority ? { priority } : {}));
@@ -140,6 +144,27 @@ await part("copies", async () => {
   ok(l.every((x) => /^Not sent: /.test(x)) && /with its zone/.test(l[0]) && /has passed/.test(l[1]) && /urgent/.test(l[2]) && /whole number/.test(l[3]), "a time without a zone, one gone by, one for an urgent message and a task that's no number aren't taken", l); await H.stop();
 });
 
+await part("what begins no turn, and what is collected", async () => {
+  H = boot("coll"); const A = agent("claude", "coll-a"), B = agent("claude", "coll-b"), call = async (c, name, a = {}) => (await H.tools.call(c, name, a)).text, n0 = (x) => has(x).length; for (const x of [A, B]) await turn(x, "remember date");
+  // ---- a job's end, a reminder and a post on the board, each marked low
+  let k = ends(A).length; const j = await call(A, "job", { command: "echo reef", title: "reef", priority: "low" }), w = await call(A, "watch", { kind: "time", in_minutes: 0, note: "the kelp", priority: "low" }), p = await call(B, "board_post", { title: "The sponge moved", text: "@coll-a should know of the sponge.", priority: "low", task: 28315 });
+  await until(() => H.watches.held().some((x) => x.conversation === A && x.n >= 2), 8000); await sleep(1000); const held = H.watches.held().find((x) => x.conversation === A);
+  ok(ends(A).length === k && !H.chats.isRunning(A) && held?.reason === "next" && its(A).queued === 1 && /or with your next one/.test(j) && /got it as a message from you, which begins no turn there/.test(p), "a job that ended, a reminder and a post on the board, marked low, begin no turn", [ends(A).length - k, held, its(A), j, w, p]);
+  ok(evs(A, "chat.message").some((e) => e.params.task === 28315 && e.params.priority === "low"), "a post's message has the number of its task");
+  await busy(A, "gate-c"); await until(() => !H.watches.held().some((x) => x.conversation === A), 9000); open("gate-c"); await idle(A); ok(n0("the kelp") === 1 && n0("ended after") === 1 && n0("the sponge") === 1, "they're in the next turn, each once", [n0("the kelp"), n0("ended after"), n0("the sponge")]); await sleep(300); ok(ends(A).length === k + 1, "…which is one turn", ends(A).length - k);
+  // ---- collected
+  ok(/one turn of yours in 1 minute/.test(await call(A, "collect", { minutes: 1 })), "an agent has what isn't urgent collected"); H.chats.o.rate.setEvery(A, 4000); await send(B, "coll-a", "a first wave"); await until(() => n0("a first wave")); await idle(A); k = ends(A).length; const t0 = Date.now();
+  await send(B, "coll-a", "a second wave"); await send(B, "coll-a", "a third wave"); await call(A, "watch", { kind: "time", in_minutes: 0, note: "a fourth wave" }); await sleep(800); const list = await call(B, "list_agents");
+  ok(ends(A).length === k && !n0("a second wave") && /@coll-a [^\n]*what isn't urgent waits there till 20[^\n]*, and then begins one turn together/.test(list), "what comes then waits, and others see till when", list);
+  await turn(A, "what the person writes"); ok(Date.now() - t0 < 3500 && n0("what the person writes") === 1 && n0("a second wave") === 1 && has("what the person writes")[0].includes("a third wave"), "what the person writes goes at once, and takes the messages along", Date.now() - t0);
+  k = ends(A).length; await send(B, "coll-a", "a fifth wave"); await sleep(200); const calm = !n0("a fifth wave"), t1 = Date.now(); await send(B, "coll-a", "a storm", "urgent"); ok(await until(() => n0("a storm") === 1, 2000) && Date.now() - t1 < 2000, "an urgent one goes at once", [calm, Date.now() - t1]); await idle(A);
+  await until(() => n0("a fourth wave") === 1, 9000); await idle(A); ok(n0("a fourth wave") === 1, "a reminder that was collected comes in its time"); await H.stop(); H = boot("coll"); ok(/in 0\.0\d+ minutes/.test(await call(A, "collect")) && /nothing is collected/.test(await call(A, "collect", { minutes: 0 })), "over a restart it's as it was, until the agent ends it");
+  // ---- a very long time
+  ok(/^Not changed: minutes is at most 525,600/.test(await call(A, "collect", { minutes: Number.MAX_SAFE_INTEGER })) && /nothing is collected/.test(await call(A, "collect")), "more than a year isn't taken"); await call(A, "collect", { minutes: 50_000 }); await send(B, "coll-a", "a first tide"); await until(() => n0("a first tide")); await idle(A);
+  { let looks = 0; const was = H.chats.o.rate.wait; H.chats.o.rate.wait = (...a) => { looks++; return was(...a); }; k = ends(A).length; await send(B, "coll-a", "a second tide"); await sleep(2000); H.chats.o.rate.wait = was; ok(looks < 10 && !n0("a second tide") && ends(A).length === k, "fifty thousand minutes: it waits, and isn't looked at again and again", looks); }
+  await H.stop(); { const f = join(home, "coll", "messages", "turns.json"), d = JSON.parse(readFileSync(f, "utf8")); d.data.chats[A].every = 2e11 * 60_000; writeFileSync(f, JSON.stringify(d)); } H = boot("coll"); ok(/@coll-a [^\n]*waits there till 20/.test(await call(B, "list_agents")), "a time in the file that's no date: the host starts, and says who is there", await call(B, "list_agents")); await H.stop();
+});
+
 await part("two days off", async () => {
   H = boot("off"); const A = agent("claude", "off-a"), B = agent("claude", "off-b"); await turn(A, "remember quince"); await send(B, "off-a", "an old shell", "low"); await H.stop();
   const real = Date.now; Date.now = () => real() + 48 * 3_600_000; H = boot("off"); await sleep(300); const k = ends(A).length; ok(its(A).queued === 1 && !H.chats.isRunning(A), "a host that was off for two days: one marked low still waits", its(A));
@@ -159,10 +184,34 @@ await part("what waking one costs", async () => {
 });
 
 await part("past its number of turns a day", async () => {
-  H = boot("many", { turns: { limits: { each: 2, everyMs: 60_000 } } }); const A = agent("claude", "much-a"), B = agent("claude", "much-b");
+  H = boot("many", { turns: { paid: () => true, limits: { each: 2, everyMs: 60_000 } } }); const A = agent("claude", "much-a"), B = agent("claude", "much-b");
   for (let i = 0; i < 2; i++) { const k = ends(A).length; await send(B, "much-a", `number ${i}`); await until(() => ends(A).length > k); await idle(A); }
-  await sleep(200); const l = evs(A, "chat.notice").map((e) => e.params.text); ok(l.length === 1 && /^This agent has begun 2 turns in 24 hours that you didn't start\. .* comes together, one turn every 1 minutes\. Nothing is lost/.test(l[0]), "the chat says that what others send comes together from now on", l);
-  const k = ends(A).length; await send(B, "much-a", "number 3"); await sleep(400); ok(ends(A).length === k && its(A).queued === 1, "…and so it does", its(A)); await H.stop();
+  await sleep(200); const l = evs(A, "chat.notice").map((e) => e.params.text); ok(l.length === 1 && /^This agent has begun 2 turns in 24 hours that you didn't start, and they're paid for one by one\. .* comes together, one turn every 1 minutes\. Nothing is lost, what is urgent still goes at once, and so does what you write\.$/.test(l[0]), "the chat says that what others send comes together from now on", l);
+  const k = ends(A).length; await send(B, "much-a", "number 3"); await sleep(400); ok(ends(A).length === k && its(A).queued === 1, "…and so it does", its(A));
+  const e = evs(A, "chat.notice")[0].params; ok(e.turns?.limit === 2 && e.turns.conversation === A, "the page is told which number it was, for its two buttons", e);
+  const { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code }), call = (v, x) => client.call(v, x);
+  const was = (await call("messages.list", {})).result.turns, no = [await call("messages.turns", {}), await call("messages.turns", { each: 0 }), await call("messages.turns", { each: "9" }), await call("messages.turns", { day: 9 }), await call("messages.goOn", { conversation: "../x" }), await call("messages.goOn", { conversation: "c".repeat(12) }), await call("messages.goOn", { chat: A }), await call("messages.goOn", { conversation: A, x: 1 })]; await sleep(300);
+  ok(was.each === 2 && was.usual.each === 2 && no.every((r) => r.error) && its(A).queued === 1 && !(await call("messages.list", {})).result.turns.goesOn.length, "the person's page sees the numbers; what isn't one, or names no agent rightly, is refused and lets nothing go", [was, no]);
+  const on = await call("messages.goOn", { conversation: A }); ok(on.result?.turns.goesOn[0].conversation === A && await until(() => ends(A).length === k + 1, 5000) && its(A).queued === 0, "the person lets it go on: what waited goes at once", [on, its(A)]); await idle(A);
+  const C = agent("claude", "much-c"); for (let i = 0; i < 3; i++) { const k = ends(C).length; await send(B, "much-c", `number ${i}`); if (i < 2) await until(() => ends(C).length > k); await idle(C); }
+  const c = ends(C).length; await sleep(300); const still = ends(C).length === c && its(C).queued === 1, off = await call("messages.turns", { each: null }); ok(still && off.result?.turns.each === null && await until(() => ends(C).length === c + 1, 5000), "or no number for anybody: what waited for another goes too", [still, off, its(C)]); client.close?.(); await H.stop();
+});
+
+// (which turns the numbers count: those that a key pays for, wherever the model is; not one on this computer or the local network)
+await part("which open models are paid for by use", async () => {
+  H = boot("paid"); const B = agent("claude", "asks"), key = "k-0123456789abcdef", at = `http://127.0.0.1:${server.port}/api/v1`;
+  const cases = { openrouter: [{ provider: "openrouter", model: "a/b", name: "a", key: ["sk-or-v1", "0123456789abcdef0123"].join("-") }, true], free: [{ provider: "openrouter", model: "a/b:free", name: "f", key: ["sk-or-v1", "0123456789abcdef0123"].join("-") }, false],
+    far: [{ provider: "endpoint", base: "https://models.example.invalid/v1", model: "m", name: "far", key }, true], "far-no-key": [{ provider: "endpoint", base: "https://open.example.invalid/v1", model: "m", name: "open" }, false],
+    here: [{ provider: "endpoint", base: at, model: "m", name: "here", key }, false], near: [{ provider: "endpoint", base: "http://192.168.77.77:1/v1", model: "m", name: "near", key }, false] };
+  const ids = {}; for (const [name, [m]] of Object.entries(cases)) { const c = ids[name] = H.chats.create("open", name).id; H.chats.set(c, { model: H.models.add(m).id }); H.messages.setAgent(c, { handle: name, tags: ["t"] }); if (name !== "near") await send(B, name, "hello there"); }
+  ok(Object.entries(cases).every(([, [m, paid]]) => paidByUse({ base: "", key: "", ...m }) === paid), "told from the model alone", Object.entries(cases).map(([k, [m]]) => [k, paidByUse({ base: "", key: "", ...m })]));
+  const keyed = (host) => paidByUse({ provider: "endpoint", model: "m", key, base: baseOf(`https://${host}/v1`) }), own = ["localhost", "localhost.", "model.local", "model.local.", "rack.model.local", "[::1]", "[::ffff:127.0.0.1]", "[::ffff:192.168.1.9]", "[::ffff:10.0.0.9]", "[fd12:3456::1]", "[fc00::1]", "10.1.2.3", "172.16.0.9"],
+    others = ["models.example.com", "[2001:db8::1]", "[::ffff:8.8.8.8]", "8.8.8.8", "172.32.0.1", "local", "models.local.example.com", "fd12.example.com", "modellocal", "[fe00::1]", "gpu.corp.example"];
+  ok(!own.some(keyed) && others.every(keyed), "an address of one's own network, however it's written, isn't; any other is", [own.filter(keyed), others.filter((h) => !keyed(h))]);
+  ok(baseOf("http://[fd12:3456::1]/v1") === null && baseOf("http://model.local./v1") === null && baseOf("http://[::ffff:127.0.0.1]/v1") === null, "(where a key may go in the clear is as it was)");
+  ok(Object.keys(cases).every((x) => (H.watches.reminderMinutes(ids[x]) > 1) === cases[x][1]), "the wakes of a day go by the same rule", Object.keys(cases).map((x) => [x, H.watches.reminderMinutes(ids[x])]));
+  const kept = () => readState(join(home, "paid", "messages", "turns.json"), TURNS_STATE).chats, sent = Object.keys(cases).filter((x) => x !== "near"); await until(() => sent.every((x) => kept()[ids[x]]), 10_000).catch(() => {});
+  ok(sent.every((x) => kept()[ids[x]]?.slices.length === 1 && !!kept()[ids[x]].paid === cases[x][1]), "and so their turns are counted", sent.map((x) => [x, kept()[ids[x]]])); await H.stop();
 });
 
 server.stop(true);

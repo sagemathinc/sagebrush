@@ -8,7 +8,7 @@ import type { AgentKind } from "./programs.ts";
 import { agentEnv } from "./turn.ts";
 
 /** infos: as Pool.report takes them; mark: whose they are, as a hash, where the program says that here only (Codex) */
-export type Limits = { infos: Record<string, unknown>[]; mark?: string };
+export type Limits = { infos: Record<string, unknown>[]; mark?: string; /** …with the organization, where it named one */ whole?: true };
 const ASK_MS = 60_000;
 
 /** Codex's rate limits (as a rule primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
@@ -58,7 +58,7 @@ export async function askLimits(k: AgentKind, bin: string, env: Record<string, s
         if (got[2] && got[3]) {
           // (a workspace's people have limits of their own each: both together say whose these are)
           const who = got[3].account?.email, of = got[2].accountId;
-          return { infos: codexInfos(got[2].rateLimitsByLimitId?.codex ?? got[2].rateLimits), ...(typeof who === "string" && who ? { mark: createHash("sha256").update(`codex\0${who}\n${typeof of === "string" ? of : ""}`).digest("hex").slice(0, 32) } : {}) };
+          return { infos: codexInfos(got[2].rateLimitsByLimitId?.codex ?? got[2].rateLimits), ...(typeof who === "string" && who ? { mark: createHash("sha256").update(`codex\0${who}\n${typeof of === "string" ? of : ""}`).digest("hex").slice(0, 32), ...(typeof of === "string" && of ? { whole: true as const } : {}) } : {}) };
         }
       }
     }

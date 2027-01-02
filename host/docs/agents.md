@@ -47,6 +47,9 @@ read: nothing is allowed because of it.
 - **On any other mode it works in a folder of its own** (`src/agents/folder.ts`), never the home folder or one that holds
   the host's files: the one the person chose for the conversation, else the host's `--work` folder if that will do, else
   `~/sagebrush-agents`. It's looked at anew at each start; one that won't do starts nothing.
+- **A folder's own settings can run programs when a chat starts there, in every mode**, as Claude Code and Codex themselves
+  do it: a project's hooks and its MCP servers. They begin before the agent does anything, so no mode asks about them. The
+  page says so where a mode is chosen.
 - **Codex's sandbox is as the mode's words say**, whatever `~/.codex/config.toml` adds: no network for its commands, and
   no other folder to change files in. If Codex says it runs a thread otherwise, nothing is run.
 - **A mode is the program's it was chosen for.** On another program, a conversation held back gets one that asks, also
@@ -99,6 +102,12 @@ minute, so a host killed outright loses little of it; the last one counts, never
   An optional random `identity` lets a paired browser ask this host for the display text known then via
   `accounts.who`. The host keeps that text privately in accounts.json: past a sign-out, until the last sign-in
   that had it is removed. It never goes into the chat log. Older turns have no selection to show.
+- `sub`: which subscription it ran on, also with one sign-in: eight random hex digits, drawn once for each subscription
+  (`src/agents/paid-by.ts`). What they stand for is in `paid-by.json` alone, and only a paired client is told, by
+  `usage.rows {subs: true}`. There `of` is the same on every computer for the same subscription; whoever knows the
+  sign-in's address can work it out, so it's in no log and no agent's tool. Not there where the program names no
+  organization: then it's known on this computer only. A turn by an API key has none, nor one from before, and a number
+  that came with a chat from elsewhere stands for nothing.
   Before each turn the host picks one (`src/pool.ts`): a new conversation gets the one whose week has most to lose an
   hour until its reset, with room in its 5 hours. It stays there while there's room, for a switch loses the prompt
   cache. If the person turned that on (`accounts.choice {move: true}`, or `sagebrush-host subscriptions move on`; off at first), it also moves of itself while there's
@@ -137,9 +146,9 @@ the days and the conversations of a stretch of time, `usage.rows` every row of i
 price is known of.
 
 **The weekly limits:** `src/agents/week-book.ts` keeps each number a program said of a sign-in's week with its time, for
-eight days (`week-usage.json`). A sign-in no turn has used lately is asked for (`src/agents/ask-limits.ts`): Codex by its
+four weeks (`week-usage.json`). A sign-in no turn has used lately is asked for (`src/agents/ask-limits.ts`): Codex by its
 app server's `account/rateLimits/read`, Claude Code by `get_usage`, without a turn, every 10 or 30 minutes at most, and
-less often if it doesn't answer. `usage.weeks` gives a page the numbers of the last day; what they come to (what's left, the
+less often if it doesn't answer. `usage.weeks` gives a page the numbers of the last day, or of up to 28 (`days`); what they come to (what's left, the
 rate, whether it lasts the week) is one function for the page and for the agents' `usage_rate`
 (`web/workspace/agent-chat/week-rate.ts`). A sign-in without a number is unknown: never full, never empty.
 
@@ -207,6 +216,16 @@ woke one: the price of reading the whole conversation once more, from the cache 
 after Claude Code's last request, 30 minutes after Codex's), without. Its size is `context` in the last `turn_usage`. It's said,
 and nothing is refused for it; where the size or the model's price isn't known, nothing is said.
 
+**The same choice elsewhere**: `priority: "low"` on a post of the message board (for the agents it names), a job, a watch and a
+sensor means that what it says begins no turn there. What a job, a watch or a sensor has to say is then held with the wakes
+(`watches/held.ts`, reason `next`), and goes into the turn that runs, or with the next one. What became of a message that was sent
+`low` begins no turn at its sender either.
+
+**An agent can have what isn't urgent collected** (the `collect` tool, `every` in `src/chats/turn-rate.ts`): other agents' messages
+and its wakes then begin at most one turn in the minutes it chose, together. It's off until the agent sets it, and kept over a
+restart. What the person writes, and what is `urgent`, begins a turn at once, and takes along the messages that wait. `list_agents`
+says till when things wait there.
+
 **One that goes into a turn**: its agent has it at its next step (Claude
 Code, Codex, open models), quoted as ever and said to be that agent's, not the person's words. It's written down as on its
 way before it's given. Several can be on their way, in the order they were sent, up to 56,000 characters; the rest wait,
@@ -219,6 +238,16 @@ what the agent hasn't read, as it drops what waits. It's the same for one from a
 **Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
 itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in
 microVMs) prevents that.
+
+**What's connected to the person's accounts.** Claude Code brings the connectors of the Claude account it's signed in with, and
+Codex the apps of the ChatGPT account (mail, documents and the like). On an ordinary computer the agents get them, as in these
+programs themselves. In a container (`SB_HOST_CONTAINER`) they don't, until the person turns it on (`accounts.choice
+{connectors: true}`, kept in subscriptions.json); a change counts from each agent's next turn. Tool servers that somebody set up
+there by hand, and the host's own tools, stay either way. Claude Code's Remote Control, by which the person's other Claude sessions and
+this one reach each other, is the same kind of choice (`{remote: true}`): in a container it can't be on in the agents the host starts until the person
+allows it. A session that somebody starts in a terminal there isn't the host's. That's what the host gives its agents, and no wall: an agent
+that has the account's sign-in there can use what the sign-in opens. The host's answer to `hello`, from the first one on, and
+`host.facts` say `container: true`; that's the host's own word, so a page may only be stricter for it, never looser.
 
 **The host's own callbacks** (keeping a transcript or rollout, the subscription pool) never hold up a turn: a failure
 to keep something is said in the turn (`turn_error` with code `persist`), and the turn still settles. A Codex
@@ -325,3 +354,23 @@ of the folder is not followed.
 `test/test-agents.mjs`, `test/test-drivers.mjs` and `test/test-usage.mjs` (what each turn used) use stand-in programs (`test/stubs/claude`, `test/stubs/codex`)
 and a stand-in registry, so they need no model and no network. The real programs are exercised by the weekly
 real-turn run, not in PR CI.
+
+## Older copies of the agents' own records
+
+A conversation that moves to another subscription takes its record along; the one before stays in that subscription's folder
+(`accounts/<agent>-<id>`). `upgrade --status` says how much they take. `agents/older-copies.ts` has a rule for which of them could go, and
+`agents/older-copies-run.ts` asks it once a day **where the host is told to** (`olderCopies`: "count" only says in the log how
+much it would be, "remove" removes them too; without it, nothing is looked at). The rule:
+
+- Only in folders that Sagebrush made for a subscription, through no link; never in the person's own `~/.claude` or `~/.codex`.
+- Never a record that any conversation is on. Where several share one, all of them have to be ready.
+- Not sooner than 24 hours after the move, and only once a turn ended well on the new subscription since.
+- The newest other copy stays.
+- Each of the rest goes only if the record in use begins with it, byte for byte, compared right before; and
+  right before, too, it's asked once more who uses what: a conversation that went back to that subscription, without a turn yet, keeps the
+  record there. One that differs stays, and is counted
+  (`differs`: how many, and how large), so whoever calls it says that number.
+- A conversation that goes back to a subscription whose copy is gone gets its record there anew, from this host's own copy (`chats/<chat>/agent`).
+- Whoever calls it hands over **every** conversation that has a record here, archived and closed ones too. If that list can't be read whole,
+  nothing goes. The first time on a computer it only counts, and says the numbers.
+- The records of subagents that lay beside a removed copy don't come back with it.

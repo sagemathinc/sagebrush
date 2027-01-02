@@ -60,6 +60,21 @@ const MAX_MODELS = 50;
 const where = (m: Pick<ModelEntry, "provider" | "base">) => (m.provider === "openrouter" ? "OpenRouter" : (() => { try { return new URL(m.base).host; } catch { return "an endpoint"; } })());
 /** (openrouter/free: OpenRouter's own router, which picks among the free ones) */
 export const isFree = (m: Pick<ModelEntry, "model">) => /:free$/.test(m.model) || m.model === "openrouter/free";
+/** Whether an address is this computer's or on a network of one's own, by how it's written (no name is looked up): what isNear
+ *  says, names under .local, a name's last dot, IPv6's own-network addresses (fc00::/7), and such an IPv4 one inside an IPv6 one.
+ *  Only for what a turn costs: where a key may go in the clear is isNear's alone. */
+const isOwn = (base: string): boolean => {
+  let h: string; try { h = new URL(base).hostname.toLowerCase().replace(/\.$/, ""); } catch { return false; }
+  // (a URL writes ::ffff:127.0.0.1 as ::ffff:7f00:1)
+  const v4 = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(h)?.slice(1).map((x) => parseInt(x, 16)).flatMap((n) => [n >> 8, n & 255]).join(".");
+  return LOCAL_HOST.test(v4 ?? h) || /^[^[\]]+\.local$/.test(h) || /^\[f[cd][0-9a-f]{2}:/.test(h);
+};
+/** Whether what it's asked is known to cost the person money: at OpenRouter unless it's free; at an address of their own, where it
+ *  takes a key and isn't this computer or the local network (whoever gives the key sends the bill). */
+export const paidByUse = (m: Pick<ModelEntry, "provider" | "base" | "model" | "key">): boolean => {
+  if (m.provider === "openrouter") return !isFree(m);
+  return !!m.key && !isOwn(m.base);
+};
 export const modelLabel = (m: Pick<ModelEntry, "provider" | "base" | "name" | "model">) => `${m.name} · ${where(m)}${isFree(m) ? ", free" : ""}`;
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);

@@ -22,7 +22,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 process.env.GH_STUB_LOG = join(home, "gh.log");
 process.env.PATH = `${STUBS}:${process.env.PATH}`;
 
-const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+const H = startHost({ inMinute: { toOne: 40, inAll: 120 }, dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 try {
   const p = H.pairingLink();
   const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
@@ -120,8 +120,8 @@ try {
 
   // ---- the rate guard
   let last;
-  for (let i = 0; i <= PAIR_MINUTE; i++) last = await tool(b, "send_message", { to: "lite-docs", text: `distinct note ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i}` });
-  ok(/^Held: more than 40 messages to @lite-docs in a minute, so it waits its turn and goes out by itself in about \d+ seconds?\. Don't send it again\.$/.test(last.text), "past 40 a minute to one agent: it waits, and its sender is told how long", last.text);
+  for (let i = 0; i <= 40; i++) last = await tool(b, "send_message", { to: "lite-docs", text: `distinct note ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i}` });
+  ok(/^Held: more than 40 messages to @lite-docs in a minute, so it waits its turn and goes out by itself in about \d+ seconds?\. Don't send it again\.$/.test(last.text), "past so many a minute to one agent (here 40, for the test): it waits, and its sender is told how long", last.text);
   ok(/^Held: /.test((await tool(b, "send_message", { to: "lite-docs", text: "one more after the limit" })).text), "\u2026the next one too");
   const notices = (await client.call("chat.events", { conversation: b, after: 0 })).result.events.filter((e) => e.method === "chat.notice");
   ok(!notices.length, "…and the person isn't told of what is over in a minute", notices);
@@ -305,7 +305,7 @@ try {
   // (started: a queued message's turn began then; unreadable: there on disk but not opened)
   const mkChats = (o = {}) => ({ sent: [], queued: new Set(), started: new Map(), unreadable: new Set(), titleOf: (c) => c, get(c) { return o.gone?.includes(c) || this.unreadable.has(c) ? null : { meta: { title: c } }; }, exists(c) { return !o.gone?.includes(c); }, send(c, m) { if (o.onSend) o.onSend(); if (this.unreadable.has(c)) throw new Error("no such conversation"); this.sent.push([c, m.id, m.text]); if (o.queue) { this.queued.add(m.id); return "queued"; } return "started"; }, messageState(c, id) { return this.queued.has(id) ? { state: "queued" } : this.started.has(id) ? { state: "started", at: this.started.get(id) } : null; } });
   const A1 = conv("a"), B1 = conv("b");
-  const pair = (dir, chats, extra = {}) => { const M = openMessages({ dir: join(home, dir), chats, now, retryMs: 3_600_000, ...extra }); M.setAgent(A1, { handle: "alpha", tags: ["t"] }); M.setAgent(B1, { handle: "beta", tags: ["t"] }); return M; };
+  const pair = (dir, chats, extra = {}) => { const M = openMessages({ dir: join(home, dir), chats, now, retryMs: 3_600_000, inMinute: { toOne: 40, inAll: 120 }, ...extra }); M.setAgent(A1, { handle: "alpha", tags: ["t"] }); M.setAgent(B1, { handle: "beta", tags: ["t"] }); return M; };
 
   // 1, 2, 3: handoffs
   const MM = openMemory({ dir: join(home, "cx-mem"), host: "lite", handOffTo: () => "" });
@@ -397,10 +397,13 @@ try {
     const said = []; for (let i = 0; i < 45; i++) said.push(M.send(A1, "beta", w(i)));
     ok(said.slice(0, 40).every((x) => x === "Delivered to @beta.") && said.slice(40).every((x) => /^Held: more than 40 messages to @beta in a minute, so it waits its turn and goes out by itself in about 60 seconds\. Don't send it again\.$/.test(x)) && texts(c).join() === first(40), "turns: 40 a minute go from one agent to another; the next ones wait, and their sender is told how long", said.slice(38));
     t += 20_000; ok(/already held; it goes once/.test(M.send(A1, "beta", w(42))) && /in about 40 seconds/.test(M.send(A1, "beta", w(45))) && texts(c).length === 40, "\u2026sent again: the same one; and the time is what is left of it", M.held().length);
-    M.stop(); t += 39_999; M = openMessages({ dir: join(home, "turns"), chats: c, now, retryMs: 20 }); await new Promise((r) => setTimeout(r, 60)); const soon = texts(c).length; t += 1;
+    M.stop(); t += 39_999; M = openMessages({ dir: join(home, "turns"), chats: c, now, retryMs: 20, inMinute: { toOne: 40, inAll: 120 } }); await new Promise((r) => setTimeout(r, 60)); const soon = texts(c).length; t += 1;
     for (let i = 0; i < 100 && M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
     ok(soon === 40 && texts(c).slice(0, 40).join() === first(40) && texts(c).join() === first(46) && !M.held().length, "\u2026over a restart of the host they still go by themselves, once each, in their order", texts(c).slice(38));
     M.stop();
+    // (a restart right after some went that had waited: counted from when they went)
+    { const c8 = mkChats(), few = { inMinute: { toOne: 2, inAll: 120 } }; let M = pair("turns-8", c8, few); for (let i = 0; i < 4; i++) M.send(A1, "beta", w(i)); t += 61_000; M.setPaused(false); const went = texts(c8).length; M.stop(); M = pair("turns-8", c8, few);
+      ok(went === 4 && /^Held: more than 2 messages to @beta in a minute/.test(M.send(A1, "beta", w(4))) && texts(c8).length === 4, "\u2026a restart right after held ones went: no more go in that minute", [went, texts(c8).length]); M.stop(); }
     // (more than two minutes' worth: said in minutes, and each of them has its limit)
     const c2 = mkChats(); M = pair("turns-2", c2, { alert: (_, x) => al.push(x) }); al.length = 0;
     const l = []; for (let i = 0; i < 130; i++) l.push(M.send(A1, "beta", w(i)));
@@ -416,7 +419,7 @@ try {
     // (from one agent to many)
     const c3 = mkChats(); M = pair("turns-3", c3); const them = ["c", "d", "e"].map(conv); them.forEach((x, i) => M.setAgent(x, { handle: `n-${i}`, tags: ["t"] }));
     const all = []; for (let i = 0; i < 31; i++) for (const to of ["beta", "n-0", "n-1", "n-2"]) all.push(M.send(A1, to, w(i)));
-    ok(PER_MINUTE === 120 && all.slice(0, 120).every((x) => /^Delivered/.test(x)) && all.slice(120).every((x) => /^Held: more than 120 messages in a minute, so/.test(x)), "\u2026and 120 from one agent in all", all.slice(118));
+    ok(PAIR_MINUTE === 400 && PER_MINUTE === 1200 && all.slice(0, 120).every((x) => /^Delivered/.test(x)) && all.slice(120).every((x) => /^Held: more than 120 messages in a minute, so/.test(x)), "\u2026and so many from one agent in all (here 40 and 120, for the test)", all.slice(118));
     ok(/^Delivered/.test(M.send(B1, "alpha", "another's")), "\u2026another agent's go as before"); M.stop();
     // (nobody does anything: they go as their time comes)
     const c4 = mkChats(), t0 = Date.now(); M = pair("turns-4", c4, { now: Date.now, minuteMs: 300 }); for (let i = 0; i < 130; i++) M.send(A1, "beta", w(i));

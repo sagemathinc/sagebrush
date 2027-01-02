@@ -26,6 +26,7 @@ import { wasKilled } from "../tools.ts";
 import { agentEnv } from "../turn.ts";
 import { type HostWhiteboards, notByWrite, WHITEBOARD_TOOLS } from "../../tools/whiteboard-tools.ts";
 import { editKeepsCells, looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
+import { CALC_TOOL, type Calculator } from "../../calc/run.ts";
 import type { ToolOut, ToolSpec, Tools } from "./pi.ts";
 import { errText } from "./words.ts";
 
@@ -91,6 +92,8 @@ export type OpenToolsOptions = {
   onProcess?: (pid: number | undefined, runs: boolean) => void;
   /** the whiteboard tools (tools/whiteboard-tools.ts), on the files these tools may reach; running code only where run is */
   boards?: HostWhiteboards;
+  /** calculating under the system's lock (calc/run.ts), for a model that may not run commands; only where the host gives it */
+  calc?: Calculator;
   /** the host's own folder: never reached by the file tools (run, on a shared host, can) */
   hostDir?: string;
 };
@@ -104,7 +107,7 @@ export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
     return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
   });
   const own = [...FILE_TOOLS, ...(o.boards ? WHITEBOARD_TOOLS.filter((t) => t.name !== "whiteboard_run" || !o.strict()) : [])];
-  return [...own, ...(o.strict() ? [] : [RUN_TOOL]), ...host.filter((h) => !own.some((f) => f.name === h.name) && h.name !== "run")];
+  return [...own, ...(o.strict() ? (o.calc && o.calc.off() === null ? [CALC_TOOL] : []) : [RUN_TOOL]), ...host.filter((h) => !own.some((f) => f.name === h.name) && h.name !== "run" && h.name !== CALC_TOOL.name)];
 }
 
 /** The tools for `chat`. Every call answers (a failure is a result the model reads), never a throw. */
@@ -119,6 +122,7 @@ export function openTools(chat: string, o: OpenToolsOptions): Tools {
           case "read": return read(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
           case "write": return write(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
           case "edit": return edit(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
+          case "run_python": return await o.calc!.run(chat, args, signal);
           case "run": return await run(String(args.command ?? ""), o, signal);
           case "whiteboard_read": case "whiteboard_add": case "whiteboard_change": case "whiteboard_delete": case "whiteboard_run": {
             const p = pathFor(args.path, o.cwd, o.strict(), o.hostDir), b = o.boards!, stop = () => b.stop(chat);

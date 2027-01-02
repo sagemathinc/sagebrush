@@ -44,6 +44,8 @@ export function longText(ms: number): string {
   const h = m / 60;
   return h < 36 ? `about ${Math.round(h)} hours` : `about ${Math.round(h / 24)} days`;
 }
+/** …in ms, by what was measured; null: nothing was */
+export const lasts = (s: Speeds, way: "put" | "back", bytes: number): number | null => { const v = s[way] ?? s[way === "put" ? "up" : "down"]; return v ? (bytes / v.usual) * 1000 : null; };
 /** How long a folder of `bytes` takes to be put away, or brought back: by such folders before, else by ordinary saving, which
  *  is less work, and so "at least"; "" where nothing was measured. */
 export function forecast(s: Speeds, way: "put" | "back", bytes: number): string {

@@ -68,6 +68,8 @@ type Proc = {
   turn: Hooks | null; thread: string | null; /** the thread it was asked to go on with: Codex speaks of it as soon as it has it */ resumes: string | null; errTail: string; ready?: Promise<void>;
   /** turns starting on it (between ensure() and taking it): a drop then lets them finish, as one running does */
   claims: number;
+  /** it was started with what's connected to the person's account */
+  apps: boolean;
   /** it has answered anything yet; it stopped before that, for want of room for its processes */
   said: boolean; noRoom: boolean;
   /** its thread was made from another */
@@ -176,6 +178,8 @@ export type CodexOptions = {
   onLost?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number, runs: boolean) => void;
+  /** false: its agents don't get what the person connected to their ChatGPT account (asked as each program starts) */
+  connectors?: () => boolean;
   /** every sign-in's own CODEX_HOME (undefined: the program's default) */
   homes?: () => (string | undefined)[];
   /** the conversation's chosen model and thinking level (turn/start's model and effort), and its sandbox and approval
@@ -273,10 +277,10 @@ export class CodexDriver {
       if (!wanted()) throw e;
       return this.ensure(chat, account, live, tries + 1, since);
     };
-    const have = this.procs.get(chat), mode = this.o.opts?.(chat).mode;
+    const have = this.procs.get(chat), mode = this.o.opts?.(chat).mode, apps = this.o.connectors?.() ?? true;
     // (one this host doesn't know throws: nothing starts)
     const may: ModeOpts = codexModeOpts(mode), cwd = mode === undefined ? this.o.cwd : heldFolder(this.o.heldIn, chat);
-    if (have && !have.dead && have.account.id === account.id && have.mode === (mode ?? "") && have.cwd === cwd) {
+    if (have && !have.dead && have.account.id === account.id && have.mode === (mode ?? "") && have.cwd === cwd && have.apps === apps) {
       have.claims++;
       // (a turn joining a process that's still starting wants it too: its thread is recorded even if the process is
       //  dropped meanwhile, as long as some turn that asked for it still runs)
@@ -304,7 +308,7 @@ export class CodexDriver {
     };
     const overrides = typeof this.o.overrides === "function" ? this.o.overrides(chat) : this.o.overrides;
     let p!: Proc["p"], place: Place | undefined;
-    try { place = placeFor([this.o.bin(), ...overrides, ...codexModeArgs(mode, this.o.temps?.()), ...(mode === undefined ? [] : this.o.quiet ?? []), "app-server"], env, cwd); p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); }
+    try { place = placeFor([this.o.bin(), ...overrides, ...(apps ? [] : ["-c", "features.apps=false"]), ...codexModeArgs(mode, this.o.temps?.()), ...(mode === undefined ? [] : this.o.quiet ?? []), "app-server"], env, cwd); p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); }
     catch (e) { place?.over(); if (isBusy(e)) return later(e); throw e; }
     const its = place;
     void p.exited.then(() => its.over());
@@ -312,7 +316,7 @@ export class CodexDriver {
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
       p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, resumes: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false, before: programNow(p.pid),
-      mode: mode ?? "", cwd, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
+      mode: mode ?? "", cwd, apps, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
       meter: new CodexMeter(), model: null, effort: null, moved: null, levels: new Map(), paid: null, usual: {}, asked: Promise.resolve(),
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });

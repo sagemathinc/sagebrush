@@ -21,9 +21,9 @@
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
 import { keepDrawn } from "./agents/drawn.ts";
 import { type FromProgram, openFromProgram } from "./messages/from-program.ts";
@@ -33,6 +33,8 @@ import { agentFolders } from "./agents/folder.ts";
 import { runningPrograms } from "./agents/left.ts";
 import { markBy, marked } from "./agents/marks.ts";
 import { modelChoices } from "./agents/models.ts";
+import { olderDaily } from "./agents/older-copies-run.ts";
+import { openPacker } from "./agents/record-pack.ts";
 import { PACKED, recordCopy } from "./agents/record-packed.ts";
 import { agentEnv, keepRecord } from "./agents/turn.ts";
 import { installs } from "./agents/prepare.ts";
@@ -62,13 +64,10 @@ import { registerTermVerbs } from "./verbs/term.ts";
 import { commandHere, oldestFor, openKernels, type Kernels, type KernelsOptions } from "./kernels/kernels.ts";
 import { registerKernelVerbs } from "./verbs/kernel.ts";
 import { Drive, type DriveOptions, ownProgram } from "./drive/drive.ts";
-import { Room, type Sample } from "./drive/room.ts";
-import { REMADE } from "./drive/walk.ts";
-import { registerRoomTools } from "./tools/room-tools.ts";
 import { siteOrigin } from "./drive/site.ts";
 import { registerDriveVerbs } from "./verbs/drive.ts";
-import { placeOf } from "./address.ts";
-import { beforeMigration } from "./state-file.ts";
+import { format, placeOf } from "./address.ts";
+import { beforeMigration, inOwnRoom, ownRoomGives, whenWriteFails } from "./state-file.ts";
 import { agentPaths } from "./files/agent-path.ts";
 import { protectHost, roomKept } from "./share.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
@@ -112,7 +111,7 @@ import { registerGlobalVerbs } from "./verbs/global.ts";
 import { openPeers } from "./peers/peers.ts";
 import { type Ends, type EndsOptions, openEnds } from "./messages/ends.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
-import { registerMessageTools } from "./tools/message-tools.ts";
+import { registerCollectTool, registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
 import { registerPeerVerbs } from "./verbs/peer.ts";
 import { keptNote } from "./board/kept.ts";
@@ -145,17 +144,30 @@ import { registerSensorTools } from "./tools/sensor-tools.ts";
 import { obj, str, VerbError } from "./verbs.ts";
 import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
-import { isFree, ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
-import { openTools, toolSpecs } from "./agents/openmodel/tools.ts";
+import { ModelStore, paidByUse, SWITCH_OF } from "./agents/openmodel/models.ts";
+import { openTools, pathFor, toolSpecs } from "./agents/openmodel/tools.ts";
+import { calculator } from "./calc/run.ts";
+import { openPackages } from "./calc/packages.ts";
 import { MAX_STEPS } from "./agents/openmodel/driver.ts";
 import type { PiSpec } from "./agents/openmodel/pi.ts";
 import type { ModelEntry } from "./agents/openmodel/models.ts";
 import { openClones, type Clones } from "./clones/clones.ts";
-import { type AwayAsks, openAwayAsks } from "./drive/away-asks.ts";
+import { cargoMade, nodeMade, pythonMade } from "./drive/away-made.ts";
+import { type AwayAsks, openAwayAsks, YOURS } from "./drive/away-asks.ts";
+import { type Closed, type ClosedFolders, openClosed } from "./drive/closed.ts";
+import { lineOf } from "./drive/short-room.ts";
+import { openRoomTell, type RoomTell } from "./drive/room-tell.ts";
+import { openReserve, type Reserve, sameDisk } from "./drive/reserve.ts";
+import { asksFirst, Room, type Sample } from "./drive/room.ts";
+import { cloudRoom } from "./drive/cloud-room.ts";
+import { registerRoomTools } from "./tools/room-tools.ts";
+import { REMADE } from "./drive/walk.ts";
+import { openOwnRoom, OWN_ROOM, removePlain } from "./drive/reserve.ts";
 import type { AwayCalls } from "./drive/away.ts";
 import type { AwayHost } from "./drive/away-run.ts";
-import { openAway } from "./drive/away-work.ts";
+import { hasList, openAway, sweepLists } from "./drive/away-work.ts";
 import { registerAwayTools } from "./tools/away-tools.ts";
+import { registerCloseTools } from "./tools/close-tools.ts";
 import { registerComputerTools } from "./tools/computer-tools.ts";
 import type { Speeds } from "./drive/speed-words.ts";
 import { registerAwayVerbs } from "./verbs/away.ts";
@@ -163,6 +175,8 @@ import { registerCloneTools } from "./tools/clone-tools.ts";
 import { registerAgentFileVerbs } from "./verbs/agentfile.ts";
 import { registerCloneVerbs } from "./verbs/clone.ts";
 import { registerModelVerbs } from "./verbs/models.ts";
+/** What a program makes again, by its folder's name, and what looks whether all in it is that program's. No other is ever left out of a closed folder's copy */
+const MADE: Record<string, typeof nodeMade> = { node_modules: nodeMade, ".venv": pythonMade, venv: pythonMade, ".virtualenv": pythonMade, target: cargoMade };
 
 export { DEFAULT_ORIGINS, dirOf };
 
@@ -192,6 +206,23 @@ export type HostOptions = {
   /** putting folders away and bringing them back (drive/away.ts); none: this host can't yet, the away.* verbs refuse and no
    *  agent has the tools */
   away?: AwayCalls;
+  /** agents may ask to have folders closed (folder_close and its siblings). Off unless it's said, and on Linux alone: nothing takes
+   *  a closed folder from its place on another system yet, so no room would come free (`system`, for tests: which one this is) */
+  closing?: boolean;
+  /** disk_room on a Mac too (tests): not offered there until a look on a real one has shown that the system asks the person nothing */
+  roomOnMac?: boolean;
+  /** one agent is told in time that this computer's disk fills up (drive/room-tell.ts); it needs nothing of `closing`. Off unless it's said */
+  roomTells?: boolean;
+  /** a file is kept back that the host gives up when the disk is full (drive/reserve.ts); only with `roomTells`, as somebody has to hear it. Off unless it's said: then one from before is removed */
+  reserve?: boolean;
+  /** the copies of the agents' own records are packed once their conversations are quiet (agents/record-pack.ts). Off unless it's said */
+  packs?: boolean | Parameters<typeof openPacker>[0]["times"];
+  /** once a day, which older copies of the agents' records could go (agents/older-copies-run.ts): counted in the log, or removed. Off unless it's said */
+  olderCopies?: "count" | "remove";
+  /** open models that may not run commands can calculate, under the system's lock (calc/run.ts). Off unless it's said */
+  calculates?: boolean;
+  /** a small file is kept back that only the host's own writes get when the disk is full: a message, a turn's log, the Trash's record (drive/reserve.ts openOwnRoom). Off unless it's said: then one from before is removed */
+  ownRoom?: boolean;
   /** cloning agents (clones/clones.ts): on unless false. Off, the clone.* verbs refuse and no agent has the clone_agent
    *  tool */
   clone?: boolean;
@@ -203,8 +234,10 @@ export type HostOptions = {
   peers?: Parameters<typeof openPeers>[0]["times"];
   /** watches (watches/): for tests, shorter times */
   watches?: Pick<WatchesOptions, "every">;
-  /** how often agents' turns begin by themselves: other numbers (tests) */
-  turns?: Pick<TurnRateOptions, "limits">;
+  /** how often agents' turns begin by themselves: other numbers, and which turns are paid (tests) */
+  turns?: Pick<TurnRateOptions, "limits" | "paid">;
+  /** messages in a minute, from one agent to another and in all (tests) */
+  inMinute?: { toOne: number; inAll: number };
   /** the agents' jobs (jobs/): for tests, smaller limits */
   jobs?: Pick<JobsOptions, "limits">;
   goesOn?: Partial<import("./chats/goes-on.ts").GoesOnTimes>;
@@ -258,6 +291,10 @@ const showInFinder = (path: string) => { spawn("/usr/bin/open", ["-R", path], { 
 export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
+  // (before anything else is written: a start on a full disk writes too)
+  const own = join(o.dir, "drive", "own-room"), ownRoom = o.ownRoom ? openOwnRoom({ file: own, log }) : null;
+  if (ownRoom) ownRoomGives(ownRoom.give);
+  else try { removePlain(own); } catch (e) { log(`[reserve] Sagebrush's own room isn't wanted, and couldn't be removed: ${(e as Error).message}`); }
   mkdirSync(o.work, { recursive: true });
   const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: (k) => { accounts.installed(k); choices.stale(); transport?.notify("accounts.changed", {}); } });
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
@@ -295,6 +332,11 @@ export function startHost(o: HostOptions) {
     cwd: isStrict ? omStrictWork : o.work, strict: isStrict, hostDir: o.dir,
     allow: new Set(hostStrict() ? [] : Object.entries(SWITCH_OF).filter(([, k]) => m[k] === true).map(([tag]) => tag)),
   });
+  // (one file that is the notebook program, never a set command of several words: the lock lets in one program)
+  const calc = o.calculates ? calculator({
+    program: () => { const cmd = o.kernels?.command ? o.kernels.command() : commandHere(o.dir, home, oldestFor(o.kernels)).cmd; return cmd?.length === 1 && isAbsolute(cmd[0]) ? { path: cmd[0] } : { no: "this computer has no notebook program that can calculate under the lock" }; },
+    allowed: (raw) => pathFor(raw, omStrictWork, true, o.dir), onProcess: (pid, runs) => agentProcess(pid, runs), log, packages: openPackages({ dir: join(o.dir, "calc-packages") }),
+  }) : null;
   const server = o.server ?? defaultServer();
   const chatsDir = join(o.dir, "chats");
   // (the program's own record of a conversation, kept in the conversation's folder: written whole, then renamed in)
@@ -315,9 +357,9 @@ export function startHost(o: HostOptions) {
   };
   const keep = (chat: string, from: string, name: string) => {
     const d = keptDir(chat);
-    mkdirSync(d, { recursive: true, mode: 0o700 });
-    // (a copy keeps the program's own mode: the host's copy is the host's alone)
-    keepRecord(from, join(d, name), 0o600);
+    // (a copy keeps the program's own mode: the host's copy is the host's alone. On a full disk only a short one is the host's own room worth: a long one would take all of it)
+    const copy = () => { mkdirSync(d, { recursive: true, mode: 0o700 }); keepRecord(from, join(d, name), 0o600); };
+    if (statSync(from).size <= OWN_ROOM.copy) inOwnRoom(d, copy, statSync(from).size); else copy();
   };
 
   const tools = new ToolTable(log);
@@ -439,23 +481,25 @@ export function startHost(o: HostOptions) {
   };
   // (a pairing link: the pairing goes in the fragment, never the query)
   const pairingLink = (t: ReturnType<typeof startTransport>) => { const p = t.pairing(); return { link: pairingUrl(o.site, p.query), code: p.code, expires: p.expires }; };
+  let roomTell: RoomTell | null = null, reserve: Reserve | null = null, shut: { book: ClosedFolders; lies: AwayCalls["awayLies"] } | null = null;
+  const endRoom = () => { clearInterval(roomClock); room?.end(); if (reserve) { whenWriteFails(null); reserve.end(); reserve = null; } };
   let place: Place | null = null, pageRuns: PageRuns | null = null, files: ReturnType<typeof registerFsVerbs> | null = null, terms: Terms | null = null, kernels: Kernels | null = null, checks: CheckTools | null = null, boards: HostWhiteboards | null = null, jobs: Jobs | null = null, drive: Drive | null = null;
   try {
     const verbs = new VerbTable(log);
-    const rate = openTurnRate({ ...o.turns, file: join(o.dir, "messages", "turns.json"), log,
+    const rate = openTurnRate({ ...o.turns, file: join(o.dir, "messages", "turns.json"), log, paid: o.turns?.paid ?? ((chat) => { const m = chats?.get(chat)?.meta; if (m?.agent !== "open") return !!m && accounts.byThePiece(m); const x = models.get(m.model ?? ""); return !!x && paidByUse(x); }),
       // (said in the chat, once a day: past the computer's own number, in the chats of the three that took most)
       past: ({ chat, n, limit, top }) => {
         const num = (x: number) => x.toLocaleString("en-US"), every = `one turn every ${Math.round(rate.limits.everyMs / 60_000)} minutes. Nothing is lost, what is urgent still goes at once, and so does what you write.`;
         const name = (c: string) => { const h = messages?.handleOf(c); return h ? `@${h}` : `“${chats!.titleOf(c).slice(0, 60)}”`; };
-        if (chat) chats!.notice(chat, `This agent has begun ${num(n)} turns in 24 hours that you didn't start. From now on what other agents, watches and schedules send it comes together, ${every}`);
-        else for (const x of top) chats!.notice(x.chat, `The agents on ${oneLine(o.name).slice(0, 80) || "your computer"} have begun ${num(limit)} turns in 24 hours that you didn't start; most of them: ${top.map((y) => `${name(y.chat)} ${num(y.n)}`).join(", ")}. From now on what others send any of them comes together, ${every}`);
+        if (chat) chats!.notice(chat, `This agent has begun ${num(n)} turns in 24 hours that you didn't start, and they're paid for one by one. From now on what other agents, watches and schedules send it comes together, ${every}`, undefined, false, { turns: { limit, conversation: chat } });
+        else for (const x of top) chats!.notice(x.chat, `The agents on ${oneLine(o.name).slice(0, 80) || "your computer"} have begun ${num(limit)} turns in 24 hours that you didn't start and that are paid for one by one; most of them: ${top.map((y) => `${name(y.chat)} ${num(y.n)}`).join(", ")}. From now on what others send any of them comes together, ${every}`, undefined, false, { turns: { limit } });
       } });
     chats = new Chats({
       dir: chatsDir, folders, alone, rate,
       prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
       install: (agent) => { if (agent !== "open") programs.allow(agent); },
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + notesFor(chat),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), connectors: () => accounts.choice().connectors, remote: () => accounts.choice().remote, quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + notesFor(chat),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => recordCopy(join(keptDir(chat), "claude-transcript.jsonl")),
         configDirs: () => [undefined, ...accounts.accounts().flatMap((a) => (a.agent === "claude" ? [a.configDir] : []))],
@@ -463,7 +507,7 @@ export function startHost(o: HostOptions) {
         onCompact: compacted, onProcess: agentProcess,
       },
       codex: {
-        cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"), quiet: codexQuiet,
+        cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"), connectors: () => accounts.choice().connectors, quiet: codexQuiet,
         overrides: (chat) => [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingFor(chat))}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
         env: (chat) => codexMcpEnv(endpoint.url, endpoint.tokenFor(chat)),
         onRollout: (chat, f, rel) => { keep(chat, f, "codex-rollout.jsonl"); writeFileSync(join(keptDir(chat), "codex-rollout.rel"), rel, { mode: 0o600 }); },
@@ -482,7 +526,7 @@ export function startHost(o: HostOptions) {
         models, standing: openText, onTrim: (chat, left) => board.compacted(chat, left), hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
         tools: (chat, isStrict, m) => {
-          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets, onProcess: agentProcess, ...(boards ? { boards } : {}) };
+          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets, onProcess: agentProcess, ...(boards ? { boards } : {}), ...(calc && isStrict ? { calc } : {}) };
           return { tools: openTools(chat, t), specs: toolSpecs(t) };
         },
       },
@@ -491,7 +535,7 @@ export function startHost(o: HostOptions) {
       endOf: (id, out) => xchat?.digest(id, 12, out) ?? "",
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
-      onEvent: (e) => { readMarks.added(e); if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); lists.happened(e); chatIndex?.added(e); usage?.added(e); turnBook?.added(e); },
+      onEvent: (e) => { readMarks.added(e); if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); if (e.method === "turn.event") watches?.turnGoes(String(e.params.conversation)); lists.happened(e); chatIndex?.added(e); usage?.added(e); turnBook?.added(e); },
       onList: () => { if (transport) tellList(); },
       onFree: (chat) => watches?.turnOver(chat),
       onEnded: (chat) => { accounts.ended(chat); ends?.ended(chat); }, saysUnsure: (id) => ends?.saysUnsure(id) ?? false,
@@ -546,7 +590,9 @@ export function startHost(o: HostOptions) {
     place = new Place({ home, dir: o.dir });
     const placeName = () => placeOf(o.name);
     pageRuns = openPageRuns({ dir: o.dir, place, work: o.work, attachments: join(workIn(home, work).home, "Attachments"), folder: (f) => folders.at(f), all: () => chats!.metas(), log });
-    files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to), runs: (p, data) => pageRuns!.of(p, data) });
+    /** the folders closed here that aren't at their places now (a place that something else has by now is what it is) */
+    const gone = (fits: (c: Closed) => boolean, file = false): Closed[] => shut?.book.gone(shut.lies, fits, file) ?? [];
+    files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to), runs: (p, data) => pageRuns!.of(p, data), closed: (dir) => gone((c) => dirname(c.path) === dir).map((c) => ({ name: basename(c.path), folder: c.folder, at: c.at, by: c.by.name, why: c.why, files: c.files, bytes: c.bytes, ...(c.trouble ? { trouble: true as const } : {}) })) });
     const fileTools = registerFileTools(tools, { place, placeName, writes: (chat, p) => pageRuns?.wrote(chats!.asRuns(chat), p) });
     const heldBack = (chat: string) => { try { return chats!.heldIn(chat) !== null; } catch { return true; } };
     // (what an agent builds, runs and shows of them: outside what holds its own commands back, so not in every mode)
@@ -562,12 +608,12 @@ export function startHost(o: HostOptions) {
     terms = new Terms({ halted, used, place, log, signIn: (a, id, way) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id, way) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id).then((ok) => { if (ok) chats?.signedIn(a); }) });
     registerTermVerbs(verbs, terms);
     // (this host's folder in the person's cloud, off until they turn it on: for their clients only, no agent's tool)
-    drive = new Drive({ dir: o.dir, host: hostKeys.id, key: { pub: b64u(hostKeys.signPub), sign: (text) => hostKeys.sign(text) }, name: o.name, home, log, changed: (s) => transport?.notify("drive.changed", s), halted, ...o.drive });
+    drive = new Drive({ dir: o.dir, host: hostKeys.id, key: { pub: b64u(hostKeys.signPub), sign: (text) => hostKeys.sign(text) }, name: o.name, home, log, changed: (s) => transport?.notify("drive.changed", s), halted, apart: (folder) => gone((c) => c.path !== folder && under(c.path, folder), true).map((c) => ({ path: c.path, at: c.at, has: hasList(o.dir, c.folder), cleaned: c.cleaned.map((x) => x.path), ...(c.trouble ? { hold: true as const } : {}) })), ...o.drive });
     registerDriveVerbs(verbs, drive);
     const ch = chats;
     registerTurnVerbs(verbs, { get: (id) => ch.get(id), book: (turnBook = new TurnBook({ get: (id) => ch.get(id), version: VERSION, log })), marks: readMarks, tell: (p) => transport?.notify("chat.reads", p) });
     chatIndex = new ChatIndex({ dir: join(o.dir, "search"), ids: () => ch.ids(), get: (id) => ch.get(id), log });
-    registerUsageVerbs(verbs, (usage = new UsageBook({ dir: join(o.dir, "usage"), chatsDir: join(o.dir, "chats"), ids: () => [...ch.ids(), ...ch.archived().map((x) => x.id)], get: (id) => ch.get(id) ?? ch.awayLog(id), log })), () => accounts.weeks());
+    registerUsageVerbs(verbs, (usage = new UsageBook({ dir: join(o.dir, "usage"), chatsDir: join(o.dir, "chats"), ids: () => [...ch.ids(), ...ch.archived().map((x) => x.id)], get: (id) => ch.get(id) ?? ch.awayLog(id), log })), (days) => accounts.weeks(undefined, days), (n) => accounts.subs(n));
     registerUsageTools(tools, () => accounts.weeks());
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
     const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, halted, used, ...o.kernels }));
@@ -577,10 +623,10 @@ export function startHost(o: HostOptions) {
     const word = openWord({ me: { host: globalKeys.id, hostKey: b64u(globalKeys.noise.raw) }, get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
     // (what an agent wrote last another sees as it may read that one's chat: the person's setting, and their choice for a rented model)
     ends = openEnds({
-      dir: join(o.dir, "messages"), chats, wake: (chat, line, key) => watches?.wakeSaved(chat, line, key, undefined, undefined, true) ?? false, told: (chat, key) => !!watches?.hasWake(chat, key), given: (key) => !!watches?.given(key), paused: () => !!watches?.isPaused(), host: globalKeys.id, coordinator: (p) => coordinatorOf(projectsOf(global.all()), p), called: naming.told, handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], nameAway: (h, is) => messages?.nameAway(h, is), held: (id) => messages?.heldFor(id),
+      dir: join(o.dir, "messages"), chats, wake: (chat, line, key, low) => watches?.wakeSaved(chat, line, key, undefined, undefined, true, low) ?? false, told: (chat, key) => !!watches?.hasWake(chat, key), given: (key) => !!watches?.given(key), paused: () => !!watches?.isPaused(), host: globalKeys.id, coordinator: (p) => coordinatorOf(projectsOf(global.all()), p), called: naming.told, handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], nameAway: (h, is) => messages?.nameAway(h, is), held: (id) => messages?.heldFor(id),
       mayRead: (reader) => mayRead(reader) && !!xchat?.settings().agents, mayTell: () => !!xchat?.settings().agents, others: { list: () => peers.list().hosts, call: peers.call }, place: (h) => messages?.placeOf(h), known: knownSecrets, log, times: o.ends,
     });
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, ends, tells: (chat, text) => chats!.tellAgent(chat, text), halted, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: tellList, word: (link, from, to) => word.look(link, [from, to]),
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, ...(o.inMinute ? { inMinute: o.inMinute } : {}), ends, tells: (chat, text) => chats!.tellAgent(chat, text), halted, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: tellList, word: (link, from, to) => word.look(link, [from, to]),
       pass: (link, from) => { let raw: Raw | undefined; const w = word.look(link, [from], (r) => { raw = r; }); return passOn(w, raw); },
       // (an agent that may not read other chats here isn't given them from another host either)
       passed: (id, x, to) => !xchat?.settings().agents ? { link: "a message", no: "the person hasn't let agents on this computer read other chats" } : !mayRead(to) ? { link: "a message", no: "the person hasn't let this agent's model read chats" } : takeIn(x, { id, key: peers.keyOf(id) ?? "", name: peers.list().hosts.find((h) => h.id === id)?.name ?? id }, peers.whose(), (s) => scrubCredentials(visible(s), knownSecrets())),
@@ -603,8 +649,9 @@ export function startHost(o: HostOptions) {
     const speeds = (): Speeds => drive?.speeds() ?? {};
     registerPeerVerbs(verbs, { peers, messages, ends, speeds });
     registerComputerTools(named, { name: oneLine(o.name).slice(0, 80) || "a computer", speeds, saves: () => drive?.status() ?? null, others: () => peers.list().hosts, ask: peers.call });
+    registerCollectTool(named, rate, (chat) => ch.timeChanged(chat));
     registerMessageTools(named, messages, (chat) => [...coordination.mine(chat), ...coordination.lines(chat)], naming.told);
-    registerMessageVerbs(verbs, messages);
+    registerMessageVerbs(verbs, messages, { rate, again: () => chats!.turnsAgain(), is: (c) => !!chats!.get(c) });
     registerBoardTools(named, board, (chat) => messages!.handleOf(chat), boardScopes, tell, naming.told);
     registerBoardVerbs(verbs, board, {
       place: placeOf(o.name),
@@ -636,7 +683,7 @@ export function startHost(o: HostOptions) {
     const wdir = join(o.dir, "watches");
     openFolder(wdir, log);
     const budget = new WakeBudget({ place: placeOf(o.name), file: join(wdir, "budget.json"),
-      costs: (chat) => ch.openModelsOf(chat)?.some((id) => { const m = models.get(id); return m?.provider === "openrouter" && !isFree(m); }) ?? false,
+      costs: (chat) => ch.openModelsOf(chat)?.some((id) => { const m = models.get(id); return !!m && paidByUse(m); }) ?? false,
       notice: (chat, text) => ch.notice(chat, text),
       tell: (chat, text) => ch.tellAgent(chat, text),
       called: (id) => { const s = sensors?.get(id); return watches?.source(id) ?? (s ? `the sensor ${id} ${JSON.stringify(s.approved?.title ?? s.label?.title ?? "")}` : id.startsWith("w") ? `the watch ${id}` : id.startsWith("s") ? `the sensor ${id}` : id); },
@@ -666,7 +713,7 @@ export function startHost(o: HostOptions) {
       ...o.jobs, dir: join(o.dir, "jobs"), log, onProcess: running.onProcess, changed: () => transport?.notify("job.changed", {}),
       env: () => Object.fromEntries(Object.entries(agentEnv()).filter(([, v]) => typeof v === "string" && !secrets().some((x) => x.length >= 8 && v.includes(x)))),
       // (a chat that couldn't be opened at this start is told once it can be; one that's gone, or archived, needn't be)
-      tell: (chat, line, key) => (ch.get(chat) ? watches!.wakeSaved(chat, line, key, undefined, undefined, true) : !ch.shut(chat)), shut: (chat) => ch.shut(chat), away: (chat) => !ch.get(chat) && !ch.shut(chat),
+      tell: (chat, line, key, low) => (ch.get(chat) ? watches!.wakeSaved(chat, line, key, undefined, undefined, true, low) : !ch.shut(chat)), shut: (chat) => ch.shut(chat), away: (chat) => !ch.get(chat) && !ch.shut(chat),
       shown: (chat, keys) => watches!.shown(chat, keys),
       macKey: loadKeys(o.dir, log).derive("queued jobs"), secret: (text) => hasCredential(text, knownSecrets()), atOnce: () => (roomKept() ? AT_ONCE_ROOM : AT_ONCE),
       halted: () => (halted() ? STOPPED : null), held: (chat) => ch.stopHeld(chat), paused: () => !!ch.paused || watches!.isPaused(),
@@ -715,18 +762,26 @@ export function startHost(o: HostOptions) {
     }
     registerCloneVerbs(verbs, clones, cloneOff);
     // (folders put away: the person's own press, and what an agent may ask them for)
+    const worksHere = (folder: string, within: number) => worksIn(ch.list(), folder, { at: (f) => folders.at(f), whole: [home, work], within });
     let awayOff = "putting folders away isn't there yet";
     // (what every part of it needs is here: the drive, this computer's key, and the site, which this computer knows by itself)
     if (!o.away) try {
       putAway = openAway({ drive: drive!, dir: o.dir, host: hostKeys.id, key: { pub: b64u(hostKeys.signPub), sign: (text) => hostKeys.sign(text) }, origin: siteOrigin(o.site), name: o.name, home, halted, log: (s) => log(`[away] ${s}`),
         signed: async (text, sig, by) => (await transport?.chain?.signed(text, sig, by)) ?? null,
+        chain: () => transport?.chain?.chain() ?? null,
         knows: () => !transport || !!transport.chain,
-        busy: (folder) => worksIn(ch.list(), folder, { at: (f) => folders.at(f), whole: [home, work] }).map((m) => ch.titleOf(m.id)) });
+        stands: async ({ by, of }) => (await transport?.stands(by, of)) ?? null, hostKey: b64u(hostKeys.noise.raw),
+        busy: (folder) => worksHere(folder, 0).map((m) => ch.titleOf(m.id)) });
     } catch (e) { awayOff = "putting folders away is off here: what was under way couldn't be read (Sagebrush's log says why)"; log(`[away] off: ${(e as Error).message}`); }
     const away = o.away ?? putAway;
+    const closing = !!o.closing && (o.system ?? process.platform) === "linux";
+    let closed: ClosedFolders | null = null;
     if (away) {
       try {
         const ws = watches;
+        closed = closing ? openClosed({ dir: join(o.dir, "folder-requests"), log, here: (chat) => ch.list().some((m) => m.id === chat), changed: () => transport?.notify("away.changed", {}) }) : null;
+        if (closed) sweepLists(o.dir, (id) => !closed!.list().some((c) => c.folder === id && c.open));
+        if (closed) shut = { book: closed, lies: (folder, at) => away.awayLies(folder, at) };
         awayAsks = openAwayAsks({
           dir: join(o.dir, "folder-requests"), away, macKey: loadKeys(o.dir, log).derive("folder requests"), known: knownSecrets, log, speeds, halted: () => (halted() ? STOPPED : ch.paused),
           who: (chat) => {
@@ -735,42 +790,102 @@ export function startHost(o: HostOptions) {
             const back = m.mode || m.held || as.mode || as.held;
             return { title: ch.titleOf(chat), handle: messages?.handleOf(chat) ?? null, open: m.agent === "open" || ch.openModelsOf(chat) !== null, within: !back ? null : (() => { try { return folders.at(as.folder ?? m.folder); } catch { return work; } })() };
           },
-          tell: (chat, line, key) => ws.wakeSaved(chat, line, key), changed: () => transport?.notify("away.changed", {}),
+          nameFor: (chat, to) => messages?.nameFor(chat, to), tell: (chat, line, key) => ws.wakeSaved(chat, line, key), changed: () => transport?.notify("away.changed", {}),
+          ...(closing ? { close: {
+            computer: () => o.name, host: { id: hostKeys.id, key: b64u(hostKeys.noise.raw) }, around: (l: string[], signal: AbortSignal) => room!.around(l, signal), book: closed!, made: async (d: string, signal?: AbortSignal) => { const by = MADE[basename(d)]; return !!by && (await by(d, { all: true, signal })).clean; }, address: (p: string) => format({ place: placeOf(o.name), path: p }, home), line: (p: string) => { try { const f = statfsSync(p); return lineOf(f.blocks * f.bsize); } catch { return Infinity; } },
+            // (an archived conversation's agent works nowhere)
+            stays: (folder: string, asks: string) => {
+              const its = worksHere(folder, 86_400_000), others = its.filter((m) => m.id !== asks);
+              return others.length ? { why: `${quote(ch.titleOf(others[0].id), 100)}${others.length > 1 ? " and others work" : " works"} there, or did within a day`, told: `${messages?.nameFor(others[0].id, asks) ? `@${messages.nameFor(others[0].id, asks)}` : "an agent"}${others.length > 1 ? " and others work" : " works"} there, or did within a day`, at: folders.at(others[0].folder!) } : its.some((m) => under(folder, folders.at(m.folder!)) && folders.at(m.folder!) !== folder) ? "" : its.length ? YOURS : "";
+            },
+            free: (folder: string) => { try { const f = statfsSync(folder); return f.bavail * f.bsize; } catch { return null; } },
+          } } : {}),
         });
-        registerAwayTools(named, awayAsks);
+        // (with closing, folder_close and folder_open are the tools for both: one word for one thing)
+        if (!closing) registerAwayTools(named, awayAsks);
+        if (closing) { const its = awayAsks; registerCloseTools(named, { ...its, askClose: (chat, a) => { roomTell?.begun(chat, "acts"); return its.askClose(chat, a); } }); }
         away.onNeeds(() => transport?.notify("away.changed", {}));
         // (what was under way when this host ended; its end is told, so only once somebody hears it)
         putAway?.goOn();
       } catch (e) { awayAsks = null; awayOff = "putting folders away is off here: its requests couldn't be read (Sagebrush's log says why)"; log(`[away] off: ${(e as Error).message}`); }
     }
-    registerAwayVerbs(verbs, awayAsks && away ? { calls: away, asks: awayAsks, halted: () => (halted() ? STOPPED : ch.paused), speeds, ...(process.platform === "darwin" ? { show: showInFinder } : {}) } : null, awayOff);
-    // (what takes the disk's room, for agents: disk_room. It only looks, and only once one has asked. Not on a Mac yet: a look through the
-    //  home folder may make the system ask the person about Documents and the like)
-    if ((o.system ?? process.platform) !== "darwin") {
-      const at = (f: string) => { try { return folders.at(f); } catch { return f; } };
+    // (what takes the disk's room, for agents: disk_room. It only looks, and only once one has asked. Not on a Mac yet: roomOnMac)
+    const mac = (o.system ?? process.platform) === "darwin", looks = !mac || !!o.roomOnMac;
+    if (looks || o.roomTells) {
+      const book = closed, roomed = (f: string) => { try { return folders.at(f); } catch { return f; } };
       // (the one folder that an agent is held to; null: none. It fails where that isn't known)
       const heldTo = (chat: string): string | null => {
         const m = ch.list().find((x) => x.id === chat), as = m && ch.asRuns(chat); if (!m || !as) throw new Error("no such conversation");
-        return m.mode || m.held || as.mode || as.held ? folders.at(as.folder ?? m.folder ?? work ?? home) : null;
+        return m.mode || m.held || as.mode || as.held ? folders.at(as.folder ?? m.folder) : null;
       };
-      const free = (): Sample | undefined => { try { const f = statfsSync(home); return { at: Date.now(), free: f.bavail * f.bsize, total: f.blocks * f.bsize, files: f.files, filesFree: f.ffree }; } catch { return undefined; } };
-      const it = room = new Room({
+      // (what's kept back is free for whoever needs it: so making it doesn't look like a disk that fills up)
+      const free = (): Sample | undefined => { try { const f = statfsSync(home); return { at: Date.now(), free: f.bavail * f.bsize + (reserve?.held() ?? 0), total: f.blocks * f.bsize, files: f.files, filesFree: f.ffree }; } catch { return undefined; } };
+      // (by the copy of a closed folder, or of the folder that's saved: whichever nothing is done with now)
+      const origin = siteOrigin(o.site), put = putAway, cloud = closing && put && origin ? cloudRoom({ origin, host: hostKeys.id, key: { pub: b64u(hostKeys.signPub), sign: (text) => hostKeys.sign(text) }, copies: () => { const own = drive?.atRest(origin); return [...put.atRest().slice(0, 2), ...(own ? [own] : [])]; } }) : null;
+      room = new Room({
         // (not room.json: that one is drive/short-room.ts's)
-        file: join(o.dir, "drive", "disk.json"), log: (s) => log(`[room] ${s}`), walker: ownProgram("drive-room", "room-walk.ts"), held: heldTo, space: free,
-        job: () => ({ roots: [...new Set([home, ...(work ? [work] : [])])].filter((p) => existsSync(p)), skip: [o.dir], again: [...REMADE], disk: home }),
-        agents: (l) => { const all = ch.list().filter((m) => m.folder).map((m) => ({ at: at(m.folder!), name: messages?.handleOf(m.id) ? `@${messages.handleOf(m.id)}` : ch.titleOf(m.id), last: m.running ? null : m.updated })); return l.map((p) => all.filter((a) => under(a.at, p)).map(({ name, last }) => ({ name, last }))); },
+        file: join(o.dir, "drive", "disk.json"), log: (s) => log(`[room] ${s}`), walker: ownProgram("drive-room", "room-walk.ts"),
+        // (what holds an agent to one folder: it's told of that one alone)
+        ...(mac ? { leave: () => asksFirst(home) } : {}),
+        held: heldTo, space: free, ...(cloud ? { cloud } : {}),
+        job: () => ({ roots: [...new Set([home, ...(work ? [work] : [])])].filter((p) => existsSync(p)), skip: [o.dir], again: [...REMADE], disk: home, coming: putAway?.awayComing() ?? [] }),
+        facts: {
+          agents: (l, chat) => { const all = ch.list().filter((m) => m.folder).map((m) => ({ at: roomed(m.folder!), name: messages?.handleOf(m.id) ? `@${messages.handleOf(m.id)}` : ch.titleOf(m.id), ...(messages?.nameFor(m.id, chat) ? { told: true } : {}), last: m.running ? null : m.updated })); return l.map((p) => all.filter((a) => under(a.at, p)).map(({ at: _, ...x }) => x)); },
+          ...(book ? { kept: (l: string[]) => l.map((p) => book.noted(p).map((n) => ({ by: n.who, what: n.note, at: n.at, ...(n.until ? { until: n.until } : {}) }))) } : {}),
+          // (of closing a word only where that can be done)
+          ...(closing ? { stays: (l: string[]) => l.map((p) => {
+            const top = under(p, home) ? p.slice(home.length + 1).split("/")[0] : "", k = book?.kept(p)[0];
+            if (under(home, p)) return "it's the home folder, or holds it";
+            if (top.startsWith(".")) return "it's in a hidden folder of the home folder, where programs keep their own";
+            if (k) return `${quote(k.who)} keeps it`;
+            return worksHere(p, 86_400_000).length ? "an agent works in it or around it, or did within a day" : null;
+          }) } : {}),
+        },
         done: (chats, why) => { for (const c of chats) try { watches?.wakeSaved(c, why === null ? "[disk_room] The look at this disk is done: ask again for what it found." : `[disk_room] The look at this disk ended early: ${quote(why, 300)}. disk_room begins another.`, `room-${Date.now()}`); } catch (e) { log(`[room] ${(e as Error).message}`); } },
       });
-      const sample = () => { const s = free(); if (s) it.sample(s); };
-      sample(); roomClock = setInterval(sample, 3_600_000); roomClock.unref?.();
-      registerRoomTools(named, { ask: async (chat, a = {}) => {
+      const it = room;
+      // (kept back for a full disk: only where the agents' files are on the disk of the host's folder)
+      const kept = join(o.dir, "drive", "reserve");
+      if (o.reserve && o.roomTells && sameDisk(o.dir, home)) {
+        reserve = openReserve({ file: kept, log, full: () => { const f = reserve?.full(); if (f) roomTell?.full(f); } });
+        whenWriteFails((e, path) => void reserve?.failed(e, path));
+      } else {
+        for (const f of [kept, `${kept}.part`, `${kept}.try`]) try { rmSync(f, { force: true }); } catch (e) { log(`[reserve] it isn't wanted, and couldn't be removed: ${(e as Error).message}`); }
+        if (o.reserve) log(`[reserve] none: ${o.roomTells ? "the home folder is on another disk than Sagebrush's own folder" : "nobody would be told"}`);
+      }
+      // (one agent is told in time that the disk fills up)
+      if (o.roomTells) {
+        const its = closing ? awayAsks : null;
+        roomTell = openRoomTell({ dir: join(o.dir, "drive"), samples: () => [...it.free7], line: lineOf, log, full: () => reserve?.full() ?? null, off: () => halted() || !!ch.paused || !!its?.list().some((r) => r.one && ["looking", "waiting", "starting"].includes(r.state)),
+          closing: () => (its ? "yes" : null), working: () => ch.list().filter((m) => m.running && m.agent !== "open" && ch.openModelsOf(m.id) === null).map((m) => m.id),
+          who: () => {
+            const all = projectsOf(global.all()), leads = new Map<string, number>();
+            for (const m of ch.list()) for (const c of new Set((messages?.tagsOf(m.id) ?? []).flatMap((t) => { const x = coordinatorOf(all, t); return x && x.host === globalKeys.id ? [x.chat] : []; }))) leads.set(c, (leads.get(c) ?? 0) + 1);
+            return ch.list().filter((m) => m.agent !== "open" && !m.archived && ch.openModelsOf(m.id) === null).flatMap((m) => {
+              const as = ch.asRuns(m.id); if (!as || m.mode || m.held || as.mode || as.held) return [];
+              // (one that's stopped by its provider's filter, or refused whatever it's asked: its wakes wait for the person)
+              if (ch.stopHeld(m.id) || ch.isStuck(m.id)) return [];
+              const s = ch.stateOf(m.id), late = accounts.usedUpTill(m) !== null || (m.running ? s?.is === "person" : s?.is === "ended" && (["limit", "credit", "signin", "full"].includes(s.kind) || (s.again ?? 0) > Date.now() + 300_000));
+              const at = m.folder ? roomed(m.folder) : "", own = at && !under(home, at) && !(work && under(work, at)) ? it.takes(at) : undefined;
+              return [{ chat: m.id, last: m.running ? Date.now() : m.updated, ...(leads.has(m.id) ? { leads: leads.get(m.id)! } : {}), ...(own ? { bytes: own } : {}), ...(late ? { late } : {}) }];
+            });
+          },
+          tell: (chat, line, key) => { try { return watches?.wakeSaved(chat, line, key, undefined, undefined, true) ?? false; } catch { return false; } } });
+      }
+      let ticks = 0;
+      const look = () => { try { const s = free(); if (s && ticks++ % 60 === 0) room!.sample(s); roomTell?.look(s); } catch (e) { log(`[room] ${(e as Error).message}`); } };
+      look(); roomClock = setInterval(look, 60_000); roomClock.unref?.();
+      if (looks) registerRoomTools(named, { ask: async (chat, a = {}) => {
         // (one that's held to a folder hears of that one only)
+        const m = ch.list().find((x) => x.id === chat), as = m && ch.asRuns(chat);
+        if (!m || !as) return "No such conversation here.";
+        roomTell?.begun(chat, "looked");
         let its: string | null; try { its = heldTo(chat); } catch { return it.ask(chat); }
-        if (its === null) return it.ask(chat, a);
-        const of = a.folder === undefined ? its : at(a.folder);
-        return under(of, its) ? it.ask(chat, { ...a, folder: of }) : `You may ask only for folders in ${quote(its, 400)}, where you work.`;
-      } });
+        if (its !== null) { const of = a.folder === undefined ? its : roomed(a.folder); if (!under(of, its)) return `You may ask only for folders in ${quote(its, 400)}, where you work.`; return it.ask(chat, { ...a, folder: of }); }
+        return it.ask(chat, a);
+      } }, { closing, asks: mac });
     }
+    registerAwayVerbs(verbs, awayAsks && away ? { calls: away, asks: awayAsks, halted: () => (halted() ? STOPPED : ch.paused), speeds, ...(closed ? { closed } : {}), wordOf: (key) => transport?.wordOf(key) ?? "browser", ...(process.platform === "darwin" ? { show: showInFinder } : {}) } : null, awayOff);
     // (an agent as a file, for the command line on this computer and the person's pages: agentfile/)
     imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), log });
     agentFiles = openAgentFiles({ dir: o.dir, chats, messages, imports, host: o.name, hostId: hostKeys.id, version: o.release?.version ?? "", attachments: join(workIn(home, work).home, "Attachments"), known: knownSecrets, log });
@@ -818,7 +933,7 @@ export function startHost(o: HostOptions) {
           transport.sessions.removeHere(it.key);
           return { ok: true, letIn: its.map((x) => ({ code: fingerprint(x.key), name: x.name, kind: x.kind, lastUsed: x.lastUsed, ...("left" in x ? (x.idle ? { idle: true as const } : { out: x.left }) : {}) })) };
         },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { added.stop(); makeAgents?.stop(); global.stop(); clearInterval(roomClock); room?.end(); putAway?.close(); drive?.close(); terms?.stop(); ks.stopAll("Sagebrush is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} fromProgram?.stop(); try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { added.stop(); older?.stop(); void packer?.stop(); makeAgents?.stop(); global.stop(); endRoom(); putAway?.close(); drive?.close(); terms?.stop(); ks.stopAll("Sagebrush is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} fromProgram?.stop(); try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
@@ -842,7 +957,7 @@ export function startHost(o: HostOptions) {
     try { terms?.stop(); } catch {}
     try { checks?.stop(); } catch {}
     try { jobs?.stop(); } catch {}
-    try { clearInterval(roomClock); room?.end(); putAway?.close(); drive?.close(); } catch {}
+    try { putAway?.close(); drive?.close(); endRoom(); if (ownRoom) { ownRoomGives(null); ownRoom.end(); } } catch {}
     try { messages?.stop(); } catch {}
     try { ends?.stop(); } catch {}
     fromProgram?.stop();
@@ -862,12 +977,14 @@ export function startHost(o: HostOptions) {
     throw e;
   }
   const t = transport!, c = chats!;
+  const older = o.olderCopies ? olderDaily({ places: () => accounts.folders(), chats: () => c.metas(), on: (agent, id) => accounts.isOn(agent, id), running: (id) => c.isRunning(id), log }, o.olderCopies) : null;
+  const packer = o.packs ? openPacker({ folders: () => c.ids().filter((id) => !c.isRunning(id)).map(keptDir), names: [CLAUDE_KEPT[0], CODEX_KEPT[0]], off: halted, log, ...(typeof o.packs === "object" ? { times: o.packs } : {}) }) : null;
   t.link?.onTwice(() => admin?.changed());
   peers.look();
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   // (nothing of it while everything here is stopped: then as it goes on)
   const stopping = t.stopping;
-  stopping.runs(stopHere({ chats: c, log, known: running.known, agents: () => agentsRun, terms: () => terms, kernels: () => kernels, jobs: () => jobs, sensors: () => sensors, watches: () => watches, messages: () => messages, drive: () => drive, marked, spared: () => t.direct?.pid, path: join(o.dir, "frozen.json"), trusted: (key) => stopping.trusted(key) }));
+  stopping.runs(stopHere({ chats: c, log, known: running.known, agents: () => agentsRun, terms: () => terms, kernels: () => kernels, jobs: () => jobs, sensors: () => sensors, watches: () => watches, messages: () => messages, drive: () => drive, opening: () => putAway, marked, spared: () => t.direct?.pid, path: join(o.dir, "frozen.json"), trusted: (key) => stopping.trusted(key) }));
   if (stopping.paused) c.halted = STOPPED; else c.resume();
   // (…and who waits for one of them: its turn may have ended as the host did)
   ends?.start();
@@ -884,7 +1001,7 @@ export function startHost(o: HostOptions) {
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
     linkAsked: () => linkAsked,
-    stop() { added.stop(); accounts.stop(); makeAgents?.stop(); garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); fromProgram?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); clearInterval(roomClock); room?.end(); putAway?.close(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
+    stop() { added.stop(); older?.stop(); void packer?.stop(); accounts.stop(); makeAgents?.stop(); garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); fromProgram?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); endRoom(); putAway?.close(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
 

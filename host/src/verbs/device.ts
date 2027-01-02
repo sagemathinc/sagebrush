@@ -10,7 +10,8 @@
 //       then closes the connection.
 //       Another host of the person's says the kind "host" (peers/peers.ts). Which of the two a caller is goes by its key,
 //       never by what it says: a host's key never pairs, and one that's both is refused as both.
-//       Its answer has the host's time (`beat`, beat.ts) and how the host is deployed (`deployment`, protocol.ts).
+//       Its answer has the host's time (`beat`, beat.ts) and how the host is deployed (`deployment`, protocol.ts;
+//       `container: true` in a container, from its first answer on: the host's own word, for a page to be stricter by, never looser).
 //       `identity`: who a browser is in the person's account, {of, key, sig, voucher?} (link/vouch.ts, sessions.ts). A host
 //       that takes it says so, `identities: 1`, in the answer and in a refusal's data. One from before it reads past the
 //       field and says neither: it knows a paired browser as before, and no other can be vouched for there until it's
@@ -70,6 +71,7 @@
 import type { Beats } from "../beat.ts";
 import type { DirectMode } from "../link/direct-offer.ts";
 import { DEPLOYMENT, ERR, negotiate, PROTOCOL } from "../protocol.ts";
+import { inContainer } from "../release/advice.ts";
 import { typedCode } from "../../../web/workspace/hostlink/device-code.ts";
 import { DEFAULTS } from "../defaults.ts";
 import type { AccountChain } from "../link/account-chain.ts";
@@ -138,7 +140,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { /** the account's own wor
       if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { identities: 1, reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
       conn.pair(r.device.kind, v);
       const port = d.loopback?.(), stop = r.device.unanswered ? null : d.stop?.(conn.key);
-      return { ...(stop ? { stop } : {}), ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, answered: !r.device.unanswered, ...(r.device.unanswered ? { others: d.sessions.answers(), ...d.sessions.asking(r.device) } : {}), identities: 1, beat: d.beats.now() };
+      return { ...(stop ? { stop } : {}), ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, ...(inContainer() ? { container: true } : {}), client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, answered: !r.device.unanswered, ...(r.device.unanswered ? { others: d.sessions.answers(), ...d.sessions.asking(r.device) } : {}), identities: 1, beat: d.beats.now() };
     },
   });
   t.register({

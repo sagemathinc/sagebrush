@@ -72,6 +72,12 @@ const USUAL = { "a.txt": "one", "sub/b.txt": "two" };
   ok(n > 1 && !r.more, "the large file takes several saves", n);
   is(await x.differs(), [], "…and at the end all is the same, folders' times too");
 }
+{ // ---- a large file that was written just now, as by a job that has only ended
+  const x = await made({ a: "a" }), step = { large: { over: 1_000_000 } }; await x.save({ step }); put(x.D, "result.bin", randomBytes(1_200_000)); let r = await x.save({ step });
+  is([!!r.more, await x.differs()], [false, []], "it's in the copy at once, and isn't waited for");
+  put(x.D, "result.bin", randomBytes(1_200_000)); r = await x.save({ step }); is([!!r.more, await x.differs()], [false, []], "…so is what it was changed to right after, in the same size");
+  const y = await made({ "b.bin": randomBytes(1_200_000) }); r = await y.save({ whole: undefined, step }); is(r.left.bigs?.map((b) => [b.path, b.why]), [["b.bin", "changes"]], "an ordinary save waits for it");
+}
 { // ---- a file that gets another name while the first steps are sent, after they were opened again
   const x = await made(Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`b/${i + 1}`, `${i}`]))); for (let i = 1; i < 10; i++) utimesSync(join(x.D, `b/${i}`), 1e9 + i, 1e9 + i);
   const s = await volumeStore(x.v), get = s.get.bind(s), swap = s.swap.bind(s); let looks = 0, moved = 0;

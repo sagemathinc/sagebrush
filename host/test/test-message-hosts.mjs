@@ -61,7 +61,7 @@ function world(names, o = {}) {
     if (gone) { W.off(a.i, b.i); setTimeout(() => W.on(a.i, b.i), 0); }
     return gone || !up(a, b) || b.run !== its || a.run !== run ? closed : { result: JSON.parse(JSON.stringify(r)) };
   };
-  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, halted: () => !!h.halted, chats: h.chats, called: o.called, limit: (l) => (h.limits ??= []).push(l), now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
+  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, halted: () => !!h.halted, chats: h.chats, called: o.called, inMinute: o.inMinute, limit: (l) => (h.limits ??= []).push(l), now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
   names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
   for (const h of W.hosts) open(h);
   const both = (i, j, f) => { const [a, b] = [W.hosts[i], W.hosts[j]]; return Promise.all([f(a, b), f(b, a)]); };
@@ -598,13 +598,24 @@ for (const offline of [false, true]) {
 }
 // ================= more than a minute's to an agent on another host
 {
-  const W = await two(), [A, B] = W.hosts, a = W.agent(0, 0), b = W.agent(1, 0), to = "a-1-0@big-server", L = "abcdefghijklmnopqrstuvwxyz", w = (i) => `word ${L[i % 26]}${L[Math.floor(i / 26)]}`, l = [];
+  const W = await two(undefined, { inMinute: { toOne: 40, inAll: 120 } }), [A, B] = W.hosts, a = W.agent(0, 0), b = W.agent(1, 0), to = "a-1-0@big-server", L = "abcdefghijklmnopqrstuvwxyz", w = (i) => `word ${L[i % 26]}${L[Math.floor(i / 26)]}`, l = [];
   const had = () => [...B.chats.texts(b), ...B.chats.all.get(b).queue.map((m) => m.text)];
   for (let i = 0; i < 45; i++) l.push(await W.send(0, a, to, w(i)));
   ok(l.slice(0, 40).every((x) => /^Delivered/.test(x)) && l.slice(40).every((x) => /^Held: more than 40 messages to @a-1-0@big-server in a minute, so it waits its turn and goes out by itself in about 60 seconds\. Don't send it again\./.test(x)) && B0(W) === 40, "to an agent on another host too: the 41st waits here, and its sender is told how long", [l.slice(38), B0(W)]);
   W.halt(0); W.t += 60_000; await W.start(0); for (let i = 0; i < 60; i++) B.chats.finish(b);
   await until(() => had().length === 45);
   ok(had().join() === Array.from({ length: 45 }, (_, i) => w(i)).join(), "\u2026over a restart they go in their order, once each", had().slice(38));
+  W.end();
+}
+// ================= round three agents on two computers: it waits once, where it's sent, and comes once
+{
+  const W = await two(), [A, B] = W.hosts, a = W.agent(0, 0), b = W.agent(1, 0), c = W.agent(1, 1), said = [];
+  await W.hosts[0].M.met(B.id); await W.hosts[1].M.met(A.id);
+  for (let i = 1; i <= 20; i++) for (const [h, from, to] of [[0, a, "a-1-0@big-server"], [1, b, "a-1-1"], [1, c, "a-0-0@studio"]]) { W.t += 2000; said.push(await W.send(h, from, to, `over to you from ${h}${from.slice(0, 2)}, ${i}`)); }
+  const last = "over to you from 0aa, 21"; W.t += 2000; const w = await W.send(0, a, "a-1-0@big-server", last), got = () => [...B.chats.texts(b), ...B.chats.all.get(b).queue.map((m) => m.text)].filter((x) => x === last).length;
+  ok(said.every((x) => /^Delivered/.test(x)) && /^Held: the same words have gone round between 3 agents/.test(w) && !got(), "round three agents on two computers: 20 rounds go, the next one waits where it's sent", [said.find((x) => !/^Delivered/.test(x)), w]);
+  W.t += 601_000; await W.start(0); W.hosts[0].M.setPaused(false); await until(() => got() === 1); W.t += 1000; for (const h of W.hosts) h.M.setPaused(false); await new Promise((r) => setTimeout(r, 50));
+  ok(got() === 1 && !A.M.held().length && !B.M.held().length, "\u2026ten minutes later it comes, once, and doesn't wait there again", [got(), A.M.held().length, B.M.held().length]);
   W.end();
 }
 // ================= the day's limit, which the person sets

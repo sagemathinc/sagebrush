@@ -21,6 +21,8 @@ const DAY = 86_400_000;
 export const WEEKS = 4, NAMED = 5;
 /** Little room: less than a tenth of the disk, and less than 20 GB; and until there's half as much again. */
 const PART = 0.1, LITTLE = 20e9, ENOUGH = 1.5;
+/** …of a disk of this size */
+export const lineOf = (total: number) => Math.min(total * PART, LITTLE);
 /** A folder smaller than this isn't worth a question. */
 export const LEAST = 1e9;
 
@@ -156,7 +158,7 @@ export class ShortRoom {
     if (this.closed || !(s.total > 0)) return;
     // (made while there's room for it)
     if (this.file && !existsSync(this.file)) this.keep({});
-    const was = JSON.stringify(this.status()), little = Math.min(s.total * PART, LITTLE);
+    const was = JSON.stringify(this.status()), little = lineOf(s.total);
     this.space = s;
     if (s.free >= little * (this.kept.short ? ENOUGH : 1)) {
       if (this.kept.short) this.keep({ short: false, asked: false, folders: [], looked: 0 });

@@ -62,7 +62,9 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       let kept = o.mode() ?? "", now: (string | undefined)[] = [], busy = false, wants: string | null = null;
       const lists = o.modes.parts.map((p, i) => choiceList({ name: `mode-${i}`, label: p.label, choices: p.choices.map((c) => ({ value: c.id, label: c.label, about: c.about })), set: (v) => { now[i] = v; void go(); } }));
       const place = o.folder ? folderRow(o.folder, (f) => keep(() => o.folder!.set(f))) : null;
-      const show = () => { kept = o.mode() ?? ""; now = partsOf(o.modes, o.mode()).map((c) => c?.id); lists.forEach((l, i) => l.show(now[i] ?? null)); place?.show(!!kept); };
+      // (so "asks" isn't taken for more than it is: said in every mode but the one that does everything)
+      const sets = el("p", { className: "use-note use-sets", textContent: "A folder's own settings can run programs when a chat starts there, in every mode." });
+      const show = () => { kept = o.mode() ?? ""; now = partsOf(o.modes, o.mode()).map((c) => c?.id); lists.forEach((l, i) => l.show(now[i] ?? null)); place?.show(!!kept); sets.hidden = !kept; };
       const free = (on: boolean) => { for (const l of lists) l.el.disabled = !on; };
       // (one at a time, in the order chosen; what the host doesn't take is shown as it still is)
       const jobs: (() => Promise<string | null>)[] = [];
@@ -104,7 +106,7 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       };
       said.textContent = words;
       show();
-      into.append(...lists.map((l) => l.el), ...(place ? [place.el] : []), said);
+      into.append(...lists.map((l) => l.el), ...(place ? [place.el] : []), sets, said);
       const mine = () => { if (!busy && (o.mode() ?? "") !== kept) { show(); said.textContent = "It was changed in another browser. This is how it is now."; } else if (!busy) place?.show(!!kept); };
       // (one from this sheet as it was open before: shown once it's done, and a folder set meanwhile kept then)
       let was = o.before();

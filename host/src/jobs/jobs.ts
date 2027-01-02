@@ -54,6 +54,8 @@ export type Job = {
   told?: true;
   /** …that it's been quiet for long */
   quiet?: true;
+  /** its end begins no turn */
+  low?: true;
   /** since when it had waited in the queue, before it started */
   waited?: number;
 };
@@ -90,8 +92,8 @@ export type JobsOptions = {
   /** left for its agent's next turn, without beginning one; false: it couldn't be saved */
   note?: (chat: string, line: string) => boolean;
   env: () => Record<string, string | undefined>;
-  /** told to its agent (watches.ts wakeSaved): false, it couldn't be saved, and it's told later */
-  tell: (chat: string, line: string, key: string) => boolean;
+  /** told to its agent (watches.ts wakeSaved): false, it couldn't be saved, and it's told later. low: it begins no turn */
+  tell: (chat: string, line: string, key: string, low?: boolean) => boolean;
   /** its agent has seen that itself: what waits under these keys isn't told any more */
   shown?: (chat: string, keys: string[]) => void;
   onProcess?: (pid: number | undefined, on: boolean) => void;
@@ -191,7 +193,7 @@ export function openJobs(o: JobsOptions) {
   function tellEnd(j: Job) {
     if (j.told || stopped) return;
     const line = `[job ${j.id} ${quote(j.title, MAX_TITLE)}] ended after ${lasted((j.ended ?? now()) - j.started)}${waitedFor(j)}: ${howOf(j)}. Its output: ${out(j.id)}\n${printed(j.id)}`;
-    if (o.tell(j.chat, line, `job:${j.id}:end`)) safely("a job's end couldn't be noted", () => put(j.id, { told: true }));
+    if (o.tell(j.chat, line, `job:${j.id}:end`, j.low)) safely("a job's end couldn't be noted", () => put(j.id, { told: true }));
   }
 
   /** Its agent has just been shown how it stands (jobs): that it's quiet isn't told any more, nor, once it ended, its end. */
@@ -245,7 +247,7 @@ export function openJobs(o: JobsOptions) {
   type Started = { ok: true; job: Job } | { ok: false; why: string };
 
   /** Starts one now, or queues it: `queued`, with how many wait before it. */
-  function start(chat: string, command: string, title?: string): Started | { ok: true; queued: Queued; before: number } {
+  function start(chat: string, command: string, title?: string, low = false): Started | { ok: true; queued: Queued; before: number } {
     if (stopped) return { ok: false, why: "Sagebrush is stopping" };
     const off = o.halted?.();
     if (off) return { ok: false, why: off };
@@ -254,13 +256,13 @@ export function openJobs(o: JobsOptions) {
     const w = o.where(chat);
     if ("why" in w) return { ok: false, why: w.why };
     const named = oneLine(title?.trim() || command.trim().split("\n")[0], MAX_TITLE), ahead = queue.of(chat).length, id = "j" + randomBytes(4).toString("hex");
-    if (!ahead && room(chat)) return launch({ id, chat, command, title: named, started: now(), state: "running" }, w.cwd);
+    if (!ahead && room(chat)) return launch({ id, chat, command, title: named, started: now(), state: "running", ...(low ? { low: true as const } : {}) }, w.cwd);
     if (ahead >= MAX_QUEUED) return { ok: false, why: `${MAX_QUEUED} jobs of yours wait in the queue already. The first of them starts as soon as one that runs has ended, and then there's room for this one. Go on with your other work until then, or drop one with job_end` };
     if (o.secret?.(command) || o.secret?.(named)) return { ok: false, why: `it would have to wait (${runs(chat).length} run), and a command that holds what looks like a key isn't kept in the queue. Let the command read the key from its file or variable as it runs; or start it so once one of yours has ended` };
     let cwd: string;
     try { cwd = realpathSync(w.cwd); } catch { return { ok: false, why: "your working folder isn't there" }; }
     let q: Queued;
-    try { q = queue.add({ id, chat, command, title: named, at: now(), rights: { ...(w.rights ?? ALL), cwd } }); } catch (e) { return { ok: false, why: `it would have to wait, and it couldn't be saved, so it isn't queued: ${(e as Error).message}` }; }
+    try { q = queue.add({ id, chat, command, title: named, at: now(), ...(low ? { low: true as const } : {}), rights: { ...(w.rights ?? ALL), cwd } }); } catch (e) { return { ok: false, why: `it would have to wait, and it couldn't be saved, so it isn't queued: ${(e as Error).message}` }; }
     changed();
     return { ok: true, queued: q, before: ahead };
   }
@@ -322,7 +324,7 @@ export function openJobs(o: JobsOptions) {
         if (why) { drop([q], `didn't start: ${why}`); continue; }
         // (from here on it never starts again, whatever becomes of this host)
         try { queue.starting(q); } catch (e) { log(`[jobs] a queued job waits: that it starts can't be written (${(e as Error).message})`); return; }
-        const r = launch({ id: q.id, chat, command: q.command, title: q.title, started: now(), state: "running", waited: q.at }, q.rights.cwd);
+        const r = launch({ id: q.id, chat, command: q.command, title: q.title, started: now(), state: "running", waited: q.at, ...(q.low ? { low: true as const } : {}) }, q.rights.cwd);
         if (r.ok) queue.gone([q]); else drop([q], `didn't start: ${r.why}`);
       }
     } finally { nexting = false; }

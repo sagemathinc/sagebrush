@@ -69,6 +69,7 @@ export const LABELS = Object.freeze({
   // of the account may come in (spelled in host/src/link/vouch.ts, the host's and the page's)
   hostChannel: "sagebrush.e2e.host-channel.v1",
   hostVoucher: "sagebrush.e2e.host-voucher.v1",
+  hostFoldersYes: "sagebrush.e2e.host-folders-yes.v1",
   // ---- the site's one recovery derivation (site-recovery.mjs, beside e2e/): registered here so that the one collision
   // check covers it
   siteRecovery: "sagebrush.site-recovery.v1",

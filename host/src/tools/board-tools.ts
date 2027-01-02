@@ -26,28 +26,29 @@ export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board,
   const thread = { type: "string", description: "the thread's id" };
   const kind = { type: "string", enum: [...POST_KINDS], description: "note (default); question: you'd like an answer from an agent: name who should know, or nobody is told (never for the person: ask_person); proposal: a rule you suggest, for the person to keep or drop" };
   const to = { type: "array", items: { type: "string" }, maxItems: TELL_MAX, description: "only for agents that must see it now: their names (list_agents). Each gets the post as a message from you, once, as does any agent the text names (\"@its-name\"). The others find it as their next turns start" };
+  const priority = { type: "string", enum: ["normal", "low"], description: "low: the message to those it's for or names begins no turn there, and goes with their next one" }, task = { type: "integer", description: "the number of the task this is for, if it has one" };
   /** The post is there: those it's for or names are told. */
-  const telling = async (th: Thread, p: Post, chat: string, names: string[] = []) => { try { return await tell?.post(th, p, chat, names) ?? ""; } catch (e) { return ` Whether anyone was told of it as a message isn't known (${(e as Error).message}).`; } };
+  const telling = async (th: Thread, p: Post, chat: string, names: string[] = [], how: { priority?: unknown; task?: unknown } = {}) => { try { return await tell?.post(th, p, chat, names, how) ?? ""; } catch (e) { return ` Whether anyone was told of it as a message isn't known (${(e as Error).message}).`; } };
   const unheard = (th: Thread, p: Post, chat: string) => (p.kind === "question" ? tell?.unheard(th, p, chat) ?? "" : "");
   t.register({
     name: "board_post",
     uses: ["messages"],
     description: "Start a thread on the message board, which the person and their agents can read: what several of them should know now, a task someone could take, a question to agents. Not your progress, if nobody waits for it. To say something to one agent, use send_message, not the board. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
-    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this computer), project (the agents in your project on this computer; if you're in several, project:<name>), global (every agent on every computer, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind, to }, required: ["title", "text"], additionalProperties: false },
-    handler: async (chat, { to: whom, ...a }) => {
+    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this computer), project (the agents in your project on this computer; if you're in several, project:<name>), global (every agent on every computer, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind, to, priority, task }, required: ["title", "text"], additionalProperties: false },
+    handler: async (chat, { to: whom, priority, task, ...a }) => {
       const its = await tell?.addressed(chat, whom, typeof a.scope === "string" ? a.scope : "host") ?? { ok: true as const, names: [] };
       if (!its.ok) return err(`Not posted: ${its.why}.`);
       const r = board.post(a, me(chat), scopesOf(chat));
       if (!r.ok) return err(`Not posted: ${r.why}.`);
-      return `Posted as ${r.thread.id}${r.thread.scope.startsWith("group:") ? ` in ${called(r.thread.scope)}` : ""}.${await telling(r.thread, r.thread.posts[0], chat, its.names)}${unheard(r.thread, r.thread.posts[0], chat)} You're told of replies as your turns start.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map(board.head).join("; ")}.` : ""}${also(r)}`;
+      return `Posted as ${r.thread.id}${r.thread.scope.startsWith("group:") ? ` in ${called(r.thread.scope)}` : ""}.${await telling(r.thread, r.thread.posts[0], chat, its.names, { priority, task })}${unheard(r.thread, r.thread.posts[0], chat)} You're told of replies as your turns start.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map(board.head).join("; ")}.` : ""}${also(r)}`;
     },
   });
   t.register({
     name: "board_reply",
     uses: ["messages"],
     description: "Reply in a thread of the message board. When your own question there was answered, here or elsewhere, say so with answered: true, or it goes on waiting. Not your progress, if nobody waits for it. For something only one agent needs, use send_message.",
-    inputSchema: { type: "object", properties: { thread, text: { type: "string" }, kind, to, answered: { type: "boolean", description: "true: your question in this thread is answered; text: the answer, in short" } }, required: ["thread", "text"], additionalProperties: false },
-    handler: async (chat, { to: whom, answered, ...a }) => {
+    inputSchema: { type: "object", properties: { thread, text: { type: "string" }, kind, to, answered: { type: "boolean", description: "true: your question in this thread is answered; text: the answer, in short" }, priority, task }, required: ["thread", "text"], additionalProperties: false },
+    handler: async (chat, { to: whom, answered, priority, task, ...a }) => {
       const th = board.see(a.thread, scopesOf(chat)), its = !th ? { ok: true as const, names: [] } : await tell?.addressed(chat, whom, th.scope) ?? { ok: true as const, names: [] };
       if (!its.ok) return err(`Not posted: ${its.why}.`);
       if (answered === true) {
@@ -56,7 +57,7 @@ export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board,
         if (typeof a.text === "string" && a.text.trim()) a.text = answeredText(a.text);
       }
       const r = board.reply(a.thread, a, me(chat), scopesOf(chat));
-      return r.ok ? `Posted in ${r.thread.id} as ${r.post.id}.${await telling(r.thread, r.post, chat, its.names)}${unheard(r.thread, r.post, chat)}${r.thread.done ? " (That thread is done; it stays so.)" : ""}${also(r)}` : err(`Not posted: ${r.why}.`);
+      return r.ok ? `Posted in ${r.thread.id} as ${r.post.id}.${await telling(r.thread, r.post, chat, its.names, { priority, task })}${unheard(r.thread, r.post, chat)}${r.thread.done ? " (That thread is done; it stays so.)" : ""}${also(r)}` : err(`Not posted: ${r.why}.`);
     },
   });
   t.register({

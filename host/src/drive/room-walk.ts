@@ -25,10 +25,16 @@ export type Job = {
   skip: string[];
   /** how far below a root folders have a line of their own (0: only the root), and from how many bytes (the root always has one) */
   depth: number; least: number;
+  /** folders that the system may ask the person about before anybody reads them (a Mac: Documents and the like), by full, real path: nothing
+   *  in them is touched, not by a link that leads there either, but for what's in those of their folders that `but` names. Each that's
+   *  there is told as Hidden */
+  leave?: Left[];
   /** names of folders that can be made again (walk.ts REMADE) */
   again: string[];
   /** full paths (real ones): only these and the roots have a line, whatever `depth` and `least` say of others */
   only?: string[];
+  /** closed folders on their way back now, by their runs: what's fetched of them isn't counted. Any other of that name is one like any folder: nobody takes it away */
+  coming?: string[];
   /** a path on the disk that this is about: a root on another one is marked `elsewhere` */
   disk?: string;
   /** files with several names kept at once (default LINKS); a test's own */
@@ -36,6 +42,11 @@ export type Job = {
   /** pairs of folders kept for `into` (default PAIRS); a test's own */
   pairs?: number;
 };
+export type Left = { at: string; but?: string[] };
+/** Whether `p` is left alone: such a folder, or in one */
+export const isLeft = (p: string, leave: Left[] | undefined): boolean => !!leave?.some(({ at, but }) => inside(p, at) && !but?.some((b) => inside(p, at + sep + b)));
+/** (large and small letters are the same: to a Mac's disk, as a rule, they are) */
+const inside = (a: string, b: string) => { const p = a.toLowerCase(), folder = b.toLowerCase(); return p === folder || p.startsWith(folder.endsWith(sep) ? folder : folder + sep); };
 /** `touched`: when anything in it was last changed (ms). A hint, no more: newer than its program's own record doesn't mean
  *  changed by hand (Python writes __pycache__ at a first import, bundlers a cache), and older doesn't mean that nothing was (each
  *  install renews the record). Whether something was changed by hand is looked at package by package before anything is cleaned.
@@ -76,10 +87,13 @@ export type Tree = { t: "tree"; repo: string; at?: string };
 /** The folder `from` needs the git store at `to`: its `.git` is a file that names it (a worktree, also one that was moved; a store kept apart), or
  *  it borrows objects from there (git clone --shared, --reference) */
 export type Needs = { t: "needs"; from: string; to: string };
-/** A folder that couldn't be read, or where another disk begins: what's in it isn't known, so neither is whom it needs. The first UNSEEN of them */
-export type Hidden = { t: "hidden"; path: string; disk?: true };
+/** A folder that couldn't be read, where another disk begins, or that was left alone (`left`; but for those in it that are named in `but`): what's
+ *  in it isn't known, so neither is whom it needs. The first UNSEEN of them, and each that was left alone */
+export type Hidden = { t: "hidden"; path: string; disk?: true; left?: true; but?: string[] };
 export type Line = Folder | Into | Tree | Needs | Hidden | { t: "seen"; files: number; bytes: number } | { t: "end"; whole: boolean; why?: string; /** roots that aren't there, if that's all that keeps it from being whole */ missing?: string[]; /** more files with several names than were kept: `frees` may be too small */ linksCut?: true; /** more pairs than were kept: some `into` are missing */ intoCut?: true };
 
+/** a closed folder that's on its way back (away-run.ts boxOf): not a folder of the person's yet */
+const COMING = /^\.sagebrush-opening-([0-9a-f]{16})$/;
 const LINKS = 1_000_000, PAIRS = 100_000, AGAIN = 50, SEEN_MS = 1000, UNSEEN = 100;
 
 /** A folder it's in, or was. `path` is a Buffer where a name in it isn't UTF-8 */
@@ -133,8 +147,24 @@ function namedBy(path: string | Buffer): string | null {
 /** Walk the job's roots, one after the other, each line given to `say` as it's known. */
 export function roomWalk(job: Job, say: (line: Line) => void): void {
   const again = new Set(job.again), max = job.links ?? LINKS;
-  const real = (p: string) => { try { return realpathSync(p); } catch { return resolve(p); } };
+  const left = (p: string) => isLeft(p, job.leave);
+  /** Where a path leads, one name at a time, so that nothing in a folder that's left alone is touched: then as far as it's known. Fails as realpath does */
+  const trace = (p: string): string => {
+    let at = resolve(p), from = 0, links = 0;
+    for (;;) {
+      const next = at.indexOf(sep, from + 1), here = next < 0 ? at : at.slice(0, next);
+      if (left(here) && left(at)) return at;
+      if (here !== sep && here !== "" && lstatSync(here).isSymbolicLink()) {
+        if (++links > 40) throw Object.assign(new Error("too many links"), { code: "ELOOP" });
+        at = resolve(dirname(here), readlinkSync(here)) + (next < 0 ? "" : at.slice(next)); from = 0;
+      } else if (next < 0) return at;
+      else from = next;
+    }
+  };
+  const follow = (p: string) => (job.leave?.length ? trace(p) : realpathSync(p));
+  const real = (p: string) => { try { return follow(p); } catch { return resolve(p); } };
   const skip = new Set(job.skip.flatMap((p) => [resolve(p), real(p)]));
+  const runs = new Set(job.coming ?? []), coming = (name: string) => { const m = COMING.exec(name); return !!m && runs.has(m[1]); };
   const names = new Map<string, Name>();
   const pairs = new Map<string, Into>(), most = job.pairs ?? PAIRS;
   let cut = false, intoCut = false, why: string | undefined, files = 0, bytes = 0, told = Date.now(), n = 0, hidden = 0, home: number | undefined;
@@ -147,19 +177,20 @@ export function roomWalk(job: Job, say: (line: Line) => void): void {
       return readFileSync(p, "utf8");
     };
     let all: string[] = [];
-    try { all = readdirSync(trees); } catch (e) { if (!gone(e)) say({ t: "tree", repo }); }
+    try { if (!may(trees)) throw new Error("left alone"); all = readdirSync(trees); } catch (e) { if (!gone(e)) say({ t: "tree", repo }); }
     for (const x of all) {
       const d = under(trees, x);
       try {
         // (a plain file there is no worktree, but a desktop's own, .DS_Store say)
         if (!lstatSync(d).isDirectory()) continue;
         const tree = dirname(resolve(d.toString(), text(under(d, "gitdir")).trim()));
-        try { lstatSync(tree); } catch (e) { if (gone(e) && !readdirSync(d).includes("locked")) continue; }
+        if (!left(real(tree))) try { lstatSync(tree); } catch (e) { if (gone(e) && !readdirSync(d).includes("locked")) continue; }
         say({ t: "tree", repo, at: real(tree) });
       } catch { say({ t: "tree", repo }); }
     }
     const objects = under(dir, "objects");
     try {
+      if (!may(under(objects, "info"))) throw new Error("left alone");
       for (const l of text(under(under(objects, "info"), "alternates")).split("\n")) {
         // (a path with strange signs is in quotes; a comment, taken for a path, is one of its own folder: no need)
         if (!l) continue;
@@ -167,6 +198,8 @@ export function roomWalk(job: Job, say: (line: Line) => void): void {
       }
     } catch (e) { if (!gone(e)) at.unread++; }
   };
+  /** Whether a part of a git store may be looked at: a link in the store may lead to a folder that's left alone */
+  const may = (p: string | Buffer) => !job.leave?.length || (typeof p === "string" && !left(real(p)));
   let failed = false;
   if (job.disk !== undefined) try { home = lstatSync(real(job.disk)).dev; } catch {}
   const seen = () => { if (++n % 256 === 0 && Date.now() - told >= SEEN_MS) { told = Date.now(); say({ t: "seen", files, bytes }); } };
@@ -194,8 +227,13 @@ export function roomWalk(job: Job, say: (line: Line) => void): void {
     // (one that leads nowhere, or in a circle, needs nothing; where another leads isn't known)
     let shut = false;
     const no = (e: unknown) => { if (!gone(e) && (e as NodeJS.ErrnoException).code !== "ELOOP") shut = true; };
+    // (one that ends in a folder that's left alone: what it needs has no line here)
+    let end: string | null = null;
+    // (by its bytes: as text, one whose name isn't UTF-8 is another path, or none)
+    try { end = typeof path === "string" ? follow(path) : job.leave?.length ? trace(named) : realpathSync(path); } catch (e) { no(e); }
+    if (end !== null && left(end)) return;
     try { lstatSync(named); to.add(named); } catch (e) { no(e); }
-    try { to.add(realpathSync(path)); } catch (e) { no(e); }
+    if (end !== null) to.add(end);
     if (shut) at.unread++;
     for (const end of new Set([...to].map(cutAt))) {
       if (end === null || end === from || from.startsWith(end.endsWith(sep) ? end : end + sep)) continue;
@@ -223,17 +261,27 @@ export function roomWalk(job: Job, say: (line: Line) => void): void {
         at.frees = blocksOf({ blocks: st.blocks, size: 0 }); at.changed = st.mtimeMs; at.touched = Math.max(st.mtimeMs, st.ctimeMs);
         all = namesIn(path);
       } catch (e) { if (gone(e)) return null; at.unread++; if (hidden++ < UNSEEN) say({ t: "hidden", path: path.toString() }); return at; }
+      if (typeof path === "string" && up && left(path)) at.skipped++;
       if (["HEAD", "objects", "refs"].every((x) => all.includes(x))) store(path, name, at);
       for (const name of all) {
         seen();
         const p = under(path, name);
-        if (typeof p === "string" && skip.has(p)) { at.skipped++; continue; }
+        if (typeof p === "string" && (skip.has(p) || coming(name as string))) { at.skipped++; continue; }
+        // (before anything is asked of it)
+        if (typeof name !== "string" && typeof path === "string" && left(path)) continue;
+        if (typeof p === "string" && left(p)) {
+          const l = job.leave!.find((x) => x.at.toLowerCase() === p.toLowerCase());
+          // (in one of which only some are looked at: it's told as a whole)
+          if (!l) continue;
+          say({ t: "hidden", path: p, left: true, ...(l.but ? { but: l.but } : {}) });
+          if (!l.but) { at.skipped++; continue; }
+        }
         if (typeof name !== "string") at.unread++;
         let st;
         try { st = lstatSync(p); } catch (e) { if (!gone(e)) at.unread++; continue; }
         if (name === ".git" && !at.inside && !at.remade && (st.isDirectory() || st.isFile())) {
           at.git = gitOf(p, st.isDirectory());
-          if (st.isDirectory()) try { at.trees = readdirSync(under(p, "worktrees")).length; } catch {}
+          if (st.isDirectory() && may(under(p, "worktrees"))) try { at.trees = readdirSync(under(p, "worktrees")).length; } catch {}
         }
         if (name === ".git" && st.isFile()) {
           const to = namedBy(p);

@@ -3,7 +3,8 @@
 //   bun web/cloud/hostdrive/test-away-look.mjs
 // ci: checks.1 order=60 runner=bun
 import { spawnSync } from "node:child_process";
-import { chmodSync, linkSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { check } from "../../../host/test/kit.mjs";
@@ -99,6 +100,18 @@ if (process.platform === "linux") { // ---- access lists and attributes, as the 
   const l = await look(d);
   is([why(l.asks), l.stops], [{ hard: ["a.txt", "sub/same"] }, []], "a file with two names asks, and doesn't stop it");
   is([mayGo(l, l.id, []), mayGo(l, l.id, ["hard"])], ["asks", "yes"], "it goes only with a yes to that");
+}
+{ // ---- a repository in a folder above: what it has of this one, "git add -A" there would delete
+  const up = join(HOME, "outer"), git = (...a) => execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@b.invalid", "-c", "init.defaultBranch=main", ...a], { cwd: up, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" } });
+  const [d, near, deep, odd] = ["outer/f", "outer/f2", "outer/a/b/c", "outer/od\n\u00e9*"].map((p) => folder(p)); git("init", "-q");
+  is([await stops(d), await stops(deep)], [{}, {}], "it has nothing of them: they may go");
+  git("add", "f2/a.txt"); is([await stops(d), await stops(near)], [{}, { tracked: ["."] }], "one file in its index, not committed: that folder stays, and the one whose name its name begins with may go");
+  git("add", "a"); git("commit", "-qm", "x"); is(await stops(deep), { tracked: ["."] }, "committed, and the repository some folders above: it stays"); git("rm", "-rq", "--cached", "a"); is(await stops(deep), {}, "…taken out of it, and the files kept: it may go");
+  put(up, "od\n\u00e9-x/x"); git("add", "--", "od\n\u00e9-x"); is(await stops(odd), {}, "a name with signs that git could take for a pattern is only that name"); git("add", "--", ":(literal)od\n\u00e9*"); is(await stops(odd), { tracked: ["."] }, "…and is found by it");
+  put(d, ".git/config"); rmSync(join(d, ".git"), { recursive: true }); execFileSync("git", ["init", "-q", d]); is(await stops(d), {}, "a repository of its own, that the one above doesn't know"); git("update-index", "--add", "--cacheinfo", `160000,${"a".repeat(40)},f`); is(await stops(d), { tracked: ["."] }, "…known there as a submodule: it stays");
+  git("add", "f2/a.txt"); renameSync(near, join(up, "F2")); is(await stops(join(up, "F2")), {}, "its name in capitals is another folder"); { const M = { platform: "darwin", mounts: () => [] }; for (const set of [false, true]) { if (set) git("config", "core.ignorecase", "false"); is([await stops(join(up, "F2"), M), await stops(folder("outer/new2"), M), await stops(folder("outer/\u00e9t\u00e92"), M)], [{ tracked: ["."] }, {}, { tracked: ["."] }], `…on Linux; on a Mac it isn't, though the repository ${set ? "says that it is" : "doesn't say"}`); } } git("config", "core.ignorecase", "true"); is([await stops(join(up, "F2")), await stops(folder("outer/new"))], [{ tracked: ["."] }, {}], "…but not where capitals make no other name"); { const far = folder("outer/\u00e9t\u00e9"), on = await stops(far); git("config", "core.ignorecase", "false"); is([on, await stops(far)], [{ tracked: ["."] }, {}], "…and there git can't tell for signs beside A to Z: it stays"); } git("config", "core.ignorecase", "false"); renameSync(join(up, "F2"), near);
+  const ran = join(root, "ran"); put(up, ".git/hooks/x"); writeFileSync(join(up, ".git/run"), `#!/bin/sh\ntouch ${ran}\n`, { mode: 0o755 }); git("config", "core.fsmonitor", join(up, ".git/run")); is([await stops(near), existsSync(ran)], [{ tracked: ["."] }, false], "no program that its settings name is run");
+  writeFileSync(join(up, ".git/index"), "no index"); is(await stops(join(HOME, "outer/a/b/c")), { tracked: ["."] }, "git can't say: it stays"); const PATH = process.env.PATH; process.env.PATH = "/nowhere"; try { is([await stops(near), await stops(folder())], [{ tracked: ["."] }, {}], "no git here: so does one below a repository, and no other"); } finally { process.env.PATH = PATH; }
 }
 { // ---- repositories
   const d = folder(); put(d, ".git/config"); put(d, "mod/.git", "gitdir: ../.git/modules/mod\n");

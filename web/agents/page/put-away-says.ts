@@ -51,6 +51,7 @@ const STOPS: Record<string, string> = {
   name: "Some names can't be saved as they are:",
   disk: "Another disk is mounted in it:",
   tied: "A Git repository in it shares its parts with a folder elsewhere:",
+  tracked: "A Git repository in a folder above has files of this folder, or can't be asked. With this folder closed, \"git add -A\" there would delete them for everybody who uses that repository.",
   deep: "Some folders lie too deep:",
   many: "It has too many files for one copy.",
   list: "Its list of files is too long for one copy.",

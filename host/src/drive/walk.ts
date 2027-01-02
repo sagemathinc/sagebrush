@@ -27,8 +27,8 @@ export const folderEntry = (name: string) => 157 + nameBytes(name);
 
 /** Folders that programs make again: by name, wherever they are. */
 export const REMADE = new Set(["node_modules", "bower_components", "__pycache__", ".cache", ".venv", ".virtualenv", ".tox", ".nox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis", ".ipynb_checkpoints", ".parcel-cache", ".turbo", ".next", ".nuxt", ".svelte-kit", ".gradle", ".terraform", ".ccache", ".eggs", ".direnv", ".pnpm-store", ".npm", ".rustup", ".Trash", ".Trashes", ".fseventsd", ".Spotlight-V100", "$RECYCLE.BIN", "lost+found"]);
-/** Files nobody misses: the desktop's own, and what an editor or this host is writing now. */
-const JUNK = /^(\.DS_Store|Thumbs\.db|desktop\.ini|\.sb-[0-9a-f]{12}\..*|\.nfs[0-9a-f]+)$/;
+/** What nobody misses: the desktop's own, what an editor or this host is writing now, and a closed folder that's on its way back (away-run.ts). */
+const JUNK = /^(\.DS_Store|Thumbs\.db|desktop\.ini|\.sb-[0-9a-f]{12}\..*|\.nfs[0-9a-f]+|\.sagebrush-opening-[0-9a-f]{16})$/;
 const CACHEDIR = "Signature: 8a477f597d28d172789f06886806bc55";
 
 export type Rules = {
@@ -90,6 +90,8 @@ export type Left = {
   /** files over FILE_MAX that this version doesn't have as they are now: how many, their bytes, and the largest (an older host doesn't say), with
    *  the reason: too many pieces for its folder's list; it was being written; no room for all of it; its turn comes with the next save (an older host stores none: no reason) */
   big: number; bigBytes: number; bigs?: { path: string; size: number; why?: BigWhy }[];
+  /** one that's being written is tried again after a while as it is at one moment (an older host doesn't say so, and doesn't) */
+  moments?: true;
   /** links and other things that aren't files */
   other: number;
   /** files and folders that couldn't be read */

@@ -31,7 +31,7 @@ function told(files: "host" | "read" | null, minutes = 1) {
         comment_regex: { type: "string" }, title_regex: { type: "string" }, ...(files ? { regex: { type: "string" }, path: { type: "string" } } : {}),
         label: { type: "string" }, base: { type: "string" }, branch: { type: "string" },
         at: { type: "string" }, in_minutes: { type: "number" }, every_minutes: { type: "number" }, note: { type: "string" },
-        until_hours: { type: "number" },
+        until_hours: { type: "number" }, priority: { type: "string", enum: ["normal", "low"], description: "low: what it sees begins no turn of yours: you hear of it in the turn that runs, or with your next" },
       },
       required: ["kind"],
       additionalProperties: false,
@@ -49,7 +49,7 @@ export function registerWatchTools(t: ToolTable, ws: Watches, another: (chat: st
     // (what the calling conversation's agent may not read is refused here, whatever it was told: watches.ts add)
     handler: async (chat, a) => {
       const r = ws.add(chat, a);
-      if (!r.ok) return `Not watching: ${r.why}`;
+      if (!r.ok) return { text: `Not watching: ${r.why}`, isError: true };
       const why = r.watch.kind === "pr" || r.watch.kind === "repo" ? await ws.cantLook(r.watch.id) : "";
       return why ? `It's set, but it can't look: ${JSON.stringify(why.replace(/\s+/g, " ").slice(0, 300))}. It goes on trying, and tells you once if that lasts for half an hour. Don't rely on it until "watches" says it checked: look yourself.\n${r.text}` : r.text;
     },

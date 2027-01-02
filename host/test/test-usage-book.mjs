@@ -275,7 +275,7 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   await w.start();
   w.B.stop();
   const db = new Database(join(w.dir, "usage", "usage.db"));
-  db.transaction(() => { for (let c = 1; c <= N; c++) { db.run("INSERT INTO chats VALUES (?, ?, 1, '', '[]', 1, ?)", [c, idOf(c + 1000), PRICES_VERSION]); for (let i = 0; i < 40; i++) db.run("INSERT INTO used VALUES (?, ?, 'claude', ?, '', 'plan', 0, 5, 6, 7, 1, 8, 2, 0.5, 0, 0, 0)", [Math.floor((T0 - i * 7 * 86_400_000) / QUARTER_HOUR) + (c % 40), c, i % 2 ? OPUS : "claude-sonnet-5-6"]); } })();
+  db.transaction(() => { for (let c = 1; c <= N; c++) { db.run("INSERT INTO chats VALUES (?, ?, 1, '', '[]', 1, ?)", [c, idOf(c + 1000), PRICES_VERSION]); for (let i = 0; i < 40; i++) db.run("INSERT INTO used VALUES (?, ?, 'claude', ?, '', 'plan', 0, '', 5, 6, 7, 1, 8, 2, 0.5, 0, 0, 0)", [Math.floor((T0 - i * 7 * 86_400_000) / QUARTER_HOUR) + (c % 40), c, i % 2 ? OPUS : "claude-sonnet-5-6"]); } })();
   db.close();
   await w.start();
   const t = performance.now(), a = w.B.get({ from: T0 - 400 * 86_400_000, to: T0 + 86_400_000, tz: "America/Los_Angeles" }), ms = performance.now() - t;

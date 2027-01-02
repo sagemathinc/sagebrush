@@ -14,6 +14,7 @@
 //   fs.trash {path, expect?: {files, sum}} → {id, path, checked?}, fs.trashList {} → {items}, fs.restore {id} → {path, was?}
 //   fs.watch {path} → {path, watching}, fs.unwatch {path} → {path, removed}   (fs.changed {path} to this connection)
 //   fs.search {query, path?} → {path, results: [{path, kind}], truncated?}
+import { realpathSync } from "node:fs";
 import { ERR } from "../protocol.ts";
 import { FsError, fsError, LIST_MAX, type Place } from "../files/place.ts";
 import type { Runs } from "../files/page-runs.ts";
@@ -43,7 +44,9 @@ const optBool = (p: Record<string, unknown>, k: string) => {
   return v === true;
 };
 
-export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void; moved?: (from: string, to: string) => void; runs?: (path: string, data?: boolean) => Runs }) {
+/** A folder that was closed: `name` in the folder listed, where a small text may lie; `folder`: its id, for away.back */
+export type ClosedHere = { name: string; folder: string; at: number; by: string; why: string; files: number; bytes: number; trouble?: true };
+export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void; moved?: (from: string, to: string) => void; runs?: (path: string, data?: boolean) => Runs; /** the folders right in this one (its real path) that were closed, and aren't there (drive/closed.ts) */ closed?: (dir: string) => ClosedHere[] }) {
   const P = o.place;
   P.recoverTrash(o.log ?? (() => {}));
   const hub = o.hub ?? new WatchHub();
@@ -71,7 +74,12 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     return { path: path(p), offset: optInt(p, "offset", 1e9), limit: optInt(p, "limit", 1e9), hidden: p.hidden === undefined ? undefined : optBool(p, "hidden"), find: Array.isArray(p.find) ? p.find.slice(0, 50) : undefined };
   },
     // (any listing option asks for a page; none, the whole folder as it is (up to LIST_MAX))
-    (p) => (p.offset !== undefined || p.limit !== undefined || p.hidden !== undefined || p.find !== undefined ? P.page(p.path, { ...p, limit: p.limit ?? (p.offset === undefined ? LIST_MAX : undefined) }) : P.list(p.path)));
+    (p) => {
+      const l = p.offset !== undefined || p.limit !== undefined || p.hidden !== undefined || p.find !== undefined ? P.page(p.path, { ...p, limit: p.limit ?? (p.offset === undefined ? LIST_MAX : undefined) }) : P.list(p.path);
+      // (with every page of it: they aren't many)
+      let closed: ClosedHere[] = []; try { closed = o.closed?.(realpathSync(l.path)) ?? []; } catch {}
+      return closed.length ? { ...l, closed } : l;
+    });
   reg("fs.stat", (p) => ({ path: path(p) }), (p) => P.stat(p.path));
   if (o.runs) reg("fs.runs", (p) => ({ path: path(p), data: optBool(p, "data") }), (p) => o.runs!(p.path, p.data));
   reg("fs.read", (p) => ({ path: path(p), offset: optInt(p, "offset", Number.MAX_SAFE_INTEGER), length: optInt(p, "length", VERB_READ_MAX) }), (p) => {
@@ -103,7 +111,7 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     if (files === undefined || typeof e.sum !== "string" || !/^[0-9a-f]{64}$/.test(e.sum)) throw new VerbError(ERR.BAD_PARAMS, "expect: a file count and SHA-256 sum");
     return { path: at, expect: { files, sum: e.sum } };
   }, async (p, ctx) => {
-    const r = await P.trash(p.path, p.expect, ctx.signal).catch(e => {
+    const r = await P.trash(p.path, p.expect, ctx.signal, true).catch(e => {
       if (p.expect && ctx.signal?.aborted) o.log?.(`[files] ${fsError(e).message}`);
       throw e;
     });

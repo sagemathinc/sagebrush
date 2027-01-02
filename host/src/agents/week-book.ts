@@ -1,4 +1,4 @@
-// How much of each subscription's week was used, and when that was heard: the numbers of the last days, for how fast they
+// How much of each subscription's week was used, and when that was heard: the numbers of the last four weeks, for how fast they
 // go (web/workspace/agent-chat/week-rate.ts). pool.ts has only the latest. One small state file (week-usage.json),
 // numbers and the sign-ins' ids only, beside the pool's.
 //   - A number is noted when it's another one, with when the one before was last heard. The same again only says that it
@@ -9,7 +9,9 @@ import type { Sample } from "../../../web/workspace/agent-chat/week-rate.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Member } from "../pool.ts";
 
-const DAY = 86_400_000, KEEP_MS = 8 * DAY, SAVE_MS = 5 * 60_000;
+/** how far back the numbers go that can be asked for */
+export const WEEK_DAYS = 28;
+const DAY = 86_400_000, KEEP_MS = (WEEK_DAYS + 1) * DAY, SAVE_MS = 5 * 60_000;
 /** `sub`: agent/id. of: whose it is (Member.whose); mark: the same, as its program says it only when it's asked for its limits (Codex). samples: [t, used, resets], times in ms, the oldest first */
 type Kept = { sub: string; of?: string; mark?: string; gone?: true; at: number; samples: [number, number, number][] };
 type Book = { since: number; subs: Kept[] };
@@ -72,17 +74,17 @@ export class WeekBook {
     this.saved();
     if (this.keeps) try { writeState(this.file, WEEK_USAGE, this.book); } catch (e) { this.log(`how the weekly limits are used couldn't be saved: ${(e as Error).message}`); }
   }
-  /** What a day's rate needs of one: the numbers of the last day, the one before those, and that the last still held when it
+  /** What a day's rate needs of one: the numbers of the last day (or `days`), the one before those, and that the last still held when it
    *  was heard again. */
-  private lately(s: Kept, now: number): [number, number, number][] {
-    const i = s.samples.findLastIndex((x) => x[0] <= now - DAY), l = s.samples.slice(Math.max(0, i)), last = l.at(-1);
+  private lately(s: Kept, now: number, days: number): [number, number, number][] {
+    const i = s.samples.findLastIndex((x) => x[0] <= now - days * DAY), l = s.samples.slice(Math.max(0, i)), last = l.at(-1);
     return last && s.at > last[0] ? [...l, [s.at, last[1], last[2]]] : l;
   }
   /** (a name the program only has for all of them, "?ChatGPT" say, tells no two apart) */
   private whose = (s: Kept) => s.mark ?? (s.of && !s.of.startsWith("?") ? s.of : undefined);
   /** A sign-in that's here: whose it is, when its week was last heard, and its numbers. */
-  of(sub: string, now = Date.now()) { const k = this.book.subs.find((s) => s.sub === sub && !s.gone); return k && { of: this.whose(k), at: k.at, samples: this.lately(k, now) }; }
-  /** Those that are gone, and used something in the last day perhaps. */
-  gone(now = Date.now()) { return this.book.subs.filter((s) => s.gone && s.at > now - DAY).map((s) => ({ sub: s.sub, of: this.whose(s), samples: this.lately(s, now) })); }
+  of(sub: string, now = Date.now(), days = 1) { const k = this.book.subs.find((s) => s.sub === sub && !s.gone); return k && { of: this.whose(k), at: k.at, samples: this.lately(k, now, days) }; }
+  /** Those that are gone, and used something in the last day, or `days`, perhaps. */
+  gone(now = Date.now(), days = 1) { return this.book.subs.filter((s) => s.gone && s.at > now - days * DAY).map((s) => ({ sub: s.sub, of: this.whose(s), samples: this.lately(s, now, days) })); }
 }
 export const sampleOf = ([t, used, resets]: [number, number, number]): Sample => ({ t, used, resets });

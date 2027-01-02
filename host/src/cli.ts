@@ -13,6 +13,8 @@
 //   sagebrush-host tools-server               the agents' MCP server (tools/server.ts), as each agent starts it
 //   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
 //   sagebrush-host agent-file                 one such file made or read (agentfile/worker.ts), as the host starts it
+//   sagebrush-host calc-run, calc-in          a calculation under the system's lock (calc/start.ts), as the host starts it
+//   sagebrush-host drive-room                 one look at which folders take the disk's room (drive/room-walk.ts), as the host starts it
 //   sagebrush-host drive-saver                one save of the host's folder (drive/saver.ts), as the host starts it
 //   sagebrush-host drive-room                 one look at which folders take the disk's room (drive/room-walk.ts), as the host starts it
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
@@ -38,7 +40,7 @@ const HELP = `sagebrush-host ${VERSION}: Sagebrush's program for a computer wher
                            [--account A] [--tags a,b] [--first FILE | --first-text TEXT] [--dry-run] [--dir D]
   sagebrush-host agent new --from LIST.json [--dry-run] [--dir D]
   sagebrush-host agent list [--json] [--dir D]
-  sagebrush-host agent send NAME[,NAME...] (--file F | --text T | -) [--from WORD] [--wait SECONDS] [--dir D]
+  sagebrush-host agent send NAME[,NAME...] (--file F | --text T | -) [--from WORD] [--low] [--wait SECONDS] [--dir D]
   sagebrush-host agent export CHAT [FILE] [--for-other [--context]] [--dir D]
   sagebrush-host agent import FILE [--mine (--copy | --moved) | --theirs [--as-mine]] [--name NAME] [--again] [--dir D]
   sagebrush-host agent from-cocalc CHAT [--thread ID] [--name NAME] [--out FILE] [--site URL] [--no-pictures]
@@ -69,6 +71,9 @@ export async function cli(argv: string[]): Promise<void> {
     case "direct-link": { const { runDirect } = await import("./link/direct-run.ts"); return runDirect(); }
     case "agent-file": { const { runWorker } = await import("./agentfile/worker.ts"); return runWorker(); }
     // (one save of the host's folder, as the host starts it: drive/saver.ts)
+    case "calc-run": { const { outer } = await import("./calc/start.ts"); return outer(rest, [process.execPath, "calc-in"]); }
+    case "calc-in": { const { inner } = await import("./calc/start.ts"); return inner(rest); }
+    case "drive-room": { const { runRoomWalk } = await import("./drive/room-walk.ts"); return runRoomWalk(); }
     case "drive-saver": { const { runSaver } = await import("./drive/saver.ts"); return runSaver(); }
     case "drive-room": { const { runRoomWalk } = await import("./drive/room-walk.ts"); return runRoomWalk(); }
     case "run": { const { runHost } = await import("./main.ts"); await runHost(rest); return; }

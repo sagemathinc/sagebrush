@@ -31,7 +31,7 @@ import { button, el } from "./view-bits";
 import { onForgot } from "./forgot";
 import { accountHere, onAccount } from "./account-here";
 
-type Left = { empty?: number; big: number; bigBytes: number; bigs?: Big[]; out?: { why: string; n: number; paths: string[] }[]; other: number; unreadable: number; folders: number; git?: number; full?: number; fullFiles?: number; names: { path: string; why: string }[] };
+type Left = { empty?: number; big: number; bigBytes: number; bigs?: Big[]; moments?: boolean; out?: { why: string; n: number; paths: string[] }[]; other: number; unreadable: number; folders: number; git?: number; full?: number; fullFiles?: number; names: { path: string; why: string }[] };
 type Status = {
   /** it can wait with a new copy until the recovery code opens that: `why` "seal" */
   seals?: boolean;

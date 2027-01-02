@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { inOwnRoom } from "../state-file.ts";
 import { join } from "node:path";
 import { startedAt, statOf } from "../kernels/started.ts";
 
@@ -144,8 +145,8 @@ export function runningPrograms(dir: string, log: (s: string) => void = () => {}
     const text = JSON.stringify({ by: me, runs: [...all].map(([pid, started]) => ({ pid, started })) } satisfies Kept);
     if (text === written) return;
     try {
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      if (runs.size) { writeFileSync(`${file}.part`, text, { mode: 0o600 }); renameSync(`${file}.part`, file); } else rmSync(file, { force: true });
+      inOwnRoom(dir, () => mkdirSync(dir, { recursive: true, mode: 0o700 }));
+      if (runs.size) { inOwnRoom(file, () => writeFileSync(`${file}.part`, text, { mode: 0o600 }), Buffer.byteLength(text)); renameSync(`${file}.part`, file); } else rmSync(file, { force: true });
       written = text; said = "";
     } catch (e) { const why = (e as Error).message; if (why !== said) log(`[agents] the list of running programs wasn't written, and is tried again: ${why}`); said = why; }
   };

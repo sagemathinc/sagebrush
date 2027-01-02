@@ -37,7 +37,7 @@ export type Pin = { version: string; platforms: Record<string, Pinned> };
 export type Pins = Record<AgentKind, Pin>;
 export type Found = { bin: string; version: string; how: "given" | "host" | "path"; /** folders its helpers are in, for its PATH */ pathDirs: string[] };
 /** `unknown`: the program didn't say (it failed, or took too long): neither signed in nor out. */
-export type SignInStatus = { signedIn: boolean; who?: string; unknown?: true; /** which account, where the program says one, as a hash: the same person's stays the same */ mark?: string };
+export type SignInStatus = { /** known to be paid by the piece (an API key), not by a subscription */ paid?: true; signedIn: boolean; who?: string; unknown?: true; /** which account, where the program says one, as a hash: the same person's stays the same */ mark?: string; /** …and it named the organization too, which that hash is of */ whole?: true };
 
 /** How far an install is: the bytes that came, of how many (0: not known), then unpacking them. */
 export type Progress = { step: "download" | "unpack"; got: number; total: number };
@@ -106,13 +106,15 @@ export function readStatus(k: AgentKind, out: string, err: string): SignInStatus
     const who = j ? [j.email ?? j.account?.email, j.subscriptionType ?? j.plan ?? j.orgName].filter((x) => typeof x === "string" && WHO_RE.test(x)).join(", ") : "";
     // (the address, and the organization the plan is of; not the plan, which changes with the person staying)
     const mark = j ? [j.email ?? j.account?.email, j.orgId ?? j.orgName].map((x) => (typeof x === "string" ? x : "")) : [];
-    return { signedIn, ...(signedIn && who ? { who } : {}), ...(signedIn && mark[0] ? { mark: createHash("sha256").update(`${k}\0${mark.join("\n")}`).digest("hex").slice(0, 32) } : {}) };
+    return { signedIn, ...(signedIn && who ? { who } : {}), ...(signedIn && byPiece(j) ? { paid: true as const } : {}), ...(signedIn && mark[0] ? { mark: createHash("sha256").update(`${k}\0${mark.join("\n")}`).digest("hex").slice(0, 32), ...(mark[1] ? { whole: true as const } : {}) } : {}) };
   }
   const all = out + err;
   const byKey = /^\s*API key configured\b/im.test(all) || /logged in using an API key/i.test(all);
   const signedIn = (byKey || /logged in/i.test(all)) && !/not logged in/i.test(all);
-  return { signedIn, ...(signedIn && byKey ? { who: "an API key" } : signedIn && /logged in using ChatGPT/i.test(all) ? { who: "ChatGPT" } : {}) };
+  return { signedIn, ...(signedIn && byKey ? { who: "an API key", paid: true as const } : signedIn && /logged in using ChatGPT/i.test(all) ? { who: "ChatGPT" } : {}) };
 }
+/** Whether Claude Code says that it's paid by the piece: with a key, through another company, or by a console account without a plan. */
+const byPiece = (j: any) => !!j && (j.authMethod === "api_key" || (typeof j.apiKeySource === "string" && j.apiKeySource !== "" && j.apiKeySource !== "none") || (typeof j.apiProvider === "string" && j.apiProvider !== "firstParty") || (!j.subscriptionType && typeof j.email === "string" && j.authMethod !== "oauth_token"));
 /** An email address, or a plan's name: short, one line, nothing that could be a key. */
 const WHO_RE = /^(?!sk-)[\p{L}\p{N}][\p{L}\p{N} ._+'@-]{0,79}$/u;
 /** Whether the program said, plainly, that it's signed out (an answer that can't be read doesn't). */

@@ -59,8 +59,8 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - by itself the host sets no number. Past 2,000 turns in 24 hours that the person didn't begin (`chats/turn-rate.ts`; 20,000 on the whole host), an agent's wakes and messages come together, one turn every 10 minutes. None is held for longer, and the page says when the next one is;
   - the person may set a number of wakes a day; what's past it waits, and +1,000 for 24 hours can be allowed;
   - once half of it is used, a conversation that had 3× its share waits;
-  - each chat using a paid OpenRouter model also has a limit of 100 wakes in a rolling 24 hours. In Activity, the host's ⋯ menu, **Paid OpenRouter wakes per chat** sets it for each such chat on that host (`paidDaily`, 100 to 100,000). Raising the host's budget leaves it unchanged;
-  - reminders for a paid OpenRouter chat are at least five minutes apart: nearby ones wait and go together. Free models and a person's own servers keep their usual schedules;
+  - each chat with an open model that's paid for by use (a paid one at OpenRouter, or one at another company's address with a key) also has a limit of 100 wakes in a rolling 24 hours. In Activity, the host's ⋯ menu, **Paid OpenRouter wakes per chat** sets it for each such chat on that host (`paidDaily`, 100 to 100,000). Raising the host's budget leaves it unchanged;
+  - reminders for such a chat are at least five minutes apart: nearby ones wait and go together. Free models and servers on this computer or its own network keep their usual schedules;
   - while a chat's provider refuses whatever its agent is asked, wakes are held, which the chat says once; they go after its
     context is cleared, or a message gets through;
   - past a limit, wakes are held, with the reason shown, and sent once there's room;

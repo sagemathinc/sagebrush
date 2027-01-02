@@ -15,11 +15,11 @@ export function registerJobTools(t: ToolTable, js: Jobs, another: (chat: string)
   t.register({
     name: "job",
     description: "Run a bash command that goes on after your turn: a long build, a test run, a dev server. It starts in your working folder, and Sagebrush messages you when it ends, with how it ended and its last lines, so don't wait for it or check again and again. No \"nohup … &\" is needed: end your turn whenever you're done. It has no time limit. At most 4 of yours run at once (16 where this computer keeps room for Sagebrush); the next ones wait in a queue, also over a restart of Sagebrush, and start by themselves, so start them all and go on with your other work. The person sees it and can end it. One that runs ends if Sagebrush restarts (you're told), and isn't run again by itself. title: a few words for the person's list. For what takes a minute or two, use your own shell.",
-    inputSchema: { type: "object", properties: { command: { type: "string" }, title: { type: "string" } }, required: ["command"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { command: { type: "string" }, title: { type: "string" }, priority: { type: "string", enum: ["normal", "low"], description: "low: its end begins no turn of yours: you hear of it in the turn that runs, or with your next" } }, required: ["command"], additionalProperties: false },
     handler: (chat, a) => {
-      const r = js.start(chat, String(a.command), a.title === undefined ? undefined : String(a.title));
+      const r = js.start(chat, String(a.command), a.title === undefined ? undefined : String(a.title), a.priority === "low");
       if (r.ok && "queued" in r) return `Queued: ${js.describeWaiting(r.queued)}. You'll get a message when it has ended, or if it doesn't start. job_end drops it.`;
-      return r.ok ? `Started ${r.job.id}. You'll get a message when it ends. Its output: ${js.output(r.job.id, 1).file}` : { text: `Not started: ${r.why}.`, isError: true };
+      return r.ok ? `Started ${r.job.id}. ${r.job.low ? "You hear of its end in the turn you have then, or with your next one" : "You'll get a message when it ends"}. Its output: ${js.output(r.job.id, 1).file}` : { text: `Not started: ${r.why}.`, isError: true };
     },
     uses: ["run"],
   });

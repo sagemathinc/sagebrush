@@ -35,6 +35,23 @@ export function recordCopy(plain: string): string | null {
   return a === null && b === null ? null : b !== null && (a === null || b > a) ? plain + PACKED : plain;
 }
 
+/** Where a packed copy's pieces are, by their heads alone: none of a file that hasn't the form to its end. (What's in them isn't looked at.) */
+export function pieces(file: string): { at: number; packed: number; n: number; sum: Buffer }[] {
+  const fd = openSync(file, "r");
+  try {
+    const size = fstatSync(fd).size, h = Buffer.alloc(HEAD), out: { at: number; packed: number; n: number; sum: Buffer }[] = [];
+    for (let at = 0; ;) {
+      const k = readSync(fd, h, 0, HEAD, at);
+      if (k === END && at + END === size && h.readUInt32LE(0) === END_MAGIC) return out;
+      if (k < HEAD || h.readUInt32LE(0) !== HEAD_MAGIC) return [];
+      const packed = h.readUInt32LE(8);
+      if (at + HEAD + packed > size) return [];
+      out.push({ at: at + HEAD, packed, n: h.readUInt32LE(12), sum: Buffer.from(h.subarray(16)) });
+      at += HEAD + packed;
+    }
+  } finally { closeSync(fd); }
+}
+
 /** A packed copy's record, piece by piece, each checked. Throws BadRecord where it isn't whole: what came before it mustn't be used. */
 export function* unpacked(file: string): Generator<Buffer> {
   const fd = openSync(file, "r");

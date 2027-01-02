@@ -11,7 +11,7 @@
 // a line about what its agent read before.
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import type { Messages } from "../messages/messages.ts";
+import { isTask, type Messages } from "../messages/messages.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { cut, line, namesIn, words as wordsOf } from "./words.ts";
 import { type Author, type Board, isPerson, type Post, type Thread } from "./store.ts";
@@ -22,7 +22,7 @@ import { type Author, type Board, isPerson, type Post, type Thread } from "./sto
 export type Telling = { to: string; name: string; one?: string; is: "going" | "sent" | "held" | "no"; why?: string };
 /** Up to which post an agent read a thread itself, and was told of it, and when. */
 type Mark = { read?: number; /** posts after that one which it read too */ also?: number[]; readAt?: number; told?: number; toldAt?: number };
-type State = { posts: Record<string, { thread: string; /** …and whom that is for: it may be off the board later */ scope?: string; at: number; from: string; to: Telling[] }>; threads: Record<string, Record<string, Mark>> };
+type State = { posts: Record<string, { thread: string; /** …and whom that is for: it may be off the board later */ scope?: string; at: number; from: string; to: Telling[]; /** its author marked it low; the number of its task */ low?: true; task?: number }>; threads: Record<string, Record<string, Mark>> };
 const obj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x), num = (x: unknown) => x === undefined || Number.isFinite(x);
 const isTelling = (t: any) => obj(t) && typeof t.to === "string" && typeof t.name === "string" && (t.one === undefined || typeof t.one === "string") && ["going", "sent", "held", "no"].includes(t.is) && (t.why === undefined || typeof t.why === "string");
 const STATE: StateFormat<State> = {
@@ -138,7 +138,7 @@ export function openTell(o: {
     // (one here that has come, before this host stopped: whatever became of it since, also the person's Stop, stays so)
     if (x.to && !["dropped", null].includes(o.became(x.to, idFor(p.id, x.to)) as string | null)) { x.is = "sent"; return; }
     let r: Awaited<ReturnType<Messages["sendOne"]>>;
-    try { r = await o.messages()!.sendOne(from, await nameNow(t, from, x), words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text, ...(x.one ? { one: x.one } : {}), ...(groupOf(t.scope) ? { tag: groupOf(t.scope) } : {}) }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
+    try { r = await o.messages()!.sendOne(from, await nameNow(t, from, x), words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text, ...(x.one ? { one: x.one } : {}), ...(groupOf(t.scope) ? { tag: groupOf(t.scope) } : {}) }, { ...(st.posts[p.id]?.low ? { priority: "low" } : {}), ...(st.posts[p.id]?.task ? { task: st.posts[p.id].task } : {}) }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
     x.is = r.is;
     // (one whose host was asked only as it was sent)
     if (!x.to && !x.one && r.is !== "no") { const one = o.messages()!.whichAway(from, x.name, groupOf(t.scope)); if (one) x.one = one; }
@@ -160,7 +160,7 @@ export function openTell(o: {
     /** An agent's post is on the board: those it's for or names are told, each once. Says who was, for its author. The same
      *  words again within seconds are the same post (store.ts), but maybe for others (to): those are told now, who is still
      *  on the way is waited for, and its author hears of each that this call is for. */
-    async post(t: Thread, p: Post, chat: string, to: string[] = []): Promise<string> {
+    async post(t: Thread, p: Post, chat: string, to: string[] = [], how1: { priority?: unknown; task?: unknown } = {}): Promise<string> {
       const m = o.messages();
       if (!m || isPerson(p.by)) return "";
       const me = m.handleOf(chat), its = namesIn(p === t.posts[0] ? `${t.title}\n\n${p.text}` : p.text).map(here), names = [...new Set([...to, ...its])].filter((n) => n !== me);
@@ -182,7 +182,7 @@ export function openTell(o: {
       const more = l.filter((y) => !before.includes(y.x)), old = l.filter((y) => before.includes(y.x));
       if (more.length || old.some((y) => y.x.is === "going")) {
         // (on disk before any goes, or it could be told twice after a stop)
-        if (more.length) st.posts[p.id] = { thread: t.id, scope: t.scope, at: was?.at ?? now(), from: chat, to: [...before, ...more.map((y) => y.x)] };
+        if (more.length) st.posts[p.id] = { thread: t.id, scope: t.scope, at: was?.at ?? now(), from: chat, to: [...before, ...more.map((y) => y.x)], ...(was ? { ...(was.low ? { low: was.low } : {}), ...(was.task ? { task: was.task } : {}) } : { ...(how1.priority === "low" ? { low: true as const } : {}), ...(isTask(how1.task) ? { task: how1.task } : {}) }) };
         try { save(); } catch (e) { if (was) st.posts[p.id] = was; else delete st.posts[p.id]; return ` Nobody was told of it as a message: that couldn't be written down (${(e as Error).message}).`; }
         for (const y of l) if (y.x.is === "going") { await go(t, p, chat, y.x, y.named); keep(); }
         o.board().touched(t.id);
@@ -191,7 +191,7 @@ export function openTell(o: {
       const how = l.map((y) => (old.includes(y) ? { ...y, x: { ...y.x, ...now1(p.id, y.x) } } : y));
       const say = (is: Telling["is"]) => how.filter((y) => y.x.is === is), at = (y: { x: Telling; called?: string }) => `@${y.called ?? y.x.name}`, got = how.filter((y) => y.x.is === "sent" || y.x.is === "going");
       return [
-        got.length ? ` ${got.map(at).join(", ")} got it as a message from you: don't send it again.` : "",
+        got.length ? ` ${got.map(at).join(", ")} got it as a message from you${st.posts[p.id]?.low ? ", which begins no turn there" : ""}: don't send it again.` : "",
         ...got.filter((y) => loose.delete(p.id + y.x.name)).map((y) => ` ${at(y)} is on a computer with an older Sagebrush: if it leaves the group before it reads this, it's given it all the same.`),
         ...say("held").map((y) => ` For ${at(y)} it's held: ${y.x.why ?? "it goes as soon as it can"}`),
         ...say("no").map((y) => ` ${at(y)} wasn't sent it: ${y.x.why!.replace(/\.$/, "")}.`),

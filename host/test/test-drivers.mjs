@@ -502,6 +502,10 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   await within(D5.turn("x6", "t14", "hello", collect().emit, { id: "a5", configDir: h5 }).done);
   const placed = join(h5, "sessions/2026/12/20/rollout-kept.jsonl");
   ok(existsSync(placed) && readFileSync(placed, "utf8") === '{"kept":1}\n', "the host's kept rollout: put back under the account's CODEX_HOME");
+  { // (that older copy was removed since (agents/older-copies.ts), and the conversation comes back to this account)
+    rmSync(placed); writeFileSync(keptFile, '{"kept":1}\n{"more":2}\n'); const D7 = mk({ kept: () => ({ file: keptFile, rel: "sessions/2026/12/20/rollout-kept.jsonl" }) });
+    await within(D7.turn("x5b", "t10b", "hello", collect().emit, { id: "h5", configDir: h5 }).done); D7.stopAll();
+    ok(existsSync(placed) && readFileSync(placed, "utf8") === '{"kept":1}\n{"more":2}\n', "Codex: back on an account whose copy is gone: its record is put there anew, whole"); }
   D5.stopAll();
   const h6 = join(home, "cx-acct6");
   const D6 = mk({ kept: () => ({ file: keptFile, rel: "../escaped/rollout.jsonl" }) });
