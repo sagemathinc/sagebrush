@@ -29,6 +29,8 @@ check bun $P/second-copy.ts "$out/second-copy"
 check bun $P/records-writer.ts
 check bun $P/sharing.ts "$out/sharing"
 check bun $P/migrate.ts "$out/migrate"
+# (the name that key chains are signed for: a site set to another one doesn't start)
+check bun $P/chain-site.ts "$out/chain-site"
 check bun $P/auth-units.ts
 check bun $P/auth-signup.ts "$out/auth-signup"
 check bun $P/auth-machine.ts "$out/auth-machine"
