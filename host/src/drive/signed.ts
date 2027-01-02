@@ -2,6 +2,8 @@
 // handed over (the grant) is of no use to anybody else. One line each, single spaces between its parts:
 //   access       sb-drive/1 access <site> <host> <volume> <sha256 of "hk_…", hex> <challenge>
 //   remove-old   sb-drive/1 remove-old <site> <host> <volume> <sha256 of "hk_…", hex> <generation> <etag> <sha256 of the list, hex> <challenge>
+//   held-<step>  sb-drive/1 held-hold <site> <host> <volume> <sha256 of "hk_…", hex> <challenge> <hold> <etag of HEAD>; held-take and held-look with "-" at the end;
+//                held-final with <sum of what the second copy read> <epoch>:<sum of what the account keeps>
 // The site, the host and the volume are the ones this computer holds itself, never ones out of an answer: a site that is
 // asked by another address, or one that hands on another's challenge, gets a signature that is good nowhere else. A part
 // that isn't in its own form is signed by nobody.
@@ -29,3 +31,9 @@ export const accessLine = (h: Holds, challenge: string) => line("access", h, [[c
  *  (Nothing calls it yet: drive.ts OLD_VERSIONS) */
 export const removeOldLine = (h: Holds, look: { generation: number; etag: string; id: string }, challenge: string) =>
   line("remove-old", h, [[look.generation, /^(0|[1-9]\d{0,15})$/], [look.etag, ETAG_RE], [look.id, HEX_RE], [challenge, CHALLENGE_RE]]);
+/** A copy that is held before its folder leaves the disk (away-site.ts): each step with its own parts */
+export type HeldStep = "hold" | "final" | "take" | "look";
+export function heldLine(step: HeldStep, h: Holds, o: { hold: string; head?: string; read?: string; sealed?: { epoch: number; sum: string } }, challenge: string): string {
+  const last: [string, RegExp][] = step === "hold" ? [[o.head ?? "", ETAG_RE]] : step === "final" ? [[o.read ?? "", HEX_RE], [o.sealed ? `${o.sealed.epoch}:${o.sealed.sum}` : "", /^(0|[1-9]\d{0,14}):[0-9a-f]{64}$/]] : [["-", /^-$/]];
+  return line(`held-${step}`, h, [[challenge, CHALLENGE_RE], [o.hold, /^[0-9a-f]{32}$/], ...last]);
+}

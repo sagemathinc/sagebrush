@@ -20,6 +20,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 const argv = process.argv.slice(2);
 if (process.env.GH_STUB_LOG) appendFileSync(process.env.GH_STUB_LOG, JSON.stringify({ argv, at: Date.now() }) + "\n");
 const out = (x) => { process.stdout.write(typeof x === "string" ? x : JSON.stringify(x)); };
+if (argv[0] === "auth" && argv[1] === "status" && process.env.GH_STUB_AUTH_SAYS) process.stderr.write(process.env.GH_STUB_AUTH_SAYS);
 if (argv[0] === "auth" && argv[1] === "status") process.exit(Number(process.env.GH_STUB_AUTH ?? 0));
 const S = process.env.GH_STUB_STATE ? JSON.parse(readFileSync(process.env.GH_STUB_STATE, "utf8")) : {};
 // ($GH_STUB_ANSWER_MS: a slow answer, after the state is read, as a loaded machine or a slow network gives)

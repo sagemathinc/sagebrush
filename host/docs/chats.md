@@ -17,10 +17,15 @@ costs only what's new.
   - Codex's thread;
   - the person's model and thinking level;
   - the log's line format.
-- `live.jsonl`: the events since the last closed chunk, appended one per line. A line cut short by a crash is cut
-  off the file when the log is opened, and everything before it stands. An append that fails leaves no part of its
+- `live.jsonl`: the events since the last closed chunk, appended one per line. A last line cut short by a crash is
+  cut off the file when the log is opened, and everything before it stands. Any other line that can't be read costs its
+  own event alone: the whole lines after it stay, with their numbers, and go into closed chunks. An append that fails leaves no part of its
   line behind. The next event's number follows the last whole line, so numbers are never reused.
-- `chunks/<a>-<b>.jsonl`: closed chunks, never changed again. A chunk closes at each turn's end, and every 500 events
+- `live.kept-<sum>.jsonl`: `live.jsonl` as it was, whenever opening the log had to change it. It's on the disk before
+  anything is changed; where it can't be written (a full disk), the chat can be read, and nothing is added to it until it
+  can. Nothing reads or removes these files: they go with their chat.
+- `chunks/<a>-<b>.jsonl`: closed chunks, never changed again, also where a line in one can't be read. The log says which
+  numbers it has no event for (`gaps()`), and a message whose answer may be among those isn't given to its agent again. A chunk closes at each turn's end, and every 500 events
   in a long turn. Once a chunk is in place its events are closed, even if `live.jsonl` couldn't then be emptied:
   opening the log skips the lines a chunk already holds and keeps every whole event after them. An event that fills
   a chunk which can't close still stands (the caller goes on), and the chunk closes later.
@@ -38,7 +43,7 @@ conversations open as usual.
   `possibly_delivered` (after a restart nobody can say whether its agent got it: never given again by itself; `say`: the
   person is told), or `dropped`, with a `reason`
   when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same message, words
-  and what was open beside it, was sent again after an install or a sign-in failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran.
+  and what was open beside it, was sent again after an install or a sign-in failed; `late`: the person's waited for a sign-in for over a day; another agent's was past its sender's `within_minutes`). A dropped message never ran.
   A steer already `delivered` is `queued` again (`ended`) when its turn was cut off, or its agent wasn't signed in, before
   it had it: it runs next. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
@@ -169,8 +174,8 @@ once: what was queued (another host's agent's too, in its place), a message whos
 (`delivered`, no `read`), which gets a `queued` receipt then, so another stop doesn't lose it. After the person's Stop
 nothing that waited runs, also if the host was killed right after it. Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
 (`messages`, their ids); from there on they ran, unless its agent surely never got them. Dropped at the start (`restart`), so it can be sent again: a message sent
-more than a day ago (but for the person's that wait behind a turn that goes on, below;
-another host's agent's is `late` then, and that host is told), and one that was never accepted (neither a
+more than a day ago (but for the person's that wait behind a turn that goes on, below, and other agents',
+which are given however long they waited; over an hour old, each has a line of the host's with its age), and one that was never accepted (neither a
 receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
 If it's then given up, or fails, and the host goes on, so does what waited. While an update waits for the turns, no other
 begins: a message is `queued` (`update`), whether a turn ran or not (another agent's, sent to a turn that still runs, only
@@ -186,7 +191,7 @@ newer one. A Stop for the turn before
 that one doesn't hold it back: the agent is told of it.
 
 Another host's agent's message that waited over a start is looked at once more just before its agent is given it, also after
-an installation or a sign-in, and where a turn that goes on gives it again: past its deadline, or a day old, it's dropped
+an installation or a sign-in, and where a turn that goes on gives it again: past its deadline it's dropped
 (`late`); so is one whose host doesn't work with this one any more (`unlinked`), which a `chat.notice` tells the person,
 at the next start if it couldn't be written. What came with it is given without it. A deadline (`within_minutes`) is
 counted from when the message reaches the other host. The day of one that had gone into the
@@ -247,7 +252,8 @@ outright. If the move fails, the conversation stays as it was and removing can b
   (`more`).
 - **It's kept as events are logged,** and after a start it catches up from where it was, the latest conversations first,
   in slices of about 10 ms, so the host goes on meanwhile. A search then says how far it is (`reading`).
-- **A conversation whose log is damaged** is left out from the damage on, and named (`unread`); the others are searched.
+- **A line of a log that can't be read** costs its own event alone. A conversation whose log can't be read at all is left out
+  from there on, and named (`unread`); the others are searched.
 - **A removed conversation** is found no more from that moment, and its texts are deleted from the file after.
 - **On a disk with less than 256 MB free** the index doesn't grow: searching says why it can't, and the logs go on.
 
@@ -265,6 +271,8 @@ chat.create {agent: "claude"|"codex", title?, key?, install?} -> {conversation} 
 chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, empty?, cut?, stopped?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
+chat.turns {chats: [conversation, …]}                       -> {chats: [counts], reading, failed}   (at most 50; see "What's read")
+chat.read {conversation, rev?, ranges?, unread?, was?}      -> counts + {ranges, marked}   (the person's pages and apps only)
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
 chat.place {conversation, entry, part?}                     -> {seq}   (the event a message began with: a link to one; null: not found)
 chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
@@ -379,8 +387,28 @@ first match's place. The newest first, messages before tool calls; at most 300, 
 tool calls (`cut` names the conversations with more). With `conversation`: that one's only, in its order, without
 snippets, at most 2,000. A newer search on the same connection ends the last one.
 
+### What's read
+
+The host keeps what the person has read of each chat, so all their devices show the same numbers. `chat.list`'s `can` has
+`turns` where it does.
+
+- **Counts:** `{conversation, turns, unread, high, running, first?, firstHigh?, last, rev, unknown?}`. `first` is where the oldest
+  unread one stands: `{no, seq, turn?, message?, messageSeq?}`. A chat that isn't here is left out. One whose log is still being
+  read is in `reading`: ask again after about a second. One whose log can't be read is in `failed`.
+- **Read = ranges of the log's numbers.** An item is read when the number of the newest thing in it (`news` of
+  `web/workspace/agent-chat/turn-lines.ts`) stands in one. Send only the numbers of what the person saw: one item alone is
+  `[news, news]`, "all" is `[1, N]` with N the last number the page has shown, never more.
+- **`unread`** marks an item unread again (`u:<message>` or `t:<turn>`). Reading it takes the mark away only when `rev`, the newest
+  the page has seen, is at least the mark's: a call that comes late or twice undoes no newer mark.
+- **`was`** `{w?, o?, u?}`: how a browser kept it before, sent once by each. A chat with events from before the host kept this is
+  `unknown`: those count as read until the first `was` says otherwise. Later ones only add what that browser had read.
+- With `conversation` alone, `chat.read` changes nothing and answers with what's kept.
+- It's in the chat's folder: `read.json` is the only copy; `turns.json` is made from the log again when it's missing. Both have
+  numbers and ids only.
+
 **Notifications to every paired client:**
 - `chat.event {event}`, for each new event;
+- `chat.reads <chat.read's answer>`, when what's read of a chat changed, also to the page that changed it;
 - `chat.list {chats}`, when the list changes: at once, and what changes right after it together, about a tenth of a second
   later (so too for `chat.changed`, for a client that takes the changes);
 - `accounts.changed {}`, when an agent's program was installed on the host, whoever waited for it: `chat.models` may

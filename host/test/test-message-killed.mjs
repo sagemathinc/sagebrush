@@ -19,7 +19,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 mkdirSync(join(home, "work"), { recursive: true });
 const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** how often an agent was given a text with these words */
-const given = (words) => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => (x.turnStart ?? x.turnSteer)?.text ?? [])].filter((t) => t.includes(words)).length;
+const texts = () => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => (x.turnStart ?? x.turnSteer)?.text ?? [])], given = (words) => texts().filter((t) => t.includes(words)).length;
 const open = (dir, more = {}) => new Chats({
   dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), ...more,
   claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")], onProcess: () => {} },
@@ -170,19 +170,21 @@ for (const agent of ["claude", "codex"]) {
       const drops = (C, id) => evs(C, id).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped").map((e) => e.params.reason).join(), notices = (C, id) => evs(C, id).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
       let C = up(), k = 0;
       const chat = () => { const id = C.create(agent, "t").id, handle = `tests${++k}`; M.setAgent(id, { handle, tags: ["t"] }); return [id, (m, text, more = {}) => M.receive(host, { id: m, from: "docs", tags, to: handle, text, ...more }), (m) => M.became(host, { id: m, to: handle })]; };
-      // ---- off for most of a day: not what's past its sender's deadline; off for longer: nothing that waited, as with one from here
+      // ---- off for hours, or for over a day: not what's past its sender's deadline; the rest, wherever it's from, with how old it is
       const word = (x) => `${agent}, ${x}`;
       for (const [hours, name] of [[20, "most of a day"], [25, "over a day"]]) {
         const [id, take, was] = chat(), w = (x) => word(`${x}, ${name}`), all = ["good for an hour", "good for two days", "with no deadline", "from here"], day = hours < 24;
         const began = clock() + 48 * k * HOUR; Date.now = () => began + clock() % HOUR; C.paused = "the host is restarting";
         take("l1", w(all[0]), { left: HOUR }); take("l2", w(all[1]), { left: 48 * HOUR }); take("l3", w(all[2])); C.send(id, { id: "h1", text: w(all[3]), from: "near" });
-        if (day) C.send(id, { id: "p1", text: w("the person's"), context: `${agent}-late.md` });
+        C.send(id, { id: "p1", text: w("the person's"), context: `${agent}-late.md` });
         off(C); Date.now = () => began + hours * HOUR + clock() % HOUR; C = await on(id);
         const got = all.map((x) => given(w(x))), says = ["l1", "l2", "l3"].map((m) => { const r = was(m); return `${r?.state}${r?.late ? "/late" : ""}`; });
-        ok(got.join() === (day ? "0,1,1,1" : "0,0,0,0"), `${agent}: the host was off for ${name}: ${day ? "one past its sender's deadline isn't given, the others are, once" : "what waited isn't given, wherever it's from"}`, got);
-        if (day) ok(given(`(open: ${agent}-late.md)`) === 1, "…and the person's behind them goes with what was open beside it");
-        ok(says.join() === (day ? "stopped/late,started,started" : "stopped/late,stopped/late,stopped/late") && take("l1", w(all[0])).late === true && given(w(all[0])) === 0, "…its host is told that it was too old, also if it brings it again", says);
-        off(C); C = await on(id); ok(was("l1")?.late === true && drops(C, id).split(",").filter((x) => x === "late").length === (day ? 1 : 3) && given(w(all[1])) === (day ? 1 : 0), "…and the start after that says the same", drops(C, id));
+        ok(got.join() === "0,1,1,1", `${agent}: the host was off for ${name}: one past its sender's deadline isn't given, the others are, once`, got);
+        if (day) ok(given(`(open: ${agent}-late.md)`) === 1, "…and the person's behind them goes with what was open beside it"); else ok(given(w("the person's")) === 0, "…the person's own of the day before isn't");
+        const one = texts().find((t) => t.includes(w(all[3]))) ?? "", at = all.slice(1).map((x) => one.indexOf(w(x)));
+        ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2] && one.split(`written ${hours} hours ago (`).length === 4 && !one.slice(0, at[0]).split("\n").at(-2).startsWith(">"), "…in one turn, the oldest first, each with how long ago it was written", one.slice(0, 900));
+        ok(says.join() === "stopped/late,started,started" && take("l1", w(all[0])).late === true && given(w(all[0])) === 0, "…its host is told that it was too old, also if it brings it again", says);
+        off(C); C = await on(id); ok(was("l1")?.late === true && drops(C, id).split(",").filter((x) => x === "late").length === 1 && given(w(all[1])) === 1, "…and the start after that says the same", drops(C, id));
       }
       // ---- its host was taken out meanwhile
       C.paused = null; const [gone, bring, became] = chat();

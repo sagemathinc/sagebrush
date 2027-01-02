@@ -114,7 +114,9 @@ async function round(seed) {
     const noteIds = o.begun((k) => k.rec.kind === "note", (k) => k.rec.of), postIds = o.begun((k) => k.rec.kind === "post", (k) => k.rec.data.post);
     order("instructions", [...given.instructions.matchAll(/^- (p\w+), in thread/gm)].map((x) => x[1]), postIds);
     for (const l of posts) order("a thread", l.slice(1), postIds);
-    order("standing", [...given.standing.matchAll(/^(?:- )?\[(\w+-\w+)\]/gm)].map((x) => x[1]), noteIds);
+    // (the standing notes: those the person pinned, then the others, each the newest first)
+    const pinned = new Set(notes.filter((n) => n.pinned).map((n) => n.id)), newest = [...noteIds].reverse();
+    order("standing", [...given.standing.matchAll(/^(?:- )?\[(\w+-\w+)\]/gm)].map((x) => x[1]), [...newest.filter((x) => pinned.has(x)), ...newest.filter((x) => !pinned.has(x))]);
     const ok1 = notes.filter((n) => n.kind === "brief" && n.name === "deploy" && !n.archived && approved(n)).map((n) => n.id), want = noteIds.filter((x) => ok1.includes(x)).at(-1);
     if (ok1.length > 1) reads.brief = (reads.brief ?? 0) + 1;
     if (brief !== want) bad.push(`${name}: brief`, brief, want);

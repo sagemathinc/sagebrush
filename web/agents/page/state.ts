@@ -182,6 +182,8 @@ export type HostAgents = {
     whole(): import("../chat-search-ui").WholeChat | null;
     /** the person goes somewhere in the chat: its first messages, still on their way, aren't gone to */
     elseNow(): void;
+    /** which part of a chat is here (null: all of it, or none) */
+    part(chat: string): { from: number } | null;
     /** what loads the rest of the chat shown, when not all of its words are here */
     lacking(): import("../chat-search-ui").Lacking | null;
     state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;

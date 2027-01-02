@@ -2896,12 +2896,14 @@ def _heap_refusal(what, need, free):
     return e
 
 
-def _heap_admit(need, what, live=False):
+def _heap_admit(need, what, live=False, keeps=None):
     """Admit need against the heap free now and return the measured free
     bytes. Where the host can't say, return None: the collection allowance
     alone decides. A refusal in words rather than the host's abort.
     live: collect also when the heap is nearly full, where a reading
-    otherwise counts garbage too."""
+    otherwise counts garbage too.
+    keeps: what stays of need afterwards. A fifth of the heap is left free
+    beside it: with less, V8 may end the process (modules.ts)."""
     global _cat_credit
     _cat_credit = None  # a new reading, including one for cyclic classes, supersedes the old one
     import _capacity
@@ -2913,6 +2915,8 @@ def _heap_admit(need, what, live=False):
     if used is None:
         return
     free = max(0, _capacity.heap_figure() - int(used))
+    if keeps is not None:
+        need = max(need, keeps + _capacity.heap_figure() // 5)
     if need > free:
         raise _heap_refusal(what, need, free)
     return free

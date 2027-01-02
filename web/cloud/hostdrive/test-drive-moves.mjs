@@ -135,8 +135,9 @@ if (process.getuid?.() !== 0) {
   put(dir, "a", "a\n"); put(dir, "b", "b\n"); truncateSync(put(dir, "disk.iso", ""), (64 << 20) + 1);
   await save(3);
   rmSync(join(dir, "a")); forget("iso");
-  const r = await save(3);
-  ok(!r.error && same((await copyOf(v)).files, { b: "b\n" }), "the list lost, a file deleted, and one too big that was there before: what was deleted goes", r.error?.message);
+  const r = await save(3), c = await copyOf(v);
+  // (a core without parts leaves it out)
+  ok(!r.error && same(c.files, { b: "b\n", ...(c.repo.parts ? { "disk.iso": Buffer.alloc((64 << 20) + 1) } : {}) }), "the list lost, a file deleted, and one over 64 MB that was there before: what was deleted goes", r.error?.message);
 }
 if (process.getuid?.() !== 0) {
   // (a first save that was stopped knows which folders it saved from)

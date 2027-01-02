@@ -36,8 +36,9 @@ export const LISTS: StateFormat<ListsFile> = {
 };
 /** Accounts whose last list is kept. */
 const KEPT = 100;
-/** The most entries, and characters, of a list that is looked at: more than a chain may have (web/sync/e2e-chain.ts). */
-export const LIST_MAX = { entries: 1200, chars: 8 << 20 };
+/** The most entries, and characters, of a list that is looked at: well more than a chain may have (web/sync/e2e-chain.ts), also
+ *  one day, as this host may be older than the site. A longer one is refused, and with it what was asked. */
+export const LIST_MAX = { entries: 4096, chars: 8 << 20 };
 
 type State = { generation: string; base: number; seq: number; head: string; hashes: readonly string[]; devices: ReadonlyMap<string, { sign: Uint8Array; removed: number | null }>; recovery: { sign: Uint8Array } };
 

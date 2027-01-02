@@ -262,7 +262,7 @@ try {
   const wouldLook = await has(S, /With Save, it may look through your bookmarks and history/); await save(); await again0();
   ok("O-marks", offFirst === false && wouldLook && models()[0].readMarks === true && await checked("readMarks") && await has(S, /Bookmarks are on: /), "find things in their bookmarks and history: off at first, and saved when ticked", await text(S));
   await pick(box("readMarks")); await save(); await again0();
-  const notesOff = await checked("readNotes"); await pick(box("readNotes")); const wouldGet = await has(S, /With Save, it may be given notes from your memory that fit a message, but for private ones, and your posts on the message board, all sent to \S/); await save(); await again0();
+  const notesOff = await checked("readNotes"); await pick(box("readNotes")); const wouldGet = await has(S, /With Save, it may be given notes from your memory that fit a message, but none marked “Not for other people”, and your posts on the message board, all sent to \S/); await save(); await again0();
   ok("O-notes", notesOff === false && wouldGet && models()[0].readNotes === true && await checked("readNotes") && await has(S, /Memory and the board are on: /), "notes from their memory and posts on the board: off at first, and saved when ticked", await text(S));
   await pick(box("readNotes")); await save(); await again0();
 

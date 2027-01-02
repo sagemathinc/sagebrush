@@ -64,7 +64,7 @@ export type ChatSummary = {
   model?: string; effort?: string; /** an open model's, where the person chose them: its temperature, and the most steps of a turn (0: no limit) */ temperature?: number; maxSteps?: number; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
   mode?: string; folder?: string; approvals?: ShortApproval[];
-  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number; /** nothing is in it, though something was: all of it was taken back (a host from before doesn't say) */ empty?: true;
+  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; /** …of those, how many begin no turn */ idles?: number; last?: number; /** nothing is in it, though something was: all of it was taken back (a host from before doesn't say) */ empty?: true;
   /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
   cut?: { turn: string; by: string; why?: string };
   /** how that turn ended, if not well, nor by the person's Stop (host/docs/chats.md; a host from before says nothing).
@@ -217,8 +217,8 @@ const isModes = (m: any): m is Modes => !!m && typeof m.careful === "string" && 
 export const approvalsOf = (c: ChatSummary): ShortApproval[] => (Array.isArray(c.approvals) ? c.approvals.filter(isShortApproval) : []);
 /** The open questions a host's list has for a chat. */
 export const questionsOf = (c: ChatSummary): ShortQuestion[] => (Array.isArray(c.questions) ? c.questions.filter(isQuestion) : []);
-/** A question's first line, with its title, in short. */
-export const inShort = (q: { text: string; title?: string }, max = ASKED_MAX) => { const s = [...writtenOut(`${q.title ? `${unmarked(q.title)}: ` : ""}${unmarked(q.text.trim().split("\n")[0])}`).replace(/\s+/g, " ")]; return s.length > max ? `${s.slice(0, max - 1).join("")}…` : s.join(""); };
+/** A question's first line, with its title, in short: its links are their words. */
+export const inShort = (q: { text: string; title?: string }, max = ASKED_MAX) => { const s = [...writtenOut(`${q.title ? `${unmarked(q.title)}: ` : ""}${unmarked(q.text.trim().split("\n")[0], true)}`).replace(/\s+/g, " ")]; return s.length > max ? `${s.slice(0, max - 1).join("")}…` : s.join(""); };
 export const isEvent = (e: any): e is LogEvent => !!e && Number.isSafeInteger(e.seq) && e.seq >= 1 && typeof e.method === "string"
   && !!e.params && typeof e.params === "object" && typeof e.params.conversation === "string" && CHAT_ID_RE.test(e.params.conversation);
 
@@ -470,7 +470,7 @@ export class HostChats {
     c.thread.entries = [...k.thread.entries, ...mine];
     // (a file opened beside it meanwhile stays)
     const files = c.thread.artifacts.filter((a) => !a.turn_id && !k.thread.artifacts.some((x) => x.id === a.id));
-    c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked;
+    c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked; c.thread.given = k.thread.given;
     c.last = k.last; c.turnSeq = k.turnSeq; c.named = k.named; c.from = k.from; c.events = k.events; c.lead = k.lead;
   }
   /** Take the cached file tabs without replaying any earlier messages into a live thread. */
@@ -595,7 +595,7 @@ export class HostChats {
     c.last = 0; c.turnSeq = 0; c.named = true; c.from = 0; delete c.events; delete c.lead; delete c.files;
     c.thread.entries.splice(0, c.thread.entries.length, ...c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id)));
     c.thread.artifacts.splice(0, c.thread.artifacts.length, ...c.thread.artifacts.filter((a) => !a.turn_id)); // (the files the person opened beside it stay)
-    c.thread.applied_seq = 0; delete c.thread.asked;
+    c.thread.applied_seq = 0; delete c.thread.asked; delete c.thread.given;
   }
   /** The next event of one. */
   private takeIn(c: Conv, e: LogEvent) { this.ingest(c, e); if (c.from) c.events!.push(e); }
@@ -672,6 +672,7 @@ export class HostChats {
     t.artifacts = [...n.thread.artifacts.filter((a) => !was.has(a.id)), ...t.artifacts];
     t.applied_seq = n.thread.applied_seq;
     if (n.thread.asked) t.asked = { ...t.asked, ...n.thread.asked };
+    if (n.thread.given) t.given = { ...t.given, ...n.thread.given };
     c.asking = n.asking; c.turnSeq = n.turnSeq; c.last = events.at(-1)?.seq ?? from; c.from = from; c.named = true;
     if (from) { c.events = events; c.lead = lead; } else { delete c.events; delete c.lead; }
     if (news) delete c.files;
@@ -1536,6 +1537,8 @@ export class HostChats {
         break;
       // (the person's Stop, which may come when its turn is over)
       case "chat.stop": { const turn = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id); if (turn) turn.cut = { by: "person" }; break; }
+      // (what its agent was given of the person's notes and shared pages)
+      case "chat.given": if (typeof p.turn_id === "string" && p.added && typeof p.added === "object") (t.given ??= {})[p.turn_id] = p.added; break;
       case "turn.event": {
         const ev = p.event as Record<string, unknown> | undefined;
         if (!ev || typeof ev.type !== "string" || typeof p.turn_id !== "string") break;

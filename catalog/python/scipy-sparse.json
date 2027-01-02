@@ -45,7 +45,7 @@
       }
     ],
     "differs": [
-      "Dense matrix results support display, indexing and array conversion only."
+      "Dense results are numpy.matrix, as in SciPy; here isinstance(m, numpy.ndarray) is False for one."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -79,7 +79,7 @@
       }
     ],
     "differs": [
-      "Dense matrix results support display, indexing and array conversion only."
+      "Dense results are numpy.matrix, as in SciPy; here isinstance(m, numpy.ndarray) is False for one."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -383,7 +383,7 @@
       }
     ],
     "differs": [
-      "Dense matrix results support display, indexing and array conversion only."
+      "Dense results are numpy.matrix, as in SciPy; here isinstance(m, numpy.ndarray) is False for one."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -417,7 +417,7 @@
       }
     ],
     "differs": [
-      "Dense matrix results support display, indexing and array conversion only."
+      "Dense results are numpy.matrix, as in SciPy; here isinstance(m, numpy.ndarray) is False for one."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -485,7 +485,7 @@
       }
     ],
     "differs": [
-      "Dense matrix results support display, indexing and array conversion only."
+      "Dense results are numpy.matrix, as in SciPy; here isinstance(m, numpy.ndarray) is False for one."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"

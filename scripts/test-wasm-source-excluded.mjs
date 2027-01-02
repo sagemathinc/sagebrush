@@ -42,6 +42,9 @@ const REVIEWED_BUILD_SCRIPTS = [];
 const REVIEWED_NAMES = [
   { file: "engine/interrupt/src/progress.rs", lit: "tests", why: "a progress unit, \"12 tests\"" },
   ...["tests", "examples", "benches"].map((lit) => ({ file: "engine/poly/src/l2.rs", lit, why: "a unit test's list of directories its walk skips" })),
+  // (an integration test, which cargo builds for "cargo test" alone; and cloud-core's tests/ stays in the source, as only
+  //  engine's crates' are left out)
+  ...["/tests/vectors", "a made-up volume, its key made up with it (cloud-core/tests/vectors.rs)"].map((lit) => ({ file: "cloud-core/tests/vectors.rs", lit, why: "cloud-core's own integration test, in no module: where its volumes lie, and a note it writes into one" })),
 ];
 
 // --- pure parts (exported for the planted cases below) ---

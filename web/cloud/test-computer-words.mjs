@@ -44,7 +44,7 @@ const KEPT = {
   "host/src/agents/openmodel/driver.ts": ["This conversation's open model isn't on this host any more"],
   // the scope of a note or a thread: its value is "host"
   "host/src/board/store.ts": ["scope is host (every agent on this computer)"],
-  "host/src/memory/read.ts": ["scope is host or a group"],
+  "host/src/memory/read.ts": ["has the scope host or a group"],
   "host/src/memory/store.ts": ["scope is global, host or group:<tag>", "use scope host, or a group it's in", "use scope host, or a group you're in"],
   "host/src/tools/board-tools.ts": ["host (default: every agent on this computer)"],
   "host/src/tools/memory-tools.ts": ["host (default: this computer's agents)"],

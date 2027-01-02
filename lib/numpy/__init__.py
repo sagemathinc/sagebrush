@@ -1410,7 +1410,7 @@ def _unmatrix(x):
 def _matrices_in(x, dt, ndmax=64):
     # (a list for an object array: the elements of its matrices, as of any arrays, where their shapes agree; where they
     # don't, or ndmax ends the shape before them, the matrices themselves. For an array of strings: of their elements)
-    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and (kind := _dtype_of(dt).kind) in "OU":
+    if _matrix_type and dt is not None and type(x) in (list, tuple) and (kind := _dtype_of(dt).kind) in "OU" and _np._holds_matrix(x, True):
         if kind == "U":
             return _unmatrix(x)
         if ndmax < 64:
@@ -4606,13 +4606,34 @@ def _conjugate(x):
 conj = conjugate
 
 
+def _part(val, name):
+    # (NumPy reads the object's own attribute first; one that is a method is no part of a number)
+    if not isinstance(val, (ndarray, generic)):
+        part = getattr(val, name, _NOMETHOD)
+        if part is not _NOMETHOD and not callable(part):
+            return part
+    return _NOMETHOD
+
+
 def real(val):
-    v = asarray(val)
+    if _type(val) is ndarray:
+        v = val
+    else:
+        part = _NOMETHOD if _type(val) in _METHODLESS else _part(val, "real")
+        if part is not _NOMETHOD:
+            return part
+        v = asarray(val)
     return v.real if v.ndim else v.real[()]
 
 
 def imag(val):
-    v = asarray(val)
+    if _type(val) is ndarray:
+        v = val
+    else:
+        part = _NOMETHOD if _type(val) in _METHODLESS else _part(val, "imag")
+        if part is not _NOMETHOD:
+            return part
+        v = asarray(val)
     return v.imag if v.ndim else v.imag[()]
 
 
@@ -6755,8 +6776,30 @@ def ndim(a):
 
 
 def size(a, axis=None):
-    a = asarray(a)
-    return a.size if axis is None else a.shape[axis]
+    t = _type(a)
+    if t is not ndarray:
+        # (the common types by identity, several times quicker than the set)
+        if t is not list and t is not tuple and t is not float64 and t not in _METHODLESS:
+            part = _part(a, "size" if axis is None else "shape")
+            if part is not _NOMETHOD:
+                return part if axis is None else _size_along(part, axis)
+        a = asarray(a)
+    return a.size if axis is None else _size_along(a.shape, axis)
+
+
+def _size_along(shape, axis):
+    # (one axis, or the product of several)
+    try:
+        axis = (_operator.index(axis),)
+    except TypeError:
+        axis = tuple(axis)
+    axis = [_normalize_axis_index(ax, len(shape)) for ax in axis]
+    if len(set(axis)) != len(axis):
+        raise ValueError("repeated axis")
+    n = 1
+    for ax in axis:
+        n *= shape[ax]
+    return n
 
 
 def _reshape_order(order):
@@ -6790,7 +6833,13 @@ def _reshape(a, shape, order="C", copy=None):
 def reshape(a, shape=_NoValue, order="C", *, newshape=None, copy=None):
     if shape is _NoValue and newshape is None:
         raise TypeError("reshape() missing 1 required positional argument: 'shape'")
-    return _method_result(a, _reshape(asarray(a), newshape if shape is _NoValue else shape, order, copy))
+    if shape is _NoValue:
+        shape = newshape
+    if _type(a) is not ndarray and _type(a) not in _METHODLESS and not isinstance(a, (ndarray, generic)):
+        r = _wrapfunc(a, "reshape", shape, order=order, **({} if copy is None else {"copy": copy}))
+        if r is not _NOMETHOD:
+            return r
+    return _method_result(a, _reshape(asarray(a), shape, order, copy))
 
 
 def _m_reshape(self, *shape, order="C", copy=None):
@@ -8136,6 +8185,10 @@ def _where_values(x, y):
 
 
 def nonzero(a):
+    if _type(a) is not ndarray and _type(a) not in _METHODLESS and not isinstance(a, (ndarray, generic)):
+        r = _wrapfunc(a, "nonzero")
+        if r is not _NOMETHOD:
+            return r
     given, a = a, asarray(a)
     if a.ndim == 0:
         raise ValueError("Calling nonzero on 0d arrays is not allowed. Use np.atleast_1d(scalar).nonzero() instead.")

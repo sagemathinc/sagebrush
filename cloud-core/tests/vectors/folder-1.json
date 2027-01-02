@@ -1,0 +1,97 @@
+{
+  "config": "6r2I83QQ5yslm2v7eu4rY27kgUo/dLtBCnBY5ou6g1K50cKwEJKR7WlfOm337Amnx0KMQxe5QpH12bBfKXKMD2O69aJibVJzDhQIBRE7jQgHAYWIJbkXtYTRIW3EI5wwQpiqOlpV6nAGes1fzbO9xm4F+eklrWdco+7OfXkn7uYjdNM95z2qFv8CKZn83qPLpqaYkH4LIVztwEE=",
+  "core": "native",
+  "files": {
+    "run": {
+      "sha256": "a8076d3d28d21e02012b20eaf7dbf75409a6277134439025f282e368e3305abf",
+      "size": 10
+    },
+    "shut/a file": {
+      "sha256": "e6434b8308089fe5a55ba98d8ae4a27ca0151270eec9b81baf802a7154ba1440",
+      "size": 6
+    }
+  },
+  "index": [
+    "d30bdbd2c0858c12dff19e23d1e07d93471d92fe43fd45ff31989afa045e704b"
+  ],
+  "key": "vewovSJ1V8/dOhHcfTl3ITg1HpumnGXZuQ3YwEFDIprzExLAyQg7LRZgr3rKvgSPcd1QEL9uNbsmwWjq64fh1A==",
+  "nodes": {
+    "": {
+      "mode": 488,
+      "mtime_ms": 1700000000123,
+      "type": "dir"
+    },
+    "nothing": {
+      "mode": 511,
+      "mtime_ms": 0,
+      "target": "no such file",
+      "type": "symlink"
+    },
+    "outside": {
+      "mode": 511,
+      "mtime_ms": 1700000000999,
+      "target": "../../elsewhere/ü \"x\"\\n",
+      "type": "symlink"
+    },
+    "root": {
+      "mode": 511,
+      "mtime_ms": 1,
+      "target": "/",
+      "type": "symlink"
+    },
+    "run": {
+      "mode": 493,
+      "mtime_ms": 1234567890123,
+      "type": "file"
+    },
+    "shut": {
+      "mode": 365,
+      "mtime_ms": -1500,
+      "type": "dir"
+    },
+    "shut/a file": {
+      "mode": 292,
+      "mtime_ms": -1234,
+      "type": "file"
+    },
+    "shut/empty": {
+      "mode": 448,
+      "mtime_ms": -86400001,
+      "type": "dir"
+    },
+    "shut/inside": {
+      "mode": 511,
+      "mtime_ms": -1,
+      "target": "a file",
+      "type": "symlink"
+    }
+  },
+  "objects": [
+    {
+      "at": 0,
+      "bytes": 1791,
+      "key": "data/89/89c0893fa4f7341c479ab7429d742ff4aee846ef21cd72502990795ff34f9a51",
+      "sha256": "89c0893fa4f7341c479ab7429d742ff4aee846ef21cd72502990795ff34f9a51"
+    },
+    {
+      "at": 1791,
+      "bytes": 190,
+      "key": "data/b1/b116c8aafe7ea65826f6a800e4b4c401e103214e98eabaeae35e49d588985c4f",
+      "sha256": "b116c8aafe7ea65826f6a800e4b4c401e103214e98eabaeae35e49d588985c4f"
+    },
+    {
+      "at": 1981,
+      "bytes": 887,
+      "key": "index/d30bdbd2c0858c12dff19e23d1e07d93471d92fe43fd45ff31989afa045e704b",
+      "sha256": "d30bdbd2c0858c12dff19e23d1e07d93471d92fe43fd45ff31989afa045e704b"
+    },
+    {
+      "at": 2868,
+      "bytes": 235,
+      "key": "snapshots/8fa6d1288905a69baab21c2385def9c31c67dabf56d810f710ce9a655fc8a902",
+      "sha256": "8fa6d1288905a69baab21c2385def9c31c67dabf56d810f710ce9a655fc8a902"
+    }
+  ],
+  "snapshot": "8fa6d1288905a69baab21c2385def9c31c67dabf56d810f710ce9a655fc8a902",
+  "what": "a made-up volume, its key made up with it (cloud-core/tests/vectors.rs)"
+}
