@@ -31,6 +31,7 @@ export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start,
 
 import { FILES_RUNNER } from "./files-runner.js";
 import { fetchMoving, fetchMovingRetried } from "../stall-fetch.js";
+import { Downloads, fileName } from "./download.js";
 
 // A package set's index or chunk (pkgset/<sha256>.json, pkg/<sha256>.json). While a service worker controls the page,
 // web/sw.js fetches these itself and answers any failure with 504, a redirect too, so the page can't tell a redirect
@@ -54,7 +55,7 @@ export function swControlled() {
 // (one reference to the define, so the build writes the list once: a `typeof` guard is a second reference, and the
 // bundler writes the whole list at each; unbuilt, as the unit test imports it, the name is undefined and throws)
 let RUNNER_FETCH;
-try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], tzIndex: null, algosIndex: null }; }
+try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], sizes: [], tzIndex: null, algosIndex: null }; }
 
 /** The zone data's index (web/tzdata-chunks.mts), read by a closed grammar: the set of its packs' paths
  * (lib/tzdata/<sha>.tzif, each some zones' files), or null for anything else. Each bound is its own check (G-10 plan r2.3). */
@@ -180,6 +181,11 @@ export class RunnerWorker {
     this.closed = false;
     // (the page's fetches for this runner end with it, retries included: web/stall-fetch.js fetchMovingRetried)
     this.fetches = new AbortController();
+    // (what it waits for, said by the page while it is on its way: web/notebook/download.js)
+    this.ondownload = null;
+    this.down = new Downloads((s) => this.ondownload?.(s));
+    this.sizes = new Map();
+    this.given = new Set();
     this.inner = null;
     // (whether the interpreter has said anything: until then, what was sent
     // is kept in the queue too, for a fallback to be given)
@@ -194,6 +200,7 @@ export class RunnerWorker {
       const given = !!this.port;
       this.port?.close();
       this.port = null;
+      this.down.close();
       this.frame.remove();
       const w = (this.inner = fallback());
       w.onmessage = (e) => this.onmessage?.(e);
@@ -228,7 +235,7 @@ export class RunnerWorker {
     this.base = files ? null : new URL("../", runner).href;
     this.mounted = new Set();
     // (the exact URLs, each in its canonical form; the zones join once their index has been checked)
-    this.allowed = new Set(this.base ? RUNNER_FETCH.files.map((f) => new URL(f, this.base).href) : []);
+    this.allowed = new Set(this.base ? RUNNER_FETCH.files.map((f, i) => { const u = new URL(f, this.base).href; this.sizes.set(u, RUNNER_FETCH.sizes?.[i] ?? null); return u; }) : []);
     // (the indexes the runner checks, by exact URL: [the SHA-256 their bytes must have, their grammar]; the zone
     // data's, from the build, and the optional package set's the page pins; the files they list join `zones`)
     this.indexes = new Map();
@@ -259,6 +266,8 @@ export class RunnerWorker {
       }
       if (typeof d.runnerFetch === "number") return void this.fetchFor(d.runnerFetch, d.url, d.again === true);
       if (typeof d.runnerError === "string") return this.onerror?.({ message: d.runnerError });
+      if (Array.isArray(d.libFiles)) this.plan(String(d.libLoading), d.libFiles);
+      if (d.libLoading === null) this.down.what = undefined;
       if (d.ready) this.interruptible = !!d.interruptible;
       // (the answer of a step read ahead is passed on once its files are here; what else the interpreter says is not held)
       if (Array.isArray(d.need)) return void this.early(d.need).then((ok) => this.closed || this.onmessage?.({ data: ok ? d : { ...d, ahead: 0 } }));
@@ -277,20 +286,26 @@ export class RunnerWorker {
     }
     f.setAttribute("allow", "cross-origin-isolated");
     f.src = runner.href;
-    const script = fetch(new URL("sagebrush-worker.js", this.base)).then((r) => {
-      if (!r.ok) throw new Error(`the interpreter could not be loaded (HTTP ${r.status})`);
-      return r.text();
+    // (while its script is still coming, a frame that hasn't loaded isn't given up: on a slow connection the two share it)
+    let loaded = false;
+    const script = this.script(() => {
+      if (loaded || !this.timer || this.inner || this.closed) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(giveUp, 10000);
     });
+    script.catch(() => {});
     // (the frame's origin is opaque, so "*" is the only target that reaches
     // it; what it carries, the port, is only useful to that frame)
     f.addEventListener("load", async () => {
-      // (a frame that loaded but doesn't answer is an error page: offline, say)
-      if (fallback) {
-        clearTimeout(this.timer);
-        this.timer = setTimeout(giveUp, 3000);
-      }
+      loaded = true;
+      clearTimeout(this.timer);
       try {
-        f.contentWindow?.postMessage({ sagebrushRunner: 1, name, base: this.base, script: await script }, "*", [ch.port2]);
+        const text = await script;
+        if (this.closed || this.inner) return;
+        // (a frame that loaded but doesn't answer is an error page: offline, say. Counted from when it has its script: a
+        // slow connection may take longer than this over the script itself)
+        if (fallback) this.timer = setTimeout(giveUp, 3000);
+        f.contentWindow?.postMessage({ sagebrushRunner: 1, name, base: this.base, script: text }, "*", [ch.port2]);
       } catch (e) {
         // (not this runner's to say once it is given up or closed: a fallback
         // runs now, CORR-FED-2; before that, with one, it is given up)
@@ -300,6 +315,66 @@ export class RunnerWorker {
       }
     }, { once: true });
     document.body.appendChild(f);
+  }
+  /** The interpreter's script, counted as it comes; `moved`: told at each piece. */
+  async script(moved) {
+    const url = new URL("sagebrush-worker.js", this.base).href, there = this.down.ask(url);
+    try {
+      return new TextDecoder().decode(await this.counted(fetchMoving, url, {}, undefined, moved));
+    } catch (e) {
+      throw typeof e?.status === "number" ? new Error(`the interpreter could not be loaded (HTTP ${e.status})`) : e;
+    } finally {
+      there();
+    }
+  }
+  /** `get` (fetchMoving or fetchMovingRetried) of `raw` for the interpreter, counted, and begun anew when the person asks. */
+  async counted(get, raw, init, anew, moved) {
+    // (through a service worker a package comes whole, checked there first: nothing to count before its end)
+    const whole = swControlled() && SW_PACKAGE.test(new URL(raw).pathname);
+    const mounted = this.mounted.has(raw);
+    for (;;) {
+      const ac = new AbortController(), all = this.fetches.signal;
+      if (all.aborted) throw all.reason;
+      const relay = () => ac.abort(all.reason);
+      all.addEventListener("abort", relay, { once: true });
+      let again = false;
+      const it = this.down.begin(raw, { size: this.sizes.get(raw) ?? null, name: mounted ? "a file" : fileName(raw), first: !mounted, whole, again: () => { again = true; ac.abort(new Error("asked for again")); } });
+      const own = { ...init, signal: ac.signal };
+      let n0 = 0;
+      const got = (n, r) => {
+        // (a size the build didn't list: the length of an answer that isn't compressed; a compressed one's is the packed length)
+        if (n0 === 0 && !whole && !this.sizes.get(raw) && !r.headers.get("content-encoding")) it.size(Number(r.headers.get("content-length")) || null);
+        it.got((n0 = n));
+        moved?.();
+      };
+      try {
+        const u = await (get === fetchMoving ? fetchMoving(raw, own, undefined, got) : get(raw, own, { moved: got }));
+        it.end();
+        return u;
+      } catch (e) {
+        // (past the browser's cache, which would have it wait for the request that stopped)
+        if (again && !all.aborted) { anew?.(); init = { ...init, cache: "reload" }; continue; }
+        it.end();
+        throw e;
+      } finally {
+        all.removeEventListener("abort", relay);
+      }
+    }
+  }
+  /** How many of the milliseconds since `t0` it waited for files this page fetched: not its code's time. */
+  downloadMs(t0) { return this.down.waitedMs(t0); }
+  /** Every file on its way asked for anew: the person's "Try again" for a download that stopped. */
+  retryDownload() { this.down.again(); }
+  /** A language's files, all it will ask for one after another (web/worker.ts libLoading): fetched together now. */
+  plan(name, urls) {
+    const todo = [...new Set(urls.slice(0, 64))].filter((u) => typeof u === "string" && this.allowed.has(u) && !this.given.has(u));
+    this.down.what = name;
+    for (const u of todo) if (!this.ahead.has(u)) this.ahead.set(u, this.fetchAhead(u, true));
+  }
+  /** `planned`: a failure is kept, with the promise's `over`: one that came while the interpreter waited is its answer (askFor). */
+  fetchAhead(u, planned = false) {
+    const p = this.counted(fetchMovingRetried, u, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" }).catch((e) => { if (planned) p.over = true; return planned ? { failed: e } : null; });
+    return p;
   }
   /** The bytes at `raw`, a URL fetchFor allowed, in a buffer of their own; `reload`: past the browser's cache, one try. */
   async askFor(raw, reload) {
@@ -313,16 +388,23 @@ export class RunnerWorker {
     const giveUp = () => { try { navigator.serviceWorker.controller?.postMessage({ pkgGiveUp: raw }); } catch {} };
     if (get === fetchMoving) this.fetches.signal.addEventListener("abort", giveUp, { once: true });
     // (a file read ahead is given once, and never to `reload`: its bytes are the ones found wrong)
-    let u = reload ? null : await this.ahead.get(raw);
+    const ahead = reload ? null : this.ahead.get(raw), waited = !ahead?.over;
+    let u = await ahead;
     this.ahead.delete(raw);
     try {
-      if (!u) u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal, ...(reload ? { cache: "reload" } : {}) });
+      if (u?.failed) {
+        if (waited) throw u.failed;
+        u = null;
+      }
+      if (!u) u = await this.counted(get, raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", ...(reload ? { cache: "reload" } : {}) }, get === fetchMoving ? giveUp : undefined);
+
     } catch (e) {
       if (get === fetchMoving) giveUp();
       throw e;
     } finally {
       this.fetches.signal.removeEventListener("abort", giveUp);
     }
+    this.given.add(raw);
     // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
     return u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
   }
@@ -332,11 +414,12 @@ export class RunnerWorker {
   async early(urls) {
     for (const u of this.ahead.keys()) if (!urls.includes(u)) this.ahead.delete(u);
     if (!urls.every((u) => this.allowed.has(u))) return false;
-    for (const u of urls) if (!this.ahead.has(u)) this.ahead.set(u, fetchMovingRetried(u, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal }).catch(() => null));
+    for (const u of urls) if (!this.ahead.has(u)) this.ahead.set(u, this.fetchAhead(u));
     return (await Promise.all(urls.map((u) => this.ahead.get(u)))).every(Boolean);
   }
   async fetchFor(id, url, again = false) {
     let bytes = null, why;
+    const there = this.down.ask(String(url));
     try {
       // (only a request already in its canonical form, and exactly one of the allowed URLs, the checked zones or
       // the mounted files: nothing the interpreter could vary, a query, a fragment, a dot segment, gets through)
@@ -372,6 +455,8 @@ export class RunnerWorker {
       bytes = null;
       // (a reason for the build's and the package set's own files only, never for a mounted one)
       if (!this.mounted.has(String(url))) why = whyNot(e);
+    } finally {
+      there();
     }
     if (this.closed) return;
     this.port?.postMessage({ runnerFetched: id, url, bytes, ...(why === undefined ? {} : { why }) }, bytes ? [bytes] : []);
@@ -406,6 +491,8 @@ export class RunnerWorker {
   terminate() {
     this.closed = true;
     this.fetches.abort(new Error("the runner was closed"));
+    this.down.close();
+    this.ahead.clear();
     clearTimeout(this.timer);
     clearTimeout(this.watchdog);
     this.inner?.terminate();

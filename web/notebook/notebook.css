@@ -205,6 +205,12 @@
 .sbnb .mathwait .math { visibility: hidden; }
 .sbnb .cell .time { font-size: 12px; color: var(--muted); padding: 2px 11px 0; }
 .sbnb .cell .time:empty { display: none; }
+/* (a download the cell waits for: notebook.js showWait) */
+.sbnb .cell .time .dl-line { font-variant-numeric: tabular-nums; }
+.sbnb .cell .time .dl-bar { display: block; max-width: 320px; height: 4px; margin: 4px 0 2px; border-radius: 2px; background: var(--line, #e3e3e3); overflow: hidden; }
+.sbnb .cell .time .dl-bar[hidden], .sbnb .cell .time .dl-again[hidden] { display: none; }
+.sbnb .cell .time .dl-fill { display: block; height: 100%; width: 0; background: var(--accent, #4d6b46); }
+.sbnb .cell .time .dl-again { margin-top: 2px; font-size: 12px; }
 
 /* Markdown cells: the text, rendered; double-click (or Enter) to write in
    it, as blocks (web/board/blocks.ts, .mb): laid out as the text rendered,

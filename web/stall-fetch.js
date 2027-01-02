@@ -20,9 +20,10 @@ export function stalledError(ms) {
  * @param {string} url
  * @param {RequestInit} [init]
  * @param {number} [stallMs]
+ * @param {(n: number, r: Response) => void} [moved] told how many of its bytes are here, at each piece
  * @returns {Promise<Uint8Array>}
  */
-export async function fetchMoving(url, init = {}, stallMs = STALL_LIMIT_MS) {
+export async function fetchMoving(url, init = {}, stallMs = STALL_LIMIT_MS, moved = undefined) {
   const ac = new AbortController();
   // (a caller's own signal aborts it too, as its own error, never as a stall)
   const own = init.signal;
@@ -72,6 +73,7 @@ export async function fetchMoving(url, init = {}, stallMs = STALL_LIMIT_MS) {
       if (x.done) break;
       parts.push(x.value);
       n += x.value.byteLength;
+      moved?.(n, r);
     }
     if (parts.length === 1) return parts[0];
     const out = new Uint8Array(n);
@@ -117,7 +119,7 @@ export function abortableSleep(ms, signal) {
  * caller's options as given (a redirect: "error" stays "error"), with cache: "reload" on each try again.
  * @param {string} url
  * @param {RequestInit} [init]
- * @param {{ delays?: number[], sleep?: (ms: number, signal?: AbortSignal) => Promise<void>, stallMs?: number }} [o]
+ * @param {{ delays?: number[], sleep?: (ms: number, signal?: AbortSignal) => Promise<void>, stallMs?: number, moved?: (n: number, r: Response) => void }} [o]
  * @returns {Promise<Uint8Array>}
  */
 export async function fetchMovingRetried(url, init = {}, o = {}) {
@@ -126,7 +128,7 @@ export async function fetchMovingRetried(url, init = {}, o = {}) {
     if (signal?.aborted) throw signal.reason;
     try {
       // (o.stallMs undefined: fetchMoving's own default bound)
-      return await fetchMoving(url, i === 0 ? init : { ...init, cache: "reload" }, o.stallMs);
+      return await fetchMoving(url, i === 0 ? init : { ...init, cache: "reload" }, o.stallMs, o.moved);
     } catch (e) {
       if (i >= delays.length || !transientFetch(e, signal)) throw e;
       await sleep(delays[i], signal);

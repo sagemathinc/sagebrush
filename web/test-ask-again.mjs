@@ -7,6 +7,7 @@
 // asks nothing for a job cancelled meanwhile, and checks a new copy though a read of the one before stalled.  In the
 // browser: web/test-ask-again-page.mjs.
 //   bun web/test-ask-again.mjs
+import { Downloads } from "./notebook/download.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -127,7 +128,7 @@ for (const [what, right, want] of [["wrong three times", 9, 2], ["right the seco
   const sha = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
   // (an interpreter: what fetchFor uses of one, and what it is answered)
   const interpreter = () => {
-    const w = Object.assign(Object.create(RunnerWorker.prototype), { base: "http://site.test/", allowed: new Set(["http://site.test/a", "http://site.test/b"]), indexes: new Map([["http://site.test/index", [sha, () => new Set(["z"])]]]), zones: new Set(), mounted: new Set(["http://site.test/mine"]), ahead: new Map(), fetches: new AbortController() });
+    const w = Object.assign(Object.create(RunnerWorker.prototype), { base: "http://site.test/", allowed: new Set(["http://site.test/a", "http://site.test/b"]), indexes: new Map([["http://site.test/index", [sha, () => new Set(["z"])]]]), zones: new Set(), mounted: new Set(["http://site.test/mine"]), ahead: new Map(), fetches: new AbortController(), down: new Downloads(() => {}), sizes: new Map(), given: new Set() });
     w.ask = (f, again) => new Promise((done) => { reqs = []; w.port = { postMessage: (m) => done({ got: m.bytes && new TextDecoder().decode(m.bytes), why: m.why, reqs }) }; w.fetchFor(1, "http://site.test/" + f, again); });
     return w;
   };
