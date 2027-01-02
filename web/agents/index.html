@@ -1597,7 +1597,7 @@
   body.ui-next .top #arts-top { white-space: nowrap; font-variant-numeric: tabular-nums; }
   /* (whom a message goes to: the agent's name, then its computer, in every width. With too little room the computer is cut
      first, but never away above 360 px: two agents of one name on two computers can be told apart) */
-  body.ui-next .top #who[data-named] { min-height: calc(1lh + 8px); padding-right: 19px; display: flex; align-items: baseline; gap: 6px; text-align: left; font-weight: 400; color: var(--ink); }
+  body.ui-next .top #who[data-named] { min-height: calc(1lh + 8px); height: calc(1lh + 8px); padding-right: 19px; display: flex; align-items: baseline; gap: 6px; text-align: left; font-weight: 400; color: var(--ink); }
   body.ui-next .top #who[data-named] > .conn { position: static; flex: none; align-self: center; margin: 0 2px 0 0; }
   body.ui-next .top #who[data-named] > :is(b, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.ui-next .top #who[data-named] > b { flex: 0 1 auto; font-size: 16px; line-height: 1.45; font-weight: 650; }

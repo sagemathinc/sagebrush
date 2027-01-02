@@ -49,6 +49,13 @@ await hostPage("agents-whom", { ms: 5 }, async (K) => {
     ok(`WH-bare-${w}`, z.first && z.name === "Elliptic curves over number fields" && (w < 361 || z.computer >= 30) && z.inTop, "one without a name: its chat's title, then the computer", z);
   }
 
+  // (a name and its computer are of two sizes on one line: in some fonts that is a pixel more than the line)
+  for (const w of [1280, 600]) {
+    await size(w); await go(a);
+    const high = await ev(`(() => { const w = document.querySelector("#who"), top = () => document.querySelector("main > .top").getBoundingClientRect().height, was = document.body.style.fontFamily, kept = [...w.childNodes], all = []; for (const f of ["", "DejaVu Sans", "Liberation Sans"]) { document.body.style.fontFamily = f; const named = top(); w.replaceChildren(); w.removeAttribute("data-named"); all.push([f, named, top()]); w.replaceChildren(...kept); w.setAttribute("data-named", ""); } document.body.style.fontFamily = was; return all; })()`);
+    ok(`WH-height-${w}`, high.every(([, named, empty]) => Math.abs(named - empty) < 0.1), "the header is as high before the name is there as with it, whatever the font", high);
+  }
+
   await size(1280); await go(a);
   ok("WH-box", await seen(`document.querySelector("#editor [data-placeholder]")?.dataset.placeholder.startsWith("Message @")`) && (await now()).hint === "Message @sagebrush on hub… Shift+Enter to send", "the empty box says it too", (await now()).hint);
   await go(bare); ok("WH-box-title", (await now()).hint === "Message “Elliptic curves over number fields” on hub… Shift+Enter to send", "…and for one without a name, its chat's title", (await now()).hint);
