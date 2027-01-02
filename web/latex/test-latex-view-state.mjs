@@ -310,13 +310,16 @@ try {
   // (to its end: the paragraph has its own height only once it has been laid out in sight)
   await until(t, `(${right}.scrollTop = ${right}.scrollHeight, ${right}.scrollTop > 5000)`, 10000);
   await sleep(700);
-  const from = await t.ev(`${right}.scrollTop`);
+  // (where the paragraph is in view, not how far down the preview is scrolled: what is above it has its own height once it
+  //  has been in sight, as the link's place has after the jump)
+  const at = `(() => { const r = ${right}, g = [...r.querySelectorAll(".tex-preview > .ch:not([hidden])")].at(-1).getBoundingClientRect(), b = r.getBoundingClientRect(); return { top: Math.round(g.top - b.top), end: Math.round(r.scrollHeight - r.clientHeight - r.scrollTop), down: Math.round(r.scrollTop) }; })()`;
+  const from = await t.ev(at);
   await t.ev(`document.querySelector(${link}).click()`);
   await sleep(700);
   const jumped = await t.ev(`!!location.hash && ${right}.scrollTop < 500`);
   await back();
-  const after = await t.ev(`${right}.scrollTop`);
-  check(jumped && from > 5000 && Math.abs(after - from) < 5, `Back restores the bottom of a long paragraph at 200% zoom (${from} to ${after})`);
+  const after = await t.ev(at);
+  check(jumped && from.down > 5000 && from.top < -5000 && Math.abs(after.top - from.top) < 5 && from.end < 5 && after.end < 5, `Back restores the bottom of a long paragraph at 200% zoom (${JSON.stringify(from)} to ${JSON.stringify(after)})`);
   await t.ev(`localStorage.removeItem("sagebrush-latex-zoom")`);
 
   await visit(contents);
