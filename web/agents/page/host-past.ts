@@ -40,6 +40,8 @@ const MORE_UP = "Load earlier messages";
 /** at the end of the log's box, or as good as */
 const END = 80;
 const INTERNAL = -32603;
+/** A chat of which more than this isn't here is searched by its host: events, about so many bytes, or things its tools gave. */
+const FIND_EVENTS = 10_000, FIND_BYTES = 4_000_000, FIND_LEFT = 400;
 
 export interface PastGlue {
   /** a call to the chat's host, its connection opened first */
@@ -172,7 +174,8 @@ export function hostPast(g: PastGlue) {
   /** What's in view, from the top, and how far down each is; the surest to go by first. */
   function inView(): Seen[] {
     const box = log(), { top, bottom } = box.getBoundingClientRect(), was: Seen[] = [], cut: Seen[] = [], from = shown()?.from ?? g.part(state.current)?.from;
-    for (const [i, e] of drawnThread().entries.entries()) {
+    const { entries } = drawnThread(), first = entries.findIndex((e) => e.kind === "turn");
+    for (const [i, e] of entries.entries()) {
       const n = renderedNode(idOf(e)), r = n?.getBoundingClientRect();
       if (!n || !r?.height || r.bottom <= top + 1) continue;
       if (r.top >= bottom || was.length > 40) break;
@@ -180,9 +183,9 @@ export function hostPast(g: PastGlue) {
         const keys = partKeys(e);
         for (const p of n.querySelectorAll<HTMLElement>("[data-part]")) { const q = p.getBoundingClientRect(); if (q.height && p.checkVisibility?.() !== false && q.bottom > top + 1 && q.top < bottom) was.push({ entry: e.turn_id, part: keys[Number(p.dataset.part)], y: q.top - top }); }
       }
-      // (a turn by its top only where that's in view; and the first one here only for want of better, where that begins in the
-      //  middle of it: what's missing of it comes there)
-      if (e.kind === "user" || r.top >= top) (!i && e.kind === "turn" && from ? cut : was).push({ entry: idOf(e), y: r.top - top });
+      // (a turn by its top only where that's in view; and the first one here, with the message over it, only for want of
+      //  better, where that begins in the middle of it: what's missing of it comes there, under that message)
+      if (e.kind === "user" || r.top >= top) (from && i <= first ? cut : was).push({ entry: idOf(e), y: r.top - top });
     }
     return [...was, ...cut];
   }
@@ -454,24 +457,43 @@ export function hostPast(g: PastGlue) {
   const hereLive = (chat: string, seq: number) => { const p = g.part(chat); return g.whole(chat) && (!p || (seq > p.from && begun(p.events as LogEvent[], seq))); };
   /** what its host found last in a chat's tools: which row each is in */
   let found = { chat: "", rows: new Map<number, FarHit>() };
-  /** For find in this chat: what loads all of the live chat, where not all of its words are here. */
-  const lacking = (): { there(): boolean; load(): Promise<string | null> } | null => {
-    const chat = state.current, left = () => !!g.thread(chat)?.entries.some((x) => x.kind === "turn" && Object.values(x.tools).some((t) => t.left?.in || t.left?.out));
-    return !shown() && (g.part(chat) || left()) ? { there: () => g.there(chat), load: () => g.full(chat) } : null;
+  /** chats whose host didn't search them when asked, or doesn't say where a match is (an older one); and the ones it is to
+   *  search, which stays so as more of them is loaded: what a find found goes on being there */
+  const unsearched = new Set<string>(), its = new Set<string>();
+  /** Whether not all of the live chat's words are here: only its end is, or something a tool gave was left out. */
+  const wanting = (chat: string) => !!g.part(chat) || !!g.thread(chat)?.entries.some((x) => x.kind === "turn" && Object.values(x.tools).some((t) => t.left?.in || t.left?.out));
+  /** …and so much of it that it isn't loaded for a find: its host searches it. (A smaller one is loaded: then find doesn't
+   *  depend on how far its host has read its chats.) */
+  const large = (chat: string): boolean => {
+    const p = g.part(chat);
+    if (!p) return (g.thread(chat)?.entries ?? []).reduce((n, x) => n + (x.kind === "turn" ? Object.values(x.tools).filter((t) => t.left?.in || t.left?.out).length : 0), 0) > FIND_LEFT;
+    const some = p.events.slice(-200) as LogEvent[];
+    return p.from > FIND_EVENTS || (p.from * sizeOf(some)) / Math.max(1, some.length) > FIND_BYTES;
   };
-  /** …and of one looked at far back, the whole chat, searched by its host. */
+  const searched = (chat: string) => {
+    if (!wanting(chat) || unsearched.has(chat)) return false;
+    if (!its.has(chat) && large(chat)) its.add(chat);
+    return its.has(chat);
+  };
+  /** For find in this chat: what loads all of the live chat, where not all of its words are here and its host isn't to search it. */
+  const lacking = (): { there(): boolean; load(): Promise<string | null> } | null => {
+    const chat = state.current;
+    return !shown() && wanting(chat) && !searched(chat) ? { there: () => g.there(chat), load: () => g.full(chat) } : null;
+  };
+  /** …and the whole chat, searched by its host: one looked at far back, or the live one where not all of its words are here. */
   const whole = (): WholeChat | null => {
-    const v = shown();
+    const v: { chat: string } | null = shown() ?? (searched(state.current) ? { chat: state.current } : null);
     if (!v) return null;
     return {
       there: () => g.there(v.chat),
       at: () => (shown() ?? g.part(v.chat))?.from ?? 0,
       async find(query: string, o: SearchOptions) {
         const r = await g.call(v.chat, "chat.search", { conversation: v.chat, query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }), a = r.result as { hits?: unknown; wakePieces?: unknown; more?: unknown; reading?: unknown; unread?: unknown } | undefined;
+        if (r.error) unsearched.add(v.chat);
         if (!Array.isArray(a?.hits)) return null;
         const hits = a.hits.slice(0, 2000).filter((h) => typeof h?.entry === "string" && Number.isSafeInteger(h.seq) && Number.isSafeInteger(h.n) && h.n > 0 && ["text", "summary", "body"].includes(h.field));
         // (an older host doesn't say where they are)
-        if (hits.length < Math.min(a.hits.length, 2000)) return null;
+        if (hits.length < Math.min(a.hits.length, 2000)) { unsearched.add(v.chat); return null; }
         const l = hits.map((h): FarHit => ({ beforeWakes: a.wakePieces !== true, seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n }));
         found = { chat: v.chat, rows: new Map(l.map((h) => [h.seq, h])) };
         return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true), reading: !!a.reading };
