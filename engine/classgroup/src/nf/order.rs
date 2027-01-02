@@ -5,7 +5,7 @@
 //! Computational Algebraic Number Theory, 6.1).
 
 use super::factor::{factor_typed, FactorError};
-use super::mem::{big, bigs, lg, max_bits, poll, rat, scratch, vec, zmat, Held};
+use super::mem::{big, bigs, gcd, lg, max_bits, poll, rat, scratch, vec, zmat, Held};
 use super::zlin::*;
 use crate::linalg::det;
 use sagebrush_bigint::BigInt;
@@ -108,7 +108,10 @@ impl Order {
         };
         // the inverse basis: (basis / den)^-1
         let bden = den.bits();
-        let bq_bytes = vec(n as u64, 24) + basis.iter().map(|r| vec(n as u64, 0) + r.iter().map(|x| rat(x.bits(), bden)).sum::<u64>()).sum::<u64>();
+        // (and one entry's reduction at a time: x / den reduced by gcd(x,
+        // den), with the copies of x and den it divides)
+        let reduce = basis.iter().flatten().map(|x| gcd(x.bits(), bden).saturating_add(2 * rat(x.bits(), bden))).max().unwrap_or(0);
+        let bq_bytes = (vec(n as u64, 24) + basis.iter().map(|r| vec(n as u64, 0) + r.iter().map(|x| rat(x.bits(), bden)).sum::<u64>()).sum::<u64>()).saturating_add(reduce);
         let s = scratch(bq_bytes)?;
         let bq: QMat = {
             let _s = s.scope();
@@ -126,7 +129,8 @@ impl Order {
         // (the denominators of a sum of v_i T_ik divide lcm(den^2, the
         // denominators of to_order), whose bits are bounded by measuring it)
         let (tn, _) = rat_bits(&to_order);
-        let ls = scratch(2 * big(n as u64 * rat_bits(&to_order).1 + 1) + 2 * big(0))?;
+        let lb_max = n as u64 * rat_bits(&to_order).1 + 1;
+        let ls = scratch((2 * big(lb_max) + 2 * big(0)).saturating_add(gcd(lb_max, rat_bits(&to_order).1)))?;
         let lb = {
             let _s = ls.scope();
             to_order.iter().flatten().fold(BigInt::one(), |l, x| l.lcm(x.denom())).bits()
@@ -144,7 +148,9 @@ impl Order {
             let worst = (i..n).map(|j| {
                 let pb = product_bits(bi, max_bits(&basis[j]), n, hb);
                 let nb = lg(n) + 1 + pb + tn + db;
-                vec(2 * n as u64, big(pb)) + 2 * vec(n as u64, rat(pb, d2b)) + vec(n as u64, rat(nb, db)) + 4 * rat(2 * nb, 2 * db) + vec(n as u64, big(nb))
+                // (and one gcd at a time: each rational's reduction, over
+                // den^2 and in vec_mat's sums and products)
+                (vec(2 * n as u64, big(pb)) + 2 * vec(n as u64, rat(pb, d2b)) + vec(n as u64, rat(nb, db)) + 4 * rat(2 * nb, 2 * db) + vec(n as u64, big(nb))).saturating_add(gcd(nb, db))
             }).max().unwrap_or(0);
             let row = scratch(worst)?;
             for j in i..n {
@@ -379,9 +385,11 @@ impl Order {
         let ld = n as u64 * bp + 1;
         let yb = bp + self.tbits + lg(n) + 1;
         let zn = lg(n) + 1 + yb + inb + ld;
-        let row_bytes = vec(n as u64, 24) + 2 * self.mul_bytes(1, bp) + 2 * vec(n as u64, rat(yb, 1)) + vec(n as u64, rat(zn, ld)) + 4 * rat(2 * zn, 2 * ld + idb) + vec((n * n) as u64, big(bp));
+        // (and one gcd at a time: each rational's reduction in vec_mat's
+        // products and sums)
+        let row_bytes = (vec(n as u64, 24) + 2 * self.mul_bytes(1, bp) + 2 * vec(n as u64, rat(yb, 1)) + vec(n as u64, rat(zn, ld)) + 4 * rat(2 * zn, 2 * ld + idb) + vec((n * n) as u64, big(bp))).saturating_add(gcd(zn, ld + idb));
         let a_bytes = vec(n as u64, 24) + n as u64 * vec((n * n) as u64, big(bp));
-        let w = scratch(a_bytes + row_bytes + kernel_mod_bytes(n, n * n, p) + vec(2 * n as u64, 24) + 2 * n as u64 * vec(n as u64, big(bp)) + hnf_mod_bytes(2 * n, n, p, bp))?;
+        let w = scratch((a_bytes + kernel_mod_bytes(n, n * n, p) + vec(2 * n as u64, 24) + 2 * n as u64 * vec(n as u64, big(bp)) + hnf_mod_bytes(2 * n, n, p, bp)).saturating_add(row_bytes))?;
         // {x in O : x I subset p I}: kernel of x -> (x b_k in I-coordinates) mod p
         let mut a: ZMat = {
             let _s = w.scope();
