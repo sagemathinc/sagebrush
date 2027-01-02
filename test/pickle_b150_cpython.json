@@ -160,14 +160,24 @@
       "pickler.index\tNone"
     ],
     "17": [
-      "list\t('error', 'TypeError')",
-      "str\t('error', 'TypeError')",
-      "int\t('error', 'TypeError')",
+      "list\t('error', 'TypeError', \"a bytes-like object is required, not 'list'\")",
+      "str\t('error', 'TypeError', \"a bytes-like object is required, not 'str'\")",
+      "int\t('error', 'TypeError', \"a bytes-like object is required, not 'int'\")",
       "bytes\tNone",
       "bytearray\tNone",
       "memoryview\tNone",
-      "strided\t('error', 'BufferError')",
-      "array\tNone"
+      "strided\t('error', 'BufferError', 'memoryview: underlying buffer is not C-contiguous')",
+      "array\tNone",
+      "none\t('error', 'TypeError', \"a bytes-like object is required, not 'NoneType'\")",
+      "object\t('error', 'TypeError', \"a bytes-like object is required, not 'object'\")",
+      "strided.dict\t('error', 'BufferError', 'memoryview: underlying buffer is not C-contiguous')",
+      "strided.array\t('error', 'BufferError', 'memoryview: underlying buffer is not C-contiguous')",
+      "hidden_name\t('error', 'TypeError', \"a bytes-like object is required, not 'HiddenName'\")",
+      "long_name\t('error', 'TypeError', \"a bytes-like object is required, not 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'\")",
+      "wide_name\t('error', 'TypeError', \"a bytes-like object is required, not 'éééééééééééééééééééééééééééééééééééééééééééééééééé'\")",
+      "split_name\t('error', 'TypeError', \"a bytes-like object is required, not 'aééééééééééééééééééééééééééééééééééééééééééééééééé'\")",
+      "context.list\t('TypeError', 'None', False)",
+      "context.strided\t('BufferError', 'None', False)"
     ],
     "18": [
       "empty\t('error', 'EOFError')",
