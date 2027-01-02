@@ -7,6 +7,7 @@ import { sentHere } from "../../workspace/hostlink/sent-record";
 import { BOARD_DRAFTS, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
 import { unsentOnHosts } from "./drafts";
 import { filesUnsaved } from "./kept-files";
+import { pageOnly } from "./page-only";
 import { answersKept } from "./questions";
 
 const inTab = (k: string): [string, unknown][] => { try { const v = JSON.parse(sessionStorage.getItem(k) ?? "{}"); return v && typeof v === "object" ? Object.entries(v) : []; } catch { return []; } };
@@ -24,7 +25,7 @@ export function unsentSaid(): string {
   const posts = new Set(inTab(BOARD_DRAFTS).filter(([k, v]) => /(^|\/)(text|title)$/.test(k) && said(v)).map(([k]) => k.slice(0, k.lastIndexOf("/")))).size;
   const notes = inTab(NOTE_DRAFTS).filter(([, v]) => !!v && typeof v === "object" && ["description", "body"].some((f) => said((v as Record<string, unknown>)[f]))).length;
   const files = filesUnsaved(), shown = files.slice(0, 10), rest = files.length - shown.length;
-  const all = [...n(drafts.size, "a message", "messages"), ...n(sent, "a sent message with no answer yet", "sent messages with no answer yet"), ...n(answersKept().size, "an answer", "answers"), ...n(posts, "a post", "posts"), ...n(notes, "a note", "notes"),
+  const all = [...n(drafts.size, "a message", "messages"), ...n(sent, "a sent message with no answer yet", "sent messages with no answer yet"), ...n(answersKept().size + pageOnly.answers(), "an answer", "answers"), ...n(posts + pageOnly.posts(), "a post", "posts"), ...n(notes + pageOnly.notes(), "a note", "notes"),
     ...(files.length ? [`your changes to ${list([...shown, ...n(rest, "1 more file", "more files")])}`] : [])];
   return all.length ? list(all) : "";
 }

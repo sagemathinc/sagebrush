@@ -894,7 +894,7 @@ try {
     const e1 = await A.ev(`h.epoch()`), hear = (w) => A.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: ${JSON.stringify(w)} })), h.epoch())`);
     const said = [await hear("forget 1-a"), await hear("forget 1-a"), await hear("forget 1-b")].map((e) => e - e1);
     ok(said.join() === "1,1,2", "T-4: …a sign-out heard twice is heard once", said);
-    ok((await A.ev(`Object.keys(localStorage).filter((k) => /^sb-hosts/.test(k) && k !== "sb-hosts-preview").length`)) === 0, "T-4: …which leaves nothing there", await A.ev(`Object.keys(localStorage)`));
+    ok((await A.ev(`Object.keys(localStorage).filter((k) => /^sb-hosts/.test(k) && !["sb-hosts-preview", "sb-hosts-outs"].includes(k)).length`)) === 0 && (await A.ev(`JSON.parse(localStorage.getItem("sb-hosts-outs") ?? "[]").every((x) => Object.keys(x).sort().join() === "hash,id,n,salt,until" && Number.isInteger(x.id) && Number.isInteger(x.hash))`)), "T-4: …which leaves nothing there but that there was one, not whose", await A.ev(`Object.keys(localStorage)`));
   }
   // ---- Sign out with a note or a post for all the person's agents that no host has (sign-out.ts, onlyHere): asked first
   {

@@ -3,7 +3,8 @@
 // real host (host/src/main.ts): "Keep mine (keep theirs as a copy)" writes the file's bytes, as they are at the version the
 // bar asks about, into "NAME (theirs).tex" beside it, then the editor's text over that version, and says the copy's name.
 // Without the copy nothing is written. "Use theirs" keeps the editor's text the same way. A .tex of this browser's own files
-// has its earlier versions in TimeTravel, and no file is made for them.
+// has its earlier versions in TimeTravel, and no file is made for them. Signing out names what isn't saved of a computer's
+// .tex, and it goes with the sign-out only once that's confirmed.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-tex-theirs.mjs [part of a case's name]
 import { spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -203,6 +204,29 @@ cases["Use theirs, a copy from before edited there"] = async (x) => {
   x.say(await x.both("a.tex", next), "(it asks again)", await x.page()); await x.press(button("tex-theirs"));
   x.say(await x.said("/Your text is in a \\(mine 2\\)\\.tex/"), "it says where mine is", await x.page());
   x.say(x.text("a (mine).tex") === "edited there\n" && x.text("a (mine 2).tex").includes("Mine.") && x.text("a.tex") === next, "the edited one is as it was, mine in another", x.names().map((n) => [n, x.text(n)]));
+};
+// (what the editor keeps of a computer's file till it's in it, at a sign-out that the person presses)
+for (const how of ["asked about", "its computer away"]) cases[`signing out with text not saved, ${how}`] = async (x) => {
+  const { P, say, seen, press } = x, LOST = `document.querySelector("dialog.sbacct-lost[open]")`, kept = (t = "Mine.") => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:") && localStorage.getItem(k).includes(${J(t)})).length`);
+  x.site("acct-1");
+  if (how === "asked about") await x.asked();
+  else {
+    x.put("a.tex", TEX); say(await x.pair() && await x.open("a.tex"), "(open in the editor)", await x.page()); x.off(); await sleep(500);
+    await P.send("Page.bringToFront"); await P.ev(`(() => { const t = ${SRC}, i = t.value.lastIndexOf("\\n\\\\end{document}"); ${F}.focus(); t.focus(); t.setSelectionRange(i, i); return true; })()`); await P.send("Input.insertText", { text: " Mine." }); await sleep(1500);
+  }
+  const file = x.text("a.tex"); say(await kept() === 1, "(the editor keeps it in this browser)", await kept());
+  const out = async () => {
+    await press(`document.querySelector("#acctslot .sbacct-btn")`); await press(`[...document.querySelectorAll("#acctslot [role=menuitem]")].find((b) => b.textContent === "Sign out")`);
+    await press(`document.querySelector("dialog.sbacct-ask .sbacct-foot button:not(.sbacct-plain)")`);
+    return await seen(`!!${LOST}`) ? P.ev(`${LOST}.querySelector("p").textContent`) : null;
+  }, end = (t) => press(`[...(${LOST}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${J(t)})`);
+  const q = await out(); say(/isn't sent or saved yet: what you last typed in "a\.tex on lab box"\./.test(q ?? ""), "the question names the file and its computer", q);
+  if (!q) return;
+  await end("Stay"); await sleep(500); say(await kept() === 1 && await P.ev(`${SRC}?.value.includes("Mine.")`), "told to stay: it's kept, and in the editor", await kept());
+  await out(); await end("Sign out anyway"); const gone = await seen(`!localStorage.getItem("sb-hosts-v1") && !localStorage.getItem("sb-hosts-owner")`); await sleep(1500);
+  say(gone && await kept() === 0, "told to go on: it's gone from this browser as it's signed out", [gone, await kept()]);
+  await x.go(); await sleep(1500); say(await kept() === 0 && !/Mine\./.test(await P.ev(`JSON.stringify({ ...localStorage, ...sessionStorage })`)), "and it isn't written again as the page goes", await kept());
+  say(x.text("a.tex") === file && !file.includes("Mine."), "the computer's file is as it was", x.text("a.tex"));
 };
 cases["a file of this browser's own"] = async (x) => {
   const { P } = x, W = "window.__pageFiles.w", enc = (t) => `new TextEncoder().encode(${J(t)})`, row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.path === "/own.tex")`;

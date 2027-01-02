@@ -60,7 +60,7 @@ writeFileSync(entry, [
 const js = execFileSync("bun", ["build", entry, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 rmSync(dir, { recursive: true, force: true });
 const html = `<!doctype html><script type="module">import * as m from "/s.js"; Object.assign(window, m);
-window.code = async (f) => { try { return { ok: await f() }; } catch (e) { return { code: e?.why ?? e?.code ?? String(e?.stack ?? e), message: String(e?.message), removed: e?.removed }; } };
+window.code = async (f) => { try { return { ok: await f() }; } catch (e) { return { code: e?.why ?? e?.code ?? String(e?.stack ?? e), message: String(e?.message), removed: e?.removed, older: e?.older }; } };
 window.hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 window.KEY = new Uint8Array(64).fill(7);
 const id = await (await fetch("/account")).text();
@@ -161,6 +161,16 @@ try {
     r = await going;
     const after = await late.run(`await sealAgain(await load()); return { tries, chain: await chain(), names: await names(), o: await opened() }`);
     ok(J(removed.ok) === J({ left: 0 }) && !!r.ok?.in && after.ok?.tries === 2 && J(after.ok.chain.slice(-2)) === J(["remove", "recover"]) && !after.ok.names.includes("one") && after.ok.o.mk, "a change of the chain meanwhile: done again on it, and the removed device stays removed", { removed, r, after });
+    // (what the removed one reads of it: by its name, and whether by one that had been there for a while. The days are the server's, and
+    //  those this browser saw the other on)
+    const reads = (came, first, left = 0) => one.run(`const DAY = 864e5, now = Date.now(), pins = (f) => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = () => { const t = r.result.transaction("pins", "readwrite"), q = f(t.objectStore("pins")); t.oncomplete = () => { r.result.close(); ok(q.result); }; }; });
+      const l = (await (await fetch("/api/sync/v1/e2e/chain?from=0")).json()).entries.map((e) => JSON.parse(e)), at = l.findIndex((e) => e.body.op === "remove"), by = l[at].signer.id, was = await pins((s) => s.get(acct));
+      await pins((s) => s.put({ ...was, seen: { ...was.seen, ...(${J(first)} === null ? {} : { [by]: now - ${J(first)} * DAY }) } }, acct));
+      try { await load(via(async (m, p, b) => { if (m !== "GET" || !p.includes("/e2e/chain?")) return; const r = await K.sameOrigin(m, p, b); r.json.times = l.map((e, i) => (i === at ? (${J(left)} === null ? null : now - ${J(left)} * DAY) : e.body.device?.id === by ? now - ${J(came)} * DAY : now - 90 * DAY)); return r; })); } finally { await pins((s) => s.put(was, acct)); }`);
+    const told = []; for (const a of [[40, 40], [40, 2], [40, null], [20, 20], [40, 40, null], [40, 40, 35]]) told.push(await reads(...a));
+    ok(told.every((x) => x.code === "no_device" && x.removed === true) && J(told.map((x) => x.older)) === J([true, false, false, false, false, false]), "the removed browser reads who did it: one that had been there for a while, by the server's day and by its own; one it saw only now, one that came by the code less than 30 days before, or a day that isn't known, isn't that", told);
+    r = await one.run(`return new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const q = r.result.transaction("pins").objectStore("pins").get(acct); q.onsuccess = () => { r.result.close(); ok(Object.values(q.result.seen ?? {}).map((t) => Math.abs(Date.now() - t) < 6e5)); }; }; })`);
+    ok(r.ok?.length >= 1 && r.ok.every(Boolean), "…and a browser keeps with its place in the chain when it first saw each of them", r);
     // (its answer lost: whether it's there is found out at the next load)
     const four = await open(await site(A), vid);
     r = await four.run(recover(code, undefined, `via(async (m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { await K.sameOrigin(m, p, b); window.lost = true; } if (window.lost) throw new Error("lost"); })`));

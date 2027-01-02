@@ -863,7 +863,9 @@ dead.stop(true);
     const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage"), m = new Map([["sb-hosts-v1", "[]"], ["sb-hosts-owner", "acct-1"], ["sb-host-early-v1", '[{"text":"private words"}]'], ["sb-host-answers-v1", "{}"], ["mine", "kept"]]);
     Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) } });
     try { await forgetHosts(); } finally { if (had) Object.defineProperty(globalThis, "localStorage", had); else delete globalThis.localStorage; }
-    ok([...m.keys()].join() === "mine", "S: a sign-out leaves nothing of the hosts in this browser's storage, words typed early among it", [...m]);
+    ok([...m.keys()].filter((k) => k !== "sb-hosts-outs").join() === "mine", "S: a sign-out leaves nothing of the hosts in this browser's storage, words typed early among it", [...m]);
+    const l = JSON.parse(m.get("sb-hosts-outs") ?? "[]");
+    ok(l.length === 1 && Object.keys(l[0]).sort().join() === "hash,id,n,salt,until" && !/acct-1|private/.test(m.get("sb-hosts-outs")), "S: …but that there was one, and when: not whose", l);
   }
   // (the host was told: that key is no way in any more. The stand-in key isn't the page's, so it's there still to try)
   const old = await openHost(r0, so), out = H.sessions.list();

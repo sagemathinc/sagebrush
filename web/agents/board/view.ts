@@ -26,7 +26,7 @@ export type ViewOptions = {
   /** the thread shown changed ("<computer>/<thread>", "" for none) */
   at: (key: string) => void;
 };
-export type View = { open(key: string): void; renamed(host: string, chats: { id: string; handle?: string }[]): void; changed(host: string | null, thread?: string): void; gone(): void };
+export type View = { open(key: string): void; renamed(host: string, chats: { id: string; handle?: string }[]): void; changed(host: string | null, thread?: string): void; gone(): void; /** how many posts being written are in this page alone, as the storage takes no more */ unkept(): number };
 
 type Kid = Node | string | null | undefined | false;
 type Props = Record<string, unknown>;
@@ -879,6 +879,15 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       else go(null, false);
     },
     changed,
+    unkept() {
+      if (!full) return 0;
+      let there: Record<string, unknown> = {};
+      try { there = JSON.parse(sessionStorage.getItem(o.drafts) ?? "{}") ?? {}; } catch {}
+      // (a new post's title and text are one)
+      const posts = (all: Record<string, unknown>) => new Set(Object.entries(all).filter(([k, v]) => /(^|\/)(text|title)$/.test(k) && typeof v === "string" && !!v.trim()).map(([k]) => k.slice(0, k.lastIndexOf("/"))));
+      const kept = posts(there);
+      return [...posts(full)].filter((k) => !kept.has(k)).length;
+    },
     gone() { clearTimeout(nearing); clearTimeout(over); read.clear(); places.clear(); show = "All"; shown = null; pane = null; cards = new Map(); old = null; missed = []; signed++; form = null; found = null; query = ""; search.value = ""; asking++; drawing++; full = null; agents.clear(); pickers.clear(); root.classList.remove("open"); main.replaceChildren(); drawList(); },
   };
 }
