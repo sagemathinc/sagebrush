@@ -199,6 +199,32 @@ async function page() {
     await new A.IdbPatchStore(db, key).drop();
     return out;
   };
+  // (a tab that hears nothing asks for what is stored by now: nothing new; another tab's; one made on a version from before the
+  //  snapshot; one put in among those the snapshot is of)
+  W.caughtUp = async () => {
+    for (const M of [A, B]) Object.assign(M.SNAPSHOTS, { every: 6, least: 3 });
+    const key = "file:c1:text", tab = (M, d, recent, deaf = false) => { const st = new M.IdbPatchStore(d, key); if (deaf) st.subscribe = () => () => {}; return new M.PatchHistory(st, M.createImmerDbCodec(SCHEMA), { recent }).init(); };
+    const edit = (h, text) => h.commit(h.committed().set({ type: "text", text })), a = await tab(A, db, true), out = [];
+    for (let i = 0; i < 3; i++) edit(a, `line ${i}`);
+    await a.store.appending;
+    const slept = await tab(B, dbB, false, true);
+    for (let i = 3; i < 40; i++) { edit(a, `line ${i}`); await a.store.appending; await a.snapping; }
+    a.close();
+    const c = await tab(A, db, true, true), was = c.earlier();
+    const see = async () => {
+      await c.caughtUp();
+      const fresh = await tab(A, db, false), l = c.versions().map((v) => v.time), want = fresh.versions().map((v) => v.time);
+      out.push([c.earlier() + l.length, want.length, JSON.stringify(l) === JSON.stringify(want.slice(c.earlier())) && textOf(c.committed()) === textOf(fresh.committed()) && l.every((t) => at(c, t) === at(fresh, t))]);
+      fresh.close();
+    };
+    await see(); const still = c.earlier() === was;
+    const d = await tab(B, dbB, true); edit(d, "theirs"); await d.store.appending; await see(); d.close();
+    edit(slept, "late"); await slept.store.appending; await see(); slept.close();
+    const two = await rows(key, (st, all) => st.getAll(all, 3)), time = two[1].time.split("_")[0] + "_zzzzzzzzzzzzzzzz";
+    await rows(key, (st) => st.put({ nb: key, time, env: { ...two[2].env, time, parents: [two[1].time] } }), "readwrite"); await see();
+    c.close(); await new A.IdbPatchStore(db, key).drop();
+    return { was, still, out };
+  };
   window.W = W;
   return true;
 }
@@ -238,6 +264,8 @@ try {
     const m = await ev(`W.meanwhile(${recent}, "${when}")`);
     ok((m.earlier > 0) === recent && JSON.stringify([m.has, m.same, m.next, m.n[0] === m.n[1]]) === '[[true,true,true],true,["next",true],true]', `edited while the history is read again for a late version${recent ? "" : ", all of it"}, ${when} its versions were: that one, and another tab's, are in the list`, m);
   }
+  const c = await ev("W.caughtUp()");
+  ok(c.was > 20 && c.still && JSON.stringify(c.out) === "[[40,40,true],[41,41,true],[42,42,true],[43,43,true]]", "a tab that heard nothing asks for what is stored by now: each version is there once, and those before the snapshot aren't read for it", c);
   const N = 100_000, l = await ev(`W.long(${N})`);
   console.log(JSON.stringify(l));
   ok(l.head && l.first.rows >= N && l.snaps.length === 1 && l.snaps[0] === N, "100,000 versions from before there were snapshots: read once, and a snapshot is kept", l);

@@ -1021,13 +1021,16 @@ export class IdbPatchStore {
       r.onerror = () => ok(null);
     });
   }
-  /** The patches stored here that `has(time)` doesn't know, oldest first. */
-  async others(has) {
+  /** The patches stored here that `has(time)` doesn't know, oldest first. `from`, a snapshot (loadFrom): of those after it;
+   *  null where the versions up to it aren't the ones it is of any more.
+   *  @param {(time: string) => boolean} has @param {{ n: number, at: string } | null} [from] */
+  async others(has, from = null) {
     if (!this.db) return [];
     return new Promise((ok, no) => {
-      const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history"), keys = st.getAllKeys(this.range()), got = [];
+      const tx = this.db.transaction("history", "readonly"), st = tx.objectStore("history"), got = [];
+      const keys = st.getAllKeys(from ? IDBKeyRange.bound([this.id, from.at], [this.id, "\uffff"], true) : this.range()), upTo = from && st.count(IDBKeyRange.bound([this.id, ""], [this.id, from.at]));
       keys.onsuccess = () => { for (const k of keys.result) if (!has(k[1])) got.push(st.get(k)); };
-      tx.oncomplete = () => ok(got.map((r) => r.result.env));
+      tx.oncomplete = () => ok(upTo && upTo.result !== from.n ? null : got.map((r) => r.result.env));
       tx.onabort = () => no(tx.error);
     });
   }

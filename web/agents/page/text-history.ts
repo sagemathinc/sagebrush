@@ -33,7 +33,7 @@ export function historySource(loc: Pick<FileLocation, "id" | "kind">, at: string
   }
   const known = historiesMoved();
   return {
-    saved: (open) => { const id = loc.id.startsWith("machine:") ? loc.id.slice("machine:".length) : "", abs = id && driveHas(id, path()); if (abs && open) openVersions(id, abs); return abs ? "In this host's saved folder: earlier versions…" : null; },
+    saved: (open) => { const id = loc.id.startsWith("machine:") ? loc.id.slice("machine:".length) : "", abs = id && driveHas(id, path()); if (abs && open) openVersions(id, abs); return abs ? "In the saved folder: earlier versions…" : null; },
     key: (whose) => historyNamed(historyOf(loc.id, path()), whose),
     // Take the pending moves before yielding. A rename that closes this view will itself wait for this write.
     ready: async () => { await Promise.all([known, historiesMoved()]); },

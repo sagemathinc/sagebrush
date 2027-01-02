@@ -252,9 +252,12 @@ export class PatchHistory {
   async caughtUp() {
     const s = this.session;
     if (!s || !this.store.others) return;
-    const envs = await this.store.others((time) => { try { return !!s.getPatch(time); } catch { return false; } });
+    const from = this.from, envs = await this.store.others((time) => has(s, time), from);
     // (opened again meanwhile: read from the store since)
-    if (envs.length && this.session === s) s.applyRemoteBatch(envs);
+    if (this.session !== s || envs?.length === 0) return;
+    if (!this.recent) return s.applyRemoteBatch(envs);
+    // (a late one, before the snapshot or on a version from before it: all is read again from as far back as that takes)
+    if (!envs || !this.catchUp({ session: s, from }, envs)) await this.rebuild();
   }
   on(f) { this.listeners.add(f); return () => this.listeners.delete(f); }
   emit() { for (const f of this.listeners) f(); }
