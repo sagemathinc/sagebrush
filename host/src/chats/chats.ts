@@ -664,10 +664,15 @@ export class Chats {
     // (what fresh runs left for its agent, and what of that went with a turn that didn't complete, and whose agent did nothing yet)
     let notes: string[] = [], went: { turn: string; notes: string[] } | null = null;
     const back = () => { if (went) notes = [...went.notes, ...notes]; went = null; };
+    // (the last event that says something of each message, and the last of any turn)
+    const told = new Map<string, number>();
+    let prepAt = 0;
     if (!made) {
       rmSync(this.freshDir(l.meta.id), { recursive: true, force: true });
       const own = new Map<string, string>(), turnIts = new Map<string, string[]>();
       for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) {
+        for (const x of [e.params.id, ...(Array.isArray(e.params.ids) ? e.params.ids : []), ...(Array.isArray(e.params.messages) ? e.params.messages : [])]) if (typeof x === "string") told.set(x, e.seq);
+        if (e.method === "turn.event") prepAt = e.seq;
         if (e.method === "chat.note") { notes.push(String(e.params.text)); continue; }
         // (its agent started afresh: all that waited then doesn't run, also if the host died before it could say so)
         if (e.method === "chat.cleared") {
@@ -840,6 +845,14 @@ export class Chats {
         delete r.unread; delete r.maybe; delete r.front;
         this.receipt(l, { id, state: "read", turn_id: began });
       }
+    }
+    // (the log has no event for some numbers: what became of a message after the last that it says of it can't be told where
+    //  they are later. It may have been given, so it isn't given again by itself, and that's said, as of the others)
+    const gap = made ? 0 : l.gaps().at(-1)?.[1] ?? 0;
+    if (gap) {
+      const p = prep as { turn: string } | null, off = p && gap > prepAt ? p.turn : undefined;
+      if (off !== undefined) prep = null;
+      for (const [id, r] of state) if (!r.host && gap > told.get(id)! && (r.s === "waiting" || r.s === "unsettled" || r.s === "dispatching" || r.maybe || !!r.unread || off !== undefined && r.s === "ran" && said.get(id)!.turn === off)) ambiguous.add(id);
     }
     // (killed while its agent's program was still being looked for, before the log said so: what's kept of it says that it
     //  waited)

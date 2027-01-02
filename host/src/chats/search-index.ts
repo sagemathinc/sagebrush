@@ -74,7 +74,7 @@ export type SearchAsk = SearchOptions & { query: string; conversation?: string; 
 /** a text of the agents' search (xchat/texts.ts) */
 export type IndexText = Text & { conversation: string };
 
-type LogLike = { readonly last: number; readonly meta: { updated: number }; after(n: number, max?: number, maxBytes?: number): LogEvent[]; pick(seqs: readonly number[], lines?: Map<string, string[]>): LogEvent[] };
+type LogLike = { readonly last: number; readonly meta: { updated: number }; after(n: number, max?: number, maxBytes?: number): LogEvent[]; pick(seqs: readonly number[], lines?: Map<string, string[]>): LogEvent[] ; gaps?(): [number, number][] };
 
 /** a unit: a message with an id of its own (the person's, another agent's, the host's), an agent's message, a tool call */
 const USER = 0, SAID = 1, CALL = 2;
@@ -557,13 +557,17 @@ export class ChatIndex {
       const l = this.o.get(id);
       if (!l) return;
       const c = this.known(id), evs = this.reads(c, () => l.after(c.last, 500, 2 * 1024 * 1024));
+      // (numbers at its end that the log has no event for)
+      if (!evs.length && l.last > c.last && l.gaps?.().some(([a, b]) => a <= c.last + 1 && b >= l.last)) { c.last = l.last; break; }
       if (!evs.length) { if (l.last > c.last) this.reads(c, () => { throw new Error("its end is missing"); }); break; }
       let since = performance.now(), size = 0;
       const breathe = async () => { await rest(REST_MS); since = performance.now(); };
       for (const e of evs) {
         // (removed, or read as it was logged, while this rested)
         if (this.chats.get(id) !== c || !this.db) return;
-        if (e.seq !== c.last + 1) { if (e.seq <= c.last) continue; this.reads(c, () => { throw new Error(`event ${c.last + 1} is missing`); }); }
+        if (e.seq <= c.last) continue;
+        // (numbers that the log has no event for)
+        if (e.seq !== c.last + 1 && !l.gaps?.().some(([a, b]) => a <= c.last + 1 && b >= e.seq - 1)) this.reads(c, () => { throw new Error(`event ${c.last + 1} is missing`); });
         this.take(c, e);
         c.bad = null;
         if ((size += sizeOf(e)) > 1 << 17) { size = 0; while (this.docs()) await breathe(); }
