@@ -665,16 +665,19 @@ const NON_DESCRIPTOR = new WeakMap<any, any>();
 export function dunderFn(f: any): any {
   if (bindsAsDunder(f)) return f;
   let w = NON_DESCRIPTOR.get(f);
-  if (w === undefined) {
-    w = (self: any, ...args: any[]) => callObj(callSlot(f, self), args);
-    w.$kw = (pos: any[], names: string[], values: any[]) => callKw(callSlot(f, pos[0]), pos.slice(1), names, values);
-    w.$kwPos = true;
-    NON_DESCRIPTOR.set(f, w);
-  }
+  if (w === undefined) NON_DESCRIPTOR.set(f, (w = slotCaller(f)));
   return w;
 }
-// dunderFn for a lookup's result that may be absent or not a function
-export const dunderOf = (f: any): any => (typeof f === "function" ? dunderFn(f) : f);
+// f(self, ...args) for an f that callSlot binds first
+function slotCaller(f: any): any {
+  const w: any = (self: any, ...args: any[]) => callObj(callSlot(f, self), args);
+  w.$kw = (pos: any[], names: string[], values: any[]) => callKw(callSlot(f, pos[0]), pos.slice(1), names, values);
+  w.$kwPos = true;
+  return w;
+}
+// dunderFn for a lookup's result that may be absent (undefined) or not a function: a staticmethod, a classmethod, a
+// property or a callable object is bound as Python binds it, and None or a number ends in "... is not callable"
+export const dunderOf = (f: any): any => (typeof f === "function" ? dunderFn(f) : f === undefined ? f : slotCaller(f));
 
 // A call with this many positional arguments or more is never spread into a
 // JS call: V8 puts spread arguments on the stack, so f(*xs) of a few hundred
@@ -992,10 +995,9 @@ function descrGet(d: any, o: any, t: PyType): any {
 // __getattr__(o, name); with a default (getattr(o, name, dflt)) an
 // AttributeError from it gives the default, as in CPython.
 function callGetattrHook(gf: any, o: any, name: string, dflt: any): any {
-  if (typeof gf === "function") gf = dunderFn(gf);
-  if (dflt === undefined) return gf(o, name);
+  if (dflt === undefined) return attrHookCall(gf, o, typeOf(o), name);
   try {
-    return gf(o, name);
+    return attrHookCall(gf, o, typeOf(o), name);
   } catch (e) {
     if (!isinstance(e, T.AttributeError)) throw e;
     return dflt;
@@ -1018,7 +1020,7 @@ export function getattr(o: any, key: any, dflt?: any): any {
       const gf = lookupType(meta, "__getattr__");
       if (own || gf !== undefined) {
         try {
-          return own ? metaHookCall(ga, o, meta, hookKey(ga, key, name)) : typeGetattr(o, name);
+          return own ? attrHookCall(ga, o, meta, hookKey(ga, key, name)) : typeGetattr(o, name);
         } catch (e) {
           if (!isinstance(e, T.AttributeError)) throw e;
           if (gf === undefined) {
@@ -1027,7 +1029,7 @@ export function getattr(o: any, key: any, dflt?: any): any {
           }
         }
         try {
-          return metaHookCall(gf, o, meta, hookKey(gf, key, name));
+          return attrHookCall(gf, o, meta, hookKey(gf, key, name));
         } catch (e) {
           if (dflt === undefined || !isinstance(e, T.AttributeError)) throw e;
           return dflt;
@@ -1038,11 +1040,10 @@ export function getattr(o: any, key: any, dflt?: any): any {
   }
   const t = typeOf(o);
   if (t.$customGet) {
-    const raw = lookupType(t, "__getattribute__");
-    const ga = dunderOf(raw);
+    const ga = lookupType(t, "__getattribute__");
     if (ga !== undefined) {
       try {
-        return ga(o, hookKey(raw, key, name));
+        return attrHookCall(ga, o, t, hookKey(ga, key, name));
       } catch (e) {
         if (!isinstance(e, T.AttributeError)) throw e;
         const gf = lookupType(t, "__getattr__");
@@ -1194,13 +1195,13 @@ function descrGetOrGetattr(d: any, o: any, t: PyType, name: string): any {
   }
 }
 
-// (a metaclass's hook called as CPython's call_attribute: a function with
-// the class, a descriptor bound through its __get__, another callable with
-// the name alone)
-function metaHookCall(f: any, cls: any, meta: any, name: string): any {
-  if (typeof f === "function" && bindsAsDunder(f)) return f(cls, name);
+// (__getattribute__ or __getattr__, found on o's type t, called for the attribute name: a function with o and the
+// name; an object whose type has a __get__ (a staticmethod, a classmethod, a property) is bound by it to o and t,
+// then called with the name; any other object is called with the name alone.  o may be a class and t its metaclass)
+function attrHookCall(f: any, o: any, t: any, name: string): any {
+  if (typeof f === "function" && bindsAsDunder(f)) return f(o, name);
   const get = lookupType(typeOf(f), "__get__");
-  return get !== undefined ? callObj(callDescrGet(get, f, cls, meta), [name]) : callObj(f, [name]);
+  return callObj(get !== undefined ? callDescrGet(get, f, o, t) : f, [name]);
 }
 export function typeGetattr(cls: PyType, name: string, dflt?: any): any {
   const meta = (cls as any).$meta ?? T.type;
@@ -1468,7 +1469,7 @@ export function delattr(o: any, key: any): void {
   }
   const t = typeOf(o);
   const dl = lookupType(t, "__delattr__");
-  if (dl !== undefined && dl.$genericDelattr !== true) {
+  if (dl !== undefined && dl?.$genericDelattr !== true) {
     callSpecial(dl, o, t, [key]);
     return;
   }
