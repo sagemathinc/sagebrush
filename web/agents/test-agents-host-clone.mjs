@@ -512,8 +512,9 @@ try {
   off = { code: -32601, message: "no" }; await click(`${dlg} .primary`);
   ok("HC-late", await seen(`/Not cloned: update Sagebrush on lab box to clone agents there\\./.test(${text(dlg)})`), "an older host in its place meanwhile: said to update it");
   await click(`${dlg} .row button`);
-  // (no answer: nothing asked over and over. The page's ten-second timers are held here, and run by hand)
-  await ev(`(() => { const t = window.setTimeout; window.held = []; window.heldBack = () => { window.setTimeout = t; }; window.setTimeout = (f, ms, ...a) => ms === 10000 ? (held.push(f), t(() => {}, 0)) : t(f, ms, ...a); return true; })()`);
+  // (no answer: nothing asked over and over. The timer of the next try is held here, and run by hand; other timers of ten seconds,
+  //  the time a call has for its answer among them, are left alone)
+  await ev(`(() => { const t = window.setTimeout; window.held = []; window.heldBack = () => { window.setTimeout = t; }; window.setTimeout = (f, ms, ...a) => ms === 10000 && /\\.retry\\s*=/.test(String(f)) ? (held.push(f), t(() => {}, 0)) : t(f, ms, ...a); return true; })()`);
   off = null; reqs = [reqOf("c7777abcd")]; const get0 = at["clone.get"], list1 = at["clone.list"]; let lists1 = 0; asked.length = 0;
   const gets = () => asked.filter(([m]) => m === "get").length, quiet = async () => { for (let n = -1; n !== gets() + lists1;) { n = gets() + lists1; await sleep(1500); } };
   at["clone.get"] = () => { asked.push(["get"]); return { error: { code: -32603, message: "the host couldn't" } }; };
