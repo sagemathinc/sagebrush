@@ -51,6 +51,7 @@ ok([null, "", "javascript:alert(1)", "http://[bad"].every((l) => /doesn't name.*
   let code = 307, loc = "";
   const open = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 0, async fetch(q) { hits.push(q.method); await q.text(); return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"error":{"message":"bodytoken-3333')); } }), { status: code, headers: { location: loc } }); } });
   const from = `http://127.0.0.1:${open.port}/pathtoken-1111/v1`, soon = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r("still waiting"), 3000))]);
+  // (looked for outside the address that's named: its port is any number, 33337 too)
   const secret = /pathtoken|loctoken|bodytoken|1111|2222|3333|user|pass|xq-Test/;
   for (const e of ends) for (code of [301, 302, 303, 307, 308]) {
     const host = e.url.host;
@@ -59,7 +60,7 @@ ok([null, "", "javascript:alert(1)", "http://[bad"].every((l) => /doesn't name.*
       hits.length = 0;
       const r = await soon(runAgentPi(piOpenAI({ base: from, key: () => KEY, model: "m", openrouter }), { call: async () => ({ text: "" }) }, "a private question", { maxSteps: 5, maxTokens: 1000, signal: new AbortController().signal, system: "S", specs: [] }));
       const why = r.errors?.join("\n") ?? "";
-      ok(r.stop === "error" && hits.length === 1 && got.length === 0 && why.includes(`http://${host}. `) && !secret.test(why), `${code} to ${host}${openrouter ? ", OpenRouter" : ""}: ends at once, one request here, none there, and only the origin is said`, [r, hits, got]);
+      ok(r.stop === "error" && hits.length === 1 && got.length === 0 && why.includes(`http://${host}. `) && !secret.test(why.replaceAll(`http://${host}`, "")), `${code} to ${host}${openrouter ? ", OpenRouter" : ""}: ends at once, one request here, none there, and only the origin is said`, [r, hits, got]);
     }
     for (const ms of [null, 2000]) {
       hits.length = 0;

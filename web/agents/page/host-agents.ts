@@ -85,6 +85,7 @@ import { hostState, needsUpdate, stateMark, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostsAs } from "../at-menu";
 import { hostPast } from "./host-past";
+import { KEEP_TYPED } from "./keep-typed";
 
 /** The pinned chats. "new": pinned here since the account's list was looked at (hostlink/account-local.ts). */
 type Pinned = Record<string, true | "new">;
@@ -1581,8 +1582,8 @@ function remote(id: string): RemoteChat | null {
       const l = hostOf(id);
       // (not connected: nothing here can stop it or go on in it)
       if (l && away(l)) return false;
-      // (the host says whether a turn runs; till it's been asked, the chat's last turn)
-      return l?.link.client && l.listed ? !!summaryOf(id)?.running : !!(l?.chats.thread(id) && runningTurn(l.chats.thread(id)!));
+      // (the host says whether a turn runs, by its list or the chat's log; till it's been asked, the chat's last turn)
+      return l?.link.client && l.listed ? l.chats.runs(id) : !!(l?.chats.thread(id) && runningTurn(l.chats.thread(id)!));
     },
     submit: (text, mode) => submit(id, text, mode),
     interrupt() { const l = hostOf(id), turn = l?.chats.turnIn(id); if (l) void ensure(l).then(async (ok) => { const e = ok ? await l.chats.interrupt(id, turn) : null; if (e) toast(e, 4000); else if (ok) for (const f of hooks.stopped) f(id); }); },
@@ -2598,6 +2599,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") changed(); if (e.key === HOST_NEW && begun) yielded(); });
   // (the page goes while a message is on its way: whether the host has it isn't known, so it's in its chat's box after)
   window.addEventListener("pagehide", () => { keepDrafts(true); if (hostsHidden()) { if (begun) keepSent(); return; } keepSent(); keepNow(); keepMarks(); });
+  window.addEventListener(KEEP_TYPED, () => { keepDrafts(true); if (!hostsHidden()) keepNow(); });
   // (also as it's shown again after a while in the browser's memory, where it heard nothing)
   window.addEventListener("storage", (e) => { if (e.key === HOST_SENT) hearSent(); });
   window.addEventListener("pageshow", (e) => { if (e.persisted) { hearSent(); dropMarks(page); } });

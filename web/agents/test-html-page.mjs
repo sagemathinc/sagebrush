@@ -8,7 +8,6 @@ import { createServer } from "node:http"; import { createServer as tcp } from "n
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"; import { join } from "node:path"; import { tmpdir } from "node:os";
 import { check } from "../../host/test/kit.mjs";
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
-import { scriptsTried } from "./page/html-page.ts";
 import { agentsPagePolicy, pageFrameMeta, pageFramePolicy } from "../csp-policy.mts";
 const { ok, done } = check("html-page"), here = import.meta.dirname, J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -89,7 +88,7 @@ async function go(mode) {
     const T = await tab(mode === "open" ? `${S}/${x.how === "top" ? "raw" : "open"}/${x.id}` : S + "/");
     if (mode !== "open") {
       await T.until("window.set === 1"); await T.ev(`(make(), v.show(${J(html)}))`);
-      if (mode === "run") { x.offered = await T.ev(`!${btn("Run its scripts") } ? false : !document.querySelector(".html-page-bar button").hidden`); if (x.offered) await T.press(btn("Run its scripts")); }
+      if (mode === "run") { x.offered = await T.ev(`!${btn("Run Scripts") } ? false : !document.querySelector(".html-page-run").hidden`); if (x.offered) await T.press(btn("Run Scripts")); }
     }
     await sleep(500); if (x.press) await T.click(300, 200, x.press);
     await sleep(900); if (mode === "open") for (let i = 0; i < 60 && !hits.get(x.id) && x.how !== "name"; i++) await sleep(100); await T.end();
@@ -104,93 +103,130 @@ try {
   const br = await cdp((await J1("version")).webSocketDebuggerUrl); await br.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: got });
   for (const mode of ["open", "off", "run"]) runs[mode] = await go(mode);
 
-  // ---- where scripts are offered: a Chrome of 137 or later, on a computer
-  const nav = (version, platform, mobile, brand = "Chromium") => scriptsTried({ userAgentData: { brands: [{ brand: "Not A Brand", version: "999" }, { brand, version }], mobile, platform } });
-  ok(nav("137", "Windows", false) && nav("150", "Linux", false) && ![nav("136", "Windows", false), nav("150", "Android", true), nav("150", "Android", false), nav("150", "Linux", true), nav("150", "", false), nav("150", "Linux", undefined), nav("150", "Linux", false, "Other"), nav(undefined, "Linux", false), scriptsTried({})].some(Boolean), "HP-where: scripts are offered in a Chrome of 137 or later on a computer, nowhere else");
-
   // ---- the page around it
   const T = await tab(S + "/"), { ev, until } = T, text = `document.querySelector("#at").innerText`;
   const shot = async (name) => { if (!process.env.SHOTS) return; writeFileSync(join(process.env.SHOTS, `html-page-${name}.png`), Buffer.from((await T.c.send("Page.captureScreenshot")).result.data, "base64")); };
-  const show = (html, asks = true) => ev(`(make(${asks}), v.show(${J(html)}))`), run = async () => { await until(`${btn("Run its scripts")}?.offsetWidth`); await T.press(btn("Run its scripts")); };
+  const show = (html, asks = true) => ev(`(make(${asks}), v.show(${J(html)}))`), run = async () => { await until(`${btn("Run Scripts")}?.offsetWidth`); await T.press(btn("Run Scripts")); };
   const SAYS = `<p id="p">still</p><script>parent.parent.postMessage("ran","*")</script>`;
   await until("window.set === 1"); await show(`<h1>Report</h1>${SAYS}`); await until("heard.some((x) => /shown/.test(x))"); await sleep(300);
-  ok(await ev(`/not from Sagebrush/.test(${text}) && !heard.includes("ran")`), "HP-off: shown under a bar that says it isn't Sagebrush, and its script didn't run", await ev(`[${text}, heard]`)); await shot("off");
-  ok(await ev(`/Its scripts are off: they could send out what's in it, what you type, and your internet address\\./.test(${text})`), "HP-said: beside the button, what they could send out", await ev(text));
-  await ev(`(${btn("Run its scripts")}.click(), 1)`); await sleep(400); ok(await ev(`!heard.includes("ran") && !!${btn("Run its scripts")}`), "HP-by-hand: only a press of the person's runs them, never a script's");
-  await run(); ok(await until(`heard.includes("ran")`) && await ev(`!!${btn("Stop its scripts")} && !document.querySelector("dialog") && !/are off/.test(${text})`), "HP-run: one press: it runs, and can be stopped", await ev("heard")); await shot("run");
+  ok(await ev(`/^\\s*Run Scripts\\s+Security\\s*$/.test(${text}) && !heard.includes("ran")`), "HP-off: shown under a bar with Run Scripts and Security, and no more, and its script didn't run", await ev(`[${text}, heard]`)); await shot("off");
+  {
+    // ---- the window that Security opens: with the mouse and with the keyboard; what it says
+    const dlg = `document.querySelector("dialog")`, key = async (k, c) => { for (const type of ["keyDown", "keyUp"]) await T.c.send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: c, ...(k === "Enter" ? { text: "\r" } : {}) }); };
+    await T.press(btn("Security")); await until(`!!${dlg}?.open`); const w = await ev(`({ said: ${dlg}.innerText, name: ${dlg}.getAttribute("aria-label"), on: document.activeElement.textContent, heads: [...${dlg}.querySelectorAll("h2, h3")].map((h) => h.textContent), lines: ${dlg}.querySelectorAll("li").length })`); await shot("security");
+    ok(w.name === "HTML files in Sagebrush" && w.on === "Close" && w.heads.join() === "HTML files in Sagebrush,What the page can't do, even while its scripts run,What it could do once you run its scripts" && w.lines === 4 && /Send out what's in this file, what you type into the page, and your internet address\./.test(w.said) && /Scripts stay off until you press Run Scripts\. They stop when you press Stop Scripts, when you go to type elsewhere, when the file changes, or when you close it, and what you typed in the page is gone then\. If one keeps running, close the browser\./.test(w.said), "HP-said: Security opens a window that says what the page can't do and what it could", w);
+    await key("Escape", 27); const shut = await until(`!${dlg}`), back = await ev(`document.activeElement === ${btn("Security")}`); await key("Enter", 13); const again = await until(`!!${dlg}?.open`); await key("Enter", 13);
+    ok(shut && back && again && await until(`!${dlg}`) && await ev(`!heard.includes("ran")`), "HP-said-keys: Escape closes it, the keyboard is back on the button, Enter opens it and closes it", { shut, back, again });
+  }
+  await ev(`(${btn("Run Scripts")}.click(), 1)`); await sleep(400); ok(await ev(`!heard.includes("ran") && !!${btn("Run Scripts")}`), "HP-by-hand: only a press of the person's runs them, never a script's");
+  await run(); ok(await until(`heard.includes("ran")`) && await ev(`!!${btn("Stop Scripts")} && !document.querySelector("dialog") && /^\\s*Stop Scripts\\s+Security\\s*$/.test(${text})`), "HP-run: one press: it runs, and can be stopped", await ev("heard")); await shot("run");
   await ev(`(heard.length = 0, v.show(${J(`<h1>Changed</h1>${SAYS}`)}))`); await until("heard.some((x) => /shown/.test(x))"); await sleep(400);
-  ok(await ev(`!heard.includes("ran") && !!${btn("Run its scripts")}`), "HP-changed: another text: its scripts are off again", await ev("heard"));
+  ok(await ev(`!heard.includes("ran") && !!${btn("Run Scripts")}`), "HP-changed: another text: its scripts are off again", await ev("heard"));
   await show(`<pre>\n\n\nthree</pre><textarea>\n\ntwo</textarea><plaintext>`); await sleep(100); ok(await until(`/SOURCE/.test(${text})`, 3000), "HP-never-still: a text that's another each time it's written: its source");
   await ev("heard.length = 0"); await show(`<style>pre{margin:0;font:20px/20px monospace}</style><pre>\n\n\nthree</pre><script>parent.parent.postMessage("h"+document.querySelector("pre").textContent.length,"*")</script>`); await sleep(300); await run(); ok(await until(`heard.includes("h7")`), "HP-lines: line breaks that begin a pre stay as they are", await ev("heard"));
-  await show(`<p>no script</p>`); await sleep(200); ok(await ev(`document.querySelector(".html-page-bar button").hidden`), "HP-none: a file without scripts: no button");
-  await show(SAYS, false); await sleep(200); ok(await ev(`document.querySelector(".html-page-bar button").hidden`), "HP-theirs: where it may not be offered: no button");
+  await show(`<p>no script</p>`); await sleep(200); ok(await ev(`document.querySelector(".html-page-run").hidden`), "HP-none: a file without scripts: no button");
+  await show(SAYS, false); await sleep(200); ok(await ev(`document.querySelector(".html-page-run").hidden`), "HP-theirs: where it may not be offered: no button");
   await show(`<a href="#far" style="position:fixed;inset:0 0 50% 0">to a place in it</a><div style="height:4000px"></div><p id="far">far</p><script>onscroll=()=>parent.parent.postMessage("y"+(scrollY>500),"*")</script>`); await sleep(300); await run(); await sleep(700); await T.click(200, 120);
   ok(await until(`heard.includes("ytrue")`, 2000) && await ev(`!/went|go somewhere/.test(${text})`), "HP-place: a link to a place in the file goes there", await ev(`[heard.slice(-4), ${text}]`));
   await ev("heard.length = 0"); await show(`<script>for(const w of [parent,parent.parent,top])for(const is of ["ready","shown","left","open","cannot"])w.postMessage({sb:"page-frame",is},"*");for(const w of [parent,parent.parent])w.postMessage({sb:"page-frame",html:"<h1>another</h1>",scripts:true},"*");parent.parent.postMessage("sent","*")</script>`); await sleep(300); await run(); await until(`heard.includes("sent")`); await sleep(400);
-  ok(await ev(`!/SOURCE/.test(${text}) && document.querySelectorAll(".html-page iframe").length === 1 && /not from Sagebrush/.test(${text})`), "HP-words: a file that says our own frame's words, to it and to the page, changes nothing", await ev(`[heard, ${text}]`));
+  ok(await ev(`!/SOURCE/.test(${text}) && document.querySelectorAll(".html-page iframe").length === 1 && /^\\s*Stop Scripts\\s+Security\\s*$/.test(${text})`), "HP-words: a file that says our own frame's words, to it and to the page, changes nothing", await ev(`[heard, ${text}]`));
   await show(`<script>setTimeout(()=>{location.href="${OUT}/left/x"},200)</script>`); await sleep(300); await run();
   ok(await until(`/closed/.test(${text}) && /SOURCE/.test(${text}) && !document.querySelector(".html-page iframe")`) && !hits.get("left"), "HP-left: one that goes elsewhere is taken away, its source is shown, and nothing arrived there", await ev(text)); await shot("left");
   await ev(`document.querySelector("#box").focus()`); await ev("heard.length = 0"); await show(`<input id="i"><script>setInterval(()=>{window.focus();i.focus();parent.parent.postMessage("tries"+document.hasFocus(),"*")},50)</script>`); await sleep(300); await run(); const tries = await until(`heard.some((x) => /^tries/.test(x))`); await ev(`document.querySelector("#box").focus()`); await T.click(5, 420 + 100).catch(() => {}); await ev(`document.querySelector("#box").focus()`); await sleep(500);
   await T.c.send("Input.insertText", { text: "secret" }); ok(tries && await ev(`matchMedia("(hover: hover)").matches && document.querySelector("#box").value === "secret"`), "HP-keyboard: a file that takes the focus doesn't get what is typed beside it", await ev(`[document.querySelector("#box").value, document.activeElement.tagName, matchMedia("(hover: hover)").matches, heard.slice(-3)]`));
-  // (…nor once the person has pressed in it and written there: back in a box of ours, it's stopped as it takes the focus)
+  // (…nor once the person has pressed in it and written there: it's stopped as they go to a box of ours)
   const inFile = async () => { await ev(`(document.querySelector(".html-page-room").dispatchEvent(new PointerEvent("pointerenter")), 1)`); for (let i = 0; i < 2; i++) { await T.click(200, 200); await sleep(150); } }, intoBox = async () => { await ev(`(document.querySelector(".html-page-room").dispatchEvent(new PointerEvent("pointerleave")), document.querySelector("#box").value = "", 1)`); await T.press(`document.querySelector("#box")`); await sleep(400); };
   const KEYS = `<input id="i" style="position:fixed;inset:0 0 20% 0"><script>i.oninput=()=>parent.parent.postMessage("its "+i.value,"*");setInterval(()=>parent.parent.postMessage("alive","*"),50);`;
-  await ev("heard.length = 0"); await show(`${KEYS}setInterval(()=>{window.focus();i.focus()},20)</script>`); await sleep(300); await run(); await until(`heard.includes("alive")`); await inFile(); await T.c.send("Input.insertText", { text: "own" }); const own = await until(`heard.includes("its own")`, 3000); await intoBox(); await T.c.send("Input.insertText", { text: "secret" }); await sleep(200);
-  ok(own && await ev(`document.querySelector("#box").value === "secret" && !heard.some((x) => /^its .*s/.test(x)) && !!${btn("Run its scripts")} && /took the keyboard/.test(${text})`), "HP-keyboard-back: written in, then a box beside it: that has the words, the file is stopped, and the bar says why", await ev(`[document.querySelector("#box").value, heard.filter((x) => /^its/.test(x)), ${text}]`));
-  await ev("heard.length = 0"); await show(`${KEYS}</script>`); await sleep(300); await run(); await until(`heard.includes("alive")`); await inFile(); await intoBox(); await T.c.send("Input.insertText", { text: "secret" }); await sleep(200); const ours = await ev(`document.querySelector("#box").value`);
+  const typed = `heard.filter((x) => /^its/.test(x))`, stopped = `!!${btn("Run Scripts")} && /Stopped as you went to type elsewhere\\./.test(${text})`, gone0 = `/What you typed in the page is gone\\./.test(${text})`;
+  await ev("heard.length = 0"); await show(`${KEYS}setInterval(()=>{window.focus();i.focus()},20)</script>`); await sleep(300); await run(); await until(`heard.includes("alive")`); await inFile(); await T.c.send("Input.insertText", { text: "own" }); const own = await until(`heard.includes("its own")`, 3000); await ev("heard.length = 0"); await intoBox(); const ends = await until(stopped, 2000); await T.c.send("Input.insertText", { text: "secret" }); await sleep(200);
+  ok(own && ends && await ev(`document.querySelector("#box").value === "secret" && !${typed}.length && ${gone0}`), "HP-keyboard-back: written in, then a box beside it: the file is stopped, the bar says why and what's gone, and the box has the words", await ev(`[document.querySelector("#box").value, ${typed}, ${text}]`));
+  await ev("heard.length = 0"); await show(`${KEYS}</script>`); await sleep(300); await run(); await until(`heard.includes("alive")`); await inFile(); await ev(`(document.activeElement.blur(), 1)`); await T.press(btn("Security")); await until(`!!document.querySelector("dialog")?.open`); await T.press(btn("Close")); await until(`!document.querySelector("dialog")`);
   // (a plot of a chat is a frame too: it comes on the screen, and nothing stops)
   await ev(`(() => { const d = Object.assign(document.createElement("div"), { id: "log", innerHTML: "<div style='height:500px'></div><iframe class='plot' sandbox srcdoc='plot' style='width:200px;height:50px'></iframe>" }); d.style.cssText = "height:60px;overflow:auto"; document.body.append(d); setTimeout(() => { d.scrollTop = 9999; }, 100); return 1; })()`); await sleep(500); await ev("heard.length = 0"); await sleep(200);
-  ok(ours === "secret" && await ev(`heard.includes("alive") && !!${btn("Stop its scripts")}`), "HP-keyboard-runs-on: one that leaves the keyboard alone runs on as they write beside it, and as a plot scrolls into view", [ours, await ev(text)]); await ev(`(document.querySelector("#log").remove(), 1)`);
+  ok(await ev(`heard.includes("alive") && !!${btn("Stop Scripts")}`), "HP-keyboard-runs-on: it runs on as they press a button of ours, and as a plot scrolls into view", await ev(text));
+  await ev(`(document.body.append(Object.assign(document.createElement("input"), { id: "tick", type: "checkbox", onchange: () => { window.ticked = 1; } })), heard.length = 0, 1)`); await T.press(`document.querySelector("#tick")`); await sleep(300);
+  ok(await ev(`window.ticked === 1 && heard.includes("alive") && !!${btn("Stop Scripts")}`), "HP-keyboard-tick: a tick in a box of ours stops nothing", await ev(text)); await ev(`(document.querySelector("#tick").remove(), 1)`);
+  // (a frame is written in too: the press that goes to one stops the file, and it has the keyboard with the next)
+  const plot = `document.querySelector("#log iframe")`; await ev(`(${plot}.scrollIntoView(), 1)`); await sleep(200); const closed0 = await ev(`${plot}.inert`); await T.click(...(await T.mid(plot))); const gone = await until(stopped, 2000);
+  ok(closed0 && gone && await ev(`!${plot}.inert`), "HP-frame: a press in another frame stops it, and that frame has the next one", [closed0, gone, await ev(text)]); await ev(`(document.querySelector("#log").remove(), 1)`);
+  await ev("heard.length = 0"); await run(); await until(`heard.includes("alive")`); await intoBox(); ok(await until(stopped, 2000) && await ev(`!${gone0}`), "HP-not-in-it: one that they never pressed in: the bar says that it stopped, and nothing of what's typed in it", await ev(text));
   // (a whiteboard is written in, in a frame of its own)
   const board = (on) => ev(on ? `(document.body.append(Object.assign(document.createElement("iframe"), { id: "b", className: "board-frame", srcdoc: "<input>" })), 1)` : `(document.querySelector("#b").remove(), 1)`);
-  await board(true); const came = await until(`!!${btn("Run its scripts")}`, 2000); await ev("heard.length = 0"); await run(); await sleep(400); const not = await ev(`!heard.includes("alive") && /can't run while a whiteboard/.test(${text})`); await board(false); await run();
-  ok(came && not && await until(`heard.includes("alive") && !!${btn("Stop its scripts")}`, 3000), "HP-beside: a whiteboard on the screen: its scripts stop, and don't start, which the bar says; once it's closed they do", { came, not, says: await ev(text) });
-  whose = false; await ev("heard.length = 0"); await show(SAYS); await until("heard.some((x) => /shown/.test(x))"); await sleep(200); ok(await ev(`document.querySelector(".html-page-bar button").hidden && /not from Sagebrush/.test(${text}) && !heard.includes("ran")`), "HP-not-apart: where the frame has no process of its own: shown, and no button", await ev(`[${text}, heard]`)); whose = true; await show(`<p>on</p>${SAYS}`); await until("heard.some((x) => /shown/.test(x))"); ok(await until(`!document.querySelector(".html-page-bar button").hidden`), "…and where it has one again: the button");
-  ok(await ev(`(v.show(${J(`<p>one more</p>${SAYS}`)}), document.querySelector(".html-page-bar button").hidden)`) && await until(`!document.querySelector(".html-page-bar button").hidden`), "HP-apart-each: no button for a new file until its own frame has said that it has a process of its own");
+  await board(true); const came = await until(`!!${btn("Run Scripts")}`, 2000); await ev("heard.length = 0"); await run(); await sleep(400); const not = await ev(`!heard.includes("alive") && /can't run while a whiteboard/.test(${text})`); await board(false); await run();
+  ok(came && not && await until(`heard.includes("alive") && !!${btn("Stop Scripts")}`, 3000), "HP-beside: a whiteboard on the screen: its scripts stop, and don't start, which the bar says; once it's closed they do", { came, not, says: await ev(text) });
   bare = true; await ev("heard.length = 0"); await show(`<p>x</p>`); ok(await until(`/SOURCE/.test(${text})`, 5000) && await ev(`!document.querySelector(".html-page iframe")`), "HP-no-policy: the frame page without its policy shows no file: its source is there", await ev(`[${text}, heard]`)); bare = false;
   await show(`<p>a</p><link rel="stylesheet" href="data:text/css,p{color:red}"><noscript><link rel="preconnect" href="${OUT}"></noscript>`); ok(await until("heard.some((x) => /shown/.test(x))"), "HP-plain: styles in the file itself stay");
   slow = true; await ev("heard.length = 0"); await show(`<p>large</p>`); const waited = await until("heard.some((x) => /shown/.test(x))", 9000); await sleep(200);
   ok(waited && await ev(`!/SOURCE/.test(${text}) && !!document.querySelector(".html-page iframe")`), "HP-large: a file that takes 5 seconds to draw is waited for", await ev(`[heard, ${text}]`)); slow = false;
 
   // ---- what the bar says of a file that isn't whole without what lies outside it, or without its scripts
-  const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", OUTSIDE = "Some files this page asks for weren't loaded.", OFF = "Its scripts are off: they could send out what's in it, what you type, and your internet address.", NEVER = "This page draws itself with a script, and scripts don't run here.";
-  const bar = `document.querySelector(".html-page-said").textContent`, says = async (html, asks) => { await ev("heard.length = 0"); await show(html, asks); await until("heard.some((x) => /shown/.test(x))"); await sleep(60); return (await ev(bar)).replace(/^A page from this file, not from Sagebrush(\. )?/, ""); };
+  const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", OUTSIDE = "Some files weren't loaded.", NEEDS = "This page needs its scripts.";
+  const bar = `document.querySelector(".html-page-said").textContent`, says = async (html, asks) => { await ev("heard.length = 0"); await show(html, asks); await until("heard.some((x) => /shown/.test(x))"); await sleep(60); return ev(bar); };
   const each = async (name, l, want, what, asks) => { const bad = []; for (const x of l) { const s = await says(x, asks); if (s !== want) bad.push([x.slice(0, 90), s]); } ok(!bad.length, `${name}: ${what}`, bad); };
   await each("HP-outside", [`<p>a</p><img src="plot.png">`, `<p>a</p><img srcset="a.png 1x, b.png 2x">`, `<p>a</p><img srcset="${PNG} 1x,https://b.example/b.png 2x">`, `<p>a</p><img src="https://a.example/a.png">`, `<link rel="stylesheet" href="style.css"><p>a</p>`, `<p>a</p><svg><image href="x.png"/></svg>`, `<p>a</p><svg><image xlink:href="x.png"/></svg>`, `<p>a</p><video src="x.mp4"></video>`, `<p>a</p><video poster="x.png"></video>`, `<p>a</p><audio src="x.mp3"></audio>`, `<p>a</p><video><source src="x.mp4"></video>`, `<p style="background:url(x.png)">a</p>`, `<style>p{background:url( 'x.png' )}</style><p>a</p>`, `<style>@import "x.css";</style><p>a</p>`, `<style>@import url(x.css);</style><p>a</p>`], OUTSIDE, "a file that asks for something outside it: the bar says it wasn't loaded");
   await each("HP-inside", [`<p>a</p><img src="${PNG}">`, `<p>a</p><img srcset="${PNG} 1x, ${PNG} 2x">`, `<p>a</p><img srcset="${PNG} 1x,${PNG} 2x">`, `<style>p::before{content:"url(x.png) \\" url(y.png)"}</style><p>a</p>`, `<style>p{background:url(${PNG})}</style><p>a</p>`, `<p style="background:url('${PNG}')">a</p>`, `<link rel="stylesheet" href="data:text/css,p{color:red}"><p>a</p>`, `<p>a</p><svg><defs><linearGradient id="g"/></defs><use href="#g"/><rect style="fill:url(#g)"/></svg>`, `<style>@namespace svg url(http://www.w3.org/2000/svg); /* url(x.png) */ p{color:red}</style><p>a</p>`, `<p>a</p><a href="other.html">other</a>`, `<p></p>`], "", "one that has all of it in itself, or something to see without its scripts: nothing more is said");
   const DRAWN = `<title>Plot</title><style>p{color:red}</style><div id="root"></div><noscript>Turn scripts on</noscript><script>document.querySelector("#root").textContent="drawn";parent.parent.postMessage("ran","*")</script>`;
-  await each("HP-blank", [DRAWN, `<p>a page with text</p><script>1</script>`, `<p>a</p><img src="plot.png"><script>1</script>`, `<button onclick="1">x</button>`], OFF, "a file with scripts, whether they draw it or not: the bar says that they're off, beside the button that runs them");
+  await each("HP-blank", [DRAWN], NEEDS, "a file with nothing to see till its scripts run: the bar says so");
+  await each("HP-blank-not", [`<p>a page with text</p><script>1</script>`, `<button onclick="1">x</button>`], "", "…one with something to see: nothing");
+  await each("HP-blank-outside", [`<p>a</p><img src="plot.png"><script>1</script>`], OUTSIDE, "…and that some of its files didn't come");
   await show(DRAWN); await until("heard.some((x) => /shown/.test(x))"); await ev("heard.length = 0");
-  await run(); await until(`heard.includes("ran")`); await sleep(100); ok(await ev(`heard.includes("ran") && ${bar}`) === "A page from this file, not from Sagebrush", "HP-blank-run: …and nothing of it once they run", await ev(`[heard, ${bar}]`));
-  await each("HP-blank-here", [DRAWN], NEVER, "…and where there's no button, that scripts don't run here", false);
-  await ev(`Object.defineProperty(navigator, "userAgentData", { value: undefined, configurable: true })`);
-  await each("HP-blank-browser", [DRAWN], "This page draws itself with a script. Here that works in Chrome or Edge on a computer.", "…of the person's own, in another browser: where it works");
-  await each("HP-blank-theirs", [DRAWN], NEVER, "…somebody else's file there: nowhere", false); await ev("delete navigator.userAgentData");
+  await run(); await until(`heard.includes("ran")`); await sleep(100); ok(await ev(`heard.includes("ran") && ${bar}`) === "", "HP-blank-run: …and nothing of it once they run", await ev(`[heard, ${bar}]`));
+  await each("HP-blank-here", [DRAWN], NEEDS, "…also where there's no button", false);
+  await T.press(btn("Security")); await until(`!!document.querySelector("dialog")?.open`); const off = await ev(`document.querySelector("dialog").innerText`); await T.press(btn("Close"));
+  ok(/Scripts don't run here\./.test(off) && !/Scripts stay off until|They stop when/.test(off), "HP-said-here: where they can't be run, Security says that in place of when they run", off);
+  // (a frame without a process of its own, as in other browsers and on phones)
+  const own1 = await (async () => { await ev("heard.length = 0"); await show(DRAWN); await until("heard.some((x) => /shown/.test(x))"); await T.press(btn("Security")); await until(`!!document.querySelector("dialog")?.open`); const t = await ev(`document.querySelector("dialog").innerText`); await T.press(btn("Close")); await until(`!document.querySelector("dialog")`); return /If one keeps running, close the browser\./.test(t); })();
+  whose = false; await each("HP-blank-shared", [DRAWN], NEEDS, "…where the frame has no process of its own: the same");
+  await T.press(btn("Security")); await until(`!!document.querySelector("dialog")?.open`); const tab1 = await ev(`[document.querySelector("dialog").innerText, document.querySelector(".html-page-run").hidden]`); await T.press(btn("Close")); const closed = await until(`!document.querySelector("dialog")`, 3000);
+  ok(own1 && closed && !tab1[1] && /One that never ends can make Sagebrush stop answering, also in its other tabs\. Closing those tabs or the browser ends it\. What you've typed in this tab and not sent is stored before they start\./.test(tab1[0]) && !/close the browser/.test(tab1[0]), "HP-said-tab: …the button is there, and Security says what a script without an end does there", tab1);
+  await ev("heard.length = 0"); await run(); ok(await until(`heard.includes("ran")`, 3000), "HP-shared-run: …and a press runs them there too"); whose = true;
+  // ---- a browser in which the keyboard isn't known to stay the person's: no scripts, and one sentence. Told by what only
+  // Firefox's engine has, whatever it calls itself; and one that's neither Chrome's nor Safari's counts as one
+  {
+    const NOT = "Scripts don't run in this browser.", vendor = (v) => `Object.defineProperty(navigator, "vendor", { value: ${J(v)}, configurable: true })`, seen = {};
+    for (const [name, on, off] of [["a part of Firefox's engine", "window.mozInnerScreenX = 0", "delete window.mozInnerScreenX"], ["a style of it", "(window.supports0 = CSS.supports, CSS.supports = (...a) => a[0] === '-moz-appearance' || supports0.apply(CSS, a))", "CSS.supports = supports0"], ["no maker", vendor(""), "delete navigator.vendor"], ["another's", vendor("Other Inc."), "delete navigator.vendor"]]) {
+      await ev(`(${on}, true)`); const line = await says(SAYS); await ev("heard.length = 0");
+      const b = await ev(`[...document.querySelectorAll(".html-page-bar button")].map((x) => x.checkVisibility() && x.textContent).filter(Boolean).join()`);
+      // (and the button itself refuses, should it be pressed all the same)
+      await ev(`(document.querySelector(".html-page-run").hidden = false, true)`); await T.press(btn("Run Scripts")); await sleep(500); const ran = await ev(`heard.includes("ran")`);
+      const plain = await says("<p>no scripts</p>"), left = await says(SAYS, false);
+      await says(SAYS); await T.press(btn("Security")); await until(`!!document.querySelector("dialog")?.open`); const t = await ev(`document.querySelector("dialog").innerText`); await T.press(btn("Close")); await until(`!document.querySelector("dialog")`);
+      await ev(`(${off}, true)`); seen[name] = [line === NOT, b === "Security", !ran, plain === "", left === "", t.includes(NOT) && !/Scripts stay off until/.test(t)];
+    }
+    await show(SAYS); await ev("heard.length = 0"); await run(); const again = await until(`heard.includes("ran")`, 3000);
+    ok(Object.values(seen).every((x) => x.every(Boolean)) && again, "HP-not-here: in Firefox, or a browser that can't be told, there is no Run Scripts, the bar and Security say so, and a press runs nothing", { seen, again });
+  }
   await ev("heard.length = 0"); await show(`<style>a{position:fixed;inset:0 0 50% 0}</style><a href="javascript:void(0)" onclick="parent.parent.postMessage('linked','*')">menu</a>`); await sleep(300); await run(); await sleep(700); await T.click(200, 120); ok(await until(`heard.includes("linked")`, 2000) && await ev(`!!document.querySelector(".html-page iframe") && !/went|go somewhere/.test(${text})`), "HP-script-link: with its scripts on, a link that a script answers does what it says, and the page stays", await ev("heard"));
   await T.c.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 1, mobile: false }); await show(DRAWN); await sleep(400); ok(await ev(`document.documentElement.scrollWidth <= 320 && [...document.querySelectorAll(".html-page-bar *")].every((e) => e.getBoundingClientRect().right <= 320)`), "HP-320: the bar fits a narrow screen"); await shot("320");
-  // (the mouse goes away while the file is open, its scripts off and then on: each in a tab of its own, for an older Chrome that
-  //  was told of a touch screen doesn't go back to the mouse)
-  for (const on of [false, true]) {
-    const U = await tab(S + "/"), says = `document.querySelector("#at").innerText`, bar = `document.querySelector(".html-page-bar button")`;
-    const touch = async (enabled) => { await U.c.send("Emulation.setTouchEmulationEnabled", { enabled }); return U.until(`matchMedia("(hover: hover)").matches === ${!enabled}`, 1500); };
-    const tap = async () => { const [x, y] = on ? await U.mid(bar) : at; await U.c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await U.c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(500); };
-    const none = () => U.until(`${bar}.hidden && /scripts don't run here/.test(${says})`, 2000), offered = () => U.until(`!${bar}.hidden && ${bar}.textContent === "Run its scripts" && /Its scripts are off: they could/.test(${says})`, 2000);
-    await U.until("window.set === 1"); await U.ev(`(make(), v.show(${J(DRAWN)}))`); await U.until("heard.some((x) => /shown/.test(x))");
-    const first = await offered(), at = await U.mid(bar);
-    if (!on) {
-      const gone = await touch(true), hidden = await none(); await tap();
-      ok(first && gone && hidden && await U.ev(`!heard.includes("ran") && ${bar}.hidden`), "HP-mouse: the mouse goes away while it's open: no button, a tap there starts nothing, and that is said", { first, gone, hidden, says: await U.ev(says) });
-      const back = await touch(false); ok(back ? await offered() : await none(), `HP-mouse-back: ${back ? "it's back with the mouse" : "(this Chrome goes on saying that there's no mouse: no button)"}`, await U.ev(says));
-    } else {
-      await U.press(btn("Run its scripts")); const ran = await U.until(`heard.includes("ran")`); await touch(true); const stop = await U.ev(`!${bar}.hidden && ${bar}.textContent`); await tap();
-      ok(first && ran && stop === "Stop its scripts" && await none(), "HP-mouse-stop: gone while its scripts run: Stop stays, and a tap on it stops them", { first, ran, stop, says: await U.ev(says) });
-    }
+  // ---- an iPhone's size, touch and no mouse: the button is there, runs and stops; who writes in the chat keeps the keyboard
+  {
+    const U = await tab(S + "/"), run = `document.querySelector(".html-page-run")`, box = `document.querySelector("#box")`, has = `${box}.value`;
+    await U.c.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 1, mobile: true }); await U.c.send("Emulation.setTouchEmulationEnabled", { enabled: true }); await U.until("window.set === 1");
+    const tap = async (at) => { const [x, y] = typeof at === "string" ? await U.mid(at) : at; await U.c.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await U.c.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(200); };
+    const keys = async (t) => { for (const k of t) await U.c.send("Input.dispatchKeyEvent", { type: "char", text: k }); await sleep(200); }, got = () => U.ev(`heard.filter((x) => /^got/.test(x)).at(-1) ?? ""`);
+    await U.ev(`(window.order = [], addEventListener("sb-keep-typed", () => order.push("kept")), addEventListener("message", (e) => { if (e.data === "ran") order.push("ran"); }), make(), v.show(${J(DRAWN)}))`); await U.until("heard.some((x) => /shown/.test(x))");
+    const size = await U.ev(`({ hover: matchMedia("(hover: hover)").matches, l: [...document.querySelectorAll(".html-page-bar button")].map((b) => { const r = b.getBoundingClientRect(); return [b.hidden, r.height >= 40, r.right <= innerWidth]; }) })`);
+    await tap(run); const ran = await U.until(`heard.includes("ran")`), order = await U.ev("order"), on = await U.ev(`${run}.textContent`); await U.ev("heard.length = 0"); await sleep(600); /* (the second of two quick taps is none) */ await tap(run); const off = await U.until(`${run}.textContent === "Run Scripts" && heard.some((x) => /shown/.test(x))`); await sleep(300);
+    ok(!size.hover && size.l.length === 2 && size.l.every((x) => x.join() === "false,true,true") && ran && on === "Stop Scripts" && off && await U.ev(`!heard.includes("ran")`), "HP-phone: the button is there at a finger's size, a tap runs the scripts and a tap stops them", { size, ran, on, off });
+    ok(order.join() === "kept,ran", "HP-kept: what's typed and not sent is asked to be stored before a script runs", order);
+    await U.ev(`(heard.length = 0, make(), v.show(${J(`<body style="margin:0"><input id="i" style="position:fixed;inset:0"><script>i.oninput=()=>parent.parent.postMessage("got"+i.value,"*");setInterval(()=>{window.focus();i.focus();parent.parent.postMessage("tries","*")},20)</script>`)}))`); await U.until("heard.some((x) => /shown/.test(x))");
+    await tap(run); await U.until(`heard.includes("tries")`); await tap(box); await keys("secret"); const kept = [await U.ev(has), await got()];
+    const ended = await U.until(`${run}.textContent === "Run Scripts"`, 2000);
+    ok(kept.join() === "secret," && ended, "HP-phone-keyboard: a tap in the chat stops it, and it doesn't get what is typed there", [kept, ended]);
+    await sleep(600); await U.ev("heard.length = 0"); await tap(run); await U.until(`heard.includes("tries")`);
+    const room = await U.mid(`document.querySelector(".html-page-room")`); await tap(room); await tap(room); await keys("ab"); const then = [await U.ev(has), await got()];
+    ok(then.join() === "secret,gotab", "HP-phone-typed: run again and touched, the page gets what's typed in it", then);
+    await tap(box); await keys("c"); ok((await U.ev(has)) === "secretc" && (await got()) === "gotab", "HP-phone-back: …and a tap in the chat gives the keyboard back", [await U.ev(has), await got()]);
+    // (a button of ours that puts them in the box a moment later, as New chat does, while the page has the keyboard)
+    await U.until(`${run}.textContent === "Run Scripts"`, 2000); await sleep(600); await U.ev(`(heard.length = 0, ${box}.value = "", ${box}.blur(), document.body.append(Object.assign(document.createElement("button"), { id: "new", textContent: "New", onclick: () => setTimeout(() => ${box}.focus(), 300) })), 1)`);
+    await tap(run); await U.until(`heard.includes("tries")`); await tap(room); await tap(`document.querySelector("#new")`); await sleep(400); await keys("hello");
+    const late = [await U.ev(has), await got(), await U.ev(`${run}.textContent`)]; ok(late.join() === "hello,,Run Scripts", "HP-phone-late: a button of ours that puts them in the box a moment later: the box has all they type, and the page is stopped", late);
     await U.end();
   }
   // (the last: Chrome with many pages open may give the next frame the very process that never ends; then its source is shown)
   await T.c.send("Emulation.clearDeviceMetricsOverride"); await show(`<p>loop</p><script>setTimeout(()=>{for(;;);},300)</script>`); await sleep(300); await run(); await sleep(1500);
-  const t0 = Date.now(), alive = await ev(`1 + 1`, 2500), took = Date.now() - t0; await ev("heard.length = 0"); await T.press(btn("Stop its scripts"));
-  ok(alive === 2 && took < 500 && await until(`!${btn("Stop its scripts")}`, 1000), "HP-loop: one that never ends doesn't hold the page, and Stop takes it away", { alive, took });
+  const t0 = Date.now(), alive = await ev(`1 + 1`, 2500), took = Date.now() - t0; await ev("heard.length = 0"); await T.press(btn("Stop Scripts"));
+  ok(alive === 2 && took < 500 && await until(`!${btn("Stop Scripts")}`, 1000), "HP-loop: one that never ends doesn't hold the page, and Stop takes it away", { alive, took });
   ok(await until(`heard.some((x) => /shown/.test(x)) || (/SOURCE/.test(${text}) && ${text}.includes("Its scripts may still be running. Close the browser to end them."))`, 7000), "HP-after-loop: then it's shown without its scripts, or its source, and that they may still run", await ev(text));
   keptFiles = readdirSync(got); await br.send("Browser.close"); await sleep(1000);
 } catch (e) { ok(false, `it ran to its end: ${String(e?.stack ?? e).slice(0, 900)}`); }

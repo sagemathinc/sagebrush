@@ -113,7 +113,8 @@ try {
     await P.ev(`(() => { window.bare = []; const look = () => { const s = [...document.querySelectorAll("#artifacts .saved")].find((x) => x.offsetParent)?.textContent ?? ""; if (/^Saved/.test(s) && !s.includes("(copy)")) window.bare.push(s); requestAnimationFrame(look); }; look(); return 1; })()`);
     await write(f, "theirs");
     const copy = f.replace(".py", " (copy).py"), beside = await until(async () => (await read(copy)) === "total = 2");
-    const told = await P.ev(`document.body.innerText.includes(${J(copy.slice(1))})`);
+    // (said as the page hears that the copy is stored, which may be after the other tab has read it; its name in Files doesn't count)
+    const told = await seen(P, `[...document.querySelectorAll("#artifacts .saved")].some((x) => x.offsetParent && x.textContent.startsWith(${J(`Saved in ${copy.slice(1)}: `)}))`);
     await P.ev(`(async () => { const back = window.__pageFiles.moving(${J(f)}); await back.held; await ${W}.rename(${J(f)}, ${J(to)}); back(${J(to)}); return 1; })()`);
     await sleep(500); await type(P, false, " on", true);
     const its = await until(async () => (await read(copy)) === "total = 2 on"), theirs = await read(to), head = await P.ev(`(${PANE})?.querySelector(".place-name")?.textContent ?? ""`), bare = await P.ev("[...new Set(window.bare)]");
@@ -365,6 +366,150 @@ try {
     await close(P);
   }
 
+  // A file moved between looking up its name and writing an edit, including when another took the name.
+  if (on("moving")) for (const [page, again, twice] of [[true, false], [true, true], [false, false], [true, false, true], [false, false, true]]) {
+    const f = await make(page ? ".py" : ".md", "first"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, page); await P.until(`/first/.test(${TEXT(page)})`, 15_000); await edit(P, page);
+    await P.ev(`(() => {
+      const loc = ${page} ? window.__sbTestWs : globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser");
+      const key = ${page} ? "write" : "writeIfUnchanged", put = loc[key];
+      let left = ${twice ? 2 : 1};
+      loc[key] = async (...args) => {
+        if (!--left) loc[key] = put;
+        await new Promise(r => window.releaseWrite = r);
+        return put.apply(loc, args);
+      };
+      return 1;
+    })()`);
+    await type(P, page, "mine");
+    let from = f;
+    for (const next of twice ? [to + ".tmp", to] : [to]) {
+      await P.until("!!window.releaseWrite", 10_000);
+      await A.ev(`${W}.rename(${J(from)}, ${J(next)}).then(() => 1)`);
+      if (again) await write(f, "first");
+      await P.ev("(window.releaseWrite(), delete window.releaseWrite, 1)");
+      from = next;
+    }
+    const saved = await until(async () => (await read(to)) === "mine" && !(await kept(f)).length && !(await kept(to)).length);
+    const other = await read(f);
+    ok(saved && (again ? other === "first" : /^ERR/.test(other)), (page ? "on its own page" : "beside a chat") + ", the edit saved in the file moved " + (twice ? "twice " : "") + "during the write" + (again ? ", leaving the new one at its old name alone" : ""), { saved: await read(to), other, said: await bar(P, page) });
+    await close(P);
+  }
+  // A rename reaches the page as it leaves. The write can start after the last chance to keep the edit
+  // and the browser can end the page right there, without another timer or a reply to that write.
+  if (on("moving")) {
+    const f = await make(".py"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, true); await edit(P, true);
+    await P.ev(`(() => {
+      const w = window.__sbTestWs, path = w.pathOfFile.bind(w);
+      w.pathOfFile = async (...a) => {
+        w.pathOfFile = path;
+        const r = await path(...a);
+        await new Promise(go => window.tellMove = go);
+        return r;
+      };
+      window.__sbCodeBeforeWrite = () => new Promise(go => window.startWrite = go);
+      w.write = (_, bytes, { fid }) => new Promise(() => {
+        window.atWrite = Object.keys(localStorage).filter(k => k.startsWith(${J(KEPT)}))
+          .map(k => JSON.parse(localStorage.getItem(k))).filter(v => v.fid === fid).map(v => v.text);
+      });
+      return 1;
+    })()`);
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await P.until("!!window.tellMove", 10_000);
+    await type(P, true, "mine");
+    await P.ev("(dispatchEvent(new PageTransitionEvent('pagehide')), 1)");
+    await P.until("!!window.startWrite", 10_000);
+    await P.ev("(window.tellMove(), 1)");
+    await P.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await P.ev("(window.startWrite(), 1)");
+    await P.until("!!window.atWrite", 10_000);
+    const left = await P.ev("window.atWrite");
+    ok(left.length === 1 && left[0] === "mine", "a rename as the Code page closes leaves its unsaved text recoverable while the write waits", left);
+    await close(P);
+  }
+  // Another move while this page waits for a draft. Once the write lands, nothing is offered a second time.
+  if (on("moving")) {
+    const f = await make(".py"), to = f.replace("/m", "/again"), P = await B.tab();
+    await open(P, f, true); await edit(P, true);
+    await P.ev("(window.__sbCodeBeforeWrite = () => new Promise(() => window.pending = true), 1)");
+    await type(P, true, "waiting");
+    await P.until("!!window.pending", 10_000);
+    await close(P);
+    const Q = await B.tab();
+    await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+      const query = navigator.locks.query.bind(navigator.locks);
+      navigator.locks.query = async () => {
+        if (document.querySelector(".code-edit textarea")?.readOnly && !window.resume) await new Promise(go => window.resume = go);
+        return query();
+      };
+    })()` });
+    await open(Q, f, true); await edit(Q, true);
+    await Q.until("!!window.resume", 10_000);
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await Q.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await Q.ev("(window.resume(), 1)");
+    // The other tab can read the new bytes before this one hears that its write succeeded.
+    await Q.until('/What you typed here before/.test(document.querySelector(".code-status").textContent)', 10_000);
+    const saved = await read(to) === "waiting";
+    await close(Q);
+    const left = [...await kept(f), ...await kept(to)];
+    ok(saved && !left.length, "the file moved as the page put back an edit: saved once and no draft left", { saved, left });
+  }
+  // The page with the draft of a moved file closes just as a new file with the old name is being opened: the draft stays the
+  // moved file's, whatever the new one says.
+  if (on("moving")) for (const theirs of ["mine too", "another"]) {
+    const f = await make(".py", "first"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, true); await refuse(P, true, true); await edit(P, true); await type(P, true, "mine");
+    await until(async () => (await kept(f)).includes("mine"));
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await P.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await type(P, true, "mine too");
+    const its = await until(async () => [...await kept(f), ...await kept(to)].includes("mine too"));
+    await write(f, theirs);
+    const Q = await B.tab();
+    // (Q looks which pages are open once; whatever it asks after that waits till P has closed)
+    await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+      const query = navigator.locks.query.bind(navigator.locks), wait = new Promise((go) => window.resume = go);
+      navigator.locks.query = async () => { if (window.looked) await wait; const r = await query(); window.looked = true; return r; };
+    })()` });
+    await open(Q, f, true);
+    const looked = await seen(Q, "window.looked === true", 10_000);
+    await close(P); await sleep(300);
+    await Q.ev("(window.resume(), 1)"); await sleep(2500);
+    const shows = await Q.ev(TEXT(true)), said = await bar(Q, true), left = [...await kept(f), ...await kept(to)];
+    await close(Q);
+    const R = await B.tab();
+    await open(R, to, true);
+    const back = await until(async () => (await read(to)) === "mine too");
+    ok(its && looked && shows === theirs && !said && left.includes("mine too") && back && (await read(f)) === theirs, `a new file with the old name opened as the moved file's page closes, its text ${theirs === "another" ? "another" : "the same as the draft"}: the draft is there again in the moved file, and only there`, { its, looked, shows, said, left, back, moved: await read(to), f: await read(f) });
+    await close(R);
+  }
+  // …and as that new file is open already: written elsewhere with the very text of the draft, it has its own text, not the draft
+  if (on("moving")) {
+    const f = await make(".py", "first"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, true); await refuse(P, true, true); await edit(P, true); await type(P, true, "mine");
+    await until(async () => (await kept(f)).includes("mine"));
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await P.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await type(P, true, "mine too");
+    const its = await until(async () => [...await kept(f), ...await kept(to)].includes("mine too"));
+    await write(f, "another");
+    const Q = await B.tab();
+    await open(Q, f, true); await sleep(2500);
+    await close(P); await sleep(500);
+    const id = () => A.ev(`${W}.stat(${J(f)}).then((e) => e.fid)`), was = await id();
+    await write(f, "mine too");
+    const told = await seen(Q, `${TEXT(true)} === "mine too"`, 10_000), one = was === await id();
+    await sleep(2500);
+    const left = [...await kept(f), ...await kept(to)];
+    await close(Q);
+    const R = await B.tab();
+    await open(R, to, true);
+    const back = await until(async () => (await read(to)) === "mine too");
+    ok(its && told && one && left.includes("mine too") && back, "the new file, open, written elsewhere with the same text as the draft: the draft is still the moved file's", { its, told, one, left, back, moved: await read(to) });
+    await close(R);
+  }
   // ---- the file renamed elsewhere as something is being typed in it, and another made with its name and text: what's typed goes to its file
   if (on("name")) for (const ext of [".txt", ".md"]) for (const how of ["composed", "typed"]) for (const again of [true, false]) {
     const f = await make(ext, "abc"), to = f.replace("/m", "/moved"), P = await B.tab();
@@ -531,19 +676,27 @@ try {
 
   // ---- at random: typed in beside a chat (its saves getting through or not), deleted elsewhere, made again, renamed and
   //      another made with its name, written by another, the page loaded again, none of its questions answered: each word is
-  //      in a file or kept, unless it was saved and then another deleted or replaced that file (SEED=, ROUNDS=)
+  //      in a file or kept, unless it was saved and then another deleted or replaced that file (SEED=, ROUNDS=). A page's
+  //      saves are noted from its first moment: one may be on its way before anything is shown
   if (on("random")) {
     const seed = Number(process.env.SEED ?? Date.now() % 1e6), rounds = Number(process.env.ROUNDS ?? 6);
     let r = seed; const rnd = (k) => { r = (Math.imul(r, 1103515245) + 12345) >>> 0; return (r >>> 8) % k; };
-    let words = 0, went = 0;
+    const noted = `(() => { const G = globalThis, l = (G[Symbol.for("sagebrush.file-locations.v1")] ??= { registered: new Map(), watchers: new Set() }).registered, set = l.set;
+      const words = (a) => a.map((b) => (b instanceof Uint8Array ? new TextDecoder().decode(b) : "")).join(" ").match(/w\\d+q/g) ?? [];
+      l.set = function (id, loc) { if (id === "browser") for (const k of ["writeIfUnchanged", "create"]) { const f = loc[k]; if (f) loc[k] = async function (...a) { const from = Date.now(), x = await f.apply(this, a); if (x?.ok) sessionStorage.setItem("test-saved", JSON.stringify([...JSON.parse(sessionStorage.getItem("test-saved") ?? "[]"), { words: words(a), from, to: Date.now() }])); return x; }; } return set.call(this, id, loc); }; })()`;
+    let typed = 0, words = 0, stay = 0, replaced = 0;
     for (let i = 0; i < rounds; i++) {
-      const ext = [".txt", ".py", ".md"][rnd(3)], f = await make(ext, "abc"), P = await B.tab(), did = [], here = new Set();
+      const ext = [".txt", ".py", ".md"][rnd(3)], f = await make(ext, "abc"), P = await B.tab(), did = [], here = new Set(), others = [];
+      await P.send("Page.addScriptToEvaluateOnNewDocument", { source: noted });
       await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000);
-      // (what this page's saves have put in a file, whoever replaced it in the same moment)
-      const log = () => P.ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), f = l.writeIfUnchanged; if (l.__logged) return 1; l.__logged = true; l.writeIfUnchanged = async function (...a) { const x = await f.apply(this, a); if (!x?.ok) return x; const t = a.map((b) => (b instanceof Uint8Array ? new TextDecoder().decode(b) : "")).join(" "); sessionStorage.setItem("test-saved", (sessionStorage.getItem("test-saved") ?? "") + " " + (t.match(/w\\d+q/g) ?? []).join(" ")); return x; }; return 1; })()`);
-      await log();
       // (saved there, and about to go with that file on purpose)
-      const other = async (what, then) => { did.push(what); for (const w of (await A.ev(`(async () => { const w = ${W}, t = await w.read(${J(f)}).then((x) => new TextDecoder().decode(x.content), () => ""); await (${then}); return t; })()`)).match(/w\d+q/g) ?? []) here.delete(w); };
+      const other = async (what, then) => {
+        did.push(what);
+        const x = await A.ev(`(async () => { const w = ${W}, from = Date.now(), t = await w.read(${J(f)}).then((x) => new TextDecoder().decode(x.content), () => ""); await (${then}); return { t, from, to: Date.now() }; })()`);
+        // (renamed, it's still there, under the other name)
+        if (!what.startsWith("renamed")) for (const w of x.t.match(/w\d+q/g) ?? []) if (here.delete(w)) replaced++;
+        others.push(x);
+      };
       const again = `w.putFile(${J(f)}, new TextEncoder().encode("theirs ${i}"))`, gone = `w.remove(${J(f)}).catch(() => {})`;
       const words1 = async () => {
         await P.send("Page.bringToFront");
@@ -552,10 +705,10 @@ try {
         const w = `w${++words}q`, no = rnd(2) === 1;
         await refuse(P, false, no); await type(P, false, " " + w, true);
         if (!(await P.ev(`${TEXT(false)}.includes(${J(w)})`))) return;
-        here.add(w); did.push(`${no ? "typed, no save gets through" : "typed"} ${w}`);
+        here.add(w); typed++; did.push(`${no ? "typed, no save gets through" : "typed"} ${w}`);
         if (rnd(3)) await sleep(rnd(1200));
       };
-      const load = async () => { did.push("reload"); await sleep(600); await HOW["a reload"](P); await seen(P, `!!(${PANE})`, 15_000); await log(); };
+      const load = async () => { did.push("reload"); await sleep(600); await HOW["a reload"](P); await seen(P, `!!(${PANE})`, 15_000); };
       const steps = [words1, words1, () => other("deleted", gone), () => other("made again", again), () => other("renamed, another made", `w.rename(${J(f)}, ${J(f.replace("/m", `/r${i}x${rnd(1000)}m`))}).catch(() => {}).then(() => ${again})`), load];
       await words1();
       // (the reported order in some, whole)
@@ -563,15 +716,19 @@ try {
       for (let k = 0; k < 7; k++) { await steps[rnd(steps.length)](); await sleep(rnd(900)); }
       const missing = async () => {
         const all = await A.ev(`(async () => { const w = ${W}, l = await w.list("/", { recursive: true }); return (await Promise.all(l.map((e) => w.read(e.path).then((x) => (x.content instanceof Uint8Array ? new TextDecoder().decode(x.content) : JSON.stringify(x.content)), () => "")))).join(" ") + Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)})).map((k) => localStorage.getItem(k)).join(" "); })()`);
-        const saved = await P.ev(`sessionStorage.getItem("test-saved") ?? ""`);
-        return [...here].filter((w) => !all.includes(w) && !saved.split(" ").includes(w));
+        return [...here].filter((w) => !all.includes(w));
       };
-      const all = await until(async () => !(await missing()).length, 5000), lost = await missing();
-      went += here.size;
-      if (!all) ok(false, `at random (SEED=${seed}, round ${i + 1}), a ${ext}: a word typed is nowhere`, { lost, did, bar: (await bar(P, false)).slice(0, 300) });
+      // (saved in the very moment that another was at that file, after it had looked: gone with it just the same)
+      const saves = async () => JSON.parse(await P.ev(`sessionStorage.getItem("test-saved") ?? "[]"`));
+      const wrote = (l, w) => l.some((s) => s.words.includes(w) && others.some((o) => s.from <= o.to && s.to >= o.from));
+      const left = async () => { const l = await missing(), s = l.length ? await saves() : []; return l.filter((w) => !wrote(s, w)); };
+      await until(async () => !(await left()).length, 5000);
+      const lost = await left(), with1 = (await missing()).length - lost.length;
+      replaced += with1; stay += here.size - with1 - lost.length;
+      if (lost.length) ok(false, `at random (SEED=${seed}, round ${i + 1}), a ${ext}: a word typed is nowhere`, { lost, did, bar: (await bar(P, false)).slice(0, 300) });
       await close(P);
     }
-    ok(went > 0, `at random (SEED=${seed}): ${rounds} rounds, ${words} words typed, the ${went} not deleted by another once saved are each in a file or kept`);
+    ok(typed > 0 && stay + replaced === typed, `at random (SEED=${seed}): ${rounds} rounds, ${typed} words typed, ${stay} of them in a file or kept, the other ${replaced} saved before another deleted or replaced that file`);
   }
 
   // ---- beside a chat with the browser's store full, then on its own page in the same tab with room again: put back, undone and saved, it's over
@@ -698,6 +855,35 @@ try {
     ok(back, "a code cell made Markdown and written in, and the tab closed before it's saved: it's back as Markdown", { now: await cellsOf(f), here: await P.ev(CELLS) });
     await close(P);
   }
+  // (by its keys: Shift+M joins a cell with the one below, D D deletes one)
+  if (on("cells")) for (const [how, ks, end, picture] of [["merged with the one below", [["M", 8]], ["abc\nsecond"]], ["deleted", [["d"], ["d"]], ["second"]], ["merged with the one below, which has a picture,", [["M", 8]], null, true]]) {
+    const [f, ref] = await makeNb(); let P = await B.tab();
+    if (picture) await A.ev(`${W}.read(${J(f)}).then(async (r) => { await ${W}.write(${J(f)}, { ...r.content, cells: r.content.cells.map((c) => ({ ...c, type: "markdown", ...(c.id === "c2" ? { attachments: { "a.png": { "image/png": "iVBORw0KGgo=" } } } : {}) })) }, { base: r.rev }); return 1; })`);
+    await show(P, ref); await P.send("Page.bringToFront"); await hold(P, false);
+    await P.ev(`(() => { const c = document.querySelector("#cells .cell"); (c.classList.contains("rendered") ? c : c.querySelector("textarea")).focus(); return 1; })()`);
+    if (!picture) { await P.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", windowsVirtualKeyCode: 27 }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", windowsVirtualKeyCode: 27 }); }
+    for (const [k, modifiers = 0] of ks) { const e = { key: k, code: "Key" + k.toUpperCase(), windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), modifiers }; await P.send("Input.dispatchKeyEvent", { type: "keyDown", text: k, ...e }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...e }); }
+    const did = await P.ev(CELLS);
+    P = await HOW["the tab closed"](P);
+    await show(P, ref);
+    const back = await until(async () => J((await cellsOf(f)).map((c) => c[1])) === J(end ?? [...did, "second"]));
+    ok(back && did.length === 1 && (await until(async () => !(await keptNb(ref)).length)), `a notebook's cell ${how} by its keys, and the tab closed before that's saved: ${picture ? "its text is back, and the cell with the picture stays" : "it's so when it's opened again"}`, { did, now: await cellsOf(f), here: await P.ev(CELLS), kept: await keptNb(ref) });
+    await close(P);
+  }
+
+  // (an earlier text, not the last one typed, with a deleted cell, of a page that ends only as this one waits for it: offered, and no cell goes by itself)
+  if (on("cells")) for (const yes of [true, false]) {
+    const [f, ref] = await makeNb(), P = await B.tab(), id = `late-${n}`, t = { cells: [{ id: "c1", code: "abc typed" }], was: [{ id: "c1", code: "abc" }, { id: "c2", code: "second" }], gone: ["c2"] };
+    await A.ev(`(localStorage.setItem(${J(KEPT)} + JSON.stringify(["browser", ${J(`notebook:${ref}`)}, ${J(id)}]), JSON.stringify({ text: ${J(J(t))}, base: null, as: "notebook", old: 1, at: Date.now() - 1000 })), 1)`);
+    // (its lock, seen as held for two seconds from the first look: longer than one wait for it, shorter than two)
+    await P.send("Page.enable"); await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const l = navigator.locks, q = l?.query.bind(l); let since = 0; if (l) l.query = async () => { const r = await q(); since ||= performance.now(); return performance.now() - since < 2000 ? { ...r, held: [...(r.held ?? []), { name: "sb-file-kept-${id}", mode: "exclusive" }] } : r; }; })()` });
+    await show(P, ref);
+    const asked = await P.until(`document.querySelectorAll(".cells-kept button").length === 2`, 15_000).then(() => true, () => false), before = await P.ev(CELLS), stored = (await cellsOf(f)).map((c) => c[1]);
+    if (asked) await P.ev(`(document.querySelectorAll(".cells-kept button")[${yes ? 0 : 1}].click(), 1)`);
+    const want = J([yes ? "abc typed" : "abc", "second"]), done = await until(async () => J(await P.ev(CELLS)) === want && J((await cellsOf(f)).map((c) => c[1])) === want && !(await keptNb(ref)).length);
+    ok(asked && J(before) === J(["abc", "second"]) && J(stored) === J(before) && done, `a notebook's earlier text, its page a while in ending: offered, not put in by itself; ${yes ? "put back" : "dropped"}, and the cell deleted then stays`, { asked, before, stored, now: await P.ev(CELLS), its: await cellsOf(f), kept: await keptNb(ref) });
+    await close(P);
+  }
 
   // ---- a notebook's earlier text, too long for the browser's store and so only in its tab, dropped: neither it nor an earlier one comes back
   if (on("drop")) for (const put of [false, true]) {
@@ -757,13 +943,15 @@ try {
     ok(backIn({ cells: was, was, sent: [c("a", "9")] }, was) === null && backIn({ cells: was, was, sent: [c("a", "9")] }, [c("a", "8"), c("b", "2")]) === null, "cells: …nothing where it never landed, nor over a change of another's");
     ok(J(backIn({ cells: [c("a", "1", "markdown"), c("b", "2")], was }, was)) === J({ set: [c("a", "1", "markdown")], insert: [] }), "cells: a cell made Markdown is made so again");
     ok(J(backIn({ cells: was, was: [c("a", "x", "markdown"), c("b", "2")] }, [c("a", "x", "markdown"), c("b", "2")])) === J({ set: [c("a", "1", "code")], insert: [] }), "cells: …and one made code, code");
+    ok(J(backIn({ cells: [c("a", "1\n2")], was, gone: ["b"] }, was)) === J({ set: [c("a", "1\n2")], insert: [], remove: ["b"] }), "cells: a cell merged into the one above goes, as its text comes back there");
+    ok(J(backIn({ cells: [c("a", "1")], was, gone: ["b"] }, [c("a", "1"), c("b", "9")])) === "null" && backIn({ cells: [c("a", "1")], was, gone: ["b"] }, [c("a", "1")]) === null, "cells: …one deleted here and changed elsewhere since stays, and one gone already asks for nothing");
     // (a notebook component that shows one notebook after another)
     const hears = new Map(), nb = { cells: () => [], savedCells: null, on(e, f) { hears.set(e, (hears.get(e) ?? new Set()).add(f)); return () => hears.get(e).delete(f); }, applyEdits: async () => {} };
     const count = () => [...hears.values()].reduce((k, s) => k + s.size, 0), one = () => keepCells(nb, { ref: String(++n), name: () => "x", shown: () => true, back() {}, ask() {} });
     let k = one(); const first = count();
     for (let i = 0; i < 10; i++) { const next = one(); k.end(i % 2 === 0); k = next; }
     const last = count(); k.end(true);
-    ok(first === 3 && last === 3 && count() === 0, "cells: a notebook left is listened to no more, however many are shown after another", [first, last, count()]);
+    ok(first === 4 && last === 4 && count() === 0, "cells: a notebook left is listened to no more, however many are shown after another", [first, last, count()]);
 
     // (the keeper, in a page of its own: an account's file, its text too long for the browser's store)
     const store = () => Object.defineProperties({}, Object.fromEntries(Object.entries({ getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; }, setItem(k, v) { this[k] = String(v); }, removeItem(k) { delete this[k]; } }).map(([k, value]) => [k, { value }])));
@@ -783,6 +971,17 @@ try {
       ok(left.length === 1 && J(backIn(left[0], of("B"))) === J({ set: of(last), insert: [] }), `cells: A, B and ${last} typed, each with its save, the first answered and the second landed as the page went: it's ${last}`, left);
       N.savedCells = of(last); on.saved("saved", {}); m.flush();
       ok(!all(), "cells: …and nothing is kept once the last is answered", all());
+      K.end(true);
+    }
+    // (a cell deleted here goes again; one of another tab's that's saved and was never shown here isn't taken for such)
+    for (const shown of [true, false, "later"]) {
+      let cells = [c("a", "1"), ...(shown === true ? [c("b", "2")] : [])];
+      const on = {}, N = { cells: () => cells.map((x) => ({ id: x.id, type: "code", ta: { value: x.code } })), savedCells: was, on(e, f) { on[e] = f; return () => delete on[e]; }, applyEdits: async () => {} };
+      const ref = `gone${shown}`, K = keepCells(N, { ref, name: () => "x", shown: () => true, back() {}, ask() {} }); await sleep(20);
+      if (shown === "later") { cells = [c("a", "1"), c("b", "2")]; on.remote?.({}); } // (another tab's, put in here)
+      cells = [c("a", "1")]; on.dirty(); m.flush();
+      const left = Object.keys(localStorage).filter((k) => k.startsWith(KEPT) && k.includes(ref)).map((k) => backIn(JSON.parse(JSON.parse(localStorage.getItem(k)).text), was));
+      ok(J(left) === J(shown ? [{ set: [], insert: [], remove: ["b"] }] : []), shown ? `cells: a cell ${shown === true ? "" : "that came from another tab and is "}deleted here is kept as one that goes` : "cells: …and one never shown here, another tab's, isn't", left);
       K.end(true);
     }
     localStorage.setItem("sagebrush-myfiles-bound", "an account"); // (signed-in.ts)

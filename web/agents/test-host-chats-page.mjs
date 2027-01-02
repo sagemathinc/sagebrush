@@ -6,6 +6,7 @@
 // person (ask_person) and its answer, and the chat list per host.
 //   CHROME=google-chrome bun web/agents/test-host-chats-page.mjs
 import "../own-home.mjs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "./a14-cases.mjs";
 import { pairingUrl } from "../../host/src/link/pair-link.ts";
@@ -20,7 +21,7 @@ const { ok, done } = check("host-chats-page");
 const built = await Bun.build({ entrypoints: [join(here, "test-host-chats-page-entry.ts")], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
 if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
-const html = `<!doctype html><html><head><link rel="stylesheet" href="/page.css"></head><body><div class="top"><span class="top-actions"></span></div><script type="module" src="/entry.js"></script></body></html>`;
+const html = `<!doctype html><html><head><link rel="stylesheet" href="/page.css"></head><body><div class="top"><span class="top-actions"></span></div><div id="toast" hidden></div><script>window.said = []; new MutationObserver(() => { const t = document.querySelector("#toast").textContent; if (t) said.push(t); }).observe(document.querySelector("#toast"), { childList: true });</script><script type="module" src="/entry.js"></script></body></html>`;
 // (the page's own styles, so the window is laid out as it is on the page)
 const page = await Bun.file(join(here, "index.html")).text();
 const css = [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
@@ -30,13 +31,33 @@ const site = `http://127.0.0.1:${server.port}`;
 const home = tempHome();
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
-const hostOpts = { dir: join(home, "state"), name: "lab box", work: join(home, "work"), origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+const hostLog = [];
+const hostOpts = { dir: join(home, "state"), name: "lab box", work: join(home, "work"), origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: (x) => { hostLog.push(String(x)); } };
 let H = startHost({ ...hostOpts, port: 0 });
 
 const B = await browser();
 const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
 const click = (P, sel) => P.ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
 const type = (P, text) => P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = ${JSON.stringify(text)}; document.querySelector(".hc-compose").requestSubmit(); return true; })()`);
+/** No turn runs: the host's own word first, then the window's (its Stop follows the host's list, which is told a little after). */
+const idle = async (P, ms = 10_000) => { const t = Date.now(); return (await until(() => H.chats.list().every((c) => !c.running), ms)) && (await seen(P, `document.querySelector(".hc-stop").hidden`, Math.max(1, ms - (Date.now() - t)))); };
+/** What the agent was given, turn by turn, and how often a message was in it. */
+const given = () => { const f = `${process.env.STUB_LOG}.told`; return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((x) => JSON.parse(x).text) : []; };
+const times = (text) => given().flatMap((x) => x.split("\n\n")).filter((x) => x === text).length;
+/** What a message that didn't run as expected left, on both sides: the window (its last lines, the message box, the notices it
+ *  gave), the host's list and queue, the chat's log there, what its agent was given, and what the host logged since `from`. */
+const tells = async (P, from) => {
+  const say = (what, x) => console.log(`     ${what}: ${typeof x === "string" ? x : JSON.stringify(x)}`), tail = (f, n) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").slice(-n) : []);
+  say("window", await P.ev(`(() => { const q = (s) => document.querySelector(s); return { lines: q(".hc-log").innerText.trim().split(/\\n+/).slice(-14), box: q(".hc-text").value, steer: q(".hc-steer").checked, stop: !q(".hc-stop").hidden, state: q(".hc-state").textContent, notices: window.said }; })()`).catch((e) => String(e)));
+  for (const c of H.chats.list()) {
+    say("host", { id: c.id, running: c.running, turn: c.turn, queued: c.queued, waiting: H.chats.waitingIds(c.id) });
+    const dir = join(hostOpts.dir, "chats", c.id), chunks = join(dir, "chunks");
+    const log = [...(existsSync(chunks) ? readdirSync(chunks).sort().slice(-3) : []).flatMap((f) => tail(join(chunks, f), 30)), ...tail(join(dir, "live.jsonl"), 30)].filter(Boolean).slice(-30);
+    for (const x of log) say("log", x.slice(0, 260));
+  }
+  for (const x of tail(`${process.env.STUB_LOG}.told`, 5)) say("agent was given", x.slice(0, 260));
+  for (const x of hostLog.slice(from).slice(-12)) say("host's own log", x.slice(0, 260));
+};
 try {
   const P = await B.tab();
   const n = P.loads;
@@ -68,20 +89,29 @@ try {
   await P.ev(`(document.querySelector("dialog.sb-hostart .hc-close")?.click(), true)`);
 
   // ---- a running turn: Stop and the steer switch, a queued message
+  ok(await idle(P), "(that turn ends)");
+  const from = hostLog.length;
   await type(P, "slow and long");
   ok(await seen(P, `!document.querySelector(".hc-stop").hidden && !document.querySelector(".hc-steer-l").hidden`, 5000), "R-1: while a turn runs: Stop, and the steer switch");
   await type(P, "steer inline");
   ok(await seen(P, `/steer inline/.test(document.querySelector(".hc-log .turn .inline-steer")?.textContent ?? "") && ![...document.querySelectorAll(".hc-log > .user")].some((u) => /steer inline/.test(u.textContent))`, 5000), "R-1b: a steer the agent took is shown inside its turn, where it went in, and not again on its own");
-  ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 10_000), "(that turn ends)");
+  ok(await idle(P), "(that turn ends)");
   await type(P, "slow again");
   ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(another slow turn)");
   await P.ev(`(document.querySelector(".hc-steer").checked = false, true)`);
   await type(P, "queued behind");
-  ok(await seen(P, `/stub reply to: queued behind/.test(document.querySelector(".hc-log").textContent)`, 15_000), "R-2: steer off: the message waits, then runs as the next turn");
+  // (messages that wait together run as one turn, in their order: its reply then names both)
+  const ran = await seen(P, `/stub reply to: (slow again\\s*)?queued behind/.test(document.querySelector(".hc-log").textContent) && [...document.querySelectorAll(".hc-log > .user")].some((u) => /queued behind/.test(u.textContent))`, 15_000);
+  const turns = given().filter((x) => x.split("\n\n").includes("queued behind"));
+  const well = ran && times("slow again") === 1 && times("queued behind") === 1 && ["queued behind", "slow again\n\nqueued behind"].includes(turns[0]);
+  ok(well, "R-2: steer off: the message waits, then runs as the next turn, given to the agent once", { ran, turns });
+  if (!well) await tells(P, from);
+  ok(await idle(P), "(that turn ends)");
   await type(P, "slow stop me");
   ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(another slow turn)");
   await click(P, ".hc-stop");
   ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 5000), "R-3: Stop ends the running turn");
+  ok(times("slow again") < 2 && times("queued behind") < 2, "R-4: …and neither message was given to the agent again", given().slice(-5));
 
   // ---- the model menu: the host's choices
   const models = await P.ev(`[...document.querySelectorAll(".hc-model option")].map((o) => o.value).join()`);
@@ -99,7 +129,7 @@ try {
   await type(P, "the 2025 one");
   ok(await seen(P, `document.querySelector(".hc-ask").hidden`, 5000), "A-3: the person's next message answers it");
   ok(H.chats.openQuestions(conv).length === 0, "A-4: …on the host too", H.chats.openQuestions(conv));
-  ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 10_000), "(that turn ends)");
+  ok(await idle(P), "(that turn ends)");
   const steer = (on) => P.ev(`(() => { const s = document.querySelector(".hc-steer"); if (s.checked !== ${on}) s.click(); return true; })()`);
   await type(P, "slow with a question");
   ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(a slow turn)");

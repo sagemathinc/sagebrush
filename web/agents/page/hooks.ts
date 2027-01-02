@@ -54,6 +54,8 @@ export const hooks = {
   entryNode: [] as ((node: HTMLElement, thread: Thread, entry: UserEntry | Turn) => void)[],
   /** After the chat shown is drawn (renderThread), with that chat. */
   threadRender: [] as ((thread: Thread) => void)[],
+  /** more of the chat is about to be drawn above: what's in view is put right first where something there grew */
+  drawsAbove: [] as (() => void)[],
   /** more of the chat was drawn above, what's in view kept in its place */
   drewAbove: [] as (() => void)[],
   /** After the header is drawn (renderHeader), with the chat shown. */
@@ -80,6 +82,9 @@ export const hooks = {
   /** Opens a terminal of a host's running the program's own sign-in for one of its sign-ins (host-accounts.ts), `done` once
    *  it ends; null where the page has no such terminal. */
   hostSignIn: null as ((host: HostRecord, which: { agent: "claude" | "codex"; id: string }, done: () => void) => void) | null,
+  /** A file dragged onto an agent (page/drop-file.ts): files are carried from now on (null: that drag is over), what
+   *  letting go does said beside the pointer, and the same without a drag, the agent picked from a list. */
+  fileDrag: null as { carry: (files: { place: string; path: string }[] | null) => void; says: (e: DragEvent, text: string) => void; choose: (file: { place: string; path: string }) => void } | null,
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
   /** A notebook's cell started or stopped running, in the pane or behind it. */
