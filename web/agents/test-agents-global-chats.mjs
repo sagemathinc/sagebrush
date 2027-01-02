@@ -178,7 +178,7 @@ try {
   ok("G-kept", await seen(`/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`), "kept", await text(D));
   await mouse(key("close")); await until(`!document.querySelector("dialog.win")`);
   const p3 = await told("and now");
-  ok("G-standing", /own word[^]*Never deploy on Fridays[^]*Releases need two people/.test(p3), "both go to the agent with the next message, as the person's own word", p3);
+  ok("G-standing", /own word[^]*Releases need two people[^]*Never deploy on Fridays/.test(p3), "both go to the agent with the next message, as the person's own word, the newest first", p3);
   await answered();
   const line = `/given your decisions and pinned notes\\. To turn that off for a chat: \\+, then What it may use/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`;
   ok("G-says", await seen(line, 5000), "…and the page says so, and where to turn it off", await text("#toast"));

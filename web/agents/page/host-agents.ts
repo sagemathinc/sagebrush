@@ -70,7 +70,7 @@ import { drawLine, lineMenu, lineMenuStays, lineOf, stepRows, STEPS_NOTE, temper
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
 import { awayBrowser } from "./away-browser";
 import { awayHost, awayWaiting, mountAways } from "./away-cards";
-import { heardEvent, mountNotices, noticed, seenIn, type Waits } from "./notices";
+import { goneWith, heardEvent, mountNotices, noticed, seenIn, type Waits } from "./notices";
 import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { archiveDialog, newNameDialog } from "../chat-archive";
 import { clearDialog } from "../chat-clear";
@@ -711,7 +711,7 @@ function letKeptGo(l: Live) {
   const host = l.record.id, lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), kept = lists[host], has = written();
   forgetSeen(host);
   // (what the desktop says of its agents too: once the host is forgotten, a chat that has left the list below is known here no more)
-  for (const c of l.chats.chats) seenIn(c.id, true);
+  goneWith(l.chats.chats.map((c) => c.id));
   l.models = null;
   cache.dropHost(host);
   searcher.drop();
@@ -2512,7 +2512,7 @@ if (typeof window !== "undefined" && uiNext()) {
     attaching: (id, on) => hostAgents.attaching(id, on),
     who(id) { const x = drafts.has(id) ? null : hostAgents.label(id); return x && { agent: x.agent, host: x.host }; },
     turn: (id, q) => hostOf(id)?.chats.thread(id)?.asked?.[q]?.turn,
-    idle(id) { const l = hostOf(id), c = summaryOf(id); return !!l?.link.client && !!c && !c.running && !c.queued; },
+    idle(id) { const l = hostOf(id), c = summaryOf(id); return !!l?.link.client && !!c && !c.running && (c.queued ?? 0) <= (c.idles ?? 0); },
     has(id, mid) { const l = hostOf(id); return l?.chats.thread(id)?.entries.some((e) => e.kind === "user" && e.id === mid) || (l?.link.client && !l.chats.isPart(id) && !l.catching && l.gen === l.link.gen && looked.has(id) && !loads.has(id) ? false : undefined); },
     redraw,
   });

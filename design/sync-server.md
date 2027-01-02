@@ -312,7 +312,7 @@ Snapshots bound the replay for a new device (§7.2).
 **Exports for backups off Cloudflare** (sharing.md "Backups"):
 - once a day, if anything changed, the document object writes its batches since the last export as one more segment;
 - the account object writes its `entries`, `ops` and `versions` as one export object;
-- so everything an account has is in R2 within a day, where sharing's off-site copies already go;
+- so everything an account has is in R2 within a day, where sharing's second copy is to read;
 - the Durable Objects' own point-in-time recovery (30 days) covers the hours in between.
 
 ## 5. The protocol
@@ -690,7 +690,7 @@ For the hardening review's review. Each is enforced by the server, and each has 
   - it is how the daily job finds an account's objects. It follows the account object, and never decides anything: CoCalc's purge goes to the account object whatever the row says, since an account still registering has no row yet;
   - the hash alone names the object, so the row needs no account id.
 - **The purge** (sharing's `purgeAccount`): if the account has a `sync_accounts` row, the purge record also waits for the account object's purge. The purge's `files` step then covers both prefixes.
-- **The off-site copy** (planned): William's office rclone mirror, which snapshots R2 and drops snapshots after about a month, is to cover the sync prefix too, as sharing's "Backups" says. It reads with a read-only R2 token from William's side. So a deletion leaves the off-site copy within about 31 days.
+- **The second copy** (planned): a copy outside Cloudflare covers the sync prefix too, as sharing's "Backups" says.
 - **The daily job** (`syncScheduled`, beside sharing's `scheduled`):
   - it lists `s/` a page at a time, resuming where the last run stopped, as sharing's inventory does for `a/`;
   - for each object older than two days, it finds the account by the key's prefix in `sync_accounts`:

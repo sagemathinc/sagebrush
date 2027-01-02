@@ -70,6 +70,7 @@ const same = (r, path, missing = false) => r.ok && r.path === path && r.missing 
   const t = systemText({ place: "lite", home: "/home/me", work: "/home/me", found: ["sage", "R"] });
   ok(/called lite\b/.test(t) && t.includes("lite:~/notes.txt") && t.includes("sage, R.") && !t.includes("You start in"), "told: the computer's name, how a file is named, the programs found");
   ok(["ask_person", "withdraw_question", "memory_search", "watch", "sensor_propose", "chat_read", "send_message"].every((n) => t.includes(n)), "…and each of the host's kinds of tools");
+  ok(/share its disk: when you're done, remove what you made only for your own work and nobody needs any more: throwaway environments, clones, build output\. Never the person's files, nor results you made for them\./.test(t) && !/share its disk/.test(o), "an agent on a shared disk is told to remove what it made; one with no computer isn't");
   const u = systemText({ place: "lite", home: "/home/me", work: "/data", found: [] });
   ok(u.includes("You start in /data.") && !/Found on the PATH/.test(u), "another working folder is said; no programs found, no line about them");
 }

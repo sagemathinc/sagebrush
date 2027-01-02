@@ -474,7 +474,7 @@ esac`);
   const RP = await freePort(), relay = startRelay({ origin: `ws://127.0.0.1:${RP}`, port: RP, hostname: "127.0.0.1", admit: ({ token }) => (token === "s3cret-token" ? { account: "a" } : null), log: () => {} });
   const R = `ws://127.0.0.1:${RP}`, refused = `The relay at ${R} refuses this computer: it has no relay token. The link works only in a browser on this machine.`;
   r = await inst(v1, ["install", `--relay=${R}`]);
-  ok(r.code === 0 && /^No relay token/m.test(r.out) && r.out.includes(refused) && r.out.includes(`\n  ${H} install\n`) && linkOf(r.out) && !badCommands(r.out).length, "a relay that refuses it for want of a token: install says so, with the link that then works only there, and what to do", r.out);
+  ok(r.code === 0 && /^No relay token/m.test(r.out) && r.out.includes(refused) && r.out.includes(`\n  ${H} install --relay-token\n`) && linkOf(r.out) && !badCommands(r.out).length, "a relay that refuses it for want of a token: install says so, with the link that then works only there, and what to do", r.out);
   r = await inst(H, ["pair"]);
   ok(r.code === 0 && r.out.includes(refused), "…and pair, later, too", r.out);
   r = await inst(v1, ["install"], { SB_RELAY_TOKEN: "s3cret-token" });

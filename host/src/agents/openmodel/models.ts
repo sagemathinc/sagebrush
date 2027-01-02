@@ -49,7 +49,7 @@ export const RUN_WARNING = "Run is on: on a shared computer, this model's comman
 export const CHATS_WARNING = "Reading chats is on: this model can read and search the other conversations here (not private ones); what it reads there could steer it.";
 export const GH_WARNING = "GitHub reads are on: this model's tools can read GitHub as the sign-in there sees it, private repositories included; what it reads there could steer it.";
 export const MARKS_WARNING = "Bookmarks are on: this model can search your bookmarks and history, from all your devices; what it finds is sent to where the model runs.";
-export const NOTES_WARNING = "Memory and the board are on: notes from your memory that fit a message (not private ones), and your posts on the message board, are sent to where the model runs.";
+export const NOTES_WARNING = "Memory and the board are on: notes from your memory that fit a message (none marked \"Not for other people\"), and your posts on the message board, are sent to where the model runs.";
 /** The switches, by the tag a host tool carries (tools/table.ts `uses`): a tool with a tag none of these name is never
  *  offered to an open model. */
 export const SWITCH_OF: Record<string, "run" | "readChats" | "ghReads" | "readMarks"> = { run: "run", chats: "readChats", gh: "ghReads", marks: "readMarks" };
@@ -91,6 +91,8 @@ export const OPEN_MODELS: StateFormat<{ models: ModelEntry[] }> = {
 /** A host a key may go to over plain http: this computer, a private network address, or a .local name (an Ollama on the
  *  person's own network). Anything else: https only, so a key never crosses the internet in the clear. */
 const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|[a-z0-9-]+\.local)$/i;
+/** Whether a base URL is on this computer or the person's own network. */
+export const isNear = (base: string) => { try { return LOCAL_HOST.test(new URL(base).hostname); } catch { return false; } };
 /** A base URL as kept: https (http for a local one), no credentials in it, no query or fragment, no trailing slash. */
 export function baseOf(raw: string): string | null {
   try {

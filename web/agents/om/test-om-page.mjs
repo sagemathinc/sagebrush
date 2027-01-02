@@ -527,7 +527,9 @@ try {
   ok("OM-train-same", again.join() === "deny,deny,deny", "replacing a key and choosing the same model keeps the other writer's refusal without asking again", again);
   const models = async () => JSON.parse(await store()).threads.flatMap((t) => (t.openModel ? [[t.openModel.allowBy ?? [], t.openModel.refusedBy ?? []]] : [])), ours = await models();
   await click("#acctslot .sbacct-btn"); await ev(`([...document.querySelectorAll('#acctslot button')].find((b) => b.textContent === 'Delete account…').click(), true)`); await until(`!!document.querySelector('.sbacct-delete[open]')`);
-  await ev(`(() => { const d = document.querySelector('.sbacct-delete'), i = d.querySelector('input'); i.value = 'delete my account'; i.dispatchEvent(new Event('input', { bubbles: true })); d.querySelector('.sbacct-danger').click(); return true; })()`); await until(`/Your account is closed/.test(document.querySelector('.sbacct-delete')?.innerText ?? '')`);
+  await ev(`(() => { const d = document.querySelector('.sbacct-delete'), i = d.querySelector('input'); i.value = 'delete my account'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  // (its button is off until the site has said which folders are closed: pressed before that, nothing happens)
+  await until(`document.querySelector('.sbacct-danger')?.disabled === false`); await click(".sbacct-danger"); await until(`/Your account is closed/.test(document.querySelector('.sbacct-delete')?.innerText ?? '')`);
   const left = [await models(), await ev(`Object.keys(JSON.parse(localStorage.getItem('${KEYS}') ?? '{}'))`), await ev(`Object.keys(localStorage).filter((k) => k.startsWith('sb-open-model') && localStorage.getItem(k).includes('${hashOf("ada")}'))`)];
   await other("ada"); await sleep(300); await picker(); await until(`!!document.querySelector('.om-dlg .om-key-block')`); left.push(await shows(".om-dlg .om-key-saved"));
   const A = hashOf("ada"), N = hashOf("ben"), S2 = JSON.stringify;
@@ -642,7 +644,9 @@ try {
   await del.on(`[...document.querySelectorAll('#acctslot button')].find(b => b.textContent === 'Delete account…').click()`);
   await del.there(`!!document.querySelector('.sbacct-delete[open]')`);
   // Signing out can redraw the account slot and detach the dialog while it finishes.
-  await del.on(`(() => { const d = document.querySelector('.sbacct-delete'), i = d.querySelector('input'); window.__deletion = d.querySelector('.sbacct-said'); i.value = 'delete my account'; i.dispatchEvent(new Event('input', { bubbles: true })); d.querySelector('.sbacct-danger').click(); })()`);
+  await del.on(`(() => { const d = document.querySelector('.sbacct-delete'), i = d.querySelector('input'); window.__deletion = d.querySelector('.sbacct-said'); i.value = 'delete my account'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await del.there(`document.querySelector('.sbacct-danger')?.disabled === false`);
+  await del.on(`document.querySelector('.sbacct-danger').click()`);
   await del.there(`/Your account is closed/.test(window.__deletion.textContent)`);
   await del.close(); await send("Page.bringToFront"); await other("ada");
   await until(`document.querySelector('#acctslot .sbacct-nm')?.textContent === 'ada'`);

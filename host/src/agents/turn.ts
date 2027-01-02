@@ -3,12 +3,13 @@
 // artifact, turn_error, turn_finished); a running turn can be steered (one more user message into it) or interrupted;
 // and the subscription it runs on is an Account (its own config folder, its own sign-in).
 
-import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, fsyncSync, openSync, renameSync, rmSync, statSync, utimesSync, writeSync } from "node:fs";
 
 import type { EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 import type { Spot } from "../chats/log.ts";
 import { mark } from "./marks.ts";
 import { agentName } from "./programs.ts";
+import { isPacked, unpacked } from "./record-packed.ts";
 
 export type Emit = (event: Record<string, unknown>) => void;
 
@@ -25,13 +26,24 @@ export function thoughtsApart(emit: Emit): Emit {
 }
 
 /** An agent's own record of a conversation, copied whole (never half of it under its name) and as old as it is: of two,
- *  the one written in last is the newer, not the one copied last. */
+ *  the one written in last is the newer, not the one copied last. (From a packed copy of the host's: unpacked. One that isn't
+ *  whole throws BadRecord, and nothing is put there.) */
 export function copyRecord(from: string, to: string, mode?: number) {
   const s = statSync(from), tmp = `${to}.${process.pid}.part`; // (its time first: what's written in it meanwhile makes it newer)
-  copyFileSync(from, tmp);
+  if (isPacked(from)) unpackTo(from, tmp); else copyFileSync(from, tmp);
   if (mode !== undefined) chmodSync(tmp, mode);
   try { utimesSync(tmp, s.atimeMs / 1000, s.mtimeMs / 1000); } catch {}
   renameSync(tmp, to);
+}
+
+function unpackTo(from: string, tmp: string) {
+  const fd = openSync(tmp, "w", 0o600);
+  let ok = false;
+  try {
+    for (const b of unpacked(from)) for (let n = 0; n < b.length;) n += writeSync(fd, b, n);
+    fsyncSync(fd);
+    ok = true;
+  } finally { closeSync(fd); if (!ok) rmSync(tmp, { force: true }); }
 }
 
 /** A running turn. `done` resolves with its outcome: "completed", "interrupted" or "error". `limited`: the

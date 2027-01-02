@@ -84,8 +84,8 @@ person turns run on for a model.
   | `marks` | `readMarks` | the person's bookmarks and history (`find_bookmark`), from all their devices |
   | `run` | `run` | running a program (a script sensor, as `run` itself) |
 
-  `readNotes`, off by default too, is for what the host itself puts with a message: the memory notes that fit it (never a
-  private one) and the person's posts on the message board. Without it an open model gets neither. What it was given in a
+  `readNotes`, off by default too, is for what the host itself puts with a message: the memory notes that fit it (none
+  marked "Not for other people") and the person's posts on the message board. Without it an open model gets neither. What it was given in a
   chat before the switch went off stays in that chat's session.
 
   A tool meant for strict models says so with `uses: []`. A tool with no `uses` at all, or with a tag none of these

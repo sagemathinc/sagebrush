@@ -4,20 +4,23 @@
 //   peer.agents {tags, to?, after?}         -> {agents: [{handle, tags, is?, taken?}], more?, all}   another host asks: who here has one of those
 //                                              tags (to: only that agent; after: those that come after it; all: none was left out for want of a name). A tag goes as a
 //                                              hash that only the two hosts can make, both ways, and of theirs only those asked for
-//   peer.message {id, from, tags, to, is?, group?, text, after?, left?} -> {state, ago?} | {no} | {later}   …and brings a message from an agent of its
+//   peer.message {id, from, tags, to, is?, group?, text, after?, left?, ago?} -> {state, ago?} | {no} | {later}   …and brings a message from an agent of its
 //                                              own (messages/messages.ts receive: who it's from is that host's word; which host,
 //                                              this one's). after: the id of the one before it that should wait here still; is: which agent it's for, as
 //                                              this one listed it: no other of that name gets it; group: it's for those in the one group that `tags` has, also when it waits here
 //   (words, of peer.message: the person's own signed messages it names, which this one checks: xchat/passed.ts)
 //   peer.can {}                             -> {words: 1}      what this host takes beside a message. One that doesn't know the question takes none
+//   peer.speeds {}                          -> {speeds}        how fast that host saves to the person's cloud and brings back, as measured
+//                                              (drive/speed-words.ts): for the agents' tool `computers`
 //   peer.became {messages: [{id, to}]}      -> {states: [{state, ago?, ends?} | null]}   …and what became of those it brought
 //   peer.ended {ends: [{turn, at, kind, ids, ...}]} -> {}      …and that host says how the turns ended that had messages from here
 //                                              (messages/ends.ts EndReport): "ends" in an answer above says that it will
 //                                              (a kind it has that this one doesn't know is "unknown"). news: [{project, origin, chat, name?,
 //                                              turn, at, kind, ...}]: turns that ended badly, for a project's coordinator: this host's to give from then on (EndNews)
 import { type Priority, priorityOf } from "../chats/chats.ts";
-import { MAX_TEXT, type Messages } from "../messages/messages.ts";
+import { isTask, MAX_TEXT, type Messages } from "../messages/messages.ts";
 import { PASSED_MAX } from "../xchat/passed.ts";
+import type { Speeds } from "../drive/speed-words.ts";
 import type { Peers } from "../peers/peers.ts";
 import type { EndNews, EndReport, Ends } from "../messages/ends.ts";
 import { isEndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -38,7 +41,7 @@ const heldOf = (o: Record<string, unknown>) => ({
   ...(o.second === true ? { second: true as const } : {}), ...(o.unheld === true ? { unheld: true as const } : {}),
 });
 
-export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Messages; ends: Ends }) {
+export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Messages; ends: Ends; speeds(): Speeds }) {
   const from = (ctx: CallContext) => { const h = w.peers.host(ctx.peer.id); if (!h) throw new VerbError(ERR.NOT_ALLOWED, "that computer doesn't work with this one"); return h.id; };
   t.register({ name: "peer.list", params: () => ({}), handler: () => w.peers.list() });
   t.register({
@@ -50,10 +53,11 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
   t.register({
     name: "peer.message",
     peers: ["host"],
-    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...(o.words === undefined ? {} : { words: listOf(o.words, "words", (x) => { if (JSON.stringify(x).length > PASSED_MAX) throw new VerbError(ERR.BAD_PARAMS, "words: too long"); return x; }) }), ...maybe(o, "is"), ...maybe(o, "by"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(priorityOf(o.priority) ? { priority: priorityOf(o.priority) } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; priority?: Priority; text: string; after?: string; left?: number }; },
+    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...(o.words === undefined ? {} : { words: listOf(o.words, "words", (x) => { if (JSON.stringify(x).length > PASSED_MAX) throw new VerbError(ERR.BAD_PARAMS, "words: too long"); return x; }) }), ...maybe(o, "is"), ...maybe(o, "by"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(priorityOf(o.priority) ? { priority: priorityOf(o.priority) } : {}), ...(Number.isFinite(o.wake) ? { wake: Math.max(0, o.wake as number) } : {}), ...(isTask(o.task) ? { task: o.task } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}), ...(Number.isFinite(o.ago) ? { ago: Math.min(Math.max(0, o.ago as number), 10 * 365 * 86_400_000) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; priority?: Priority; wake?: number; task?: number; text: string; after?: string; left?: number; ago?: number }; },
     handler: (p, ctx) => w.messages.receive(from(ctx), p),
   });
   t.register({ name: "peer.can", peers: ["host"], params: () => ({}), handler: (_, ctx) => { from(ctx); return { words: 1 }; } });
+  t.register({ name: "peer.speeds", peers: ["host"], params: () => ({}), handler: (_, ctx) => { from(ctx); return { speeds: w.speeds() }; } });
   t.register({
     name: "peer.became",
     peers: ["host"],

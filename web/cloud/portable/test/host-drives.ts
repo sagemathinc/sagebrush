@@ -409,7 +409,7 @@ const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, vol
   ok(alone.said === "403 program" && kept.g.startsWith("n:") && (await say(STRICT, "hd_" + "x".repeat(43))).said === "401", "a site that doesn't say it takes older programs: the grant alone gives nothing, from the first folder on, and isn't used by that", [alone, kept.g.slice(0, 2)]);
   ok((await say({ CLOUD_TRIM: "1" }, g.grant)).said === "403 program", "…nor on a site that takes older programs, where old versions can be removed");
   const no = await say({ SITE_ORIGIN: undefined, AUTH_ORIGIN: undefined }, hk(g.grant)), other = await signed({ SITE_ORIGIN: "https://elsewhere.example" }, g);
-  ok(no.said === "503" && /own address/.test(no.error ?? "") && !no.challenge && other.said === "403 key" && other.site === "https://elsewhere.example", "what's signed names the address in the site's settings, not the one asked, and a refusal says which that is; without one no signature is taken", [no, other]);
+  ok(no.said === "503 unset" && /own address/.test(no.error ?? "") && !no.challenge && other.said === "403 key" && other.site === "https://elsewhere.example", "what's signed names the address in the site's settings, not the one asked, and a refusal says which that is; without one no signature is taken", [no, other]);
   // (the grant alone, looked at just before the host signs for the first time, and its access made just after)
   await say({}, g.grant);
   let go = () => {}, held = () => {};

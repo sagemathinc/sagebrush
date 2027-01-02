@@ -335,6 +335,15 @@ export const SECONDS = {
     "web/notebook/test-file-versions.mjs": 27, "web/test-runner.mjs": 27, "web/test-catalog.mjs": 26,
     "web/notebook/test-journal.mjs": 26, "web/board/test-submit.mjs": 25,
   } },
+  // (measured in a full run of Jan 1 2027, 21:08 UTC)
+  "web-runner-sync.1": { other: 15, suites: {
+    "web/agents/test-agents-host-again.mjs": 384, "web/workspace/test-doc-sync.mjs": 242, "web/agents/om/test-om-page.mjs": 167,
+    "web/agents/test-agents-place-board.mjs": 151, "web/agents/test-agents-md-editor.mjs": 123, "web/agents/test-agents-two-tabs.mjs": 121,
+    "web/workspace/test-notebook-new-doc.mjs": 99, "web/agents/test-agents-host-download.mjs": 98, "web/workspace/test-workspace-branch.mjs": 94,
+    "web/agents/test-agents-host-new.mjs": 89, "web/agents/test-agents-file-edits.mjs": 85, "web/agents/test-agents-host-quiet.mjs": 83,
+    "web/agents/test-agents-first-page.mjs": 81, "web/agents/test-agents-delegate.mjs": 62, "web/agents/test-agents-two-tabs-files.mjs": 50,
+    "web/agents/test-agents-offline-update.mjs": 48, "web/agents/test-agents-host-install.mjs": 43, "web/agents/om/test-om-whiteboard-page.mjs": 36,
+  } },
 };
 
 // (a target without times: every N-th suite)

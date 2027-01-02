@@ -16,7 +16,8 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CREDIT_WAIT_MAX, CREDIT_WAITS, creditOf, errText, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
+import { CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CREDIT_WAIT_MAX, CREDIT_WAITS, creditOf, errText, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, movedOn, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, silentMs, WordsError, type Privacy } from "./words.ts";
+import { isNear } from "./models.ts";
 import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
@@ -49,6 +50,32 @@ const sleep = (ms: number, signal?: AbortSignal | null) => new Promise<void>((re
   const t = setTimeout(res, ms);
   signal?.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("stopped", "AbortError")); }, { once: true });
 });
+
+/** A server on this very computer is asked straight, also where HTTP_PROXY is set: Bun would send the whole chat to that proxy. Any other
+ *  address goes by the proxy, as the person's computer is set. (`false` is Bun's; its types don't know it: test-openmodel-address) */
+const straight = (url: RequestInfo | URL): object => { try { return /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(new URL(url instanceof Request ? url.url : url).hostname) ? { proxy: false } : {}; } catch { return {}; } };
+
+/** A request that ends once its server has sent nothing for `ms`, before its answer or in the middle of it; `ms` null: only
+ *  the person's Stop ends it. An answer that names another address (3xx) comes back as it is: it's never followed. (Bun's fetch has a limit of its own, 6 minutes, which `timeout: false` takes away.) */
+export async function fetchFor(url: RequestInfo | URL, init: RequestInit | undefined, ms: number | null): Promise<Response> {
+  if (ms === null) return fetch(url, { ...init, redirect: "manual", timeout: false, ...straight(url) } as RequestInit);
+  const quiet = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const heard = () => clearTimeout(timer), wait = () => { heard(); timer = setTimeout(() => quiet.abort(new DOMException("The operation timed out.", "TimeoutError")), ms); };
+  wait();
+  let r: Response;
+  try { r = await fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, quiet.signal]) : quiet.signal, redirect: "manual", timeout: false, ...straight(url) } as RequestInit); } finally { heard(); }
+  if (!r.body) return r;
+  const from = r.body.getReader();
+  return new Response(new ReadableStream<Uint8Array>({
+    // (only while something is waited for: a reader that takes its time isn't a silent server)
+    async pull(to) { wait(); try { const { done, value } = await from.read(); if (done) to.close(); else to.enqueue(value); } catch (e) { to.error(e); } finally { heard(); } },
+    cancel(why) { heard(); return from.cancel(why); },
+  }), { status: r.status, statusText: r.statusText, headers: r.headers });
+}
+/** The OpenAI SDK's limit until an answer begins is 10 minutes: the longest a timer can wait takes its place, as the
+ *  limits above are the ones that count. */
+const NO_LIMIT = 2_147_483_647;
 
 /** An SSE body passed through as it is, each event parsed on the way to `tap` (what a request's stream says of its web
  *  searches is known before its turn can end). */
@@ -183,7 +210,7 @@ function recent(messages: Message[], chars: number): Message[] {
 export const CUT_MAX = 3;
 
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string, retryAt?: number) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
+function ourFetch(who: string, isOR: boolean, near: boolean, privacy: (() => Privacy) | undefined, said: (m: string, retryAt?: number) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
   // (noReasoning: a provider refused the reasoning setting: this turn's other requests go without it too)
   let took = 0, noReasoning = false;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -219,7 +246,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     if (took && askedRoom() > took) setRoom(took);
     for (;;) {
       attempts++;
-      const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}) });
+      // (a model on a slow computer of the person's can read a long question for longer than any limit)
+      const r = await fetchFor(url, { ...init, ...(body !== undefined ? { body } : {}) }, near ? null : silentMs());
       if (r.ok) {
         if (learned !== undefined && sent) history.chars = learned;
         if (sent) history.shortened?.();
@@ -228,6 +256,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         if (!tap || !r.body) return r;
         return new Response(tapSSE(r.body, tap), { status: r.status, statusText: r.statusText, headers: r.headers });
       }
+      if (r.status >= 300 && r.status < 400) { retryAt = undefined; void r.body?.cancel().catch(() => {}); fail(new Error(movedOn(String(url instanceof Request ? url.url : url), r.headers.get("location"), !isOR))); }
       const raw = await r.text().catch(() => "");
       let j: any;
       try { j = JSON.parse(raw); } catch { j = null; }
@@ -349,7 +378,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   const api = openAICompletionsApi();
   let last: string | null = null, turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
-  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m, at) => { last = m; spec.retryAt = at; }, o.history ?? {}, o.plain,
+  const f = ourFetch(o.name ?? o.model, isOR, !isOR && isNear(base), o.privacy, (m, at) => { last = m; spec.retryAt = at; }, o.history ?? {}, o.plain,
     (body) => {
       const at = performance.now(), web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
       // (an endpoint of the person's own: a refused key alone)
@@ -361,7 +390,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => {
       last = null; spec.searches = spec.charged = undefined; spec.served = undefined; delete spec.retryAt;
       return api.streamSimple(m, ctx, {
-        ...opts, ...(isOR && o.session ? { sessionId: o.session } : {}), apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
+        ...opts, ...(isOR && o.session ? { sessionId: o.session } : {}), apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, timeoutMs: NO_LIMIT, fetch: f, identity: null as any,
         onPayload: (p: any) => ({
           ...p, ...(o.caps?.reasoning ? { reasoning: o.caps.reasoning } : {}), ...(isOR ? { usage: { include: true } } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
           ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}),
