@@ -1,4 +1,4 @@
-// ci: web-sync.11 order=43
+// ci: web-sync.15 order=260
 // The automatic DEV deploy's offline parts: the S3 signer (AWS's published example), the engine publisher against
 // a fake bucket, the artifact's manifest, the DEV Worker-config check, the deploy gates and the log scan.
 //   node --test web/cloud/deploy/test-deploy.mjs

@@ -1,4 +1,4 @@
-// ci: web-sync.11 order=10
+// ci: web-sync.9 order=50
 // The admin page's tests (admin-visibility-plan r1h §7, §7a), in Miniflare with a real D1; admins are ADMIN_ACCOUNTS'.
 //   node web/cloud/site/src/admin/test-admin.mjs            the tests, then every control (§7a)
 //   ADMIN_MUTANT=C18 node …/test-admin.mjs            the tests, then that control only
