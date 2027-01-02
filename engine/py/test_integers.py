@@ -351,6 +351,7 @@ ARGUMENTS = "12; 12, 18; [4, 6]; 7/2; 2.5; 100, 7; 3, 5, 7; x^2 - 1; matrix(ZZ, 
 # PARI's integers), or there is no such name.
 INTS = """AlternatingGroup.cycle_type_counts AlternatingGroup.domain AlternatingGroup.ngens AlternatingGroup.orbits CartanType_.index_set CartanType_.rank
 CartanType_.special_node ClassGroup.ngens ComplexNumber.prec DiGraph.add_vertex DiGraph.connected_components
+DiGraph.connected_components_number DiGraph.connected_components_sizes DiGraph.number_of_connected_components
 DiGraph.strongly_connected_components DiGraph.to_dictionary DiGraph.vertices DihedralGroup.blocks_all DihedralGroup.cycle_type_counts
 DihedralGroup.domain DihedralGroup.ngens DihedralGroup.orbits DirichletGroup.ngens EllipticCurve_rational_field.real_components Expression.nops
 Expression.number_of_operands Expression.roots FFMatrix.dict FFMatrix.dimensions FFMatrix.eigenvectors_left FFMatrix.eigenvectors_right
@@ -358,7 +359,8 @@ FFMatrix.fcp FFMatrix.left_eigenvectors FFMatrix.left_nullity FFMatrix.ncols FFM
 FFMatrix.nullity FFMatrix.pivot_rows FFMatrix.pivots FFMatrix.right_eigenvectors FFMatrix.right_nullity FFVector.degree FFVector.dict
 FFVector.nonzero_positions FFVector.support Factorization.copy Factorization.subs FieldGroup.cycle_type_counts FieldGroup.domain FieldGroup.ngens
 FieldGroup.orbits FiniteField_ext.factored_order FiniteField_ext.factored_unit_order FiniteField_ext.ngens Graph.add_vertex Graph.center
-Graph.coloring Graph.connected_components Graph.degree_histogram Graph.edges Graph.edges_incident Graph.independent_set Graph.lex_BFS
+Graph.coloring Graph.connected_components Graph.connected_components_number Graph.connected_components_sizes
+Graph.number_of_connected_components Graph.degree_histogram Graph.edges Graph.edges_incident Graph.independent_set Graph.lex_BFS
 Graph.matching Graph.periphery Graph.to_dictionary Graph.vertex_cover Graph.vertices Integer.bit_count Integer.bit_length
 IntegerFactorization.radical IntegerFactorization.subs IntegerModRing_.factored_order IntegerModRing_.factored_unit_order IntegerModRing_.ngens IntegerRing_class.ngens
 MPolynomial.dict MPolynomial.exponents MPolynomial.factor MPolynomial.squarefree_decomposition Matrix.dict Matrix.dimensions

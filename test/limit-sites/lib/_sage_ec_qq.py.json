@@ -4,6 +4,16 @@
   "owner": "elliptic curves",
   "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
  },
+ "lib/_sage_ec_qq.py :: _PeriodLattice.elliptic_exponential :: NotImplementedError: elliptic_exponential: points over Complex Field with 53 bits of precision are not available in Sagebrush yet; to_curve=False gives the values of the Weierstrass function and its derivative #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "elliptic_exponential on a curve over CC or a real field of another precision: those curves are not in Sagebrush; the numbers of the exponential are given at every precision"
+ },
+ "lib/_sage_ec_qq.py :: _PeriodLattice.elliptic_exponential :: raise NotImplementedError(\"elliptic_exponential: points over %s are not available in Sagebrush yet; \" #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "elliptic_exponential on a curve over CC or a real field of another precision: those curves are not in Sagebrush; the numbers of the exponential are given at every precision"
+ },
  "lib/_sage_ec_qq.py :: _rational_or_real :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (S,)) #0": {
   "class": "coverage",
   "owner": "elliptic curves",

@@ -3976,6 +3976,22 @@ class EllipticCurve_rational_field:
         from _sage_ec_qq import _PeriodLattice
         return _PeriodLattice(self)
 
+    def elliptic_exponential(self, z, embedding=None):
+        """The point of the curve over RR that the real number z gives under
+        C/Lambda -> E(C): period_lattice().elliptic_exponential(z).
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve('37a1')
+            sage: P = E.elliptic_exponential(0.3); P
+            (11.1288314205419 : -37.4788700634901 : 1.00000000000000)
+            sage: P.curve() == E.base_extend(RR), E.elliptic_exponential(0)
+            (True, (0.000000000000000 : 1.00000000000000 : 0.000000000000000))
+        """
+        if embedding is not None:
+            raise NotImplementedError("elliptic_exponential: embedding is not available in Sagebrush yet")
+        return self.period_lattice().elliptic_exponential(z)
+
     def _ldata(self):
         if getattr(self, "_lseries_data", None) is None:
             import _sage_ec as _ec
@@ -4480,8 +4496,11 @@ class EllipticCurve_rational_field:
         import _sage_ec_local as _ec
         return [p for p, _ in _ec._factor_int(_ec._disc(self.minimal_model()._a))]
 
-    def height_pairing_matrix(self, points):
-        """The matrix of canonical height pairings of the points.
+    def height_pairing_matrix(self, points=None, precision=None):
+        """The matrix of canonical height pairings of the points, by default
+        of the generators gens(). (Where Sage's gens() are another basis,
+        its matrix is of that basis; the determinant is the same.) The
+        precision is at most 4021 bits.
 
         EXAMPLES::
 
@@ -4489,15 +4508,49 @@ class EllipticCurve_rational_field:
             sage: E.height_pairing_matrix([E(-1, 1), E(0, 0)])  # abs tol 1e-12
             [ 0.686667083305587 -0.268478098806726]
             [-0.268478098806726  0.327000773651605]
+            sage: EllipticCurve('37a1').height_pairing_matrix()  # abs tol 1e-12
+            [0.0511114082399688]
+            sage: EllipticCurve('11a1').height_pairing_matrix()
+            []
+            sage: EllipticCurve('37a1').height_pairing_matrix(precision=32), EllipticCurve('37a1').height_pairing_matrix(precision=100)
+            ([0.0511114082], [0.051111408239968840235886099757])
         """
         import _sage_ec as _ec
-        from sage_all import matrix, RR
-        m = self.minimal_model()
+        from fractions import Fraction
+        from sage_all import RR, RealField, matrix
+        F = RR if precision is None else RealField(precision)
+        if points is None:
+            points = self.gens()
+        m, bad = self.minimal_model(), self._bad()
+        a, p = m._a, int(F.precision())
         ps = [m._to_min(P) for P in points]
-        bad = self._bad()
+        heights, taken = {}, (lambda x: F(float(x))) if p == 53 else F
+
+        def height(P, prec):
+            if (P, prec) not in heights:
+                heights[P, prec] = (0, 0) if _ec.point_order(a, P) else _ec.canonical_height_ball(a, P, bad, prec)
+            return heights[P, prec]
+
+        def pairing(P, Q):
+            # (h(P + Q) - h(P) - h(Q))/2 from enclosures, until both ends are one number of the field
+            if _ec.point_order(a, P) or _ec.point_order(a, Q):
+                return F(0)
+            for prec in (p + 75, 2 * p + 150, 4 * p + 300):
+                if P == Q:
+                    lo, hi = height(P, prec)
+                else:
+                    (sl, sh), (pl, ph), (ql, qh) = height(_ec.add(a, P, Q), prec), height(P, prec), height(Q, prec)
+                    lo, hi = Fraction(sl - ph - qh) / 2, Fraction(sh - pl - ql) / 2
+                x, y = taken(lo), taken(hi)
+                if x == y:
+                    return x
+            raise ArithmeticError("height_pairing_matrix: %d bits don't settle how the pairing of two points rounds to %d" % (prec, p))
         r = len(ps)
-        M = [[_ec.canonical_height(m._a, ps[i], bad) if i == j else _ec.height_pairing(m._a, ps[i], ps[j], bad) for j in range(r)] for i in range(r)]
-        return _RealMatrix(M)
+        M = matrix(F, r, r)
+        for i in range(r):
+            for j in range(i, r):
+                M[i, j] = M[j, i] = pairing(ps[i], ps[j])
+        return M
 
     def regulator_of_points(self, points):
         """The determinant of the height pairing matrix of the points.
@@ -5988,6 +6041,8 @@ class _RealMatrix:
 
     def __repr__(self):
         from sage_all import RR
+        if not self._rows:
+            return "[]"
         cells = [[repr(RR(x)) for x in r] for r in self._rows]
         w = [max(len(cells[i][j]) for i in range(len(cells))) for j in range(len(cells[0]))] if cells else []
         return "\n".join("[" + " ".join(c.rjust(w[j]) for j, c in enumerate(r)) + "]" for r in cells)

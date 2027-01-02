@@ -1,0 +1,65 @@
+[  x   y]
+[  1 x*y]
+Full MatrixSpace of 2 by 2 dense matrices over Multivariate Polynomial Ring in x, y over Integer Ring
+x^2*y - y x*y + x True [  x   1]
+[  y x*y]
+[x 1]
+[2 y] [0 0 0]
+[0 0 0] [5 0]
+[0 5] [x y]
+[1 2]
+True [0 0 0]
+[0 0 0] [  1   y]
+[  x x*y]
+ValueError
+ValueError
+[  x   y]
+[  1 x*y]
+Full MatrixSpace of 2 by 2 dense matrices over Multivariate Polynomial Ring in x, y over Rational Field
+x^2*y - y x*y + x True [  x   1]
+[  y x*y]
+[x 1]
+[2 y] [0 0 0]
+[0 0 0] [5 0]
+[0 5] [x y]
+[1 2]
+True [0 0 0]
+[0 0 0] [  1   y]
+[  x x*y]
+ValueError
+ValueError
+[  x   y]
+[  1 x*y]
+Full MatrixSpace of 2 by 2 dense matrices over Multivariate Polynomial Ring in x, y over Finite Field of size 7
+x^2*y - y x*y + x True [  x   1]
+[  y x*y]
+[x 1]
+[2 y] [0 0 0]
+[0 0 0] [-2  0]
+[ 0 -2] [x y]
+[1 2]
+True [0 0 0]
+[0 0 0] [  1   y]
+[  x x*y]
+ValueError
+ValueError
+identity_matrix(K,2) -> (2, 2) [1, 0, 0, 1] True
+matrix(K,2,2,x/y) -> (2, 2) [x/y, 0, 0, x/y] True
+matrix(K,2,x/y) -> (2, 2) [x/y, 0, 0, x/y] True
+matrix(K,2,3,1) -> TypeError
+matrix(K,2,3,0) -> (2, 3) [0, 0, 0, 0, 0, 0] True
+matrix(K,2,3,x) -> TypeError
+zero_matrix(S,2,2) -> (2, 2) [0, 0, 0, 0] True
+matrix(R,2,2,K(x)) -> (2, 2) [x, 0, 0, x] True
+matrix(R,2,2,1/(y+1)) -> TypeError
+matrix(2,2,x/y) -> (2, 2) [x/y, 0, 0, x/y] True
+matrix(2,x/y) -> (2, 2) [x/y, 0, 0, x/y] True
+matrix(QQ,2,2,x/y) -> TypeError
+matrix(QQ,2,K(1/2)) -> (2, 2) [1/2, 0, 0, 1/2] True
+matrix(K,2,2,lambda i,j: (x+i)/(y+j)) -> NameError
+matrix(R,2,2,{(1,1):1/y,(-1,-1):0},sparse=False) -> (2, 2) [0, 0, 0, 0] True
+matrix(R,2,2,{(1,1):1/y,(-1,-1):0}) -> TypeError
+matrix(R,2,2,{(-1,-1):0,(1,1):1/y},sparse=False) -> TypeError
+matrix(R,2,2,{(1,1):y,(-1,-1):0}) -> (2, 2) [0, 0, 0, y] True
+matrix(R,2,2,{(1,1):y,(-1,-1):0},sparse=False) -> (2, 2) [0, 0, 0, 0] True
+matrix(R,2,2,{(-3,1):y},sparse=False) -> IndexError
