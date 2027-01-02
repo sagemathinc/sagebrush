@@ -479,7 +479,7 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: lsqcurvefit_.fit :: p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf) #0": {
+ "lib/_matlab_optim.py :: lsqcurvefit_.fit :: p[free] = np.linalg._solve_rounded(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches numpy's maximum, a floor of 1e-12 on the Levenberg-Marquardt damping's diagonal scaling so that a zero column of the Jacobian is still damped; not a limit on a computation"

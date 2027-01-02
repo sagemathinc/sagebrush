@@ -253,7 +253,7 @@ def _collinearity(R):
     with np.errstate(all="ignore"):
         s = np.sqrt((np.abs(R) ** 2).sum(axis=0))
         try:
-            c = float(np.sqrt((np.linalg.inv(R / s) ** 2).sum(axis=1)).max())
+            c = float(np.sqrt((np.linalg._inv_rounded(R / s) ** 2).sum(axis=1)).max())
         except np.linalg.LinAlgError:
             return _math.inf
     return c if c == c else _math.inf
@@ -333,7 +333,7 @@ def polyfit_(nargout, x, y, n, *opts):
             R = np.where(np.diag(R) < 0, -1.0, 1.0).reshape((-1, 1)) * R1
             mu = m if normalize else mu
         else:
-            p = np.linalg.solve(R, Q.T @ yv)
+            p = np.linalg._solve_rounded(R, Q.T @ yv)
     if ill:
         _m.warning_("Polynomial is badly conditioned. Add points with distinct X values" +
                     (" or reduce the degree of the polynomial." if normalize else ", reduce the degree of the polynomial, or "

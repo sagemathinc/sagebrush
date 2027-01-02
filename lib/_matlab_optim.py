@@ -627,7 +627,7 @@ def fminunc_(nargout, fun, x0, options=None):
     xo = _shaped(x, shape)
     if nargout <= 1:
         return xo
-    H = np.linalg.inv(Hinv) if n else np.zeros((0, 0))
+    H = np.linalg._inv_rounded(Hinv) if n else np.zeros((0, 0))
     out = [xo, fx, float(flag),
            _struct([("iterations", float(it)), ("funcCount", float(count.n)), ("stepsize", stepsize),
                     ("lssteplength", lsstep), ("firstorderopt", float(np.max(np.abs(g))) if n else 0.0),
@@ -839,7 +839,7 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
                         p[free] = np.linalg.lstsq(np.concatenate([Js, _math.sqrt(mu) * np.eye(gf.size)]),
                                                   np.concatenate([-r, np.zeros(gf.size)]), rcond=None)[0] / dj
                     else:
-                        p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf)
+                        p[free] = np.linalg._solve_rounded(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf)
                     xn = np.minimum(np.maximum(x + p, lo), hi)
                     rnew, Jn = evaluate(xn)
                     rnn = float(rnew @ rnew)
@@ -1252,7 +1252,7 @@ def _independent(A):
     if np.all(keep):
         return keep
     try:
-        inv = np.linalg.inv(A[keep][:, _ix(cols)])
+        inv = np.linalg._inv_rounded(A[keep][:, _ix(cols)])
     except np.linalg.LinAlgError:
         return np.ones(A.shape[0], dtype=bool)
     rest = np.nonzero(~keep)[0]
@@ -1273,7 +1273,7 @@ def _optimal(res, c, Ai, bi, Ae, be, lo, hi):
         return None
     K = G[:, F]
     try:
-        inv = np.linalg.inv(K) if F.size else np.zeros((0, 0))
+        inv = np.linalg._inv_rounded(K) if F.size else np.zeros((0, 0))
     except np.linalg.LinAlgError:
         return None
     if not np.all(np.isfinite(inv)):
@@ -1563,7 +1563,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False):
         zb[_ix(basis)] = tab[:, -1]
         full = np.hstack([M, np.eye(m)])
         try:
-            zb[_ix(basis)] = np.linalg.solve(full[:, _ix(basis)], rhs)
+            zb[_ix(basis)] = np.linalg._solve_rounded(full[:, _ix(basis)], rhs)
         except np.linalg.LinAlgError:
             pass
         x1 = T @ zb[:nz]
@@ -1573,7 +1573,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False):
         if np.any(np.abs(zb[N:]) > _allowed(size)):
             # (phase 1's multipliers, which show why there is none)
             try:
-                y1 = np.linalg.solve(full[:, _ix(basis)].T, cost1[_ix(basis)]) * sgn
+                y1 = np.linalg._solve_rounded(full[:, _ix(basis)].T, cost1[_ix(basis)]) * sgn
             except np.linalg.LinAlgError:
                 return 1, None, None, None, None, it[0]
             k = Ai.shape[0]
@@ -1606,7 +1606,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False):
             # from the constraints as given)
             zr = np.zeros(N)
             try:
-                zr[_ix(basis2)] = np.linalg.solve(M[own][:, _ix(basis2)], rhs[own])
+                zr[_ix(basis2)] = np.linalg._solve_rounded(M[own][:, _ix(basis2)], rhs[own])
             except np.linalg.LinAlgError:
                 zr[0] = np.nan
             if np.all(np.isfinite(zr)) and np.max(off(np.maximum(zr, 0.0))) < np.max(off(zs)):
@@ -1638,7 +1638,7 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit, relative=False):
     if m == 0:
         y = np.zeros(0)
     elif len(basis2) == m and _regular(M[:, b2].T):
-        y = np.linalg.solve(M[:, b2].T, cz[b2])
+        y = np.linalg._solve_rounded(M[:, b2].T, cz[b2])
     else:
         y = np.linalg.lstsq(M[:, b2].T, cz[b2], rcond=None)[0]
     y = y * sgn
@@ -1907,7 +1907,7 @@ def _bears_rounding(x, best, c, Ai, bi, Ae, be, lo, hi, y, z, lower, upper):
 def _regular(B):
     """whether np.linalg.solve takes B: a basis of numbers of very different sizes can be singular to rounding"""
     try:
-        np.linalg.solve(B, np.zeros(B.shape[0]))
+        np.linalg._solve_rounded(B, np.zeros(B.shape[0]))
         return True
     except np.linalg.LinAlgError:
         return False

@@ -441,6 +441,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       // (a look that was on its way asked before the yes)
       await looking?.catch(() => {});
       await look();
+      // (the host connected again meanwhile: the site wasn't asked, and its own files are there)
+      if (!closed && conn.online()) return true;
       // (the site gives this browser nothing of it any more)
       if (barred !== null) throw new NotDevice();
       // (still asked about, after the yes: the site didn't answer)
