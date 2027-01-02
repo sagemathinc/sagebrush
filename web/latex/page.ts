@@ -346,6 +346,8 @@ const fenceStale = (ev: PopStateEvent) => {
 // browser's drafts either way, and offered when the file is opened again)
 const LEAVE = "Your last changes couldn't be saved. Leave this file anyway? They're kept in this browser and offered when you open it again.";
 // (and when this browser couldn't keep them either: said as it is)
+/** how long a document that closes waits for its versions to be written */
+const VERSIONS_MS = 4000;
 const LEAVE_LOST = "Your last changes couldn't be saved, and this browser couldn't keep a copy of them. Leave this file anyway? They will be lost.";
 
 export async function mount(root: HTMLElement, host: Host): Promise<void> {
@@ -1164,7 +1166,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  its last write is under way it says so, rather than leaving an older state shown: a slow close write read as a
   //  failure (#551's DB3 follow-up))
   const closingSaid = () => { if (saver && saver.state.k !== "saved" && saver.state.k !== "readonly") { saveState.classList.remove("failed"); saveState.textContent = "Saving before switching…"; } };
-  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver?.pending, hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
+  // (saved, then its versions written too: what closes may take this page with it at once. A few seconds at most, as where what
+  //  keeps them can't be fetched)
+  const settle = async () => {
+    const ok = saver ? await saver.settle() : true;
+    if (ok) await Promise.race([tt.kept(), new Promise((r) => setTimeout(r, VERSIONS_MS))]);
+    return ok;
+  };
+  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver?.pending, hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle };
   mine = current;
   // (the test build only: the page test tells this workspace an op as sync's view would; elsewhere this folds away)
   if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) { (globalThis as any).__sbTexWs = ws; (globalThis as any).__sbTexActor = () => actor; (globalThis as any).__sbTexSession = () => sageSession; }

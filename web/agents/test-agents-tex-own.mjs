@@ -243,6 +243,23 @@ try {
     }
   };
 
+  // (closed at once after typing, while what keeps the versions is still on its way: it's let through a second and a half after
+  //  it's asked for)
+  await make({ "/quick.tex": ONE });
+  let held = 0;
+  const letLate = (m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") { held++; setTimeout(() => void P.send("Fetch.continueRequest", { requestId: m.params.requestId }).catch(() => {}), 1500); } };
+  B.handlers.add(letLate);
+  await P.send("Network.enable"); await P.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await P.send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-timetravel.js*" }] });
+  await open("/quick.tex");
+  await type("Quick. ", `document.querySelector('#artifacts [data-close="/quick.tex"]').click();`);
+  await P.until(`!document.querySelector('#artifacts [data-close="/quick.tex"]')`, 20_000);
+  await P.send("Fetch.disable"); await P.send("Network.setCacheDisabled", { cacheDisabled: false }); B.handlers.delete(letLate);
+  await open("/quick.tex"); await travel();
+  const quick = await versions();
+  ok("TO-quick", held > 0 && J(quick.map(([t]) => t)) === J([tex("Quick. The first."), ONE]), "typed and closed at once: both versions are there when it's opened again", [held, quick]);
+  await away();
+
   const THEIRS = tex("Theirs. The first."), YOURS = tex("Mine. The first.");
   // The saved text after Keep mine is also a version of our own. Check every step, including
   // its attribution, both immediately and when the history is read anew.

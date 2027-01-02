@@ -81,6 +81,8 @@ export type TextHistory = {
   flush(): void;
   /** A host has no list of workspace versions. Remember a successful write on the change still waiting for the bundle. */
   writing(text: string): (current?: () => Promise<boolean>) => void;
+  /** done once all of it so far is written, or can't be now: a view that may close next (close() is the end of it) */
+  kept(): Promise<void>;
   readonly shown: boolean;
   show(on: boolean): Promise<void>;
   /** done once all of it is written */
@@ -94,6 +96,8 @@ export type Change = { base: string | null; from: number; to: number; insert: st
 /** What keeps the versions of what is open, from its first change on, or as it's first shown (main.ts). */
 export type Keeper = {
   take(l: Change[]): void;
+  /** done once what it was given is written, or can't be now */
+  kept(): Promise<void>;
   /** `text`: null, what the file has isn't known yet; `at`: since when that is its text; `still`: whether that is still asked for by then */
   show(on: boolean, text: string | null, at: number, still: () => boolean): Promise<void>;
   close(): Promise<void>;
@@ -189,6 +193,10 @@ export function textHistory(o: TextHistoryOptions): TextHistory {
       const e = text === last ? latest : undefined;
       if (e) e.sent = Date.now();
       return (current) => { if (e) { e.at = Date.now(); e.current = current; if (!over) e.done?.(e.at); } };
+    },
+    kept() {
+      flush();
+      return waiting.length || keeper || ready ? send().then((k) => k.kept()).catch(() => {}) : Promise.resolve();
     },
     get shown() { return on; },
     show,

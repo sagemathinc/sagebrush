@@ -338,7 +338,7 @@ export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: 
       return say(`Too large to show (over ${LIMITS.bytes / 2 ** 20} MiB)`);
     }
     const now = r.entry.rev ?? 0; // (a file never written since it was made has none: its first, as a write's base has it)
-    if (!alive || writing || at !== path || (r.kept && space) || (now === rev && fid === r.entry.fid && !kept && !again)) return;
+    if (!alive || writing || at !== path || (r.kept && space) || (now === rev && fid === r.entry.fid && !kept && !again && !large)) return;
     const how = !begun ? "opened" : fid !== r.entry.fid ? "another" : "came";
     large = false;
     if (fid !== r.entry.fid || kept) shown = "";

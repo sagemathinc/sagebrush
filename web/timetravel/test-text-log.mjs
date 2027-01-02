@@ -90,6 +90,19 @@ const writerModule = "data:text/javascript;base64," + btoa('export function keep
   } finally { if (old === undefined) delete globalThis.window; else globalThis.window = old; }
 }
 {
+  // (a view that may close next: what it has typed is written first, though what writes it isn't here yet; and it goes on after)
+  const events = [], gate = Promise.withResolvers();
+  const h = textHistory({ module: writerModule, key: () => "may close", ready: () => gate.promise, came: async (text) => { await Bun.sleep(5); events.push(text); }, close: () => events.push("closed") });
+  h.opened("a"); await h.kept();
+  h.came("ab");
+  const kept = h.kept().then(() => events.push("kept"));
+  await Bun.sleep(20); events.push("let"); gate.resolve(); await kept;
+  h.came("abc"); await h.kept(); await h.close();
+  ok("TL-kept", events.join() === "let,ab,kept,abc,closed", "kept: once what came so far is written, and the history goes on", events);
+  const bad = textHistory({ module: writerModule, offline: 9, key: () => "x" }); bad.opened("a"); bad.came("ab");
+  ok("TL-kept-away", await Promise.race([bad.kept().then(() => true), Bun.sleep(1000)]) === true, "…and where that can't be fetched, nobody waits for it");
+}
+{
   // (a rename waits for the file's closing history, even as its bundle is being fetched)
   const events = [];
   let moves = Promise.resolve();

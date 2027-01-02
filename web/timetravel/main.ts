@@ -75,6 +75,7 @@ export function keeper(o: TextHistoryOptions, ready: Promise<unknown>, show: (on
       if (l.length) void then(drain).catch(() => {});
     },
     show: (on, text, at, still) => then(async () => { await drain(); const k = await load(); if (still()) await k?.show(on, text === null ? null : shown(text), at); }),
+    kept: () => then(drain),
     close: () => then(async () => { try { await drain(); } finally { await (await kept?.catch(() => null))?.close(); } }),
   };
 }
