@@ -288,7 +288,7 @@ try {
     }
     run++;
     // (no answer to the second: the two after it aren't sent, and that's said. The page's own wait for an answer is over at once)
-    await ev(`(() => { const t = window.setTimeout; window.waits = []; window.waitsBack = () => { window.setTimeout = t; }; window.setTimeout = (f, ms, ...a) => { if (ms === 30000) waits.push(f); return t(f, ms, ...a); }; return true; })()`);
+    await ev(`(() => { const t = window.setTimeout; window.waits = []; window.waitsBack = () => { window.setTimeout = t; }; window.setTimeout = (f, ms, ...a) => { if (ms >= 30000 && ms < 31000) waits.push(f); return t(f, ms, ...a); }; return true; })()`);
     asked.length = 0; reqs = [own(1), own(2), own(3), own(4)]; changed(); await shows([1, 2, 3, 4]);
     { const real = at["clone.approve"]; at["clone.approve"] = (p) => { if (p.id !== ids([2])) return real(p); asked.push(["clone.approve", p]); return new Promise(() => {}); }; }
     await pressOn(yes(ids([1, 2, 3, 4]))); for (const t = Date.now(); decided().length < 2 && Date.now() - t < 10000; ) await sleep(20);
