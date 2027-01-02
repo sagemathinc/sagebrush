@@ -15,7 +15,7 @@
 //!
 //! Calls: "op\x1farg\x1farg..." -> "ok\x1fresult\x1f..." or "err\x1fKind\x1fmessage".
 
-use crate::err::{catch, SymError};
+use crate::err::{catch, SymError, R};
 use crate::expr::*;
 use crate::num::{Num, Q};
 use crate::print::{to_latex, to_string};
@@ -376,10 +376,14 @@ fn kind_name(e: &SymError) -> &'static str {
 }
 
 /// One call: "op\x1fargs..." -> "ok\x1fresults..." or "err\x1fKind\x1fmessage".
+/// An error dispatch returns is a plain reply; one thrown under it unwinds to
+/// here natively, and in WebAssembly traps, which costs the host its instance.
 pub fn call(req: &str) -> String {
     crate::err::install_quiet_hook();
+    // (an earlier call's error, caught here, isn't the one the host reads after a Stop of this call)
+    crate::err::take_last_error();
     let parts: Vec<&str> = req.split(SEP).collect();
-    match catch(|| dispatch(parts[0], &parts[1..])) {
+    match catch(|| dispatch(parts[0], &parts[1..])).and_then(|r| r) {
         Ok(out) => {
             let mut s = String::from("ok");
             for o in out {
@@ -388,7 +392,11 @@ pub fn call(req: &str) -> String {
             }
             s
         }
-        Err(e) => format!("err{}{}{}{}", SEP, kind_name(&e), SEP, e),
+        Err(e) => {
+            // (the reply says it: a Stop that comes as this call ends must not be answered by this error)
+            crate::err::take_last_error();
+            format!("err{}{}{}{}", SEP, kind_name(&e), SEP, e)
+        }
     }
 }
 
@@ -396,22 +404,22 @@ fn d(s: &str) -> Expr {
     decode(s)
 }
 
-fn int_arg(s: &str) -> i64 {
-    s.parse().unwrap_or_else(|_| crate::err::value_error(format!("expected an integer, got {}", s)))
+fn int_arg(s: &str) -> R<i64> {
+    s.parse().map_err(|_| SymError::Value(format!("expected an integer, got {}", s)))
 }
 
-fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
+fn dispatch(op: &str, a: &[&str]) -> R<Vec<String>> {
     let one_ = |e: Expr| vec![encode(&e)];
     let arg = |i: usize| -> &str { a.get(i).copied().unwrap_or_else(|| crate::err::value_error(format!("{}: missing argument", op))) };
-    match op {
+    Ok(match op {
         // constructors
         "sym" => one_(sym(arg(0))),
-        "int" => one_(big(parse_int(arg(0)).unwrap_or_else(|| crate::err::value_error("bad integer")))),
+        "int" => one_(big(parse_int(arg(0)).ok_or_else(|| SymError::Value("bad integer".into()))?)),
         "rat" => {
             let (n, q) = arg(0).split_once('/').unwrap_or((arg(0), "1"));
             let (n, q) = (parse_int(n).unwrap_or_else(|| bad()), parse_int(q).unwrap_or_else(|| bad()));
             if num_traits::Zero::is_zero(&q) {
-                crate::err::throw(SymError::DivisionByZero);
+                return Err(SymError::DivisionByZero);
             }
             one_(qnum(Q::new(n, q)))
         }
@@ -426,22 +434,25 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             "uinf" => constant(Const::UnsignedInfinity),
             "euler_gamma" => constant(Const::EulerGamma),
             "log2" => constant(Const::Log2),
-            c => crate::err::value_error(format!("unknown constant {}", c)),
+            c => return Err(SymError::Value(format!("unknown constant {}", c))),
         }),
-        "parse" => one_(crate::parse::parse(arg(0))),
+        "parse" => one_(crate::parse::try_parse(arg(0))?),
         // arithmetic
         "add" | "sub" | "mul" | "div" | "pow" => {
             let (x, y) = (d(arg(0)), d(arg(1)));
-            one_(crate::infarith::arith(op, &x, &y).unwrap_or_else(|| match op {
-                "add" => add2(&x, &y),
-                "sub" => sub(&x, &y),
-                "mul" => mul2(&x, &y),
-                "div" => div(&x, &y),
-                _ => pow(&x, &y),
-            }))
+            one_(match crate::infarith::arith(op, &x, &y) {
+                Some(r) => r,
+                None => match op {
+                    "add" => add2(&x, &y),
+                    "sub" => sub(&x, &y),
+                    "mul" => mul2(&x, &y),
+                    "div" => try_div(&x, &y)?,
+                    _ => try_pow(&x, &y)?,
+                },
+            })
         }
         "neg" => one_(crate::infarith::minus(&d(arg(0)))),
-        "fun" => one_(crate::parse::call(arg(0), a[1..].iter().map(|s| d(s)).collect())),
+        "fun" => one_(crate::parse::try_call(arg(0), a[1..].iter().map(|s| d(s)).collect())?),
         // the name function(name) gives its calls: never a built-in's
         "formal_name" => vec![crate::func::formal_name(arg(0))],
         "rel" => {
@@ -498,7 +509,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             }
         }
         "n" => {
-            let v = crate::eval::n(&d(arg(0)));
+            let v = crate::eval::try_n(&d(arg(0)))?;
             let (x, y) = v.as_num().unwrap().to_c64();
             vec![format!("{:e}", x), format!("{:e}", y)]
         }
@@ -522,7 +533,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             out.iter().map(encode).collect()
         }
         // Exact dyadic bounds for Sage-mode numerical approximation.
-        "enclose_ball" => crate::certified::bounds(&d(arg(0)), int_arg(arg(1)), a.get(2) == Some(&"proof")),
+        "enclose_ball" => crate::certified::bounds(&d(arg(0)), int_arg(arg(1))?, a.get(2) == Some(&"proof")),
         // a certified enclosure of a real constant (interval.rs: outward
         // rounding, LIBM's allowance), ends as round-tripping doubles; empty
         // when there is none
@@ -536,7 +547,14 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             vec![crate::eval::eval_many(&e, arg(1), &xs).iter().map(|v| format!("{:e}", v)).collect::<Vec<_>>().join(",")]
         }
         // calculus
-        "diff" => one_(crate::diff::diff_n(&d(arg(0)), arg(1), a.get(2).map_or(1, |s| crate::diff::derivative_count(&crate::parse::parse(s))))),
+        "diff" => {
+            let e = d(arg(0));
+            let n = match a.get(2) {
+                Some(s) => crate::diff::derivative_count(&crate::parse::try_parse(s)?)?,
+                None => 1,
+            };
+            one_(crate::diff::diff_n(&e, arg(1), n))
+        }
         "expand" => one_(crate::infarith::kept(&d(arg(0)), crate::expand::expand)),
         "factor" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::factor)),
         "simplify_rational" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::simplify_rational)),
@@ -570,30 +588,31 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         "simplify_factorial" => one_(crate::infarith::kept(&d(arg(0)), crate::rewrite::simplify_factorial)),
         "partial_fraction" => match crate::rewrite::partial_fraction(&d(arg(0)), arg(1)) {
             Some(r) => one_(r),
-            None => crate::err::not_implemented("partial_fraction: only rational functions with rational coefficients are implemented in sagebrush yet"),
+            None => return Err(SymError::NotImplemented("partial_fraction: only rational functions with rational coefficients are implemented in sagebrush yet".into())),
         },
         "simplify_full" => one_(crate::infarith::kept(&d(arg(0)), crate::simplify::simplify_full)),
         "together" => {
             let (n, q) = crate::simplify::together(&d(arg(0)));
             one_(div(&crate::expand::expand(&n), &crate::expand::expand(&q)))
         }
-        "taylor" => one_(crate::series::taylor(&d(arg(0)), arg(1), &d(arg(2)), int_arg(arg(3)))),
+        "taylor" => one_(crate::series::try_taylor(&d(arg(0)), arg(1), &d(arg(2)), int_arg(arg(3))?)?),
         "limit" => {
             let dir = match a.get(3).copied().unwrap_or("") {
                 "+" => crate::limit::Dir::Plus,
                 "-" => crate::limit::Dir::Minus,
                 _ => crate::limit::Dir::Both,
             };
-            one_(crate::limit::limit(&d(arg(0)), arg(1), &d(arg(2)), dir))
+            one_(crate::limit::try_limit(&d(arg(0)), arg(1), &d(arg(2)), dir)?)
         }
         "solve" => {
             // solve neq eq... nvars var...: solutions as k-lists
-            let ne = int_arg(arg(0)) as usize;
+            let ne = int_arg(arg(0))? as usize;
             let eqs: Vec<Expr> = a[1..1 + ne].iter().map(|s| d(s)).collect();
             let vars: Vec<String> = a[1 + ne..].iter().map(|s| s.to_string()).collect();
             if ne == 1 && vars.len() == 1 {
                 // one equation: each solution x == v, its conditions, and
                 // "@int:n" for each integer parameter (crate::solve::Sol)
+                crate::solve::only_equation(&eqs[0])?;
                 let sols = crate::solve::solve1_full(&eqs[0], &vars[0]);
                 let mut out = vec![sols.len().to_string()];
                 for (rel, cond, params) in sols {
@@ -602,9 +621,9 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
                     out.extend(cond.iter().map(encode));
                     out.extend(params.iter().map(|p| format!("@int:{}", p)));
                 }
-                return out;
+                return Ok(out);
             }
-            let sols = crate::solve::solve(&eqs, &vars);
+            let sols = crate::solve::solve(&eqs, &vars)?;
             let mut out = vec![sols.len().to_string()];
             for s in sols {
                 out.push(s.len().to_string());
@@ -619,7 +638,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             let x = arg(1);
             if a.len() >= 4 {
                 let (lo, hi) = (d(arg(2)), d(arg(3)));
-                one_(crate::integrate::definite(&f, x, &lo, &hi).unwrap_or_else(|| fun(Fun::Integral, vec![f.clone(), sym(x), lo, hi])))
+                one_(crate::integrate::try_definite(&f, x, &lo, &hi)?.unwrap_or_else(|| fun(Fun::Integral, vec![f.clone(), sym(x), lo, hi])))
             } else {
                 one_(crate::integrate::integrate(&f, x).unwrap_or_else(|| fun(Fun::Integral, vec![f.clone(), sym(x)])))
             }
@@ -627,7 +646,7 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         "desolve" => {
             // desolve de y x [ics...]
             let ics: Vec<Expr> = a[3..].iter().map(|s| d(s)).collect();
-            one_(crate::ode::desolve(&d(arg(0)), arg(1), arg(2), &ics))
+            one_(crate::ode::try_desolve(&d(arg(0)), arg(1), arg(2), &ics)?)
         }
         "integrate_steps" => {
             // the steps, depth first: depth \x1e rule \x1e var \x1e integrand \x1e result
@@ -646,11 +665,11 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             let rules: Vec<(Expr, Expr)> = a[1..].chunks(2).map(|p| (d(p[0]), d(p[1]))).collect();
             one_(subs(&e, &rules))
         }
-        "degree" => vec![crate::poly::degree(&d(arg(0)), arg(1)).to_string()],
-        "coefficient" => one_(crate::poly::coefficient(&d(arg(0)), arg(1), int_arg(arg(2)))),
+        "degree" => vec![crate::poly::degree(&d(arg(0)), arg(1))?.to_string()],
+        "coefficient" => one_(crate::poly::coefficient(&d(arg(0)), arg(1), int_arg(arg(2))?)?),
         "coefficients" => match crate::poly::coeffs(&d(arg(0)), arg(1)) {
             Some(c) => c.iter().map(encode).collect(),
-            None => crate::err::value_error("not a polynomial"),
+            None => return Err(SymError::Value("not a polynomial".into())),
         },
         "numerator" => one_(crate::infarith::kept(&d(arg(0)), |e| numer_denom(e).0)),
         "denominator" => {
@@ -686,8 +705,8 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
                 crate::zero::Zero::Unknown => String::new(),
             }]
         }
-        _ => crate::err::value_error(format!("unknown operation {}", op)),
-    }
+        _ => return Err(SymError::Value(format!("unknown operation {}", op))),
+    })
 }
 
 fn flatten_steps(s: &crate::integrate::Step, depth: usize, out: &mut Vec<String>) {
@@ -838,5 +857,128 @@ mod tests {
         assert_eq!(call(&format!("str\x1f{}", p)), "ok\x1fx^2");
         assert_eq!(call(&format!("diff\x1f{}\x1fx", p)).split('\x1f').nth(1).map(|s| to_string(&decode(s))), Some("2*x".into()));
         assert!(call(&format!("div\x1f{}\x1f{}", xs, encode(&zero()))).starts_with("err\x1fZeroDivisionError"));
+    }
+    fn wire(s: &str) -> String {
+        encode(&crate::parse::parse(s))
+    }
+
+    // the questions the library asks by their errors: dispatch returns the error (an unwinding one, a trap in
+    // WebAssembly, would leave this test), in the words it always had, and what follows is answered as before it
+    #[test]
+    fn questions_answer_without_unwinding() {
+        crate::err::install_quiet_hook();
+        let (s, xy, sum, sq) = (wire("sin(x)"), wire("x*y == 1"), wire("x + y == 1"), wire("x^2 - 4"));
+        let (lt, ab, ax, df, p) = (wire("x < 1"), wire("x + y == a"), wire("a*x + y == 1"), wire("x - y == 3"), wire("3*x^2 + y"));
+        let [s, xy, sum, sq, lt, ab, ax, df, p] = [&s, &xy, &sum, &sq, &lt, &ab, &ax, &df, &p].map(|s| s.as_str());
+        let not_linear = "solve: only linear systems are supported for several equations";
+        let only = "solve: only equations (==) are supported";
+        let after = [vec!["degree", p, "x"], vec!["coefficients", p, "x"], vec!["coefficient", p, "x", "2"], vec!["solve", "1", sq, "x"], vec!["solve", "2", sum, df, "x", "y"], vec!["str", s]];
+        let answers = || after.iter().map(|r| dispatch(r[0], &r[1..])).collect::<Vec<_>>();
+        let before = answers();
+        assert!(before.iter().all(|r| r.is_ok()), "{:?}", before);
+        assert_eq!(before[0], Ok(vec!["2".to_string()]));
+        for (req, msg) in [
+            (vec!["degree", s, "x"], "sin(x) is not a polynomial in x"),
+            (vec!["coefficient", s, "x", "1"], "sin(x) is not a polynomial in x"),
+            (vec!["coefficients", s, "x"], "not a polynomial"),
+            (vec!["solve", "2", xy, sum, "x", "y"], not_linear),
+            (vec!["solve", "1", xy, "x", "y"], not_linear),
+            // (underdetermined, and one with a pivot that may be 0)
+            (vec!["solve", "2", sum, ab, "x", "y"], not_linear),
+            (vec!["solve", "2", ax, sum, "x", "y"], not_linear),
+            (vec!["solve", "1", lt, "x"], only),
+            (vec!["solve", "2", lt, sum, "x", "y"], only),
+        ] {
+            assert_eq!(dispatch(req[0], &req[1..]), Err(SymError::Value(msg.into())), "{:?}", req);
+            assert_eq!(call(&req.join("\x1f")), format!("err\x1fValueError\x1f{}", msg), "{:?}", req);
+            assert_eq!(answers(), before, "after {:?}", req);
+        }
+    }
+
+    // the refusals of a call as a whole, in the words they always had: dispatch returns them (what the arithmetic
+    // under a call throws is another matter), and what follows is answered as before
+    #[test]
+    fn refusals_return_without_unwinding() {
+        crate::err::install_quiet_hook();
+        let w = wire;
+        let value = |m: &str| SymError::Value(m.into());
+        let not_yet = |m: &str| SymError::NotImplemented(m.into());
+        let r = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+        let zero_power = "power::eval(): division by zero";
+        let divergent = "Integral is divergent.";
+        let numerically = "cannot evaluate symbolic expression numerically";
+        let growth = w("diff(y(x), x) - y(x)");
+        let rows = [
+            (r(&["parse", "1/0"]), SymError::DivisionByZero),
+            (r(&["parse", "x/(y - y) + 1"]), SymError::DivisionByZero),
+            (r(&["parse", "sin(0^(-1))"]), value(zero_power)),
+            (r(&["parse", "x^2 +"]), value("unexpected end of expression")),
+            (r(&["parse", "(x"]), value("missing )")),
+            (r(&["parse", "1.2.3"]), value("bad number 1.2.3")),
+            (r(&["parse", "f(x"]), value("expected , or )")),
+            (r(&["parse", "x y"]), value("cannot parse 'x y' (at position 2)")),
+            (r(&["parse", "$"]), value("unexpected '$'")),
+            (r(&["parse", "diff(x^2, x, -1)"]), value("derivative counts must be nonnegative")),
+            (r(&["rat", "1/0"]), SymError::DivisionByZero),
+            (r(&["int", "1x"]), value("bad integer")),
+            (r(&["const", "tau"]), value("unknown constant tau")),
+            (r(&["nothing"]), value("unknown operation nothing")),
+            (r(&["div", &w("x"), &w("0")]), SymError::DivisionByZero),
+            (r(&["div", &w("oo"), &w("0")]), SymError::DivisionByZero),
+            (r(&["div", &w("1.5"), &w("0.0")]), SymError::DivisionByZero),
+            (r(&["pow", &w("0"), &w("-1/2")]), value(zero_power)),
+            (r(&["pow", &w("0.0"), &w("-2")]), value(zero_power)),
+            (r(&["fun", "diff", &w("x^2"), &w("x"), &w("1/2")]), SymError::Type("argument symb must be a symbol".into())),
+            (r(&["n", &w("x")]), value(numerically)),
+            (r(&["n", &w("sin(1) == 1")]), value(numerically)),
+            (r(&["diff", &w("x^3"), "x", "2^31"]), SymError::Overflow("value too large to convert to int".into())),
+            (r(&["diff", &w("x^3"), "x", "2^70"]), SymError::Overflow("Python int too large to convert to C long".into())),
+            (r(&["diff", &w("x^3"), "x", "2 +"]), value("unexpected end of expression")),
+            (r(&["partial_fraction", &w("sin(x)/x"), "x"]), not_yet("partial_fraction: only rational functions with rational coefficients are implemented in sagebrush yet")),
+            (r(&["taylor", &w("log(x)"), "x", &w("0"), "3"]), not_yet("the expansion has a logarithmic term (log of something that vanishes)")),
+            (r(&["taylor", &w("x"), "x", &w("0"), "a"]), value("expected an integer, got a")),
+            (r(&["limit", &w("sin(1/x)"), "x", &w("0"), ""]), value("limit of sin at Infinity not found")),
+            (r(&["integrate", &w("1/x"), "x", &w("0"), &w("1")]), value(divergent)),
+            // (the part without a delta, integrated on its own)
+            (r(&["integrate", &w("dirac_delta(x - 1/2) + 1/x"), "x", &w("0"), &w("1")]), value(divergent)),
+            (r(&["desolve", &w("diff(y(x), x) < 1"), "y", "x"]), value("desolve: an equation (==) is needed")),
+            (r(&["desolve", &w("diff(y(x), x) + y(2*x)"), "y", "x"]), not_yet("desolve: the function appears with other arguments")),
+            (r(&["desolve", &growth, "y", "x", &w("0")]), value("desolve: ics must be [x0, y0]")),
+            (r(&["desolve", &w("diff(y(x), x, x) - y(x)"), "y", "x", &w("0"), &w("1")]), value("desolve: ics must be [x0, y0, y'(x0)]")),
+            (r(&["desolve", &w("y(x) - x"), "y", "x"]), value("desolve: no derivative of the function in the equation")),
+            (r(&["desolve", &w("diff(y(x), x, 3) - y(x)"), "y", "x"]), not_yet("desolve: equations of order above 2")),
+            (r(&["desolve", &w("diff(y(x), x) - sin(x*y(x))"), "y", "x"]), not_yet("desolve: this type of equation is not supported yet")),
+            (r(&["desolve", &w("x*diff(y(x), x) - y(x)"), "y", "x", &w("0"), &w("1")]), value("desolve: the initial condition cannot be met")),
+            (r(&["desolve", &w("diff(y(x), x, x) + y(x)"), "y", "x", &w("a"), &w("1"), &w("2")]), value("solve: only linear systems are supported for several equations")),
+        ];
+        let ask = |q: &[String]| dispatch(&q[0], &q[1..].iter().map(|s| s.as_str()).collect::<Vec<_>>());
+        let after = [
+            r(&["parse", "x/2 + 0^2"]),
+            r(&["div", &w("x"), &w("2")]),
+            r(&["pow", &w("0"), &w("2")]),
+            r(&["n", &w("sqrt(2)")]),
+            r(&["diff", &w("x^3"), "x", "2"]),
+            r(&["partial_fraction", &w("1/(x^2 - 1)"), "x"]),
+            r(&["taylor", &w("sin(x)"), "x", &w("0"), "3"]),
+            r(&["limit", &w("sin(x)/x"), "x", &w("0"), ""]),
+            r(&["integrate", &w("x^2"), "x", &w("0"), &w("1")]),
+            r(&["desolve", &growth, "y", "x", &w("0"), &w("3")]),
+        ];
+        let answers = || after.iter().map(|q| ask(q)).collect::<Vec<_>>();
+        let before = answers();
+        assert!(before.iter().all(|r| r.is_ok()), "{:?}", before);
+        for (q, e) in &rows {
+            assert_eq!(ask(q), Err(e.clone()), "{:?}", q);
+            assert_eq!(call(&q.join("\x1f")), format!("err\x1f{}\x1f{}", kind_name(e), e), "{:?}", q);
+            assert_eq!(answers(), before, "after {:?}", q);
+        }
+    }
+
+    // an equation's initial conditions that solve can't settle are its error, not "no solution"
+    #[test]
+    fn ode_passes_solves_error_on() {
+        let p = crate::parse::parse;
+        let e = crate::err::catch(|| crate::ode::desolve(&p("diff(y(x), x, x) + y(x)"), "y", "x", &[p("a"), p("1"), p("2")]));
+        assert!(matches!(&e, Err(SymError::Value(m)) if m.starts_with("solve: only linear systems")), "{:?}", e);
     }
 }

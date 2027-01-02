@@ -1,7 +1,32 @@
 {
+ "engine/sym/src/api.rs :: dispatch :: one_(crate::limit::try_limit(&d(arg(0)), arg(1), &d(arg(2)), dir)?) #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "the limit of a function (calculus), or a test's words for one; not a cap"
+ },
  "engine/sym/src/api.rs :: mp_calls :: Kind::Fun(f, _) if matches!(f, Fun::User(_) | Fun::Deriv(..) | Fun::Integral | Fun::Limit) => false, #0": {
   "class": "none",
   "owner": "symbolic engine",
   "reason": "a match on the symbolic Limit function's name (calls of symbolic functions keep their RealField arguments unevaluated); refuses nothing"
+ },
+ "engine/sym/src/api.rs :: refusals_return_without_unwinding :: (r(&[\"diff\", &w(\"x^3\"), \"x\", \"2^31\"]), SymError::Overflow(\"value too large to convert to int\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/src/api.rs :: refusals_return_without_unwinding :: (r(&[\"diff\", &w(\"x^3\"), \"x\", \"2^70\"]), SymError::Overflow(\"Python int too large to convert to C long\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/src/api.rs :: refusals_return_without_unwinding :: (r(&[\"limit\", &w(\"sin(1/x)\"), \"x\", &w(\"0\"), \"\"]), value(\"limit of sin at Infinity not found\")), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "the limit of a function (calculus), or a test's words for one; not a cap"
+ },
+ "engine/sym/src/api.rs :: refusals_return_without_unwinding :: r(&[\"limit\", &w(\"sin(x)/x\"), \"x\", &w(\"0\"), \"\"]), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "the limit of a function (calculus), or a test's words for one; not a cap"
  }
 }
