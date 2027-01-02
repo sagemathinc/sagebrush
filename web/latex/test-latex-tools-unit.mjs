@@ -93,18 +93,15 @@ test("oversize-frame-warning", () => {
   assert.equal(big[0].line, lineOf(BIG, "\\begin{frame}{Long}"));
   assert.match(big[0].message, /slide is too large/); assert.match(big[0].message, /128 KiB/);
 });
-test("document-bound-warning", () => {
-  // 257 equal paragraphs, each 64 KiB of text plus its wrapper. Over 16 MiB, below the per-piece limit:
-  // exactly 255 paragraphs fit with the final note; paragraph 256 starts at source line 256.
+test("long-document-whole", () => {
+  // 257 equal paragraphs of 64 KiB, over 16 MiB together (where the preview once stopped): all of them, nothing said
   const src = "paragraph\n".repeat(257), chunk = '<div class="p">' + "x".repeat(65536) + "</div>";
   const r = { chunks: Array(257).fill(chunk), chunkPos: Array.from({ length: 257 }, (_, i) => i * 10),
     stats: { outcome: "ok" }, beamer: false, frames: [], problems: [], sageItems: [] };
-  const reply = previewResult(r, src), note = reply.items.at(-1).h;
-  assert.equal(reply.tooLarge, true); assert.match(note, /from line 256 of/);
-  const j = json({ file: () => "/long.tex", text: () => src, lastCheck: () => reply.check, images: {} });
-  const tl = j.problems.filter((x) => x.kind === "toolong");
-  assert.equal(tl.length, 1); assert.equal(tl[0].severity, "warning"); assert.equal(tl[0].line, 256);
-  assert.match(tl[0].message, /16 MiB/);
+  const reply = previewResult(r, src);
+  assert.equal(reply.groups, 257); assert.equal(new Set(reply.items.map((it) => it.g)).size, 257); assert.equal(reply.pos.length, 257);
+  assert(!reply.items.some((it) => /bounderr/.test(it.h)));
+  assert.deepEqual(json({ file: () => "/long.tex", text: () => src, lastCheck: () => reply.check, images: {} }).problems, []);
 });
 test("errored-item-no-code", () => {
   // (an item the preview refuses keeps its error and name in the report, never its code, though the item holds it: a
@@ -116,30 +113,30 @@ test("errored-item-no-code", () => {
   assert.equal(sage[0].err, "plotopts"); assert.equal(sage[0].name, "bogus=1"); assert(!("code" in sage[0]), JSON.stringify(sage[0]));
   assert.equal(sage[1].err, null); assert.equal(sage[1].code, "2 + 2");
 });
-test("worker-reply-past-bound", async () => {
+test("worker-replies", async () => {
   // The worker's own message handler (worker.ts), run here with a stand-in for the page's sagebrush-math.js: a document
-  // whose saved plots take the preview past 16 MiB. Its reply cuts there, with the note at the source line of the first
-  // plot not shown, read from the text the page sent.
+  // whose saved plots take the preview past 16 MiB, all of it in the reply; and for a page that keeps what it was given
+  // (diff), the first reply whole, then what an edit changed, and all of it again from a worker that has sent nothing.
   const dir = mkdtempSync(join(tmpdir(), "sb-latex-worker-"));
   try {
     writeFileSync(join(dir, "sagebrush-math.js"), `import k from ${JSON.stringify(import.meta.resolve("katex"))}; export const renderToString = k.renderToString; export const __renderToHTMLTree = k.__renderToHTMLTree;`);
     globalThis.location = { href: pathToFileURL(dir + "/").href };
     const got = []; globalThis.postMessage = (m) => got.push(m);
     await import("./worker.ts");
-    // (1.2 MiB of comment lines first: the note's line is read from all of the text sent, not a prefix of it (#13736))
     const src = "\\documentclass{article}\n" + "% a comment line that the engine skips, here to make the source long\n".repeat(18000) + "\\begin{document}\n" + Array.from({ length: 100 }, (_, k) => "\\sageplot{plot(x^" + k + ")}\n\n").join("") + "\\end{document}\n";
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/><!--' + "x".repeat(140000) + "--></svg>";
     const plot = "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64");
     const saved = new Engine().update(src).sageItems.map((it) => ({ key: itemKey(it), s: "ok", src: plot }));
     await self.onmessage({ data: { doc: 7, rev: 3, text: src, sage: { wrapper: WRAPPER_VERSION, saved } } });
     const r = got[0];
-    assert.equal(r.ok, true, r.error); assert.equal(r.doc, 7); assert.equal(r.rev, 3); assert.equal(r.tooLarge, true);
-    const shown = r.items.filter((it) => it.h.includes('class="sageplot')).length;
-    assert(shown > 10 && shown < 100, String(shown));
-    const line = lineOf(src, "plot(x^" + shown + ")");
-    assert.match(r.items.at(-1).h, new RegExp("from line " + line + " of"));
-    const tl = r.check.problems.filter((x) => x.kind === "toolong");
-    assert.equal(tl.length, 1); assert.equal(lineOf(src.slice(0, tl[0].at) + "\uffff", "\uffff"), line);
+    assert.equal(r.ok, true, r.error); assert.equal(r.doc, 7); assert.equal(r.rev, 3);
+    assert.equal(r.items.filter((it) => it.h.includes('class="sageplot')).length, 100);
+    const ask = async (rev, text) => { got.length = 0; await self.onmessage({ data: { doc: 7, rev, text, diff: 1 } }); assert.equal(got.length, 1); assert.equal(got[0].rev, rev); return got[0]; };
+    const one = "\\documentclass{article}\n\\begin{document}\n" + Array.from({ length: 40 }, (_, k) => "Paragraph " + k + ".\n\n").join("") + "\\end{document}\n";
+    const a = await ask(4, one), b = await ask(5, one.replace("Paragraph 20.", "Changed.")), c = await ask(6, one.replace("Paragraph 20.", "Changed."));
+    assert.equal(a.items, undefined); assert.equal(a.sent, undefined); assert.equal(a.base, null); assert.deepEqual(a.diff.map((d) => [d.from, d.drop, d.add.length]), [[0, 0, a.groups]]);
+    assert.equal(b.base, 4); assert.equal(b.diff.length, 1); assert.equal(b.diff[0].drop, 1); assert.deepEqual(b.diff[0].add.map((f) => f.t), ["Changed."]);
+    assert.equal(c.base, 5); assert.deepEqual(c.diff, []);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

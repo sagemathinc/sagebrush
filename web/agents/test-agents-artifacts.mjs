@@ -969,8 +969,8 @@ await suite(async () => {
 
   // ======================================================================== LaTeX: the editor's own page, framed (embed)
   // (where this host serves the LaTeX editor's page: a .tex artifact is that page in a frame, /tex-frame/
-  //  (web/latex/frame.ts), Run and the PDF as there. TF1 no frame until the artifact's tab is shown; then the source and
-  //  the PDF side by side, with its File menu, no way out of the pane and no pairing of its own (no agent chunk), the composer keeps its focus;
+  //  (web/latex/frame.ts), Run and the PDF as there. TF1 no frame until the artifact's tab is shown; then the
+  //  document alone, with its File menu, no way out of the pane and no pairing of its own (no agent chunk), the composer keeps its focus;
   //  TF2 a write from outside (the agent's) followed without a reload, and Run then runs the new text: its SageTeX
   //  result in the PDF; TF3 Close asks the frame's leave guard first: a held write holds the close, and once written it
   //  closes, the edit in the file; TF4 closed, the frame and the editor's workers are gone)
@@ -1008,8 +1008,8 @@ await suite(async () => {
         focusKept: document.activeElement === window.__fe && document.activeElement !== f, box: Math.round(f.getBoundingClientRect().height),
         full: document.querySelector('${HEAD} a.open-full')?.getAttribute('href') ?? null }; })()`);
     const agentChunk = requested.slice(n0).filter((u) => /sagebrush-latex-agent/.test(u));
-    ok(before === 0 && /^\/tex-frame\/\?tex=[^&]+&place=1&embed=1&view=both$/.test(tf1.src) && tf1.frames === 1 && tf1.view === "both" && tf1.back && tf1.home && !tf1.file && tf1.agent && tf1.share && tf1.focusKept && tf1.box > 200 && agentChunk.length === 0 && /^\/\?tex=[^&]+$/.test(tf1.full ?? ""),
-      "TF1: a .tex artifact is the LaTeX editor's own page framed, made when its tab is shown: the source and the PDF, its File menu, no Files, home, Agent or pairing of its own (its chunk never fetched), the composer's focus kept; Open in Sagebrush is the editor's own page", { before, tf1, agentChunk });
+    ok(before === 0 && /^\/tex-frame\/\?tex=[^&]+&place=1&embed=1$/.test(tf1.src) && tf1.frames === 1 && tf1.view === "pdf" && tf1.back && tf1.home && !tf1.file && tf1.agent && tf1.share && tf1.focusKept && tf1.box > 200 && agentChunk.length === 0 && /^\/\?tex=[^&]+$/.test(tf1.full ?? ""),
+      "TF1: a .tex artifact is the LaTeX editor's own page framed, made when its tab is shown: the document alone, its File menu, no Files, home, Agent or pairing of its own (its chunk never fetched), the composer's focus kept; Open in Sagebrush is the editor's own page", { before, tf1, agentChunk });
     // (TF2: the agent's write, followed in the frame without a reload; then Run, on the new text)
     await ev(`(${FR}.contentWindow.__sameDoc = 1, true)`);
     const r = await call("workspace.read", { path: T });

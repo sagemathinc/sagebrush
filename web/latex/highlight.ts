@@ -4,11 +4,13 @@
 // SLICE.lines lines, SLICE.bytes of source and SLICE.ms, the time checked every SLICE.check tokens (a line's
 // tokenizer is a generator, so a long line resumes where it stopped); then it continues in later slices. A line over
 // LONG_LINE is plain (its end state "unknown", reset to normal). If an edit hasn't converged within FALLBACK_MS, the
-// lines not yet rescanned are drawn plain until done. A file over PLAIN_FILE isn't highlighted at all.
+// lines not yet rescanned are drawn plain until done. A file over PLAIN_FILE isn't highlighted at all, and for one opened
+// over BARE_FILE nothing is drawn behind the textarea: its own text is shown (a box for each of 60,000 lines took two
+// seconds to lay out, and a tenth of one at every letter).
 import { mark } from "./marks";
 
 export const SLICE = { lines: 2000, bytes: 64 * 1024, ms: 8, check: 256 };
-export const LONG_LINE = 16 * 1024, FALLBACK_MS = 150, PLAIN_FILE = 2 ** 20;
+export const LONG_LINE = 16 * 1024, FALLBACK_MS = 150, PLAIN_FILE = 2 ** 20, BARE_FILE = 2 * 2 ** 20;
 export type State = string;   // "N" normal, "M" inline math, "D" display math, "E:env" a math environment, "V:env" verbatim
 type Tok = [cls: string, text: string];
 const VERB = new Set(["verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment", "sageblock", "sagesilent", "sagecommandline", "pycode", "pyblock"]);
@@ -75,12 +77,33 @@ export class Highlighter {
   longLines = 0;
   /** Called with each line element the highlighter draws (its index): the source's marks drawn on it again (diags.ts). */
   decorate: ((line: number, el: HTMLElement) => void) | null = null;
+  /** The textarea shows its own text: no line has an element. */
+  bare = false;
   constructor(readonly root: HTMLElement, text: string, readonly off: boolean) {
     this.reset(text);
+  }
+  private setBare(text: string) {
+    this.lines = []; this.els = []; this.start = [];
+    let n = 0;
+    for (let i = 0, j; i <= text.length; i = j + 1) { j = text.indexOf("\n", i); if (j < 0) j = text.length; if (j - i > LONG_LINE) n++; }
+    this.longLines = n;
+  }
+  /** How far down the line that begins at `off` is drawn; without the lines, `text` is laid out here for the moment. */
+  topOf(text: string, off: number): number {
+    if (!this.bare) return this.els[text.slice(0, off).split("\n").length - 1]?.offsetTop ?? 0;
+    const t = document.createTextNode(text), r = document.createRange(), at = text.lastIndexOf("\n", off - 1) + 1;
+    this.root.style.visibility = "hidden"; this.root.append(t);
+    r.setStart(t, at); r.setEnd(t, Math.min(text.length, at + 1));
+    const y = (r.getClientRects()[0] ?? r.getBoundingClientRect()).top - this.root.getBoundingClientRect().top + this.root.scrollTop;
+    t.remove(); this.root.style.visibility = "";
+    return y;
   }
   private lineEl(text: string) { const d = document.createElement("div"); d.className = "hl-line"; d.textContent = text || "​"; return d; }
   private countLong(lines: string[]) { let n = 0; for (const l of lines) if (l.length > LONG_LINE) n++; return n; }
   reset(text: string) {
+    this.bare = text.length > BARE_FILE;
+    this.root.parentElement?.classList.toggle("bare", this.bare);
+    if (this.bare) { this.root.textContent = ""; this.setBare(text); return; }
     this.lines = text.split("\n");
     this.longLines = this.countLong(this.lines);
     this.start = this.lines.map(() => "?");
@@ -94,6 +117,12 @@ export class Highlighter {
    * start states of the unchanged lines after the edit are kept: convergence compares against them. */
   update(text: string) {
     const tU = performance.now();
+    if (this.bare) {
+      if (text.length < BARE_FILE / 2) return this.reset(text);
+      this.setBare(text);
+      const ms = performance.now() - tU; mark("tex-highlight-done", { wall: ms, busy: ms, plain: true });
+      return;
+    }
     const next = text.split("\n");
     let p = 0; const n = Math.min(this.lines.length, next.length);
     while (p < n && this.lines[p] === next[p]) p++;

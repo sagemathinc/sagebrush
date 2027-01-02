@@ -13,6 +13,7 @@ export const LATEX_LAZY = {
   AGENT: "dist/sagebrush-latex-agent.js",
   TABLES: "dist/sagebrush-latex-tables.js",
   LENGTHS: "dist/sagebrush-latex-lengths.js",
+  REDRAW: "dist/sagebrush-latex-redraw.js",
   TOOLS: "dist/sagebrush-latex-tools.js",
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
@@ -39,7 +40,9 @@ export const LATEX_LAZY = {
   NAMES: "dist/sagebrush-latex-names.js",
   RUN: "dist/sagebrush-latex-run.js",
   INTERACT: "dist/sagebrush-latex-interact.js",
+  READER: "dist/sagebrush-latex-reader.js",
   VIEW: "dist/sagebrush-latex-view.js",
+  DRAWN: "dist/sagebrush-latex-drawn.js",
   SHARE: "dist/sagebrush-latex-share.js",
   HL: "dist/sagebrush-latex-hl.js",
 };
@@ -82,6 +85,9 @@ export const LATEX_LAZY_CAPS = {
   DOC: kib("the LaTeX read-only document's chunk", 4, 2),
   // (the names a document prints, redefined or in babel's languages, engine/docnames.mjs: fetched when one is used)
   DOCNAMES: kib("the LaTeX document names chunk", 19, 8),
+  // (the preview's chunks in the page, which of a long document's are drawn, drawn.ts, and its printing, print.ts: fetched
+  //  with the engine as a file opens, never by latex_build)
+  DRAWN: kib("the LaTeX preview's drawing chunk", 16, 7),
   // (the exam class's questions, points and answer space: fetched when a document is of that class)
   EXAM: kib("the LaTeX exam chunk", 7, 3),
   // (TikZ's drawing, engine/figures.mjs with tikz.mjs and tikz-plot.mjs: a document without pictures never pays for it)
@@ -99,11 +105,11 @@ export const LATEX_LAZY_CAPS = {
   INTERACT: kib("the LaTeX interact chunk", 11, 5),
   // (LaTeX's own programming commands, engine/internals.mjs: \@startsection, \@for, a package's options, short verbatim
   //  characters; the main group has their names only)
-  INTERNALS: kib("the LaTeX programming commands chunk", 9, 4),
+  INTERNALS: kib("the LaTeX programming commands chunk", 10, 4),
   // (the astronomy journal abbreviations' text, engine/journals.mjs: fetched when a document uses one)
   JOURNALS: kib("the LaTeX journal abbreviations chunk", 3, 1),
   // (lengths of the document's own, expressions and \kern's, engine/lengths.mjs: fetched when a document has one)
-  LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
+  LENGTHS: kib("the LaTeX lengths chunk", 14, 7),
   // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
   //  fetched when a document loads one of them)
   LISTS: kib("the LaTeX lists chunk", 32, 13),
@@ -122,6 +128,10 @@ export const LATEX_LAZY_CAPS = {
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for
   //  one that only has PythonTeX items)
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),
+  // (a long document drawn in steps and its edits in part, engine/redraw.mjs: fetched when a text has 100,000 characters)
+  REDRAW: kib("the LaTeX partial drawing chunk", 13, 6),
+  // (the preview's links, reader.ts: fetched as a file opens, never by latex_build)
+  READER: kib("the LaTeX reader chunk", 3, 2),
   // (cleveref's and \nameref's texts, engine/refnames.mjs)
   REFNAMES: kib("the LaTeX reference names chunk", 6, 3),
   // (Run's code, run-core.mjs: fetched on the first Run. The page imports it only lazily, never eagerly)

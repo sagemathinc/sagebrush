@@ -125,6 +125,9 @@ const DOC = "\\documentclass{article}\n\\begin{document}\n\\section{Hello}\nSome
 // (and the editor's kept view put back, or not, once its chunk came (view.ts's mark, data-view): a selection made in code
 //  before then is put back over, as a person's never is (a pointer or a key counts as moving); no editor, no mark)
 const open = async (fid, q = "&latex=1") => { await go(base + "?tex=" + encodeURIComponent(fid) + q); return until(`!!document.querySelector(".tex-page") && (!document.querySelector(".tex-right") || document.querySelector(".tex-right").dataset.view === "1")`, 20000); };
+// (the view last chosen, as if by the person, for every file with none of its own: both, for the rows that write in the
+//  source; null: no choice made yet)
+const lastView = (v) => ev(`(localStorage.${v ? `setItem("sagebrush-tex-view", ${JSON.stringify(JSON.stringify({ last: v }))})` : `removeItem("sagebrush-tex-view")`}, true)`);
 const page = (expr) => ev(`(() => { const P = document.querySelector(".tex-page"); return ${expr}; })()`);
 const typeInto = (text) => ev(`(() => { const t = document.querySelector(".tex-src"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input")); return true; })()`);
 const ctrlS = () => send("Input.dispatchKeyEvent", { type: "keyDown", key: "s", code: "KeyS", modifiers: 2, windowsVirtualKeyCode: 83 });
@@ -144,6 +147,7 @@ try {
   //  the next one make a Welcome of its own, listed late, so again after a section below has removed the first)
   if (!(await until(`(async () => { const id = localStorage.getItem("sagebrush-current"); return !!id && (await ${W}.stat("/Welcome.ipynb"))?.ref === id; })()`, 60000))) throw new Error("the first visit's /Welcome.ipynb not open and listed within 60 s");
   await ev(`localStorage.removeItem("sagebrush-latex-preview"); true`);
+  await lastView("both");
   // (LATEX_PAGE_PART: CI runs the sections before "opening, the banner" as part 1 and the rest as part 2, at the same
   //  time (WORKERS in scripts/web-tests.mjs); unset, all of them in order. The two blocks are not re-indented, so the
   //  rows keep their lines for the branches in flight)
@@ -1404,8 +1408,8 @@ try {
         "comments: on a conflict every attempt, the attempt cap or deadline then busy, the draft kept, nothing written", { busy, writes, elapsed, backoff });
     }
     // (8) PR 316's bounds on re-finding and drawing, measured and printed: slices at most 8 ms up to 256 KiB and 32 ms
-    // up to 2 MiB (the source limit); drawing and the list bounded by what is near the view (300 and 2,000 threads);
-    // above 2 MiB comments refused, the comments file untouched
+    // up to 2 MiB; drawing and the list bounded by what is near the view (300 and 2,000 threads);
+    // and a comment far down a longer one
     // (a .tex of exactly `units` UTF-16 units, numbered phrases in paragraphs; `n` threads on phrases, moved (an
     // outside edit: their hash stale) or exact)
     const sized = (units) => {
@@ -1459,7 +1463,7 @@ try {
       check(r1.ok && (s1.moved ?? 0) > 0 && (s1.moved ?? 0) + (s1.unresolved ?? 0) === 300 && r1.placed.work <= C.LIMITS.workBudget && r1.drawn > 0 && r1.drawn < 200, "comments: 256 KiB, 300 moved anchors: placed in slices within the work budget (each moved or unresolved); drawn near the view", r1);
       timed(r1, 8, "256 KiB, 300 moved anchors");
       // exactly 2 MiB: works (300 moved anchors)
-      const t2 = sized(C.LIMITS.sourceUnits), r2 = await measure("m2", t2, threadsOn(t2, 300, 50, true));
+      const t2 = sized(2 << 20), r2 = await measure("m2", t2, threadsOn(t2, 300, 50, true));
       const st = r2.placed?.statuses ?? {};
       check(r2.ok && r2.placed.work <= C.LIMITS.workBudget && (st.moved ?? 0) > 0 && (st.moved ?? 0) + (st.unresolved ?? 0) === 300 && r2.drawn > 0 && r2.drawn < 200, "comments: exactly 2 MiB, 300 moved anchors: placed within the work budget (each moved or unresolved), drawn near the view", r2);
       timed(r2, 32, "2 MiB, 300 moved anchors");
@@ -1484,16 +1488,14 @@ try {
       const r3 = await measure("t2000", toks, d3);
       check(r3.ok && new TextEncoder().encode(side3).length <= C.LIMITS.sidecarBytes && r3.placed.statuses.moved === 2000 && r3.placed.pass?.path === "native" && r3.drawn > 0 && r3.drawn < 300 && r3.list.shown <= 100, "comments: 2,000 threads (all placed): drawn only near the view (bounded), the list's first 100", { ...r3, bytes: new TextEncoder().encode(side3).length });
       timed(r3, 8, "2,000 threads on a small document");
-      // one unit over 2 MiB: refused with the size, nothing drawn or written, the comments file untouched
-      const t4 = t2.replace("%", "%%"), d4 = threadsOn(t2, 3, 50, false), side4 = C.serialize(d4);
-      const f4 = await mk("/cm/over.tex", enc(t4)); await mk("/cm/over.tex.comments.json", enc(side4));
-      await open(f4);
-      const label = await until(`document.querySelector(".tex-comments")?.textContent === "Comments: over 2 MiB"`, 30000);
-      await ev(`(document.querySelector(".tex-comments").click(), true)`);
-      const msg = await until(`document.querySelector(".sb-cm-list .sb-cm-refused")?.textContent === "Comments are available for documents up to 2 MiB (this one is 2.0 MiB)"`, 10000);
-      const marks = await ev(`CSS.highlights.get("sb-comments")?.size ?? 0`), bub = await ev(`document.querySelectorAll(${BUB}).length`);
-      const still = new TextDecoder().decode(new Uint8Array(await bytesOf("/cm/over.tex.comments.json")));
-      check(t4.length === C.LIMITS.sourceUnits + 1 && label && msg && marks === 0 && bub === 0 && still === side4, "comments: one unit over 2 MiB: refused with the size on the Comments button and in its list, nothing shown, the comments file untouched", { label, msg, marks, bub, same: still === side4 });
+      // a long paper, 3.5 MiB, most of it out of sight: a comment near its end is found again and its bubble is beside its
+      // words once the preview is there
+      const t4 = t2.replace("%", "%".repeat(1.5 * 2 ** 20)), d4 = threadsOn(t4, 3, 9000, true);
+      await open(await mk("/cm/paper35.tex", enc(t4)).then(async (f) => (await mk("/cm/paper35.tex.comments.json", enc(C.serialize(d4))), f)));
+      const put = await until(`performance.getEntriesByName("tex-comments-placed").at(-1)?.detail.threads === 3 && document.querySelectorAll(".tex-preview .ch").length > 900`, 120000);
+      const far = await ev(`(async () => { const g = () => [...document.querySelectorAll(".tex-preview .ch")].find((x) => x.textContent.includes("numbered 18000.")), r = document.querySelector(".tex-right"); const had = !!g()?.querySelector(".pc"); for (let i = 0; i < 40; i++) { g()?.scrollIntoView({ block: "center" }); await new Promise((x) => setTimeout(x, 100)); if (g()?.querySelector(".pc") && document.querySelectorAll(${BUB}).length) break; }
+        const p = g()?.getBoundingClientRect(), b = [...document.querySelectorAll(${BUB})].map((x) => x.getBoundingClientRect()); return { had, statuses: performance.getEntriesByName("tex-comments-placed").at(-1)?.detail.statuses, beside: !!p && b.some((x) => x.top >= p.top - 30 && x.top <= p.bottom) }; })()`);
+      check(put && t4.length > 3 * 2 ** 20 && !far.had && far.beside && far.statuses?.moved === 3, "comments: 3.5 MiB: a comment on words not drawn yet: found again, its bubble beside them once they are in sight", { put, len: t4.length, ...far });
     }
     // (9) LC316-A2: Save writes the anchors of the text it saved, from one snapshot: an edit while the .tex's write is
     // held moves nothing in what is written (the comment keeps its subject); and an agent's reattachment landing while
@@ -2603,16 +2605,14 @@ try {
   check((await ev(`(() => { window.__ob230.disconnect(); return window.__both230; })()`)) === 0, "…never its old and edited versions shown at once");
 
 
-  // ---- a document past the preview's 16 MiB (a long paper's formulas, each KaTeX's HTML and MathML): its start shown,
-  //  then the note where the preview stops, last, from a line of its source; was one line in place of all of it
+  // ---- a document past 16 MiB of HTML (a long paper's formulas, each KaTeX's HTML and MathML), where the preview once
+  //  stopped: all of it is in the page, only what is near the window drawn (test-latex-long-page.mjs has the rest)
   const longDoc = "\\documentclass{article}\n\\begin{document}\nFIRSTWORDS here.\n\n" + "Para $a_{1}+b^{2}=c_{3}$ and $\\sum_{k=1}^{n} k^{2}$.\n\n".repeat(8000) + "LASTWORDS\n\\end{document}\n";
   const fLong = await mk("/t/long.tex", enc(longDoc));
   await open(fLong);
-  const longOk = await until(`/The preview stops here/.test(document.querySelector(".tex-preview .bounderr")?.textContent ?? "")`, 180000);
-  const lg = await ev(`(() => { const P = document.querySelector(".tex-preview"), t = P.textContent, b = [...P.querySelectorAll(".bounderr")];
-    return { first: t.includes("FIRSTWORDS"), last: t.includes("LASTWORDS"), notes: b.length, noteLast: b.length === 1 && t.trimEnd().endsWith(b[0].textContent.trimEnd()),
-      line: +((/from line (\\d+) of/.exec(b[0]?.textContent ?? "") || [])[1] ?? 0), old: /too large for the prototype/.test(t), utf8: new TextEncoder().encode(P.innerHTML).length }; })()`);
-  check(longOk && lg.first && !lg.last && lg.notes === 1 && lg.noteLast && lg.line > 4 && !lg.old && lg.utf8 > 8 * 2 ** 20 && lg.utf8 <= 17 * 2 ** 20, "a document past 16 MiB: its start shown, then the note where the preview stops, from its source line", lg);
+  const longOk = await until(`document.querySelector(".tex-preview").textContent.includes("LASTWORDS")`, 180000);
+  const lg = await ev(`(() => { const P = document.querySelector(".tex-preview"); return { first: P.textContent.includes("FIRSTWORDS"), notes: P.querySelectorAll(".bounderr").length, chunks: P.querySelectorAll(".ch").length, drawn: P.querySelectorAll(".ch > .pc").length }; })()`);
+  check(longOk && lg.first && !lg.notes && lg.chunks > 8000 && lg.drawn > 3 && lg.drawn < 1000, "a document past 16 MiB: all of it in the page, no note that it stops, what is near the window drawn", lg);
 
   // ---- a 1.5 MiB enumerate and a 1.5 MiB plain theorem: pieces whose styles and labels continue; a large table: a placeholder
   const thmDoc = "\\documentclass{article}\n\\newtheorem{theorem}{Theorem}\n\\begin{document}\n\\begin{theorem}\n" + "theorem words go on and on here. ".repeat(6000).split(". ").join(".\n\n") + "\n\\end{theorem}\n\n\\begin{enumerate}\n" + "\\item an item\n".repeat(6000) + "\\end{enumerate}\n\\end{document}\n";
@@ -3359,34 +3359,50 @@ try {
     check(bar.run >= 0 && bar.label === "Run" && bar.hidden === false && bar.run === bar.toggle + 1 && (bar.file < 0 || bar.file < bar.run),
       "Run: in the toolbar, right after the preview toggle (after File ▾ where there is one), shown for a document with SageTeX code", bar);
     // the view (William, Nov 18: hide the source, one click): Source | Both | PDF, each a button of the toggle, remembered
-    // for this file in this browser; a file with none kept opens with both on a wide page, the source on a narrow one
+    // for this file in this browser; a file with none kept opens in the view last chosen, before any choice as the document
+    // alone, and one with nothing in it yet with its source
     {
+      await lastView(null);
+      await open(fr);
       const vis = () => ev(`(() => { const s = (c) => getComputedStyle(document.querySelector(c)).display !== "none";
         const m = document.querySelector(".tex-main").getBoundingClientRect().width, r = document.querySelector(".tex-right").getBoundingClientRect().width;
         return { view: document.querySelector(".tex-page").dataset.view, src: s(".tex-left"), doc: s(".tex-right"), full: r >= m - 2, both: s('.tex-view [data-view="both"]'),
           pressed: [...document.querySelectorAll(".tex-view button")].map((b) => b.dataset.view + ":" + b.getAttribute("aria-pressed")).join() }; })()`);
       const pick = (v) => ev(`(document.querySelector('.tex-view [data-view="${v}"]').click(), true)`);
       const v0 = await vis();
-      check(v0.view === "both" && v0.src && v0.doc && !v0.full && v0.pressed === "source:false,both:true,pdf:false", "view: a file with none kept opens with both on a wide page, Both pressed", v0);
-      await pick("pdf");
+      check(v0.view === "pdf" && !v0.src && v0.doc && v0.full && v0.pressed === "source:false,both:false,pdf:true", "view: before any choice, the document alone, the page's width, PDF pressed", v0);
+      const fb = await mk("/t/view-blank.tex", enc("\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n"));
+      await open(fb);
+      const vb = await vis();
+      await open(fr);
+      await pick("both");
       const v1 = await vis();
-      check(v1.view === "pdf" && !v1.src && v1.doc && v1.full && v1.pressed === "source:false,both:false,pdf:true", "view: PDF shows the document alone, the page's width", v1);
+      check(vb.view === "both" && vb.src && vb.doc && v1.view === "both" && v1.src && v1.doc && !v1.full && v1.pressed === "source:false,both:true,pdf:false", "view: one with nothing in it yet opens with its source beside it; Both shows both", { vb, v1 });
+      await pick("pdf");
       await open(fr);
       const v2 = await vis();
       const fo = await mk("/t/view-other.tex", enc("\\documentclass{article}\n\\begin{document}\nOther.\n\\end{document}\n"));
       await open(fo);
       const v3 = await vis();
       await pick("source");
-      const v4 = await vis();
-      check(v2.view === "pdf" && v3.view === "both" && v4.view === "source" && v4.src && !v4.doc, "view: kept for this file (reopened: PDF), another file its own (both, then Source shows the source alone)", { v2, v3, v4 });
+      const v4 = await vis(), fo2 = await mk("/t/view-third.tex", enc("\\documentclass{article}\n\\begin{document}\nThird.\n\\end{document}\n"));
+      await open(fo2);
+      const v7 = await vis();
+      await open(fr);
+      const v8 = await vis();
+      check(v2.view === "pdf" && v3.view === "pdf" && v4.view === "source" && v4.src && !v4.doc && v7.view === "source" && v8.view === "pdf", "view: kept for this file (reopened: PDF, whatever is chosen for another), a file with none kept in the view last chosen (PDF, then Source)", { v2, v3, v4, v7, v8 });
+      await pick("both");
       await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       const fn = await mk("/t/view-new.tex", enc("\\documentclass{article}\n\\begin{document}\nNew.\n\\end{document}\n"));
       await open(fn);
-      const v5 = await vis();
+      const v5 = await vis(), fn2 = await mk("/t/view-new2.tex", enc(""));
+      await open(fn2);
+      const v9 = await vis();
       await open(fr);
+      await pick("pdf");
       const v6 = await vis();
       await send("Emulation.clearDeviceMetricsOverride");
-      check(v5.view === "source" && v5.src && !v5.doc && !v5.both && v6.view === "pdf" && !v6.src && v6.doc, "view: on a phone, a file with none kept opens with the source, Both isn't offered, and a kept PDF shows the document", { v5, v6 });
+      check(!v5.src && v5.doc && !v5.both && v9.view === "source" && v9.src && !v9.doc && v6.view === "pdf" && !v6.src && v6.doc, "view: on a phone, a file with none kept opens as the document alone, an empty one with its source, and Both isn't offered", { v5, v6, v9 });
       await open(fr);
       await pick("both");
     }
@@ -3409,6 +3425,7 @@ try {
       // (a grant this browser remembers: put through the editor page's own workspace, the test build's __sbTexWs)
       await ev(`window.__sbTexWs.putAgentGrant("embedtest", { id: "embedtest", folders: ["/"], write: true, run: true, expires: null })`);
       await go(base + "?latex=1"); await until(`!!${W}`, 60000);
+      await lastView(null);
       const n0 = requests.length;
       await ev(`(() => { const f = document.createElement("iframe"); f.id = "sbembed"; f.style.cssText = "position:fixed;left:0;top:0;width:1000px;height:700px;z-index:99999;border:0;background:#fff"; f.src = "/?tex=${fe}&latex=1&embed=1"; document.body.append(f); return true; })()`);
       const D = `document.getElementById("sbembed").contentDocument`;
@@ -3469,6 +3486,7 @@ try {
       const bytes = await ev(`${W}.read("/t/embed.tex").then((r) => new TextDecoder().decode(r.content))`);
       check(early === null && a2?.ok === true && /Typed\./.test(bytes), "embed: with a write held, the may-close answer waits for it, then ok, the edit in the file", { early, a2, bytes: bytes.slice(-40) });
       await ev(`(document.getElementById("sbembed").remove(), true)`);
+      await lastView("both");
       await open(fr);
       await until(`!!window.__sbTexWs`, 20000);
       await ev(`window.__sbTexWs.putAgentGrant("embedtest", null)`);
@@ -3561,6 +3579,7 @@ try {
       const s4 = await fstate();
       check(qb?.fid === fb && !r4 && (await resultsOf("/t/made-b.tex")) === null, "agent-made: edited after it asked, the yes runs nothing", { qb, s4 });
       await ev(`(document.getElementById("sbmade").remove(), window.__bc.close(), true)`);
+      await lastView("both");
     }
     // (PythonTeX, step (a): \py and pycode run by the same Run, as Python; their results read back by the worker's
     //  PythonTeX chunk (sagebrush-latex-pythontex.js; when it is fetched, only for a result to read back, is pinned in
@@ -3701,13 +3720,13 @@ try {
         const after = await ev(markTop), paneAfter = await ev(paneTop);
         check(ranK && before !== null && Math.abs(after - before) <= 4, "L3: Shift+Enter (Follow off) keeps the preview where the person looks: the block in view stays in place as its chip and those above it go", { before, after, ranK, paneBefore, paneAfter });
         // (the test review's TESTS1003-1: the group replaced is just ABOVE the view, within a screen of it, and changes height; a
-        //  new group there must be laid out before it lands (a piece not yet laid out is 600 px tall until the next
+        //  new group there must be laid out before it lands (a piece not yet laid out has a guessed height until the next
         //  frame), so the first group in view keeps its y as the swap lands and in each of the 2 frames after it. Chrome's own
         //  scroll anchoring would hide a jump a frame later; Safari has none, so it's off here, as there)
         const fa = await mk("/t/keep-above.tex", enc("\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n" + filler + "\n\\begin{sageblock}\nabove = 1\n\\end{sageblock}\n\n" + filler + "\\end{document}\n"));
         await open(fa);
         await until(`(document.querySelector(".tex-preview")?.textContent ?? "").includes("above = 1") && document.querySelectorAll(".tex-preview .sagechip").length === 1 && !document.querySelector(".tex-head .tex-run")?.hidden`, 20000);
-        // (every piece laid out once, top to bottom, so none still has content-visibility's 600 px stand-in: a far one
+        // (every piece laid out once, top to bottom, so none still has content-visibility's guessed stand-in: a far one
         //  laid out later moves the view, Shift+Enter or not; then the block's group ends a quarter of a screen above the
         //  view: scrolled there until it stays)
         await ev(`(async () => { const r = document.querySelector(".tex-right"), f = () => new Promise((k) => requestAnimationFrame(() => requestAnimationFrame(k)));
@@ -3920,7 +3939,10 @@ $P = \sage{g[0]}$
         await until(`document.querySelectorAll(".tex-preview section.slide").length === 3`, 20000);
       }
       // ---- printed as beamer makes its PDF (plan PR 2, gap G5): a page for each frame, the class's paper (128 x 96 mm for
-      // 4:3), no slide split, each frame's title on it (the site's print rule hides every <header>; the slide's isn't)
+      // 4:3), no slide split, each frame's title on it (the site's print rule hides every <header>; the slide's isn't);
+      // from the Source view too, where the page doesn't show the document
+      const seen = (v) => ev(`(document.querySelector('.tex-view [data-view="${v}"]').click(), 1)`);
+      await seen("source");
       await ev(`(window.sagebrush.latex.printMode(true), 1)`);
       await send("Emulation.setEmulatedMedia", { media: "print" });
       const paper = await ev(`document.getElementById("sb-tex-slide-page")?.textContent ?? ""`);
@@ -3932,6 +3954,7 @@ $P = \sage{g[0]}$
       const boxes = [...pb.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [+m[1], +m[2]]);
       const mm = (pt) => (pt * 25.4) / 72;
       const gone = await ev(`!document.getElementById("sb-tex-slide-page")`);
+      await seen("both");
       check(pb.startsWith("%PDF-") && boxes.length === 3 && boxes.every(([w, h]) => Math.abs(mm(w) - 128) < 0.5 && Math.abs(mm(h) - 96) < 0.5) && paper === "@page { size: 128mm 96mm; margin: 0; }" && JSON.stringify(titles) === JSON.stringify(["Computed", "Curve"]) && gone,
         "Print, beamer: one 128 x 96 mm page for each of the 3 frames, the frames' titles shown; the page size gone after", { boxes: boxes.map(([w, h]) => [mm(w).toFixed(1), mm(h).toFixed(1)]), paper, titles, gone });
       // (the test review's #888 Q2/Q3: the Print button's own path, printPreview(): the slide page set while the browser's print

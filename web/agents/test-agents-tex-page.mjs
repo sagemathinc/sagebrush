@@ -3,7 +3,8 @@
 // assembled host (host/src/main.ts): one is kept ready, out of sight and out of reach of the keyboard, once a host is paired
 // (none before); the next .tex opened is shown in that very page, moved to the pane as it is, and another is made after it.
 // What is typed there is written on the host, and Run runs its Sage code, whose classes are fetched only then. Nothing of
-// the notebook page is loaded for it. A reference followed in the preview, and Back, leave the document open. In a browser that can't move a loaded frame (no moveBefore) none is kept, and a
+// the notebook page is loaded for it. A reference followed in the preview, and Back, leave the document open, and the preview goes to its place and back. It opens as the document alone, or
+// in the view last chosen; a new one with its source. In a browser that can't move a loaded frame (no moveBefore) none is kept, and a
 // .tex opens in a page of its own. A preview of the site has the page too. The page does nothing by itself, outside a page that has a file for it.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-tex-page.mjs
 import { spawn } from "node:child_process";
@@ -38,6 +39,9 @@ writeFileSync(at("two.tex"), tex("The second, \\sage{2^70} and \\sage{int(open('
 writeFileSync(at("three.tex"), tex("\\tableofcontents \\section{Alpha} The third, see \\ref{sb}. \\section{Beta}\\label{sb} Text."));
 writeFileSync(at("four.tex"), tex("The original."));
 writeFileSync(at("n.txt"), "4711");
+writeFileSync(at("new.tex"), tex("% nothing yet"));
+// (a document of many parts, its contents first: links to parts near and far, and one to a place it hasn't)
+writeFileSync(at("parts.tex"), tex(`\\hyperlink{ch:40}{To the fortieth} \\hyperlink{nowhere}{To nowhere}\n\\tableofcontents\n${Array.from({ length: 60 }, (_, i) => `\\hypertarget{ch:${i}}{}\\section{Part ${i}}\nWords of part ${i}. ${"They go on for a line or two. ".repeat(1 + (i % 7) * 12)}\n`).join("\n")}`).replace("\\begin", "\\usepackage{hyperref}\n\\begin"));
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
@@ -117,6 +121,13 @@ try {
   ok("TP-light", nb.length === 0, "nothing of the notebook page is loaded for it, nor what Run needs", nb);
   ok("TP-next", await seen(`${ready}.then((r) => r && ${spare}.contentWindow.__kept !== 1)`, 20000), "another is made ready after it");
 
+  // ---- the document alone, until another view is chosen
+  const view = `${page}.document.querySelector('.tex-page').dataset.view`, look = (v) => press(`${page}.document.querySelector('.tex-view [data-view="${v}"]')`);
+  const sees = () => ev(`[${view}, ...[".tex-left", ".tex-right"].map((c) => ${page}.document.querySelector(c).getBoundingClientRect().width > 100)].join()`);
+  ok("TP-view", (await sees()) === "pdf,false,true", "it opens as the document alone, without its source", await sees());
+  await look("both");
+  ok("TP-view-both", (await sees()) === "both,true,true", "…Both: its source beside it", await sees());
+
   // ---- written in: on the host
   await ev(`(() => { const t = ${src}; t.focus(); const i = t.value.indexOf(" first"); t.setSelectionRange(i, i); return true; })()`);
   // (looked at in the same moment: before its save, which keeps the tab as well)
@@ -128,6 +139,8 @@ try {
   await ev(`(${spare}.contentWindow.__kept = 2, true)`);
   await press(row("two.tex"));
   ok("TP-second", await seen(`${named("two.tex")} && /The second/.test(${src}?.value ?? "") && ${page}.__kept === 2`, 20000), "the next .tex in the next page");
+  await until(`!!${view}`);
+  ok("TP-view-last", (await sees()) === "both,true,true", "…in the view last chosen", await sees());
   const run = `${page}.document.querySelector('.tex-head .tex-run')`;
   await until(`${run}?.hidden === false`, 20000);
   await press(run);
@@ -153,6 +166,39 @@ try {
   const came = await seen(`${page}.location.hash === ""`);
   await sleep(1500);
   ok("TP-ref-back", came && (await ev(`${third} && ${src}.__same === 1`)), "…and after Back", await ev(`[${page}.location.hash, ${page}.document.querySelector(".tex-gone")?.textContent ?? null]`));
+
+  // ---- links in a longer document: each to its place in the preview, and Back to where it was
+  await press(row("parts.tex"));
+  await until(`${named("parts.tex")} && /Words of part 59/.test(${page}?.document.querySelector(".tex-preview")?.textContent ?? "")`);
+  const D = `${page}.document`, link = (words) => `[...${D}.querySelectorAll(".tex-preview a[href^='#']")].find((a) => a.textContent.trim().endsWith(${JSON.stringify(words)}))`;
+  // (how far below the preview's top a part's heading is)
+  const down = (words) => `(() => { const h = [...${D}.querySelectorAll(".tex-preview :is(h2, h3)")].find((h) => h.textContent.trim().endsWith(${JSON.stringify(words)})); return h ? Math.round(h.getBoundingClientRect().top - ${D}.querySelector(".tex-right").getBoundingClientRect().top) : null; })()`;
+  const stillOpen = () => ev(`!!${src} && !${D}.querySelector(".tex-gone")`), at0 = `${D}.querySelector(".tex-right").scrollTop`;
+  // (at the place, and still there once what is above it has its own height)
+  const stays = async (cond) => (await seen(cond)) && (await sleep(700), await ev(`!!(${cond})`));
+  const near = (words) => `((d) => d !== null && d >= 0 && d < 120)(${down(words)})`;
+  await until(`!!${link("Part 30")} && ${D}.querySelector(".tex-right").dataset.view === "1"`);
+  await sleep(500);
+  await press(link("Part 30"));
+  ok("TP-link", (await stays(near("Part 30"))) && (await stillOpen()), "a line of the contents pressed: the preview goes to that part", await ev(down("Part 30")));
+  await ev(`(${page}.history.back(), true)`);
+  ok("TP-link-back", (await stays(`${at0} < 5`)) && (await stillOpen()), "…Back: at the contents again", await ev(at0));
+  await press(link("To the fortieth"));
+  ok("TP-link-hyper", (await stays(near("Part 40"))) && (await stillOpen()), "a \\hyperlink: to its \\hypertarget", await ev(down("Part 40")));
+  await ev(`(${page}.history.back(), true)`);
+  await stays(`${at0} < 5`);
+  await press(link("To nowhere"));
+  ok("TP-link-none", (await stays(`/doesn't have the place it names/.test(${D}.querySelector(".tex-status")?.innerText)`)) && (await stillOpen()) && (await ev(`${at0} < 5`)), "a link to a place the document hasn't: said so, and nothing moves", await ev(`${D}.querySelector(".tex-status")?.innerText`));
+
+  // ---- a new document has nothing to read yet: its source is there, whatever was chosen last
+  await look("pdf");
+  await press(row("new.tex"));
+  await until(`${named("new.tex")} && /nothing yet/.test(${src}?.value ?? "") && !!${view}`);
+  ok("TP-view-new", (await sees()) === "both,true,true", "one with nothing in it yet: its source beside the page, though PDF was chosen last", await sees());
+  await press(row("one.tex"));
+  await until(`${named("one.tex")} && /The very first/.test(${src}?.value ?? "") && !!${view}`);
+  ok("TP-view-kept", (await sees()) === "both,true,true", "a file opened again: in the view chosen for it", await sees());
+  await look("both");
 
   // ---- typed, and not taken by the host before the page is closed: found again as the file is opened, in another page
   await press(row("one.tex"));

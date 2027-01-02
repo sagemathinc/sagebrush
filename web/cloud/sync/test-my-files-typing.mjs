@@ -238,6 +238,8 @@ try {
   ok(await has(b, "/paper.tex", TEXDOC), "a LaTeX file made here is on the other browser");
   const FRAME = `[...document.querySelectorAll("#artifacts iframe")].filter(${VIS}).pop()?.contentDocument`, SRC = `${FRAME}?.querySelector(".tex-src")`, ASKS = `(() => { const x = ${FRAME}?.querySelector(".tex-conflict"); return !!x && !x.hidden; })()`;
   const openTex = async () => { await a.until(`!!${row("paper.tex")}`, 20000); await a.ev(`(${row("paper.tex")}.click(), true)`); await a.until(`/documentclass/.test(${SRC}?.value ?? "")`, 40000); };
+  // (its source beside it, as if chosen: it is typed in)
+  await a.ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await openTex();
   await put(b, "/paper.tex", theirs);
   await a.ev(`(() => { const t = ${SRC}; t.focus(); const k = t.value.indexOf("Hello.") + 6; t.setSelectionRange(k, k); return true; })()`);

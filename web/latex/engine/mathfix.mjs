@@ -8,6 +8,7 @@
 
 /** KaTeX macros for commands KaTeX doesn't have. The document's own definitions win over these (render.mjs). */
 export const MACROS = {
+  "\\joinrel": "\\mathrel{\\mkern-3mu}",
   // (LaTeX's \mbox: its argument as text, as KaTeX's \text, which also takes $...$ inside)
   "\\mbox": "\\text{#1}",
   // (\ensuremath{x} in a formula is x; in a formula's text it is made $x$ by fix() below)
@@ -411,6 +412,8 @@ function alphabetLetters(src, macros, names) {
 export function fix(src, macros = {}) {
   const own = (name) => Object.hasOwn(macros, "\\" + name);
   src = physics(src, own);
+  // (a long hooked arrow made of its hook and a long arrow: KaTeX has no hook alone)
+  if (src.includes("hook")) src = src.replace(/\\lhook\s*(?:\\joinrel\s*)+\\longrightarrow(?![A-Za-z@])|\\longleftarrow\s*(?:\\joinrel\s*)+\\rhook(?![A-Za-z@])/g, (m) => "\\mathrel{\\xhook" + (m[2] === "h" ? "right" : "left") + "arrow{\\hphantom{\\;\\;\\;}}}");
   // (a tabular in a formula: an array of text cells, from the outside in; one in a \\text{..} argument, $array$)
   if (src.includes("{tabular")) src = textTabulars(src);
   // (a math alphabet given another as its argument, \mathcal\mathbb N: TeX Live draws neither, an ordinary N; only when

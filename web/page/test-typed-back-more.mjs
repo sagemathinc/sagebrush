@@ -505,6 +505,8 @@ try {
   //  LaTeX file put back from Trash has it again)
   if (on("again")) for (const ext of [".ipynb", ".tex"]) {
     const f = `/m${++n}${ext}`, nb = ext === ".ipynb";
+    // (a .tex opens as the document alone: with its source beside it, to type in)
+    if (!nb) await A.ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), 1)`);
     const put = (t) => (nb ? A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: ${J(t)} }] } }).then(() => 1)`) : write(f, `\\documentclass{article}\n\\begin{document}\n${t}\n\\end{document}\n`));
     const fields = `[document, ...[...document.querySelectorAll("#artifacts iframe")].map((x) => x.contentDocument)].flatMap((d) => [...(d?.querySelectorAll(d === document ? "#artifacts textarea" : "textarea") ?? [])])`, has = (t) => `${fields}.find((x) => x.value.includes(${J(t)}))`;
     const text = `[document.querySelector("#artifacts"), ...[...document.querySelectorAll("#artifacts iframe")].map((x) => x.contentDocument?.body)].map((x) => x?.innerText ?? "").join(" ")`;

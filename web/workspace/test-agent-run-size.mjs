@@ -221,6 +221,8 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // saved after a refused write till the file has been read again: 189,235 / 69,252 on the shipped build of the merge with #26055, + 64 each
 // Dec 28 2026, the site's first page is the Agents page: the LaTeX page's About leads to the notebook page's own address:
 // 189,342 / 69,292 on the shipped build of the merge with master, + 64 each
+// Dec 27 2026, the preview's parts not yet seen stand about as high as they will be (#26029): 188,702 / 69,106 on the
+// shipped build, + 64 each
 // Dec 30 2026, Run says at once that there's no network to start Sage with (#28016): its check and words, in Run's code:
 // 189,869 / 69,517 measured by CI on the shipped build of the merge with master, + 64 each
 // Dec 30 2026, a slide's title laid out as text, as wide as its slide (#28028), in the page's style: 189,994 / 69,547
@@ -230,7 +232,11 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // Dec 30 2026, a file renamed or moved while it is typed in keeps what is typed (#28097): 191,539 / 70,154
 // measured by CI on the shipped build of the merge with master, + 64 each
 // Dec 31 2026, Keep mine keeps the other version as a copy beside the file: 191,883 / 70,286 on the shipped build, + 64 each
-const AGG_RAW = 191947, AGG_GZIP = 70350;
+// Dec 30 2026, a link in the LaTeX preview goes to its place: what the preview's links ask of the editor, in the editor's module:
+// 192,056 / 70,378 on the shipped build of the merge with master, after #28017, + 64 each
+// Dec 30 2026, a long document is shown to its end and drawn near the window: how the preview is drawn is a chunk of the page's
+// own now, which latex_build doesn't fetch: 189,170 / 69,585 on the shipped build of the merge with master, + 64 each
+const AGG_RAW = 189234, AGG_GZIP = 69649;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

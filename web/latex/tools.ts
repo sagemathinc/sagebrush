@@ -76,7 +76,11 @@ const SHOT_CSS = `
 .sb-shot .pc, .sb-shot .ch { content-visibility: visible !important; }
 `;
 
-async function shots(t: ToolTarget, want?: number[], steps = false, fit?: PageFit): Promise<{ content: Content; pages?: { n: number; w: number; h: number; png: string }[]; omitted?: number[]; dropped?: number[]; attempts?: PageAttempt[] }> {
+async function shots(t: ToolTarget, want?: number[], steps = false, fit?: PageFit): ReturnType<typeof drawnShots> {
+  const done = await t.whole?.();
+  try { return await drawnShots(t, want, steps, fit); } finally { done?.(); }
+}
+async function drawnShots(t: ToolTarget, want?: number[], steps = false, fit?: PageFit): Promise<{ content: Content; pages?: { n: number; w: number; h: number; png: string }[]; omitted?: number[]; dropped?: number[]; attempts?: PageAttempt[] }> {
   const live = [...t.preview.querySelectorAll(":scope > .ch:not([hidden]) section.slide")] as HTMLElement[];
   const beamer = live.length > 0;
   const css = t.css + (await katexStyles()) + SHOT_CSS;

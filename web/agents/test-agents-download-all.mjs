@@ -175,6 +175,8 @@ try {
   await ev(`window.__pageFiles.w.create("/plan.board.json", { content: { title: "Original", nodes: [], edges: [] } }).then(() => true)`);
   await make("/b.txt", "first b\n");
   const FR = (c) => `${PANE}.querySelector('iframe.${c}')`;
+  // (its source beside it, as if chosen: it is typed in)
+  await ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await show("/paper.tex", `!!${FR("tex-frame")}?.contentDocument?.querySelector(".tex-page[data-view] .tex-src") && ((t) => /First/.test(t.value) && !t.readOnly)(${FR("tex-frame")}.contentDocument.querySelector(".tex-src"))`);
   await ev(`(() => { const f = ${FR("tex-frame")}, t = f.contentDocument.querySelector(".tex-src"); window.__tex = f; t.focus(); t.setSelectionRange(0, 0); return f.contentDocument.execCommand("insertText", false, "% typed\\n") && t.value.startsWith("% typed"); })()`).then((is) => ok("DA-tex-typed", is, "a .tex, typed in"));
   await start();

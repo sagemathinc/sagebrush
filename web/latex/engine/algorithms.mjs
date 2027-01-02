@@ -111,8 +111,8 @@ function float(r, kids, ctx, flow, noHt) {
     if (kids[at].fp !== undefined) r.lastFile = kids[at].fp;
     const num = ++r.ctr.algorithm, id = r.nid("algorithm");
     r.setTarget(num, id, "algorithm");
-    const text = r.inline(kids[at].kids, ctx);
-    r.labelName = noHt(text);
+    const had = r.labelKeys.length, text = r.inline(kids[at].kids, ctx);
+    r.titled(text, had);
     box.head = '<div id="' + id + '" style="border-bottom:0.04em solid;padding:0.2em 0"><b>Algorithm ' + num + '</b> ' + text + '</div>';
     r.walk(kids.slice(at + 1), ctx, flow);
   }

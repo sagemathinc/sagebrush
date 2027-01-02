@@ -17,6 +17,11 @@ export function install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, co
   const SIZES = new Set(["tiny", "scriptsize", "footnotesize", "small", "normalsize", "large", "Large", "LARGE", "huge", "Huge"]);
   const sizeOf = (m, a) => { const t = a.filter((x) => !(!isCs(x) && catOf(x) === CAT.SPACE)); return t.length === 1 && isCs(t[0]) && SIZES.has(m.intern.name(t[0])) ? t[0] : null; };
   T["@setfontsize"] = function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); };
+  // (\fontsize{9}{11}: LaTeX's size nearest it, the text's own at 10pt)
+  T.fontsize = function () {
+    const n = parseFloat(this.toks2str(this.expanded(this.readArgRaw()))), at = [5, 7, 8, 9, 10, 12, 14.4, 17.28, 20.74, 24.88]; this.readArgRaw();
+    if (n > 0) this.emit(this.csTok([...SIZES][at.reduce((b, x, k) => (Math.abs(x - n) < Math.abs(at[b] - n) ? k : b), 0)]));
+  };
   T["@setsize"] = function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); };
   // (a package file's own declarations, read in the document's own packages above: each takes its arguments; its
   //  options, below)

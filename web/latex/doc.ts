@@ -11,7 +11,6 @@ import type { createEditor as CreateEditor } from "./editor";
 export type Kit = {
   createEditor: typeof CreateEditor;
   css: string;
-  printPreview(): void;
   loadPresent(): Promise<typeof import("./present")>;
   editMax: number;
 };
@@ -33,7 +32,7 @@ export async function openDoc(kit: Kit, root: HTMLElement, path: string, ws: Wor
   ro.style.cssText = "font-size:12px;padding:2px 8px;border:1px solid #c8ccc9;border-radius:10px;opacity:.8";
   const edit = el("button", "tex-edit", "Edit a copy"); edit.title = "Your own copy, in /LaTeX articles, to edit";
   const toggle = el("button", "tex-toggle", "Preview");
-  const printBtn = el("button", "tex-printbtn", "Print / Save as PDF"); printBtn.onclick = () => kit.printPreview();
+  const printBtn = el("button", "tex-printbtn", "Print / Save as PDF"); printBtn.onclick = () => E?.print();
   const presentBtn = el("button", "tex-present-btn", "Present"); presentBtn.title = "Present the slides full screen (arrow keys; Escape stops)"; presentBtn.hidden = true;
   const status = el("span", "tex-status"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
   head.append(title, ro, edit, toggle, printBtn, presentBtn, status);

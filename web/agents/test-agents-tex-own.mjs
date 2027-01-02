@@ -49,6 +49,8 @@ try {
 
   // ---- renamed elsewhere with an edit not saved yet, another file of the same bytes at its name
   await agents();
+  // (each .tex with its source beside it, as if chosen: it is typed in)
+  await P.ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   const ONE = tex("The first.");
   await make({ "/main.tex": ONE });
   await open("/main.tex");
