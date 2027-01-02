@@ -15,6 +15,7 @@ Each answer is checked two ways where it can be:
 An answer is "wrong" when either check fails. Sage's own answers get the exact
 checks too.
 """
+import hashlib
 import json
 import os
 import random
@@ -139,6 +140,14 @@ def coprime_mod(a, b, p):
             a = strip(a)
         a, b = b, a
     return len(a) == 1
+
+
+def answer_rng(*parts):
+    """A random generator for an exact check's spot points, seeded from a hash of the problem and the answer
+    (as in the Fiat–Shamir heuristic). A fixed seed made the points public, so a wrong answer could be built to
+    vanish at all of them (#4555); these points change with the answer, and the check stays reproducible."""
+    h = hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).digest()
+    return random.Random(int.from_bytes(h, "big"))
 
 
 def peval(c, x, p):
@@ -403,7 +412,7 @@ def check_fpmul(inp, out, ref):
     a, b, c = ints(inp["a"]), ints(inp["b"]), strip([v % p for v in ints(out)])
     if len(c) != len(a) + len(b) - 1:
         return "degree %d, not %d" % (len(c) - 1, len(a) + len(b) - 2)
-    r = random.Random(1)
+    r = answer_rng("fpmul", p, a, b, c)
     for _ in range(4):
         x = r.randrange(p)
         if peval(a, x, p) * peval(b, x, p) % p != peval(c, x, p):
@@ -540,7 +549,7 @@ def check_mgcd(inp, out, ref):
     if ref is not None and mfreeze(g) != mfreeze(mcanon_sign(mpoly(ref))):
         return "differs from Sage's gcd (up to sign)"
     f1, f2 = mpoly(inp["f"]["terms"]), mpoly(inp["g"]["terms"])
-    r = random.Random(2)
+    r = answer_rng("mgcd", inp, mfreeze(g))
     for _ in range(5):
         pt = [r.randint(-50, 50) for _ in inp["f"]["vars"]]
         ev = lambda p: sum(c * prodpow(pt, e) for e, c in p.items())
