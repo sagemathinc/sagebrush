@@ -677,6 +677,17 @@ try {
   /** its saves held from here on: `land`, once they've landed */
   const hold = (P, land) => P.ev(`(() => { const s = ${NBK}.store, orig = s.save.bind(s); s.save = async (...a) => { if (${land}) { await orig(...a); window.__landed = (window.__landed ?? 0) + 1; } await new Promise(() => {}); }; return true; })()`);
   const cell = async (P, code, type) => P.ev(`${NBK}.applyEdits({ set: [{ id: "c1", code: ${J(code)}${type ? `, type: ${J(type)}` : ""} }] }, { run: false }).then(() => 1)`);
+  // (the only cell deleted by D D, or cut by X: what comes next is a command still, not a letter in the empty cell there is then)
+  if (on("cells")) for (const [how, ks, want] of [["deleted by D D, and Z", "ddz", ["abc"]], ["cut by X, and V", "xv", ["", "abc"]]]) {
+    const f = `/k${++n}.ipynb`, ref = await A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: "abc" }] } }).then((e) => e.ref)`), P = await B.tab();
+    await show(P, ref); await P.send("Page.bringToFront");
+    await P.ev(`(document.querySelector("#cells .cell textarea").focus(), 1)`);
+    for (const k of ["Escape", ...ks]) { const e = { key: k, windowsVirtualKeyCode: k === "Escape" ? 27 : k.toUpperCase().charCodeAt(0) }; await P.send("Input.dispatchKeyEvent", { type: k === "Escape" ? "rawKeyDown" : "keyDown", ...(k === "Escape" ? {} : { text: k }), ...e }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...e }); }
+    const now = await P.ev(CELLS);
+    await sleep(1200); const its = (await cellsOf(f)).map((c) => c[1]);
+    ok(J([now, its]) === J([want, want]), `a notebook's only cell ${how}: it's back${want.length > 1 ? ", below the empty one" : ""}`, { now: await P.ev(CELLS), its: await cellsOf(f) });
+    await close(P);
+  }
   if (on("cells")) for (const wait of [100, 1200]) {
     const [f, ref] = await makeNb(); let P = await B.tab();
     await show(P, ref); await hold(P, true); await cell(P, "xyz");
