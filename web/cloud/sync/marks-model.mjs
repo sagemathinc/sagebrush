@@ -1445,6 +1445,17 @@ const CASES = {
     const all = d.ws.files().map((e) => dec.decode(e.bytes)).join();
     return b.files.write !== write ? "not moved" : all.includes("old") && all.includes("new") ? null : `the volume has ${d.ws.files().map((e) => e.path)}: ${all}`;
   },
+  "a conflict copy is renamed to the file's own name and deleted, and put back as a sync is about to write another file there: both stay": async ({ a, b }) => {
+    const copy = "x (conflict, dev-a)", { sha } = a.files;
+    await a.make(copy, "one"), await a.sync(), await b.sync(), await a.letGo(copy), await a.make("y", "three"), await a.sync(), await a.fetch(copy, "one"); // (its mark alone says by now which file it is)
+    await a.ws.rename("/" + copy, "/x"); const t = await a.ws.remove("/x");
+    await b.make("x", "two"), await b.sync();
+    a.files.sha = async (p) => { const is = await sha(p); if (p === "x") { a.files.sha = sha; await a.ws.restore(t.path); } return is; };
+    await a.sync(), await b.sync(), await a.sync();
+    if (a.files.sha !== sha) return "not put back";
+    for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)).sort().join(); if (has !== "one,three,two") return `a browser has ${has}`; }
+    return null;
+  },
   // (`w` before the old name in the list, and after it)
   ...Object.fromEntries(["w", "z"].map((w) => [`a file is renamed from x to ${w} in two browsers, in one of them as a sync has listed what is here, and back while what is at x can't be looked at: both stay`, async ({ a, b }) => {
     await a.make("x", "one"), await a.sync(), await b.sync();
