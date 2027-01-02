@@ -3107,6 +3107,11 @@ class Expression:
             raise TypeError("unable to simplify to float approximation")
         if _BESSEL_I in self._s:
             return float(self.n())
+        if "F9:integrate4{" in self._s:
+            v = complex(self)
+            if v.imag:
+                raise TypeError("unable to simplify to float approximation")
+            return v.real
         re, im = _call("n", _lower_special(self._s))
         if float(im) != 0:
             raise TypeError("unable to simplify to float approximation")
@@ -3115,6 +3120,12 @@ class Expression:
     def __complex__(self):
         if self._names() or _is_directed(self._s):
             raise TypeError("unable to simplify to complex approximation")
+        if "F9:integrate4{" in self._s:
+            # (an unevaluated integral: by quadrature, as n() does)
+            v = self.n()
+            if isinstance(v, Expression):
+                raise TypeError("unable to simplify to complex approximation")
+            return complex(v)
         re, im = _call("n", _lower_special(self._s))
         return complex(float(re), float(im))
 
@@ -3127,8 +3138,28 @@ class Expression:
             if v is None:
                 v = _from_double(self)
             if v is None:
-                v = float(self)
+                v = self._decided_double()
         return int(v)
+
+    def _decided_double(self):
+        """float(self) to take a whole number from.  With an integral inside, ValueError where quadrature doesn't tell on
+        which side of a whole number the value is."""
+        inside = [Expression(t).operands()[2:] for t in _closed_integrals(self)]
+        if not inside:
+            return float(self)
+        # (between ends that are near each other for their size, a double may be off by more than its last digits)
+        near = any(not _same(a, b) and _narrow(float(a), float(b)) for a, b in inside)
+        v = None if near else float(self)
+        if v is None or not abs(v - round(v)) > 1e-4 * max(1, abs(v)):
+            # (a double from quadrature is right to 6 digits at least; these are more, and two runs agree on them)
+            try:
+                v = self.n(64)
+            except NotImplementedError as err:
+                raise ValueError("cannot decide the whole number next to %s: %s" % (self, err)) from None
+            v = float(v)
+            if not abs(v - round(v)) > 1e-12 * max(1, abs(v)):
+                raise ValueError("cannot decide the whole number next to %s" % self)
+        return v
 
     def __trunc__(self):
         return int(self)
@@ -3176,7 +3207,7 @@ class Expression:
         if not isinstance(v, (int, _Fraction, float)):
             v = _rounded(self) if which == "round" else _whole(self, which)
             if v is None:
-                v = float(self)
+                v = self._decided_double()
                 if which == "round":
                     raise ValueError("cannot decide the integer nearest to %s" % self)
         return Integer(round(v) if which == "round" else getattr(math, which)(v))
@@ -4450,6 +4481,9 @@ def _real_imag(e, k):
     r = _number_parts(e)
     if r is not None:
         return r[k]
+    if "F9:integrate4{" in e._s:
+        # (an unevaluated integral: its double would lose the digits that n(100) finds)
+        return _one("fun", ("real_part", "imag_part")[k], e._s)
     from _sage_parts import constant_part
     return constant_part(e, k)
 
@@ -12129,6 +12163,7 @@ def _integral_value(f, x, a, b, bits):
         raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s): in double precision its ends are one number" % (f, x, *ends))
     if a > b:
         return -_integral_value(f, x, *ends[::-1], None)
+    near = _narrow(a, b)
     if a > 0 and f._op()[0] == "mul":
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
@@ -12143,6 +12178,8 @@ def _integral_value(f, x, a, b, bits):
                     rate = -Expression(op[2]) / x**2
                     if not rate._names() and float(rate) > 0:
                         v = _log_gaussian(rate, *(_exact_floats(_expr(t)) for t in ends), scale)
+                        if v is None and near:
+                            v = _near_value(f, x, *ends)
                         if v is None:
                             raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) in double precision: its parts "
                                                       "below and above 1 cancel" % (f, x, *ends))
@@ -12151,10 +12188,23 @@ def _integral_value(f, x, a, b, bits):
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
                         from sage_all import CC
-                        z = scale * _quadratic_tail(float(rate), a, b, op[0] == "fun:sin")
+                        z = _near_value(f, x, *ends) if near else None
+                        if z is None:
+                            z = scale * _quadratic_tail(float(rate), a, b, op[0] == "fun:sin")
                         return CC(z) if z.imag else _real(z.real)
     # A machine float, as Sage's N gives. Unlike numerical_integral, it has no error channel for a failed run.
-    return _held_quadrature(f, x, a, b)
+    v = _near_value(f, x, *ends) if near else None
+    return _held_quadrature(f, x, a, b) if v is None else v
+
+
+def _near_value(f, x, a, b):
+    """The integral between ends near each other, a double from more digits; None if they can't tell and doubles may."""
+    try:
+        z = complex(_many_digits(f, x, a, b, 64))
+        return z if z.imag else z.real
+    except NotImplementedError:
+        if _apart(a, b):
+            raise
 
 
 def _many_digits(f, x, a, b, bits, unsure=None):
@@ -12173,11 +12223,22 @@ def _many_digits(f, x, a, b, bits, unsure=None):
     raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s" % (f, x, a, b, bits, why))
 
 
+def _narrow(a, b):
+    """Whether the finite ends of an integral, doubles, are so near each other that rounding moves them, or a point between
+    them, by a noticeable part of their distance."""
+    return _m.isfinite(a) and _m.isfinite(b) and abs(b - a) < 1e-6 * max(abs(a), abs(b))
+
+
+def _apart(a, b):
+    """Whether the finite ends of an integral have another distance as doubles than they have."""
+    p, q = float(a), float(b)
+    return _m.isfinite(p) and _m.isfinite(q) and abs(q - p - float(_expr(b) - _expr(a))) > 1e-14 * abs(q - p)
+
+
 def _in_doubles(f, x, a, b):
     """The integral as .n() gives it, or None: also if the ends, as doubles, have lost their distance."""
     try:
-        p, q = float(a), float(b)
-        if _m.isfinite(p) and _m.isfinite(q) and abs(q - p - float(_expr(b) - _expr(a))) > 1e-14 * abs(q - p):
+        if _narrow(float(a), float(b)) or _apart(a, b):
             return None
         return complex(_integral_value(f, x, a, b, 53))
     except (ValueError, ArithmeticError, NotImplementedError):

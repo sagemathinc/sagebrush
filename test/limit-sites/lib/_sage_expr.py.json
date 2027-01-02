@@ -33,6 +33,11 @@
   "owner": "Sage compatibility",
   "reason": "Sage's own TypeError for a format spec on a symbolic expression"
  },
+ "lib/_sage_expr.py :: Expression._decided_double :: except NotImplementedError as err: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "The digits aren't found: refused as undecided, with that reason."
+ },
  "lib/_sage_expr.py :: Expression._fast_callable :: if \"F4:@max\" in self._s: #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -575,6 +580,11 @@
   "class": "coverage",
   "owner": "symbolic engine",
   "reason": "catalan, khinchin, glaisher, twinprime and mertens have no numerical evaluation yet: refused by name instead of a free variable; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _near_value :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "No certified digits: refused where the ends lose their distance as doubles, else the quadrature in doubles."
  },
  "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
   "class": "coverage",
