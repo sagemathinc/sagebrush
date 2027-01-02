@@ -25,6 +25,11 @@ The design goals were set by what agents (and screen readers) need:
 - **On white.** Axes and text use `currentColor`. The notebook and the board
   draw a 2D plot on white with dark ink in both themes, as the graph view;
   saved files render them black.
+- **On a dark ground, curves and points glow.** `show(background='night')` (or
+  any colour) draws the picture on that ground with ink that can be read there.
+  On a dark one each curve is a thin exact line with a soft light around it, and
+  a point a small pearl; `glow=0` to `2` on a curve or point says how much, on
+  any ground. The light lies under every curve and word; PNG and PDF have it too.
 
 In the notebook (sagebrush.space), plots show the data coordinates under the
 mouse, with a crosshair.
@@ -125,6 +130,24 @@ faces are flat-shaded. `size` is the circumradius, or the edge length for
 `cube`. Any Graphics3d moves with `translate((dx, dy, dz))`,
 `rotate(axis, angle)`, `rotateX`/`rotateY`/`rotateZ(angle)` and
 `scale(s)` or `scale(sx, sy, sz)`. Each returns a new object.
+
+**Familiar things** (`from sagebrush.things import *`, in Python and Sage mode) give a scene its scale and a place to
+stand. They are scenery, one unit is one metre, and each is an ordinary Graphics3d that stands on z = 0:
+
+```python
+h = hills(seed=4)                                     # a function: h(x, y) is the height of the ground
+ground(height=h) + house() + plant(kind="golden").translate(5, 2, h(5, 2)) + person(pose="wave").translate(1, -4, h(1, -4))
+```
+
+- `ground(size=20, height=None, color=..., kind="island")`: a low island, or `kind="disk"`; `height` is a function
+  f(x, y) or a seed for gentle hills.
+- `house(width=5, depth=4, height=4.5, roof=..., chimney=True, windows=2, door=True, color=...)`.
+- `plant(height=5, seed=1, kind="round", color=None)`: also `"golden"`, `"fir"` and `"bare"`. The same seed gives the
+  same tree everywhere.
+- `stairs(steps=8, width=1, rise=0.18, run=0.28, turn=0, color=...)`: `turn=2*pi` winds once around the z-axis.
+- `person(height=1.75, pose="stand", color=...)`: also `"wave"` and `"sit"`.
+
+They ask for true proportions (`aspect_ratio=1`), and `ground` leaves out the box of axes (`frame=True` keeps it).
 
 A Graphics3d shows two ways at once:
 

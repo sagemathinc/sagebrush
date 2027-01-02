@@ -30,24 +30,1303 @@
 // (checkScene: its form, finite numbers, indices in range, and LIMITS on
 // what would be drawn, counted after expansion) and otherwise keeps the
 // static picture, saying why.
+
+// ---- web/material3d.js, what surfaces are made of: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushMaterial3d) return;
+
+  // ------------------------------------------------------------------ materials
+  // The room a shiny thing mirrors is a formula too: a few lights on a dark wall, the same for every material.
+  // (dir: in the view's coordinates, x to the right, y up, z to the eye; m: the material's number)
+  const NAMES = { plain: 0, porcelain: 1, metal: 2, glass: 3, film: 4, crystal: 5 };
+  const GLSL = `
+float glow(float x,float w){x/=w;return 1./(1.+x*x);}
+vec3 bands(float t){return .5+.5*cos(6.28318*(t+vec3(.32,.12,-.12)));}
+vec3 room(vec3 r){
+  float a=.66*r.y+.49*r.x-.32*r.z+.43*r.x*r.x,b=.61*r.x-.31*r.y+.5*r.z-.21*r.y*r.y;
+  vec3 v=mix(vec3(.10,.11,.15),vec3(.42,.47,.58),smoothstep(-.6,1.,r.y));
+  v+=vec3(1.,.98,.94)*(glow(a-.52,.05)*1.5+glow(a-.5,.2)*.5);
+  v+=vec3(.55,.72,1.)*(glow(b+.45,.07)*.7+glow(b+.4,.25)*.3);
+  return v;
+}
+vec3 studio(vec3 r,float ph){
+  float x=r.x,y=r.y,z=r.z,h=.66*y+.49*x-.32*z+.43*x*x,j=.61*x-.31*y+.5*z-.21*y*y,q=.74*y-.45*x+.42*z-.5*z*z;
+  vec3 v=vec3(.03,.05,.14)+vec3(.09,.32,.88)*glow(h+.52,.32);
+  v+=vec3(.21,.86,.99)*glow(h+.55,.075)*smoothstep(-.45,.25,z-x)+vec3(.73,.99,1.)*glow(h+.62,.012)*smoothstep(-.34,.47,z-x);
+  v+=vec3(.36,.18,.93)*glow(j+.31,.17)+vec3(.96,.49,.28)*glow(h-.54,.13)*(.7+.5*x)+vec3(1.,.87,.64)*glow(h-.51,.025)*(.6+.6*x);
+  v+=vec3(.92,.73,.98)*glow(j-.6,.11)+vec3(1.,.99,.98)*glow(j-.68,.013);
+  v+=bands(q*.6+ph)*glow(q+.77,.24)+vec3(1.,.92,.9)*glow(q+.7,.045)*smoothstep(-.4,.12,-x);
+  return v;
+}
+// colour and opacity of a point with the normal N, seen from the direction V (both unit, towards the eye)
+vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
+  if(dot(N,V)<0.)N=-N;
+  vec3 L=normalize(vec3(-.4,.6,1.)),H=normalize(L+V),r=reflect(-V,N);
+  float d=dot(N,L),e=1.-clamp(dot(N,V),0.,1.),fr=.04+.62*e*e*e*e*e,s=max(dot(N,H),0.);
+  if(m==1){ // porcelain: soft, a clear glaze over it
+    vec3 v=c*(.22+.66*pow(.5+.5*d,1.6))+c*c*.06*(1.-e);
+    v+=room(r)*fr*.55+vec3(.5)*pow(s,300.)+vec3(.05)*pow(s,24.);
+    return vec4(v,alpha);
+  }
+  if(m==2){ // metal: its colour is in what it mirrors
+    vec3 v=room(r)*mix(c,vec3(1.),fr)*1.1+c*.14*max(d,0.)+mix(c,vec3(1.),.5)*pow(s,120.)*.6;
+    return vec4(v/(.75+.32*v),alpha);
+  }
+  if(m==3){ // glass: clear in the middle, bright at its edge
+    vec3 v=c*(.30+.30*e)+room(r)*(.10+.6*fr)+vec3(1.)*pow(s,300.)*1.3;
+    return vec4(v,clamp(alpha*(.06+.72*pow(e,2.2))+pow(s,300.),0.,1.));
+  }
+  if(m==4){ // a film as of soap, its colours by the thickness that is seen, in a room of its own
+    vec3 m=vec3(N.x,-N.y,max(N.z,0.)),q=vec3(r.x,-r.y,r.z);
+    float ph=.11+.11*N.z-.15*m.x+.10*m.y;
+    vec3 v=vec3(.005,.008,.042)+bands(ph+.21*e)*.075;
+    v+=vec3(.32,.09,.68)*glow(m.y+.7*m.x+.9,.29)+vec3(.01,.57,.74)*glow(m.y+.7*m.x-.73,.28);
+    v+=studio(q,ph)*(.13+1.06*e*e)+vec3(.6,.94,1.)*2.*pow(max(0.,dot(q,vec3(-.5623,-.5823,.5823))),55.);
+    v+=vec3(.94,.99,1.)*glow(e-.82,.049)+vec3(.54,.88,1.)*glow(e-.94,.15);
+    return vec4(v/(.9+.42*v),alpha);
+  }
+  if(m==5){ // crystal: like glass, clearer, its lights harder (its edges are the solid's: web/solid3d.js)
+    vec3 v=c*(.22+.35*e)+room(r)*(.16+.6*fr)+vec3(1.)*pow(s,500.)*1.6;
+    return vec4(v,clamp(alpha*(.06+.5*pow(e,2.4)+.35*glow(r.y-.35,.12))+pow(s,500.),0.,1.));
+  }
+  float sp=pow(s,48.);
+  return vec4(c*(.3+.62*abs(d))+vec3(.16*sp)+.06*(vec3(1.)-c),alpha);
+}
+`;
+
+  window.SagebrushMaterial3d = { NAMES, GLSL };
+})();
+// ---- the end of web/material3d.js
+// ---- web/solid3d.js, solids and sheets given by a formula: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushSolid3d) return;
+
+  const LIMITS = { tokens: 400, numbers: 200, stack: 24, params: 32, steps: 400, levels: 16 };
+  // how many values an operation takes
+  const OPS = { "+": 2, "-": 2, "*": 2, "/": 2, min: 2, max: 2, neg: 1, sqrt: 1, sin: 1, cos: 1, exp: 1, log: 1, abs: 1, dist: 3 };
+  const POWER = /^\^([2-9]|1[0-9]|2[0-4])$/, NAME = /^\$[A-Za-z][A-Za-z0-9_]{0,31}$/;
+
+  /** Why a formula can't be drawn, or null. `known`: the names of the scene's values. */
+  function check(f, known) {
+    if (!Array.isArray(f) || !f.length || f.length > LIMITS.tokens) return "has a malformed or too long formula";
+    let numbers = 0;
+    const st = []; // (for each value: whether it depends on the place)
+    for (const t of f) {
+      if (typeof t === "number") {
+        if (!Number.isFinite(t) || Math.abs(t) > 1e30) return "has a formula with a number that is not finite";
+        if (++numbers > LIMITS.numbers) return "has a formula with too many numbers";
+        st.push(false);
+      } else if (t === "x" || t === "y" || t === "z") st.push(true);
+      else if (typeof t !== "string") return "has a malformed formula";
+      else if (NAME.test(t)) {
+        if (!known || !known.has(t.slice(1))) return "has a formula with an unknown value";
+        st.push(false);
+      } else {
+        const n = POWER.test(t) ? 1 : Object.prototype.hasOwnProperty.call(OPS, t) ? OPS[t] : 0;
+        if (!n || st.length < n) return "has a malformed formula";
+        const a = st.splice(st.length - n);
+        // (the distance to a point: the point doesn't move with the place)
+        if (t === "dist" && a.some((v) => v)) return "has a malformed formula";
+        st.push(t === "dist" || a.some((v) => v));
+      }
+      if (st.length > LIMITS.stack) return "has a formula that is too deep";
+    }
+    return st.length === 1 ? null : "has a malformed formula";
+  }
+
+  // Intervals (vec2: from, to), and values with their gradient (vec4: the gradient, the value). `off`: not defined there.
+  const LIB = `
+const float BIG=1e30;
+bool off;
+vec2 iv(float a){return vec2(a);}
+vec2 iadd(vec2 a,vec2 b){return a+b;}
+vec2 isub(vec2 a,vec2 b){return a-b.yx;}
+vec2 ineg(vec2 a){return -a.yx;}
+vec2 imul(vec2 a,vec2 b){vec4 p=vec4(a.x*b.x,a.x*b.y,a.y*b.x,a.y*b.y);return vec2(min(min(p.x,p.y),min(p.z,p.w)),max(max(p.x,p.y),max(p.z,p.w)));}
+vec2 idiv(vec2 a,vec2 b){if(b.x<=0.&&b.y>=0.){if(a.x>=0.&&b.x>=0.)return vec2(a.x/max(b.y,1e-30),BIG);return vec2(-BIG,BIG);}return imul(a,1./b.yx);}
+vec2 imin(vec2 a,vec2 b){return min(a,b);}
+vec2 imax(vec2 a,vec2 b){return max(a,b);}
+vec2 iabs(vec2 a){return a.x>=0.?a:a.y<=0.?-a.yx:vec2(0.,max(-a.x,a.y));}
+float up(float a,int n){float r=1.;for(int i=0;i<n;i++)r*=a;return r;}
+vec2 ipow(vec2 a,int n){if((n&1)==0)a=iabs(a);return vec2(up(a.x,n),up(a.y,n));}
+vec2 isqrt(vec2 a){if(a.y<0.)off=true;return sqrt(max(a,0.));}
+vec2 iexp(vec2 a){return exp(clamp(a,-69.,69.));}
+vec2 ilog(vec2 a){if(a.y<=0.)off=true;return log(max(a,1e-30));}
+vec2 icos(vec2 a){
+  if(a.y-a.x>=6.2831853)return vec2(-1.,1.);
+  vec2 c=cos(a);vec2 r=vec2(min(c.x,c.y),max(c.x,c.y));
+  float k=ceil(a.x/6.2831853)*6.2831853;if(k<=a.y)r.y=1.;
+  k=ceil((a.x-3.1415927)/6.2831853)*6.2831853+3.1415927;if(k<=a.y)r.x=-1.;
+  return r;
+}
+vec2 isin(vec2 a){return icos(a-1.5707963);}
+vec4 gv(float a){return vec4(0.,0.,0.,a);}
+vec4 gadd(vec4 a,vec4 b){return a+b;}
+vec4 gsub(vec4 a,vec4 b){return a-b;}
+vec4 gneg(vec4 a){return -a;}
+vec4 gmul(vec4 a,vec4 b){return vec4(a.xyz*b.w+b.xyz*a.w,a.w*b.w);}
+vec4 gdiv(vec4 a,vec4 b){float d=abs(b.w)<1e-30?1e-30:b.w;return vec4((a.xyz-b.xyz*(a.w/d))/d,a.w/d);}
+vec4 gmin(vec4 a,vec4 b){return a.w<b.w?a:b;}
+vec4 gmax(vec4 a,vec4 b){return a.w>b.w?a:b;}
+vec4 gabs(vec4 a){return a.w<0.?-a:a;}
+vec4 gpow(vec4 a,int n){float p=up(a.w,n-1);return vec4(a.xyz*(float(n)*p),p*a.w);}
+vec4 gsqrt(vec4 a){if(a.w<0.)off=true;float s=sqrt(max(a.w,0.));return vec4(a.xyz*(.5/max(s,1e-9)),s);}
+vec4 gexp(vec4 a){float e=exp(clamp(a.w,-69.,69.));return vec4(a.xyz*e,e);}
+vec4 glog(vec4 a){if(a.w<=0.)off=true;float v=max(a.w,1e-30);return vec4(a.xyz/v,log(v));}
+vec4 gsin(vec4 a){return vec4(a.xyz*cos(a.w),sin(a.w));}
+vec4 gcos(vec4 a){return vec4(-a.xyz*sin(a.w),cos(a.w));}
+`;
+  /** The formula as two shader functions, `vec2 bound(o, d, t, h)`: bounds of f on the stretch from t to t + h of the ray
+   *  o + t d, and `vec4 value(X)`: f with its gradient; `numbers`: what its uniforms hold (a number, or a value's name). */
+  function glsl(f, suffix = "") {
+    const numbers = [], st = [], I = [], G = [];
+    let n = 0;
+    const k = (v) => { numbers.push(v); const i = numbers.length - 1; return `K${suffix}[${i >> 2}].${"xyzw"[i & 3]}`; };
+    const put = (i, g) => { const v = "v" + n++; I.push(`vec2 ${v}=${i};`); G.push(`vec4 ${v}=${g};`); st.push(v); };
+    for (const t of f) {
+      if (typeof t === "number") { const c = k(t); put(`iv(${c})`, `gv(${c})`); }
+      else if (NAME.test(t)) { const c = k(t.slice(1)); put(`iv(${c})`, `gv(${c})`); }
+      else if (t === "x" || t === "y" || t === "z") {
+        const j = "xyz".indexOf(t);
+        put(`vec2(min(A.${t},B.${t}),max(A.${t},B.${t}))`, `vec4(${[0, 1, 2].map((i) => (i === j ? "1." : "0.")).join(",")},X.${t})`);
+      } else if (t === "dist") {
+        const [a, b, c] = st.splice(st.length - 3);
+        put(`max(length(.5*(A+B)-vec3(${a}.x,${b}.x,${c}.x))+vec2(-R,R),0.)`, `far(X-vec3(${a}.w,${b}.w,${c}.w))`);
+      } else if (t[0] === "^") { const [a] = st.splice(st.length - 1), e = Number(t.slice(1)); put(`ipow(${a},${e})`, `gpow(${a},${e})`); }
+      else {
+        const name = { "+": "add", "-": "sub", "*": "mul", "/": "div" }[t] || t, a = st.splice(st.length - OPS[t]).join(",");
+        put(`i${name}(${a})`, `g${name}(${a})`);
+      }
+    }
+    const v = st[0], rows = Math.max(1, Math.ceil(numbers.length / 4));
+    return { numbers, text: `uniform vec4 K${suffix}[${rows}];\n` +
+      `vec2 bound${suffix}(vec3 A,vec3 B,float R){off=false;${I.join("")}return ${v};}\n` +
+      `vec4 value${suffix}(vec3 X){off=false;${G.join("")}return ${v};}\n` };
+  }
+  const FAR = "vec4 far(vec3 v){float d=max(length(v),1e-6);return vec4(v/d,d);}\n";
+
+  const { NAMES: MATERIALS, GLSL: SHADE } = window.SagebrushMaterial3d;
+
+  window.SagebrushSolid3d = { check, glsl, LIB: LIB + FAR, SHADE, MATERIALS, LIMITS, make: null };
+
+  // ------------------------------------------------------------------ drawing (WebGL2)
+  const VS = "#version 300 es\nin vec3 p;uniform mat4 M;uniform mat4 P;out vec3 wp;void main(){wp=p;gl_Position=P*M*vec4(p,1.0);}";
+  const HEAD = "#version 300 es\nprecision highp float;precision highp int;in vec3 wp;out vec4 o_;uniform mat4 M;uniform mat4 P;" +
+    "uniform vec3 eye,ahead,mid,sc,lo,hi,color;uniform float alpha,px,ortho;uniform int mat,steps;\n";
+  // display coordinates D = (X - mid) * sc; a pixel at distance t is t * px wide (px alone, orthographic)
+  const SOLID = `
+vec4 look(vec3 D,vec3 dir,vec3 wall){
+  vec4 v=value(D/sc+mid);vec3 n=v.xyz/sc;
+  // (at the wall of its box the solid is cut: that face is flat)
+  if(v.w<0.&&dot(wall,wall)>0.)n=-wall*sign(dir);
+  return shade(mat,color,alpha,normalize(mat3(M)*n+vec3(0.,0.,1e-9)),normalize(-mat3(M)*dir));
+}
+// glass: the more of it a ray goes through, the more of its colour
+vec4 through(vec4 c,vec3 O,vec3 dir,float t,float end){
+  float g=(end-t)/32.,s=0.;
+  for(int i=0;i<32;i++){vec4 v=value((O+dir*(t+(float(i)+.5)*g))/sc+mid);if(!off)s+=clamp(.5-v.w/max(abs(dot(v.xyz/sc,dir))*g,1e-9),0.,1.)*g;}
+  float k=1.-exp(-1.5*s),a=1.-(1.-c.a)*(1.-k*alpha);
+  return vec4(mix(color*color*.9,c.rgb,c.a/max(c.a+k*alpha*(1.-c.a),1e-6)),a);
+}
+// crystal: its edges are bright, where the normal turns within a few pixels of the point (e: how much of a small ring
+// around it lies past the edge, so the light falls off softly); the edges behind too. Where the box cuts the solid (wall)
+// the face is the wall, and its edge is where the solid ends
+float edgeAt(vec3 D,float w,vec3 wall){
+  vec4 v=value(D/sc+mid);bool cut=v.w<0.&&dot(wall,wall)>0.;vec3 n=normalize((cut?wall:v.xyz/sc)+vec3(0.,0.,1e-20)),a=normalize(cross(n,abs(n.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)))*w*2.2,b=cross(n,a);float e=0.;
+  for(int i=0;i<12;i++){float s=float(i)*.5235988;vec3 Q=D+a*cos(s)+b*sin(s);vec4 q=value(Q/sc+mid);
+    e+=any(lessThan(Q,lo-w*.3))||any(greaterThan(Q,hi+w*.3))?1.:cut?(off||q.w>length(q.xyz/sc)*w*.05?1.:0.):smoothstep(.02,.1,1.-dot(n,normalize(q.xyz/sc+vec3(0.,0.,1e-20))));}
+  return smoothstep(0.,.42,e/12.);
+}
+// the light that comes through: bent at the face it leaves by and at the one in front, or thrown back inside (that makes
+// the sparkle), each colour a little differently. Only light: what stands in the crystal or behind it stays in its place
+vec3 lightThrough(vec3 D,vec3 nf,vec3 nb,float k){
+  vec3 q=refract(D,nf,1./k);if(dot(q,q)<.5)return room(reflect(D,nf));
+  vec3 o=refract(q,-nb,k);
+  return room(dot(o,o)<.5?reflect(q,nb):o);
+}
+// the face's direction at D, inwards or outwards
+vec3 faceAt(vec3 D,vec3 wall){vec4 v=value(D/sc+mid);return normalize(mat3(M)*(v.w<0.&&dot(wall,wall)>0.?wall:v.xyz/sc)+vec3(0.,0.,1e-9));}
+// (wall: the side of the box the ray came in by, if the solid is cut there; last: the one it goes out by)
+vec4 crystal(vec4 c,vec3 O,vec3 dir,float t,float end,float w,vec3 wall,vec3 last){
+  float g=(end-t)/40.,out_=t;
+  for(int i=0;i<40;i++){float s=t+(float(i)+.5)*g;if(value((O+dir*s)/sc+mid).w<0.)out_=s;}
+  float a=out_,b=min(out_+g,end);
+  for(int i=0;i<12;i++){float m=.5*(a+b);if(value((O+dir*m)/sc+mid).w<0.)a=m;else b=m;}
+  if(value((O+dir*end)/sc+mid).w<0.)a=out_=end;else last=vec3(0.);
+  float deep=1.-exp(-.55*(out_-t)),front=edgeAt(O+dir*t,w,wall),back=edgeAt(O+dir*a,w,last)*.45;
+  vec4 v=vec4(mix(color*color*.6,c.rgb,c.a/max(c.a+deep*(1.-c.a),1e-6)),1.-(1.-c.a)*(1.-deep*.42*alpha));
+  vec3 D=normalize(mat3(M)*dir),nf=faceAt(O+dir*t,wall),nb=faceAt(O+dir*a,last);
+  if(dot(nf,D)>0.)nf=-nf;if(dot(nb,D)<0.)nb=-nb;
+  vec3 l=vec3(lightThrough(D,nf,nb,1.44).r,lightThrough(D,nf,nb,1.47).g,lightThrough(D,nf,nb,1.51).b);
+  l=max(l-.2,0.);l=l/(1.+1.1*l)*mix(vec3(1.),color,.6+.3*deep);
+  // (light is added to what is seen through, not laid over it: its part of the opacity is small)
+  float la=clamp(max(l.r,max(l.g,l.b))*.4,0.,.3)*alpha;
+  v=vec4((v.rgb*v.a+l*.55*alpha)/max(v.a+la*(1.-v.a),1e-6),v.a+la*(1.-v.a));
+  float e=max(front,back);
+  return vec4(mix(v.rgb,mix(color,vec3(1.),.72),e),max(v.a,e*.95*alpha));
+}
+void main(){
+  vec3 dir=ortho>.5?ahead:normalize(wp-eye),O=ortho>.5?wp-dir*50.:eye;
+  vec3 inv=1./(dir+vec3(equal(dir,vec3(0.)))*1e-9),a=(lo-O)*inv,b=(hi-O)*inv,mn=min(a,b),mx=max(a,b);
+  float t=max(max(mn.x,mn.y),max(mn.z,0.)),end=min(mx.x,min(mx.y,mx.z));
+  if(end<=t)discard;
+  float h=(end-t)/6.,start=t,near=1.,nt=0.;bool hit=false;
+  for(int i=0;i<steps;i++){
+    float g=min(h,end-t);
+    vec3 p=(O+dir*t)/sc+mid,q=(O+dir*(t+g))/sc+mid;
+    vec2 f=bound(p,q,.5*length(q-p));
+    float w=ortho>.5?px:px*t;
+    if(off||f.x>0.){
+      // (passed close by: how far, in pixels, for a smooth outline)
+      if(!off&&g<w*16.){vec4 v=value((O+dir*(t+.5*g))/sc+mid);float m=v.w/max(length(v.xyz/sc)*w,1e-20);if(!off&&m>=0.&&m<near){near=m;nt=t+.5*g;}}
+      t+=g;if(t>=end-1e-6)break;h=g*2.;
+    }
+    else if(g<w*.25){hit=true;break;}
+    else h=g*.5;
+  }
+  // (the steps used up near an edge: what is left of the way is too short to be seen there)
+  if(!hit&&near>=1.)discard;
+  float wall=max(max(mn.x,mn.y),mn.z);
+  vec4 c=vec4(0.);
+  if(hit){
+    vec3 side=wall>0.&&t<=start?vec3(greaterThanEqual(mn,vec3(wall-1e-5))):vec3(0.);
+    c=look(O+dir*t,dir,side);
+    if(mat==3)c=through(c,O,dir,t,end);
+    if(mat==5)c=crystal(c,O,dir,t,end,ortho>.5?px:px*t,side,vec3(lessThanEqual(mx,vec3(end+1e-5))));
+  }
+  // (the point passed close by is the face it then hit, a little before it: nothing of its own)
+  if(hit&&near<1.){vec4 v=value((O+dir*nt)/sc+mid);float r=-dot(v.xyz/sc,dir);if(r>0.&&v.w<=r*(t-nt+(ortho>.5?px:px*t))*1.5)near=1.;}
+  if(near<1.){
+    vec4 e=look(O+dir*nt,dir,vec3(0.));
+    if(mat==5){float k=edgeAt(O+dir*nt,ortho>.5?px:px*nt,vec3(0.));e=vec4(mix(e.rgb,mix(color,vec3(1.),.72),k),max(e.a,k*.95*alpha));}
+    e.a*=1.-near;
+    float a=e.a+c.a*(1.-e.a);c=vec4((e.rgb*e.a+c.rgb*c.a*(1.-e.a))/max(a,1e-6),a);
+    if(!hit)t=nt;
+  }
+  vec4 q=P*M*vec4(O+dir*t,1.);// (glass a hair nearer: where a face of it lies on another thing's, the two would show in turn)
+  gl_FragDepth=clamp(.5*q.z/q.w+.5-(mat==3||mat==5?2e-5:0.),0.,1.);
+  o_=c;
+}`;
+  // a sheet: the plane's lines f = level, as wide as asked in pixels, and the part f <= 0 tinted
+  const SHEET = `
+uniform float levels[${LIMITS.levels}],width,grid;uniform int count;uniform vec3 e1,e2,at,inside,net_;
+void main(){
+  vec3 X=wp/sc+mid;vec4 v=value(X);if(off)discard;
+  float g=max(fwidth(v.w),1e-12),line=0.;
+  for(int i=0;i<count;i++)line=max(line,1.-smoothstep(width*.5-.5,width*.5+.7,abs(v.w-levels[i])/g));
+  vec2 uv=vec2(dot(X-at,e1)/dot(e1,e1),dot(X-at,e2)/dot(e2,e2));
+  float edge=grid>0.?1.:0.,net=0.;
+  if(grid>0.){vec2 s=uv/grid,w=max(fwidth(s),vec2(1e-6));vec2 n=abs(fract(s+.5)-.5)/w;net=max(1.-n.x,1.-n.y);net=max(net,0.)*.22*(1.-smoothstep(.2,.6,max(w.x,w.y)));}
+  float fade=grid>0.?smoothstep(1.,.62,length(uv)):1.;
+  float fill=smoothstep(g,-g,v.w)*.45,n=max(net,0.)*fade;
+  vec4 c=vec4(inside,fill);
+  c=vec4(mix(c.rgb,net_,n/max(n+c.a*(1.-n),1e-6)),n+c.a*(1.-n));
+  c=vec4(mix(c.rgb,color,line),max(line,c.a));
+  if(c.a<.004)discard;
+  o_=vec4(c.rgb,c.a*alpha);
+}`;
+  /** Its program and buffers in the context `gl`, for the object `o` (as the scene has it): draw(view, value of a name). */
+  window.SagebrushSolid3d.make = function (gl, compile, o, geometry) {
+    const g = glsl(o.f), sheet = o.type === "sheet";
+    const p = compile(gl, VS, HEAD + LIB + FAR + g.text + (sheet ? SHEET : SHADE + SOLID));
+    if (!p) return null;
+    const u = (n) => gl.getUniformLocation(p, n), at = {}, ap = gl.getAttribLocation(p, "p");
+    for (const n of ["M", "P", "K", "eye", "ahead", "mid", "sc", "lo", "hi", "color", "alpha", "px", "ortho", "mat", "steps", "levels", "width", "grid", "count", "e1", "e2", "at", "inside", "net_"]) at[n] = u(n);
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.pos), gl.STATIC_DRAW);
+    const K = new Float32Array(4 * Math.max(1, Math.ceil(g.numbers.length / 4)));
+    const draw = ({ M, P, eye, ahead, ortho, px, valueOf }, faint = 1) => {
+      g.numbers.forEach((v, i) => { K[i] = typeof v === "number" ? v : valueOf(v); });
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(at.M, false, new Float32Array(M));
+      gl.uniformMatrix4fv(at.P, false, new Float32Array(P));
+      gl.uniform4fv(at.K, K);
+      gl.uniform3fv(at.eye, eye); gl.uniform3fv(at.ahead, ahead);
+      gl.uniform3fv(at.mid, geometry.mid); gl.uniform3fv(at.sc, geometry.sc);
+      gl.uniform3fv(at.lo, geometry.lo); gl.uniform3fv(at.hi, geometry.hi);
+      gl.uniform3fv(at.color, geometry.color);
+      gl.uniform1f(at.alpha, (o.opacity ?? 1) * faint); gl.uniform1f(at.px, px); gl.uniform1f(at.ortho, ortho ? 1 : 0);
+      gl.uniform1i(at.mat, MATERIALS[o.material] ?? 0); gl.uniform1i(at.steps, o.steps ?? 160);
+      if (sheet) {
+        const l = o.levels ?? [0];
+        gl.uniform1fv(at.levels, Float32Array.from({ length: LIMITS.levels }, (_, i) => l[i] ?? 0)); gl.uniform1i(at.count, l.length);
+        gl.uniform1f(at.width, (o.width ?? 2) * (window.devicePixelRatio || 1)); gl.uniform1f(at.grid, o.grid ?? 0);
+        gl.uniform3fv(at.e1, o.u); gl.uniform3fv(at.e2, o.v); gl.uniform3fv(at.at, o.at);
+        gl.uniform3fv(at.inside, geometry.inside); gl.uniform3fv(at.net_, geometry.net);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(ap);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (sheet) gl.disable(gl.CULL_FACE);
+      else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
+      gl.drawArrays(gl.TRIANGLES, 0, geometry.pos.length / 3);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+    };
+    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass" || o.material === "crystal", sheet, film: o.material === "film", free: () => gl.deleteBuffer(b) };
+  };
+})();
+// ---- the end of web/solid3d.js
+// ---- web/glow3d.js, the light around points and lines: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushGlow3d) return;
+
+  // (depth: a little nearer than the segment, so that the surface a curve lies on doesn't cut its light)
+  const VS = `#version 300 es
+in vec3 a,b;in vec4 ca,cb;in float size;uniform mat4 M,P;uniform vec2 res;uniform float dpr,wide;
+flat out vec2 sa,sb;flat out vec4 fa,fb;flat out float s,pt;out vec2 at;
+void main(){
+  vec4 u=M*vec4(a,1.),v=M*vec4(b,1.);float w=P[3][3]>.5?1.:-u.z,x=P[3][3]>.5?1.:-v.z;
+  if(w<.02&&x<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
+  if(w<.02)u=mix(u,v,(.02-w)/(x-w));if(x<.02)v=mix(u,v,(w-.02)/(w-x));
+  vec4 p=P*u,q=P*v;sa=p.xy/p.w*.5*res;sb=q.xy/q.w*.5*res;
+  vec2 d=sb-sa;float l=length(d);pt=a==b?1.:0.;d=l<1e-3?vec2(1.,0.):d/l;
+  s=size*dpr*wide;float R=(pt>.5?3.4:32./7.)*s;
+  bool end=(gl_VertexID&1)==1;float side=(gl_VertexID&2)==2?1.:-1.;
+  at=(end?sb+d*R:sa-d*R)+vec2(-d.y,d.x)*side*R;fa=ca;fb=cb;
+  vec4 z=end?v:u,t=P*z;z.z+=(P[3][3]>.5?1.:-z.z)*R*.6*2./(res.y*P[1][1]);vec4 y=P*z;
+  gl_Position=vec4(at/(.5*res),max(y.z/y.w,-1.),1.);
+}`;
+  const FS = `#version 300 es
+precision highp float;flat in vec2 sa,sb;flat in vec4 fa,fb;flat in float s,pt;in vec2 at;uniform vec3 ground;uniform float full;out vec4 o;
+void main(){
+  vec2 d=sb-sa;float k=clamp(dot(at-sa,d)/max(dot(d,d),1e-9),0.,1.),r=length(at-sa-d*k)/s;vec4 c=mix(fa,fb,k);
+  float l=pt>.5?clamp(.168*(3.4-r),0.,.4):(.32*exp(-r*r*.214)+.36*exp(-r*r*2.4))*smoothstep(4.57,3.,r);
+  l=min(l*c.a*full,1.);if(l<.004)discard;
+  // (into the ground's colour, so that it keeps its hue as it fades)
+  vec3 v=c.rgb*l;o=vec4(v+ground*(1.-l),max(max(ground.r,max(ground.g,ground.b)),max(v.r,max(v.g,v.b))));
+}`;
+  const SCREENS = 8;
+  /** How wide a light may be, 1 or a part of that, so that it draws over at most SCREENS pictures of width x height
+   *  pixels. disks: the sum of the squares of the pieces' widths, bands: of their lengths times their widths, both in
+   *  pixels at full width. */
+  function bounded(disks, bands, width, height) {
+    const most = SCREENS * width * height;
+    // (disks w^2 + bands w = most)
+    return disks + bands <= most ? 1 : 2 * most / (bands + Math.sqrt(bands * bands + 4 * disks * most));
+  }
+  /** Watches the frames of a view that moves: after ten slow ones in a row (more than 24 ms from one to the next) the light
+   *  has 0.7 of its width, down to a third. Returns next(now), which gives the part. */
+  function pace() {
+    let last = -1e9, slow = 0, part = 1;
+    return (now) => {
+      const gap = now - last;
+      last = now;
+      if (gap > 24 && gap < 200) slow++; else slow = 0;
+      if (slow > 9 && part > 1 / 3) { part = Math.max(1 / 3, part * 0.7); slow = 0; }
+      return part;
+    };
+  }
+  /** pieces: { a, b (display coordinates), ca, cb (red, green, blue, strength), size (7: as large as a pearl's), each a
+   *  list for all }. Returns draw({ M, P, width, height, dpr, ground, full: 1, or how much of its light, part: 1, or how much of its width })
+   *  or null. */
+  function make(gl, compile, { a, b, ca, cb, size }) {
+    const n = size.length, p = n ? compile(gl, VS, FS) : null;
+    if (!p) return null;
+    const at = ["M", "P", "res", "dpr", "ground", "full", "wide"].map((k) => gl.getUniformLocation(p, k)), vao = gl.createVertexArray();
+    const buffers = [];
+    gl.bindVertexArray(vao);
+    for (const [name, data, k] of [["a", a, 3], ["b", b, 3], ["ca", ca, 4], ["cb", cb, 4], ["size", size, 1]]) {
+      const i = gl.getAttribLocation(p, name);
+      buffers.push(gl.createBuffer());
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.at(-1));
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    gl.bindVertexArray(null);
+    let disks = 0, bands = 0;
+    for (let i = 0; i < n; i++) {
+      const l = Math.hypot(b[3 * i] - a[3 * i], b[3 * i + 1] - a[3 * i + 1], b[3 * i + 2] - a[3 * i + 2]), w = 2 * size[i] * (l ? 32 / 7 : 3.4);
+      disks += w * w; bands += l * w;
+    }
+    const draw = ({ M, P, width, height, dpr, ground, full = 1, part = 1 }) => {
+      // (pixels to a display unit in the middle of the scene; nearer than that a part of the scene is outside the picture)
+      const unit = Math.min(height / 2, height / 2 * P[5] * Math.hypot(M[0], M[1], M[2]) / (P[15] > 0.5 ? 1 : Math.max(0.02, -M[14])));
+      const wide = part * bounded(disks * dpr * dpr * part * part, bands * dpr * part * unit, width, height);
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(at[0], false, new Float32Array(M));
+      gl.uniformMatrix4fv(at[1], false, new Float32Array(P));
+      gl.uniform2f(at[2], width, height);
+      gl.uniform1f(at[3], dpr);
+      gl.uniform3fv(at[4], ground ?? [0, 0, 0]);
+      gl.uniform1f(at[5], full);
+      gl.uniform1f(at[6], wide);
+      gl.bindVertexArray(vao);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MAX);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.depthMask(true);
+      gl.bindVertexArray(null);
+    };
+    draw.free = () => { gl.deleteVertexArray(vao); buffers.forEach((b) => gl.deleteBuffer(b)); };
+    return draw;
+  }
+  /** A list of segments (six numbers each) for the light: pieces shorter than `least` joined with the next, as light is soft. */
+  function joined(pos, least) {
+    const out = [];
+    let from = null;
+    for (let i = 0; i + 5 < pos.length; i += 6) {
+      const p = from ?? [pos[i], pos[i + 1], pos[i + 2], i], q = [pos[i + 3], pos[i + 4], pos[i + 5]];
+      const more = i + 11 < pos.length && [0, 1, 2].every((k) => pos[i + 3 + k] === pos[i + 6 + k]);
+      if (more && Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < least) { from = p; continue; }
+      out.push([p[0], p[1], p[2], ...q, p[3] / 6, i / 6]);
+      from = null;
+    }
+    return out;
+  }
+  window.SagebrushGlow3d = { make, joined, bounded, pace };
+})();
+// ---- the end of web/glow3d.js
+// ---- web/move3d.js, moving around a 3D drawing: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined") return;
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const clampEl = (e) => Math.max(-89, Math.min(89, e));
+  const ease = (x) => x * x * (3 - 2 * x);
+  const dirOf = (az, el) => {
+    const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
+    return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
+  };
+  const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function attach(el, { draw, size = () => [el.clientWidth, el.clientHeight], fov = 30, ortho = false, pick = () => null, home: start = {},
+    dist: D = 5.2, zooms: [ZMIN, ZMAX] = [0.3, 40], reach = 30 * D / 5.2, wheel = false, mode = () => {} }) {
+    // Orbiting turns about the target t, looking (fly mode) turns about
+    // the eye, and moving shifts both.
+    const homeView = () => ({ az: -60, el: 25, zoom: 1, t: [0, 0, 0], ...start });
+    let view = homeView();
+    const half = () => Math.tan(((typeof fov === "function" ? fov() : fov) * Math.PI) / 180 / 2), U = D / 5.2;
+    const zoomed = (z) => Math.min(ZMAX, Math.max(ZMIN, z));
+    let raf = 0, lastT = 0, fly = false, spin = null, auto = false, tween = null, speed = 1, released = false;
+    let vel = [0, 0, 0];
+    const keys = new Set(), offs = [];
+    const on = (target, type, fn, o) => { target.addEventListener(type, fn, o); offs.push(() => target.removeEventListener(type, fn, o)); };
+    const locked = () => document.pointerLockElement === el;
+
+    function camera() {
+      const dist = D / view.zoom, d = dirOf(view.az, view.el);
+      const eye = [view.t[0] + dist * d[0], view.t[1] + dist * d[1], view.t[2] + dist * d[2]];
+      const f = [-d[0], -d[1], -d[2]], r = unit(cross(f, [0, 0, 1])), u = cross(r, f);
+      return { eye, dist, d, f, r, u };
+    }
+    const redraw = () => { if (!raf && !released && el.isConnected) raf = requestAnimationFrame(tick); };
+    // turn about the eye (fly) or about the target (orbit)
+    function look(daz, del) {
+      const { eye, dist } = camera();
+      view.az += daz; view.el = clampEl(view.el + del);
+      const d = dirOf(view.az, view.el);
+      view.t = [eye[0] - dist * d[0], eye[1] - dist * d[1], eye[2] - dist * d[2]];
+    }
+    function orbit(daz, del) { view.az += daz; view.el = clampEl(view.el + del); }
+    function pan(dx, dy) {
+      const c = camera(), s = (2 * c.dist * half()) / size()[1];
+      view.t = view.t.map((x, i) => x - (dx * c.r[i] - dy * c.u[i]) * s);
+    }
+    function ray(x, y) {
+      const c = camera(), [W, H] = size(), th = half(), px = (2 * x / W - 1) * th * (W / H), py = (1 - 2 * y / H) * th;
+      if (ortho) {
+        // (parallel rays: from the point of the eye's plane under the cursor)
+        const s = c.dist * th;
+        return { o: [0, 1, 2].map((i) => c.eye[i] + (px / th) * s * c.r[i] + (py / th) * s * c.u[i] - 20 * U * c.f[i]), dir: c.f };
+      }
+      return { o: c.eye, dir: unit([0, 1, 2].map((i) => c.f[i] + px * c.r[i] + py * c.u[i])) };
+    }
+    function set(to) {
+      view = { ...view, ...to };
+      view.t = [...view.t];
+      tween = null; vel = [0, 0, 0]; spin = null;
+    }
+    function glide(to, ms = 550) {
+      const from = { ...view, t: [...view.t] };
+      to = { ...from, ...to };
+      to.az = from.az + (((to.az - from.az) % 360 + 540) % 360 - 180);
+      set(calm() ? to : {});
+      if (!calm()) tween = { from, to, t0: performance.now(), ms };
+      redraw();
+    }
+    // orbit about p from where the eye is, moving in a little
+    function focus(p) {
+      const { eye } = camera(), d = sub(eye, p), L = Math.hypot(...d) || 1;
+      const el = (Math.asin(Math.max(-1, Math.min(1, d[2] / L))) * 180) / Math.PI;
+      const az = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
+      glide({ az, el: clampEl(el), zoom: zoomed(D / (L * 0.7)), t: p });
+    }
+    function home() { glide(homeView()); }
+
+    function tick(now) {
+      raf = 0;
+      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
+      lastT = now;
+      let busy = false;
+      if (tween) {
+        const x = Math.min(1, (now - tween.t0) / tween.ms), k = ease(x), a = tween.from, b = tween.to;
+        view.az = a.az + (b.az - a.az) * k; view.el = a.el + (b.el - a.el) * k;
+        view.zoom = Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * k);
+        view.t = [0, 1, 2].map((i) => a.t[i] + (b.t[i] - a.t[i]) * k);
+        if (x >= 1) tween = null; else busy = true;
+      }
+      // movement input: right, up, forward
+      const inp = [0, 0, 0];
+      const k = (c) => keys.has(c) ? 1 : 0;
+      inp[0] = k("KeyD") - k("KeyA");
+      inp[1] = k("KeyE") + k("Space") - k("KeyQ") - k("KeyC");
+      inp[2] = k("KeyW") - k("KeyS");
+      let lookX = k("ArrowLeft") - k("ArrowRight"), lookY = k("ArrowUp") - k("ArrowDown");
+      const gp = fly && navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
+      if (gp) {
+        const ax = (i) => (Math.abs(gp.axes[i] || 0) > 0.15 ? gp.axes[i] : 0), bt = (i) => gp.buttons[i]?.value || 0;
+        inp[0] += ax(0); inp[2] -= ax(1); inp[1] += bt(7) - bt(6);
+        lookX -= ax(2) * 1.5; lookY -= ax(3) * 1.5;
+        if (bt(0) > 0.5 || bt(10) > 0.5) inp.forEach((v, i) => (inp[i] = v * 3));
+        busy = true; // keep polling while flying with a gamepad
+      }
+      if (lookX || lookY) {
+        (fly ? look : orbit)(lookX * 100 * dt, lookY * 70 * dt);
+        busy = true;
+      }
+      const fast = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 4 : 1;
+      const c = camera(), v = speed * fast * (fly ? U : c.dist / 5.2 * 1.5);
+      const want = [0, 1, 2].map((i) => (inp[0] * c.r[i] + inp[2] * c.f[i]) * v + (i === 2 ? inp[1] * v : 0));
+      const s = 1 - Math.exp(-dt * 9);
+      vel = vel.map((x, i) => x + (want[i] - x) * s);
+      if (Math.hypot(...vel) > 1e-4 * U || inp.some((x) => x)) {
+        view.t = view.t.map((x, i) => Math.max(-reach, Math.min(reach, x + vel[i] * dt)));
+        busy = true;
+      } else vel = [0, 0, 0];
+      if (spin) {
+        orbit(spin[0] * dt, spin[1] * dt);
+        const damp = Math.exp(-dt * 2.5);
+        spin = [spin[0] * damp, spin[1] * damp];
+        if (Math.hypot(...spin) < 3) spin = null; else busy = true;
+      }
+      if (auto) { orbit(-14 * dt, 0); busy = true; }
+      draw();
+      if (busy) redraw(); else lastT = 0;
+    }
+
+    const cursor = () => { el.style.cursor = fly ? "crosshair" : "grab"; };
+    function setFly(on) {
+      fly = on;
+      cursor();
+      if (!fly && locked()) document.exitPointerLock();
+      spin = null; auto = false;
+      mode("fly");
+      redraw();
+    }
+    function setTurntable(on) { auto = on; mode("turntable"); redraw(); }
+
+    // ---- pointers: one rotates (or looks), two pan and pinch; right/shift pans
+    const ptrs = new Map();
+    let two = null, drag = null;
+    const pair = () => {
+      const [p, q] = [...ptrs.values()];
+      return { d: Math.hypot(p[0] - q[0], p[1] - q[1]), m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] };
+    };
+    on(el, "contextmenu", (e) => e.preventDefault());
+    on(el, "pointerdown", (e) => {
+      el.focus({ preventScroll: true });
+      tween = null; spin = null;
+      if (fly && e.pointerType === "mouse" && !locked() && el.requestPointerLock) {
+        try { const r = el.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not allowed here */ }
+      }
+      if (locked()) return;
+      el.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (!fly) el.style.cursor = "grabbing";
+      drag = { pan: e.button === 2 || e.button === 1 || e.shiftKey, v: [0, 0], at: performance.now() };
+      if (ptrs.size === 2) two = pair();
+    });
+    on(el, "pointermove", (e) => {
+      if (locked()) {
+        look(-e.movementX * 0.14, -e.movementY * 0.14);
+        redraw();
+        return;
+      }
+      const last = ptrs.get(e.pointerId);
+      if (!last) return;
+      const now = [e.clientX, e.clientY], dx = now[0] - last[0], dy = now[1] - last[1];
+      ptrs.set(e.pointerId, now);
+      if (ptrs.size === 2 && two) {
+        const q = pair(), r = q.d / (two.d || 1);
+        pan(q.m[0] - two.m[0], q.m[1] - two.m[1]);
+        if (fly) { const c = camera(); view.t = view.t.map((x, i) => x + c.f[i] * Math.log(r) * 2 * speed * U); }
+        else view.zoom = zoomed(view.zoom * r);
+        two = q;
+      } else if (ptrs.size === 1 && drag) {
+        if (drag.pan && !fly) pan(dx, dy);
+        else if (fly) look(dx * 0.25, dy * 0.25);
+        else {
+          orbit(-dx * 0.5, dy * 0.5);
+          const t = performance.now(), ms = Math.max(1, t - drag.at);
+          drag.v = [0.7 * drag.v[0] + 0.3 * (-dx * 0.5 * 1000 / ms), 0.7 * drag.v[1] + 0.3 * (dy * 0.5 * 1000 / ms)];
+          drag.at = t;
+        }
+      }
+      redraw();
+    });
+    const up = (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (ptrs.size < 2) two = null;
+      if (!ptrs.size) {
+        if (drag && !drag.pan && !fly && performance.now() - drag.at < 60 && Math.hypot(...drag.v) > 40 && !calm()) { spin = drag.v; redraw(); }
+        drag = null;
+        cursor();
+      }
+    };
+    on(el, "pointerup", up);
+    on(el, "pointercancel", up);
+    on(el, "wheel", (e) => {
+      if (document.activeElement !== el && !e.ctrlKey && !(typeof wheel === "function" ? wheel() : wheel)) return; // let the page scroll
+      e.preventDefault();
+      if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); mode("speed"); return; }
+      // zoom about the point under the cursor (on the plane through the
+      // target; a parallel ray starts 20 further back, ray() above)
+      const b = el.getBoundingClientRect(), { o, dir } = ray(e.clientX - b.left, e.clientY - b.top), c = camera();
+      const q = o.map((x, i) => x + dir[i] * ((c.dist + (ortho ? 20 * U : 0)) / Math.max(1e-6, dot(dir, c.f))));
+      const z = zoomed(view.zoom * Math.exp(-e.deltaY * 0.0015)), s = view.zoom / z;
+      view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
+      view.zoom = z;
+      tween = null;
+      redraw();
+    }, { passive: false });
+    on(el, "dblclick", (e) => {
+      if (fly) return;
+      const b = el.getBoundingClientRect(), p = pick(e.clientX - b.left, e.clientY - b.top);
+      if (p) focus(p); else home();
+    });
+    on(el, "keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const c = e.code;
+      if (c === "KeyF") setFly(!fly);
+      else if (c === "KeyT") setTurntable(!auto);
+      else if (c === "Digit0" || c === "Numpad0" || c === "Home") home();
+      else if (e.key === "+" || e.key === "=") view.zoom = Math.min(ZMAX, view.zoom * 1.15);
+      else if (e.key === "-") view.zoom = Math.max(ZMIN, view.zoom / 1.15);
+      else if (c === "Escape" && fly && !locked()) setFly(false);
+      else if (/^(Key[WASDEQC]|Space|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(c)) { keys.add(c); tween = null; }
+      else return;
+      e.preventDefault();
+      redraw();
+    });
+    on(el, "keyup", (e) => { keys.delete(e.code); });
+    on(el, "blur", () => keys.clear());
+    on(document, "pointerlockchange", () => mode("lock"));
+    on(window, "gamepadconnected", () => { if (fly) redraw(); });
+
+    const before = [el.style.cursor, el.style.touchAction, el.getAttribute("tabindex")];
+    cursor();
+    el.style.touchAction = "none";
+    if (before[2] === null) el.tabIndex = 0;
+    function release() {
+      if (released) return;
+      released = true;
+      for (const off of offs) off();
+      cancelAnimationFrame(raf);
+      if (locked()) document.exitPointerLock();
+      for (const id of ptrs.keys()) if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+      [el.style.cursor, el.style.touchAction] = before;
+      if (before[2] === null) el.removeAttribute("tabindex");
+    }
+    const copy = (v) => ({ ...v, t: [...v.t] });
+    return { get view() { return copy(view); }, get start() { return copy(homeView()); }, set, glide, focus, home, camera, ray, redraw, release,
+      get fly() { return fly; }, setFly, get turntable() { return auto; }, setTurntable, get speed() { return speed; }, get locked() { return locked(); } };
+  }
+
+  window.SagebrushMove3d = { attach };
+})();
+// ---- the end of web/move3d.js
+
+// ---- web/copies3d.js, change it there and run scripts/gen-viewer3d.mjs
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushCopies3d) return;
+  const types = ["copies", "balls", "rods", "tube"];
+  const lon = 10, lat = 6, sides = 12;
+  const sphereVertices = (lat - 1) * lon + 2, sphereTriangles = 2 * (lat - 1) * lon;
+  const F = Float32Array, I = Uint32Array;
+  const normalFloat = (x) => Math.abs(x) >= 2 ** -126 && Number.isFinite(Math.fround(x));
+  const det = (a, i) =>
+    a[i] * (a[i + 5] * a[i + 10] - a[i + 6] * a[i + 9]) +
+    a[i + 1] * (a[i + 6] * a[i + 8] - a[i + 4] * a[i + 10]) +
+    a[i + 2] * (a[i + 4] * a[i + 9] - a[i + 5] * a[i + 8]);
+
+  // Sizes can be known before even decoding the body. bin then verifies the
+  // encoding and charges bytes to the same budget as the rest of the scene.
+  function check(o, ctx) {
+    const { no, bin, color, positions, finiteArray, indicesBelow, spend, spendIdx, charge, mid, sc, span } = ctx;
+    const count = (s, stride) => {
+      if (typeof s !== "string" || !s.length || s.length % 4) no("has a malformed " + o.type + " array");
+      const n = (s.length / 4 * 3 - (s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0)) / (4 * stride);
+      if (!Number.isInteger(n)) no("has incomplete " + o.type + " data");
+      return n;
+    };
+    const read = (obj, k, Type, n) => {
+      const a = bin(obj, k, Type);
+      if (a.length !== n) no("has malformed " + k);
+      return a;
+    };
+    const colors = (obj, n) => {
+      if (obj.colors != null) indicesBelow(read(obj, "colors", I, n), 0x1000000, "colors");
+    };
+    if (!["plain", "porcelain", "metal", "glass", "film"].includes(o.material ?? "plain")) no("has an unknown material");
+    if (o.type === "copies") {
+      const body = o.of;
+      if (body?.type !== "mesh2" || body.wireframe || body.attribute != null || body.color_map != null) {
+        no("needs one indexed mesh for copies");
+      }
+      const n = count(o.matrices, 16), t = count(body.indices, 3), v = count(body.positions, 3);
+      charge(n, t);
+      spend(v);
+      spendIdx(n * t * 3);
+      color(body.color, "body");
+      if (o.color != null) color(o.color, "copies");
+      if (body.flat_shading != null && typeof body.flat_shading !== "boolean") no("has malformed flat shading");
+      colors(o, n);
+      colors(body, v);
+      const a = read(o, "matrices", F, n * 16), p = read(body, "positions", F, v * 3);
+      finiteArray(a, "matrices");
+      finiteArray(p, "body");
+      indicesBelow(read(body, "indices", I, t * 3), v, "body");
+      // Transform the body's bounding box, in linear time in vertices + instances.
+      const extent = [0, 0, 0];
+      for (let i = 0; i < p.length; i++) extent[i % 3] = Math.max(extent[i % 3], Math.abs(p[i]));
+      const scaled = new F(16);
+      for (let i = 0; i < a.length; i += 16) {
+        if (a[i + 3] || a[i + 7] || a[i + 11] || a[i + 15] !== 1 || !normalFloat(det(a, i))) {
+          no("needs nonsingular affine matrices within float range");
+        }
+        for (let k = 0; k < 3; k++) {
+          let bound = Math.abs(a[i + 12 + k] - mid[k]);
+          for (let j = 0; j < 3; j++) {
+            const x = a[i + k + 4 * j];
+            bound += Math.abs(x) * extent[j];
+            scaled[k + 4 * j] = x * sc[k];
+          }
+          if (!(bound * sc[k] <= 1e6)) no("has copies far outside the box");
+        }
+        const d = det(scaled, 0);
+        if (!d || !Number.isFinite(d)) no("has a singular matrix in display coordinates");
+      }
+      return;
+    }
+    color(o.color, o.type);
+    const radius = (r) => {
+      if (!(typeof r === "number" && normalFloat(r) && r > 0 && r <= span && sc.every((s) => normalFloat(r * s) && r * s <= 1e6))) {
+        no("has a radius outside the drawing range");
+      }
+    };
+    const v = count(o.positions, 3);
+    spend(v);
+    let pairs;
+    if (o.type === "tube") {
+      const s = o.sides ?? sides;
+      if (!Number.isInteger(s) || s < 3 || s > 32 || v < 2 || o.colors != null) no("has a malformed tube");
+      spend(v * sphereVertices + (v - 1) * (4 * s + 2));
+      spendIdx(3 * (v * sphereTriangles + (v - 1) * 4 * s));
+      for (const r of read(o, "radii", F, v)) radius(r);
+    } else {
+      radius(o.radius);
+      if (o.type === "balls") {
+        charge(v, sphereTriangles);
+        spend(sphereVertices);
+        spendIdx(3 * v * sphereTriangles);
+        colors(o, v);
+      } else {
+        const n = count(o.pairs, 2);
+        charge(n, 4 * sides);
+        spend(4 * sides + 2);
+        spendIdx(3 * n * 4 * sides);
+        pairs = read(o, "pairs", I, 2 * n);
+        indicesBelow(pairs, v, "rods");
+        colors(o, n);
+      }
+    }
+    const p = read(o, "positions", F, 3 * v);
+    positions(p, o.type);
+    if (o.type === "balls") return;
+    for (let j = 0; j < (pairs ? pairs.length / 2 : v - 1); j++) {
+      const a = 3 * (pairs ? pairs[2 * j] : j), b = 3 * (pairs ? pairs[2 * j + 1] : j + 1);
+      const axis = sc.map((s, k) => Math.fround(p[b + k] - p[a + k]) * s);
+      if (!normalFloat(Math.hypot(...axis))) no("has a segment outside the drawing range");
+    }
+  }
+
+  // Shared unit bodies. Keep the caps' normals separate from the sides'.
+  function sphere() {
+    const p = [0, 0, 1], idx = [], last = sphereVertices - 1;
+    for (let i = 1; i < lat; i++) {
+      const phi = Math.PI * i / lat, r = Math.sin(phi);
+      for (let j = 0; j < lon; j++) {
+        const t = 2 * Math.PI * j / lon, a = 1 + (i - 1) * lon + j, b = 1 + (i - 1) * lon + (j + 1) % lon;
+        p.push(r * Math.cos(t), r * Math.sin(t), Math.cos(phi));
+        if (i === 1) idx.push(0, a, b);
+        if (i === lat - 1) idx.push(a, last, b);
+        else idx.push(a, a + lon, b, b, a + lon, b + lon);
+      }
+    }
+    p.push(0, 0, -1);
+    return { pos: new F(p), nor: new F(p), idx: new I(idx) };
+  }
+  function cylinder(s) {
+    const p = [], n = [], idx = [];
+    for (let z = 0; z < 2; z++) {
+      for (let j = 0; j < s; j++) {
+        const t = 2 * Math.PI * j / s, x = Math.cos(t), y = Math.sin(t), b = (j + 1) % s;
+        p.push(x, y, z);
+        n.push(x, y, 0);
+        if (!z) idx.push(j, b, j + s, j + s, b, b + s);
+      }
+    }
+    // Cap even the tube segments. The sphere and rings have different
+    // tessellations, so at some angles the end is just outside its joint.
+    for (let z = 0; z < 2; z++) {
+      const k = p.length / 3;
+      p.push(0, 0, z);
+      n.push(0, 0, 2 * z - 1);
+      for (let j = 0; j < s; j++) {
+        p.push(p[3 * j], p[3 * j + 1], z);
+        n.push(0, 0, 2 * z - 1);
+        const a = k + j + 1, b = k + 1 + (j + 1) % s;
+        if (z) idx.push(k, a, b);
+        else idx.push(k, b, a);
+      }
+    }
+    return { pos: new F(p), nor: new F(n), idx: new I(idx) };
+  }
+
+  // Each batch has one indexed body, one display transform per instance and
+  // either a colour per instance or the body's original vertex colours.
+  function build(o, { decoded, mid, sc, cross, unit, sub, vertexColors, normals }) {
+    const data = decoded.get(o), batches = [];
+    function batch(mesh, count, color) {
+      const colors = vertexColors({ color }, count);
+      const packed = data.colors;
+      if (o.colors) {
+        for (let j = 0; j < count; j++) {
+          const c = packed[j];
+          colors.set([c >> 16, (c >> 8) & 255, c & 255].map((x) => x / 255), 3 * j);
+        }
+      }
+      const matrices = new F(count * 16), taper = new F(count * 2).fill(1);
+      const b = { ...mesh, matrices, taper, colors, alpha: o.opacity ?? 1, material: o.material ?? "plain" };
+      batches.push(b);
+      return b;
+    }
+    if (o.type === "copies") {
+      const body = o.of, { positions: pos, indices: idx } = decoded.get(body);
+      const b = batch(
+        { pos, idx, nor: normals(pos, idx), flat: !!body.flat_shading },
+        data.matrices.length / 16,
+        o.color ?? body.color,
+      );
+      b.matrices.set(data.matrices);
+      if (!o.colors && body.colors) b.vertex = vertexColors(body, pos.length / 3);
+    } else {
+      const p = data.positions, r = o.type === "tube" ? data.radii : null;
+      const pairs = o.type === "rods" ? data.pairs : null;
+      const point = (j) => p.subarray(3 * j, 3 * j + 3);
+      if (!pairs) {
+        const b = batch(sphere(), p.length / 3, o.color);
+        for (let j = 0; j < p.length / 3; j++) {
+          const k = r ? r[j] : o.radius;
+          b.matrices.set([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, ...point(j), 1], 16 * j);
+        }
+      }
+      if (pairs || r) {
+        const count = pairs ? pairs.length / 2 : p.length / 3 - 1;
+        const b = batch(cylinder(r ? o.sides ?? sides : sides), count, o.color);
+        for (let j = 0; j < count; j++) {
+          const a = point(pairs ? pairs[2 * j] : j), z = sub(point(pairs ? pairs[2 * j + 1] : j + 1), a);
+          const dir = unit(z), u = unit(cross(dir, Math.abs(dir[2]) < .9 ? [0, 0, 1] : [1, 0, 0])), v = cross(dir, u);
+          const k = r ? Math.max(r[j], r[j + 1]) : o.radius;
+          b.matrices.set([...u.map((x) => x * k), 0, ...v.map((x) => x * k), 0, ...z, 0, ...a, 1], 16 * j);
+          if (r) b.taper.set([r[j] / k, r[j + 1] / k], 2 * j);
+        }
+      }
+    }
+    for (const b of batches) {
+      const m = b.matrices;
+      b.extent = [0, 0, 0];
+      for (let j = 0; j < b.pos.length; j++) b.extent[j % 3] = Math.max(b.extent[j % 3], Math.abs(b.pos[j]));
+      for (let i = 0; i < m.length; i += 16) {
+        for (let k = 0; k < 3; k++) {
+          m[i + k] *= sc[k];
+          m[i + 4 + k] *= sc[k];
+          m[i + 8 + k] *= sc[k];
+          m[i + 12 + k] = (m[i + 12 + k] - mid[k]) * sc[k];
+        }
+      }
+    }
+    return batches;
+  }
+
+  // Use the very same triangles for picking, including the two ring radii.
+  function pick({ pos, idx, matrices: m, taper, alpha, extent }, tri, origin, dir) {
+    if (!alpha) return;
+    const q = new Float64Array(9);
+    // A miss of the instance box skips every face of its mesh.
+    for (let i = 0; i < m.length; i += 16) {
+      let near = 0, far = Infinity;
+      for (let k = 0; k < 3; k++) {
+        const d = m[i + 12 + k] - origin[k];
+        const r = Math.abs(m[i + k]) * extent[0] + Math.abs(m[i + 4 + k]) * extent[1] + Math.abs(m[i + 8 + k]) * extent[2];
+        if (!dir[k]) {
+          if (Math.abs(d) > r) far = -1;
+        } else {
+          const a = (d - r) / dir[k], b = (d + r) / dir[k];
+          near = Math.max(near, Math.min(a, b));
+          far = Math.min(far, Math.max(a, b));
+        }
+      }
+      if (near > far) continue;
+      for (let t = 0; t < idx.length; t += 3) {
+        for (let j = 0; j < 3; j++) {
+          const a = 3 * idx[t + j], z = pos[a + 2], r = taper[i / 8] + z * (taper[i / 8 + 1] - taper[i / 8]);
+          const x = pos[a] * r, y = pos[a + 1] * r;
+          for (let k = 0; k < 3; k++) q[3 * j + k] = m[i + k] * x + m[i + 4 + k] * y + m[i + 8 + k] * z + m[i + 12 + k];
+        }
+        tri(q, 0, 3, 6);
+      }
+    }
+  }
+
+  // An inverse transpose up to a common positive factor. Form the cofactors
+  // once per instance in double precision, then rescale before sending to GL.
+  function normalMatrices(m) {
+    const out = new F(9 * m.length / 16);
+    for (let i = 0; i < m.length; i += 16) {
+      const a = [];
+      for (let j = 0; j < 3; j++) {
+        const x = i + 4 * ((j + 1) % 3), y = i + 4 * ((j + 2) % 3);
+        a.push(m[x + 1] * m[y + 2] - m[x + 2] * m[y + 1], m[x + 2] * m[y] - m[x] * m[y + 2], m[x] * m[y + 1] - m[x + 1] * m[y]);
+      }
+      const scale = Math.sign(det(m, i)) / Math.max(...a.map(Math.abs));
+      for (let j = 0; j < 9; j++) out[9 * i / 16 + j] = a[j] * scale;
+    }
+    return out;
+  }
+
+  function make(gl, compile, buf, batches) {
+    const { NAMES, GLSL } = window.SagebrushMaterial3d;
+    const p = compile(
+      gl,
+      `#version 300 es
+layout(location=0) in vec3 pos;
+layout(location=1) in vec3 nor;
+layout(location=2) in mat4 A;
+layout(location=6) in vec2 taper;
+layout(location=7) in vec3 color;
+layout(location=8) in mat3 normalMatrix;
+uniform mat4 M,P;
+out vec3 point,normal,tint;
+void main(){
+  vec3 x=pos, n=nor;
+  x.xy*=taper.x+x.z*(taper.y-taper.x);
+  if(n.z==0.) n.z+=taper.x-taper.y;
+  vec4 q=M*A*vec4(x,1.);
+  point=q.xyz;
+  normal=mat3(M)*normalMatrix*n;
+  tint=color;
+  gl_Position=P*q;
+}`,
+      `#version 300 es
+precision highp float;
+in vec3 point,normal,tint;
+uniform float alpha;
+uniform int material;
+uniform bool facets,ortho;
+out vec4 outColor;
+${GLSL}
+void main(){
+  vec3 n=facets?cross(dFdx(point),dFdy(point)):normal;
+  outColor=shade(material,tint,alpha,normalize(n),ortho?vec3(0,0,1):normalize(-point));
+}`,
+    );
+    if (!p) return null;
+    const u = (name) => gl.getUniformLocation(p, name);
+    const M = u("M"), P = u("P"), ortho = u("ortho"), facets = u("facets"), alpha = u("alpha"), material = u("material");
+    const vaos = [];
+    const draws = batches.filter((b) => b.alpha > 0).map((b) => {
+      const vao = gl.createVertexArray();
+      vaos.push(vao);
+      gl.bindVertexArray(vao);
+      function attribute(i, data, size, divisor, columns = 1) {
+        buf(data);
+        for (let j = 0; j < columns; j++) {
+          gl.enableVertexAttribArray(i + j);
+          gl.vertexAttribPointer(i + j, size, gl.FLOAT, false, 4 * size * columns, 4 * size * j);
+          gl.vertexAttribDivisor(i + j, divisor);
+        }
+      }
+      attribute(0, b.pos, 3, 0);
+      attribute(1, b.nor, 3, 0);
+      attribute(2, b.matrices, 4, 1, 4);
+      attribute(6, b.taper, 2, 1);
+      attribute(7, b.vertex || b.colors, 3, b.vertex ? 0 : 1);
+      attribute(8, normalMatrices(b.matrices), 3, 1, 3);
+      buf(b.idx, gl.ELEMENT_ARRAY_BUFFER);
+      gl.bindVertexArray(null);
+      return {
+        translucent: b.alpha < 1 || b.material === "glass",
+        draw() {
+          gl.bindVertexArray(vao);
+          gl.uniform1f(alpha, b.alpha);
+          gl.uniform1i(material, NAMES[b.material]);
+          gl.uniform1i(facets, b.flat ? 1 : 0);
+          gl.drawElementsInstanced(gl.TRIANGLES, b.idx.length, gl.UNSIGNED_INT, 0, b.matrices.length / 16);
+        },
+      };
+    });
+    const transparent = draws.filter((d) => d.translucent);
+    const draw = (view, projection) => {
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(M, false, view);
+      gl.uniformMatrix4fv(P, false, projection);
+      gl.uniform1i(ortho, projection[15] ? 1 : 0);
+      for (const d of draws) if (!d.translucent) d.draw();
+      if (transparent.length) {
+        // Resolve the nearest transparent surface across *all* instances
+        // before blending its colour, independent of submission order.
+        gl.colorMask(false, false, false, false);
+        for (const d of transparent) d.draw();
+        gl.colorMask(true, true, true, true);
+        // Coplanar or exactly coincident instances have equal depth. Blend
+        // once per sample even in that case, marking it on the first pass.
+        gl.clear(gl.STENCIL_BUFFER_BIT);
+        gl.enable(gl.STENCIL_TEST);
+        gl.stencilFunc(gl.EQUAL, 0, 1);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+        gl.depthFunc(gl.EQUAL);
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        for (const d of transparent) d.draw();
+        gl.disable(gl.BLEND);
+        gl.disable(gl.STENCIL_TEST);
+        gl.depthFunc(gl.LESS);
+      }
+      gl.bindVertexArray(null);
+    };
+    draw.free = () => { for (const v of vaos) gl.deleteVertexArray(v); };
+    return draw;
+  }
+  window.SagebrushCopies3d = { types, check, build, make, pick };
+})();
+// ---- the end of web/copies3d.js
+// ---- web/handle3d.js, elements of an object that a hand moves: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined") return;
+  const LIMITS = { handles: 64, places: 20000, whole: 1e9 };
+  const whole = (n) => Number.isInteger(n) && Math.abs(n) <= LIMITS.whole;
+  const point = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1e30);
+  /** What is wrong with a handle of a scene, or "". */
+  function check(o, known) {
+    if (typeof o.id !== "string" || !/^[^\u0000-\u001f]{1,64}$/.test(o.id)) return "has a handle without a name";
+    if (!Array.isArray(o.value) || !o.value.every(whole)) return "has a malformed handle";
+    if (o.names !== undefined && !(Array.isArray(o.names) && o.names.length === 3 && o.names.every((n) => known?.has(n)))) return "has a handle with an unknown value";
+    if (o.points !== undefined) {
+      if (!Array.isArray(o.points) || !o.points.length || !o.points.every(point) || o.value.length !== 1) return "has a malformed handle";
+      if (o.points.length > LIMITS.places) return "has a handle with more than " + LIMITS.places + " places";
+      return o.value[0] >= 0 && o.value[0] < o.points.length ? "" : "has a handle outside its places";
+    }
+    const n = o.v === undefined ? 1 : 2;
+    if (![o.at, o.u, ...(n === 2 ? [o.v] : [])].every(point) || o.value.length !== n || !Array.isArray(o.range) || o.range.length !== n) return "has a malformed handle";
+    if (!o.range.every((r) => Array.isArray(r) && r.length === 2 && r.every(whole) && r[0] <= r[1])) return "has a malformed handle";
+    const c = n === 2 ? [o.u[1] * o.v[2] - o.u[2] * o.v[1], o.u[2] * o.v[0] - o.u[0] * o.v[2], o.u[0] * o.v[1] - o.u[1] * o.v[0]] : o.u;
+    if (!(Math.hypot(...c) > 0)) return "has a malformed handle";
+    return o.value.every((k, i) => k >= o.range[i][0] && k <= o.range[i][1]) ? "" : "has a handle outside its range";
+  }
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add = (a, b, k = 1) => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), clamp = (x, [a, b]) => Math.min(b, Math.max(a, x));
+  const place = (o, k) => (o.points ? o.points[k[0]] : k.reduce((p, n, i) => add(p, i ? o.v : o.u, n), o.at));
+
+  // `box`: the element over the canvas, of its size. display(p): a point of the plot in display coordinates; ray(x, y):
+  // the line of sight there; screen(d): where a display point is seen, [x, y, depth]; moved(): draw again;
+  // tell(id, value, done), or null for a picture nobody answers in.
+  function make(box, { display, ray, screen, moved, tell }) {
+    const all = new Map(); // id -> { o, k (where it is), el, held, sent }
+    function element(h) {
+      const el = document.createElement("div"), pearl = document.createElement("div");
+      el.className = "sb3d-handle";
+      el.style.cssText = "position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;touch-action:none;outline:none;pointer-events:" + (tell ? "auto;cursor:grab" : "none");
+      pearl.style.cssText = "position:absolute;left:15px;top:15px;width:18px;height:18px;border-radius:50%;box-sizing:border-box;border:1px solid rgba(255,255,255,.85);transition:transform .15s";
+      el.appendChild(pearl);
+      h.pearl = pearl;
+      if (tell) {
+        el.tabIndex = 0;
+        el.setAttribute("role", "slider");
+        const ring = (on) => { pearl.style.transform = on ? "scale(1.35)" : ""; };
+        el.addEventListener("focus", () => ring(true));
+        el.addEventListener("blur", () => ring(false));
+        let grab = null;
+        el.addEventListener("pointerdown", (e) => {
+          if (e.button || h.held) return;
+          e.stopPropagation(); e.preventDefault();
+          el.focus({ preventScroll: true });
+          el.setPointerCapture(e.pointerId);
+          const b = box.getBoundingClientRect(), s = screen(display(place(h.o, h.k)));
+          grab = [e.pointerId, e.clientX - b.left - s[0], e.clientY - b.top - s[1]];
+          h.held = true;
+          el.style.cursor = "grabbing";
+        });
+        el.addEventListener("pointermove", (e) => {
+          if (!h.held || grab?.[0] !== e.pointerId) return;
+          const b = box.getBoundingClientRect();
+          go(h, nearest(h, e.clientX - b.left - grab[1], e.clientY - b.top - grab[2]));
+        });
+        const drop = (e) => {
+          if (!h.held || grab?.[0] !== e.pointerId) return;
+          h.held = false; grab = null;
+          clearTimeout(h.rest);
+          el.style.cursor = "grab";
+          rest(h);
+        };
+        el.addEventListener("pointerup", drop);
+        el.addEventListener("pointercancel", drop);
+        el.addEventListener("lostpointercapture", drop);
+        el.addEventListener("dblclick", (e) => e.stopPropagation());
+        el.addEventListener("keydown", (e) => {
+          const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+          if (!way || e.ctrlKey || e.metaKey || e.altKey) return;
+          e.preventDefault(); e.stopPropagation();
+          // (as if held, until no key has come for a while)
+          go(h, step(h, way, e.shiftKey ? 10 : 1));
+          clearTimeout(h.rest);
+          h.rest = setTimeout(() => { if (!h.held) rest(h); }, 400);
+        });
+      }
+      return el;
+    }
+    // the place nearest to where the hand is, the pixel (x, y)
+    function nearest(h, x, y) {
+      const { o, k } = h;
+      if (o.points) {
+        let best = Infinity, at = k[0];
+        o.points.forEach((p, i) => {
+          const s = screen(display(p)), d = s[2] < 1 ? Math.hypot(s[0] - x, s[1] - y) + (i === k[0] ? 0 : 1e-3) : Infinity;
+          if (d < best) { best = d; at = i; }
+        });
+        return [at];
+      }
+      const { o: eye, dir } = ray(x, y), a = display(o.at), u = sub(display(add(o.at, o.u)), a), w = sub(eye, a);
+      if (!o.v) { // (the point of the line nearest to the line of sight)
+        const b = dot(u, dir), c = dot(u, u), low = c - b * b;
+        return low > 1e-4 * c ? [clamp(Math.round((dot(u, w) - b * dot(dir, w)) / low), o.range[0])] : k;
+      }
+      const v = sub(display(add(o.at, o.v)), a), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const flat = dot(n, dir) / Math.hypot(...n), t = -dot(n, w) / dot(n, dir);
+      if (Math.abs(flat) < 0.03 || !(t > 0)) return k; // (the plane seen from its edge: no hand is that steady)
+      const p = add(w, dir, t), uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), d = uu * vv - uv * uv;
+      return [clamp(Math.round((dot(p, u) * vv - dot(p, v) * uv) / d), o.range[0]), clamp(Math.round((dot(p, v) * uu - dot(p, u) * uv) / d), o.range[1])];
+    }
+    // n steps the way an arrow points: along u or v, whichever goes most that way as seen now
+    function step(h, way, n) {
+      const { o, k } = h;
+      if (o.points) return [clamp(k[0] + n * (way[0] || -way[1]), [0, o.points.length - 1])];
+      const here = screen(display(place(o, k)));
+      let best = 0, to = k;
+      for (const i of k.keys()) for (const s of [1, -1]) {
+        const next = [...k];
+        next[i] += s;
+        const q = screen(display(place(o, next))), d = [q[0] - here[0], q[1] - here[1]], along = (d[0] * way[0] + d[1] * way[1]) / (Math.hypot(...d) || 1);
+        if (along > best + 1e-9) { best = along; to = [...k]; to[i] = clamp(k[i] + s * n, o.range[i]); }
+      }
+      return to;
+    }
+    // (each move is told, and once more when the hand rests, even if the last was answered already)
+    function rest(h) {
+      if (h.open) tell(h.o.id, h.k, true);
+      h.open = false;
+    }
+    function go(h, k) {
+      if (same(k, h.k)) return;
+      h.k = k;
+      h.sent = h.open = true;
+      moved();
+      tell(h.o.id, k, false);
+    }
+    const words = (p) => p.map((x) => +x.toPrecision(6)).join(", ");
+    return {
+      /** The handles of a scene. One that is held, or whose last place this scene doesn't know yet, stays where it is. */
+      show(list) {
+        const ids = new Set(list.map((o) => o.id));
+        for (const [id, h] of all) if (!ids.has(id)) { clearTimeout(h.rest); h.el.remove(); all.delete(id); }
+        for (const o of list) {
+          let h = all.get(o.id);
+          if (!h) { h = { o, k: o.value }; h.el = element(h); all.set(o.id, h); box.appendChild(h.el); }
+          const { value: _, color: _c, ...now } = o, { value: _v, color: _d, ...was } = h.o;
+          if (!h.sent || same(o.value, h.k) || !same(now, was)) { h.k = o.value; if (!h.held) h.sent = false; }
+          h.o = o;
+          const c = o.color || "#ffd9a0";
+          h.pearl.style.background = `radial-gradient(circle at 32% 26%, #fff, ${c} 50%, #6a5560)`;
+          h.pearl.style.boxShadow = `0 0 13px ${c}`;
+          h.el.setAttribute("aria-label", o.label || o.id);
+        }
+      },
+      /** Puts each where it is seen now. */
+      draw() {
+        for (const h of all.values()) {
+          const p = place(h.o, h.k), [x, y, z] = screen(display(p));
+          h.el.style.display = z > -1 && z < 1 ? "" : "none";
+          h.el.style.left = x + "px"; h.el.style.top = y + "px";
+          h.el.setAttribute("aria-valuetext", words(p));
+        }
+      },
+      /** The values they give the formulas of the scene, by name. */
+      values() {
+        const out = Object.create(null);
+        for (const h of all.values()) if (h.o.names) place(h.o, h.k).forEach((x, i) => { out[h.o.names[i]] = x; });
+        return out;
+      },
+      /** Where they are on the screen, for whatever has to keep off them: [x, y, radius] each. */
+      places: () => [...all.values()].filter((h) => h.el.style.display !== "none").map((h) => [parseFloat(h.el.style.left), parseFloat(h.el.style.top), 14]),
+      get held() { return [...all.values()].some((h) => h.held); },
+    };
+  }
+  window.SagebrushHandles3d = { LIMITS, check, make };
+})();
+// ---- the end of web/handle3d.js
+
 (function () {
   "use strict";
   if (typeof window === "undefined" || window.SagebrushViewer3d) return;
+  const copies = window.SagebrushCopies3d;
+  const { attach } = window.SagebrushMove3d;
 
   // The main program: lit triangles (smooth, or flat from screen-space
   // derivatives), unlit lines, and points (discs, or shaded as spheres).
-  const VS = "attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 M;uniform mat4 P;uniform float ps;uniform float psScale;" +
+  const VS = "attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute float s;uniform mat4 M;uniform mat4 P;uniform float ps;uniform float psScale;uniform float bead;" +
     "varying vec3 vn;varying vec3 vc;varying vec3 vp;" +
     "void main(){vec4 q=M*vec4(p,1.0);vp=q.xyz;vn=(M*vec4(n,0.0)).xyz;vc=c;gl_Position=P*q;" +
-    "gl_PointSize=psScale>0.0?max(1.0,ps*psScale/max(-q.z,0.01)):ps;}";
-  const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;" +
+    "float z=psScale>0.0?max(1.0,ps*s*psScale/max(-q.z,0.01)):ps*s;gl_PointSize=z;" +
+    // (a pearl is as near as its front, so that a curve through it doesn't cross it; bead: a pixel's size, at distance 1)
+    "if(bead>0.0&&gl_Position.z>-gl_Position.w){z=q.z+0.5*z*bead*(P[3][3]>0.5?1.0:-q.z);if(P[3][3]<0.5)z=min(z,max(q.z,-0.02));vec4 y=P*vec4(q.xy,z,1.0);gl_Position.z=max(y.z/y.w,-1.0)*gl_Position.w;}}";
+  const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;uniform float light;" +
     "void main(){vec3 col=vc;" +
     "if(pt>0.5){vec2 d=gl_PointCoord-0.5;float r2=dot(d,d);if(r2>0.25)discard;" +
+    "if(pt>2.5){float k=length(d-vec2(-0.17,-0.2))*2.0;col=mix(mix(vec3(1.0),vc,smoothstep(0.08,0.55,k)),vc*0.45,smoothstep(0.6,1.45,k));}else " +
     "if(pt>1.5){float z=sqrt(max(0.25-r2,0.0))*2.0;col=vc*(0.35+0.65*z)+vec3(0.25*pow(z,24.0));}}" +
     "if(lit>0.5){vec3 N=normalize(vn);\n#if FLATOK\nif(flatN>0.5)N=normalize(cross(dFdx(vp),dFdy(vp)));\n#endif\n" +
     "vec3 V=normalize(-vp);if(dot(N,V)<0.0)N=-N;" +
     "vec3 L=normalize(vec3(-0.4,0.6,1.0));float d=abs(dot(N,L));vec3 H=normalize(L+V);float s=pow(max(dot(N,H),0.0),48.0);" +
-    "col=vc*(0.3+0.62*d)+vec3(0.16*s)+0.06*(vec3(1.0)-vc);}gl_FragColor=vec4(col,alpha);}";
+    "col=vc*(0.3+0.62*d*light)+vec3(0.16*s*light)+0.06*(vec3(1.0)-vc);}gl_FragColor=vec4(col,alpha);}";
 
   // Volume rendering (WebGL2): the box's back faces start rays from the
   // eye; front-to-back compositing of the color map and opacity function.
@@ -146,6 +1425,18 @@
     return col;
   }
 
+  function normals(pos, idx) {
+    const nor = new Float32Array(pos.length);
+    for (let t = 0; t + 2 < idx.length; t += 3) {
+      const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2];
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+      const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (const v of [a, b, c]) { nor[v] += nx; nor[v + 1] += ny; nor[v + 2] += nz; }
+    }
+    return nor;
+  }
+
   // Geometry in display coordinates d = (p - mid) * scale, inside [-1, 1]^3.
   function build(scene) {
     const mid = [0, 1, 2].map((i) => (scene.lo[i] + scene.hi[i]) / 2), sc = scene.scale;
@@ -157,7 +1448,13 @@
       }
       return out;
     };
-    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [];
+    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [], solids = [], batches = [];
+    // the light of points and lines (web/glow3d.js): segments and their colours, and the points themselves, which answer a pointer
+    const glow = { a: [], b: [], ca: [], cb: [], size: [], points: [] };
+    const shine = (a, b, ca, cb, strength, size) => { glow.a.push(...a); glow.b.push(...b); glow.ca.push(...ca, strength); glow.cb.push(...cb, strength); glow.size.push(size); };
+    const shineLine = (pos, colour, strength) => { for (const q of window.SagebrushGlow3d.joined(pos, 0.025)) shine(q.slice(0, 3), q.slice(3, 6), colour(q[6]), colour(q[7]), strength, 7); };
+    // (a line that glows is brighter than its light)
+    const core = (c) => c.map((v) => v + (1 - v) * 0.45);
     for (const o of scene.objects) {
       if (o.type === "mesh") {
         const nv = o.pos.length / 3, P = [], N = new Array(nv).fill(0).map(() => [0, 0, 0]);
@@ -179,36 +1476,33 @@
         tris.push({ pos, nor, col, alpha: o.opacity ?? 1, lit: o.lit === false ? 0 : 1, offset: !!o.offset });
       } else if (o.type === "lines") {
         const c = hex(o.color);
-        if ((o.width ?? 1) >= 1.4) tris.push(tubes(o.pos, D, () => c, 0.0035 * o.width));
+        const light = (o.glow ?? 0) * (o.opacity ?? 1), c1 = light ? core(c) : c;
+        if (light) { const q = []; for (let i = 0; i < o.pos.length; i += 3) q.push(...D(o.pos, i)); shineLine(q, () => c, light); }
+        if ((o.width ?? 1) >= 1.4) { const t = tubes(o.pos, D, () => c1, 0.0035 * o.width, o.opacity ?? 1); if (light) t.lit = 0; tris.push(t); }
         else {
           const pos = [], col = [];
-          for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
-          lines.push({ pos, col });
+          for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c1); }
+          lines.push({ pos, col, alpha: o.opacity ?? 1 });
         }
       } else if (o.type === "points") {
         const pos = [], col = [], c = hex(o.color);
         for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
-        points.push({ pos, col, size: Math.max(2, Math.sqrt(o.size || 6) * 2.4) });
+        const size = Math.max(2, Math.sqrt(o.size || 6) * 2.4);
+        const light = (o.glow ?? 0) * (o.opacity ?? 1);
+        if (light) for (let i = 0; i < pos.length; i += 3) { const q = pos.slice(i, i + 3); shine(q, q, c, c, light, size / 2 + 1); glow.points.push({ at: q, color: o.color, size }); }
+        // (one that glows is a pearl)
+        points.push({ pos, col, size, alpha: o.opacity ?? 1, ...(light ? { shader: "pearl" } : {}) });
       } else if (o.type === "text") texts.push({ at: D(o.pos, 0), text: o.text, color: o.color });
       // ---- version 2 (k3d): binary arrays
       else if (o.type === "mesh2") {
         const pos = toDisplay(arr(o, "positions", f32)), idx = arr(o, "indices", u32), n = pos.length / 3;
         const col = vertexColors(o, n);
-        let nor = null;
-        if (!o.flat_shading) {
-          nor = new Float32Array(3 * n);
-          for (let t = 0; t + 2 < idx.length; t += 3) {
-            const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2];
-            const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
-            const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            for (const v of [a, b, c]) { nor[v] += nx; nor[v + 1] += ny; nor[v + 2] += nz; }
-          }
-        }
+        const nor = o.flat_shading ? null : normals(pos, idx);
         meshes.push({ pos, idx, col, nor, alpha: o.opacity ?? 1, side: o.side || "front", flat: !!o.flat_shading, wire: !!o.wireframe });
       } else if (o.type === "points2") {
         const pos = toDisplay(arr(o, "positions", f32)), n = pos.length / 3;
-        points.push({ pos, col: vertexColors(o, n), worldSize: (o.size || 1) * sc[0], shader: o.shader, alpha: o.opacity ?? 1 });
+        points.push({ pos, col: vertexColors(o, n), worldSize: (o.size || 1) * sc[0], shader: o.shader, alpha: o.opacity ?? 1,
+          sizes: o.sizes ? arr(o, "sizes", f32) : null });
       } else if (o.type === "line2") {
         const pos = toDisplay(arr(o, "positions", f32)), seg = arr(o, "segments", u32), n = pos.length / 3;
         const col = vertexColors(o, n);
@@ -226,7 +1520,7 @@
             lp.set(pos.subarray(3 * i, 3 * i + 3), 3 * k);
             lc.set(col.subarray(3 * i, 3 * i + 3), 3 * k);
           }
-          lines.push({ pos: lp, col: lc });
+          lines.push({ pos: lp, col: lc, alpha: o.opacity ?? 1 });
         }
       } else if (o.type === "marching_cubes") {
         // (the scene's budget, what its other objects left: a wireframe's
@@ -238,27 +1532,29 @@
         const pos = toDisplay(m.pos), idx = m.idx, n = pos.length / 3;
         for (let i = 0; i < pos.length; i++) if (!Number.isFinite(pos[i])) throw new Refused("has an isosurface whose positions are not finite");
         const col = vertexColors(o, n);
-        let nor = null;
-        if (!o.flat_shading) {
-          nor = new Float32Array(3 * n);
-          for (let t = 0; t + 2 < idx.length; t += 3) {
-            const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2];
-            const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
-            const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            for (const v of [a, b, c]) { nor[v] += nx; nor[v + 1] += ny; nor[v + 2] += nz; }
-          }
-        }
+        const nor = o.flat_shading ? null : normals(pos, idx);
         meshes.push({ pos, idx, col, nor, alpha: o.opacity ?? 1, side: "double", flat: !!o.flat_shading, wire: !!o.wireframe });
+      } else if (copies.types.includes(o.type)) {
+        batches.push(...copies.build(o, { decoded, mid, sc, cross, sub, unit, vertexColors, normals }));
       } else if (o.type === "volume") {
         const b = o.bounds;
         volumes.push({ data: arr(o, "data", b64), shape: o.shape, bmin: D([b[0], b[2], b[4]], 0), bmax: D([b[1], b[3], b[5]], 0), o });
       } else if (o.type === "text2") {
         if (o.mode === "2d") texts2d.push(o);
         else texts.push({ at: D(o.position, 0), text: o.text, color: o.color, size: 12 * (o.size || 1) });
+      } else if (o.type === "solid" || o.type === "sheet") {
+        const lo = [0, 0, 0], hi = [0, 0, 0], pos = [];
+        if (o.type === "solid") {
+          // (the box it is looked for in: its faces are what the graphics card is given)
+          const b = o.bounds;
+          lo.splice(0, 3, ...D([b[0], b[2], b[4]], 0)); hi.splice(0, 3, ...D([b[1], b[3], b[5]], 0));
+          const c = (i) => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
+          for (const q of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) for (const i of [0, 1, 2, 0, 2, 3]) pos.push(...c(q[i]));
+        } else for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) pos.push(...D([0, 1, 2].map((i) => o.at[i] + a * o.u[i] + b * o.v[i]), 0));
+        solids.push({ o, pos, lo, hi, mid, sc, color: hex(o.color), inside: hex(o.inside ?? o.color), net: hex(o.net ?? o.color) });
       }
     }
-    return { tris, lines, points, texts, meshes, volumes, texts2d };
+    return { tris, lines, points, texts, meshes, volumes, texts2d, solids, glow, batches };
   }
 
   // The isosurface field == level of a field on a grid (z, y, x) over
@@ -483,10 +1779,12 @@
   // The bounds count what the view would draw, after expansion (a thick
   // line's tubes, a wireframe's edges, an isosurface's triangles), not
   // only what the scene holds.
+  const ZMIN = 0.3, ZMAX = 40; // the view's zoom range
   const LIMITS = {
     objects: 20000, // scene objects
     // every array build makes is charged before it is made, in vertices (a
     // position, with the normal and color build gives it) and indices:
+    copies: 100000, copyTriangles: 10000000, // after instancing, across all bodies, balls and rods
     vertices: 4e6, // vertices built, all objects: an object's own, and those its drawing expands to
     plainVertices: 2e6, // of those, built in plain arrays (version 1 objects, tubes, isosurfaces)
     indices: 32e6, // indices drawn (meshes of version 2 and isosurfaces; a wireframe's edges twice again;
@@ -506,6 +1804,9 @@
     colorMap: 1024, // color map stops (t, r, g, b)
     opacityFunction: 1024, // opacity function points (t, a)
     samples: 4096, // a volume's samples per ray (the shader's loop)
+    glows: 1e5, // points and pieces of lines with a light around them
+    values: 32, // named values for formulas
+    solidWork: 4e4, // steps along a ray times a formula's length, all solids
   };
   const decoded = new WeakMap(); // object -> its base64 arrays, decoded by the check
   const budgets = new WeakMap(); // scene -> what is left for its isosurfaces
@@ -595,7 +1896,7 @@
       positions([b[0], b[2], b[4], b[1], b[3], b[5]], what + " bounds");
       for (let i = 0; i < 6; i += 2) if (open ? !(b[i + 1] > b[i]) : !(b[i + 1] >= b[i])) no("has malformed " + what + " bounds");
     };
-    for (const k of ["frame", "axes", "fill", "fit"]) bool(scene[k], k);
+    for (const k of ["frame", "axes", "fill", "fit", "alive"]) bool(scene[k], k);
     optRich(scene.title, LIMITS.text, "title");
     optRich(scene.subtitle, LIMITS.text, "subtitle");
     oneOf(scene.title_weight, ["bold", "normal"], "title_weight");
@@ -608,7 +1909,9 @@
     }
     within(scene.azimuth, -1e6, 1e6, "azimuth");
     within(scene.elevation, -1e6, 1e6, "elevation");
-    within(scene.camera_fov, 0, 180, "camera_fov");
+    within(scene.camera_fov, 1, 179, "camera_fov");
+    within(scene.zoom, ZMIN, ZMAX, "zoom");
+    within(scene.lighting, 0, 100, "lighting");
     oneOf(scene.projection, ["orthographic", "perspective"], "projection");
     optColor(scene.background, "background");
     optColor(scene.ink, "ink");
@@ -632,7 +1935,19 @@
     }
     if (!Array.isArray(scene.objects) || scene.objects.length > LIMITS.objects) no("has malformed or too many objects");
 
-    let bytes = 0, verts = 0, plain = 0, idxs = 0, texts = 0, vols = 0;
+    let bytes = 0, verts = 0, plain = 0, idxs = 0, texts = 0, vols = 0, work = 0, glows = 0;
+    // the values that formulas name ("$t")
+    if (given(scene.values)) {
+      if (!isObj(scene.values)) no("has malformed values");
+      const all = Object.entries(scene.values);
+      if (all.length > LIMITS.values) no("has more than " + LIMITS.values + " values");
+      for (const [k, v] of all) if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(k) || !num(v)) no("has a malformed value");
+    }
+    const names = new Set(Object.keys(scene.values ?? {})), hands = new Set();
+    const light = (o, n) => {
+      within(o.glow, 0, 2, "glow");
+      if (o.glow && (glows += n) > LIMITS.glows) no("has more than " + LIMITS.glows + " glowing points and pieces of lines");
+    };
     const spend = (n, inPlainArrays) => {
       verts += n;
       if (inPlainArrays) plain += n;
@@ -672,6 +1987,13 @@
         if (bin(o, "colors", Uint32Array).length < 1) no("has malformed colors");
       }
     };
+    let instances = 0, triangles = 0;
+    const charge = (n, t) => {
+      instances += n;
+      triangles += n * t;
+      if (instances > LIMITS.copies) no("has more than " + LIMITS.copies + " copies");
+      if (triangles > LIMITS.copyTriangles) no("has more than " + LIMITS.copyTriangles + " copied triangles");
+    };
     const mcs = [];
     for (const o of scene.objects) {
       if (!isObj(o)) no("has a malformed object");
@@ -696,6 +2018,7 @@
         color(o.color, "line");
         within(o.width, 0, 1000, "line width");
         const segs = o.pos.length / 6;
+        light(o, segs);
         // (as build: 1.4 and wider are tubes, 36 vertices a segment)
         spend((o.width ?? 1) >= 1.4 ? 36 * segs : 2 * segs, true);
       } else if (o.type === "points") {
@@ -703,6 +2026,7 @@
         spend(positions(o.pos, "points"), true);
         color(o.color, "points");
         within(o.size, 0, 1e4, "point size");
+        light(o, o.pos.length / 3);
       } else if (o.type === "text") {
         nums(o.pos, "text", 3);
         positions(o.pos, "text");
@@ -727,6 +2051,12 @@
         within(o.size, 0, 1e6, "point size");
         optStr(o.shader, 32, "shader");
         colors2(o, n);
+        if (given(o.sizes)) {
+          const s = bin(o, "sizes", Float32Array);
+          if (s.length !== n) no("has sizes of the wrong length");
+          finiteArray(s, "sizes");
+          for (const v of s) if (!(v >= 0 && v <= 1e6)) no("has a malformed point size");
+        }
         spend(n, false);
       } else if (o.type === "line2") {
         const n = positions(bin(o, "positions", Float32Array), "line");
@@ -789,15 +2119,48 @@
         optColor(o.color, "text");
         within(o.size, 0, 100, "text size");
         if (++texts > LIMITS.texts) no("has more than " + LIMITS.texts + " texts");
+      } else if (copies.types.includes(o.type)) {
+        copies.check(o, { no, bin, color, positions, finiteArray, indicesBelow, spend, spendIdx, charge, mid, sc,
+          span: Math.max(...hi.map((x,i) => x - lo[i])) });
+      } else if (o.type === "solid" || o.type === "sheet") {
+        const S = window.SagebrushSolid3d, why = S ? S.check(o.f, names) : "has an object of an unknown type";
+        if (why) no(why);
+        if ((work += o.f.length * (o.type === "solid" ? o.steps ?? 160 : 1)) > LIMITS.solidWork) no("has solids that take too much work to draw");
+        color(o.color, o.type);
+        oneOf(o.material, Object.keys(S.MATERIALS), "material");
+        if (o.type === "solid") {
+          bounds(o.bounds, "solid", true);
+          if (given(o.steps) && !(Number.isInteger(o.steps) && o.steps >= 16 && o.steps <= S.LIMITS.steps)) no("has a malformed steps");
+        } else {
+          for (const k of ["at", "u", "v"]) nums(o[k], "sheet", 3);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) positions([0, 1, 2].map((i) => o.at[i] + a * o.u[i] + b * o.v[i]), "sheet");
+          if (Math.hypot(...o.u) < 1e-12 || Math.hypot(...o.v) < 1e-12) no("has a malformed sheet");
+          if (given(o.levels) && nums(o.levels, "levels").length > S.LIMITS.levels) no("has too many levels");
+          within(o.width, 0, 20, "line width");
+          within(o.grid, 0, 1, "grid");
+          optColor(o.inside, "sheet"); optColor(o.net, "sheet");
+        }
+        spend(36, true);
+      } else if (o.type === "handle") {
+        const wrong = window.SagebrushHandles3d.check(o, names) || (hands.has(o.id) ? "has two handles of one name" : "");
+        if (wrong) no(wrong);
+        hands.add(o.id);
+        if (hands.size > window.SagebrushHandles3d.LIMITS.handles) no("has more than " + window.SagebrushHandles3d.LIMITS.handles + " handles");
+        optColor(o.color, "handle");
+        optStr(o.label, 200, "handle's label");
       } else no("has an object of an unknown type");
     }
     // isosurfaces: what is left of the budgets, spent as they are built
     budgets.set(scene, { verts: LIMITS.vertices - verts, plain: LIMITS.plainVertices - plain, idx: LIMITS.indices - idxs });
   }
 
-  function mount(container, scene) {
+  // `last`: what canvas.sagebrush of the view it takes the place of was (an @interact's output drawn again): the new one
+  // begins as that one was turned, zoomed and moved, and goes on spinning if it was.
+  function mount(container, given, last = null) {
+    let scene = given;
     if (!container || !scene) return false;
-    const fallback = container.querySelector("svg");
+    // (as it is now: the page may have given it the picture of a later scene, become())
+    const fallback = () => container.querySelector("svg");
     // (no WebGL, or a scene refused: the static picture stays, saying why, not silently)
     const explain = (why) => {
       if (container.querySelector(".sb3d-why")) return false;
@@ -818,7 +2181,11 @@
       return refused(e instanceof Refused ? e.message : "is malformed");
     }
     const canvas = document.createElement("canvas");
-    const opts = { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true };
+    // (soft edges and glass on an empty ground are right only with premultiplied colours, blend() below)
+    const glows = geo.glow.size.length > 0;
+    const softly = (g) => g.solids.length > 0 || g.glow.size.length > 0 || g.batches.some((b) => b.alpha < 1 || b.material === "glass");
+    const soft = softly(geo);
+    const opts = { antialias: true, alpha: true, premultipliedAlpha: soft, stencil: soft, preserveDrawingBuffer: true };
     // (made ready for a headset from the start once entering VR has cost a view its context: a browser may move it
     //  to another GPU then, web/xr-input.js startSession)
     if (window.SagebrushViewer3d && window.SagebrushViewer3d.xrCompatible) opts.xrCompatible = true;
@@ -830,88 +2197,124 @@
     const deriv = gl2 || !!gl.getExtension("OES_standard_derivatives");
     const prog = program(gl, gl2, deriv);
     if (!prog) return explain("This is a still picture: the interactive 3D view could not start on this browser's graphics (its shaders did not compile).");
+    // What a scene puts on the graphics card, and what drawing reads of it: build() makes it, and again when this view
+    // is given another scene (become, below). The programs of the last scene are used again.
+    let made = [], programs = new Map();
+    const compiled = (gl_, vs, fs) => {
+      const key = vs + fs, p = programs.get(key)?.p ?? compile(gl, vs, fs);
+      if (p) programs.set(key, { p, used: true });
+      return p;
+    };
     const buf = (data, target = gl.ARRAY_BUFFER) => {
       const b = gl.createBuffer();
+      made.push(() => gl.deleteBuffer(b));
       gl.bindBuffer(target, b);
       gl.bufferData(target, data instanceof Float32Array || data instanceof Uint32Array || data instanceof Uint16Array ? data : new Float32Array(data), gl.STATIC_DRAW);
       return b;
     };
-    const draws = [];
-    for (const t of geo.tris) draws.push({ mode: gl.TRIANGLES, n: t.pos.length / 3, p: buf(t.pos), nn: buf(t.nor), c: buf(t.col), lit: t.lit ?? 1, alpha: t.alpha, offset: t.offset });
-    for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: 1 });
-    for (const q of geo.points) {
-      draws.push({ mode: gl.POINTS, n: q.pos.length / 3, p: buf(q.pos), nn: null, c: buf(q.col), lit: 0, alpha: q.alpha ?? 1,
-        size: q.size, world: q.worldSize, pt: q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
-    }
-    for (const m of geo.meshes) {
-      let idx = m.idx;
-      if (!uintIdx) {
-        if (m.pos.length / 3 > 65535) continue; // (WebGL1 without 32-bit indices)
-        idx = Uint16Array.from(idx);
-      }
-      const d = { mode: gl.TRIANGLES, n: idx.length, p: buf(m.pos), nn: m.nor ? buf(m.nor) : null, c: buf(m.col), lit: 1, alpha: m.alpha,
-        ib: buf(idx, gl.ELEMENT_ARRAY_BUFFER), itype: idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, flat: m.flat, side: m.side };
-      draws.push(d);
-      if (m.wire) {
-        const e = new (idx instanceof Uint32Array ? Uint32Array : Uint16Array)(idx.length * 2);
-        for (let t = 0; t + 2 < idx.length; t += 3) e.set([idx[t], idx[t + 1], idx[t + 1], idx[t + 2], idx[t + 2], idx[t]], 2 * t);
-        draws.push({ ...d, mode: gl.LINES, n: e.length, ib: buf(e, gl.ELEMENT_ARRAY_BUFFER), lit: 0, flat: false });
-      }
-    }
-    const vols = [];
-    if (gl2 && geo.volumes.length) {
-      const vp = volumeProgram(gl);
-      for (const v of geo.volumes) {
-        if (!vp) break;
-        const [nz, ny, nx] = v.shape;
-        const tex = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_3D, tex);
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-        gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, nx, ny, nz, 0, gl.RED, gl.UNSIGNED_BYTE, v.data);
-        const filt = v.o.interpolation === false ? gl.NEAREST : gl.LINEAR;
-        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, filt);
-        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, filt);
-        for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
-        const lut = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, lut);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutData(v.o.color_map, v.o.opacity_function));
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        // the box: 12 triangles
-        const [x0, y0, z0] = v.bmin, [x1, y1, z1] = v.bmax;
-        const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
-        const faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [0, 4, 7], [0, 7, 3]];
-        const box = [];
-        for (const f of faces) for (const i of f) box.push(...c[i]);
-        vols.push({ vp, tex, lut, box: buf(box), bmin: v.bmin, bmax: v.bmax, samples: v.o.samples || 512, alphaCoef: v.o.alpha_coef ?? 50 });
-      }
-    }
-    // the points of what is drawn, a fair part of them (null: something whose size its points don't tell, or nothing)
-    const outline = () => {
-      if (geo.points.length || geo.volumes.length || geo.texts.length || geo.texts2d.length) return null;
-      const all = [...geo.tris, ...geo.lines, ...geo.meshes].map((g) => g.pos), n = all.reduce((a, p) => a + p.length / 3, 0), step = 3 * Math.max(1, Math.ceil(n / 2e4)), at = [];
-      for (const p of all) for (let i = 0; i + 2 < p.length; i += step) at.push([p[i], p[i + 1], p[i + 2]]);
-      return at.length > 2 ? at : null;
-    };
-    // the frame: the box's 12 edges
-    const hx = scene.hi.map((h, i) => (h - scene.lo[i]) * scene.scale[i] / 2);
+    let draws, vols, solids, groundRGB, glow, pace, part = 1, hx, framePos, frameBuf, frameCol, mbox, boxMid, boxBuf, boxColBuf, gridColor, axesLines, drawCopies, missing;
     const C = (i, j, k) => [(2 * i - 1) * hx[0], (2 * j - 1) * hx[1], (2 * k - 1) * hx[2]];
     const edges = [];
     for (const a of [0, 1]) for (const b of [0, 1]) { edges.push([[0, a, b], [1, a, b], 0], [[a, 0, b], [a, 1, b], 1], [[a, b, 0], [a, b, 1], 2]); }
-    const framePos = [];
-    for (const [s, t] of edges) framePos.push(...C(...s), ...C(...t));
-    const frameBuf = buf(framePos), frameCol = buf(new Array(framePos.length).fill(0.5));
-    // MATLAB's axes (scene.box): a grid on the three planes at the back,
-    // rebuilt as the view turns, and the three axis lines in the ink
-    const mbox = scene.box && Array.isArray(scene.box.ticks) ? scene.box : null;
-    const boxMid = [0, 1, 2].map((i) => (scene.lo[i] + scene.hi[i]) / 2);
     const toD = (i, v) => (v - boxMid[i]) * scene.scale[i];
     const inRange = (i, v) => typeof v === "number" && v >= scene.lo[i] - 1e-9 * (scene.hi[i] - scene.lo[i]) && v <= scene.hi[i] + 1e-9 * (scene.hi[i] - scene.lo[i]);
-    const boxBuf = mbox ? gl.createBuffer() : null, boxColBuf = mbox ? gl.createBuffer() : null;
-    const gridColor = hex(sceneColor(mbox?.grid) || "#dfdfdf");
+    function build() {
+      for (const q of programs.values()) q.used = false;
+      draws = [];
+      for (const t of geo.tris) draws.push({ mode: gl.TRIANGLES, n: t.pos.length / 3, p: buf(t.pos), nn: buf(t.nor), c: buf(t.col), lit: t.lit ?? 1, alpha: t.alpha, offset: t.offset });
+      for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: l.alpha ?? 1 });
+      for (const q of geo.points) {
+        draws.push({ mode: gl.POINTS, n: q.pos.length / 3, p: buf(q.pos), nn: null, c: buf(q.col), lit: 0, alpha: q.alpha ?? 1,
+          size: q.size, world: q.worldSize, sizes: q.sizes ? buf(q.sizes) : null,
+          pt: q.shader === "pearl" ? 3 : q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
+      }
+      for (const m of geo.meshes) {
+        let idx = m.idx;
+        if (!uintIdx) {
+          if (m.pos.length / 3 > 65535) continue; // (WebGL1 without 32-bit indices)
+          idx = Uint16Array.from(idx);
+        }
+        const d = { mode: gl.TRIANGLES, n: idx.length, p: buf(m.pos), nn: m.nor ? buf(m.nor) : null, c: buf(m.col), lit: 1, alpha: m.alpha,
+          ib: buf(idx, gl.ELEMENT_ARRAY_BUFFER), itype: idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, flat: m.flat, side: m.side };
+        draws.push(d);
+        if (m.wire) {
+          const e = new (idx instanceof Uint32Array ? Uint32Array : Uint16Array)(idx.length * 2);
+          for (let t = 0; t + 2 < idx.length; t += 3) e.set([idx[t], idx[t + 1], idx[t + 1], idx[t + 2], idx[t + 2], idx[t]], 2 * t);
+          draws.push({ ...d, mode: gl.LINES, n: e.length, ib: buf(e, gl.ELEMENT_ARRAY_BUFFER), lit: 0, flat: false });
+        }
+      }
+      vols = [];
+      if (gl2 && geo.volumes.length) {
+        const vp = volumeProgram(gl, compiled);
+        for (const v of geo.volumes) {
+          if (!vp) break;
+          const [nz, ny, nx] = v.shape;
+          const tex = gl.createTexture();
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_3D, tex);
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+          gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, nx, ny, nz, 0, gl.RED, gl.UNSIGNED_BYTE, v.data);
+          const filt = v.o.interpolation === false ? gl.NEAREST : gl.LINEAR;
+          gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, filt);
+          gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, filt);
+          for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
+          const lut = gl.createTexture();
+          made.push(() => { gl.deleteTexture(tex); gl.deleteTexture(lut); });
+          gl.bindTexture(gl.TEXTURE_2D, lut);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutData(v.o.color_map, v.o.opacity_function));
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          // the box: 12 triangles
+          const [x0, y0, z0] = v.bmin, [x1, y1, z1] = v.bmax;
+          const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+          const faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [0, 4, 7], [0, 7, 3]];
+          const box = [];
+          for (const f of faces) for (const i of f) box.push(...c[i]);
+          vols.push({ vp, tex, lut, box: buf(box), bmin: v.bmin, bmax: v.bmax, samples: v.o.samples || 512, alphaCoef: v.o.alpha_coef ?? 50 });
+        }
+      }
+      // solids and sheets given by a formula (web/solid3d.js; WebGL2)
+      solids = [];
+      for (const s of geo.solids) {
+        const d = gl2 ? window.SagebrushSolid3d.make(gl, compiled, s.o, s) : null;
+        if (!d) { missing = "a solid given by a formula"; return false; } // (never a part of the picture without a word)
+        made.push(d.free);
+        solids.push(d);
+      }
+      groundRGB = sceneColor(scene.background) ? hex(sceneColor(scene.background)) : null;
+      glow = gl2 && glows ? window.SagebrushGlow3d.make(gl, compiled, geo.glow) : null;
+      if (glow) pace ??= window.SagebrushGlow3d.pace(); // (what is found of the device's speed stays: part of the light's width)
+      if (glow) made.push(glow.free);
+      drawCopies = geo.batches.length && gl2 ? copies.make(gl, compiled, buf, geo.batches) : null;
+      if (geo.batches.length && !drawCopies) { missing = "copies, balls, rods and tubes"; return false; }
+      if (drawCopies) made.push(drawCopies.free);
+      // the frame: the box's 12 edges
+      hx = scene.hi.map((h, i) => (h - scene.lo[i]) * scene.scale[i] / 2);
+      framePos = [];
+      for (const [s, t] of edges) framePos.push(...C(...s), ...C(...t));
+      frameBuf = buf(framePos); frameCol = buf(new Array(framePos.length).fill(0.5));
+      // MATLAB's axes (scene.box): a grid on the three planes at the back,
+      // rebuilt as the view turns, and the three axis lines in the ink
+      mbox = scene.box && Array.isArray(scene.box.ticks) ? scene.box : null;
+      boxMid = [0, 1, 2].map((i) => (scene.lo[i] + scene.hi[i]) / 2);
+      boxBuf = mbox ? buf([]) : null; boxColBuf = mbox ? buf([]) : null;
+      gridColor = hex(sceneColor(mbox?.grid) || "#dfdfdf");
+      // the coordinate axes through the origin (clamped into the box)
+      axesLines = null;
+      if (scene.axes) {
+        const o = [0, 1, 2].map((i) => toD(i, Math.min(Math.max(0, scene.lo[i]), scene.hi[i]))), pos = [];
+        for (let i = 0; i < 3; i++) for (const end of [scene.lo[i], scene.hi[i]]) pos.push(...o.map((v, k) => (k === i ? toD(i, end) : v)));
+        axesLines = { mode: gl.LINES, n: 6, p: buf(pos), nn: null, c: buf(new Array(18).fill(0.5)), lit: 0, alpha: 1 };
+      }
+      for (const [key, q] of programs) if (!q.used) { gl.deleteProgram(q.p); programs.delete(key); }
+      return true;
+    }
+    if (!build()) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return explain("This is a still picture: the interactive 3D view needs WebGL 2 for " + missing + ", and this browser's graphics " + (gl2 ? "did not take what draws them." : "has only WebGL 1."));
+    }
     function boxLines(d, axisEdges) {
       const back = [0, 1, 2].map((i) => (d[i] > 0 ? -hx[i] : hx[i]));
       const pos = [], col = [];
@@ -939,8 +2342,6 @@
     canvas.style.cssText = "display:block;width:100%;outline:none;cursor:grab";
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", (scene.description || "3D plot") +
-      ". Drag to rotate, right-drag to pan, scroll or pinch to zoom, double-click to focus on a point; W A S D move; F flies.");
     canvas.title = "Drag: rotate · right-drag: pan · click, then scroll: zoom · double-click: focus · WASD: move · F: fly";
     wrap.appendChild(canvas);
     // A picture of the current view, for printing (browsers print a WebGL
@@ -949,7 +2350,6 @@
     // it, instead of the canvas, with print CSS (img.print3d).
     const still = document.createElement("img");
     still.className = "print3d";
-    still.alt = scene.description || "3D plot";
     still.style.cssText = "display:none;max-width:100%;height:auto";
     wrap.appendChild(still);
     let stillTimer = 0, stillUrl = null;
@@ -958,7 +2358,7 @@
       stillTimer = setTimeout(() => {
         stillTimer = 0;
         if (!canvas.isConnected) return;
-        canvas.toBlob((b) => {
+        (breath?.shown() ? breath.picture() : canvas).toBlob((b) => {
           if (!b) return;
           if (stillUrl) URL.revokeObjectURL(stillUrl);
           still.src = stillUrl = URL.createObjectURL(b);
@@ -971,60 +2371,75 @@
     wrap.appendChild(layer);
     const bgColor = sceneColor(scene.background), inkColor = sceneColor(scene.ink);
     if (inkColor) layer.style.color = inkColor;
-    // the title, and a subtitle on a line under it
-    for (const [text, weight, pad] of [[scene.title, scene.title_weight === "normal" ? "400" : "600", "4px 0"],
-      [scene.subtitle, scene.subtitle_weight === "bold" ? "600" : "400", "0 0 4px"]]) {
-      if (!text) continue;
-      const t = document.createElement("div");
-      setRich(t, text);
-      t.style.cssText = `text-align:center;font-weight:${weight};font-size:15px;margin:0;padding:${pad}`;
-      if (bgColor) t.style.background = bgColor;
-      if (inkColor) t.style.color = inkColor;
-      container.appendChild(t);
-    }
-    // a colorbar for the (first) color-mapped object
-    if (scene.colorbar && scene.colorbar.color_map) {
-      const cb = scene.colorbar, cm = cb.color_map, stops = [];
-      for (let i = 0; i < cm.length; i += 4) stops.push(`rgb(${Math.round(cm[i + 1] * 255)},${Math.round(cm[i + 2] * 255)},${Math.round(cm[i + 3] * 255)}) ${(cm[i] * 100).toFixed(1)}%`);
-      const bar = document.createElement("div");
-      bar.style.cssText = "position:absolute;right:10px;top:12px;bottom:40px;width:12px;border:1px solid rgba(128,128,128,.6);" +
-        `background:linear-gradient(to top,${stops.join(",")})`;
-      const hiL = document.createElement("span"), loL = document.createElement("span");
-      hiL.textContent = tickLabel(cb.range[1], Math.abs(cb.range[1] - cb.range[0]) / 10 || 1);
-      loL.textContent = tickLabel(cb.range[0], Math.abs(cb.range[1] - cb.range[0]) / 10 || 1);
-      hiL.style.cssText = "position:absolute;right:26px;top:6px";
-      loL.style.cssText = "position:absolute;right:26px;bottom:34px";
-      layer.append(bar, hiL, loL);
-    }
-    for (const t of geo.texts2d) {
-      const s = document.createElement("span");
-      s.textContent = t.text;
-      s.style.cssText = `position:absolute;left:${(+t.position[0] * 100).toFixed(2)}%;top:${(+t.position[1] * 100).toFixed(2)}%;font-size:${12 * (+t.size || 1)}px`;
-      // (a property, never spliced into cssText: a scene's strings are data)
-      s.style.color = typeof t.color === "string" ? t.color : "";
-      layer.appendChild(s);
-    }
     container.appendChild(wrap);
-    if (fallback) fallback.style.display = "none";
+    let written = [];
+    function write() {
+      for (const n of written.splice(0)) n.remove();
+      // the title, and a subtitle on a line under it
+      for (const [text, weight, pad] of [[scene.title, scene.title_weight === "normal" ? "400" : "600", "4px 0"],
+        [scene.subtitle, scene.subtitle_weight === "bold" ? "600" : "400", "0 0 4px"]]) {
+        if (!text) continue;
+        const t = document.createElement("div");
+        setRich(t, text);
+        t.style.cssText = `text-align:center;font-weight:${weight};font-size:15px;margin:0;padding:${pad}`;
+        if (bgColor) t.style.background = bgColor;
+        if (inkColor) t.style.color = inkColor;
+        wrap.before(t);
+        written.push(t);
+      }
+      // a colorbar for the (first) color-mapped object
+      if (scene.colorbar && scene.colorbar.color_map) {
+        const cb = scene.colorbar, cm = cb.color_map, stops = [];
+        for (let i = 0; i < cm.length; i += 4) stops.push(`rgb(${Math.round(cm[i + 1] * 255)},${Math.round(cm[i + 2] * 255)},${Math.round(cm[i + 3] * 255)}) ${(cm[i] * 100).toFixed(1)}%`);
+        const bar = document.createElement("div");
+        bar.style.cssText = "position:absolute;right:10px;top:12px;bottom:40px;width:12px;border:1px solid rgba(128,128,128,.6);" +
+          `background:linear-gradient(to top,${stops.join(",")})`;
+        const hiL = document.createElement("span"), loL = document.createElement("span");
+        hiL.textContent = tickLabel(cb.range[1], Math.abs(cb.range[1] - cb.range[0]) / 10 || 1);
+        loL.textContent = tickLabel(cb.range[0], Math.abs(cb.range[1] - cb.range[0]) / 10 || 1);
+        hiL.style.cssText = "position:absolute;right:26px;top:6px";
+        loL.style.cssText = "position:absolute;right:26px;bottom:34px";
+        layer.append(bar, hiL, loL);
+        written.push(bar, hiL, loL);
+      }
+      for (const t of geo.texts2d) {
+        const s = document.createElement("span");
+        s.textContent = t.text;
+        s.style.cssText = `position:absolute;left:${(+t.position[0] * 100).toFixed(2)}%;top:${(+t.position[1] * 100).toFixed(2)}%;font-size:${12 * (+t.size || 1)}px`;
+        // (a property, never spliced into cssText: a scene's strings are data)
+        s.style.color = typeof t.color === "string" ? t.color : "";
+        layer.appendChild(s);
+        written.push(s);
+      }
+      hands.show(handlesOf(scene));
+      still.alt = scene.description || "3D plot";
+      canvas.setAttribute("aria-label", (scene.description || "3D plot") +
+        ". Drag to rotate, right-drag to pan, scroll or pinch to zoom, double-click to focus on a point; W A S D move; F flies.");
+    }
+    if (fallback()) fallback().style.display = "none";
     // The browser may take the context back (Chrome keeps about 16, and
     // fewer when GPU memory is short): the static picture again, with a
     // button to show the 3D view anew, not silently.
     // (its headset session while in VR, web/viewer3d-xr.js: ended with the view; starting while one is being asked for)
     let xr = null, starting = false;
+    // (its listeners on the page, taken off with it)
+    const offs = [];
+    const on = (target, type, fn) => { target.addEventListener?.(type, fn); offs.push(() => target.removeEventListener?.(type, fn)); };
+    const release = () => { if (xr) xr.end(); over?.gone(); move.release(); for (const off of offs) off(); };
     const restore = () => {
-      if (xr) xr.end();
-      over?.gone();
+      release();
       wrap.remove();
+      for (const n of written.splice(0)) n.remove();
       live.delete(entry);
       if (!container.isConnected) return;
-      if (fallback) fallback.style.display = "";
+      if (fallback()) fallback().style.display = "";
       const again = document.createElement("button");
       again.type = "button";
       again.className = "sb3d-again";
       again.textContent = "Show it in 3D again";
       again.title = "The browser released this 3D view's graphics context (it limits how many a page keeps).";
       again.style.cssText = "display:block;margin:6px 0;font:inherit;font-size:13px;padding:4px 10px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer";
-      again.onclick = () => { again.remove(); mount(container, scene); };
+      again.onclick = () => { again.remove(); mount(container, scene, canvas.sagebrush); };
       container.appendChild(again);
     };
     canvas.addEventListener("webglcontextlost", restore);
@@ -1032,9 +2447,17 @@
     // replaced): its context and GPU memory are not kept until garbage
     // collection, which the observers above would delay forever
     // (on the page while its wrap is: the wrap holds the canvas, which a headset emulator moves out while a session runs)
-    const entry = { canvas, node: wrap, release: () => { if (xr) xr.end(); over?.gone(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
+    const entry = { canvas, node: wrap, release: () => { release(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
     live.add(entry);
     sweepSoon();
+
+    // what a hand moves (web/handle3d.js); the page hears of it through container.sbHandle(id, value, done), if it has one
+    const toDisplay = (p) => p.map((v, i) => toD(i, v));
+    const hands = window.SagebrushHandles3d.make(wrap, { display: toDisplay, ray: (x, y) => move.ray(x, y), screen: (d) => { const { M } = camera(); return screen(M, projection(), d); },
+      moved: () => redraw(), tell: container.sbHandle ? (id, value, done) => container.sbHandle?.(id, value, done) : null });
+    const handlesOf = (s) => s.objects.filter((o) => o.type === "handle");
+
+    write();
 
     const labels = [];
     const label = (i) => {
@@ -1048,62 +2471,62 @@
     };
 
     // The camera looks at the target t from the direction (az, el) at the
-    // distance 5.2 / zoom; z is up.  Orbiting turns about t, looking (fly
-    // mode) turns about the eye, and moving shifts both.
+    // distance 5.2 / zoom; z is up (web/move3d.js moves it).
     const view0 = { az: scene.azimuth ?? -60, el: scene.elevation ?? 25, zoom: 1, t: [0, 0, 0] };
-    let view = { ...view0 }, W = 0, H = 0;
+    let W = 0, H = 0;
     const ink = () => {
       if (inkColor) return hex(inkColor);
       const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(getComputedStyle(container).color || "");
       return m ? [m[1] / 255, m[2] / 255, m[3] / 255] : [0, 0, 0];
     };
-    // (fov: up and down. A view narrower than the one the scene was fitted to (`shape`), a phone turned upright or its full
-    //  screen, opens it until the scene is as wide as there)
-    const FOV = (30 * Math.PI) / 180, ZMIN = 0.3, ZMAX = 40;
+    // (fov: up and down, degrees. A view narrower than the one the scene was fitted to (`shape`), a phone turned upright or
+    //  its full screen, opens it until the scene is as wide as there)
+    const FOV = scene.camera_fov ?? 30, zooms = [0.3, 40], half = (deg) => Math.tan((deg * Math.PI) / 180 / 2);
     let fov = FOV, shape = 0;
-    const dirOf = (az, el) => {
-      const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
-      return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
-    };
-    function camera(v = view) {
-      const dist = 5.2 / v.zoom, d = dirOf(v.az, v.el);
-      const eye = [v.t[0] + dist * d[0], v.t[1] + dist * d[1], v.t[2] + dist * d[2]];
-      const f = [-d[0], -d[1], -d[2]], r = unit(cross(f, [0, 0, 1])), u = cross(r, f);
-      return { eye, dist, d, f, r, u, M: lookAt(eye, v.t, [0, 0, 1]) };
+    const move = attach(canvas, { draw: () => { draw(); updateHud(); }, size: () => [W, H], fov: () => fov, ortho: scene.projection === "orthographic",
+      pick, home: view0, zooms, wheel: () => scene.fill || isFull(), mode: modeChanged });
+    const { redraw, home, setFly, focus } = move;
+    function camera() {
+      const c = move.camera();
+      return { ...c, M: lookAt(c.eye, move.view.t, [0, 0, 1]) };
     }
     // orthographic (MATLAB's default): the half height the perspective view
     // would show at the target, so zooming (the distance) still scales it
     const ortho = scene.projection === "orthographic";
-    const halfH = (v = view) => (5.2 / v.zoom) * Math.tan(fov / 2);
     const projection = () => {
-      if (!ortho) return perspective(fov, W / H, 0.01, 100);
-      const t = halfH(), r = t * W / H, n = -50, f = 50;
+      if (!ortho) return perspective((fov * Math.PI) / 180, W / H, 0.01, 100);
+      const t = move.camera().dist * half(fov), r = t * W / H, n = -50, f = 50;
       return [1 / r, 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1];
     };
 
     // camera auto-fit: the projected box fills most of the view (on a phone, a scene without a frame: what is drawn)
     const small = () => !scene.fill && W < 480;
-    const corners = [];
-    for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) corners.push(C(i, j, k));
+    // the points of what is drawn, a fair part of them (null: something whose size its points don't tell, or nothing)
+    const outline = () => {
+      if (geo.points.length || geo.volumes.length || geo.solids.length || geo.batches.length || geo.texts.length || geo.texts2d.length) return null;
+      const all = [...geo.tris, ...geo.lines, ...geo.meshes].map((g) => g.pos), n = all.reduce((a, p) => a + p.length / 3, 0), step = 3 * Math.max(1, Math.ceil(n / 2e4)), at = [];
+      for (const p of all) for (let i = 0; i + 2 < p.length; i += step) at.push([p[i], p[i + 1], p[i + 2]]);
+      return at.length > 2 ? at : null;
+    };
     let fitted = false;
     function fit() {
       fitted = true;
+      const corners = [];
+      for (const x of [-hx[0], hx[0]]) for (const y of [-hx[1], hx[1]]) for (const z of [-hx[2], hx[2]]) corners.push([x, y, z]);
       const drawn = small() && scene.frame === false && !mbox ? outline() : null;
       if (drawn) {
         // (the largest at which all of it is in front of the eye and inside: a step from one zoom to the next can swing
         //  from too large to too small when part of it is near the eye)
         const inside = (zoom) => {
-          view.zoom = zoom;
+          move.set({ zoom });
           const { M } = camera(), P = projection();
           return drawn.every((c) => { const q = apply(P, apply(M, c)); return q[3] > 0.01 && Math.abs(q[0]) <= 0.94 * q[3] && Math.abs(q[1]) <= 0.94 * q[3]; });
         };
-        let lo = ZMIN, hi = 12;
+        let lo = zooms[0], hi = 12;
         if (inside(hi)) lo = hi;
         for (let i = 0; i < 16 && lo < hi; i++) { const z = Math.sqrt(lo * hi); if (inside(z)) lo = z; else hi = z; }
-        view0.zoom = view.zoom = lo;
-        return;
-      }
-      for (let it = 0; it < 3; it++) {
+        move.set({ zoom: lo });
+      } else for (let it = 0; it < 3; it++) {
         const { M } = camera(), P = projection();
         let e = 0;
         for (const c of corners) {
@@ -1111,9 +2534,48 @@
           e = Math.max(e, Math.abs(q[0] / q[3]), Math.abs(q[1] / q[3]));
         }
         if (!(e > 0)) return;
-        view.zoom = Math.min(12, Math.max(ZMIN, view.zoom * 0.84 / e));
+        move.set({ zoom: Math.min(12, Math.max(zooms[0], move.view.zoom * 0.84 / e)) });
       }
-      view0.zoom = view.zoom;
+      view0.zoom = Math.min(zooms[1], Math.max(zooms[0], move.view.zoom * (scene.zoom ?? 1)));
+      move.set({ zoom: view0.zoom });
+    }
+
+    // the view `last` was left in, its zoom as many times the scene's own as it was there. Where the person hadn't
+    // turned it, or the new scene asks for another direction, the scene's own stays.
+    function take({ start, view: v, spinning }) {
+      last = null;
+      if (start.az !== view0.az || start.el !== view0.el) return;
+      if (["az", "el", "zoom"].some((k) => v[k] !== start[k]) || v.t.some((x) => x)) {
+        move.set({ ...v, zoom: Math.min(zooms[1], Math.max(zooms[0], (v.zoom * view0.zoom) / start.zoom)) });
+      }
+      if (spinning) move.setTurntable(true);
+    }
+
+    // This view goes on with another scene, as after a move of a slider: the same canvas, where a finger may be holding
+    // it, the same camera and context. Only for a scene which asks for the same kind of view; false: a new view it is.
+    const kind = (s, g) => JSON.stringify([softly(g), g.glow.size.length > 0, s.alive !== false, s.projection === "orthographic", !!s.fill,
+      sceneColor(s.background), sceneColor(s.ink), s.azimuth ?? -60, s.elevation ?? 25, s.fit !== false, s.version ?? 1, s.camera_fov ?? null, s.zoom ?? 1]);
+    function become(next) {
+      if (xr || starting || gl.isContextLost() || !canvas.isConnected) return false;
+      // (while a hand moves something the box stays: what is held must not run away from the hand)
+      const at = (s) => JSON.stringify(Array.isArray(s?.objects) ? s.objects.filter((o) => o?.type === "handle").map((o) => [o.id, o.value]) : null);
+      if (hands.held || at(next) !== at(scene)) next = { ...next, lo: scene.lo, hi: scene.hi, scale: scene.scale };
+      let g;
+      try { g = geometry(next); } catch { return false; }
+      if (kind(next, g) !== kind(scene, geo)) return false;
+      const box = (s) => JSON.stringify([s.lo, s.hi, s.scale]), other = box(next) !== box(scene);
+      for (const free of made.splice(0)) free();
+      scene = next; geo = g;
+      if (!build()) return false;
+      write();
+      if (other && scene.fit !== false) { // (fitted anew, and then as it was turned)
+        last = { start: { ...view0 }, view: move.view, spinning: move.turntable };
+        view0.zoom = 1;
+        move.set({ ...view0 });
+        fitted = false;
+      }
+      draw();
+      return true;
     }
 
     function draw() {
@@ -1138,17 +2600,82 @@
         bar.style.position = under ? "static" : "absolute";
         bar.style.padding = under ? "6px" : "";
         showBar(false);
-        fov = 2 * Math.atan(Math.tan(FOV / 2) * Math.max(1, shape / (w / h)));
+        fov = 360 / Math.PI * Math.atan(half(FOV) * Math.max(1, shape / (w / h)));
       }
       if (!fitted && scene.fit !== false) fit();
+      if (last) take(last);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      breath?.moved();
+      if (pace) part = pace(performance.now());
+      ground();
       const { eye, M, d } = camera(), P = projection();
       drawWith({ M, P, eye, height: canvas.height, dir: d });
       placeLabels(M, P);
+      hands.draw();
       snapshot();
+    }
+
+    // (a glowing scene's ground in the canvas too: light is joined with what is behind it)
+    function ground() {
+      const c = glow ? groundRGB : null;
+      if (c) gl.clearColor(c[0], c[1], c[2], 1); else gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    }
+    // The light breathes, a few per cent in a few seconds, while the picture rests, and nothing is drawn for it: a layer
+    // over the canvas takes the picture as it is, the canvas the same with a little less light, and the browser fades the
+    // layer out and in. As soon as the view moves, all is one canvas again. Not with reduced motion, nor in a scene that
+    // says alive: false.
+    const breath = glow && scene.alive !== false ? breathing() : null;
+    function breathing() {
+      const over = document.createElement("canvas"), c2 = over.getContext("2d");
+      const still_ = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+      over.className = "sb3d-light";
+      over.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;display:none";
+      canvas.after(over);
+      const pulse = over.animate?.([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 4600, iterations: Infinity, easing: "ease-in-out" });
+      pulse?.pause();
+      // the point near the pointer answers with more light
+      const near = document.createElement("div");
+      near.style.cssText = "position:absolute;width:0;height:0;pointer-events:none;mix-blend-mode:lighten;opacity:0;transition:opacity .25s";
+      over.after(near);
+      let timer = 0, shown = false;
+      const rest = () => {
+        timer = 0;
+        if (!canvas.isConnected || still_?.matches || xr || gl.isContextLost()) return;
+        const { eye, M, d } = camera(), P = projection(), v = { M, P, eye, height: canvas.height, dir: d };
+        if (over.width !== canvas.width || over.height !== canvas.height) { over.width = canvas.width; over.height = canvas.height; }
+        over.style.width = canvas.style.width; over.style.height = canvas.style.height;
+        c2.clearRect(0, 0, over.width, over.height);
+        c2.drawImage(canvas, 0, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        ground(); drawWith(v, 0.84);
+        over.style.display = ""; shown = true;
+        if (pulse) { pulse.currentTime = 0; pulse.play(); }
+      };
+      const answer = (x, y, reach = 26) => {
+        if (geo.glow.points.length > 2000) return;
+        const { M } = camera(), P = projection();
+        let best = reach, hit = null;
+        for (const p of geo.glow.points) { const [u, v, z] = screen(M, P, p.at), r = Math.hypot(u - x, v - y); if (z < 1 && r < best) { best = r; hit = [u, v, p]; } }
+        if (!hit) { near.style.opacity = "0"; return; }
+        const R = 24 + 2 * hit[2].size;
+        near.style.cssText += `;left:${hit[0] - R}px;top:${hit[1] - R}px;width:${2 * R}px;height:${2 * R}px;opacity:1`;
+        near.style.background = `radial-gradient(closest-side,${hit[2].color}cc,${hit[2].color}44 40%,transparent)`;
+      };
+      const at = (e, reach) => { const b = canvas.getBoundingClientRect(); answer(e.clientX - b.left, e.clientY - b.top, reach); };
+      let after = 0;
+      const quiet = () => { near.style.opacity = "0"; };
+      canvas.addEventListener("pointermove", (e) => { if (!e.buttons && !still_?.matches) at(e); });
+      // (a finger is there only while it touches, and covers what it touches: the light stays a moment after it)
+      canvas.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" && !still_?.matches) { clearTimeout(after); at(e, 40); } });
+      for (const k of ["pointerleave", "pointercancel"]) canvas.addEventListener(k, (e) => { clearTimeout(after); if (e.pointerType === "touch") after = setTimeout(quiet, 900); else quiet(); });
+      return {
+        moved() { if (shown) { shown = false; over.style.display = "none"; pulse?.pause(); } near.style.opacity = "0"; clearTimeout(timer); timer = setTimeout(rest, 400); },
+        shown: () => shown,
+        picture: () => over,
+      };
     }
 
     // The scene's draws for one view: M (display coordinates to the view's), P (its projection), eye (the eye, in
@@ -1157,11 +2684,16 @@
     // pixel for fixed-size points) and ink (the frame's colour, [r, g, b], instead of the page's), into whatever
     // framebuffer and viewport are bound. The page's view (draw, above) and a headset's two eyes (web/viewer3d-xr.js)
     // both come here.
-    function drawWith({ M, P, eye, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null }) {
+    const blend = () => {
+      if (soft) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    };
+    function drawWith({ M, P, eye, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null, width = canvas.width }, light = 1) {
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.M, false, new Float32Array(M));
       gl.uniformMatrix4fv(prog.P, false, new Float32Array(P));
+      gl.uniform1f(prog.light, scene.lighting === undefined ? 1 : scene.lighting / 1.5);
       // (pixels per display unit at distance 1: P[5] is 1/tan(fov/2) for the perspective, 1/halfH for the orthographic;
       //  times M's scale, 1 for the page's view, the plot's size in a headset)
       const pixPerUnit = (height / 2) * P[5] * Math.hypot(M[0], M[1], M[2]);
@@ -1174,9 +2706,12 @@
         gl.bindBuffer(gl.ARRAY_BUFFER, d.c);
         gl.vertexAttribPointer(prog.ac, 3, gl.FLOAT, false, 0, 0);
         gl.enableVertexAttribArray(prog.ac);
+        if (d.sizes) { gl.bindBuffer(gl.ARRAY_BUFFER, d.sizes); gl.vertexAttribPointer(prog.as, 1, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(prog.as); }
+        else { gl.disableVertexAttribArray(prog.as); gl.vertexAttrib1f(prog.as, 1); }
         gl.uniform1f(prog.lit, d.lit);
         gl.uniform1f(prog.alpha, d.alpha);
         gl.uniform1f(prog.pt, d.mode === gl.POINTS ? d.pt || 1 : 0);
+        gl.uniform1f(prog.bead, d.mode === gl.POINTS && d.pt === 3 ? 2 / (height * P[5]) : 0);
         gl.uniform1f(prog.flatN, d.flat || (d.lit && !d.nn) ? 1 : 0);
         if (d.world) {
           gl.uniform1f(prog.ps, d.world);
@@ -1199,6 +2734,21 @@
       gl.disable(gl.BLEND);
       gl.depthMask(true);
       for (const d of draws) if (d.alpha >= 1) run(d);
+      const inHand = hands.values();
+      const each = { M, P, eye, ahead: [-dir[0], -dir[1], -dir[2]], ortho, px: 2 / (height * P[5]), valueOf: (n) => inHand[n] ?? scene.values?.[n] ?? 0 };
+      for (const s of solids) if (!s.clear && !s.film) s.draw(each);
+      // Resolve coincident copies before film takes the stencil for the rest of this view.
+      if (drawCopies) {
+        drawCopies(M, P);
+        gl.useProgram(prog.p);
+      }
+      if (solids.length) {
+        // (a film last, marked in the stencil: what is behind it still shows through it, faintly)
+        gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.STENCIL_TEST); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); gl.stencilFunc(gl.ALWAYS, 1, 1);
+        for (const s of solids) if (!s.clear && s.film) s.draw(each);
+        gl.disable(gl.STENCIL_TEST);
+        gl.useProgram(prog.p);
+      }
       if (mbox) {
         const { pos, col } = boxLines(dir, pickEdges(M, P).best.map((e) => e.edge));
         gl.bindBuffer(gl.ARRAY_BUFFER, boxBuf);
@@ -1212,13 +2762,27 @@
         gl.bindBuffer(gl.ARRAY_BUFFER, frameCol);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(col), gl.DYNAMIC_DRAW);
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        blend();
         run({ mode: gl.LINES, n: framePos.length / 3, p: frameBuf, nn: null, c: frameCol, lit: 0, alpha: 0.45 });
       }
+      if (axesLines) run(axesLines);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      blend();
       gl.depthMask(false);
       for (const d of draws) if (d.alpha < 1) run(d);
+      if (solids.length) {
+        // (sheets before glass, which tints what is inside it)
+        for (const s of solids) if (s.sheet) s.draw(each);
+        for (const s of solids) if (s.clear && !s.sheet) s.draw(each);
+        gl.enable(gl.STENCIL_TEST); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); gl.stencilFunc(gl.EQUAL, 1, 1); gl.depthFunc(gl.GREATER);
+        for (const s of solids) if (s.sheet) s.draw(each, 0.35);
+        // (a glowing point shines through film and, below, through glass)
+        gl.useProgram(prog.p); blend();
+        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.6 * d.alpha });
+        gl.depthFunc(gl.LESS); gl.disable(gl.STENCIL_TEST);
+        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.8 * d.alpha });
+      }
+      if (glow) { glow({ M, P, width, height, dpr, ground: groundRGB, full: light, part }); gl.useProgram(prog.p); gl.enable(gl.BLEND); gl.depthMask(false); }
       // volumes last, over the rest (premultiplied colors)
       for (const v of vols) {
         gl.useProgram(v.vp.p);
@@ -1311,39 +2875,10 @@
       for (let i = n; i < labels.length; i++) labels[i].style.display = "none";
     }
 
-    // ---- navigation: orbit (default) and fly, with smooth motion.
-    // Orbit: drag rotates about the target (with inertia), right- or
-    // shift-drag pans, the wheel zooms toward the cursor, a double-click
-    // glides to orbit the point under it.  Fly (F): mouse look (pointer
-    // lock), W A S D / arrows, Space or E up, Q or C down, Shift faster,
-    // wheel sets the speed; a gamepad flies too.  Keys work in both modes.
-    let raf = 0, lastT = 0, fly = false, spin = null, auto = false, tween = null, speed = 1;
-    let vel = [0, 0, 0];
-    const keys = new Set();
-    const clampEl = (e) => Math.max(-89, Math.min(89, e));
-    const redraw = () => { if (!raf && canvas.isConnected) raf = requestAnimationFrame(tick); };
-    // turn about the eye (fly) or about the target (orbit)
-    function look(daz, del) {
-      const { eye, dist } = camera();
-      view.az += daz; view.el = clampEl(view.el + del);
-      const d = dirOf(view.az, view.el);
-      view.t = [eye[0] - dist * d[0], eye[1] - dist * d[1], eye[2] - dist * d[2]];
-    }
-    function orbit(daz, del) { view.az += daz; view.el = clampEl(view.el + del); }
-    // the ray through the CSS pixel (x, y)
-    function ray(x, y) {
-      const c = camera(), th = Math.tan(fov / 2), px = (2 * x / W - 1) * th * (W / H), py = (1 - 2 * y / H) * th;
-      if (ortho) {
-        // (parallel rays: from the point of the eye's plane under the cursor)
-        const s = halfH(), o = [0, 1, 2].map((i) => c.eye[i] + (px / th) * s * c.r[i] + (py / th) * s * c.u[i] - 20 * c.f[i]);
-        return { o, dir: c.f, c };
-      }
-      return { o: c.eye, dir: unit([0, 1, 2].map((i) => c.f[i] + px * c.r[i] + py * c.u[i])), c };
-    }
     // the nearest surface point on a ray (Moller-Trumbore), else the
     // middle of its run through a volume, else null
     function pick(x, y) {
-      const { o, dir } = ray(x, y);
+      const { o, dir } = move.ray(x, y);
       let best = Infinity;
       const tri = (P, a, b, c) => {
         const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2];
@@ -1362,6 +2897,7 @@
       };
       for (const t of geo.tris) for (let i = 0; i + 8 < t.pos.length; i += 9) tri(t.pos, i, i + 3, i + 6);
       for (const m of geo.meshes) for (let i = 0; i + 2 < m.idx.length; i += 3) tri(m.pos, 3 * m.idx[i], 3 * m.idx[i + 1], 3 * m.idx[i + 2]);
+      for (const b of geo.batches) copies.pick(b, tri, o, dir);
       if (best === Infinity) {
         for (const v of geo.volumes) {
           let tn = 0, tf = Infinity;
@@ -1373,75 +2909,6 @@
         }
       }
       return best === Infinity ? null : [o[0] + best * dir[0], o[1] + best * dir[1], o[2] + best * dir[2]];
-    }
-    // glide to a view
-    const ease = (x) => x * x * (3 - 2 * x);
-    function glide(to, ms = 550) {
-      const from = { ...view, t: [...view.t] };
-      let daz = ((to.az - from.az) % 360 + 540) % 360 - 180;
-      tween = { from, to: { ...to, az: from.az + daz }, t0: performance.now(), ms };
-      vel = [0, 0, 0]; spin = null;
-      redraw();
-    }
-    // orbit about p from where the eye is, moving in a little
-    function focus(p) {
-      const { eye } = camera(), d = sub(eye, p), L = Math.hypot(...d) || 1;
-      const el = (Math.asin(Math.max(-1, Math.min(1, d[2] / L))) * 180) / Math.PI;
-      const az = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
-      glide({ az, el: clampEl(el), zoom: Math.min(ZMAX, Math.max(ZMIN, 5.2 / (L * 0.7))), t: p });
-    }
-    function home() { glide(view0); }
-
-    function tick(now) {
-      raf = 0;
-      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
-      lastT = now;
-      let busy = false;
-      if (tween) {
-        const x = Math.min(1, (now - tween.t0) / tween.ms), k = ease(x), a = tween.from, b = tween.to;
-        view.az = a.az + (b.az - a.az) * k; view.el = a.el + (b.el - a.el) * k;
-        view.zoom = Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * k);
-        view.t = [0, 1, 2].map((i) => a.t[i] + (b.t[i] - a.t[i]) * k);
-        if (x >= 1) tween = null; else busy = true;
-      }
-      // movement input: right, up, forward
-      const inp = [0, 0, 0];
-      const k = (c) => keys.has(c) ? 1 : 0;
-      inp[0] = k("KeyD") - k("KeyA");
-      inp[1] = k("KeyE") + k("Space") - k("KeyQ") - k("KeyC");
-      inp[2] = k("KeyW") - k("KeyS");
-      let lookX = k("ArrowLeft") - k("ArrowRight"), lookY = k("ArrowUp") - k("ArrowDown");
-      const gp = fly && navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
-      if (gp) {
-        const ax = (i) => (Math.abs(gp.axes[i] || 0) > 0.15 ? gp.axes[i] : 0), bt = (i) => gp.buttons[i]?.value || 0;
-        inp[0] += ax(0); inp[2] -= ax(1); inp[1] += bt(7) - bt(6);
-        lookX -= ax(2) * 1.5; lookY -= ax(3) * 1.5;
-        if (bt(0) > 0.5 || bt(10) > 0.5) inp.forEach((v, i) => (inp[i] = v * 3));
-        busy = true; // keep polling while flying with a gamepad
-      }
-      if (lookX || lookY) {
-        (fly ? look : orbit)(lookX * 100 * dt, lookY * 70 * dt);
-        busy = true;
-      }
-      const fast = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 4 : 1;
-      const c = camera(), v = speed * fast * (fly ? 1 : c.dist / 5.2 * 1.5);
-      const want = [0, 1, 2].map((i) => (inp[0] * c.r[i] + inp[2] * c.f[i]) * v + (i === 2 ? inp[1] * v : 0));
-      const s = 1 - Math.exp(-dt * 9);
-      vel = vel.map((x, i) => x + (want[i] - x) * s);
-      if (Math.hypot(...vel) > 1e-4 || inp.some((x) => x)) {
-        view.t = view.t.map((x, i) => Math.max(-30, Math.min(30, x + vel[i] * dt)));
-        busy = true;
-      } else vel = [0, 0, 0];
-      if (spin) {
-        orbit(spin[0] * dt, spin[1] * dt);
-        const damp = Math.exp(-dt * 2.5);
-        spin = [spin[0] * damp, spin[1] * damp];
-        if (Math.hypot(...spin) < 3) spin = null; else busy = true;
-      }
-      if (auto) { orbit(-14 * dt, 0); busy = true; }
-      draw();
-      updateHud();
-      if (busy) redraw(); else lastT = 0;
     }
 
     // ---- full screen: the browser's own; where elements have none (Safari on an iPhone), or it is refused, the page's:
@@ -1466,9 +2933,9 @@
       // (Tab goes round the view's own buttons: the page under it isn't there for the keyboard either)
       const keysOf = (e) => {
         if (!wrap.isConnected) return;
-        if (e.key === "Escape" && !fly) over?.leave();
+        if (e.key === "Escape" && !move.fly) over?.leave();
         else if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-          const all = [close, ...wrap.querySelectorAll("canvas, .sb3d-buttons button")].filter((x) => x.getClientRects().length), i = all.indexOf(document.activeElement);
+          const all = [close, ...wrap.querySelectorAll("canvas, .sb3d-handle, .sb3d-buttons button")].filter((x) => x.tabIndex >= 0 && x.getClientRects().length), i = all.indexOf(document.activeElement);
           all[i < 0 ? 0 : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus({ preventScroll: true });
         } else return;
         e.preventDefault(); e.stopImmediatePropagation();
@@ -1536,8 +3003,8 @@
       return b;
     };
     mk("Home", "Back to the starting view (0)", home);
-    const flyB = mk("Fly", "Fly through the scene like a game (F)", () => setFly(!fly));
-    const spinB = mk("Spin", "Turntable rotation (T)", () => { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; redraw(); });
+    const flyB = mk("Fly", "Fly through the scene like a game (F)", () => setFly(!move.fly));
+    const spinB = mk("Spin", "Turntable rotation (T)", () => move.setTurntable(!move.turntable));
     if (wrap.requestFullscreen || wrap.showPopover) fullB = mk("Full screen", "Full screen (Esc leaves)", fullScreen);
     // (a headset: "Enter VR", where the page offers the headset module (SagebrushViewer3d.xrModule, web/viewer3d-xr.js:
     //  the site's pages set it; a Jupyter export or a snapshot never does) and the browser has immersive VR; scenes of
@@ -1582,137 +3049,38 @@
       "background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat;" +
       "mix-blend-mode:difference;opacity:.8";
     wrap.append(bar, help, hud, cross_);
-    const showBar = (on) => { const under = bar.style.position === "static"; bar.style.opacity = on || fly || hoverNone || under ? (hoverNone && !on && !under ? "0.6" : "1") : "0"; };
+    const showBar = (on) => { const under = bar.style.position === "static"; bar.style.opacity = on || move.fly || hoverNone || under ? (hoverNone && !on && !under ? "0.6" : "1") : "0"; };
     showBar(false);
     wrap.addEventListener("pointerenter", () => showBar(true));
     wrap.addEventListener("pointerleave", () => showBar(false));
     canvas.addEventListener("focus", () => showBar(true));
-    canvas.addEventListener("blur", () => { keys.clear(); showBar(false); });
+    canvas.addEventListener("blur", () => showBar(false));
     let hudText = "";
     function updateHud() {
-      if (!fly) return;
-      const locked = document.pointerLockElement === canvas;
-      const t = (locked ? "Esc releases the mouse" : "Click to look with the mouse") +
+      if (!move.fly) return;
+      const speed = move.speed, t = (move.locked ? "Esc releases the mouse" : "Click to look with the mouse") +
         " · WASD move · Space/Q up/down · Shift faster · wheel: speed ×" + speed.toFixed(speed < 1 ? 2 : 1) + " · F: orbit";
       if (t !== hudText) { hudText = t; hud.textContent = t; }
     }
-    function setFly(on) {
-      fly = on;
-      flyB.style.fontWeight = fly ? "700" : "";
-      hud.style.display = cross_.style.display = fly ? "" : "none";
-      canvas.style.cursor = fly ? "crosshair" : "grab";
-      if (!fly && document.pointerLockElement === canvas) document.exitPointerLock();
-      spin = null; auto = false; spinB.style.fontWeight = "";
-      showBar(true); hudText = ""; updateHud(); redraw();
+    function modeChanged(what) {
+      if (what !== "speed") hudText = "";
+      if (what === "fly") {
+        flyB.style.fontWeight = move.fly ? "700" : "";
+        hud.style.display = cross_.style.display = move.fly ? "" : "none";
+        showBar(true);
+      }
+      if (what === "fly" || what === "turntable") spinB.style.fontWeight = move.turntable ? "700" : "";
+      updateHud();
     }
-    document.addEventListener("pointerlockchange", () => { hudText = ""; if (fly) updateHud(); });
-
-    // ---- pointers: one rotates (or looks), two pan and pinch; right/shift pans
-    const ptrs = new Map();
-    let two = null, drag = null;
-    const pan = (dx, dy) => {
-      const c = camera(), s = (2 * c.dist * Math.tan(fov / 2)) / H;
-      view.t = view.t.map((x, i) => x - (dx * c.r[i] - dy * c.u[i]) * s);
-    };
-    const pair = () => {
-      const [p, q] = [...ptrs.values()];
-      return { d: Math.hypot(p[0] - q[0], p[1] - q[1]), m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] };
-    };
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    canvas.addEventListener("pointerdown", (e) => {
-      canvas.focus({ preventScroll: true });
-      tween = null; spin = null;
-      if (fly && e.pointerType === "mouse" && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-        try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not allowed here */ }
-      }
-      if (document.pointerLockElement === canvas) return;
-      canvas.setPointerCapture(e.pointerId);
-      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      if (!fly) canvas.style.cursor = "grabbing";
-      drag = { pan: e.button === 2 || e.button === 1 || e.shiftKey, v: [0, 0], at: performance.now() };
-      if (ptrs.size === 2) two = pair();
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      if (document.pointerLockElement === canvas) {
-        look(-e.movementX * 0.14, -e.movementY * 0.14);
-        redraw();
-        return;
-      }
-      const last = ptrs.get(e.pointerId);
-      if (!last) return;
-      const now = [e.clientX, e.clientY], dx = now[0] - last[0], dy = now[1] - last[1];
-      ptrs.set(e.pointerId, now);
-      if (ptrs.size === 2 && two) {
-        const q = pair(), r = q.d / (two.d || 1);
-        pan(q.m[0] - two.m[0], q.m[1] - two.m[1]);
-        if (fly) { const c = camera(); view.t = view.t.map((x, i) => x + c.f[i] * Math.log(r) * 2 * speed); }
-        else view.zoom = Math.min(ZMAX, Math.max(ZMIN, view.zoom * r));
-        two = q;
-      } else if (ptrs.size === 1 && drag) {
-        if (drag.pan && !fly) pan(dx, dy);
-        else if (fly) look(dx * 0.25, dy * 0.25);
-        else {
-          orbit(-dx * 0.5, dy * 0.5);
-          const t = performance.now(), ms = Math.max(1, t - drag.at);
-          drag.v = [0.7 * drag.v[0] + 0.3 * (-dx * 0.5 * 1000 / ms), 0.7 * drag.v[1] + 0.3 * (dy * 0.5 * 1000 / ms)];
-          drag.at = t;
-        }
-      }
-      redraw();
-    });
-    const up = (e) => {
-      if (!ptrs.has(e.pointerId)) return;
-      ptrs.delete(e.pointerId);
-      if (ptrs.size < 2) two = null;
-      if (!ptrs.size) {
-        if (drag && !drag.pan && !fly && performance.now() - drag.at < 60 && Math.hypot(...drag.v) > 40) { spin = drag.v; redraw(); }
-        drag = null;
-        canvas.style.cursor = fly ? "crosshair" : "grab";
-      }
-    };
-    canvas.addEventListener("pointerup", up);
-    canvas.addEventListener("pointercancel", up);
-    canvas.addEventListener("wheel", (e) => {
-      if (document.activeElement !== canvas && !e.ctrlKey && !scene.fill && !isFull()) return; // let the page scroll
-      e.preventDefault();
-      if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); updateHud(); return; }
-      // zoom about the point under the cursor (on the plane through the target)
-      const b = canvas.getBoundingClientRect(), { o, dir, c } = ray(e.clientX - b.left, e.clientY - b.top);
-      const q = o.map((x, i) => x + dir[i] * (c.dist / Math.max(1e-6, dot(dir, c.f))));
-      const z = Math.min(ZMAX, Math.max(ZMIN, view.zoom * Math.exp(-e.deltaY * 0.0015))), s = view.zoom / z;
-      view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
-      view.zoom = z;
-      tween = null;
-      redraw();
-    }, { passive: false });
-    canvas.addEventListener("dblclick", (e) => {
-      if (fly) return;
-      const b = canvas.getBoundingClientRect(), p = pick(e.clientX - b.left, e.clientY - b.top);
-      if (p) focus(p); else home();
-    });
-    canvas.addEventListener("keydown", (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const c = e.code;
-      if (c === "KeyF") setFly(!fly);
-      else if (c === "KeyT") { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; }
-      else if (c === "Digit0" || c === "Numpad0" || c === "Home") home();
-      else if (e.key === "+" || e.key === "=") view.zoom = Math.min(ZMAX, view.zoom * 1.15);
-      else if (e.key === "-") view.zoom = Math.max(ZMIN, view.zoom / 1.15);
-      else if (c === "Escape" && fly && document.pointerLockElement !== canvas) setFly(false);
-      else if (/^(Key[WASDEQC]|Space|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(c)) { keys.add(c); tween = null; }
-      else return;
-      e.preventDefault();
-      redraw();
-    });
-    canvas.addEventListener("keyup", (e) => { keys.delete(e.code); });
-    window.addEventListener("gamepadconnected", () => { if (fly) redraw(); });
     // for tests and embedding pages: the camera state and the modes
-    canvas.sagebrush = { get view() { return { ...view, t: [...view.t] }; }, get fly() { return fly; }, setFly, home, focus, pick, get xr() { return xr; } };
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(redraw).observe(container);
-    if (scene.fill) window.addEventListener("resize", redraw);
-    document.addEventListener("fullscreenchange", redraw);
-    if (typeof matchMedia !== "undefined") matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redraw);
-    new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    canvas.sagebrush = { become, handles: () => hands.places(), get scene() { return scene; }, get view() { return move.view; }, get start() { return move.start; }, get spinning() { return move.turntable; },
+      get fly() { return move.fly; }, setFly, home, focus, pick, get xr() { return xr; } };
+    const watch = (o, ...what) => { o.observe(...what); offs.push(() => o.disconnect()); };
+    if (typeof ResizeObserver !== "undefined") watch(new ResizeObserver(redraw), container);
+    if (scene.fill) on(window, "resize", redraw);
+    on(document, "fullscreenchange", redraw);
+    if (typeof matchMedia !== "undefined") on(matchMedia("(prefers-color-scheme: dark)"), "change", redraw);
+    watch(new MutationObserver(redraw), document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
     draw();
     return true;
   }
@@ -1759,10 +3127,12 @@
     if (!p) return null;
     const u = (n) => gl.getUniformLocation(p, n);
     return { p, ap: gl.getAttribLocation(p, "p"), an: gl.getAttribLocation(p, "n"), ac: gl.getAttribLocation(p, "c"),
-      M: u("M"), P: u("P"), ps: u("ps"), psScale: u("psScale"), lit: u("lit"), alpha: u("alpha"), pt: u("pt"), flatN: u("flatN") };
+      as: gl.getAttribLocation(p, "s"),
+      M: u("M"), P: u("P"), ps: u("ps"), psScale: u("psScale"), lit: u("lit"), alpha: u("alpha"), pt: u("pt"), flatN: u("flatN"),
+      light: u("light"), bead: u("bead") };
   }
 
-  function volumeProgram(gl) {
+  function volumeProgram(gl, compile) {
     const p = compile(gl, VOL_VS, VOL_FS);
     if (!p) return null;
     const u = (n) => gl.getUniformLocation(p, n);

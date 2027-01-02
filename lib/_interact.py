@@ -25,6 +25,10 @@ import sys
 
 _interacts = {}
 _next = [0]
+# (the handles of the interact that runs now, (name, control) each: they stand in every 3D scene it shows, sage_plot3d)
+_hands = []
+# (while one of them is held the pictures come one after the other: what only the still picture shows may be coarse)
+_held = [False]
 
 
 # rewritten from public sources: Sage manual, sage.repl.ipython_kernel.widgets
@@ -806,6 +810,9 @@ class _Interact:
             values = {**previous, **values}
             # (kept before they are converted: a text that can't be read is still there at the next change)
             self._inputs = {n: v for n, v in values.items() if n in self.controls and n not in widgets}
+        # (the names under which a formula in a scene follows a handle, sagebrush.hands; a scene has at most 32 values)
+        for i, c in enumerate([c for c in self.controls.values() if c.kind == "handle"][:10]):
+            c.names = ["h%d%s" % (i, v) for v in "xyz"]
         # (a text control is an argument when it is Sage's text_control;
         # before any change, each control's own default)
         try:
@@ -819,7 +826,12 @@ class _Interact:
             traceback.print_exception(err)
             return
         args = [kwargs.pop(name) for name in self.positional if name in kwargs]
-        _show_call(self.f, args, kwargs)
+        outer = _hands[:]
+        _hands[:] = [(name, c) for name, c in self.controls.items() if c.kind == "handle"]
+        try:
+            _show_call(self.f, args, kwargs)
+        finally:
+            _hands[:] = outer
 
 
 class fixed:
@@ -967,6 +979,8 @@ def _update(iid, values_json, partial=False):
         values = json.loads(values_json)
         # (which options each selection was drawn with: ipywidgets drops a choice made among options since replaced)
         it.revs = values.pop("$rev", None) or {}
+        _held[0] = bool(values.pop("$held", False))
         it.run(values, partial)
     finally:
+        _held[0] = False
         builtins.__pyjs_host__("target", None)

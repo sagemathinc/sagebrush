@@ -20,14 +20,14 @@ __all__ = ["Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "li
 # Options of a whole picture (the rest belong to its primitives).
 GRAPHICS_OPTIONS = {"title", "axes_labels", "xmin", "xmax", "ymin", "ymax", "aspect_ratio",
                     "gridlines", "frame", "axes", "legend_loc", "figsize", "scale", "base", "ticks",
-                    "tick_formatter", "fontsize", "show_legend", "dpi", "transparent", "fit_aspect"}
+                    "tick_formatter", "fontsize", "show_legend", "dpi", "transparent", "fit_aspect", "background"}
 
 # rewritten from public sources: Sage 10.10's printed answers (which options a curve, show() and save() take).
 _SHOW_OPTIONS = GRAPHICS_OPTIONS | {"axes_labels_size", "axes_pad", "fig_tight", "flip_x", "flip_y", "gridlinesstyle",
                                     "hgridlinesstyle", "legend_options", "ticks_integer", "title_pos", "typeset",
                                     "vgridlinesstyle"}
 _CURVE_OPTIONS = {"adaptive_recursion", "adaptive_tolerance", "alpha", "color", "detect_poles", "exclude", "fill",
-                  "fillalpha", "fillcolor", "hue", "imaginary_tolerance", "label", "legend_color", "legend_label",
+                  "fillalpha", "fillcolor", "glow", "hue", "imaginary_tolerance", "label", "legend_color", "legend_label",
                   "linestyle", "linewidth", "marker", "markeredgecolor", "markeredgewidth", "markerfacecolor",
                   "markersize", "plot_points", "randomize", "rgbcolor", "thickness", "zorder"}
 
@@ -470,7 +470,12 @@ class Graphics(_InlineFigure):
 
     def _svg(self, **options):
         panels, (w, h) = self._panels(**options)
-        return render_svg(panels, w, h)
+        background = options.get("background", self._options.get("background"))
+        if background is None and not any(q.options.get("glow") for q in self._primitives):
+            return render_svg(panels, w, h)
+        from _sage_light import light_up, on_ground
+        light_up(panels[0][0], background)
+        return on_ground(render_svg(panels, w, h), background)
 
     def _sagebrush_svg_(self):
         return self._svg()
@@ -645,6 +650,8 @@ def _line_options(p, default_color="blue"):
     o = {"color": color, "rgbcolor": color, "thickness": thickness,
          "linestyle": p.pop("linestyle", "-"), "alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None)}
+    if p.get("glow") is not None:
+        o["glow"] = p.pop("glow")
     # Keep Sage's thickness on each primitive. Only drawing requires a number.
     if not isinstance(thickness, (list, tuple)):
         o["stroke_width"] = thickness * 1.5
@@ -1955,6 +1962,8 @@ def point(points, **options):
     o["markeredgecolor"] = p.get("markeredgecolor")
     o["edgecolor"] = o["markeredgecolor"] or (o["color"] if o["faceted"] else None)
     o["zorder"] = p.get("zorder")
+    if p.get("glow") is not None:
+        o["glow"] = p["glow"]
     return _g(_PointSet([q[0] for q in pts], [q[1] for q in pts], **o), gopts)
 
 
@@ -2616,8 +2625,14 @@ class MultiGraphics(_InlineFigure):
 
     def _svg(self):
         w, h = self._size()
+        from _sage_light import cell_on_ground, ground, light_up, on_ground
         shared = {k: v for k, v in self._options.items() if k != "figsize"}
         panels = []
+        # (the canvas's ground: what is asked for; else each cell of a grid has its own picture's, and the canvas that of
+        # the first picture placed freely)
+        whole = shared.pop("background", None)
+        if whole is None and self._cells and not self._place(0).cell:
+            whole = self._cells[0].options().get("background")
         for i, picture in enumerate(self._cells):
             place = self._place(i)
             if place.cell and not picture and not picture.options():
@@ -2628,15 +2643,19 @@ class MultiGraphics(_InlineFigure):
                 options.setdefault("fontsize", place.fontsize)
             parts, _ = picture._panels((100 * w * width, 100 * h * height), **options)
             top = 1 - bottom - height
+            own = picture.options().get("background") if whole is None or not place.cell else None
+            light_up(parts[0][0], whole if own is None else own)
+            if own is not None and place.cell:
+                cell_on_ground(parts, own, (100 * w * x, 100 * h * top, 100 * w * width, 100 * h * height))
             for k, (panel, (u, v, du, dv)) in enumerate(parts):
                 if not place.cell:
                     panel.options["exact"] = True
                     clear = shared.get("transparent", picture.options().get("transparent"))
                     if i and not k and not clear:
                         # (what an inset covers doesn't show through it)
-                        panel.options["facecolor"] = "white"
+                        panel.options["facecolor"] = ground(whole if own is None else own)[0] or "white"
                 panels.append((panel, (x + u * width, top + v * height, du * width, dv * height)))
-        return render_svg(panels, 100 * w, 100 * h)
+        return on_ground(render_svg(panels, 100 * w, 100 * h), whole)
 
     def _sagebrush_svg_(self):
         return self._svg()
@@ -2890,10 +2909,13 @@ class Animation:
         opts = self._common(plots)
         delay = opts.pop("delay", 20) if delay is None else delay
         iterations = opts.pop("iterations", 0) if iterations is None else iterations
+        from _sage_light import light_up, part_on_ground
         frames, size = [], (640, 480)
         for f in plots:
             panel, size = f._panel(**opts)
-            frames.append(render_frame([(panel, (0, 0, 1, 1))], size[0], size[1]))
+            background = opts.get("background", f._options.get("background"))
+            body, words = render_frame([(light_up(panel, background), (0, 0, 1, 1))], size[0], size[1])
+            frames.append((part_on_ground(body, background, (0, 0) + size), words))
         return render_animation(frames, size[0], size[1], float(delay) * 10, iterations)
 
     def _repr_svg_(self):

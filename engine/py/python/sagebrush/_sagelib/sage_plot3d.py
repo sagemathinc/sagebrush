@@ -15,6 +15,7 @@ points, labels) and shows two ways at once:
 import json as _json
 from types import MethodType as _MethodType
 import math
+import sys
 
 from _graphics import _esc, _fmt, shift_text as _shift_text, nice_ticks, _num, show as _show, describe_svg, to_color, colormap, CSS_COLORS as _CSS
 
@@ -409,9 +410,19 @@ def _label3(p):
 
 # ------------------------------------------------------------------ the scene
 
-GRAPHICS3D_OPTIONS = {"frame", "axes", "aspect_ratio", "figsize", "axes_labels", "title",
-                      "azimuth", "elevation", "viewer", "zoom", "frame_aspect_ratio", "online",
+GRAPHICS3D_OPTIONS = {"alive", "background", "frame", "axes", "aspect_ratio", "figsize", "axes_labels", "title",
+                      "azimuth", "elevation", "viewer", "zoom", "projection", "frame_aspect_ratio", "online",
                       "xmin", "xmax", "ymin", "ymax", "zmin", "zmax"}
+
+
+def _ground(color):
+    """What stands behind the scene and the colour of its words, both "#rrggbb", or (None, None): the page's own."""
+    if color is None:
+        return None, None
+    if isinstance(color, str) and color == "night":
+        return "#070813", "#f6f4ff"
+    r, g, b = _rgb(color)
+    return _hex((r, g, b)), "#1d1c24" if 0.299 * r + 0.587 * g + 0.114 * b > 0.5 else "#f6f4ff"
 
 
 def _split(options):
@@ -627,6 +638,10 @@ class Graphics3d:
         """The scene for the WebGL viewer (JSON-ready)."""
         lo, hi, scale = self._layout()
         objs = []
+        ground, ink = _ground(self._options.get("background"))
+        # (on a dark ground points and lines glow: glow=0 to 2 says how much)
+        light = {"glow": 1} if ink == "#f6f4ff" else {}
+        glow = lambda p: light if p.options.get("glow") is None else {"glow": float(p.options["glow"])}
         for p in self._primitives:
             if isinstance(p, Mesh):
                 idx, pos, col, remap = [], [], [], {}
@@ -645,6 +660,10 @@ class Graphics3d:
                      "opacity": float(p.options.get("opacity", 1))}
                 if p.options.get("flat"):
                     o["flat"] = True
+                if p.options.get("lit") is False:
+                    o["lit"] = False
+                if p.options.get("offset"):
+                    o["offset"] = True
                 if col:
                     o["colors"] = col
                 objs.append(o)
@@ -652,21 +671,42 @@ class Graphics3d:
                 pos = _segments(p.pts, 5, _r)
                 if pos is None:
                     pos = _segments_py(p.pts, _r)
-                objs.append({"type": "lines", "pos": pos, "color": _hex(p.color()),
-                             "width": float(p.options.get("thickness", 1.5))})
+                o = {"type": "lines", "pos": pos, "color": _hex(p.color()),
+                     "width": float(p.options.get("thickness", 1.5)), **glow(p)}
+                if float(p.options.get("opacity", 1)) != 1:
+                    o["opacity"] = float(p.options.get("opacity", 1))
+                objs.append(o)
             elif isinstance(p, Points3):
-                objs.append({"type": "points", "pos": _significant([v for q in p.pts for v in q], 5, _r),
-                             "color": _hex(p.color()), "size": float(p.options.get("size", 6))})
+                o = {"type": "points", "pos": _significant([v for q in p.pts for v in q], 5, _r),
+                     "color": _hex(p.color()), "size": float(p.options.get("size", 6)), **glow(p)}
+                if float(p.options.get("opacity", 1)) != 1:
+                    o["opacity"] = float(p.options.get("opacity", 1))
+                objs.append(o)
             elif isinstance(p, Text3):
                 objs.append({"type": "text", "pos": [_r(v) for v in p.pos], "text": p.string,
                              "color": _hex(p.color()) if p.options.get("color") else None})
+            elif hasattr(p, "_object"):  # (sagebrush.world: a solid or a sheet from a formula)
+                objs.append(p._object())
+        # (sagebrush.world's handles of the @interact that shows this)
+        hands, values = getattr(sys.modules.get("_interact"), "_hands", ()), {}
+        if hands:
+            used = {t[1:] for p in objs if "f" in p for t in p["f"] if isinstance(t, str) and t[0] == "$"}
+            for name, c in hands:
+                objs.append(c._object(name, used))
+                values.update(zip(objs[-1].get("names", ()), c._where()))
         o = self._options
         labels = o.get("axes_labels") or ["x", "y", "z"]
-        return {"version": 1, "lo": list(lo), "hi": list(hi), "scale": scale, "objects": objs,
-                "frame": bool(o.get("frame", True)), "axes": bool(o.get("axes", False)),
-                "labels": [str(s) for s in labels], "title": o.get("title"),
-                "azimuth": float(o.get("azimuth", -60)), "elevation": float(o.get("elevation", 25)),
-                "description": self.description()}
+        d = {"version": 1, "lo": list(lo), "hi": list(hi), "scale": scale, "objects": objs,
+             **({"values": values} if values else {}), **({"background": ground, "ink": ink} if ground else {}), **({} if o.get("alive", True) else {"alive": False}),
+             "frame": bool(o.get("frame", True)), "axes": bool(o.get("axes", False)),
+             "labels": [str(s) for s in labels], "title": o.get("title"),
+             "azimuth": float(o.get("azimuth", -60)), "elevation": float(o.get("elevation", 25)),
+             "description": self.description()}
+        if float(o.get("zoom", 1)) != 1:
+            d["zoom"] = float(o.get("zoom", 1))
+        if o.get("projection", "perspective") != "perspective":
+            d["projection"] = o.get("projection", "perspective")
+        return d
 
     def description(self):
         """A text description of the scene (for screen readers and AI agents).
@@ -1207,13 +1247,19 @@ def _render_svg(g, edges=None):
     top = 28 if title else 0
     m = 46
     k = min((W - 2 * m) / ((max(xs) - min(xs)) or 1), (H - top - 2 * m) / ((max(ys) - min(ys)) or 1))
+    k *= float(o.get("zoom", 1))
     cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
 
     def proj(d):
         return (W / 2 + (_dot(d, u) - cx) * k, top + (H - top) / 2 - (_dot(d, w) - cy) * k, _dot(d, e))
 
     items = []  # (depth, svg)
-    for i_, p in enumerate(g._primitives):
+    # (a solid from a formula as a mesh, after the rest, so that edges' numbers stay)
+    prims = [p for p in g._primitives]
+    for p in g._primitives:
+        if hasattr(p, "_picture"):
+            prims.extend(p._picture())
+    for i_, p in enumerate(prims):
         if isinstance(p, Mesh):
             base = p.color()
             op = float(p.options.get("opacity", 1))
@@ -1258,8 +1304,10 @@ def _render_svg(g, edges=None):
                 continue
             col = _hex(p.color())
             th = _fmt(float(p.options.get("thickness", 1.5)) * 1.2)
+            op = float(p.options.get("opacity", 1))
             # (each point projected and written once, when a segment first needs it: its depth and "x y")
-            end = '" stroke="%s" stroke-width="%s" stroke-linecap="round"/>' % (col, th)
+            end = '" stroke="%s" stroke-width="%s" stroke-linecap="round"%s/>' % (
+                col, th, ' stroke-opacity="%s"' % _fmt(op) if op < 1 else "")
             if type(p.pts) not in (list, tuple):
                 # (a sequence of its own kind: its iteration and slicing, as the segments of the scene take them)
                 for a_, b_ in zip(p.pts, p.pts[1:]):
@@ -1283,9 +1331,11 @@ def _render_svg(g, edges=None):
         elif isinstance(p, Points3):
             col = _hex(p.color())
             r = _fmt(math.sqrt(float(p.options.get("size", 6))) * 1.2)
+            op = float(p.options.get("opacity", 1))
             for q in p.pts:
                 pq = proj(disp(q))
-                items.append((pq[2] + 1e-5, '<circle cx="%s" cy="%s" r="%s" fill="%s"/>' % (_f1(pq[0]), _f1(pq[1]), r, col)))
+                items.append((pq[2] + 1e-5, '<circle cx="%s" cy="%s" r="%s" fill="%s"%s/>' % (
+                    _f1(pq[0]), _f1(pq[1]), r, col, ' fill-opacity="%s"' % _fmt(op) if op < 1 else "")))
         elif isinstance(p, Text3):
             pq = proj(disp(p.pos))
             fill = ' fill="%s"' % _hex(p.color()) if p.options.get("color") else ""
@@ -1301,6 +1351,10 @@ def _render_svg(g, edges=None):
            'class="sb-plot sb-plot3d"><title>%s</title>' % (_fmt(W), _fmt(H), _fmt(W), _fmt(H), _esc(desc), _esc(desc))]
     if title:
         out.append('<text x="%s" y="20" text-anchor="middle" font-size="15" font-weight="600">%s</text>' % (_fmt(W / 2), _esc(title)))
+    ground, ink = _ground(o.get("background"))
+    if ground:
+        out[0] = out[0].replace('fill="currentColor"', 'fill="%s"' % ink, 1)
+        out.insert(1, '<rect width="%s" height="%s" fill="%s"/>' % (_fmt(W), _fmt(H), ground))
     out.append('<g fill="none" stroke-width="0.6" stroke-linejoin="round">')
     out.extend(s for _, s in items)
     out.append("</g>")
@@ -1517,6 +1571,10 @@ def _surface(verts, faces, p, gopts, what="surface", zcolor=None):
         colors = [_cmap_rgb((z - a) / (b - a) if (z is not None and b > a) else 0.5, name) for z in vals]
     o = {"color": color, "opacity": p.pop("opacity", p.pop("alpha", 1)), "what": what,
          "legend_label": p.pop("legend_label", None)}
+    if p.pop("lit", True) is False:
+        o["lit"] = False
+    if p.pop("offset", False):
+        o["offset"] = True
     mesh = p.pop("mesh", False)
     mesh_color = p.pop("mesh_color", "black")
     if mesh:
@@ -1827,7 +1885,8 @@ def point3d(v, size=5, **options):
     if pts and not isinstance(pts[0], (list, tuple)):
         pts = [pts]
     pts = [q for q in (_finite3(q) for q in pts) if q is not None]
-    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "size": float(size) * 1.5}
+    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "size": float(size) * 1.5,
+         "opacity": float(p.pop("opacity", p.pop("alpha", 1))), "glow": p.pop("glow", None)}
     return Graphics3d([Points3(pts, **o)], **gopts)
 
 
@@ -1841,7 +1900,8 @@ def line3d(points, thickness=1, **options):
     """
     gopts, p = _split(options)
     pts = [_finite3(q) for q in points]
-    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "thickness": float(thickness) * 1.5}
+    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "thickness": float(thickness) * 1.5,
+         "opacity": float(p.pop("opacity", p.pop("alpha", 1))), "glow": p.pop("glow", None)}
     return Graphics3d([Lines(pts, **o)], **gopts)
 
 
@@ -1988,6 +2048,10 @@ def _solid(V, radius, center, options, what):
     color = p.pop("color", p.pop("rgbcolor", "blue"))
     o = {"color": color, "opacity": float(p.pop("opacity", p.pop("alpha", 1))), "what": what, "flat": True,
          "legend_label": p.pop("legend_label", None)}
+    if p.pop("lit", True) is False:
+        o["lit"] = False
+    if p.pop("offset", False):
+        o["offset"] = True
     return Graphics3d([Mesh(verts, _hull_faces(V), None, **o)], **gopts)
 
 
