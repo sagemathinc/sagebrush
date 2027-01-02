@@ -3,15 +3,24 @@
 // (fid, writerId): a fresh writerId per editor instance, so two tabs never replace each other's draft.
 //   - localStorage, written synchronously on every edit (durable before anything else happens), for a draft of up
 //     to LS_CHARS characters;
-//   - a larger one in IndexedDB ("sagebrush-tex-drafts"), durable when its transaction completes (William: "Never
-//     prompt; accept that tiny risk for >2 MB files"). Moving between the two, the new store is written first, and
-//     only then is the other store's older record of the same writer removed.
-// A removal is conditional, checked at the time of the mutation: only this writer's record, and only if its gen is at
-// most the gen acknowledged, so an older acknowledgement never removes a newer draft.
+//   - and every one in IndexedDB ("sagebrush-tex-drafts"), durable when its transaction completes: the only store of a
+//     larger draft, and of one localStorage has no room for; and a browser that ends as a whole (a crash, the power gone)
+//     loses the last seconds of localStorage, not what was written here. One write of a draft at a time, its newest text next.
+// The record with the higher gen is the draft, whichever store has it. A removal is conditional, checked at the time of the
+// mutation: only this writer's record, and only if its gen is at most the gen acknowledged, so an older acknowledgement
+// never removes a newer draft. A removed draft leaves its gen in both stores, and none up to that is found again:
+//   - in localStorage ("over"), at once, till the database has let go of its record: for a page that ends in between;
+//   - in the database (OVER), with the removal: for a browser that ends as a whole, whose localStorage may have the draft
+//     again. It goes after a day, once localStorage has nothing of that writer.
 import type { Draft, DraftStore } from "./autosave";
 import { EDIT_MAX } from "./save";
 
 export const LS_PREFIX = "sb-tex-draft:";
+/** where the database has up to which gen a writer's drafts are over: as rows of this, which is no document's id, each for
+ *  "<fid>:<writerId>" */
+export const OVER = "over";
+const DAY = 86_400_000;
+type Over = { fid: typeof OVER; writerId: string; gen: number; t: number };
 /** characters (UTF-16 code units: 2 MiB) a draft may have in localStorage */
 export const LS_CHARS = 1 << 20;
 
@@ -24,11 +33,31 @@ export function draftOf(v: unknown, fid: string): Draft | null {
   return { fid: d.fid, writerId: d.writerId, gen: d.gen, path: d.path, baseRev: d.baseRev, text: d.text, t: d.t, ...(d.down ? { down: 1 as const } : {}) };
 }
 
+/** Up to which gen the drafts of this writer are over (the note above); 0: none is known to be. */
+export function overUpTo(ls: Storage, fid: string, w: string): number {
+  try { const g = Number(JSON.parse(ls.getItem(LS_PREFIX + fid + ":" + w) ?? "null")?.over); return g > 0 ? g : 0; } catch { return 0; }
+}
+
+/** What is found, of the drafts as they're in localStorage and in the database: of each writer of a document the latest, none that
+ *  is over (`over`: the gen the database says; a draft turned down at that very gen was marked after it). One that isn't in
+ *  localStorage as it is in the database had no room there, or the browser lost it: then nothing may be known of a removal
+ *  either, so it counts as turned down, and is asked about. */
+export function found(inLs: Draft[], inDb: Draft[], over: (d: Draft) => number): Draft[] {
+  const best = new Map<string, Draft>(), key = (d: Draft) => d.fid + ":" + d.writerId, here = new Set(inLs.map((d) => key(d) + ":" + d.gen));
+  for (const x of [...inLs, ...inDb]) {
+    const o = over(x), d: Draft = here.has(key(x) + ":" + x.gen) ? x : { ...x, down: 1 }, b = best.get(key(x));
+    if (x.gen > o || (x.gen === o && x.down)) if (!b || d.gen > b.gen || (d.gen === b.gen && d.down)) best.set(key(x), d);
+  }
+  return [...best.values()];
+}
+
 /** A fresh writer id: 128 random bits, hex. */
 export function newWriterId(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
   return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
+
+const IDBKeyRangeOf = (fid: string) => () => IDBKeyRange.bound([fid, ""], [fid, "\uffff"]);
 
 export function browserDrafts(ls: Storage = localStorage, idb: IDBFactory = indexedDB): DraftStore {
   let db: Promise<IDBDatabase> | null = null;
@@ -45,47 +74,95 @@ export function browserDrafts(ls: Storage = localStorage, idb: IDBFactory = inde
     t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error ?? new Error("aborted"));
   }));
   const lsKey = (fid: string, w: string) => LS_PREFIX + fid + ":" + w;
-  const dropLs = (fid: string, w: string, upTo: number) => {
-    const k = lsKey(fid, w), v = ls.getItem(k);
-    if (v === null) return;
-    let g = Infinity;
-    try { g = Number(JSON.parse(v)?.gen); } catch {}
-    if (!(g > upTo)) ls.removeItem(k);
+  const genOf = (v: string) => { try { const r = JSON.parse(v); return Number(r?.over ?? r?.gen); } catch { return Infinity; } };
+  const dropLs = (k: string, upTo: number) => { const v = ls.getItem(k); if (v !== null && !(genOf(v) > upTo)) ls.removeItem(k); };
+  // (shorter than the draft it replaces, so a full storage takes it too)
+  /** Whether localStorage says now that they're over (a newer draft there says so too). */
+  const endLs = (k: string, upTo: number): boolean => {
+    const v = ls.getItem(k), note = JSON.stringify({ over: upTo });
+    if (v !== null && genOf(v) > upTo) return true;
+    try { ls.setItem(k, note); return true; } catch {}
+    ls.removeItem(k);
+    try { ls.setItem(k, note); return true; } catch { return false; }
   };
+  const overs = IDBKeyRangeOf(OVER);
   const dropIdb = (fid: string, w: string, upTo: number) => tx<void>("readwrite", (st) => {
-    const g = st.get([fid, w]);
+    const g = st.get([fid, w]), o = st.getAll(overs());
     g.onsuccess = () => { const r = g.result as Draft | undefined; if (r && !(r.gen > upTo)) st.delete([fid, w]); };
+    o.onsuccess = () => {
+      const me = fid + ":" + w, l = o.result as Over[], now = Date.now();
+      if (!l.some((x) => x.writerId === me && x.gen >= upTo)) st.put({ fid: OVER, writerId: me, gen: upTo, t: now } satisfies Over);
+      for (const x of l) if (x.writerId !== me && !(now - x.t < DAY) && ls.getItem(LS_PREFIX + x.writerId) === null) st.delete([OVER, x.writerId]);
+    };
   });
+  // (removals that only the database will know of: there was no room for the note)
+  const ending = new Map<string, Promise<void>>();
+  const newer = (d: Draft, v: Draft | null | undefined) => !!d.down && !!v && v.gen > d.gen;
+  // (each draft's next text for the database, and its write under way)
+  const next = new Map<string, Draft>(), storing = new Map<string, Promise<void>>();
+  const store = (k: string, d: Draft): Promise<void> => {
+    next.set(k, d);
+    const now = storing.get(k);
+    if (now) return now;
+    const p = (async () => {
+      try {
+        for (let n; (n = next.get(k)); ) {
+          const x = n;
+          next.delete(k);
+          try { await tx<void>("readwrite", (st) => { const g = st.get([x.fid, x.writerId]); g.onsuccess = () => { if (!newer(x, g.result)) st.put(x); }; }); } catch (e) { if (!next.has(k)) throw e; }
+        }
+      } finally { storing.delete(k); }
+    })();
+    storing.set(k, p);
+    return p;
+  };
   return {
     put(d) {
-      const newer = (v: Draft | null | undefined) => !!d.down && !!v && v.gen > d.gen;
+      const k = lsKey(d.fid, d.writerId);
       if (d.text.length <= LS_CHARS) {
-        // (throws if the browser's storage is full: the saver's failed state)
-        const k = lsKey(d.fid, d.writerId);
-        if (d.down && newer(JSON.parse(ls.getItem(k) ?? "null"))) return true;
-        ls.setItem(k, JSON.stringify(d));
-        // (this writer's older, larger draft in IndexedDB: removed now that this one is durable)
-        void dropIdb(d.fid, d.writerId, d.gen - 1).catch(() => {});
+        const was = ls.getItem(k);
+        if (d.down && was !== null && genOf(was) > d.gen) return true;
+        let room = true;
+        try { ls.setItem(k, JSON.stringify(d)); } catch { room = false; }
+        const stored = store(k, d);
+        // (no room in either: the saver's failed state)
+        if (!room) return stored;
+        stored.catch(() => {});
         return true;
       }
-      return tx<void>("readwrite", (st) => { const g = st.get([d.fid, d.writerId]); g.onsuccess = () => { if (!newer(g.result)) st.put(d); }; }).then(() => dropLs(d.fid, d.writerId, d.gen - 1));
+      // (the smaller draft it replaces, in localStorage, goes once this one is durable)
+      return store(k, d).then(() => dropLs(k, d.gen - 1));
     },
     async drop(fid, w, upTo) {
-      dropLs(fid, w, upTo);
-      await dropIdb(fid, w, upTo).catch(() => {});
+      const k = lsKey(fid, w), n = next.get(k);
+      if (n && n.gen <= upTo) next.delete(k);
+      const noted = endLs(k, upTo);
+      // (after the write under way: the database takes them in their order)
+      const gone = () => { if (overUpTo(ls, fid, w)) dropLs(k, upTo); };
+      const p = dropIdb(fid, w, upTo).then(gone, (e) => open().then(() => { throw e; }, gone)); // (no database: nothing is in it)
+      if (!noted) { ending.set(k, p); const end = () => { if (ending.get(k) === p) ending.delete(k); }; p.then(end, end); }
+      await p.catch(() => {});
     },
+    ending: (fid, w) => ending.get(lsKey(fid, w)) ?? null,
     async all(fid) {
-      const out: Draft[] = [];
-      for (let i = 0; i < ls.length; i++) {
-        const k = ls.key(i);
-        if (!k || !k.startsWith(LS_PREFIX + fid + ":")) continue;
-        try { const d = draftOf(JSON.parse(ls.getItem(k) ?? "null"), fid); if (d) out.push(d); } catch {}
-      }
+      const out: Draft[] = [], look = () => {
+        for (let i = 0; i < ls.length; i++) {
+          const k = ls.key(i);
+          if (!k || !k.startsWith(LS_PREFIX + fid + ":")) continue;
+          try { const d = draftOf(JSON.parse(ls.getItem(k) ?? "null"), fid); if (d) out.push(d); } catch {}
+        }
+      };
+      // (before the database is read and after: one that another tab keeps or removes meanwhile is known of)
+      look();
+      const over = new Map<string, number>();
       const rows = await tx<Draft[]>("readonly", (st, ret) => {
+        const o = st.getAll(overs());
+        o.onsuccess = () => { for (const x of o.result as Over[]) over.set(x.writerId, x.gen); };
         const q = st.getAll(IDBKeyRange.bound([fid, ""], [fid, "￿"]));
         q.onsuccess = () => ret((q.result as unknown[]).map((v) => draftOf(v, fid)).filter((d): d is Draft => !!d));
       }).catch(() => [] as Draft[]);
-      return out.concat(rows);
+      look();
+      return found(out, rows, (d) => Math.max(overUpTo(ls, fid, d.writerId), over.get(fid + ":" + d.writerId) ?? 0));
     },
   };
 }
