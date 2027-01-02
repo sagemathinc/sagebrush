@@ -33,20 +33,27 @@ await hostPage("agents-whom", { ms: 5 }, async (K) => {
   const now = () => ev(`(() => {
     const q = (s) => document.querySelector(s), r = (e) => { const x = e.getBoundingClientRect(); return { l: x.left, r: x.right, t: x.top, b: x.bottom, w: x.width, h: x.height }; }, seen = (e) => !!e && e.checkVisibility() && r(e).w > 0;
     const who = q("#who"), n = who.querySelector("b"), s = who.querySelector("small"), line = q("#agent-opts .om-line"), send = q("#send"), box = q(".composer"), row = q(".composer .row");
-    return { words: who.textContent, name: n?.textContent, nameCut: !!n && n.scrollWidth > n.clientWidth, first: !!n && who.children[1] === n && (!seen(s) || r(n).l < r(s).l), computer: seen(s) ? r(s).w : 0, inTop: r(who).l >= r(q("main > .top")).l && r(who).r <= r(q("main > .top")).r + .5,
+    // (the letters of the computer that are drawn: those whole inside its box, before the "…" where it's cut)
+    const drawn = (e) => { if (!seen(e)) return ""; const c = getComputedStyle(e), cut = e.scrollWidth > e.clientWidth, g = document.createElement("canvas").getContext("2d"); g.font = c.font; const end = r(e).r - (cut && c.textOverflow === "ellipsis" ? g.measureText("…").width : 0) + .5, W = document.createTreeWalker(e, 4); let out = ""; for (let n; (n = W.nextNode()); ) for (let i = 0; i < n.data.length; i++) { const R = document.createRange(); R.setStart(n, i); R.setEnd(n, i + 1); const b = R.getClientRects()[0]; if (b && b.right <= end) out += n.data[i]; } return out.trim(); };
+    return { words: who.textContent, letters: drawn(s), nameW: n?.clientWidth, name: n?.textContent, nameCut: !!n && n.scrollWidth > n.clientWidth, needs: n?.scrollWidth, first: !!n && who.children[1] === n && (!seen(s) || r(n).l < r(s).l), computer: seen(s) ? r(s).w : 0, inTop: r(who).l >= r(q("main > .top")).l && r(who).r <= r(q("main > .top")).r + .5,
       size: parseFloat(getComputedStyle(n ?? who).fontSize), line: line && line.innerText.trim(), says: line?.getAttribute("aria-label"), inBox: r(line).l >= r(box).l && r(line).r <= r(box).r && r(line).b <= r(box).b, before: r(line).r <= r(send).l + .5 && r(line).w >= 14, oneRow: r(send).t < r(q("#attach-add")).b && r(line).t < r(send).b && r(line).b > r(send).t, under: r(box).b, wrap: r(q(".composer-wrap")).b, hint: q("#editor [data-placeholder]")?.dataset.placeholder ?? "" };
   })()`);
 
-  for (const [w, touch] of [[1280], [1000], [600], [390, true], [320, true], [223, true]]) {
+  // (on a phone, 361 to 480 px, a name has what it needs up to 6.5em, 104 px: this one is whole but in a wide font. Its
+  //  computer stands there without "on", and what is drawn of it, not only what the text says, tells two computers apart)
+  //  (at 320 px it may be cut only once its computer has given it all its room)
+  const phone = (w) => w > 360 && w < 481, starts = (x, host) => x.letters.length > 0 && host.startsWith(x.letters);
+  for (const [w, touch] of [[1280], [1000], [600], [390, true], [375, true], [320, true], [223, true]]) {
     await size(w, 800, 1, touch); await go(a);
     const x = await now();
-    ok(`WH-name-${w}`, x.first && x.name === "@sagebrush" && (w < 281 || !x.nameCut) && (w < 361 || x.computer >= 14) && x.inTop && x.size >= 16 && !/Opus|Claude|high/.test(x.words), `${w} px: the agent's name first and whole, its computer after it, and nothing of what it runs on`, x);
+    ok(`WH-name-${w}`, x.first && x.name === "@sagebrush" && (w < 281 || (phone(w) ? x.nameW >= Math.min(x.needs, 104) - 1 : !x.nameCut || (w < 361 && x.computer === 0))) && (w < 361 || x.computer >= 14) && x.inTop && x.size >= 16 && !/Opus|Claude|high/.test(x.words), `${w} px: the agent's name first and whole, its computer after it, and nothing of what it runs on`, x);
     ok(`WH-model-${w}`, x.inBox && x.before && x.oneRow && /Opus 5\.6, high/.test(x.says) && (w < 600 || /^Opus 5\.6 · high$/.test(x.line)), "…the model and its level in the message box, before Send, on its row", x);
     ok(`WH-line-${w}`, x.wrap - x.under < 20, "…and no line under the box", x);
     await go(long); const y = await now();
-    ok(`WH-long-${w}`, y.first && y.name === `@${LONG}` && (w < 361 || y.computer >= 30) && y.inTop, "a long name: cut where it has to be, and its computer still there", y);
+    ok(`WH-long-${w}`, y.first && y.name === `@${LONG}` && (w < 361 || (phone(w) ? starts(y, "hub") : y.computer >= 30)) && y.inTop, "a long name: cut where it has to be, and its computer still there", y);
     await go(bare); const z = await now();
-    ok(`WH-bare-${w}`, z.first && z.name === "Elliptic curves over number fields" && (w < 361 || z.computer >= 30) && z.inTop, "one without a name: its chat's title, then the computer", z);
+    ok(`WH-bare-${w}`, z.first && z.name === "Elliptic curves over number fields" && (w < 361 || (phone(w) ? starts(z, "hub") : z.computer >= 30)) && z.inTop, "one without a name: its chat's title, then the computer", z);
+    if (phone(w)) { await go(b); const o = await now(); ok(`WH-two-${w}`, starts(x, "hub") && starts(o, "sagebrush-dev") && o.letters !== x.letters && o.nameW >= Math.min(o.needs, 104) - 1, "two agents of one name: what is drawn of their computers tells them apart", { hub: x.letters, other: o.letters, x, o }); }
   }
 
   // (a name and its computer are of two sizes on one line: in some fonts that is a pixel more than the line)

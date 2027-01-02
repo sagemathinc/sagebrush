@@ -152,6 +152,8 @@ try {
     const read = async () => (await send("Accessibility.queryAXTree", { objectId: (await send("Runtime.evaluate", { expression: `document.querySelector("nav.side")` })).result.objectId, role: "button" })).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
     await ev(`(document.activeElement?.blur(), true)`);
     const shut = await takes(), shutRead = await read();
+    const more = await ev(`document.querySelector("#chat-more")?.checkVisibility() ?? null`);
+    ok(`S-more-${ui.slice(0, 7)}-${width}`, more === (ui !== "classic" && width <= 480), `at ${width} px the header's “…” is there only on a phone's new page`, more);
     await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`);
     await sleep(400);
     const open = await takes(), openRead = await read(), x = await ev(`document.querySelector("nav.side").getBoundingClientRect().x`);

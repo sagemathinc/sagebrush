@@ -36,19 +36,39 @@ await rig("agents-bookmarks", async (K) => {
   const apart = await P.ev(`[".user", ".turn"].map((q) => { const l = [...document.querySelectorAll("#log " + q + " > .copy-msg")].map((b) => b.getBoundingClientRect()).sort((a, b) => a.left - b.left); return l.length >= 3 && l.every((r, i) => !i || r.left >= l[i - 1].right - 0.5) && l[0].left >= 0; })`);
   ok(apart.every(Boolean), "beside Copy link and Copy, over neither", apart);
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  // (on a phone they're in the message's own "…", at a finger's size; a bookmark that's there stays in sight beside it)
+  const tap = async (e) => { const p = await P.ev(`(() => { const r = (${e}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`); await P.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] }); await P.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(300); };
+  const MENU = `[...document.querySelectorAll("#chat-more-menu button")]`, dots = (q) => `document.querySelector("#log ${q} > .msg-more")`;
+  // (each message's "…": whole in the window, over neither its words nor its name, and what a finger there presses)
+  const more = () => P.ev(`[".user", ".turn"].map((q) => { const row = document.querySelector("#log " + q + ":has(> .copy-msg)"), b = row.querySelector(":scope > .msg-more"); b?.scrollIntoView({ block: "center" }); const r = b?.getBoundingClientRect();
+    if (!r) return null;
+    const words = []; const all = document.createTreeWalker(row, NodeFilter.SHOW_TEXT); for (let n; (n = all.nextNode());) { if (!n.data.trim() || !n.parentElement.checkVisibility()) continue; const x = document.createRange(); x.selectNodeContents(n); words.push(...[...x.getClientRects()].filter((c) => c.width > 2 && c.height > 2)); }
+    return { one: row.querySelectorAll(":scope > .msg-more").length, size: [r.width, r.height], in: r.left >= 0 && r.right <= innerWidth, over: words.filter((c) => c.left < r.right - 0.5 && r.left < c.right - 0.5 && c.top < r.bottom - 0.5 && r.top < c.bottom - 0.5).length, words: words.length, hit: b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)), loose: [...row.querySelectorAll(":scope > .copy-msg")].filter((x) => x.checkVisibility()).length }; })`);
+  const fits = (l) => l.every((x) => x && x.one === 1 && x.size.every((n) => n >= 43.5) && x.in && !x.over && x.words > 0 && x.hit && !x.loose);
+  const menuRows = () => P.ev(`${MENU}.map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, w: r.width, h: r.height, in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, cut: b.scrollWidth > b.clientWidth + 1, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b, top: r.top, bottom: r.bottom }; })`);
+  const whole = (l, all) => all.every((t) => l.some((x) => x.t === t)) && l.every((x, i) => x.w >= 36 && x.h >= 36 && x.in && !x.cut && x.hit && (!i || x.top >= l[i - 1].bottom - 0.5));
+  const ALL = ["Copy", "Copy link", "Bookmark"];
   for (const [w, h] of [[320, 568], [390, 844]]) {
     await K.size(w, h, true); await sleep(200);
-    const boxes = await P.ev(`[".user", ".turn"].map((q) => [...document.querySelectorAll("#log " + q + " > .copy-msg")].map((b) => {
-      const r = b.getBoundingClientRect(); return [r.left, r.right, r.width, r.height];
-    }).sort((a, b) => a[0] - b[0]))`);
-    ok(boxes.every((row) => row.length >= 3 && row.every(([l, r, width, height], i) => width >= 36 && height >= 36 && r <= w && l >= (i ? row[i - 1][1] + 2 : 0))), `At ${w} px by touch, the message and answer buttons are at least 36 px across and apart`, boxes);
-    await K.shot(`messages-${w}`);
-    // (a browser that draws no letters smaller than 16 px: the buttons' and the name's)
-    await P.ev(`(document.head.append(Object.assign(document.createElement("style"), { id: "large", textContent: "#log :is(.copy-msg, .who, .who *) { font-size: 16px !important; }" })), true)`); await sleep(100);
-    const large = await P.ev(`[".user", ".turn"].map((q) => { const row = document.querySelector("#log " + q + ":has(> .copy-msg)"), all = [...row.querySelectorAll(":scope > .copy-msg")]; return { cut: all.some((b) => b.scrollWidth > b.clientWidth + 1),
-      at: all.map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right]; }).sort((a, b) => a[0] - b[0]), name: Math.max(0, ...[...row.querySelectorAll(":scope > .who > *")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().top < all[0].getBoundingClientRect().bottom).map((e) => e.getBoundingClientRect().right)) }; })`);
-    ok(large.every((r) => r.at.length >= 3 && !r.cut && r.name <= r.at[0][0] && r.at.every(([l, right], i) => right <= w && l >= (i ? r.at[i - 1][1] + 2 : 0))), `…also with letters of 16 px at least at ${w} px: none over another, nor over the name`, large);
-    await K.shot(`messages-large-${w}`); await P.ev(`(document.querySelector("#large").remove(), true)`);
+    for (const large of [false, true]) {
+      // (a browser that draws no letters smaller than 16 px: the buttons' and the name's)
+      if (large) { await P.ev(`(document.head.append(Object.assign(document.createElement("style"), { id: "large", textContent: "#log :is(.copy-msg, .msg-more, .who, .who *), #chat-more-menu * { font-size: 16px !important; }" })), true)`); await sleep(100); }
+      const at = await more(), menus = {};
+      for (const q of [".user", ".turn"]) {
+        await P.ev(`(${dots(q)}.scrollIntoView({ block: "center" }), true)`); await tap(dots(q)); menus[q] = await menuRows();
+        if (q === ".turn") await K.shot(`messages-${large ? "large-" : ""}${w}`);
+        await tap(dots(q)); // (the same press shuts it)
+      }
+      const open = await P.ev(`${MENU}.length`);
+      ok(fits(at) && [".user", ".turn"].every((q) => whole(menus[q], ALL)) && !open, large ? `…also with letters of 16 px at least at ${w} px: none over another, nor over the name` : `At ${w} px by touch, the message's and the answer's “…” is 44 px across, and each button in it at least 36 px and apart`, { open, at: fits(at) || at, menus: Object.values(menus).map((l) => whole(l, ALL) || l.map((x) => [x.t, Math.round(x.top), Math.round(x.bottom), x.in, x.cut, x.hit].join())) });
+    }
+    await P.ev(`(document.querySelector("#large").remove(), true)`);
+    // (a bookmark made by a finger, seen on the message, and taken off again by one)
+    const there = () => marks().filter((m) => m.rec.data && !m.rec.data.gone); // (one taken off is kept as gone)
+    const shown = `(() => { const b = document.querySelector(${js(T)}); return b.checkVisibility() && b.getAttribute("aria-pressed") === "true"; })()`, pick = async (re) => { await tap(dots(".turn")); await tap(`${MENU}.find((b) => ${re}.test(b.textContent))`); };
+    await pick(/^Bookmark$/); const on = await seen(shown), kept = await until(() => there().length === 1, 15_000); await K.shot(`marked-${w}`);
+    await pick(/ookmark/); const gone = await seen(`!document.querySelector(${js(T)}).checkVisibility()`), none = await until(() => there().length === 0, 15_000);
+    ok(on && !!kept && gone && !!none, `At ${w} px by touch, Bookmark in an answer's “…” bookmarks it, which shows there, and takes the bookmark off again`, { on, kept: !!kept, gone, none: !!none, left: there().length });
   }
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: false }); await K.size(1500, 900); await sleep(250);
   await click(T);
