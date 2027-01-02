@@ -70,10 +70,10 @@ fn f4_a_degree_too_large_to_hold_densely() {
     let e = parse("x^9223372036854775807 + 1");
     assert!(matches!(catch(|| sagebrush_sym::poly::coeffs(&e, "x")), Err(SymError::Memory(_))));
     // (the degree is sparse)
-    assert_eq!(sagebrush_sym::poly::degree(&e, "x"), 9223372036854775807);
+    assert_eq!(sagebrush_sym::poly::degree(&e, "x"), Ok(9223372036854775807));
     // (controls)
     let q = parse("3*x^2 + 2*x + 1");
     assert_eq!(sagebrush_sym::poly::coeffs(&q, "x").unwrap().len(), 3);
-    assert_eq!(sagebrush_sym::poly::degree(&parse("0"), "x"), -1);
+    assert_eq!(sagebrush_sym::poly::degree(&parse("0"), "x"), Ok(-1));
     assert_eq!(int("sin(2*x + 1)").ok().flatten().as_deref(), Some("-1/2*cos(2*x + 1)"));
 }

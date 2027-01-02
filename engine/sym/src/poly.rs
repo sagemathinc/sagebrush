@@ -2,7 +2,7 @@
 //! symbolic coefficients), degrees, and rational univariate polynomials
 //! for factoring and gcds.
 
-use crate::err::value_error;
+use crate::err::{SymError, R};
 use crate::expand::expand;
 use crate::expr::*;
 use crate::num::Q;
@@ -80,20 +80,26 @@ pub fn coeffs(e: &Expr, x: &str) -> Option<Vec<Expr>> {
     Some(c)
 }
 
+/// "e is not a polynomial in x", as a value: the library asks this of an expression as a question, and an error thrown
+/// costs WebAssembly its instance.
+fn not_polynomial(e: &Expr, x: &str) -> SymError {
+    SymError::Value(format!("{} is not a polynomial in {}", crate::to_string(e), x))
+}
+
 /// Sage's degree(x): the largest power of x.
-pub fn degree(e: &Expr, x: &str) -> i64 {
+pub fn degree(e: &Expr, x: &str) -> R<i64> {
     // (sparse: the degree of x^(2^62) needs no dense list)
     match sparse_coeffs(e, x) {
-        Some(c) => c.keys().next_back().copied().unwrap_or(-1),
-        None => value_error(format!("{} is not a polynomial in {}", crate::to_string(e), x)),
+        Some(c) => Ok(c.keys().next_back().copied().unwrap_or(-1)),
+        None => Err(not_polynomial(e, x)),
     }
 }
 
 /// Sage's coefficient(x, n).
-pub fn coefficient(e: &Expr, x: &str, n: i64) -> Expr {
+pub fn coefficient(e: &Expr, x: &str, n: i64) -> R<Expr> {
     match coeffs(e, x) {
-        Some(c) => c.get(n as usize).cloned().unwrap_or_else(zero),
-        None => value_error(format!("{} is not a polynomial in {}", crate::to_string(e), x)),
+        Some(c) => Ok(c.get(n as usize).cloned().unwrap_or_else(zero)),
+        None => Err(not_polynomial(e, x)),
     }
 }
 

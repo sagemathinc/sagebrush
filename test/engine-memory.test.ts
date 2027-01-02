@@ -5,6 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const heap = require("../src/runtime/heap");
 const np = require("../src/runtime/numpy");
@@ -92,3 +94,116 @@ test("an engine call whose request or reply the computer can't give the memory f
   // (the native engine's own refusal, engine/node/src/spare.rs)
   assert.deepEqual(kind(new Error("no_memory: the computer couldn't give the memory needed")), ["MemoryError", "the computer couldn't give the memory needed"]);
 });
+
+// (the WebAssembly engine: its module with a maximum of its own stands in for a computer that gives no more memory)
+test("memory the WebAssembly engine isn't given: a MemoryError with the size asked for, from every kind of call; the object and the session go on", { skip: process.env.SAGEBRUSH_ENGINE === "native" && "the WebAssembly engine's" }, () => {
+  const { R, execModule, libDir } = require("../src/compile");
+  R.importModule("sys").path.push(libDir());
+  const G = require("../src/runtime/engine");
+  const { str } = require("../src/runtime/format");
+  const H = G.retireTest;
+  const whole = new Uint8Array(readFileSync(join(__dirname, "../../wasm/sagebrush-engine.wasm")));
+  const pages = firstPages(whole);
+  const kind = (f: () => unknown) => {
+    try {
+      f();
+      return "an answer";
+    } catch (e) {
+      const exc = R.toPyExc(e);
+      return `${R.typeOf(exc).$name}: ${str(exc)}`;
+    }
+  };
+  const SAYS = /^MemoryError: the computer couldn't give the memory needed \((\d+) more bytes were asked for\)$/;
+  // (the size in the sentence, of a call that has to end so)
+  const asked = (what: string, f: () => unknown) => {
+    const said = kind(f), m = SAYS.exec(said);
+    assert.ok(m, `${what}: ${said}`);
+    return Number(m[1]);
+  };
+  const primes = (stop: number) => JSON.parse(G.engineCall(JSON.stringify({ fn: "primes", start: 0, stop }))).ok;
+  const goesOn = (what: string) => assert.deepEqual(primes(20), [2, 3, 5, 7, 11, 13, 17, 19], `${what}: the next call`);
+  const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const mp = (op: string, ...args: (string | Buffer)[]) => new Uint8Array(Buffer.concat([u32(op.length), Buffer.from(op), u32(args.length), ...args.flatMap((a) => [u32(a.length), Buffer.from(a as any)])]));
+  const N = 12 << 20;
+  try {
+    process.env.SAGEBRUSH_ENGINE ??= "wasm";
+    H.setModule(capped(whole, pages + 24));
+    H.retire();
+    goesOn("before");
+    // (a request larger than the room there is: the size is the request's own)
+    const long = JSON.stringify({ fn: "primes", start: 0, stop: 20, more: "a".repeat(N) });
+    assert.equal(asked("a JSON request", () => G.engineCall(long)), long.length);
+    goesOn("a JSON request");
+    assert.equal(asked("a symbolic request", () => G.symCall("a".repeat(N))), N);
+    goesOn("a symbolic request");
+    assert.equal(asked("a polynomial request", () => G.mpCall(new Uint8Array(N))), N);
+    goesOn("a polynomial request");
+    assert.equal(asked("a binary request", () => G.binCall(new Uint8Array(N))), N);
+    goesOn("a binary request");
+    assert.equal(asked("a binary request in pieces", () => G.binCallPieces([new Uint8Array(N - 5), new Uint8Array(5)])), N);
+    goesOn("a binary request in pieces");
+    // (a call that runs short while it computes)
+    assert.ok(asked("an expansion", () => G.symCall("expand\x1fP{A4{n1/1;}{s1:x}{s1:y}{s1:z}}{n40/1;}")) > 0);
+    goesOn("an expansion");
+    const poly = G.mpCall(mp("new", "2", Array.from({ length: 1000 }, (_, i) => `${1000 * i},0:1`).join(";"))).subarray(10);
+    const other = G.mpCall(mp("new", "2", Array.from({ length: 1000 }, (_, i) => `${i},0:1`).join(";"))).subarray(10);
+    assert.ok(asked("a product", () => G.mpCall(mp("mul", Buffer.from(poly), Buffer.from(other)))) > 0);
+    goesOn("a product");
+    // (what a person has: the variable is as it was, and the same line works once there is memory)
+    execModule(`from sage.all import *
+x, y, z = var('x y z')
+e = (x + y + z + 1)**24
+try:
+    e.expand(); said = 'an answer'
+except Exception as err:
+    said = type(err).__name__ + ': ' + str(err)
+still = str(e)
+def again():
+    return int(e.expand().number_of_operands())
+`, "<short>", "__main__");
+    const main = R.importModule("sys").modules;
+    const get = (name: string) => R.getattr(R.getitem(main, "__main__"), name);
+    assert.match(get("said"), SAYS);
+    assert.equal(get("still"), "(x + y + z + 1)^24");
+    H.setModule(null);
+    H.retire();
+    // (the monomials of degree at most 24 in three variables)
+    assert.equal(Number(R.callObj(get("again"), [])), (27 * 26 * 25) / 6);
+    // (a module that can't even be set up)
+    H.setModule(capped(whole, pages));
+    H.retire();
+    assert.ok(asked("a new instance", () => primes(20)) > 0);
+  } finally {
+    H.reset();
+    H.setModule(null);
+  }
+  goesOn("the real module again");
+});
+
+/** The section with this id of a WebAssembly module: where it starts, where its body starts, where it ends. */
+function section(b: Uint8Array, id: number): [number, number, number] {
+  let i = 8;
+  while (i < b.length) {
+    const at = i, k = b[i++];
+    let n = 0, f = 1, x: number;
+    do { x = b[i++]; n += (x & 127) * f; f *= 128; } while (x & 128);
+    if (k === id) return [at, i, i + n];
+    i += n;
+  }
+  throw new Error(`no section ${id}`);
+}
+const uleb = (n: number): number[] => (n < 128 ? [n] : [(n & 127) | 128, ...uleb(Math.floor(n / 128))]);
+/** The pages the module's one memory starts with (it declares no maximum). */
+function firstPages(b: Uint8Array): number {
+  const [, at] = section(b, 5);
+  assert.deepEqual([b[at], b[at + 1]], [1, 0], "one memory, no maximum");
+  let n = 0, f = 1, i = at + 2, x: number;
+  do { x = b[i++]; n += (x & 127) * f; f *= 128; } while (x & 128);
+  return n;
+}
+/** The module with a maximum of `most` pages: a grow past it is refused, as by a computer that has no more. */
+function capped(b: Uint8Array, most: number): Uint8Array {
+  const [at, , end] = section(b, 5);
+  const body = [1, 1, ...uleb(firstPages(b)), ...uleb(most)];
+  return new Uint8Array(Buffer.concat([b.subarray(0, at), Buffer.from([5, ...uleb(body.length), ...body]), b.subarray(end)]));
+}

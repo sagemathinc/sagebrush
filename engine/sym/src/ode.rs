@@ -7,7 +7,7 @@
 //! implicit ones (an equation) for separable and exact equations.
 
 use crate::diff::{depends, diff};
-use crate::err::{not_implemented, value_error};
+use crate::err::{throw, SymError, R};
 use crate::expand::expand;
 use crate::expr::*;
 use crate::integrate::integrate;
@@ -24,6 +24,11 @@ const Y2: &str = "__ode_y2";
 /// renamed for the computation, and a generated constant that would
 /// coincide with it gets another name (_C1, ...): no capture.
 pub fn desolve(de: &Expr, y: &str, x: &str, ics: &[Expr]) -> Expr {
+    try_desolve(de, y, x, ics).unwrap_or_else(|e| throw(e))
+}
+
+/// [`desolve`], an equation that can't be solved an Err rather than a thrown error.
+pub fn try_desolve(de: &Expr, y: &str, x: &str, ics: &[Expr]) -> R<Expr> {
     let reserved = |s: &str| s.starts_with("__ode") || s == "_C" || s == "_K1" || s == "_K2";
     let mut names = free_symbols(de);
     for e in ics {
@@ -45,7 +50,7 @@ pub fn desolve(de: &Expr, y: &str, x: &str, ics: &[Expr]) -> Expr {
     }
     let de2 = subs(de, &fwd);
     let ics2: Vec<Expr> = ics.iter().map(|e| subs(e, &fwd)).collect();
-    let sol = desolve_inner(&de2, y, x, &ics2);
+    let sol = desolve_inner(&de2, y, x, &ics2)?;
     // generated constants that coincide with a user's symbol: rename them
     let mut gen = vec![];
     for k in ["_C", "_K1", "_K2"] {
@@ -55,22 +60,30 @@ pub fn desolve(de: &Expr, y: &str, x: &str, ics: &[Expr]) -> Expr {
             gen.push((sym(k), sym(&t)));
         }
     }
-    subs(&subs(&sol, &gen), &back)
+    Ok(subs(&subs(&sol, &gen), &back))
 }
 
-fn desolve_inner(de: &Expr, y: &str, x: &str, ics: &[Expr]) -> Expr {
+fn value<T>(msg: &str) -> R<T> {
+    Err(SymError::Value(msg.into()))
+}
+
+fn not_yet<T>(msg: &str) -> R<T> {
+    Err(SymError::NotImplemented(msg.into()))
+}
+
+fn desolve_inner(de: &Expr, y: &str, x: &str, ics: &[Expr]) -> R<Expr> {
     let f = match &de.kind {
         Kind::Rel(Rel::Eq, a, b) => sub(a, b),
-        Kind::Rel(..) => value_error("desolve: an equation (==) is needed"),
+        Kind::Rel(..) => return value("desolve: an equation (==) is needed"),
         _ => de.clone(),
     };
     let (g, order) = to_symbols(&f, y, x);
     if depends_on_y_badly(&g, y) {
-        not_implemented("desolve: the function appears with other arguments");
+        return not_yet("desolve: the function appears with other arguments");
     }
     let yx = fun(Fun::User(y.into()), vec![sym(x)]);
     if order >= 1 && !ics.is_empty() && ics.len() != order + 1 {
-        value_error(if order == 1 { "desolve: ics must be [x0, y0]" } else { "desolve: ics must be [x0, y0, y'(x0)]" });
+        return value(if order == 1 { "desolve: ics must be [x0, y0]" } else { "desolve: ics must be [x0, y0, y'(x0)]" });
     }
     // y(x0) = y0 at an equilibrium (y' = G(x, y) with G(x, y0) = 0 for all
     // x): the constant y0, which separation (dividing by G's factor in y)
@@ -80,7 +93,7 @@ fn desolve_inner(de: &Expr, y: &str, x: &str, ics: &[Expr]) -> Expr {
             if cs.len() == 2 {
                 let at = |t: &Expr| simplify_full(&subs(t, &[(sym(Y0), ics[1].clone())]));
                 if at(&cs[0]).is_zero() && !at(&cs[1]).is_zero() && solves(&g, &ics[1], x) {
-                    return subs(&ics[1], &[(sym(Y0), yx)]);
+                    return Ok(subs(&ics[1], &[(sym(Y0), yx)]));
                 }
             }
         }
@@ -88,20 +101,20 @@ fn desolve_inner(de: &Expr, y: &str, x: &str, ics: &[Expr]) -> Expr {
     let sol = match order {
         1 => first_order(&g, x),
         2 => second_order(&g, x),
-        0 => value_error("desolve: no derivative of the function in the equation"),
-        _ => not_implemented("desolve: equations of order above 2"),
+        0 => return value("desolve: no derivative of the function in the equation"),
+        _ => return not_yet("desolve: equations of order above 2"),
     };
     let sol = match sol {
         Some(s) => s,
-        None => not_implemented("desolve: this type of equation is not supported yet"),
+        None => return not_yet("desolve: this type of equation is not supported yet"),
     };
-    let sol = if ics.is_empty() { sol } else { apply_ics(&sol, x, ics, order) };
+    let sol = if ics.is_empty() { sol } else { apply_ics(&sol, x, ics, order)? };
     // an explicit solution is checked by substituting it
     if !matches!(sol.kind, Kind::Rel(..)) && !solves(&g, &sol, x) {
-        not_implemented("desolve: no verified solution found");
+        return not_yet("desolve: no verified solution found");
     }
     // back to y(x)
-    subs(&sol, &[(sym(Y0), yx)])
+    Ok(subs(&sol, &[(sym(Y0), yx)]))
 }
 
 /// Whether y = sol satisfies g(x, y, y', y'') = 0 (symbolically, else
@@ -482,7 +495,8 @@ fn undetermined(a: &Expr, b: &Expr, c: &Expr, r: &Expr, x: &str) -> Option<Expr>
                 }
             }
         }
-        let sol = crate::solve::solve(&eqs, &names);
+        // (an error of solve's goes on: it isn't "no solution")
+        let sol = crate::solve::solve(&eqs, &names).unwrap_or_else(|e| throw(e));
         let sol = sol.first()?;
         let mut rules = vec![];
         for rel in sol {
@@ -538,43 +552,43 @@ fn cauchy_euler(a: &Expr, b: &Expr, c: &Expr, x: &str) -> Option<(Expr, Expr)> {
 
 // ------------------------------------------------------------------ initial conditions
 
-fn apply_ics(sol: &Expr, x: &str, ics: &[Expr], order: usize) -> Expr {
+fn apply_ics(sol: &Expr, x: &str, ics: &[Expr], order: usize) -> R<Expr> {
     let xs = sym(x);
     let y = sym(Y0);
     if order == 1 {
         if ics.len() < 2 {
-            value_error("desolve: ics must be [x0, y0]");
+            return value("desolve: ics must be [x0, y0]");
         }
         let (x0, y0) = (&ics[0], &ics[1]);
         let eq = match &sol.kind {
             Kind::Rel(Rel::Eq, l, r) => sub(&subs(l, &[(xs.clone(), x0.clone()), (y.clone(), y0.clone())]), &subs(r, &[(xs.clone(), x0.clone()), (y.clone(), y0.clone())])),
             _ => sub(&subs(sol, &[(xs.clone(), x0.clone())]), y0),
         };
-        let cv = solve_constant(&eq, "_C");
-        return simplify_constants(&subs(sol, &[(c(), cv)]));
+        let cv = solve_constant(&eq, "_C")?;
+        return Ok(simplify_constants(&subs(sol, &[(c(), cv)])));
     }
     if ics.len() < 3 {
-        value_error("desolve: ics must be [x0, y0, y'(x0)]");
+        return value("desolve: ics must be [x0, y0, y'(x0)]");
     }
     let (x0, y0, dy0) = (&ics[0], &ics[1], &ics[2]);
     let e1 = sub(&subs(sol, &[(xs.clone(), x0.clone())]), y0);
     let e2 = sub(&subs(&diff(sol, x), &[(xs.clone(), x0.clone())]), dy0);
-    let sols = crate::solve::solve(&[relation(Rel::Eq, &e1, &zero()), relation(Rel::Eq, &e2, &zero())], &["_K1".to_string(), "_K2".to_string()]);
-    let Some(s) = sols.first() else { value_error("desolve: the initial conditions cannot be met") };
+    let sols = crate::solve::solve(&[relation(Rel::Eq, &e1, &zero()), relation(Rel::Eq, &e2, &zero())], &["_K1".to_string(), "_K2".to_string()])?;
+    let Some(s) = sols.first() else { return value("desolve: the initial conditions cannot be met") };
     let mut rules = vec![];
     for r in s {
         if let Kind::Rel(Rel::Eq, l, v) = &r.kind {
             rules.push((l.clone(), v.clone()));
         }
     }
-    simplify_constants(&subs(sol, &rules))
+    Ok(simplify_constants(&subs(sol, &rules)))
 }
 
-fn solve_constant(eq: &Expr, name: &str) -> Expr {
+fn solve_constant(eq: &Expr, name: &str) -> R<Expr> {
     let s = crate::solve::solve1(&relation(Rel::Eq, eq, &zero()), name);
     match s.first().map(|r| &r.kind) {
-        Some(Kind::Rel(Rel::Eq, _, v)) => v.clone(),
-        _ => value_error("desolve: the initial condition cannot be met"),
+        Some(Kind::Rel(Rel::Eq, _, v)) => Ok(v.clone()),
+        _ => value("desolve: the initial condition cannot be met"),
     }
 }
 

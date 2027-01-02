@@ -2,7 +2,7 @@
 //! diff(f, x[, n]), expand(f), factor(f), taylor(f, x, a, n), limit(f, x=a),
 //! solve(eq, x), simplify(f), and the method forms (f).degree(x), ...
 
-use crate::err::{catch, value_error};
+use crate::err::{catch, throw, value_error};
 use crate::expr::*;
 use crate::parse::parse;
 use crate::print::to_string;
@@ -124,7 +124,7 @@ pub fn call_text(name: &str, args: &[String]) -> Option<String> {
                 }).collect();
                 return Some(format!("[{}]", shown.join(", ")));
             }
-            let sol = crate::solve::solve(&eqs, &vars);
+            let sol = crate::solve::solve(&eqs, &vars).unwrap_or_else(|e| throw(e));
             {
                 format!("[{}]", sol.iter().map(|s| list_str(s)).collect::<Vec<_>>().join(", "))
             }
@@ -218,11 +218,11 @@ pub fn method_call(e: &Expr, method: &str, args: &[String]) -> String {
         }
         "degree" => {
             let x = args.first().map(|a| a.clone()).unwrap_or_else(|| free_symbols(e).into_iter().next().unwrap_or("x".into()));
-            crate::poly::degree(e, &x).to_string()
+            crate::poly::degree(e, &x).unwrap_or_else(|e| throw(e)).to_string()
         }
         "coefficient" => {
             let n = args.get(1).map(|a| a.parse::<i64>().unwrap_or(1)).unwrap_or(1);
-            to_string(&crate::poly::coefficient(e, &args[0], n))
+            to_string(&crate::poly::coefficient(e, &args[0], n).unwrap_or_else(|e| throw(e)))
         }
         "factor" => to_string(&crate::simplify::factor(e)),
         "simplify" => to_string(e),

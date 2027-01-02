@@ -91,10 +91,12 @@ function numberProblem(v: unknown): string | null {
 
 // ---- the session Worker, behind a port (tests inject a scripted one that speaks the same messages)
 
-/** One Worker: post the session protocol's messages, interrupt runs up to an id, terminate. */
+/** One Worker: post the session protocol's messages, interrupt runs up to an id (none: the run in progress), terminate. */
 export interface WorkerHandle {
   post(m: any): void;
-  interrupt(upTo: number): void;
+  interrupt(upTo?: number): void;
+  /** An interrupt that came before the next message isn't for it: forgotten. */
+  calm?(): void;
   terminate(): void;
 }
 /** Starts Workers: each reports its messages and its exit (code, or the error) through the callbacks. */
@@ -106,22 +108,33 @@ export interface SessionPort {
  * the CLI's own, as notebook.ts resolves it; tests pass dist/src/cli.js, and `observe` to see each Worker's events.
  * The CLI passes neither: cases v3 L41w.) */
 export function workerPort(dir: string, entry: string = require.main?.filename ?? process.argv[1], observe?: (w: Worker) => void): SessionPort {
+  return threadPort({ sagebrushNotebook: { dir } }, entry, observe);
+}
+
+/** The same for any of this CLI's Workers, by its workerData (src/cli.ts): a notebook's, or the Jupyter kernel's. */
+export function threadPort(data: Record<string, unknown>, entry: string = require.main?.filename ?? process.argv[1], observe?: (w: Worker) => void): SessionPort {
   return {
     start(onMessage, onExit) {
-      const worker = new Worker(entry, { workerData: { sagebrushNotebook: { dir }, sagebrushLimits: sessionLimits() }, stdout: false, stderr: false });
+      const worker = new Worker(entry, { workerData: { ...data, sagebrushLimits: sessionLimits() }, stdout: false, stderr: false });
       observe?.(worker);
       let intr: Int32Array | null = null;
       let gone = false;
       worker.on("message", (m: any) => {
         if (m?.$intr) { intr = new Int32Array(m.$intr); delete m.$intr; }
+        // (the kernel's: kept here too, and only whether there are any is said on)
+        else if (m?.ready && m.interrupt instanceof SharedArrayBuffer) { intr = new Int32Array(m.interrupt); m.interrupt = true; }
         onMessage(m);
       });
       const exit = (why: string) => { if (!gone) { gone = true; onExit(why); } };
-      worker.on("error", (e: any) => exit(`error: ${String(e?.message ?? e).slice(0, 200)}`));
-      worker.on("exit", (code) => exit(`exit ${code}`));
+      // (an error can be told before the messages that came ahead of it, the exit only after them: so it's the exit that is said on)
+      let failed: string | null = null;
+      worker.on("error", (e: any) => { failed ??= `error: ${String(e?.message ?? e).slice(0, 200)}`; void worker.terminate(); });
+      worker.on("exit", (code) => exit(failed ?? `exit ${code}`));
       return {
         post: (m) => worker.postMessage(m),
-        interrupt: (upTo) => { if (intr) { Atomics.store(intr, 1, upTo); requestCtrlC(intr); } },
+        interrupt: (upTo) => { if (intr) { if (upTo !== undefined) Atomics.store(intr, 1, upTo); requestCtrlC(intr); } },
+        // (bit 0, Ctrl-C's; the other bits left)
+        calm: () => { if (intr) Atomics.and(intr, 0, ~1); },
         terminate: () => { gone = true; void worker.terminate(); },
       };
     },
@@ -134,6 +147,11 @@ export function workerPort(dir: string, entry: string = require.main?.filename ?
  * messages both ways (structured clones, the Worker's interrupt words kept in the child); terminate ends the child.
  * (`observe` sees each child, as workerPort's sees each Worker.) */
 export function processPort(dir: string, entry: string = require.main?.filename ?? process.argv[1], observe?: (c: ChildProcess) => void): SessionPort {
+  return hostPort(dir, null, entry, observe);
+}
+
+/** The same for any of this CLI's Workers (threadPort's `data`; null: the notebook's in `dir`). */
+export function hostPort(dir: string, data: Record<string, unknown> | null, entry: string = require.main?.filename ?? process.argv[1], observe?: (c: ChildProcess) => void): SessionPort {
   return {
     start(onMessage, onExit) {
       // (no SAGEBRUSH_LIMITS: the session limits are the first message, already read and selected here; the child
@@ -143,7 +161,7 @@ export function processPort(dir: string, entry: string = require.main?.filename 
       const child = fork(entry, [], { env, serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
       observe?.(child);
       // (first, the limits this gateway's Worker would have started with: the session host's Worker starts with them)
-      child.send({ $limits: sessionLimits() });
+      child.send({ $limits: sessionLimits(), ...(data ? { $data: data } : {}) });
       let gone = false;
       const exit = (why: string) => { if (!gone) { gone = true; onExit(why); } };
       child.on("message", (m: any) => {
@@ -155,7 +173,8 @@ export function processPort(dir: string, entry: string = require.main?.filename 
       const send = (m: any) => { if (!gone && child.connected) child.send(m); };
       return {
         post: (m) => send(m),
-        interrupt: (upTo) => send({ $interrupt: upTo }),
+        interrupt: (upTo) => send({ $interrupt: upTo ?? null }),
+        calm: () => send({ $calm: true }),
         terminate: () => { gone = true; child.kill("SIGKILL"); },
       };
     },
@@ -178,16 +197,17 @@ export function sessionHost(dir: string): void {
         return void send({ $exit: "error: malformed session limits" }, () => process.exit(1));
       }
       setSessionLimits(lim === null ? null : { text: lim.text, name: lim.name });
-      h = workerPort(dir).start(
-        (w) => send(w),
-        (why) => send({ $exit: why }, () => process.exit(0)),
-      );
+      const relay: [(w: any) => void, (why: string) => void] = [(w) => send(w), (why) => send({ $exit: why }, () => process.exit(0))];
+      if (m.$data && typeof m.$data === "object") return void (h = threadPort(m.$data).start(...relay));
+      h = workerPort(dir).start(...relay);
       return;
     }
-    if (m && typeof m === "object" && typeof m.$interrupt === "number") h.interrupt(m.$interrupt);
+    if (m && typeof m === "object" && (typeof m.$interrupt === "number" || m.$interrupt === null)) h.interrupt(m.$interrupt ?? undefined);
+    else if (m && typeof m === "object" && m.$calm === true) h.calm?.();
     else h.post(m);
   });
-  process.on("disconnect", () => process.exit(0));
+  // (the parent is gone: at once, also from inside a native call, whose thread process.exit would wait for)
+  process.on("disconnect", () => process.kill(process.pid, "SIGKILL"));
 }
 
 /** Whether this process's sessions run on the native engine, and so each in a process of its own: an addon given and
