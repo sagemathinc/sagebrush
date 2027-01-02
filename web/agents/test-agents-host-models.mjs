@@ -202,7 +202,7 @@ try {
   ok("O-key-let-go", await ev(`window.keyBox.value === "" && !window.keyBox.isConnected`), "the picker closed: no key left in its field");
   await shot("models-settings"); await wide();
   await button("Save");
-  ok("O-set", await seen(`!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "open" && H.chats.get(chat).meta.model === om && await has("#who", /Open model[^]*(Tiny|Agent 1B)/), "the chat is on it", [H.chats.get(chat).meta, await text("#who")]);
+  ok("O-set", await seen(`!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "open" && H.chats.get(chat).meta.model === om && await seen(`/Open model[^]*(Tiny|Agent 1B)/.test(document.querySelector("#who").title)`), "the chat is on it", [H.chats.get(chat).meta, await text("#who")]);
   await c1.call("chat.send", { conversation: chat, id: "m-open-0001", text: "What is 6 times 7?" });
   ok("O-answers", await has("#log", /Forty-two, says the model\./, 15000) && asked.at(-1)?.auth === `Bearer ${KEY}`, "it answers there, asked with that key", await text("#log"));
   const kept = await ev(`(async () => { const all = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.documentElement.outerHTML]; for (const d of await indexedDB.databases()) { const db = await new Promise((r) => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db) continue; for (const st of db.objectStoreNames) all.push(JSON.stringify(await new Promise((r) => { const q = db.transaction(st).objectStore(st).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); }))); db.close(); } return all.join().includes(${JSON.stringify(KEY)}); })()`);
@@ -396,7 +396,7 @@ try {
     // (another address that serves one of the same name, with a key of its own)
     const twin = H.models.add({ provider: "endpoint", base: `${OR0}/other`, model: "ep-7b", name: "Its twin", key: KEY }).id; await c1.call("chat.set", { conversation: chat, model: twin });
     await pick("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg select")`, 15000); await seen(`/Its twin/.test(document.querySelector("dialog.host-chat-dlg").textContent)`, 8000); await ev(`([...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === "Cancel").click(), true)`);
-    ok("O-two-same", twin !== ep && await seen(`!(${key}) && /Its twin/.test(document.querySelector("#who").textContent)`, 8000), "two endpoints with one model id: no other key is offered while the chat is on the one that didn't refuse", [twin, ep, await text("#who"), await ev(`${last}.innerText`)]);
+    ok("O-two-same", twin !== ep && await seen(`!(${key}) && /Its twin/.test(document.querySelector("#who").title)`, 8000), "two endpoints with one model id: no other key is offered while the chat is on the one that didn't refuse", [twin, ep, await text("#who"), await ev(`${last}.innerText`)]);
     await c1.call("chat.set", { conversation: chat, model: ep }); await seen(`!!(${key})`, 8000);
     await tryAgain(last, "key", "the-ep-key"); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
     const alone = await text(".om-dlg h2") === `Another key for ${NAME} on lab box` && await ev(`!document.querySelector(".om-dlg .om-url") && !document.querySelector(".om-dlg .om-list") && !document.querySelector(".om-dlg .om-tabs")`);
@@ -414,7 +414,7 @@ try {
     await button("Cancel");
     // (removed elsewhere, the page not told: the turn says it, and so do the header and its button)
     H.models.remove(ep); await c1.call("chat.send", { conversation: chat, id: "m-ep-0002", text: "and now?" });
-    ok("O-gone-elsewhere", await seen(`${last}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /Open model · model removed/), "a model removed elsewhere: its turn offers another one, with no visit to the settings", [await ev(`${last}?.innerText`), await text("#who")]);
+    ok("O-gone-elsewhere", await seen(`${last}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /: model removed$/) && await seen(`/Open model · model removed/.test(document.querySelector("#who").title)`), "a model removed elsewhere: its turn offers another one, with no visit to the settings", [await ev(`${last}?.innerText`), await text("#who")]);
     await c1.call("chat.set", { conversation: chat, model: om }); await seen(`!/model removed/.test(document.querySelector("#who").textContent)`, 8000);
   }
   // (the chat's own model removed elsewhere: Save changes nothing, and another is never put in its place)
@@ -427,7 +427,7 @@ try {
   await c1.call("chat.send", { conversation: chat, id: "m-gone-0001", text: "still there?" });
   const lastTurn = `[...document.querySelectorAll("#log .turn")].at(-1)`;
   // (the turn before it says the same: this message's, once the message is there, and its turn after it)
-  ok("O-gone-turn", await seen(`document.querySelector("#log").textContent.split("still there?").at(1)?.includes("Choose another model…") && ${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /Open model · model removed/), "its turn says so: another one can be chosen there, and the header names no id", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
+  ok("O-gone-turn", await seen(`document.querySelector("#log").textContent.split("still there?").at(1)?.includes("Choose another model…") && ${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /: model removed$/) && await seen(`/Open model · model removed/.test(document.querySelector("#who").title)`), "its turn says so: another one can be chosen there, and the header names no id", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
   // (its button pressed as another message comes behind it, which takes the button away: what it offers still comes)
   await ev(`(window.__was = ${lastTurn}.querySelector('[data-retry="same"]'), true)`);
   await c1.call("chat.send", { conversation: chat, id: "m-gone-0002", text: "one more" });
@@ -440,7 +440,7 @@ try {
   if (await ev(`!!document.querySelector("dialog.host-chat-dlg")`)) await button("Cancel");
   await tryAgain(lastTurn, "same", "the-other"); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(other)})`);
   await row("Model", other); await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
-  ok("O-gone-other", await seen(`${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Retry"`, 8000) && await has("#who", /other-7b/), "once one is, Retry gives it the message", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
+  ok("O-gone-other", await seen(`${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Retry"`, 8000) && await seen(`/other-7b/.test(document.querySelector("#who").title)`) && !/removed/.test(await text("#who")), "once one is, Retry gives it the message", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
   H.models.remove(other);
 
   // ---- an endpoint, on a host started strict; an older one
@@ -463,13 +463,13 @@ try {
   };
   await newThere(); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open"); await row("Model", local); await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
   await at0(far.id);
-  ok("O-next-new", await newThere() && await has("#who", /Open model[^]*local-7b/, 3000), "New chat: on the open model last chosen there", [await text("#who"), exceptions]);
-  ok("O-next-deleted", await deleted(far.id) && await has("#who", /Open model[^]*local-7b/, 3000), "the last chat there deleted: the new one in its place is on it too", [await text("#who"), exceptions]);
+  ok("O-next-new", await newThere() && await seen(`/Open model[^]*local-7b/.test(document.querySelector("#who").title)`, 3000), "New chat: on the open model last chosen there", [await text("#who"), exceptions]);
+  ok("O-next-deleted", await deleted(far.id) && await seen(`/Open model[^]*local-7b/.test(document.querySelector("#who").title)`, 3000), "the last chat there deleted: the new one in its place is on it too", [await text("#who"), exceptions]);
   H2.models.remove(local); await settings(); const goneThere = await has(S, /workshop doesn't have this model any more/); await button("Cancel");
   await at0(helper.id);
-  ok("O-next-new-gone", goneThere && await newThere() && await has("#who", /Claude/, 3000) && !/Open model/.test(await text("#who")), "that model removed there: New chat is Claude Code's", [await text("#who"), exceptions]);
+  ok("O-next-new-gone", goneThere && await newThere() && await seen(`/Claude/.test(document.querySelector("#who").title)`, 3000) && !/Open model/.test(await ev(`document.querySelector("#who").title`)), "that model removed there: New chat is Claude Code's", [await text("#who"), exceptions]);
   await at0(helper.id); const last2 = (await c2.call("chat.create", { agent: "claude", title: "the last one" })).result.conversation.id; await until(`!!document.querySelector('#threads [data-thread="${last2}"]')`);
-  ok("O-next-deleted-gone", await deleted(last2) && await has("#who", /Claude/, 3000) && !/Open model/.test(await text("#who")), "and so is the one in the place of the last chat deleted", [await text("#who"), exceptions]);
+  ok("O-next-deleted-gone", await deleted(last2) && await seen(`/Claude/.test(document.querySelector("#who").title)`, 3000) && !/Open model/.test(await ev(`document.querySelector("#who").title`)), "and so is the one in the place of the last chat deleted", [await text("#who"), exceptions]);
 
   before["models.list"] = () => ({ error: { code: -32601, message: "no method" } });
   await go(`${origin}/agents/?speed=20&n=older`); await until(`!!document.querySelector('#threads [data-thread="${helper.id}"]')`, 15000); await at0(helper.id); await settings(); await sleep(500);

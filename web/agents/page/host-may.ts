@@ -28,6 +28,9 @@ export function neverAsks(modes: Modes | undefined, mode: string | undefined): b
 /** The same choice the sheet shows, beside the model when this agent never asks. */
 export function showNoAsk(line: HTMLElement, chat: string, never: boolean, use: () => HostUse | null) {
   const was = line.parentElement?.querySelector<HTMLButtonElement>(".no-ask");
+  // (a phone's one row has only a dot on the model's sign for it: the sign's own name says it)
+  const name = (line.getAttribute("aria-label") ?? "").replace(/\. Doesn't ask first$/, "");
+  line.setAttribute("aria-label", never ? `${name}. Doesn't ask first` : name);
   if (!never) { was?.remove(); return; }
   const b = was ?? el("button", { type: "button", className: "no-ask", textContent: "Doesn't ask first", title: "What it may do" });
   b.setAttribute("aria-haspopup", "dialog");
@@ -35,7 +38,8 @@ export function showNoAsk(line: HTMLElement, chat: string, never: boolean, use: 
     const choices = use();
     if (choices) hostSheet(chat, choices, () => focusBack(() => (b.isConnected ? b : line), { preventScroll: true }));
   };
-  if (!was) line.after(b);
+  // (before the model, whose line ends at the row's right: that stays where it is when this comes)
+  if (!was) line.before(b);
 }
 /** The same in words. */
 export const modeWords = (m: Modes, mode: string | undefined) => partsOf(m, mode).map((c, i) => (c ? (i ? `${m.parts[i].label.toLowerCase()} ${c.label.toLowerCase()}` : c.label) : "?")).join(", ");

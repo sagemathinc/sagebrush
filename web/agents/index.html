@@ -153,7 +153,7 @@
   #threads .tmarks { flex: none; align-self: stretch; position: relative; width: 0; } #threads .tmarks > span { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; background: var(--side); } #threads .tmarks i { font-style: normal; }
   #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
-  @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }
+  @media (max-width: 700px) { #in-project { display: none; } }
   /* (its name for messages beside its title, where the two differ: in the same line, cut before the title is gone) */
   #threads .thread:has(.tas) .tname { flex-shrink: 1000000000; min-width: 40px; } #threads .thread:has(.tas) .tplace:not(.tagain) { flex-shrink: 1000000; min-width: 0; } #threads .tas { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   /* (when it goes on, beside it, whole: the chat's name gives way, its name for messages is in the tip) */
@@ -380,8 +380,6 @@
      screen reader, which has aria-expanded; in the button's own right padding, so a name cut short never hides it;
      pointing up while the popover is open) */
   .top button#who { position: relative; padding-right: 22px; }
-  /* (words its host is still to say: their room) */
-  #who .who-rest { visibility: hidden; }
   .top button#who::after { content: ""; position: absolute; right: 9px; top: calc(50% - 5px); width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; opacity: .55; transform: rotate(45deg); }
   .top button#who[aria-expanded="true"]::after { top: calc(50% - 2px); transform: rotate(-135deg); }
   #who-info { position: absolute; top: calc(100% + 4px); z-index: 40; width: max-content; max-width: min(440px, calc(100% - 16px)); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); padding: 10px 14px; font-size: 13.5px; line-height: 1.45; white-space: normal; }
@@ -645,11 +643,29 @@
   .stop-confirm { position: absolute; right: 8px; bottom: calc(100% + 6px); z-index: 14; box-sizing: border-box; max-width: calc(100% - 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); font-size: 14px; }
   .stop-confirm button { min-height: 36px; }
   .stop-confirm button.danger { color: light-dark(#fff, #10140f); background: var(--bad); border-color: var(--bad); }
-  #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
-  body.line-room #agent-opts[hidden] { display: flex !important; visibility: hidden; height: 21.25px; } /* (its line's, om/settings.ts) */
+  /* (in the row's free space, never asking for more, so that Send stays on the row: with less room the level goes, then
+     the name is cut, and its icon stays) */
+  #agent-opts { flex: 1000 1 0; min-width: 20px; container: sb-model / inline-size; display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  #agent-opts[hidden] { display: none; } #agent-opts select { min-width: 0; flex: 0 1 auto; }
+  #agent-opts .lp-ver { min-width: 0; flex: 0 1000 auto; overflow: hidden; text-overflow: ellipsis; }
+  .composer .row:has(#agent-opts:not([hidden])) #queued:empty { flex: none; }
+  @media (max-width: 280px) { .composer .row { gap: 0; } .composer .row #send-mode.plain { min-width: 28px; padding-inline: 4px; } }
+  body.ui-classic .composer .row:has(#agent-opts:not([hidden])) { flex-wrap: wrap; } body.ui-classic #agent-opts { order: 98; flex: 1 0 100%; flex-wrap: wrap; }
+  .composer .row #agent-opts .om-line { min-height: 32px; } .composer .row #agent-opts .om-line .om-l-text { flex: 0 1000 auto; } .composer .row #agent-opts .om-line .om-l-warn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  body:not(.ui-classic) #agent-opts:not([data-word=""])::before { content: attr(data-word); flex: none; }
+  body:not(.ui-classic) #agent-opts[data-word]:not([data-word=""])::before { padding-right: 6px; }
+  body:not(.ui-classic) .composer .row #agent-opts:not([hidden]) + #send-mode { font-size: 0; padding: 9px 7px; }
+  @container sb-model (max-width: 130px) { #agent-opts .om-line :is(.om-l-where, .om-l-bit) { display: none; } }
+  @container sb-model (max-width: 72px) { #agent-opts .om-line .om-l-text { display: none; } .composer .row #agent-opts .om-line { padding: 0 3px; } #agent-opts .om-line .om-l-gear { margin-left: 0; } }
+  @container sb-model (max-width: 60px) { body:not(.ui-classic) #agent-opts:not([data-word=""])::before { display: none; } }
   #agent-opts .no-ask { flex: none; font: inherit; font-size: 12.5px; padding: 0 4px; border-radius: 5px; border: 0; color: light-dark(#994906, #efa66d); background: transparent; cursor: pointer; }
   #agent-opts .no-ask:is(:hover,:focus-visible) { text-decoration: underline; }
-  @media (max-width: 640px) { #agent-opts:has(.no-ask) { gap: 2px; } }
+  /* (an agent that never asks: said whole. Where the row has no room for that, above it in the box, turn or no turn) */
+  @media (max-width: 640px) {
+    #agent-opts:has(.no-ask) { gap: 2px; }
+    body:not(.ui-classic) .composer .row:has(.no-ask) { flex-wrap: wrap; } body:not(.ui-classic) .composer .row #agent-opts:has(.no-ask) { order: -1; flex: 1 0 100%; box-sizing: border-box; }
+  }
+  body.has-artifact:not(.ui-classic) .composer .row:has(.no-ask) { flex-wrap: wrap; } body.has-artifact:not(.ui-classic) .composer .row #agent-opts:has(.no-ask) { order: -1; flex: 1 0 100%; box-sizing: border-box; }
   #agent-opts select { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; }
   #agent-opts select:hover { color: var(--ink); }
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
@@ -665,13 +681,15 @@
   .ws-error button { font-size: 12px; margin-left: 6px; }
   .ws-error .ws-why { color: light-dark(#9a5146, #d59186); }
   /* (the hint, when shown, on its own line under the row, by Send: neutral, not an error; board's N-a) */
-  .composer .row { flex-wrap: wrap; }
+  .composer .row { flex-wrap: wrap; align-content: flex-end; }
   /* (Send at the row's right end, also where the row wraps. While the agent works Stop is there too, and beside an open
      pane they don't all fit: Task… is then its icon alone, so that Send stays on the row, by its own menu) */
   .composer .row #send { margin-left: auto; }
   .composer .row #delegate { white-space: nowrap; }
   .composer .row #delegate svg { display: none; }
   .composer .row:has(#stop:not([hidden])) { gap: 2px; }
+  /* (Stop's place beside a host's model is kept between turns: nothing in the row moves as one begins or ends) */
+  @media (min-width: 641px) { body.ui-next .composer > .row:has(> #agent-opts:not([hidden])) > #stop[hidden] { display: block; visibility: hidden; } }
   .composer .row:has(#stop:not([hidden])) #delegate:not([hidden]) { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
   .composer .row:has(#stop:not([hidden])) #delegate span { display: none; }
   .composer .row:has(#stop:not([hidden])) #delegate svg { display: block; }
@@ -1534,9 +1552,9 @@
   /* (a narrow header names the chat first, then what it runs on in what is left of the line: one line, as tall before
      either is known. The dot has its own place, before the name) */
   @media (max-width: 900px) {
-    body.ui-next:not(.host-opening) .top #who[data-chat] { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
-    body.ui-next:not(.host-opening) .top #who[data-chat]::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; margin-right: 8px; font-weight: 600; color: var(--ink); }
-    body.ui-next:not(.host-opening) .top #who[data-chat] .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
+    body.ui-next:not(.host-opening) .top #who[data-chat]:not([data-named]) { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
+    body.ui-next:not(.host-opening) .top #who[data-chat]:not([data-named])::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; margin-right: 8px; font-weight: 600; color: var(--ink); }
+    body.ui-next:not(.host-opening) .top #who[data-chat]:not([data-named]) .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
     body.ui-next:not(.host-opening) .top #who[data-choose]::before { display: inline-block; vertical-align: bottom; max-width: calc(100% - 9.5em); overflow: hidden; text-overflow: ellipsis; }
   }
   /* (a section's heading is as tall before its buttons are there; "Use your own Claude" is the classic page's) */
@@ -1585,10 +1603,22 @@
   }
   /* (in a very narrow window the open file's tab needs the room) */
   @media (max-width: 340px) { .pane-head { gap: 0; padding-inline: 4px; } .pane-head .mark-b { width: 28px; } }
-  /* (the header is one line, whatever is in it: "Artifacts" goes from beside its number first, then the project and the
-     second name, then what the chat runs on is cut. Where Connect Claude or Review changes is there too they go under each
+  /* (the header is one line, whatever is in it: "Artifacts" goes from beside its number first, then the project, then the
+     computer and the agent's name are cut. Where Connect Claude or Review changes is there too they go under each
      other as before) */
   body.ui-next .top #arts-top { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* (whom a message goes to: the agent's name, then its computer, in every width. With too little room the computer is cut
+     first, but never away above 360 px: two agents of one name on two computers can be told apart) */
+  body.ui-next .top #who[data-named] { min-height: calc(1lh + 8px); height: calc(1lh + 8px); padding-right: 19px; display: flex; align-items: baseline; gap: 6px; text-align: left; font-weight: 400; color: var(--ink); }
+  body.ui-next .top #who[data-named] > .conn { position: static; flex: none; align-self: center; margin: 0 2px 0 0; }
+  body.ui-next .top #who[data-named] > :is(b, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.ui-next .top #who[data-named] > b { flex: 0 1 auto; font-size: 16px; line-height: 1.45; font-weight: 650; }
+  body.ui-next .top #who[data-named] > small { position: static; flex: 0 100000 auto; width: auto; height: auto; min-width: 3.6em; clip-path: none; font-size: 15px; color: var(--muted); }
+  /* (on a phone a short name is whole, its computer giving way; a longer one still leaves the computer its room, without "on") */
+  @media (min-width: 361px) and (max-width: 480px) { body.ui-next .top #who[data-named] > small { min-width: 1.2em; } body.ui-next .top #who[data-named] > b { max-width: max(6.5em, 100% - 70px); } #who .on-word { display: none; } }
+  @media (max-width: 360px) { body.ui-next .top #who[data-named] > small { min-width: 0; } body.ui-next .top #who[data-named] { padding-inline: 2px; gap: 4px; } body.ui-next .top #who[data-named]::after { display: none; } }
+  /* (the narrowest: the name alone; the box under it says both) */
+  @media (max-width: 280px) { body.ui-next .top #who[data-named] > small { display: none; } }
   @media (min-width: 481px) {
     body.ui-next .top { flex-wrap: nowrap; container: sb-top / inline-size; } body.ui-next .top #who { flex: 0 1 auto; }
     /* (so much that the other gives not even a part of a pixel, which would cut its last word) */ body.ui-next .top #in-project { flex: 0 1000000 auto; }
@@ -1605,8 +1635,7 @@
     body.ui-next .top #who { display: block; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; }
     body.ui-next .top > :not(#menu, #who, #who-info, #new-top, #chat-close, .vh, .wordmark, .spacer, .ht-open) { order: 3; } body.ui-next .top > .ht-open { order: 3; }
     body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px; } body.ui-next .top .top-tools { gap: 4px !important; } body.ui-next .top .mark-chat { width: 24px; }
-    /* (two rows, never three: the second name has what the buttons leave of the second) */
-    body.ui-next .top #in-project { flex: 1 1 0; width: 0; text-align: left; } #arts-top .arts-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #arts-top .arts-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
   /* (the header's buttons keep their room, never over each other: the name gives way) */
   @media (min-width: 481px) { body.ui-next .top .top-actions { min-width: min-content; } body.ui-next .top :is(.top-tools, .ht-open) { flex: none; } }
@@ -1622,7 +1651,6 @@
   @media (max-width: 340px) {
     body.ui-next.chat-on-host .top #who { flex-basis: calc(100% - 172px); } body.ui-next.chat-on-host .top > button.ht-open:not([hidden]) { order: 1; margin-left: 0; }
   }
-  @media (max-width: 360px) { body.ui-next .top #in-project { display: none; } }
   @media (max-width: 280px) { body.ui-next main > .top { column-gap: 2px; } body.ui-next .top :is(.top-actions, .top-tools) { gap: 2px !important; } body.ui-next .top .rd-toggle .rd-n { display: none; } body.ui-next .top .rd-toggle button { padding-inline: 3px; } }
   /* (a narrow header's buttons: both rows end at the right) */
   @media (max-width: 900px) {
@@ -1658,6 +1686,90 @@
     body.ui-next #side-places > button > span:not(.bcount) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     body.ui-next #side-places > button > svg { display: block; flex: none; width: 18px; height: 18px; } #side-places > button > .bcount { margin-left: 0; }
     body.ui-next nav.side .brand #brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; } body.ui-next nav.side .sec-hrow > .sec-h { min-width: 0; overflow: hidden; }
+  }
+  /* ==== a phone (page/phone.ts, #28150): nearly all of the screen is the chat's. One row over it, one row under it while
+     the message box is empty, and the turn's own bar is the two arrows' ==== */
+  body #chat-more, #turn-at, .msg-more { display: none; }
+  @media (max-width: 480px) {
+    body.ui-next main > .top { flex-wrap: nowrap; gap: 0; column-gap: 0; padding: 0 4px; height: 44px; min-height: 0 !important; box-sizing: border-box; border-bottom: 0; box-shadow: inset 0 -1px var(--line); }
+    body.ui-next main > .top > :not(#menu, #who, #who-info, #new-top, .top-actions, .top-tools, #chat-more, .vh), body.ui-next main > .top .top-actions > :not(.top-tools, .rd-toggle), body.ui-next main > .top .top-tools > :not(.rd-toggle) { display: none !important; }
+    body.ui-next main > .top :is(#menu, #chat-more) { display: grid; place-items: center; order: 0; flex: none; width: 44px; height: 44px; min-width: 44px; padding: 0; margin: 0; border: 0; background: none; color: var(--ink); cursor: pointer; position: relative; }
+    body.ui-next main > .top #chat-more { order: 5; width: 40px; min-width: 40px; }
+    body.ui-next main > .top #new-top { order: 2; width: 44px; min-width: 44px; height: 44px; margin: 0; }
+    body.ui-next.asks-wait .top #menu::after { top: 7px; right: 5px; }
+    #chat-more.asks::after { content: ""; position: absolute; top: 9px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    body.ui-next main > .top #who, body.ui-next.chat-on-host main > .top #who { flex: 1 1 0; min-width: 0; height: 44px; order: 1; margin-left: 0; }
+    body.ui-next main > .top #who[data-named] { display: flex; align-items: center; height: 44px; } body.ui-next main > .top #who[data-named] > small { font-size: 13px; }
+    body.ui-next main > .top :is(.top-actions, .top-tools) { order: 3; flex: none; margin: 0; gap: 0 !important; }
+    @media (max-width: 400px) { body.ui-next main > .top #who[data-named] { padding-inline: 2px 12px; gap: 4px; } body.ui-next main > .top #who::after { right: 3px; } }
+    @media (max-width: 380px) { body.ui-next main > .top #who[data-named] { padding-inline: 2px; } body.ui-next main > .top #who::after { display: none; } }
+    /* (no room for both beside New chat: Turns and Chat are in the header's "…") */
+    @media (max-width: 280px) { body.ui-next main > .top .rd-toggle { display: none !important; } }
+    /* (as small as its words, and as high to press as the row) */
+    body.ui-next main > .top .rd-toggle { border: 0; border-radius: 0; overflow: visible; }
+    body.ui-next main > .top .rd-toggle button { height: 44px; min-width: 40px; padding: 0 6px; font-size: 12.5px; background: none; border: 0; justify-content: center; }
+    body.ui-next main > .top .rd-toggle button[aria-pressed="true"] { background: linear-gradient(var(--side), var(--side)) center / 100% 28px no-repeat; border-radius: 8px; }
+    #chat-more-menu { min-width: 220px; max-width: calc(100vw - 8px); max-height: calc(100dvh - 60px); overflow-y: auto; box-sizing: border-box; }
+    #chat-more-menu button { min-height: 44px; font-size: 16px; } #chat-more-menu .tm-new { border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; }
+    /* (the chat goes on a little way under the message box, and its last line scrolls clear of it) */
+    body.ui-next #reader-bar { display: none !important; }
+    body.ui-next #log { padding: 20px 12px calc(28px + var(--kept, 0px)); scroll-padding-bottom: 28px; }
+    body.ui-next.reader-item #log { padding-bottom: calc(80px + var(--kept, 0px)); }
+    body.ui-next .composer-wrap { position: relative; z-index: 6; margin-top: -20px; padding: 0 6px 4px; }
+    body.ui-next.reader-list .composer-wrap, body.ui-next.task-shown .composer-wrap, body.ui-next main.asks-below > .composer-wrap { margin-top: 0; }
+    body.ui-next .to-end-at { z-index: 7; } body.ui-next #turn-go { bottom: 28px; }
+    body.ui-next :is(#to-start, #to-end) { width: 44px; height: 44px; bottom: 28px; } body.ui-next #to-start { margin-left: -48px; }
+    body.ui-next #turn-go[data-go="back"]:has(+ #to-end:not([hidden])) { bottom: 76px; }
+    body.ui-next.reader-item #turn-at { display: block; position: absolute; left: calc(50% + 56px); bottom: 39px; padding: 3px 8px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; max-width: calc(50% - 64px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+    #turn-at:empty { display: none !important; }
+    /* (they don't stay lying on text: gone a moment after the scrolling, back with the next, a touch or something new) */
+    .to-end-at > :is(#to-start, #to-end, #turn-at) { transition: opacity .25s; }
+    .to-end-at.rest:not(.stay, :has(:focus-visible)) > :is(#to-start, #to-end, #turn-at) { opacity: 0; pointer-events: none; }
+    /* the message box, empty: +, the words, what waits, the model's sign, the microphone, Send (Stop while a turn runs) */
+    body.ui-next .composer.slim { display: flex; flex-wrap: wrap; align-items: center; padding: 0 1px; border-radius: 23px; }
+    body.ui-next .composer.slim > .row { display: contents; }
+    body.ui-next .composer.slim > :is(#composer-grip, #adding), body.ui-next .composer.slim > .row > :is(#row-gap, #queued, #send-mode, #md-format, #md-plain, #delegate) { display: none; }
+    body.ui-next .composer.slim #editor { order: 1; flex: 1 1 0; min-width: 0; min-height: 44px !important; height: 44px; overflow: hidden; }
+    body.ui-next .composer.slim #editor > * { min-height: 44px; height: 44px; box-sizing: border-box; padding-block: 10px; margin: 0; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body.ui-next .composer.slim #editor [data-placeholder] { margin: 0; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body.ui-next .composer.slim > .row > :is(#attach-add, #mic, #send, #stop, #chat-activity) { height: 44px; min-width: 44px; margin: 0; flex: none; }
+    body.ui-next .composer.slim > .row > :is(#attach-add, #mic, #send, #stop) { width: 44px; }
+    body.ui-next .composer.slim #chat-activity { order: 2; padding: 0 4px; }
+    body.ui-next .composer.slim #agent-opts:not([hidden]) { order: 3; flex: none; width: 40px; justify-content: center; } body.ui-next .composer.slim #agent-opts::before { display: none; }
+    /* (the two menus of Claude or Codex in this browser have no room in one row: they're there once the box is open, in a line of their own) */
+    body.ui-next .composer.slim #agent-opts:has(> .lp-ver) { display: none; }
+    body.ui-next .composer:not(.slim) > .row:has(> #agent-opts:not([hidden]) > .lp-ver) { flex-wrap: wrap; }
+    body.ui-next .composer:not(.slim) #agent-opts:has(> .lp-ver) { order: -1; flex: 1 0 100%; flex-wrap: wrap; justify-content: flex-start; padding: 0 8px; box-sizing: border-box; }
+    body.ui-next .composer:not(.slim) #agent-opts:has(> .lp-ver) > select { flex: none; max-width: 100%; min-height: 40px; } body.ui-next .composer:not(.slim) #agent-opts > .lp-ver { display: none; }
+    /* (an open model's: its sign alone, whose menu and settings have the rest; its thinking level beside it once the box is open) */
+    body.ui-next .composer.slim #agent-opts > .om-level { display: none; }
+    /* (an agent that never asks: a dot on the model's sign; in words, there to be read out all the while, as soon as the box is open, before
+       anything is written) */
+    body.ui-next .composer.slim #agent-opts > .no-ask { position: absolute; width: 44px; height: 44px; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
+    body.ui-next .composer.slim #agent-opts:has(> .no-ask) > .om-line { position: relative; }
+    body.ui-next .composer.slim #agent-opts:has(> .no-ask) > .om-line::after { content: ""; position: absolute; top: 9px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: light-dark(#994906, #efa66d); }
+    body.ui-next .composer.slim #agent-opts .om-line { min-height: 44px; min-width: 40px; border-color: transparent; background: none; justify-content: center; }
+    body.ui-next .composer.slim #mic { order: 4; }
+    body.ui-next .composer.slim :is(#send, #stop) { order: 5; border: 5px solid transparent; background-clip: padding-box; border-radius: 50%; }
+    body.ui-next .composer.slim:has(#stop:not([hidden])) #send { display: none; }
+    body.ui-next .composer.slim #stop:not([hidden]) { display: flex; align-items: center; justify-content: center; padding: 0; font-size: 0; background-color: var(--ink); } body.ui-next .composer.slim #stop::after { content: ""; width: 11px; height: 11px; border-radius: 2px; background: var(--card); }
+    /* (a message's buttons are in its own "…": beside what the person wrote, at the end of an answer. What is bookmarked
+       still shows it) */
+    body.ui-next #log .copy-msg:not(.mark-msg[aria-pressed="true"]), body.ui-next #log-tools { display: none !important; }
+    body.ui-next #log .msg-more { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+    body.ui-next #log .user:has(> .copy-msg) { grid-template-columns: minmax(44px, 1fr) fit-content(85%); grid-auto-flow: dense; margin-bottom: 10px; }
+    body.ui-next #log .user:has(> .copy-msg) > .bubble { grid-column: 2; max-width: 100%; } body.ui-next #log .user > .msg-more { grid-column: 1; align-self: end; margin: -3px 0; }
+    body.ui-next #log .user > .mark-msg { grid-column: 2; }
+    /* (the last answer's room is the same while it's made, once it's done and in the page's first picture, where an element
+       has the space under what's shown) */
+    body.ui-next #log .turn { margin-bottom: 18px; } body.ui-next #log .turn:is(.going, :last-child, :has(+ .first-was:last-child)) { margin-bottom: 26px; } body.ui-next #log .turn.step-last:is(.going, :last-child) { margin-bottom: 0; } body.ui-next #log .turn > .msg-more { position: absolute; right: -8px; bottom: -11px; }
+    body.ui-next #log .turn:not(:has(> .status)) { padding-bottom: 24px; } body.ui-next #log .turn > .status { padding-right: 40px; }
+    /* (who answers, and with what: one line, and only where it isn't as in the answer before) */
+    body.ui-next #log .turn > .who { flex-wrap: nowrap; white-space: nowrap; min-height: 0; padding-right: 0; } body.ui-next #log .turn > .who > .who-info { overflow: hidden; text-overflow: ellipsis; }
+    body.ui-next #log .turn.who-same > .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #chat-more-menu .tm-says { padding: 8px 10px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+    /* (lists: less room at their left, and their lines a little nearer) */
+    body.ui-next #log :is(ul, ol):not([class]) { padding-left: 22px; } body.ui-next #log :is(ul, ol):not([class]) > li { line-height: 1.45; }
   }
 </style>
 </head>
@@ -1722,6 +1834,8 @@
       <button class="new-top" id="new-top" type="button" title="New chat" aria-label="New chat"><span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></button>
       <!-- (the next UI: the chat's own ✕, as the files pane has one: shown only while no pane is open beside the chat (the
            pane's ✕ is the one then); it leaves the chat as the brand does, for Home) -->
+      <!-- (a phone's: every button of this row that has no room there, page/phone.ts) -->
+      <button class="icon" id="chat-more" type="button" title="More for this chat" aria-label="More for this chat" aria-haspopup="menu"><svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></svg></button>
       <button class="icon" id="chat-close" type="button" title="Close this chat (back to Home)" aria-label="Close this chat">✕</button>
     </div>
     <div id="help" hidden>
@@ -1764,6 +1878,8 @@
           <span id="queued"></span>
           <button id="stop" title="Stop the agent (Esc)" hidden>Stop</button>
           <span id="send-hint" hidden><span id="send-hint-text">Not connected: Connect Claude to send</span> <button id="send-hint-act">Connect</button></span>
+          <!-- (the agent's model and thinking level, beside Send; filled by the agent's client where it has them to choose) -->
+          <div id="agent-opts" hidden></div>
           <button id="send-mode" class="plain" type="button" aria-haspopup="menu" aria-expanded="false" title="More ways to send">Send</button>
           <button id="send" title="Send (Shift+Enter)">Send</button>
           <div id="send-menu" role="menu" hidden>
@@ -1775,9 +1891,6 @@
           </div>
         </div>
       </div>
-      <!-- (the agent's model and thinking level, under the composer as chat apps have them; filled by the agent's
-           client where it has them to choose) -->
-      <div id="agent-opts" hidden></div>
       <div id="conn-bar">
         <span id="conn-alert" role="alert"></span><span id="conn-status" role="status"></span>
         <span class="acts" hidden>

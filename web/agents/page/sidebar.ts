@@ -694,7 +694,9 @@ export function watchSidebarPress() {
     up(); dragOver();
     // One outside-press handler for all menus, including those dismissed by key.
     const menu = document.querySelector(".tmenu");
-    if (menu && !menu.contains(e.target as Node)) menu.remove();
+    // (a phone's "…" shuts its own by a second press, which would open it again: page/phone.ts)
+    const own = menu?.id === "chat-more-menu" && e.target instanceof Element && !!e.target.closest("#chat-more, .msg-more");
+    if (menu && !own && !menu.contains(e.target as Node)) menu.remove();
     if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
   }, true);
   addEventListener("pointerup", up, true);
