@@ -4002,10 +4002,11 @@ class EllipticCurve_rational_field:
 
         - ``algorithm`` -- (default: 'pari') one of Sage's names ('pari',
           'sympow', 'rubinstein', 'magma', 'zero_sum', 'all'); every one
-          gives the same rank: the series below in doubles, and the
-          enclosures of 'dokchitser' when the doubles rest on a threshold
-          (r >= 2, where a lower derivative below 1e-6 was taken for a zero,
-          or |L^(r)(E,1)| below 1e-4) or fail.  'dokchitser' (not in Sage):
+          gives the same rank: the series below in doubles, and, when the
+          doubles rest on a threshold (r >= 2, where a lower derivative below
+          1e-6 was taken for a zero, or |L^(r)(E,1)| below 1e-4) or fail, the
+          certified rank of proof=True, or without one the enclosures of
+          'dokchitser'.  'dokchitser' (not in Sage):
           the enclosures always.
         - ``leading_coefficient`` -- (default: False) if True, return
           (r, L^(r)(E,1)), as Sage does.
@@ -4105,10 +4106,36 @@ class EllipticCurve_rational_field:
             sage: E = EllipticCurve([1, -1, 0, -79, 289])
             sage: E.conductor()
             234446
-            sage: E.analytic_rank()    # numerical: proof=False is the default  # long time
+            sage: E.analytic_rank()    # long time
             4
             sage: E.analytic_rank(proof=True)    # long time  # sagebrush only
             4
+
+        A conductor above 20 million::
+
+            sage: E = EllipticCurve([-10, 700]); E.conductor()
+            21161600
+            sage: E.analytic_rank()    # long time
+            2
+
+        Without a certified rank the enclosures decide, and where they do not
+        either there is no answer::
+
+            sage: def undecided(*args, **kwds):  # sagebrush only
+            ....:     raise NotImplementedError("no certificate")
+            sage: E = EllipticCurve('389a1'); E.rank = undecided  # sagebrush only
+            sage: E.analytic_rank()  # sagebrush only
+            2
+            sage: def imprecise(E):  # sagebrush only
+            ....:     raise ArithmeticError("Imprecise")
+            sage: real, _ec.analytic_rank_balls = _ec.analytic_rank_balls, imprecise  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     E.analytic_rank()
+            ....: except ArithmeticError as e:
+            ....:     print(str(e)[:36])
+            ....: finally:
+            ....:     _ec.analytic_rank_balls = real
+            the analytic rank is not decided: ne
         """
         if not isinstance(algorithm, str) or algorithm not in ("pari", "sympow", "rubinstein", "magma", "zero_sum", "all", "dokchitser"):
             raise ValueError("algorithm %s not defined" % (algorithm,))
@@ -4133,7 +4160,10 @@ class EllipticCurve_rational_field:
             v = _ec.lseries_values(self, 1.0, r, 53)["derivs"][r][4].real
             return r, RR(v)
         if algorithm == "dokchitser":
-            r, v, _ = _ec.analytic_rank_balls(self)
+            try:
+                r, v, _ = _ec.analytic_rank_balls(self)
+            except ArithmeticError as e:
+                raise ArithmeticError("%s; proof=True takes the certified rank instead" % e) from None
         else:
             try:
                 r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
@@ -4142,8 +4172,18 @@ class EllipticCurve_rational_field:
                 r, v = None, 0.0
             if r is None or r >= 2 or abs(v) < 1e-4:
                 # (the doubles took a lower derivative below 1e-6 for a zero, or
-                # stopped at a small one: decide on the enclosures)
-                r, v, _ = _ec.analytic_rank_balls(self)
+                # stopped at a small one: decide by the certified rank, which is
+                # proved and at a large conductor much the quicker, else on the
+                # enclosures)
+                try:
+                    r = self.analytic_rank(proof=True)
+                    v = _ec.lseries_values(self, 1.0, r, 53)["derivs"][r][4].real if leading_coefficient else None
+                except (NotImplementedError, ArithmeticError, ValueError) as e:
+                    try:
+                        r, v, _ = _ec.analytic_rank_balls(self)
+                    except ArithmeticError as f:
+                        raise ArithmeticError("the analytic rank is not decided: neither by the enclosures of the derivatives "
+                                              "of L(E,s) at s = 1 (%s) nor by proof=True (%s)" % (f, e)) from None
         if leading_coefficient:
             from sage_all import RR
             return r, RR(v)
