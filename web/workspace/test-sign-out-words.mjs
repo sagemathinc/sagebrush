@@ -70,7 +70,9 @@ const file = (place, path, id, v, s = "localStorage") => [s, s === "localStorage
 const HOSTS = ["localStorage", "sb-hosts-v1", [{ id: "h1", name: "lab", key: "x", paired: 1 }]];
 const signOut = (P) => P.ev(`(() => { document.querySelector(".sbacct-btn").click(); [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(); const d = document.querySelector("dialog.sbacct-ask"), says = [...d.querySelectorAll("p")].map((p) => p.textContent); d.querySelector(".sbacct-foot button:last-child").click(); return says; })()`);
 const LOST = `document.querySelector("dialog.sbacct-lost[open]")`;
-const asked = async (P) => (await seen(P, `!!${LOST}`, 12000)) ? P.ev(`({ says: ${LOST}.querySelector("p").textContent, on: document.activeElement.textContent })`) : null;
+const asked = async (P) => (await (async () => { for (const end = Date.now() + 12000; Date.now() < end; await sleep(50)) { if (await P.ev(`!!${LOST}`)) return true; await goOn(P); } return false; })()) ? P.ev(`({ says: ${LOST}.querySelector("p").textContent, on: document.activeElement.textContent })`) : null;
+// (a browser that is slow to say whether it has private links' keys asks about those first: gone on with)
+const goOn = (P) => P.ev(`(() => { const d = [...document.querySelectorAll("dialog.sbacct-out[open]")].find((x) => !x.matches(".sbacct-lost") && /private links/.test(x.textContent)); [...(d?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Sign out")?.click(); return !!d; })()`);
 const press = (P, text) => P.ev(`([...${LOST}.querySelectorAll("button")].find((b) => b.textContent === ${J(text)}).click(), true)`);
 const all = (P) => P.ev(`[localStorage, sessionStorage].map((s) => Object.keys(s).filter((k) => /^(sb-host-file-kept:|sb-location-unsaved:|sagebrush-agents-drafts|sb-host-(sent|answers|board|note)|sb-hosts-v1)/.test(k)).sort().map((k) => k + s.getItem(k)))`);
 const out = (P) => seen(P, `window.state === "out" && !!document.querySelector(".sbacct-in")`, 15000);
@@ -295,7 +297,7 @@ try {
   await row("V4", async (P) => {
     // (no storage for the tab)
     await owner(P, "ada"); await P.ev(`(Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("no", "SecurityError"); } }), true)`);
-    await signOut(P); if (await seen(P, `!!${LOST}`, 3000)) await press(P, "Sign out anyway"); await seen(P, `false`, 2500); ok(log.length > 0, "V4: a tab without a storage of its own: the site is asked to sign out", log);
+    await signOut(P); for (const end = Date.now() + 5500; !log.length && Date.now() < end; await sleep(50)) { await goOn(P); await P.ev(`${LOST} && ([...${LOST}.querySelectorAll("button")].find((b) => b.textContent === "Sign out anyway")?.click(), true)`); } ok(log.length > 0, "V4: a tab without a storage of its own: the site is asked to sign out", log);
   });
   await row("V5", async (P) => {
     // (the computers are forgotten after the question has named the files on them)
@@ -303,6 +305,14 @@ try {
     await P.ev(`(window.__sbAccountHooks = { asks: () => true, signOut: async (n, leave) => (await leave()) && (localStorage.removeItem("sb-hosts-v1"), true) }, true)`);
     await P.ev(`(document.querySelector(".sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
     const q = await asked(P); await press(P, "Sign out anyway"); const again = await seen(P, `!!${LOST}`, 1500); ok(/run\.sh on lab/.test(q?.says) && !again && (await out(P)), "V5: the same files aren't asked about a second time once their computer is forgotten", [q, again]);
+  });
+  await row("V20", async (P) => {
+    // (the browser doesn't answer about private links' keys at all)
+    await put(P, [HOSTS, file("machine:h1", "/w/run.sh", "d-cccccccccccc", {})]);
+    await P.ev(`(() => { const open = IDBFactory.prototype.open; window.links = 0; IDBFactory.prototype.open = function (...a) { if (a[0] !== "sagebrush-link-keys") return open.apply(this, a); window.links++; return new EventTarget(); }; return true; })()`);
+    await signOut(P); const first = await seen(P, `/whether it has the keys of private links/.test(document.querySelector("dialog.sbacct-out[open]:not(.sbacct-lost)")?.textContent ?? "")`), before = log.length; const q = await asked(P);
+    ok(first && !before && !log.length && /run\.sh on lab/.test(q?.says), "V20: where the browser can't say whether it has private links' keys that's asked first, and then what was typed is named", { first, before, q });
+    await press(P, "Sign out anyway"); ok((await out(P)) && !(await kept(P)).length, "V20: …and then it signs out", await kept(P));
   });
   await row("V6", async (P) => {
     // (an old tab of another account's that heard nothing asks the site itself, once the words are put back for who is in)
@@ -323,6 +333,10 @@ try {
     const k = await kept(P), a = await P.ev(`aside()`), b = await Q.ev(`aside()`), rest = await P.ev(`[localStorage, sessionStorage].map((s) => JSON.stringify(Object.entries(s))).join()`), there = await Q.ev(`JSON.stringify(Object.entries(sessionStorage))`);
     ok(!a.length && !b.length && !/run\.sh|tab\.sh|my post|my new post|my note|my first words/.test(rest) && !/tab\.sh|my post|my note/.test(there), "V7: this browser was removed: what was typed for the account's computers is gone, in each tab", { a, b, rest, there });
     ok(k.length === 3 && k.some((x) => x.includes("own.sh")), "V7: …and the account's own files' text stays, and that of a computer of this browser alone", k);
+    // (set apart a moment before that is read here)
+    await P.ev(`(notRemoved(), true)`); await put(P, [["localStorage", "sb-host-early-v1", []], ["localStorage", "sb-hosts-v1", [{ id: "h1", name: "lab", key: "x", paired: 1 }, { id: "h2", name: "mine", key: "y", paired: 1 }]], A({ h1: { paired: 1, at: 1, by: "x" } }), ["localStorage", "sb-host-new-v1", [{ id: "host-new-1", host: "h1", sent: { id: "s9", text: "words for lab" } }]]]);
+    await P.ev(`(forgetKept("h1"), true)`); const apart = await P.ev(`localStorage.getItem("sb-host-early-v1")`); await P.ev(`(leaveAccount("ada", true), true)`); const gone = await P.ev(`localStorage.getItem("sb-host-early-v1")`);
+    ok(/words for lab/.test(apart) && !/words for lab/.test(gone), "V7: …and words for a new chat that were set apart before it was read here", { apart, gone });
     // (it follows the account's list again: as before)
     await P.ev(`(notRemoved(), true)`); await put(P, [SESSION[0]]); await P.ev(`(forgetKept("h1"), true)`); ok(J(await P.ev(`aside()`)) === J([["ada", "post"]]), "V7: …approved again, what is typed waits as before", await P.ev(`aside()`));
     await Q.send("Page.navigate", { url: "about:blank" });
@@ -503,7 +517,7 @@ try {
     await P.until(`localStorage.getItem("sb-hosts-owner") === "ada"`, 8000); const Q = await B.tab(); await put(P, []); await load(Q); await Q.until(`window.whose === "in"`, 8000);
     const type = (path, kb) => Q.ev(`(async () => { const k = "sb-location-unsaved:" + JSON.stringify(["browser", ${J(path)}]), v = { text: "x".repeat(${kb} * 1024), base: null, old: 0 }; keepFile(k, v, keepInTab(k, v)); await new Promise((r) => setTimeout(r, 900)); return [fileUnkept(k), sessionStorage.getItem(k)?.length ?? 0]; })()`);
     const was = []; for (const [i, kb] of before.entries()) was.push(await type(`/room${i}.py`, kb));
-    const long = await type("/long.py", size), has = (T) => T.ev(`Object.keys(sessionStorage).concat(Object.keys(localStorage)).filter((k) => /(room\\d|long)\\.py/.test(k)).map((k) => k.replace(/.*\\/(\\w+\\.py).*/, "$1")).sort().join()`);
+    const long = await type("/long.py", size), has = (T) => T.ev(`[...new Set(Object.keys(sessionStorage).concat(Object.keys(localStorage)).filter((k) => /(room\\d|long)\\.py/.test(k)).map((k) => k.replace(/.*\\/(\\w+\\.py).*/, "$1")))].sort().join()`);
     await signOut(P); const q = before.length ? await asked(P) : null; if (q) await press(P, "Sign out anyway"); await out(P); await sleep(1500);
     const left = await has(Q), size2 = await Q.ev(`sessionStorage.getItem('sb-location-unsaved:["browser","/long.py"]')?.length ?? 0`);
     ok(!!long[0] && was.every((x) => !x[0]) && left === "long.py" && size2 > size * 1024 && !/long/.test(q?.says ?? ""), `${k}: a text ${what}, which only another tab has: it stays there, for its account; what was named goes`, { long, was, left, size2, says: q?.says });
@@ -518,6 +532,57 @@ try {
     ok(J(was) === J([true, null, true]) && left > 600 * 1024, "W14: a text only another tab has, and no room there to say so: it stays all the same", { was, left });
     await as(Q, "bob"); await Q.until(`window.whose === "in"`, 6000); await put(Q, [], bob); const g = await Q.ev(`(async () => { const g = await goingHere(); return [g?.files.length, g?.others, (await takeLeft(${J(KEY)}, "text")) === null]; })()`);
     ok(J(g) === J([0, true, true]), "W14: …another account signed in there: it isn't offered or named to it", g); await Q.send("Page.navigate", { url: "about:blank" });
+  });
+  // (a tab told to miss another tab's word: by both ways it comes, in the page it has now, or in each: a page being loaded hears none)
+  const MISS = `(() => { const C = BroadcastChannel, no = (w) => (window.misses || sessionStorage.getItem("zz-misses") === "all") && /^(forget|out) /.test(w ?? "") && (sessionStorage.setItem("zz-words", JSON.stringify([...new Set([...JSON.parse(sessionStorage.getItem("zz-words") ?? "[]"), w])])), true);
+    window.BroadcastChannel = class extends C { set onmessage(f) { super.onmessage = (e) => { if (!no(e.data)) f(e); }; } };
+    window.addEventListener("storage", (e) => { if (e.key === "sb-hosts-forget" && no(e.newValue)) e.stopImmediatePropagation(); }, true);
+    const now = Date.now; Date.now = () => now() - Number(localStorage.getItem("zz-back") ?? 0); })()`;
+  const typeIn = (T, path, kb, place = "browser") => T.ev(`(async () => { const k = "sb-location-unsaved:" + JSON.stringify([${J(place)}, ${J(path)}]), v = { text: "x".repeat(${kb} * 1024), base: null, old: 0 }; keepFile(k, v, keepInTab(k, v)); await new Promise((r) => setTimeout(r, 900)); return [fileUnkept(k), sessionStorage.getItem(k)?.length ?? 0]; })()`);
+  const keeps = (T) => T.ev(`[...new Set(Object.keys(sessionStorage).concat(Object.keys(localStorage)).filter((k) => /^sb-(location-unsaved|host-file-kept):/.test(k)).map((k) => k.replace(/.*\\/(\\w+\\.\\w+).*/, "$1")))].sort().join()`);
+  const gives = (T) => T.ev(`goingHere().then((g) => g?.files.map((f) => f.name).sort().join())`), blank = (T) => T.send("Page.navigate", { url: "about:blank" });
+  const second = async (P) => { await P.until(`localStorage.getItem("sb-hosts-owner") === "ada"`, 8000); const Q = await B.tab(); for (const T of [P, Q]) await T.send("Page.addScriptToEvaluateOnNewDocument", { source: MISS }); await put(P, []); await load(P); await load(Q); await Q.until(`window.whose === "in"`, 8000); return Q; };
+  const leaves = async (P) => { await signOut(P); const q = (await seen(P, `!!${LOST} || window.state === "out"`, 12000)) && (await P.ev(`${LOST}?.querySelector("p").textContent ?? ""`)); if (q) await press(P, "Sign out anyway"); return (await out(P)) && q; };
+  for (const [k, what] of [["W15", "its next page hears the sign-out"], ["W16", "neither of its pages hears the sign-out"]]) await row(k, async (P) => {
+    // (another tab is loaded again as nobody is signed in any more, before it has heard the word: there's room for its long text by then)
+    const Q = await second(P); for (const i of [0, 1]) await typeIn(Q, `/room${i}.py`, 450); const long = await typeIn(Q, "/long.py", 300), was = await keeps(Q);
+    await put(Q, [["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "my post" }]]);
+    await Q.ev(`(window.misses = true, window.first = true, ${k === "W16"} && sessionStorage.setItem("zz-misses", "all"), true)`);
+    const says = await leaves(P); await Q.until(`!window.first && window.state === "out"`, 15000);
+    const words = await Q.ev(`JSON.parse(sessionStorage.getItem("zz-words") ?? "[]")`), one = words.find((w) => w.startsWith("forget "));
+    if (k === "W15") await Q.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: ${J(one)} })), true)`);
+    // (a page may start with the storage as it was a moment before: the next one does the part)
+    if (k === "W16") await load(Q);
+    await sleep(300); const left = await keeps(Q), aside = await Q.ev(`aside()`);
+    ok(!!long[0] && was === "long.py,room0.py,room1.py" && !!one && left === "long.py" && /room0/.test(says) && !/long/.test(says), `${k}: another tab is loaded again first, and ${what}: a text only it has stays, what was named goes`, { long, was, words, left, says });
+    ok(J(aside) === J([["ada", "post"]]), `${k}: …a post typed in it waits for its account`, aside);
+    await Q.ev(`(sessionStorage.removeItem("zz-misses"), true)`); await as(Q, "bob"); await Q.until(`window.whose === "in"`, 6000); await put(Q, [], bob); const theirs = await gives(Q);
+    await as(Q, "ada"); await Q.until(`window.whose === "in"`, 6000); await put(Q, [], ada); await load(Q); await sleep(300); const back = await gives(Q);
+    ok(theirs === "" && back === "long.py", `${k}: …another account isn't offered it, and its own has it again`, { theirs, back }); await blank(Q);
+  });
+  for (const [k, who] of [["W17", "ada"], ["W18", "bob"]]) await row(k, async (P) => {
+    // (the other tab shows another site all the while; the clock is set back by a day before it's shown this one again)
+    const Q = await second(P); await typeIn(Q, "/named.py", 1); await blank(Q);
+    const says = await leaves(P); await as(P, who); await P.until(`window.whose === "in"`, 6000); await put(P, [], who === "ada" ? ada : bob);
+    await P.ev(`(localStorage.setItem("zz-back", "86400000"), true)`); await typeIn(P, "/new.py", 1);
+    await load(Q); await Q.until(`window.whose === "in"`, 6000); await sleep(300); const first = await keeps(Q);
+    await typeIn(Q, "/newer.py", 1); await put(Q, [["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "my post" }]]); await load(Q); await sleep(300);
+    const then = await gives(Q), post = await Q.ev(`sessionStorage.getItem("sb-host-board-drafts-v1")`);
+    ok(/named/.test(says) && first === "new.py" && then === "new.py,newer.py" && /my post/.test(post), `${k}: a tab that missed it is back once ${who === "ada" ? "the same account" : "another account"} is signed in, and the clock was set back: what was named goes, what was typed since stays`, { says, first, then, post }); await blank(Q);
+  });
+  for (const [k, who] of [["W19", "ada"], ["W20", "bob"]]) await row(k, async (P) => {
+    const Q = await second(P); await typeIn(Q, "/named.py", 1); await typeIn(Q, "/long.py", 600); await blank(Q);
+    const one = await leaves(P); await as(P, who); await P.until(`window.whose === "in"`, 6000); await put(P, [], who === "ada" ? ada : bob); await typeIn(P, "/more.py", 1); const two = await leaves(P);
+    await load(Q); await Q.until(`window.state === "out"`, 6000); await sleep(300); const left = await keeps(Q);
+    await as(Q, "ada"); await Q.until(`window.whose === "in"`, 6000); await put(Q, [], ada); await load(Q); await sleep(300); const back = await gives(Q);
+    ok(/named/.test(one) && /more/.test(two) && left === "long.py" && back === "long.py", `${k}: a tab missed two sign-outs, the second ${who === "ada" ? "of the same account" : "of another"}: what each named goes, and what only the tab has stays, for its account`, { one, two, left, back }); await blank(Q);
+  });
+  await row("W21", async (P) => {
+    // (the tab that signs out is gone in the midst of it, and the other one ends it as it's told that nobody is signed in)
+    const Q = await second(P); await typeIn(Q, "/named.py", 1); await typeIn(Q, "/long.py", 600); await blank(P); sessions.clear();
+    await Q.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "ada", saw: Date.now(), hash: ${J(ada)} })), true)`);
+    await load(Q); await Q.until(`window.state === "out" && localStorage.getItem("sb-hosts-leaving") === null`, 8000); await sleep(300); const left = await keeps(Q);
+    ok(left === "long.py", "W21: another tab's sign-out is ended by this one: what only this tab has stays, the rest goes", left); await blank(Q);
   });
   await row("W11", async (P) => {
     await put(P, [HOSTS, ["localStorage", "sb-hosts-owner", "ada"], ["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "a post" }]]); await P.ev(`(window.__sbAccountHooks = { ...window.__sbAccountHooks, words: () => ({ messages: 1, answers: 1, posts: 1, notes: 1 }) }, true)`);
