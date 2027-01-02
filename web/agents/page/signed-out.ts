@@ -28,6 +28,7 @@ import { draftsUnkept, flushDrafts } from "./drafts";
 import { hasGlobal, reopenGlobal, shutGlobal } from "./global";
 import { flush } from "./kept-files";
 import { keepAnswers } from "./questions";
+import { pageOnly } from "./page-only";
 import { unsentSaid, wordsFor } from "./unsent";
 import { hasHostLinks, letGoOfHosts, onNotAdmitted, ourHosts } from "./host-live";
 import { draftOf, editor } from "./state";
@@ -121,7 +122,7 @@ function keepTyped() {
   text.set([...(draftOf && its(draftOf) && editor.value.trim() ? [draftOf] : []), ...answers]);
 }
 // (the same before a sign-out, asked by the account control)
-Object.assign(((globalThis as { __sbAccountHooks?: object }).__sbAccountHooks ??= {}), { words: () => { keepTyped(); return draftsUnkept() ? 1 : 0; } });
+Object.assign(((globalThis as { __sbAccountHooks?: object }).__sbAccountHooks ??= {}), { words: () => { keepTyped(); return { messages: draftsUnkept() ? 1 : 0, answers: pageOnly.answers(), posts: pageOnly.posts(), notes: pageOnly.notes() }; } });
 async function remove(b: HTMLButtonElement) {
   b.disabled = true;
   const here = await onlyHere(), l = await linksHere(), keys = l && !l.length ? "" : `\n\n${LINK_KEYS_GO}`, notes = here === false ? "" : here ? "\n\nSome bookmarks, notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your bookmarks, notes and board posts. Any that are only here are deleted too.";

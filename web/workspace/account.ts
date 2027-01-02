@@ -10,7 +10,7 @@ import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { withKey } from "../share-client/link-key";
 import { linkKeys, linksHere } from "../share-client/link-keys";
 import { accountHash } from "../sync-protocol/protocol";
-import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, lossAtSignOut, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
+import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, lookedAt, lossAtSignOut, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { goingHere, type Going, type Typed } from "./hostlink/going";
 import { accountAsked, accountsSeen, doubtHere, DOUBT_EVENT, DOUBT_KEY, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "./signed-in";
 import { showReloadNotice } from "./notice";
@@ -640,7 +640,7 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  (askSignOut; `asks`: whether it isn't). `more`: what else the person is told.
  *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
  *  something begun here may still make this browser one of the account's. */
-type PageHooks = { /** keeps what was typed a moment ago, and says how many messages this browser has no room for, so only the page has them */ words?: () => number; opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+type PageHooks = { /** keeps what was typed a moment ago, and says how much of it only the page has, as it's too long or this browser has no room: whether there's a message, and how many more answers, posts and notes than are kept */ words?: () => { messages: number; answers: number; posts: number; notes: number }; opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; /** this browser was forgotten for the sign-out that is asked about, and has to be approved again */ forgotten?: () => boolean; close?: (why: string) => void; others?: () => boolean; asks?: () => boolean; signOut?: (unsent: number | null, leave?: () => Promise<boolean>, more?: string) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -821,7 +821,14 @@ function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about bookmarks, notes and posts that go with a
  *  sign-out, as no host has them or that can't be told, and about the keys of private links. Whether to sign out. */
-export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; lost?: (text: string) => boolean | Promise<boolean>; ms?: number; leave?: () => Promise<boolean>; links?: () => Promise<boolean> } = {}): Promise<boolean> {
+export async function signOutGuard(o: Asks = {}): Promise<boolean> {
+  let yes = false;
+  // (when it last looked counts for this sign-out alone: one that isn't gone on with leaves nothing of it)
+  lookedAt(null);
+  try { return (yes = await mayGo(o)); } finally { if (!yes) lookedAt(null); }
+}
+type Asks = { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; lost?: (text: string) => boolean | Promise<boolean>; ms?: number; leave?: () => Promise<boolean>; links?: () => Promise<boolean> };
+async function mayGo(o: Asks): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
   const ask = o.confirm ?? ((t: string) => confirm(t)), lost = o.lost ?? o.confirm ?? askLost;
@@ -833,15 +840,27 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   //  once what's open is let go of, which keeps such an edit in a copy)
   const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
   // (what was typed and isn't sent or saved goes: named before, and again only if letting go of what's open left more of it)
-  let told: string | null = null;
+  let told: Going | null | undefined;
+  /** whether there's more in `g` than the last question named (null: it couldn't tell) */
+  const more = (g: Going | null) => {
+    if (told === undefined || !g || !told) return told === undefined || g !== told;
+    const was = told, had = new Set(was.files.map((f) => f.at ?? [f.name, f.folder, f.on].join("\n")));
+    return (["messages", "sent", "answers", "posts", "notes"] as const).some((k) => g[k] > was[k]) || g.files.some((f) => !had.has(f.at ?? [f.name, f.folder, f.on].join("\n"))) || g.boards.some((b) => !was.boards.includes(b)) || (g.others && !was.others);
+  };
   // (My files' own question, where it's asked, is about the whiteboards open elsewhere too, and what is still open may become a
   //  copy as its tab lets go of it: named only once that's done, if it's still kept as text)
   let asks = !o.unsent && open !== "keep" && !!hooks.asks?.();
-  const goes = async (whole: boolean) => {
-    let only = 0;
-    try { only = hooks.words?.() ?? 0; } catch {}
-    const g = await goingHere(asks, whole).catch(() => null), text = goingQuestion(g && { ...g, messages: Math.max(g.messages, only) });
-    return text === null || text === told || lost((told = text));
+  const goes = async (whole: boolean): Promise<boolean> => {
+    let only = { messages: 0, answers: 0, posts: 0, notes: 0 };
+    try { only = { ...only, ...hooks.words?.() }; } catch {}
+    // (what is typed from here on isn't in the question, and stays)
+    lookedAt(Date.now());
+    const g = await goingHere(asks, whole).catch(() => null), of = g && { ...g, messages: Math.max(g.messages, only.messages), answers: g.answers + only.answers, posts: g.posts + only.posts, notes: g.notes + only.notes }, text = goingQuestion(of);
+    if (text === null || !more(of)) return true;
+    told = of;
+    if (!(await lost(text.replace(/ Sign out anyway\?$/, whole && hooks.forgotten?.() ? " This browser was forgotten already: if you stay, it has to be approved again.$&" : "$&")))) return false;
+    // (something may have been typed in another tab while the question stood: looked at once more, and asked again if there's more)
+    return goes(whole);
   };
   // (asked last, but before anything open is let go of)
   const leave = async () => (await mayForget(false, ask)) && (await (o.links ?? linksMayGo)()) && (await goes(!asks)) && (!o.leave || ((await o.leave()) && !drops() && (await goes(!asks))));

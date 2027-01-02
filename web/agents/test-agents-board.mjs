@@ -224,7 +224,13 @@ try {
   // ---- a new instruction, from the button
   await press("Post an instruction", P + ".list-top");
   await has(MAIN, /every agent there/, 5000);
-  await type(`${P}.form input[type=text]`, "Fix the failing rank test before the release");
+  // (the storage takes no more)
+  {
+    const only = () => ev(`window.__sbAccountHooks.words().posts`), none = await only(); await ev(`(window.__set = Storage.prototype.setItem, Storage.prototype.setItem = function (k, v) { if (k === "sb-host-board-drafts-v1") throw new Error("full"); return window.__set.call(this, k, v); }, true)`);
+    await type(`${P}.form input[type=text]`, "Fix it"); const full = await only(); await ev(`(Storage.prototype.setItem = window.__set, true)`);
+    await type(`${P}.form input[type=text]`, "Fix the failing rank test before the release");
+    ok("B-full-named", none === 0 && full === 1 && (await only()) === 0, "a sign-out is told of a post that only the page has, and not once it's kept", [none, full, await only()]);
+  }
   await type(`${P}.form textarea`, "The test for the rank of an empty matrix has failed since Monday. One of you, please take it.");
   await ev(`(() => { const d = document.querySelector(${JSON.stringify(P + ".form input[type=date]")}); const t = new Date(Date.now() + 4 * 86400000); d.value = t.toISOString().slice(0, 10); return true; })()`);
   await go(`${origin}/agents/?speed=20&board`); await has(LIST, /Which sign/, 15000);

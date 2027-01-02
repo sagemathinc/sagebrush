@@ -607,7 +607,7 @@ for(const dies of [null,"took","wrote","written"]) {
   const x = A.browser("x", { code: true });
   await x.on(() => x.hosts.recovered()); x.hosts.stop(); A.remove(a); await x.sync();
   ok(names(x) === h.name && A.row.signer === x.id && A.list().hosts.length === 1 && A.row.epoch === A.epoch, "recovered, then the old browser removed: its hosts are still listed, sealed anew");
-  await x.on(() => x.hosts.gone());
+  await x.on(() => x.hosts.gone(true));
   ok(names(x) === "" && x.kept === null, "a browser that isn't the account's any more: the account's hosts go here");
 }
 {
