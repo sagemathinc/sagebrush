@@ -157,7 +157,7 @@ const PLANTS = [
   ["…or a file in Trash is looked at without what the journal says", "if (q === undefined && was.at(-1) === null)", "if (false)", 502400576],
   ["…or goes where another file is put at its old name", "(ours.has(q) || whose.get(q)?.[1] === id) && (q in baseFiles)", "(ours.get(q) === null || whose.get(q)?.[1] === id) && (q in baseFiles)", 1],
   ["…or for that name's own, though it was listed at the other and came back since", "(ours.has(q) || whose.get(q)?.[1] === id)", "ours.has(q)", 1],
-  ["a file at a name that is left out isn't known for the one that is gone from another", "id && l.length ? l.includes(id) : asListed.get(q) !== agreed[q]", "asListed.get(q) !== agreed[q] && (!id || !l.length || l.includes(id))", 857188693, true],
+  ["a file at a name that is left out isn't known for the one that is gone from another", "id && l.length ? l.includes(id) : asListed.get(q) !== agreed[q]", "asListed.get(q) !== agreed[q] && (!id || !l.length || l.includes(id))", 1],
   ["of the names a file was moved and copied to only the last is known", "[...moved.get(from) ?? [], c.path]", "[c.path]", 1],
   ["what a page that was closed had read for an earlier version stays", "past = true;\n  looks()", "past = false;\n  looks()", 1],
   ["…or for one listed here without its contents", "if (id && await isFrom(p, id))", "if (false)", 1, /^then b deleted w, and a had let go of it$/],

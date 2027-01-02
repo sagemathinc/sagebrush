@@ -1445,6 +1445,19 @@ const CASES = {
     const all = d.ws.files().map((e) => dec.decode(e.bytes)).join();
     return b.files.write !== write ? "not moved" : all.includes("old") && all.includes("new") ? null : `the volume has ${d.ws.files().map((e) => e.path)}: ${all}`;
   },
+  // (`w` before the old name in the list, and after it)
+  ...Object.fromEntries(["w", "z"].map((w) => [`a file is renamed from x to ${w} in two browsers, in one of them as a sync has listed what is here, and back while what is at x can't be looked at: both stay`, async ({ a, b }) => {
+    await a.make("x", "one"), await a.sync(), await b.sync();
+    await a.ws.rename("/x", "/" + w), await a.make("x", "two"), await a.sync();
+    const { list, sha } = b.files;
+    b.files.list = async (...args) => { b.files.list = list; const l = await list(...args); await b.ws.rename("/x", "/" + w); return l; };
+    b.files.sha = async (p) => { if (p === "x") throw new Error("boom"); return sha(p); };
+    await b.sync(), await b.ws.rename("/" + w, "/x"), await b.sync();
+    b.files.sha = sha;
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)).sort().join(); if (has !== "one,two") return `a browser has ${has}`; }
+    return null;
+  }])),
   // (the new name before the old one in the list, and after it; the file alone, and with its folder)
   ...Object.fromEntries([["d/x", "a/x"], ["d/x", "z/x"], ["x", "w"], ["x", "z"]].flatMap(([x, w]) => [false, true].filter((f) => !f || x === "d/x").map((folder) => [`a file is renamed from ${x} to ${w} in two browsers${folder ? ", with its folder" : ""}, in one of them back again while it syncs, and the other makes a new ${x}: both stay`, async ({ browser, client }) => {
     const top = (p) => "/" + (folder ? p.split("/")[0] : p);
