@@ -1,0 +1,74 @@
+== bad-msize-series-str
+!! ValueError: 
+    Invalid value of type 'pandas.Series' received for the 'size' property of scatter3d.marker
+        Received value: 0    a
+1    b
+dtype: str
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-series-object
+!! ValueError: 
+    Invalid value of type 'pandas.Series' received for the 'size' property of scatter3d.marker
+        Received value: 0    -1
+1     2
+dtype: object
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-index-str
+!! ValueError: 
+    Invalid value of type 'pandas.Index' received for the 'size' property of scatter3d.marker
+        Received value: Index(['a', 'b'], dtype='str')
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-series-bool
+!! ValueError: 
+    Invalid value of type 'pandas.Series' received for the 'size' property of scatter3d.marker
+        Received value: 0     True
+1    False
+dtype: bool
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-series-int
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-1]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-index-float
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-1.5]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msymbol-series
+!! ValueError: 
+    Invalid element(s) received for the 'symbol' property of scatter3d.marker
+        Invalid elements include: ['a', 'star']
+
+    The 'symbol' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['circle', 'circle-open', 'cross', 'diamond',
+            'diamond-open', 'square', 'square-open', 'x']
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msymbol-index
+!! ValueError: 
+    Invalid element(s) received for the 'symbol' property of scatter3d.marker
+        Invalid elements include: ['star']
+
+    The 'symbol' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['circle', 'circle-open', 'cross', 'diamond',
+            'diamond-open', 'square', 'square-open', 'x']
+      - A tuple, list, or one-dimensional numpy array of the above
