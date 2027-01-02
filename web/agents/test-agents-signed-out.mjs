@@ -25,11 +25,14 @@ let dist, who = "acct-1", unanswered = 0, questions = 0;
 //  the tab (`page`), which is still there till the next one loads, and may ask by itself meanwhile; `all`: to every tab,
 //  each time, except `but`)
 const next = [], by = {}; // (by: how often each tab has asked)
+// (a tab whose answer is held asks for it again and again meanwhile: a question kept open would be one of the six connections
+//  that all tabs have to the site together, and with six of them no file of any page would come)
+const waiting = new Map();
 const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "404" ? new Response("not found", { status: 404 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: who === "acct-2" ? "Ben" : "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
-  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => (x.all || x.tab === of) && x.not !== r.headers.get("x-page") && x.but !== of), n = at < 0 ? undefined : next[at].all ? next[at] : next.splice(at, 1)[0]; n?.asked?.(); if (n?.held) await n.held; return says(n ? n.who : who); }
+  if (u.pathname === "/api/share/me") { const w = waiting.get(u.searchParams.get("held")); if (w) return w.go ? says(w.who) : new Response(null, { status: 204, headers: { "x-held": u.searchParams.get("held") } }); questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => (x.all || x.tab === of) && x.not !== r.headers.get("x-page") && x.but !== of), n = at < 0 ? undefined : next[at].all ? next[at] : next.splice(at, 1)[0]; n?.asked?.(); if (n?.held && of) { const id = String(waiting.size + 1), w = { who: n.who }; waiting.set(id, w); void n.held.then(() => { w.go = true; }); return new Response(null, { status: 204, headers: { "x-held": id } }); } if (n?.held) await n.held; return says(n ? n.who : who); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -54,7 +57,11 @@ const bare = async () => { const P = await B.tab(); tabs.push(P); return P; };
 const tab = async (name = "") => {
   const P = await bare();
   // (its questions say which tab asks)
-  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch; window.fetch = (u, o) => f(u, String(u).startsWith("/api/share/me") ? { ...o, headers: { ...o?.headers, "x-tab": ${JSON.stringify(name)}, "x-page": String(performance.timeOrigin) } } : o); }` });
+  await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch; window.fetch = async (u, o) => {
+    if (!String(u).startsWith("/api/share/me")) return f(u, o);
+    let r = await f(u, { ...o, headers: { ...o?.headers, "x-tab": ${JSON.stringify(name)}, "x-page": String(performance.timeOrigin) } });
+    for (let id; (id = r.headers.get("x-held")); r = await f("/api/share/me?held=" + id, o)) await new Promise((go, no) => { setTimeout(go, 100); o?.signal?.addEventListener("abort", () => no(o.signal.reason)); });
+    return r; }; }` });
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: true }); } });
   P.page = () => P.ev("String(performance.timeOrigin)");
   P.go = (q = "") => P.load(() => P.open(`${origin}/agents/?ui=next&speed=20${q}`));
@@ -697,7 +704,9 @@ try {
   //  after this tab's own turn)
   const inN = async (source, run) => { const { identifier } = await N.send("Page.addScriptToEvaluateOnNewDocument", { source }); try { return await run(); } finally { await N.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); } };
   const isOf = (id) => seen(N, `localStorage.getItem("sb-hosts-owner") === "${id}"`, 15_000), APARTS = `Object.keys({ ...localStorage, ...sessionStorage }).filter((k) => k.startsWith("sb-host-aside-v1:")).map((k) => JSON.parse(k.slice(17)).slice(0, 2).join()).sort().join()`;
-  who = "acct-1"; await N.go("&home"); await isOf("acct-1"); await typed();
+  // (what is set aside comes back in this tab: the others are answered once it has the account)
+  let goC; const heldC = new Promise((r) => { goC = r; });
+  next.push({ all: true, but: "N", who: "acct-1", held: heldC }); who = "acct-1"; await N.go("&home"); await isOf("acct-1"); await seen(N, KEPT2, 8000); next.length = 0; goC(); await typed();
   let go8; const held8 = new Promise((r) => { go8 = r; });
   // (the other tab has asked before this page loads. It's answered first, and this page only once that tab has the account)
   let goP, askedP; const heldP = new Promise((r) => { goP = r; }), outP = new Promise((r) => { askedP = r; }), go9 = go8;
