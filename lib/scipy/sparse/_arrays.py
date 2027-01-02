@@ -350,6 +350,7 @@ def _to_blocks(a, blocksize):
 
 class _Sparse:
     __array_priority__ = 10.1
+    _numpy_object = True  # (one object to a function of numpy's, which calls its methods and operators)
     _matrix = False
     _names = {"coo": "COOrdinate", "csr": "Compressed Sparse Row", "csc": "Compressed Sparse Column",
               "dia": "DIAgonal", "lil": "List of Lists", "dok": "Dictionary Of Keys", "bsr": "Block Sparse Row"}

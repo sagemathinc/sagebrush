@@ -2765,6 +2765,8 @@ const SEQS = { mark: "sequences" };
 // with __len__ and __getitem__: PySequence_Check, a length, then its items; null for any other value, a mapping
 // type's (a dict's) and one whose items raise a KeyError among them, which NumPy takes as one object.
 const NOT_SEQS = new Set(["mappingproxy", "GenericAlias", "ctypes"]);
+// (the mark of a class whose instances have items and are one object to NumPy, as SciPy's sparse arrays are)
+const ONE_OBJECT = "_numpy_object";
 // (a polynomial of Sage's, which has a parent, is a ring element, never its coefficients)
 const noSeq = (t: any): boolean => t.$mro.includes(T.dict) || NOT_SEQS.has(t.$name) || (t.$name === "Polynomial" && Obj.lookupType(t, "parent") !== undefined);
 // (the values a fromPy call has found to be one object, not a sequence)
@@ -2775,7 +2777,7 @@ function seqLike(x: any): boolean {
   const t = Obj.typeOf(x);
   if (Obj.lookupType(t, "__getitem__") === undefined) return false;
   if (sagePoly(t)) return !seqsRead?.has(x) && polyCoefficients(x);
-  if (Obj.lookupType(t, "__len__") === undefined || noSeq(t)) return false;
+  if (Obj.lookupType(t, "__len__") === undefined || noSeq(t) || Obj.lookupType(t, ONE_OBJECT) !== undefined) return false;
   if (isSeq(x) || x instanceof PyComplex || x instanceof Obj.PyBytes || x instanceof DType || x instanceof StrDType || x instanceof ObjDType || anyArray(x) || Obj.isType(x) || strLike(x)) return false;
   return !seqsRead?.has(x) && bufferItems(x) === null && !hasArrayProtocol(x);
 }
@@ -12714,6 +12716,9 @@ const unflat = (x: any): any => (x instanceof FlatIter ? flatArray(x) : x);
 // (a matrix or vector of Sage's makes its array itself, one of objects too)
 const meetsNumPy = (x: any): boolean =>
   x !== null && typeof x === "object" && !anyArray(x) && x.$npscalar === undefined && Obj.lookupType(Obj.typeOf(x), "_meets_numpy") !== undefined;
+const oneObject = (x: any): boolean =>
+  typeof x === "object" && x !== null && !(x instanceof NDArray) && !(x instanceof Obj.FloatBox) && x.$npscalar === undefined && !Array.isArray(x)
+  && !anyArray(x) && Obj.lookupType(Obj.typeOf(x), ONE_OBJECT) !== undefined;
 const asOperand = (x: any): any =>
   x instanceof FlatIter ? flatArray(x)
   : meetsNumPy(x) ? ownArray(x, true)
@@ -15061,7 +15066,7 @@ newBuiltinModule("_numpy", (m) => {
     if (ufunc && overrides(x)) return NotImplemented;
     if (Array.isArray(x) || isOtherSeq(x) || sageSeq(x) || givesArray(x)) {
       x = arithOperand(x);
-    }
+    } else if (oneObject(x)) x = objFromPy(x, true);
     if (isO(x)) return (op === "log" ? rationalLog(x) : null) ?? objValue(objUnary(op, x));
     if (objectInt(x)) return intUnary(op, x);
     // (a Rational past int64: the object loop)
@@ -15205,6 +15210,11 @@ newBuiltinModule("_numpy", (m) => {
           return pyScalarOf(rt, v !== v ? Float64Array.of(v) : [v], 0);
         }
       }
+    }
+    // (one object in a ufunc's own call: the object loop, whose elements' operators answer. An operator leaves it to the
+    // object's. Here, after two plain numbers have been answered, it costs them nothing)
+    if (!operator && (oneObject(x) || oneObject(y))) {
+      return objResult(op, oneObject(x) ? objFromPy(x, true) : x, oneObject(y) ? objFromPy(y, true) : y);
     }
     // (two scalars whose loop is complex64: NumPy's scalar math, in float32, each operand cast to complex64 first.
     // Its product is the operator's alone: np.multiply of two scalars runs the array loop, its parts fused
