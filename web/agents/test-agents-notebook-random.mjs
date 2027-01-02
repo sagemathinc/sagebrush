@@ -78,8 +78,9 @@ function observe() {
   window.cut = (on) => { offline = on; if (on) for (const s of open) s.close(); return true; };
   const stringify = JSON.stringify, seen = new Set(), sent = window.sent = [];
   JSON.stringify = function (v, ...args) {
-    if (v?.method === "kernel.send" && v.params?.m?.code) {
-      const { id, seq, m } = v.params, key = id + ":" + seq;
+    // (what kernel.send is asked with)
+    if (v?.m?.code && v.id && v.seq !== undefined) {
+      const { id, seq, m } = v, key = id + ":" + seq;
       if (!seen.has(key)) {
         seen.add(key);
         // The page records which cell each run belongs to just before sending it.
