@@ -735,7 +735,13 @@ newBuiltinModule("sys", (m) => {
   // the function catalog the CLI bundle carries (scripts/build-cli.mjs,
   // catalog.gen.js: JSON text), for lib/_catalog.py away from a source tree;
   // None in the browser, whose search reads the built indexes
-  m._sagebrush_catalog = (globalThis as any).__SAGEBRUSH_CATALOG__ ?? null;
+  // (read, and so unpacked, src/lib-embed.ts installEmbeddedText, at its first read here and never at startup)
+  Object.defineProperty(m, "_sagebrush_catalog", {
+    enumerable: true,
+    configurable: true,
+    get: () => (m._sagebrush_catalog = (globalThis as any).__SAGEBRUSH_CATALOG__ ?? null),
+    set: (value: any) => Object.defineProperty(m, "_sagebrush_catalog", { value, writable: true, enumerable: true, configurable: true }),
+  });
   // the commit the CLI bundle was built from (a clean tree's; else None),
   // and its library's own files by their path in lib/, for the catalog's
   // links to the source (lib/_catalog.py source_url)

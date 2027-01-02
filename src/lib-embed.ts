@@ -10,8 +10,8 @@
 import { gunzipSync } from "zlib";
 
 /** (tests) how many times the library was decoded: the production decoder's own count (lazyDecodes is pathlib's
- * blob; families, each keyed family's, design/rill.md §6.3). */
-export const libEmbedStats = { decodes: 0, lazyDecodes: 0, families: {} as Record<string, number>, packages: {} as Record<string, number> };
+ * blob; families, each keyed family's, design/rill.md §6.3; texts, each embedded text's). */
+export const libEmbedStats = { decodes: 0, lazyDecodes: 0, families: {} as Record<string, number>, packages: {} as Record<string, number>, texts: {} as Record<string, number> };
 
 const decode = (payload: string, maxBytes?: number): Record<string, string> =>
   JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(gunzipSync(Buffer.from(payload, "base64"), maxBytes === undefined ? {} : { maxOutputLength: maxBytes })));
@@ -80,4 +80,21 @@ export function installEmbeddedPackages(g: any, registry: unknown, blobs: Record
     installLazy(files, p, names, dir, libEmbedStats.packages, PACKAGE_BLOB_BYTES);
   }
   g.__SAGEBRUSH_PACKAGES__ = { registry, files };
+}
+
+/** `g[name]`, a text decoded from `payload` (base64 of the gzip of its UTF-8) on the first read and a plain value from
+ * then on, as the assignment `g[name] = text` would have made it: the function catalog (scripts/build-cli.mjs), which
+ * only a search or its listing reads.  A failed decode throws its own error and settles nothing. */
+export function installEmbeddedText(g: any, name: string, payload: string) {
+  Object.defineProperty(g, name, {
+    enumerable: true,
+    configurable: true,
+    get() {
+      libEmbedStats.texts[name] = (libEmbedStats.texts[name] ?? 0) + 1;
+      const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(gunzipSync(Buffer.from(payload, "base64")));
+      plain(g, name, text);
+      return text;
+    },
+    set: (value: unknown) => plain(g, name, value),
+  });
 }

@@ -77,10 +77,11 @@ for (const [k, v] of Object.entries(lib)) {
   if (fam !== null) (familyLibs[fam] ??= {})[k] = v;
   else (isLazyLib(k) ? lazyLib : eagerLib)[k] = v;
 }
-const gzipLib = (files) => {
-  const bytes = gzipSync(Buffer.from(JSON.stringify(files), "utf8"), { level: 9 });
+const gzipLib = (files) => gzipText(JSON.stringify(files));
+const gzipText = (text) => {
+  const bytes = gzipSync(Buffer.from(text, "utf8"), { level: 9 });
   // (deterministic: node's gzip header has no file name (FLG 0) and MTIME 0; asserted, as no option sets them)
-  if (bytes[3] !== 0 || bytes.readUInt32LE(4) !== 0) throw new Error("lib.gen.js: the library's gzip header has a name or a time");
+  if (bytes[3] !== 0 || bytes.readUInt32LE(4) !== 0) throw new Error("build-cli: a gzip header has a name or a time");
   return bytes.toString("base64");
 };
 const libGz = gzipLib(eagerLib);
@@ -136,9 +137,11 @@ const algosInline = `globalThis.__SAGEBRUSH_ALGOS_BIN__ = ${JSON.stringify(packs
 // there, so the page's worker and the wasm engines are not needed.
 const web = {};
 const webDir = join(root, "web", "dist");
-for (const f of ["index.html", "sagebrush-app.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-export.js", "sagebrush-export-worker.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt"]) {
+for (const f of ["index.html", "sagebrush-app.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-export.js", "sagebrush-export-worker.js", "THIRD-PARTY-NOTICES.txt"]) {
   if (existsSync(join(webDir, f))) web[f] = readFileSync(join(webDir, f)).toString("base64");
 }
+// (the page's Sage documentation index gzipped, which only its search reads: src/notebook.ts asset unpacks it)
+if (existsSync(join(webDir, "docs-index.json"))) web["docs-index.json.gz"] = gzipSync(readFileSync(join(webDir, "docs-index.json")), { level: 9 }).toString("base64");
 // (the site's early-alpha notice is for sagebrush.space, not the page `sagebrush notebook` serves on this
 // machine: its script tag and comment are taken out, web/alpha-banner.js)
 if (web["index.html"]) {
@@ -173,7 +176,8 @@ writeSidecar(join(out, SIDE_FILE), side);
 writeFileSync(join(out, "web-side.gen.js"), `globalThis.__SAGEBRUSH_WEB_SIDE__ = ${JSON.stringify({ file: SIDE_FILE, files: side.files })};\n`);
 // The function catalog (catalog/SCHEMA.md), for search away from a source
 // tree: {mode: {groups: {group: entries}, missing: [names]}} as JSON text, in
-// the CLI only (the browser worker imports lib.gen.js, not this).
+// the CLI only (the browser worker imports lib.gen.js, not this), gzipped as
+// the library is and unpacked at its first read (src/lib-embed.ts installEmbeddedText).
 const catalog = {};
 const catalogDir = join(root, "catalog");
 for (const mode of existsSync(catalogDir) ? readdirSync(catalogDir).sort() : []) {
@@ -196,7 +200,9 @@ try {
 } catch {
   // (no git: no links)
 }
-writeFileSync(join(out, "catalog.gen.js"), `globalThis.__SAGEBRUSH_CATALOG__ = ${JSON.stringify(JSON.stringify(catalog))};\nglobalThis.__SAGEBRUSH_COMMIT__ = ${JSON.stringify(commit)};\n`);
+const catalogText = JSON.stringify(catalog), catalogGz = gzipText(catalogText);
+console.log(`catalog.gen.js: ${Buffer.byteLength(catalogText, "utf8")} B of JSON, ${catalogGz.length} B base64`);
+writeFileSync(join(out, "catalog.gen.js"), `import { installEmbeddedText } from "../../src/lib-embed";\ninstallEmbeddedText(globalThis, "__SAGEBRUSH_CATALOG__", ${JSON.stringify(catalogGz)});\nglobalThis.__SAGEBRUSH_COMMIT__ = ${JSON.stringify(commit)};\n`);
 writeFileSync(join(out, "entry.ts"), `import "./lib.gen.js";\nimport "./packages.gen.js";\nimport "./engine.gen.js";\nimport "./algos-side.gen.js";\nimport "./web.gen.js";\nimport "./web-side.gen.js";\nimport "./catalog.gen.js";\nimport "../../src/cli";\n`);
 
 // 2. One CommonJS file for Node 22+ and Bun.

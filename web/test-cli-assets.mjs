@@ -9,7 +9,7 @@
 //   node web/test-cli-assets.mjs [bundle]      (default build/cli/pyjs.cjs)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freePort } from "./test-port.mjs";
@@ -82,6 +82,16 @@ try {
     const named = names.includes(n);
     if (!named) fail++;
     console.log((named ? "ok   " : "FAIL ") + `the page names the ${APP_ONLY.includes(n) ? "app-only" : "CLI-absent"} ${n}`);
+  }
+  // (Sage's documentation index, which the bundle holds gzipped: served as the plain JSON the web build made)
+  {
+    const r = await get("/nb/probe.ipynb/docs-index.json"), body = Buffer.from(await r.arrayBuffer());
+    const made = new URL("dist/docs-index.json", import.meta.url);
+    let entries = 0;
+    try { entries = JSON.parse(body.toString("utf8")).length; } catch {}
+    const ok = r.status === 200 && /^application\/json/.test(r.headers.get("content-type")) && !r.headers.get("content-encoding") && entries > 1000 && (!existsSync(made) || body.equals(readFileSync(made)));
+    if (!ok) fail++;
+    console.log((ok ? "ok   " : "FAIL ") + `docs-index.json: ${r.status}, ${entries} entries, the web build's bytes`);
   }
   // (and the files it fetches: the documentation search index)
   for (const f of [...names, "katex/katex.min.css", "THIRD-PARTY-NOTICES.txt", ...new Set(page.match(/fetch\("([\w.-]+\.json)"\)/g)?.map((m) => /"(.+)"/.exec(m)[1]) ?? [])]) {

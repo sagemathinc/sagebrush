@@ -18,6 +18,7 @@ import { requestCtrlC } from "./runtime/interrupt";
 import { Worker, parentPort, workerData } from "worker_threads";
 import { sessionLimits } from "./limits";
 import { spawn } from "child_process";
+import { gunzipSync } from "zlib";
 
 // ---- the page's files: embedded in the bundle (scripts/build-cli.mjs), or
 // web/dist when running from a checkout
@@ -26,6 +27,8 @@ import { spawn } from "child_process";
 const ASSETS = ["index.html", "sagebrush-app.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", "sagebrush-viewer3d.js", "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-gradescope.js", "sagebrush-code.js", "sagebrush-analyze.js", "sagebrush-remote.js", "sagebrush-export.js", "sagebrush-export-worker.js", "docs-index.json", "THIRD-PARTY-NOTICES.txt"];
 function asset(name: string): Buffer | null {
   const embedded = (globalThis as any).__SAGEBRUSH_WEB__;
+  // (the documentation index is embedded gzipped: scripts/build-cli.mjs)
+  if (embedded?.[name + ".gz"] !== undefined) return gunzipSync(Buffer.from(embedded[name + ".gz"], "base64"));
   if (embedded) return embedded[name] !== undefined ? Buffer.from(embedded[name], "base64") : null;
   for (const dir of [join(__dirname, "..", "..", "web", "dist"), join(__dirname, "..", "web", "dist")]) {
     const p = join(dir, name);
