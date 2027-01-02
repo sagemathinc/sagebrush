@@ -352,6 +352,7 @@ try {
   await settled();
   await menu(place); await pick("Saved in Cloud…"); await seen(`!!${inDlg("Delete the copy")}`);
   await press(inDlg("Delete the copy"));
+  await seen(`!!${inDlg("Delete it")}`);
   await ev(`(window.items = [...${dlg}.querySelectorAll('button')], true)`);
   checks = await doubt(); closed = !(await ev(`!!${dlg}`));
   await pressKept("Delete it"); await sleep(1500);
