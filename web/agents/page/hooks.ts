@@ -54,6 +54,8 @@ export const hooks = {
   entryNode: [] as ((node: HTMLElement, thread: Thread, entry: UserEntry | Turn) => void)[],
   /** After the chat shown is drawn (renderThread), with that chat. */
   threadRender: [] as ((thread: Thread) => void)[],
+  /** more of the chat is about to be drawn above: what's in view is put right first where something there grew */
+  drawsAbove: [] as (() => void)[],
   /** more of the chat was drawn above, what's in view kept in its place */
   drewAbove: [] as (() => void)[],
   /** After the header is drawn (renderHeader), with the chat shown. */
