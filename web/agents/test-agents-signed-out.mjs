@@ -623,7 +623,8 @@ try {
   await memory(N); await sleep(1500);
   ok(early.saw === 0 && early.n > 0 && left === 0 && await N.ev("window.__saw") === 0 && N.loads === n5, "in a page that stays, another account signs in in another tab, and its turn comes late: nothing of the one before is shown meanwhile, nor after", { early, left, saw: await N.ev("window.__saw"), loads: N.loads - n5 });
   // (typed and not kept, a note and a post, in a page that stays: gone from it as the sign-out is noticed. They're in the tab's
-  //  storage, for the same account; another one never sees them, also while its turn to delete them hasn't come)
+  //  storage, for the same account; another one never sees them, also while its turn to delete what was the last one's hasn't
+  //  come; they wait under that account's name then, and are there as it's back)
   const STAYS = `(window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), window.__saw = 0, true)`, WATCH = `(window.__saw = 0, setInterval(() => { if (${WORDS}) window.__saw++; }, 30), true)`;
   const KEPT2 = `/zebras/.test(sessionStorage.getItem("sb-host-note-drafts-v1") ?? "") && /zebras/.test(sessionStorage.getItem("sb-host-board-drafts-v1") ?? "")`;
   const board = async (T) => { await shutMem(T); await T.ev(`(document.querySelector("#side-board").click(), true)`); return await seen(T, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 5000); };
@@ -631,7 +632,7 @@ try {
   const typed = async () => {
     await note(false);
     await N.ev(STAYS); await N.ev(`(${MEM}.close(), true)`);
-    await board(N); await newPost(N); await N.ev(`(document.querySelector("#board-page .b-main textarea").focus(), true)`); await N.send("Input.insertText", { text: "Feed the zebras at noon" });
+    await board(N); await newPost(N); await N.ev(`(() => { const t = document.querySelector("#board-page .b-main textarea"); t.focus(); t.select(); return true; })()`); await N.send("Input.insertText", { text: "Feed the zebras at noon" });
     await seen(N, KEPT2, 3000);
   };
   for (const at of ["Memory", "the board"]) {
@@ -655,12 +656,16 @@ try {
     const held2 = await N.ev(KEPT2);
     await L.ev(`(window.__free(), true)`); await seen(N, `!(${KEPT2})`, 10_000);
     const opens2 = await memory(N, 10_000); await sleep(500); await board(N); await newPost(N); await sleep(500);
-    ok(held2 && opens2 && await N.ev("window.__saw") === 0 && !(await N.ev(`/zebras/.test(JSON.stringify({ ...sessionStorage, ...localStorage }))`)) && N.loads === n6, "…another account signs in, and its turn comes late: never shown to it, in Memory or on the board, and deleted", { held2, opens2, saw: await N.ev("window.__saw"), loads: N.loads - n6 });
+    // (wherever the words are: what is set aside, and for whom)
+    const left4 = await N.ev(`Object.entries({ ...sessionStorage, ...localStorage }).filter(([, v]) => /zebras/.test(v)).map(([k]) => k.startsWith('sb-host-aside-v1:["acct-1",') ? JSON.parse(k.slice(17))[1] : k).sort()`), J4 = JSON.stringify;
+    ok(held2 && opens2 && await N.ev("window.__saw") === 0 && J4(left4) === J4(["note", "post"]) && N.loads === n6, "…another account signs in, and its turn comes late: never shown to it, in Memory or on the board; they wait for their own account alone", { held2, opens2, left4, saw: await N.ev("window.__saw"), loads: N.loads - n6 });
   }
   // (no answer about who is signed in, in a browser that knows its account from before, with nobody seen to sign out: with no
   //  network both open for that account, with what was typed; where the site stays silent, once its time is up, and the page
   //  says meanwhile what it waits for. An answer that it's somebody else: never)
-  who = "acct-1"; await N.go("&home"); await sleep(1500); await typed();
+  who = "acct-1"; await N.go("&home");
+  ok(await seen(N, `${KEPT2} && !Object.keys({ ...sessionStorage, ...localStorage }).some((k) => k.startsWith("sb-host-aside-v1:"))`, 8000), "…and that account has them again as it's back", said);
+  await sleep(1500); await typed();
   const both = async (T, ms) => {
     const t0 = Date.now(), m = await seen(T, `document.readyState === "complete" && !document.querySelector("#side-memory").hidden`, 8000) && (await T.ev(`(window.__asks = 0, setInterval(() => { if (/Asking who is signed in here/.test(document.body.innerText)) window.__asks++; }, 30), true)`)) && await memory(T, ms);
     const words = await seen(T, `/Draft: Feed the zebras/.test(${MEM}?.innerText ?? "")`, 1500), b = await board(T); await newPost(T);

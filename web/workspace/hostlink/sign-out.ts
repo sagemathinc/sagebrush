@@ -797,6 +797,9 @@ function forgetNow(id?: string, how?: "heard") {
   const since = (x: any) => by.until !== undefined && !!x?.of && x.of === who && typeof x.at === "number" && x.at > by.until;
   let computers: string[] = [];
   if (out) try { computers = (JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]") as { id?: unknown }[]).flatMap((r) => (typeof r?.id === "string" ? [r.id] : [])); } catch {}
+  // (its number before all else: a tab that loads in the midst of it finds that, or the account still)
+  const until = out ? by.until ?? Date.now() : Date.now(), salt = Math.random().toString(36).slice(2), said = () => outSaid(salt, { of: who ?? "", hash: by.hash, until });
+  if (!other) said();
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept(undefined, false, undefined, out, by, how);
@@ -821,8 +824,9 @@ function forgetNow(id?: string, how?: "heard") {
   // (after the editors open here have let go of theirs)
   if (out) texGoes = Promise.all([texGoes, texTypedGone(computers, [...(by.hash ? [by.hash] : []), ""], by.until)]);
   // (the word of a sign-out that another tab began, and this one ends, has no number: a tab that misses it does nothing, and its text stays)
-  const until = out ? by.until ?? Date.now() : Date.now(), when = `${until}-${Math.random()}`;
-  tell(other ? `other ${when} ${id}` : `forget ${when}-${outSaid({ of: who ?? "", hash: by.hash, until })} ${who ?? ""} ${by.hash}`);
+  const when = `${until}-${Math.random()}`, nth = other ? 0 : said();
+  if (nth) setTabOuts(nth);
+  tell(other ? `other ${when} ${id}` : `forget ${when}-${nth} ${who ?? ""} ${by.hash}`);
 }
 /** The last sign-outs, numbered: a page that loads while another tab signs out may hear no word of it, and does its tab's part of it
  *  as it starts. By their number and the tab's, whatever the clock says: each reaches what the tab had before it, once.
@@ -835,11 +839,12 @@ const lastOut = (): number => outsSaid().reduce((n, x) => Math.max(n, x.n), 0);
 /** The last one this tab has done its part of; null: that isn't known. */
 const tabOuts = (): number | null => { try { const v = sessionStorage.getItem(TAB_OUTS); return v !== null && /^\d+$/.test(v) ? Number(v) : null; } catch { return null; } };
 const setTabOuts = (n: number): boolean => { try { sessionStorage.setItem(TAB_OUTS, String(n)); return true; } catch { return false; } };
-/** This tab's own sign-out (it has done its part), kept for the others: its number. */
-function outSaid(x: { of: string; hash: string; until: number }): number {
-  const n = Math.max(lastOut(), tabOuts() ?? 0) + 1, salt = Math.random().toString(36).slice(2);
+/** This tab's own sign-out, kept for the others: its number. Once, by its `salt`: asked again, it's kept if there was no room before. */
+function outSaid(salt: string, x: { of: string; hash: string; until: number }): number {
+  const had = outsSaid().find((o) => o.salt === salt);
+  if (had) return had.n;
+  const n = Math.max(lastOut(), tabOuts() ?? 0) + 1;
   try { localStorage.setItem(OUTS_KEY, JSON.stringify([...outsSaid(), { n, until: x.until, salt, id: again(salt, x.of), hash: again(salt, x.hash) }].slice(-OUTS))); } catch {}
-  setTabOuts(n);
   return n;
 }
 /** Those this tab has missed, before number `till`: what of its own they take goes, as if it had heard them. What can't be told stays:

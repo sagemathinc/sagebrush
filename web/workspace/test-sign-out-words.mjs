@@ -604,6 +604,15 @@ try {
     await as(Q, "ada"); await put(Q, lab("ada"), ada); await load(Q); await sleep(700); const back = await offer(Q, M, "/long.py"), named = await offer(Q, M, "/named.py");
     ok(back === 600 * 1024 && named === null, "W26: another tab's sign-out is ended by this one: what only this tab has of a computer's file is there again, the rest isn't", { back, named }); await blank(Q);
   });
+  await row("W28", async (P) => {
+    // (another tab is loaded as the first one is in the midst of it: its storage is as it was when the account had just gone from it)
+    const Q = await second(P); await typeIn(Q, "/named.py", 1); await typeIn(Q, "/long.py", 600); await Q.ev(`(sessionStorage.setItem("zz-misses", "all"), true)`); await blank(Q);
+    await P.ev(`(() => { const r = Storage.prototype.removeItem; Storage.prototype.removeItem = function (k) { const x = r.call(this, k); if (k === "sb-hosts-owner" && !window.midst) window.midst = Object.entries(localStorage); return x; }; window.addEventListener("pagehide", () => window.midst && r.call(localStorage, "zz") === undefined && localStorage.setItem("zz-midst", JSON.stringify(window.midst))); return true; })()`);
+    const says = await leaves(P), then = await P.ev(`(() => { const m = JSON.parse(localStorage.getItem("zz-midst")), now = Object.entries(localStorage).filter(([k]) => k !== "zz-midst"); localStorage.clear(); for (const [k, v] of m) localStorage.setItem(k, v); return now; })()`);
+    await load(Q); await sleep(300); await P.ev(`(() => { localStorage.clear(); for (const [k, v] of ${J(then)}) localStorage.setItem(k, v); return true; })()`);
+    await load(Q); await sleep(300); const left = await keeps(Q);
+    ok(/named/.test(says) && left === "long.py", "W28: another tab is loaded in the midst of the sign-out, as the account has gone and the rest not yet: what was named goes there too, what only it has stays", { says, left }); await blank(Q);
+  });
   await row("W11", async (P) => {
     await put(P, [HOSTS, ["localStorage", "sb-hosts-owner", "ada"], ["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "a post" }]]); await P.ev(`(window.__sbAccountHooks = { ...window.__sbAccountHooks, words: () => ({ messages: 1, answers: 1, posts: 1, notes: 1 }) }, true)`);
     await signOut(P); const q = await asked(P);

@@ -245,6 +245,9 @@ try {
     const shorter = await here();
     ok(Object.values(shorter).every(([, kept]) => kept), "a computer that's only missing in this browser: what was typed in its open files is kept still", { before, shorter });
     // (another tab has read the removal in the account's key chain, and then the computers go: hostlink/sign-out.ts)
+    // (the tab with the chat went to another one as the sign-in ran out: its words were kept, and are in its box as it's opened again)
+    await P.go(`&chat=${chat}`);
+    ok(await seen(P, `/left in the box/.test(${BOX})`, 15_000), "(a chat's words, typed before the sign-in ran out, are in its box again)", said);
     const inBox = await P.ev(`${BOX}`);
     await R.ev(`(localStorage.setItem("sb-hosts-removed-v1", JSON.stringify({ of: "acct-1", stay: [] })), localStorage.setItem("sb-hosts-v1", "[]"), true)`);
     await sleep(1500);
