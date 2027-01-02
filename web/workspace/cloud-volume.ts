@@ -299,7 +299,7 @@ function edited(p: string, old: Bytes, next: Bytes): boolean {
   return was.length > 2 ? still > was.length * STILL : still === was.length && (was.length === 0 || is.length === was.length);
 }
 /** No sum of any marks: the volume is listed again. */
-const UNSURE = "?";
+export const UNSURE = "?";
 /** `b` as it is kept: of the files that are here without their contents, the sum of their tokens alone. */
 function asKept(b: Base): Base {
   const files: Record<string, string> = Object.create(null), tokens: string[] = [], { cloud: _, ...rest } = b;
