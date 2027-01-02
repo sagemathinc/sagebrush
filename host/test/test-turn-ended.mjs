@@ -136,13 +136,15 @@ await part("on one host", async () => {
 });
 
 await part("goes on by itself, or waits", async () => {
-  const H = start("g", "Studio", { goesOn: { waits: [700], look: 50, limit: 100 } }), boss = agent(H, "boss"), w = agent(H, "worker"), v = agent(H, "signer");
+  const H = start("g", "Studio", { goesOn: { waits: [120_000], look: 50, limit: 100 } }), boss = agent(H, "boss"), w = agent(H, "worker"), v = agent(H, "signer");
   const down = (on) => (on ? writeFileSync(join(home, "down"), "") : rmSync(join(home, "down"), { force: true }));
+  // (its time comes once the test says so, whatever the computer is busy with)
+  const due = (c) => { H.chats.turnEnds.get(c).goesOn.again.at = Date.now(); };
   down(true); await send(H, boss, "worker", "do:step hello", { expect_reply: true }); const planned = await until(() => H.chats.goesOnAt(w)); await sleep(300);
   ok(planned && !lines(H, boss).length, "cut short, and it goes on in a moment: nothing is said", lines(H, boss));
-  down(false); let l = await settled(H, boss, 1);
+  down(false); due(w); let l = await settled(H, boss, 1);
   ok(ends(H, w).length === 2 && l.length === 1 && /finished its turn without an answer to you/.test(l[0]), "…what's said is how the turn ended that went on with it", [ends(H, w), l]);
-  down(true); await send(H, boss, "worker", "do:step again"); await until(() => ends(H, w).length === 3); H.chats.interrupt(w); await sleep(100); down(false); l = await settled(H, boss, 2);
+  down(true); await send(H, boss, "worker", "do:step again"); await until(() => ends(H, w).length === 3); H.chats.interrupt(w); down(false); l = await settled(H, boss, 2);
   ok(l.length === 2 && /the person stopped it/.test(l[1]), "…the person stops it as it waits to go on: that's said", l);
   // (nor by a turn's end: the plan is over with nothing more)
   writeFileSync(join(home, "out"), ""); await send(H, boss, "signer", "do:step,odd after"); l = await settled(H, boss, 3);
@@ -152,7 +154,7 @@ await part("goes on by itself, or waits", async () => {
   rmSync(join(home, "out")); H.chats.signedIn("claude"); l = await settled(H, boss, 4);
   ok(l.length === 4 && /@signer's turn was cut short: an error/.test(l[3]), "…signed in: it runs, and how that ends is said", l);
   // (the turn that went on finds itself signed out, twice)
-  await idle(H, v); down(true); await send(H, boss, "signer", "do:step then on", { expect_reply: true }); await until(() => H.chats.goesOnAt(v)); writeFileSync(join(home, "out"), ""); down(false); l = await settled(H, boss, 5);
+  await idle(H, v); down(true); await send(H, boss, "signer", "do:step then on", { expect_reply: true }); await until(() => H.chats.goesOnAt(v)); writeFileSync(join(home, "out"), ""); down(false); due(v); l = await settled(H, boss, 5);
   ok(l.length === 5 && /@signer.*not signed in/.test(l[4]), "it goes on, and isn't signed in: said", l);
   const at = join(home, "g", "messages", "ends.json"), was = statSync(at).mtimeMs; await sleep(900);
   ok(statSync(at).mtimeMs === was, "…while it waits, nothing is written again and again");

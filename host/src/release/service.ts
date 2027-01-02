@@ -42,6 +42,7 @@ import { adminCall, beforeBoot, oldHost, plain, type HostStatus } from "./ask.ts
 import { folderProblem, isHostFolder, LOCK_TEXT, lockText, ownEntries } from "./own.ts";
 import { DEFAULT_CHANNEL, isChannel, type Channel } from "./key.ts";
 import { STARTER_ENV, placeStarter, startIsTheirs } from "./starter.ts";
+import { askToken } from "./token.ts";
 import { beginTrial, compareVersions, defaultDir, DOWNLOAD_MS, exeOf, forgetStarts, isInstalled, layout, linkVersion, restoreOlder, switchTo } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 
@@ -407,7 +408,7 @@ function load(s: Service): string | null {
 }
 
 export async function install(argv: string[]) {
-  const { got, multi, rest } = takeOpts(argv, ["--dir", "--name", "--update-url", "--channel", "--wait", ...HOST_VALUE_OPTS], ["--no-start", "--now", "--allow-downgrade", "--new-path"]);
+  const { got, multi, rest } = takeOpts(argv, ["--dir", "--name", "--update-url", "--channel", "--wait", ...HOST_VALUE_OPTS], ["--no-start", "--now", "--allow-downgrade", "--new-path", "--relay-token"]);
   if (rest.length) throw new Error(`install doesn't know ${rest.join(" ")}`);
   if (platform !== "linux" && platform !== "darwin") throw new Error("install is for Linux (systemd) and macOS (launchd)");
   if (!compiled()) throw new Error("run install from the sagebrush-host executable: it copies itself into Sagebrush's folder");
@@ -417,6 +418,8 @@ export async function install(argv: string[]) {
   const no = await folderRefusal(dir);
   if (no) throw new Error(`${no}. Nothing was changed`);
   if (got["--wait"] !== undefined && !/^\d{1,7}$/.test(String(got["--wait"]))) throw new Error("--wait: a number of seconds");
+  // (asked for before anything is locked or changed; from here on it's as if it had been in the environment)
+  if (got["--relay-token"]) process.env.SB_RELAY_TOKEN = await askToken();
   await locked(dir, async () => {
     const old: Replaced = {};
     try { await installLocked(dir, got, multi, old); } finally { if (old.keep) rmSync(old.keep, { force: true }); }
@@ -526,7 +529,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   } catch (e: any) { throw new Error(`the agents can't work in ${opts.work} (--work): ${e?.message ?? e}. Nothing was changed`); }
 
   // (whether this relay asks for one is known once the host is up: pairCli says)
-  if (opts.relay && !process.env.SB_RELAY_TOKEN?.trim() && !existsSync(relayTokenFile(dir))) say("No relay token (SB_RELAY_TOKEN isn't set in this terminal): a relay that asks for one will refuse this computer.");
+  if (opts.relay && !process.env.SB_RELAY_TOKEN?.trim() && !existsSync(relayTokenFile(dir))) say("No relay token was given (install --relay-token asks for it): a relay that asks for one will refuse this computer.");
 
   // ---- the files, with what was there kept, to be put back if the host doesn't come up
   const tokenFile = relayTokenFile(dir), token = process.env.SB_RELAY_TOKEN?.trim() ? process.env.SB_RELAY_TOKEN.trim() + "\n" : null;

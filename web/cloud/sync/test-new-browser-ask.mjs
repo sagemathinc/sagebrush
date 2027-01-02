@@ -1,4 +1,4 @@
-// ci: web-sync.13 order=46 chrome
+// ci: web-sync.6 order=300 chrome
 // The notebook page asks about a new browser (web/workspace/new-browser-ask.ts), in the built page (web/dist) in real
 // browsers against the sync server and key chain in Miniflare:
 //   - a browser with no keys, and one signed out, fetch nothing for it;

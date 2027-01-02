@@ -217,6 +217,7 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
 {
   const words = H.chats.claude.o.system(A);
   ok(words.includes("latex_build builds a .tex") && words.includes("notebook_check runs a notebook"), "an agent is told to look at its work before it says it's done");
+  ok(words.includes("An .html file you make opens for the person as a page"), "…and that a page it makes is one file");
   ok(claudeQuiet.includes("mcp__sagebrush_host__open") && codexQuiet.some((x) => x.includes("tools.open.")) && !claudeQuiet.some((x) => /latex_build|notebook_check/.test(x)), "showing a file is never asked about; a build and a check are, in a mode that asks", claudeQuiet);
   // (a picture goes to the agent as one, through its own MCP server)
   const p = spawnTracked(process.execPath, [new URL("../src/tools/server.ts", import.meta.url).pathname], { env: { PATH: process.env.PATH, SB_HOST_URL: H.endpoint.url, SB_HOST_TOKEN: H.endpoint.tokenFor(A) }, stdio: ["pipe", "pipe", "inherit"] });

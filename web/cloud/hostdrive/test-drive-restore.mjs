@@ -215,6 +215,17 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
     const looks = [await has(1, { bavail: 10 }), await has(2, { ffree: 11 }), await has(3, { ffree: 12 }), await has(4, { files: 0, ffree: 0 })];
     ok(looks.join(" ") === "room,false room,false 8,true 8,true", "too few bytes, or too few names left for its files and folders: said before the first is made", looks);
     {
+      // the disk fills up while it's put back: asked before each file, and some of it is left. Another time brings the rest
+      const F = join(root, "filling"), full = 1e8; let left = 1e9, n = 0, asked = 0;
+      const st = await volumeStore(v, "ro"), go = (free) => restore({ folder: F, password: PASS, never: [], homes: [], generation: 0 }, { store: st, core, free }).catch((x) => ({ error: x }));
+      const e = await go(() => { if (++n > 3) left = full; return { bavail: left, bsize: 1, files: 0, ffree: 0 }; }), some = Object.keys(list(F)).length;
+      const r = await go(() => { asked++; return { bavail: 1e9, bsize: 1, files: 0, ffree: 0 }; });
+      ok(e.error?.code === "room" && n > 3 && some > 0 && !r.error && r.had > 0 && r.files > 0 && r.had + r.files === 8 && JSON.stringify(list(F)) === JSON.stringify(list(W)) && asked === r.files + 1, "the disk fills up on the way: it ends there with some of it left free, and another time brings the rest", [e.error?.code ?? e, n, some, r, asked]);
+      const size = list(W).reduce((n, p) => n + statSync(join(W, p)).size, 0), tight = async (n) => (await restore({ folder: join(root, `tight-${n}`), password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core, free: () => ({ bavail: Math.ceil(size * n), bsize: 1, files: 0, ffree: 0 }) }).catch((x) => ({ error: x }))).error?.code ?? "back";
+      const at = [await tight(1.05), await tight(1.2)];
+      ok(size > 100 && at.join() === "room,back", "a tenth of what's free stays free", [size, at]);
+    }
+    {
       // (only what can be put there takes room: not what a file, a link or a folder that can't be written is in the way of)
       const vp = await store.volume(), S = join(root, "room-src"), got = [];
       put(S, "a", "a\n"); put(S, "sub/b", "b\n"); put(S, "sub/in/c", Buffer.alloc(9000)); await saveIn(vp, S);

@@ -10,6 +10,11 @@ use std::{
     io::Read,
 };
 
+mod trim;
+pub use trim::{Room, Used};
+mod proof;
+pub use proof::{End, Proof};
+
 pub const MIB: usize = 1 << 20;
 pub const TREE_LIMIT: usize = 64 * MIB;
 const PACK_TARGET: usize = 16 * MIB;
@@ -195,8 +200,8 @@ impl Index {
             .collect()
     }
 
-    /// One index file that says what all of these say. Nothing in memory changes.
-    pub async fn merge(keys: &Keys, fetch: &mut impl Fetch, ids: &[String]) -> Result<Vec<u8>> {
+    // Every pack that these index files list, once, as the newest key's own index file would.
+    async fn packs(keys: &Keys, fetch: &mut impl Fetch, ids: &[String]) -> Result<IndexFile> {
         let mut all = IndexFile::default();
         let mut seen: HashMap<String, usize> = HashMap::new();
         for id in ids {
@@ -219,7 +224,12 @@ impl Index {
                 }
             }
         }
-        let plain = serde_json::to_vec(&all)?;
+        Ok(all)
+    }
+
+    /// One index file that says what all of these say. Nothing in memory changes.
+    pub async fn merge(keys: &Keys, fetch: &mut impl Fetch, ids: &[String]) -> Result<Vec<u8>> {
+        let plain = serde_json::to_vec(&Self::packs(keys, fetch, ids).await?)?;
         // (what couldn't be read again isn't written)
         if plain.len() > TREE_LIMIT - MIB {
             return Err(TooLarge);
@@ -271,6 +281,37 @@ impl Blob {
     }
 }
 
+/// What a pack's own table, opened, says is in it: each blob by where it begins. They fill the pack up to `end`.
+fn table(plain: &[u8], end: usize) -> Result<HashMap<u32, Blob>> {
+    let mut entries = plain;
+    let mut header = HashMap::new();
+    let mut offset = 0;
+    while !entries.is_empty() {
+        let tag = entries[0];
+        if tag > 3 {
+            return Err(CorruptBlob);
+        }
+        let (entry, rest) = entries
+            .split_at_checked(if tag < 2 { 37 } else { 41 })
+            .ok_or(CorruptBlob)?;
+        let blob = Blob {
+            kind: if tag & 1 == 0 { Kind::Data } else { Kind::Tree },
+            length: u32::from_le_bytes(entry[1..5].try_into().unwrap()),
+            uncompressed_length: (tag >= 2)
+                .then(|| u32::from_le_bytes(entry[5..9].try_into().unwrap())),
+            id: hex::encode(&entry[entry.len() - 32..]),
+            offset,
+        };
+        offset = blob.end()?;
+        header.insert(blob.offset, blob);
+        entries = rest;
+    }
+    if offset as usize != end {
+        return Err(CorruptBlob);
+    }
+    Ok(header)
+}
+
 struct Verified {
     id: String,
     data: Vec<u8>,
@@ -282,33 +323,7 @@ impl Verified {
         let footer = data.len().checked_sub(4).ok_or(CorruptBlob)?;
         let len = u32::from_le_bytes(data[footer..].try_into().unwrap()) as usize;
         let start = footer.checked_sub(len).ok_or(CorruptBlob)?;
-        let plain = key.unseal(&data[start..footer])?;
-        let mut entries = plain.as_slice();
-        let mut header = HashMap::new();
-        let mut offset = 0;
-        while !entries.is_empty() {
-            let tag = entries[0];
-            if tag > 3 {
-                return Err(CorruptBlob);
-            }
-            let (entry, rest) = entries
-                .split_at_checked(if tag < 2 { 37 } else { 41 })
-                .ok_or(CorruptBlob)?;
-            let blob = Blob {
-                kind: if tag & 1 == 0 { Kind::Data } else { Kind::Tree },
-                length: u32::from_le_bytes(entry[1..5].try_into().unwrap()),
-                uncompressed_length: (tag >= 2)
-                    .then(|| u32::from_le_bytes(entry[5..9].try_into().unwrap())),
-                id: hex::encode(&entry[entry.len() - 32..]),
-                offset,
-            };
-            offset = blob.end()?;
-            header.insert(blob.offset, blob);
-            entries = rest;
-        }
-        if offset as usize != start {
-            return Err(CorruptBlob);
-        }
+        let header = table(&key.unseal(&data[start..footer])?, start)?;
         data.truncate(start);
         Ok(Self {
             id: id.into(),
@@ -337,6 +352,9 @@ impl Index {
     }
     fn key<'a>(&self, keys: &'a Keys, pack: &str) -> Result<&'a Key> {
         keys.numbered_key(*self.numbers.get(pack).ok_or(CorruptBlob)?)
+    }
+    pub fn knows(&self, kind: Kind, id: &str) -> bool {
+        self.entries.contains_key(&(kind, id.into()))
     }
     // A blob's length in the clear, by the index's word.
     pub fn plain_len(&self, kind: Kind, id: &str) -> Result<usize> {
@@ -560,7 +578,13 @@ impl Writer {
         snapshot: &[u8],
         size: u64,
     ) -> Result<Staged> {
-        let key = keys.current();
+        self.listed(keys.current(), index)?;
+        self.staged.close(keys, snapshot, size)?;
+        self.known(keys, index)
+    }
+
+    /// The last pack, and the index file for all of them.
+    fn listed(&mut self, key: &Key, index: &Index) -> Result<()> {
         self.flush(key)?;
         let added = usize::from(!self.index.packs.is_empty());
         if self.staged.packs.len() > MAX_STAGED_PACKS || index.ids.len() + added > MAX_INDEX_FILES {
@@ -573,20 +597,44 @@ impl Writer {
             let id = s.add("index", key.seal(&serde_json::to_vec(&self.index)?)?);
             s.index.push(id);
         }
-        if let Some(list) = keys.unstored() {
-            s.add("before", list.to_vec());
-        }
-        s.snapshot = s.add("snapshot", key.seal(snapshot)?);
-        s.declared_bytes = size;
-        if let Some((number, before)) = keys.named() {
-            s.key_gen = Some(number);
-            s.before = before;
-        }
-        for pack in std::mem::take(&mut self.index.packs) {
+        Ok(())
+    }
+    /// The new index file counts as loaded.
+    fn known(self, keys: &Keys, index: &mut Index) -> Result<Staged> {
+        for pack in self.index.packs {
             index.add(pack, keys.number())?;
         }
         index.ids = self.staged.index.clone();
         Ok(self.staged)
+    }
+
+    /// Whether something was pushed that no index file says yet.
+    pub fn open(&self) -> bool {
+        !self.blobs.is_empty() || !self.index.packs.is_empty()
+    }
+    /// How many packs there are, with the one that isn't full.
+    pub fn packs(&self) -> usize {
+        self.staged.packs.len() + usize::from(!self.blobs.is_empty())
+    }
+    /// The files' pieces that were pushed, each with its length.
+    pub fn pieces(&self) -> HashMap<String, usize> {
+        let packed = self.index.packs.iter().flat_map(|p| &p.blobs);
+        let data = packed.chain(&self.blobs).filter(|b| b.kind == Kind::Data);
+        data.map(|b| (b.id.clone(), b.length as usize - 32))
+            .collect()
+    }
+    #[cfg(test)]
+    pub fn as_if(&mut self, packs: usize) {
+        self.staged.packs = vec![String::new(); packs];
+    }
+    /// The packs that are full by now, which aren't kept here.
+    pub fn full(&mut self) -> Vec<Object> {
+        std::mem::take(&mut self.staged.objects)
+    }
+    /// What was pushed, without a snapshot.
+    pub fn step(mut self, keys: &Keys, index: &mut Index) -> Result<Staged> {
+        self.listed(keys.current(), index)?;
+        self.known(keys, index)
     }
 }
 

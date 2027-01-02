@@ -262,6 +262,7 @@ class MockRepo implements Repo {
       // (checked before anything is staged: a value the snapshot can't hold would make the committed snapshot unreadable)
       if (!isTime(c.mtime_ms)) throw new CoreError("Unsupported", `${c.path}: mtime_ms ${c.mtime_ms} isn't an integer time`);
       if (c.mode !== undefined && !isMode(c.mode)) throw new CoreError("Unsupported", `${c.path}: mode ${c.mode} isn't permission bits`);
+      if (c.pieces || c.link !== undefined || c.dir !== undefined) throw new CoreError("Unsupported", `${c.path}: the stand-in has no pieces, no links and no rights of folders`);
       const prev = last.get(c.path);
       if (prev && writes(prev)) wroteBefore.add(c.path);
       last.delete(c.path);

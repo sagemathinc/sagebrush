@@ -621,6 +621,23 @@ async function firstList(X, { A, B, C, D, F, M }, now, cut) {
   ok((await out(a4, n5)).result?.removed === true && (await out(a4, a4)).result?.removed === true, "one on the list can remove another on it, and itself");
   await L.stop();
 }
+/** Lists as long as an account's may be at the site: looked at whole, and the browser that's taken off is refused. */
+async function longLists() {
+  const L = startTransport({ stateDir: join(home, "long"), verbs: new VerbTable(), host: { name: "long" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: () => {} });
+  const X = await account(), [A, B, C] = await Promise.all(["A", "B", "C"].map((n) => X.dev(n))), me = { id: L.keys.id, key: b64u(L.keys.noise.raw) };
+  await X.start(A); await X.add(A, B); await X.add(A, C);
+  // (each new recovery code is an entry)
+  const upTo = async (n) => { while (X.chain.length < n) await X.newCode(A); };
+  await upTo(1200); await X.remove(A, B); const shorter = [...X.chain]; await upTo(2111); await X.remove(A, C);
+  const come = async (b, say) => { const device = newDevice(), r = await pairedClient({ yes: L, url: `ws://127.0.0.1:${L.loopbackPort}/sagebrush`, hostId: L.keys.id, hostKey: L.keys.noise.raw, device }, { ...(say.code ? { code: say.code } : {}), identity: says(b, keyOf(device), { of: X.of, host: me, voucher: say.voucher }) }); return r.client; };
+  const v = (x, y) => vouch(x, y, { of: X.of, host: me.id, hostKey: me.key, at: Date.now() });
+  const a = await come(A, { code: L.pairing().code }), b = await come(B, { voucher: v(A, B) }), c = await come(C, { voucher: v(A, C) });
+  for (const [n, chain, gone, conn] of [[1201, shorter, B, b], [2112, X.chain, C, c]]) {
+    const r = await a.call("device.refuse", { identities: [gone.id], list: { of: X.of, chain } });
+    ok(chain.length === n && r.result?.checked === true && r.result.gone.map((x) => x.name).join() === gone.name && (await within(conn.closed)).code === 4403, `a list of ${n} entries: looked at whole, and the browser it takes off is refused, its connection ended`, r);
+  }
+  a.close(); await L.stop();
+}
 async function lists() {
   const dir = join(home, "lists"), port = await freePort(), start = () => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "lists" }, loopback: { port, origins: ["https://sagebrush.example"] }, log: () => {} });
   let L = start();
@@ -774,6 +791,7 @@ const vouchReal = (a, b, o = {}) => vouch(a, b, { host: real.id, hostKey: real.k
   const r3 = await a3.client.call("device.refuse", { identities: [F.id] });
   ok(r3.result?.removed === 0 && !r3.result.also.length && r3.result.stay.map((x) => x.name).join() === "G" && !g.client.closeInfo, "device.refuse at a host that never took a list: what it let in stays, and the answer names it", r3);
   await lists();
+  await longLists();
   for (const [what, m, p] of [["an identity of another form", "device.refuse", { identities: ["x"] }], ["more than 200", "device.refuse", { identities: Array.from({ length: 201 }, key) }], ["no list", "device.refuse", {}], ["a list that is none", "device.refuse", { identities: [], list: "x" }], ["a list of no account", "device.refuse", { identities: [], list: { of: { site: "x" }, chain: ["x"] } }], ["a list with no entry", "device.refuse", { identities: [], list: { of: OF, chain: [] } }], ["a list of more entries than one may have", "device.refuse", { identities: [], list: { of: OF, chain: Array(LIST_MAX.entries + 1).fill("x") } }], ["a longer one than one may be", "device.refuse", { identities: [], list: { of: OF, chain: ["x".repeat(LIST_MAX.chars), "x"] } }], ["an ask that is neither", "device.refuse", { identities: [], ask: 1 }], ["forget that isn't yes or no", "device.remove", { key: key(), forget: "yes" }]])
     ok((await a3.client.call(m, p)).error?.code === ERR.BAD_PARAMS, `${m} with ${what}: refused`);
   const d = newDevice(), bad = await pairedClient({ ...at, device: d }, { identity: { key: "x" } });

@@ -320,6 +320,10 @@ mod tests {
             mode: None,
             from: None,
             of: None,
+            pieces: None,
+            link: None,
+            dir: None,
+            mark: None,
             folder: None,
             bytes: Some(text.into()),
         };

@@ -10,7 +10,8 @@
 //   node web/cloud/deploy/prod.mjs verify <artifact-dir>         (PROD serves the artifact's n and exactly its stamp,
 //     asked again for up to 2 minutes: a new version takes a while to answer everywhere)
 //   node web/cloud/deploy/prod.mjs payload <artifact-dir> <dev-run-id> <run-id>   (the prod-site success record; its
-//     database_read says whether this run read every list of pending migrations, in $RUNNER_TEMP/d1, and found it right)
+//     database_read says whether this run read every list of pending migrations, in $RUNNER_TEMP/d1, and found it right; its
+//     versions, like the failure record's, which version of each Worker this run put live: prod-versions.mjs)
 //   node web/cloud/deploy/prod.mjs failure <commit> <step> <reason>             (its failure record: PROD runs the new
 //     version when only the record failed after verify passed (true), unknown after a deploy step began, else not)
 // PROD has no automatic rollback: a failed check is recorded and reported, and William decides.
@@ -22,6 +23,8 @@ import { makeGitHub } from "../auto-dev/github.mjs";
 import { artifactRelease, readFloors } from "./gates.mjs";
 import { listsRead } from "./d1-migrate.mjs";
 import { readRecords } from "./records.mjs";
+import { artifactRules, wrongRules } from "./page-rules.mjs";
+import { versionsOf } from "./prod-versions.mjs";
 import { artifactStamp, parseStamp, sameStamp, settle, within } from "./dev-state.mjs";
 
 export const PROD = "https://sagebrush.space";
@@ -61,6 +64,8 @@ export async function verifyServed(dir, fetchImpl = fetch, options = {}) {
   const rel = artifactRelease(dir), st = artifactStamp(dir);
   if (!rel.ok) return { ok: false, reason: rel.reason };
   if (!st.ok) return { ok: false, reason: st.reason };
+  const own = artifactRules(dir);
+  if (!own.ok) return { ok: false, reason: own.reason };
   const { n } = rel.release, want = st.stamp;
   const wrong = await settle(async (signal) => {
     const get = within(fetchImpl, signal);
@@ -72,19 +77,22 @@ export async function verifyServed(dir, fetchImpl = fetch, options = {}) {
       const r = await get(`${PROD}/api/version`, { headers: { accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000) });
       got = r.status === 200 ? parseStamp(JSON.parse(await r.text())) : null;
     } catch {}
-    return sameStamp(got, want) ? [] : [`PROD's /api/version is ${JSON.stringify(got)}, not the artifact's ${JSON.stringify(want)}`];
+    if (sameStamp(got, want)) return (await wrongRules(PROD, own.rules, get)).map((w) => `PROD's ${w}`);
+    return [`PROD's /api/version is ${JSON.stringify(got)}, not the artifact's ${JSON.stringify(want)}`];
   }, { waitMs: PROD_WAIT_MS, ...options });
   if (wrong.length) return { ok: false, reason: wrong.join("; ") };
-  return { ok: true, reason: `PROD serves n${n}, stamp ${want.built}` };
+  return { ok: true, reason: `PROD serves n${n}, stamp ${want.built}, and ${own.rules.map(([p]) => p).join(", ")} with the artifact's rules` };
 }
 
-export function prodPayload(dir, devRunId, runId, d1 = null) {
+/** The versions this run made, for its record: {versions: {<Worker>: {id, number} or "unknown"}}, or "unknown" as a whole. */
+const versions = (temp) => ({ versions: (temp ? versionsOf(temp) : null) ?? "unknown" });
+export function prodPayload(dir, devRunId, runId, temp = null) {
   const rel = artifactRelease(dir);
   if (!rel.ok) throw new Error(rel.reason);
   const bytes = readFileSync(join(dir, "MANIFEST.json"));
   const m = JSON.parse(bytes.toString("utf8"));
   if (m.cloud !== rel.release.core || m.core !== rel.release.core) throw new Error("the artifact's MANIFEST isn't its release's commit");
-  return { cloud: m.cloud, core: m.core, n: rel.release.n, engine: m.engine, dev_run_id: String(devRunId), run_id: String(runId), manifest_sha256: createHash("sha256").update(bytes).digest("hex"), database_read: d1 !== null && listsRead(d1) };
+  return { cloud: m.cloud, core: m.core, n: rel.release.n, engine: m.engine, dev_run_id: String(devRunId), run_id: String(runId), manifest_sha256: createHash("sha256").update(bytes).digest("hex"), database_read: !!temp && listsRead(join(temp, "d1")), ...versions(temp) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -107,10 +115,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const v = await verifyServed(dir);
       console.log(v.reason);
       if (!v.ok) process.exit(1);
-    } else if (cmd === "payload") console.log(JSON.stringify(prodPayload(dir, a, b, process.env.RUNNER_TEMP ? join(process.env.RUNNER_TEMP, "d1") : null)));
+    } else if (cmd === "payload") console.log(JSON.stringify(prodPayload(dir, a, b, process.env.RUNNER_TEMP)));
     else if (cmd === "failure") {
       if (!SHA.test(dir ?? "")) throw new Error("failure <commit> <step> <reason>");
-      console.log(JSON.stringify({ cloud: dir, core: dir, step: String(a ?? "none"), deployed: a === "record-success" ? "true" : String(a).startsWith("cf-deploy") || a === "verify" ? "unknown" : "false", outcome: "none", halt: false, reason: String(b ?? "").slice(0, 400) }));
+      console.log(JSON.stringify({ cloud: dir, core: dir, step: String(a ?? "none"), deployed: a === "record-success" ? "true" : String(a).startsWith("cf-deploy") || a === "verify" ? "unknown" : "false", outcome: "none", halt: false, reason: String(b ?? "").slice(0, 400), ...versions(process.env.RUNNER_TEMP) }));
     } else throw new Error("usage: prod.mjs order|verify <artifact-dir> | payload <artifact-dir> <dev-run-id> <run-id> | failure <commit> <step> <reason>");
   } catch (e) {
     console.error(`FAILED: ${e.message}`);

@@ -336,6 +336,9 @@ export interface Thread extends RunPlace {
   /** what the agent asked the person (a chat on one of the person's hosts), by the question's id: in short, and in
    *  which turn */
   asked?: Record<string, { text: string; turn?: string }>;
+  /** what went to the agent with a turn's first message of the person's notes and shared pages, as the computer's log has it,
+   *  by the turn (agents/page/given-notes.ts) */
+  given?: Record<string, unknown>;
   /** the Turns view's state for this chat (reader-model.ts): its view, what's read, starred; merged across tabs by its
    *  own rules (thread-merge.ts) */
   reader?: import("./reader-model").ReaderState;

@@ -119,8 +119,16 @@ export function heardEvent(event: unknown, who: (chat: string) => string | null)
   marks.delete(turn);
   if (m?.high && name !== null && ev.outcome === "completed") { turns.set(`${chat}/t${turn}`, { key: `${chat}/t${turn}`, chat, who: name, kind: "turn", text: m.subject, at: Date.now() }); look(); }
 }
-/** A chat was looked at, or is gone from this page: its turns need nobody any more. `all`: in no tab, also one that hasn't heard why yet. */
-export function seenIn(chat: string, all = false) { let any = false; for (const [k, x] of turns) if (x.chat === chat) { turns.delete(k); any = true; } if (any && all) channel?.postMessage({ seen: chat }); if (any) look(); }
+/** A chat was looked at, or is gone from this page: its turns need nobody any more. */
+export function seenIn(chat: string) { drop([...turns.values()].filter((x) => x.chat === chat).map((x) => x.key)); }
+/** The computer of these chats let this browser go: their turns that this tab knows of are told of no more, in no tab. By their
+ *  keys: another tab may have a newer one of the same chat, the computer paired again meanwhile. */
+export function goneWith(chats: string[]) {
+  const gone = [...turns.values()].filter((x) => chats.includes(x.chat)).map((x) => x.key);
+  if (gone.length) channel?.postMessage({ gone });
+  drop(gone);
+}
+function drop(keys: unknown[]) { let any = false; for (const k of keys) if (typeof k === "string" && turns.delete(k)) any = true; if (any) look(); }
 type Host = ReturnType<Source["hosts"]>[number];
 /** what the other tabs say, by tab: what their own chats wait for, and the computers they are connected to. The last that spoke is last. */
 const others = new Map<string, { its: Waits[]; hosts: Host[] }>();
@@ -168,6 +176,7 @@ function hear(m: any) {
   if (m?.front === "?") { if (inFront()) channel?.postMessage({ front: "yes" }); }
   else if (m?.front === "yes") for (const f of answered) f();
   else if (typeof m?.seen === "string") seenIn(m.seen);
+  else if (Array.isArray(m?.gone)) drop(m.gone);
   else if (m?.own === "?") tellOwn(true);
   else if (typeof m?.own === "string") {
     const its = formed(m.its), hosts = (Array.isArray(m.hosts) ? m.hosts : []).flatMap((h: any) => (typeof h?.id === "string" && h.sure === true && Array.isArray(h.its) ? [{ id: h.id, sure: true, its: formed(h.its) }] : []));

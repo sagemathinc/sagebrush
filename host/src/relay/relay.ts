@@ -74,10 +74,10 @@ export type RelayOptions = {
 
 /** a token's key, and the account it let in */
 type Its = { key?: string; account: string };
-type Reg = { ws: Sock; pub: Uint8Array; account: string; key?: string; run?: string; /** what waits for it to say that it's there */ asks: Map<string, (there: boolean) => void> };
+type Reg = { ws: Sock; /** its line's place in the order they were opened */ n: number; pub: Uint8Array; account: string; key?: string; run?: string; /** what waits for it to say that it's there */ asks: Map<string, (there: boolean) => void> };
 type Pipe = { pipe: string; id: string; account: string; /** what let its client in, and its host as it opened: either ends it */ let: Its[]; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean; rest?: { code: number; reason: string; to: Sock }; reads: { client: boolean; host: boolean }; flow: { up: Flow; down: Flow } };
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
-  | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
+  | { kind: "host"; n: number; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
   | { kind: "accept"; pipe: string; want?: string; p?: Pipe }
   | { kind: "connect"; id: string; state: "new" | "checking" | "open" | "closed"; pre: (string | Uint8Array)[]; preBytes: number; /** the key it named, and what it's to sign */ key?: string; nonce?: string; p?: Pipe });
 type Sock = ServerWebSocket<Data>;
@@ -92,7 +92,7 @@ export function startRelay(o: RelayOptions) {
   const connsOf = new Map<string, number>();
   const regsOf = new Map<string, number[]>();
   const buckets = new Map<string, { n: number; at: number }>();
-  let conns = 0;
+  let conns = 0, lines = 0;
 
   /** One pipe open to host `id`, from its token bucket; false when it's empty. */
   function take(id: string): boolean {
@@ -265,10 +265,11 @@ export function startRelay(o: RelayOptions) {
       if (!(who = await admitted())) return;
     }
     const old = hosts.get(id);
-    // (one that came while this one waited, and that nobody asks (an older host, or this same run again), is the newest)
-    if (asked && old && old !== asked) { d.state = "closed"; close(ws, 4409, "replaced by a newer registration"); return; }
+    // (one that came while this one waited, and that nobody asks: an older host, or this same run again. The line opened
+    //  later stays: a host dials again only once its earlier line is over, also where that wasn't seen here)
+    if (asked && old && old !== asked && old.n > d.n) { d.state = "closed"; close(ws, 4409, "replaced by a newer registration"); return; }
     d.state = "registered"; d.id = id;
-    hosts.set(id, { ws, pub, account: who.account, key: keyOf(r.token), run, asks: new Map() });
+    hosts.set(id, { ws, n: d.n, pub, account: who.account, key: keyOf(r.token), run, asks: new Map() });
     if (old) { close(old.ws, 4409, "replaced by a newer registration"); log(`host ${id} registered again (account ${who.account}); the older registration closed`); }
     else log(`host ${id} registered (account ${who.account})`);
     ws.send(JSON.stringify({ t: "ok", id }));
@@ -329,7 +330,7 @@ export function startRelay(o: RelayOptions) {
       let data: Data | null = null;
       const want = url.searchParams.get("host");
       if (want !== null && !ID_RE.test(want)) return new Response("not found", { status: 404 });
-      if (url.pathname === "/v1/host") data = { kind: "host", ip, nonce: randomBytes(24).toString("base64url"), state: "new", ...(want ? { want } : {}) };
+      if (url.pathname === "/v1/host") data = { kind: "host", ip, n: ++lines, nonce: randomBytes(24).toString("base64url"), state: "new", ...(want ? { want } : {}) };
       else if (url.pathname === "/v1/accept" && PIPE_RE.test(url.searchParams.get("pipe") ?? "")) data = { kind: "accept", ip, pipe: url.searchParams.get("pipe")!, ...(want ? { want } : {}) };
       else if (url.pathname === "/v1/connect" && ID_RE.test(url.searchParams.get("host") ?? "")) data = { kind: "connect", ip, id: url.searchParams.get("host")!, state: "new", pre: [], preBytes: 0 };
       if (!data) return new Response("not found", { status: 404 });
