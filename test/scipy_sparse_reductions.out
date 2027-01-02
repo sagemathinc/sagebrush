@@ -1,0 +1,363 @@
+coo_matrix bool max 0 -> coo_matrix bool 2 [[True, False, True]] | as it was
+coo_matrix bool max 1 -> coo_matrix bool 2 [[True], [True], [False]] | as it was
+coo_matrix bool max -1 True -> coo_matrix bool 2 [[True], [True], [False]] | as it was
+coo_matrix bool max -> True | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix bool min 0 -> coo_matrix bool 0 [[False, False, False]] | as it was
+coo_matrix bool min 1 -> coo_matrix bool 0 [[False], [False], [False]] | as it was
+coo_matrix bool min -1 True -> coo_matrix bool 1 [[False], [True], [False]] | as it was
+coo_matrix bool min -> False | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix bool nanmax 0 -> coo_matrix bool 2 [[True, False, True]] | as it was
+coo_matrix bool nanmax 1 -> coo_matrix bool 2 [[True], [True], [False]] | as it was
+coo_matrix bool nanmax -1 True -> coo_matrix bool 2 [[True], [True], [False]] | as it was
+coo_matrix bool nanmax -> True | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix bool nanmin 0 -> coo_matrix bool 0 [[False, False, False]] | as it was
+coo_matrix bool nanmin 1 -> coo_matrix bool 0 [[False], [False], [False]] | as it was
+coo_matrix bool nanmin -1 True -> coo_matrix bool 1 [[False], [True], [False]] | as it was
+coo_matrix bool nanmin -> False | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix bool argmax 0 -> matrix int64 [[0, 0, 0]] | as it was
+coo_matrix bool argmax 1 -> matrix int64 [[0], [0], [0]] | as it was
+coo_matrix bool argmax -1 True -> matrix int64 [[0], [0], [0]] | as it was
+coo_matrix bool argmax -> 0 | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix bool argmin 0 -> matrix int64 [[2, 0, 2]] | as it was
+coo_matrix bool argmin 1 -> matrix int64 [[1], [1], [0]] | as it was
+coo_matrix bool argmin -1 True -> matrix int64 [[1], [0], [0]] | as it was
+coo_matrix bool argmin -> 1 | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix int max 0 -> coo_matrix int64 2 [[3, 0, 3]] | as it was
+coo_matrix int max 1 -> coo_matrix int64 1 [[3], [0], [0]] | as it was
+coo_matrix int max -1 True -> coo_matrix int64 1 [[3], [0], [0]] | as it was
+coo_matrix int max -> 3 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix int min 0 -> coo_matrix int64 1 [[-5, 0, 0]] | as it was
+coo_matrix int min 1 -> coo_matrix int64 1 [[0], [-5], [0]] | as it was
+coo_matrix int min -1 True -> coo_matrix int64 1 [[0], [-5], [0]] | as it was
+coo_matrix int min -> -5 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix int nanmax 0 -> coo_matrix int64 2 [[3, 0, 3]] | as it was
+coo_matrix int nanmax 1 -> coo_matrix int64 1 [[3], [0], [0]] | as it was
+coo_matrix int nanmax -1 True -> coo_matrix int64 1 [[3], [0], [0]] | as it was
+coo_matrix int nanmax -> 3 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix int nanmin 0 -> coo_matrix int64 1 [[-5, 0, 0]] | as it was
+coo_matrix int nanmin 1 -> coo_matrix int64 1 [[0], [-5], [0]] | as it was
+coo_matrix int nanmin -1 True -> coo_matrix int64 1 [[0], [-5], [0]] | as it was
+coo_matrix int nanmin -> -5 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix int argmax 0 -> matrix int64 [[0, 0, 0]] | as it was
+coo_matrix int argmax 1 -> matrix int64 [[0], [1], [0]] | as it was
+coo_matrix int argmax -1 True -> matrix int64 [[0], [2], [0]] | as it was
+coo_matrix int argmax -> 0 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix int argmin 0 -> matrix int64 [[1, 0, 1]] | as it was
+coo_matrix int argmin 1 -> matrix int64 [[1], [0], [0]] | as it was
+coo_matrix int argmin -1 True -> matrix int64 [[1], [0], [0]] | as it was
+coo_matrix int argmin -> 3 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix float max 0 -> coo_matrix float64 2 [[5.0, 0.0, nan]] | as it was
+coo_matrix float max 1 -> coo_matrix float64 2 [[3.5], [nan], [0.0]] | as it was
+coo_matrix float max -1 True -> coo_matrix float64 2 [[3.5], [nan], [0.0]] | as it was
+coo_matrix float max -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix float min 0 -> coo_matrix float64 1 [[0.0, 0.0, nan]] | as it was
+coo_matrix float min 1 -> coo_matrix float64 1 [[0.0], [nan], [0.0]] | as it was
+coo_matrix float min -1 True -> coo_matrix float64 1 [[0.0], [nan], [0.0]] | as it was
+coo_matrix float min -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix float nanmax 0 -> coo_matrix float64 2 [[5.0, 0.0, 3.0]] | as it was
+coo_matrix float nanmax 1 -> coo_matrix float64 2 [[3.5], [5.0], [0.0]] | as it was
+coo_matrix float nanmax -1 True -> coo_matrix float64 2 [[3.5], [5.0], [0.0]] | as it was
+coo_matrix float nanmax -> 5.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix float nanmin 0 -> coo_matrix float64 0 [[0.0, 0.0, 0.0]] | as it was
+coo_matrix float nanmin 1 -> coo_matrix float64 0 [[0.0], [0.0], [0.0]] | as it was
+coo_matrix float nanmin -1 True -> coo_matrix float64 1 [[0.0], [5.0], [0.0]] | as it was
+coo_matrix float nanmin -> 0.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix float argmax 0 -> matrix int64 [[1, 0, 2]] | as it was
+coo_matrix float argmax 1 -> matrix int64 [[0], [1], [0]] | as it was
+coo_matrix float argmax -1 True -> matrix int64 [[0], [2], [0]] | as it was
+coo_matrix float argmax -> 4 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_matrix float argmin 0 -> matrix int64 [[2, 0, 2]] | as it was
+coo_matrix float argmin 1 -> matrix int64 [[1], [1], [0]] | as it was
+coo_matrix float argmin -1 True -> matrix int64 [[1], [2], [0]] | as it was
+coo_matrix float argmin -> 4 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array bool max 0 -> coo_array bool 2 [True, False, True] | as it was
+coo_array bool max 1 -> coo_array bool 2 [True, True, False] | as it was
+coo_array bool max -1 True -> coo_array bool 2 [True, True, False] | as it was
+coo_array bool max -> True | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array bool min 0 -> coo_array bool 0 [False, False, False] | as it was
+coo_array bool min 1 -> coo_array bool 0 [False, False, False] | as it was
+coo_array bool min -1 True -> coo_array bool 1 [False, True, False] | as it was
+coo_array bool min -> False | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array bool nanmax 0 -> coo_array bool 2 [True, False, True] | as it was
+coo_array bool nanmax 1 -> coo_array bool 2 [True, True, False] | as it was
+coo_array bool nanmax -1 True -> coo_array bool 2 [True, True, False] | as it was
+coo_array bool nanmax -> True | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array bool nanmin 0 -> coo_array bool 0 [False, False, False] | as it was
+coo_array bool nanmin 1 -> coo_array bool 0 [False, False, False] | as it was
+coo_array bool nanmin -1 True -> coo_array bool 1 [False, True, False] | as it was
+coo_array bool nanmin -> False | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array bool argmax 0 -> ndarray int64 [0, 0, 0] | as it was
+coo_array bool argmax 1 -> ndarray int64 [0, 0, 0] | as it was
+coo_array bool argmax -1 True -> ndarray int64 [0, 0, 0] | as it was
+coo_array bool argmax -> 0 | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array bool argmin 0 -> ndarray int64 [2, 0, 2] | as it was
+coo_array bool argmin 1 -> ndarray int64 [1, 1, 0] | as it was
+coo_array bool argmin -1 True -> ndarray int64 [1, 0, 0] | as it was
+coo_array bool argmin -> 1 | (5, [True, False, True, True, True], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array int max 0 -> coo_array int64 2 [3, 0, 3] | as it was
+coo_array int max 1 -> coo_array int64 1 [3, 0, 0] | as it was
+coo_array int max -1 True -> coo_array int64 1 [3, 0, 0] | as it was
+coo_array int max -> 3 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array int min 0 -> coo_array int64 1 [-5, 0, 0] | as it was
+coo_array int min 1 -> coo_array int64 1 [0, -5, 0] | as it was
+coo_array int min -1 True -> coo_array int64 1 [0, -5, 0] | as it was
+coo_array int min -> -5 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array int nanmax 0 -> coo_array int64 2 [3, 0, 3] | as it was
+coo_array int nanmax 1 -> coo_array int64 1 [3, 0, 0] | as it was
+coo_array int nanmax -1 True -> coo_array int64 1 [3, 0, 0] | as it was
+coo_array int nanmax -> 3 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array int nanmin 0 -> coo_array int64 1 [-5, 0, 0] | as it was
+coo_array int nanmin 1 -> coo_array int64 1 [0, -5, 0] | as it was
+coo_array int nanmin -1 True -> coo_array int64 1 [0, -5, 0] | as it was
+coo_array int nanmin -> -5 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array int argmax 0 -> ndarray int64 [0, 0, 0] | as it was
+coo_array int argmax 1 -> ndarray int64 [0, 1, 0] | as it was
+coo_array int argmax -1 True -> ndarray int64 [0, 2, 0] | as it was
+coo_array int argmax -> 0 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array int argmin 0 -> ndarray int64 [1, 0, 1] | as it was
+coo_array int argmin 1 -> ndarray int64 [1, 0, 0] | as it was
+coo_array int argmin -1 True -> ndarray int64 [1, 0, 0] | as it was
+coo_array int argmin -> 3 | (5, [3, 0, 3, -5, 0], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array float max 0 -> coo_array float64 2 [5.0, 0.0, nan] | as it was
+coo_array float max 1 -> coo_array float64 2 [3.5, nan, 0.0] | as it was
+coo_array float max -1 True -> coo_array float64 2 [3.5, nan, 0.0] | as it was
+coo_array float max -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array float min 0 -> coo_array float64 1 [0.0, 0.0, nan] | as it was
+coo_array float min 1 -> coo_array float64 1 [0.0, nan, 0.0] | as it was
+coo_array float min -1 True -> coo_array float64 1 [0.0, nan, 0.0] | as it was
+coo_array float min -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array float nanmax 0 -> coo_array float64 2 [5.0, 0.0, 3.0] | as it was
+coo_array float nanmax 1 -> coo_array float64 2 [3.5, 5.0, 0.0] | as it was
+coo_array float nanmax -1 True -> coo_array float64 2 [3.5, 5.0, 0.0] | as it was
+coo_array float nanmax -> 5.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array float nanmin 0 -> coo_array float64 0 [0.0, 0.0, 0.0] | as it was
+coo_array float nanmin 1 -> coo_array float64 0 [0.0, 0.0, 0.0] | as it was
+coo_array float nanmin -1 True -> coo_array float64 1 [0.0, 5.0, 0.0] | as it was
+coo_array float nanmin -> 0.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array float argmax 0 -> ndarray int64 [1, 0, 2] | as it was
+coo_array float argmax 1 -> ndarray int64 [0, 1, 0] | as it was
+coo_array float argmax -1 True -> ndarray int64 [0, 2, 0] | as it was
+coo_array float argmax -> 4 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+coo_array float argmin 0 -> ndarray int64 [2, 0, 2] | as it was
+coo_array float argmin 1 -> ndarray int64 [1, 1, 0] | as it was
+coo_array float argmin -1 True -> ndarray int64 [1, 2, 0] | as it was
+coo_array float argmin -> 4 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 0, 0, 1, 1], [0, 1, 2, 0, 2])
+csr_matrix bool max 0 -> coo_matrix bool 2 [[True, False, True]] | as it was
+csr_matrix bool max 1 -> coo_matrix bool 2 [[True], [True], [False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool max -1 True -> coo_matrix bool 2 [[True], [True], [False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool max -> True | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool min 0 -> coo_matrix bool 0 [[False, False, False]] | as it was
+csr_matrix bool min 1 -> coo_matrix bool 0 [[False], [False], [False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool min -1 True -> coo_matrix bool 1 [[False], [True], [False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool min -> False | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool nanmax 0 -> coo_matrix bool 2 [[True, False, True]] | as it was
+csr_matrix bool nanmax 1 -> coo_matrix bool 2 [[True], [True], [False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool nanmax -1 True -> coo_matrix bool 2 [[True], [True], [False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool nanmax -> True | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool nanmin 0 -> coo_matrix bool 0 [[False, False, False]] | as it was
+csr_matrix bool nanmin 1 -> coo_matrix bool 0 [[False], [False], [False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool nanmin -1 True -> coo_matrix bool 1 [[False], [True], [False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool nanmin -> False | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool argmax 0 -> matrix int64 [[0, 0, 0]] | as it was
+csr_matrix bool argmax 1 -> matrix int64 [[0], [0], [0]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool argmax -1 True -> matrix int64 [[0], [0], [0]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool argmax -> 0 | as it was
+csr_matrix bool argmin 0 -> matrix int64 [[2, 0, 2]] | as it was
+csr_matrix bool argmin 1 -> matrix int64 [[1], [1], [0]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool argmin -1 True -> matrix int64 [[1], [0], [0]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix bool argmin -> 1 | as it was
+csr_matrix int max 0 -> coo_matrix int64 2 [[3, 0, 3]] | as it was
+csr_matrix int max 1 -> coo_matrix int64 1 [[3], [0], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int max -1 True -> coo_matrix int64 1 [[3], [0], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int max -> 3 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int min 0 -> coo_matrix int64 1 [[-5, 0, 0]] | as it was
+csr_matrix int min 1 -> coo_matrix int64 1 [[0], [-5], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int min -1 True -> coo_matrix int64 1 [[0], [-5], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int min -> -5 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int nanmax 0 -> coo_matrix int64 2 [[3, 0, 3]] | as it was
+csr_matrix int nanmax 1 -> coo_matrix int64 1 [[3], [0], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int nanmax -1 True -> coo_matrix int64 1 [[3], [0], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int nanmax -> 3 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int nanmin 0 -> coo_matrix int64 1 [[-5, 0, 0]] | as it was
+csr_matrix int nanmin 1 -> coo_matrix int64 1 [[0], [-5], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int nanmin -1 True -> coo_matrix int64 1 [[0], [-5], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int nanmin -> -5 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int argmax 0 -> matrix int64 [[0, 0, 0]] | as it was
+csr_matrix int argmax 1 -> matrix int64 [[0], [1], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int argmax -1 True -> matrix int64 [[0], [2], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int argmax -> 0 | as it was
+csr_matrix int argmin 0 -> matrix int64 [[1, 0, 1]] | as it was
+csr_matrix int argmin 1 -> matrix int64 [[1], [0], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int argmin -1 True -> matrix int64 [[1], [0], [0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix int argmin -> 3 | as it was
+csr_matrix float max 0 -> coo_matrix float64 2 [[5.0, 0.0, nan]] | as it was
+csr_matrix float max 1 -> coo_matrix float64 2 [[3.5], [nan], [0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float max -1 True -> coo_matrix float64 2 [[3.5], [nan], [0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float max -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float min 0 -> coo_matrix float64 1 [[0.0, 0.0, nan]] | as it was
+csr_matrix float min 1 -> coo_matrix float64 1 [[0.0], [nan], [0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float min -1 True -> coo_matrix float64 1 [[0.0], [nan], [0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float min -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float nanmax 0 -> coo_matrix float64 2 [[5.0, 0.0, 3.0]] | as it was
+csr_matrix float nanmax 1 -> coo_matrix float64 2 [[3.5], [5.0], [0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float nanmax -1 True -> coo_matrix float64 2 [[3.5], [5.0], [0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float nanmax -> 5.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float nanmin 0 -> coo_matrix float64 0 [[0.0, 0.0, 0.0]] | as it was
+csr_matrix float nanmin 1 -> coo_matrix float64 0 [[0.0], [0.0], [0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float nanmin -1 True -> coo_matrix float64 1 [[0.0], [5.0], [0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float nanmin -> 0.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float argmax 0 -> matrix int64 [[1, 0, 2]] | as it was
+csr_matrix float argmax 1 -> matrix int64 [[0], [1], [0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float argmax -1 True -> matrix int64 [[0], [2], [0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float argmax -> 4 | as it was
+csr_matrix float argmin 0 -> matrix int64 [[2, 0, 2]] | as it was
+csr_matrix float argmin 1 -> matrix int64 [[1], [1], [0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float argmin -1 True -> matrix int64 [[1], [2], [0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_matrix float argmin -> 4 | as it was
+csr_array bool max 0 -> coo_array bool 2 [True, False, True] | as it was
+csr_array bool max 1 -> coo_array bool 2 [True, True, False] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool max -1 True -> coo_array bool 2 [True, True, False] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool max -> True | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool min 0 -> coo_array bool 0 [False, False, False] | as it was
+csr_array bool min 1 -> coo_array bool 0 [False, False, False] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool min -1 True -> coo_array bool 1 [False, True, False] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool min -> False | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool nanmax 0 -> coo_array bool 2 [True, False, True] | as it was
+csr_array bool nanmax 1 -> coo_array bool 2 [True, True, False] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool nanmax -1 True -> coo_array bool 2 [True, True, False] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool nanmax -> True | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool nanmin 0 -> coo_array bool 0 [False, False, False] | as it was
+csr_array bool nanmin 1 -> coo_array bool 0 [False, False, False] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool nanmin -1 True -> coo_array bool 1 [False, True, False] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool nanmin -> False | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool argmax 0 -> ndarray int64 [0, 0, 0] | as it was
+csr_array bool argmax 1 -> ndarray int64 [0, 0, 0] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool argmax -1 True -> ndarray int64 [0, 0, 0] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool argmax -> 0 | as it was
+csr_array bool argmin 0 -> ndarray int64 [2, 0, 2] | as it was
+csr_array bool argmin 1 -> ndarray int64 [1, 1, 0] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool argmin -1 True -> ndarray int64 [1, 0, 0] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array bool argmin -> 1 | as it was
+csr_array int max 0 -> coo_array int64 2 [3, 0, 3] | as it was
+csr_array int max 1 -> coo_array int64 1 [3, 0, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int max -1 True -> coo_array int64 1 [3, 0, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int max -> 3 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int min 0 -> coo_array int64 1 [-5, 0, 0] | as it was
+csr_array int min 1 -> coo_array int64 1 [0, -5, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int min -1 True -> coo_array int64 1 [0, -5, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int min -> -5 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int nanmax 0 -> coo_array int64 2 [3, 0, 3] | as it was
+csr_array int nanmax 1 -> coo_array int64 1 [3, 0, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int nanmax -1 True -> coo_array int64 1 [3, 0, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int nanmax -> 3 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int nanmin 0 -> coo_array int64 1 [-5, 0, 0] | as it was
+csr_array int nanmin 1 -> coo_array int64 1 [0, -5, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int nanmin -1 True -> coo_array int64 1 [0, -5, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int nanmin -> -5 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int argmax 0 -> ndarray int64 [0, 0, 0] | as it was
+csr_array int argmax 1 -> ndarray int64 [0, 1, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int argmax -1 True -> ndarray int64 [0, 2, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int argmax -> 0 | as it was
+csr_array int argmin 0 -> ndarray int64 [1, 0, 1] | as it was
+csr_array int argmin 1 -> ndarray int64 [1, 0, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int argmin -1 True -> ndarray int64 [1, 0, 0] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array int argmin -> 3 | as it was
+csr_array float max 0 -> coo_array float64 2 [5.0, 0.0, nan] | as it was
+csr_array float max 1 -> coo_array float64 2 [3.5, nan, 0.0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float max -1 True -> coo_array float64 2 [3.5, nan, 0.0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float max -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float min 0 -> coo_array float64 1 [0.0, 0.0, nan] | as it was
+csr_array float min 1 -> coo_array float64 1 [0.0, nan, 0.0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float min -1 True -> coo_array float64 1 [0.0, nan, 0.0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float min -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float nanmax 0 -> coo_array float64 2 [5.0, 0.0, 3.0] | as it was
+csr_array float nanmax 1 -> coo_array float64 2 [3.5, 5.0, 0.0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float nanmax -1 True -> coo_array float64 2 [3.5, 5.0, 0.0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float nanmax -> 5.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float nanmin 0 -> coo_array float64 0 [0.0, 0.0, 0.0] | as it was
+csr_array float nanmin 1 -> coo_array float64 0 [0.0, 0.0, 0.0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float nanmin -1 True -> coo_array float64 1 [0.0, 5.0, 0.0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float nanmin -> 0.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float argmax 0 -> ndarray int64 [1, 0, 2] | as it was
+csr_array float argmax 1 -> ndarray int64 [0, 1, 0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float argmax -1 True -> ndarray int64 [0, 2, 0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float argmax -> 4 | as it was
+csr_array float argmin 0 -> ndarray int64 [2, 0, 2] | as it was
+csr_array float argmin 1 -> ndarray int64 [1, 1, 0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float argmin -1 True -> ndarray int64 [1, 2, 0] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csr_array float argmin -> 4 | as it was
+csc_matrix bool max 0 -> coo_matrix bool 2 [[True, True, False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool max 1 -> coo_matrix bool 2 [[True], [False], [True]] | as it was
+csc_matrix bool max -1 True -> coo_matrix bool 2 [[True], [False], [True]] | as it was
+csc_matrix bool max -> True | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool min 0 -> coo_matrix bool 0 [[False, False, False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool min 1 -> coo_matrix bool 0 [[False], [False], [False]] | as it was
+csc_matrix bool min -1 True -> coo_matrix bool 2 [[True], [False], [True]] | as it was
+csc_matrix bool min -> False | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool nanmax 0 -> coo_matrix bool 2 [[True, True, False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool nanmax 1 -> coo_matrix bool 2 [[True], [False], [True]] | as it was
+csc_matrix bool nanmax -1 True -> coo_matrix bool 2 [[True], [False], [True]] | as it was
+csc_matrix bool nanmax -> True | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool nanmin 0 -> coo_matrix bool 0 [[False, False, False]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool nanmin 1 -> coo_matrix bool 0 [[False], [False], [False]] | as it was
+csc_matrix bool nanmin -1 True -> coo_matrix bool 2 [[True], [False], [True]] | as it was
+csc_matrix bool nanmin -> False | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool argmax 0 -> matrix int64 [[0, 0, 0]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool argmax 1 -> matrix int64 [[0], [0], [0]] | as it was
+csc_matrix bool argmax -1 True -> matrix int64 [[0], [0], [0]] | as it was
+csc_matrix bool argmax -> 0 | as it was
+csc_matrix bool argmin 0 -> matrix int64 [[1, 1, 0]] | (5, [True, False, True, True, True], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix bool argmin 1 -> matrix int64 [[2], [0], [2]] | as it was
+csc_matrix bool argmin -1 True -> matrix int64 [[0], [0], [0]] | as it was
+csc_matrix bool argmin -> 2 | as it was
+csc_matrix int max 0 -> coo_matrix int64 1 [[3, 0, 0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int max 1 -> coo_matrix int64 2 [[3], [0], [3]] | as it was
+csc_matrix int max -1 True -> coo_matrix int64 2 [[3], [0], [3]] | as it was
+csc_matrix int max -> 3 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int min 0 -> coo_matrix int64 1 [[0, -5, 0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int min 1 -> coo_matrix int64 1 [[-5], [0], [0]] | as it was
+csc_matrix int min -1 True -> coo_matrix int64 1 [[-5], [0], [0]] | as it was
+csc_matrix int min -> -5 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int nanmax 0 -> coo_matrix int64 1 [[3, 0, 0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int nanmax 1 -> coo_matrix int64 2 [[3], [0], [3]] | as it was
+csc_matrix int nanmax -1 True -> coo_matrix int64 2 [[3], [0], [3]] | as it was
+csc_matrix int nanmax -> 3 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int nanmin 0 -> coo_matrix int64 1 [[0, -5, 0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int nanmin 1 -> coo_matrix int64 1 [[-5], [0], [0]] | as it was
+csc_matrix int nanmin -1 True -> coo_matrix int64 1 [[-5], [0], [0]] | as it was
+csc_matrix int nanmin -> -5 | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int argmax 0 -> matrix int64 [[0, 1, 0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int argmax 1 -> matrix int64 [[0], [0], [0]] | as it was
+csc_matrix int argmax -1 True -> matrix int64 [[0], [0], [0]] | as it was
+csc_matrix int argmax -> 0 | as it was
+csc_matrix int argmin 0 -> matrix int64 [[1, 0, 0]] | (5, [3, 0, 3, -5, 0], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix int argmin 1 -> matrix int64 [[1], [0], [1]] | as it was
+csc_matrix int argmin -1 True -> matrix int64 [[1], [0], [1]] | as it was
+csc_matrix int argmin -> 1 | as it was
+csc_matrix float max 0 -> coo_matrix float64 2 [[3.5, nan, 0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float max 1 -> coo_matrix float64 2 [[5.0], [0.0], [nan]] | as it was
+csc_matrix float max -1 True -> coo_matrix float64 2 [[5.0], [0.0], [nan]] | as it was
+csc_matrix float max -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float min 0 -> coo_matrix float64 1 [[0.0, nan, 0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float min 1 -> coo_matrix float64 1 [[0.0], [0.0], [nan]] | as it was
+csc_matrix float min -1 True -> coo_matrix float64 2 [[3.5], [0.0], [nan]] | as it was
+csc_matrix float min -> nan | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float nanmax 0 -> coo_matrix float64 2 [[3.5, 5.0, 0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float nanmax 1 -> coo_matrix float64 2 [[5.0], [0.0], [3.0]] | as it was
+csc_matrix float nanmax -1 True -> coo_matrix float64 2 [[5.0], [0.0], [3.0]] | as it was
+csc_matrix float nanmax -> 5.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float nanmin 0 -> coo_matrix float64 0 [[0.0, 0.0, 0.0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float nanmin 1 -> coo_matrix float64 0 [[0.0], [0.0], [0.0]] | as it was
+csc_matrix float nanmin -1 True -> coo_matrix float64 2 [[3.5], [0.0], [3.0]] | as it was
+csc_matrix float nanmin -> 0.0 | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float argmax 0 -> matrix int64 [[0, 1, 0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float argmax 1 -> matrix int64 [[1], [0], [2]] | as it was
+csc_matrix float argmax -1 True -> matrix int64 [[1], [0], [1]] | as it was
+csc_matrix float argmax -> 2 | as it was
+csc_matrix float argmin 0 -> matrix int64 [[1, 1, 0]] | (5, [3.5, 0.0, 3.0, 5.0, nan], [0, 3, 5, 5], [0, 1, 2, 0, 2])
+csc_matrix float argmin 1 -> matrix int64 [[2], [0], [2]] | as it was
+csc_matrix float argmin -1 True -> matrix int64 [[0], [0], [1]] | as it was
+csc_matrix float argmin -> 2 | as it was
+coo 5 0 0
+csr 5 0 0
+[[3], [3], [0]] [[True, False, True]] 7 [[3], [3], [0]]

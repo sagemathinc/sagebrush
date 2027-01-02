@@ -3,7 +3,7 @@
 import numpy as np
 from scipy import linalg
 from _numpy import _admit_work
-from .._arrays import csc_array, csr_array, csr_matrix, issparse
+from .._arrays import csc_array, csr_array, csr_matrix, issparse, matrix
 from ._operator import _dense, _unsupported, aslinearoperator
 
 
@@ -274,18 +274,43 @@ def _doubles(a):
     return a.astype(float) if np.can_cast(a.dtype, float) else a
 
 
+def _norm_axes(axis, shape):
+    """norm's axis as a tuple of one axis or two, or SciPy's error for it"""
+    if not isinstance(axis, tuple):
+        msg = "'axis' must be None, an integer or a tuple of integers"
+        try:
+            whole = int(axis)
+        except TypeError as e:
+            raise TypeError(msg) from e
+        if axis != whole:
+            raise TypeError(msg)
+        axis = (whole,)
+    if len(axis) not in (1, 2):
+        raise ValueError("Improper number of dimensions to norm.")
+    nd = len(shape)
+    if not all(-nd <= k < nd for k in axis):
+        raise ValueError(f"Invalid axis {axis!r} for an array with shape {shape!r}")
+    if len(axis) == 2 and axis[0] % nd == axis[1] % nd:
+        raise ValueError("Duplicate axes given.")
+    # (1.0, True and an array of no axes are taken as the whole numbers they are)
+    whole = tuple(int(k) for k in axis)
+    for k, w in zip(axis, whole):
+        if k != w:
+            raise TypeError(f"axis must be an integer/tuple of ints, not {type(k)}")
+    return whole
+
+
 def norm(x, ord=None, axis=None):
     """Matrix or vector norm of a sparse array."""
     if not hasattr(x, "toarray"):
         raise TypeError("input is not sparse. use numpy.linalg.norm")
+    if axis is not None:
+        axis = _norm_axes(axis, x.shape)
     if x.ndim == 1:
         if axis is None and ord in (None, "fro", "f"):
             a = x.tocsr()
             a.sum_duplicates()
             return np.linalg.norm(a.data)
-        if axis is not None and axis not in (0, -1, (0,), (-1,)):
-            axes = axis if isinstance(axis, tuple) else (axis,)
-            raise ValueError(f"Invalid axis {axes} for an array with shape {x.shape}")
         if isinstance(ord, str):
             raise ValueError("Invalid norm order for vectors.")
         if ord == 0:
@@ -293,20 +318,25 @@ def norm(x, ord=None, axis=None):
                 raise IndexError("tuple index out of range")
             return x.count_nonzero()
         # (SciPy keeps the axis for the orders 1, 2 and inf only)
-        return np.linalg.norm(_doubles(_dense(x)), ord=ord, keepdims=ord in (None, 1, 2, np.inf, -np.inf))
-    a = _dense(x)
-    if axis is None or isinstance(axis, tuple) and len(axis) == 2:
+        return np.linalg.norm(_dense(_doubles(x)), ord=ord, keepdims=ord in (None, 1, 2, np.inf, -np.inf))
+    # (repeated entries are added up as SciPy adds them: in the matrix's own type for the Frobenius norm and for ord 0, as floats for
+    # the others, where True and True are 2)
+    if axis is None or len(axis) == 2:
         if ord == -2:
             _unsupported("smallest singular value norm")
         if ord not in (None, "fro", "f", 1, -1, 2, np.inf, -np.inf):
             raise ValueError("Invalid norm order for matrices.")
-        if ord not in (None, "fro", "f", 2):
-            a = _doubles(a)
-    elif ord == 0:
-        return np.count_nonzero(a, axis=axis).astype(np.int32)
-    else:
-        a = _doubles(a)
-    return np.linalg.norm(a, ord=ord, axis=axis)
+        own = ord in (None, "fro", "f") or ord == 2 and x.dtype.kind not in "biu"
+        return np.linalg.norm(_dense(x if own else _doubles(x)), ord=ord, axis=axis)
+    if ord == 0:
+        return (x.tocsr() if x.format == "dia" else x).count_nonzero(axis=axis[0])
+    if isinstance(ord, str):
+        raise ValueError("Invalid norm order for vectors.")
+    a = _dense(_doubles(x))
+    if x._matrix and ord not in (None, 1, 2, np.inf, -np.inf):
+        # (of these orders SciPy gives a sparse matrix's norms as a matrix)
+        return matrix(np.linalg.norm(a, ord=ord, axis=axis[0], keepdims=True))
+    return np.linalg.norm(a, ord=ord, axis=axis[0])
 
 
 def expm_multiply(A, B, start=None, stop=None, num=None, endpoint=None, traceA=None):

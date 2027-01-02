@@ -19,6 +19,7 @@ import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
 import { pollInterrupt } from "./ops";
 import { certified, scaledSVD } from "./jacobi_svd";
 import { ndLuFactors } from "./nd";
+import { asked, exactlySingular, maybeSingular, maybeSingularComplex } from "./exact_singular";
 import { ndHasQr, ndQr, ndQrUnits, ndTranspose } from "./nd";
 
 const { T, raise, tuple } = Obj;
@@ -68,16 +69,41 @@ function view(a: NDArray): Float64Array {
 
 // engine/nd's LU of the n x n A and X = A^-1 B (src/runtime/nd.ts ndLu); null where A or B has an Inf or NaN (the
 // caller's own LU then computes it). Past the module's memory's maximum, or a grow refused: a MemoryError
-function luNd(A: Float64Array, n: number, B: Float64Array | null, r: number, _what: string) {
-  return ndLu(A, n, B, r);
+// `exact`: a matrix that is singular as stored has `singular` true, whatever its pivots are (`found`: none of them 0)
+function luNd(A: Float64Array, n: number, B: Float64Array | null, r: number, what: string, exact = false) {
+  let near = false;
+  const N = ndLu(A, n, B, r, exact ? (f, at, order) => (near = maybeSingular(A, f, at, 1, n, n, order())) : undefined);
+  if (!N) return N;
+  const found = near && askExactly(A, n, what);
+  return { ...N, singular: N.singular || found, found };
 }
 
-// det's and slogdet's factors of the n x n a: P's sign and U's diagonal, every s-th element of d
-function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number; d: Float64Array; s: number } {
-  const N = nd ? luNd(view(a), n, null, 0, what) : null;
-  if (N) return { sign: N.sign, d: N.diag, s: 1 };
+// Whether the n x n A is singular (exact_singular.ts, part 2). Its copies and the prime's elimination: 6 n^2, and the entries' limbs
+// (53 bits and the range of the exponents by 20s). An Inf or NaN isn't asked
+function askExactly(A: Float64Array, n: number, what: string): boolean {
+  let least = Infinity, most = 0;
+  for (let i = 0; i < n * n; i++) {
+    const x = Math.abs(A[i]);
+    if (!(x < Infinity)) return false;
+    if (x && x < least) least = x;
+    if (x > most) most = x;
+  }
+  work((6 + Math.min(4 * n * n, 5 + (Math.log2(most) - Math.log2(least)) / 20)) * n * n, what);
+  return exactlySingular(A, n, pollInterrupt);
+}
+
+// The same from lu()'s factors
+function luSingular(A: Float64Array, n: number, L: { lu: Float64Array; piv: ArrayLike<number>; singular: boolean }, what: string): boolean {
+  return L.singular || maybeSingular(A, L.lu, 0, n, 1, n, L.piv) && askExactly(A, n, what);
+}
+
+// det's and slogdet's factors of the n x n a: P's sign and U's diagonal, every s-th element of d (all 0 for one found singular)
+function detLU(a: NDArray, n: number, nd: boolean, what: string, exact: boolean): { sign: number; d: Float64Array; s: number } {
+  const N = nd ? luNd(view(a), n, null, 0, what, exact) : null;
+  if (N) return N.found ? { sign: 1, d: new Float64Array(n), s: 1 } : { sign: N.sign, d: N.diag, s: 1 };
   const [A] = mat(a);
   const L = lu(A, n);
+  if (exact && !L.singular && luSingular(A, n, L, what)) return { sign: 1, d: new Float64Array(n), s: 1 };
   return { sign: L.sign, d: L.lu, s: n + 1 };
 }
 
@@ -2675,14 +2701,35 @@ newBuiltinModule("_nplinalg", (m) => {
   fn("set_error", (cls: any) => ((globalThis as any).__npLinAlgError = cls, null));
   fn("wasm", () => wasmKernels());
   fn("wasm_fma", () => wasmFusedFMA());
-  fn("det", (a: NDArray) => {
+  // (det, slogdet, solve and inv with `exact`, as numpy.linalg calls them: a matrix that is singular as stored is so here
+  // too, where rounding leaves a last pivot near 1e-16. Any other gets the same bits with and without it)
+  fn("singular", (a: NDArray) => {
+    // whether the square a is singular as stored, by its LU factorization, then exactly; false with an Inf or NaN
+    const [n, c0] = dims(a);
+    if (a.ndim !== 2 || n !== c0) raise(T.ValueError, "singular: A must be square");
+    work(3 * n * n, "singular");
+    const [A] = mat(a), L = lu(A, n);
+    // (a computed pivot of 0 says nothing yet: rounding makes one for a regular matrix too)
+    return (L.singular || maybeSingular(A, L.lu, 0, n, 1, n, L.piv)) && askExactly(A, n, "singular");
+  });
+  fn("_singular_asked", () => tuple([asked.tested, asked.exactly]));
+  fn("maybe_singular", (re: NDArray, im: NDArray, f: NDArray, g: NDArray, order: NDArray) => {
+    // whether the complex matrix re + i im has to be asked, by its packed factors f + i g and their rows' order
+    const [n] = dims(re);
+    for (const a of [re, im, f, g]) if (a.ndim !== 2 || a.shape[0] !== n || a.shape[1] !== n) raise(T.ValueError, "maybe_singular: the matrices must be square");
+    if (order.ndim !== 1 || order.shape[0] !== n) raise(T.ValueError, "maybe_singular: the order must have n numbers");
+    work(4 * n * n + 16 * n, "maybe_singular");
+    const [A, B, F, G] = [re, im, f, g].map((a) => mat(a)[0]), o = ascontig(order.dt.name === "float64" ? order : npcopy(order, F64())).data;
+    return maybeSingularComplex(A, B, F, G, n, Array.from({ length: n }, (_, i) => Number(o[i])));
+  });
+  fn("det", (a: NDArray, exact = false) => {
     // (mat's two copies, LU's working copy and WebAssembly's; on engine/nd, A as contiguous float64, A and the
     // work in the module's memory, and its scratch)
     const [r0, c0] = dims(a);
     if (a.ndim === 2 && r0 !== c0) linalgError("Last 2 dimensions of the array must be square");
     const nd = r0 >= LU_ND_MIN && useNd();
     work(5 * r0 * c0 + (nd ? ndScratch() : 0), "det");
-    const L = detLU(a, r0, nd, "det"), r = r0;
+    const L = detLU(a, r0, nd, "det", !!exact), r = r0;
     // as numpy/linalg/umath_linalg.cpp: sign * exp(sum of log|u_ii|)
     let sign = L.sign, logdet = 0;
     for (let i = 0; i < r; i++) {
@@ -2693,13 +2740,13 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     return sign * glibcExp(logdet);
   });
-  fn("slogdet", (a: NDArray) => {
+  fn("slogdet", (a: NDArray, exact = false) => {
     // (as det's)
     const [r0, c0] = dims(a);
     if (a.ndim === 2 && r0 !== c0) linalgError("Last 2 dimensions of the array must be square");
     const nd = r0 >= LU_ND_MIN && useNd();
     work(5 * r0 * c0 + (nd ? ndScratch() : 0), "slogdet");
-    const L = detLU(a, r0, nd, "slogdet"), r = r0;
+    const L = detLU(a, r0, nd, "slogdet", !!exact), r = r0;
     let sign = L.sign, logdet = 0;
     for (let i = 0; i < r; i++) {
       const v = L.d[i * L.s];
@@ -2709,7 +2756,7 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     return tuple([sign, logdet]);
   });
-  fn("solve", (a: NDArray, b: NDArray) => {
+  fn("solve", (a: NDArray, b: NDArray, exact = false) => {
     // (A: mat's copies, LU and WebAssembly's; B: its column copy, mat's
     // copies, the solution and the output; on engine/nd, A and B as contiguous float64, A, B and the work, up to
     // max(n^2, n r) and the scratch, in the module's memory, and X)
@@ -2724,14 +2771,14 @@ newBuiltinModule("_nplinalg", (m) => {
     if (b2.ndim !== 2) raise(T.ValueError ?? T.TypeError, `${b2.ndim}-dimensional array given. Array must be two-dimensional`);
     const n = r0, br = b2.shape[0], bc = b2.shape[1];
     if (br !== n) raise(T.ValueError, `solve: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (m,m),(m,n)->(m,n) (size ${br} is different from ${n})`);
-    const N = nd ? luNd(view(a), n, view(b2), bc, "solve") : null;
+    const N = nd ? luNd(view(a), n, view(b2), bc, "solve", !!exact) : null;
     if (N) {
       if (N.singular) linalgError("Singular matrix");
       return out(N.x, vec ? [n] : [n, bc]);
     }
     const [A] = mat(a), [B] = mat(b2);
     const L = lu(A, n);
-    if (L.singular) linalgError("Singular matrix");
+    if (exact ? luSingular(A, n, L, "solve") : L.singular) linalgError("Singular matrix");
     const X = luSolve(L, n, B, bc);
     return out(X, vec ? [n] : [n, bc]);
   });
@@ -2773,10 +2820,11 @@ newBuiltinModule("_nplinalg", (m) => {
   // columns its own loops have: the tests' check of the backend, and of where a Stop ended it)
   fn("_upper_inverse_calls", () => ndUpperInverseCalls());
   fn("_upper_inverse_columns", () => upperInverseColumns);
-  fn("mldivide", (a: NDArray, b: NDArray) => {
+  fn("mldivide", (a: NDArray, b: NDArray, exact = false) => {
     // MATLAB's A \ B for the real square A and the 2-D B (lib/_matlab.py _solve): (X, code, column, structure,
     // rcond) with code 1 solved, 2 singular (X holds MATLAB's Inf and NaN), 3 an
-    // Inf or NaN in A or B (nothing computed, X None), 4 nearly singular (0 < rcond < eps). On engine/nd at every
+    // Inf or NaN in A or B (nothing computed, X None), 4 nearly singular (0 < rcond < eps); with `exact` (SciPy's calls,
+    // never MATLAB's) 5 for a matrix that went to LU and is singular as stored though no pivot is 0. On engine/nd at every
     // size (nd_solve's MATLAB mode: the structure pass, then rcond from its own factors); elsewhere LU and the
     // same estimate (gecon above), structure 0. (Memory: as solve's, and on engine/nd the MATLAB mode's work,
     // n^2 + max(n^2 + 2nr + scratch, 2n))
@@ -2788,8 +2836,10 @@ newBuiltinModule("_nplinalg", (m) => {
     const A = view(a), Bv = view(b);
     if (nd) {
       // (past the module's memory's maximum, or a grow refused: a MemoryError, never the TypeScript path below)
-      const N = ndMatlabSolve(A, n, Bv, bc);
+      let near = false;
+      const N = ndMatlabSolve(A, n, Bv, bc, exact ? (f, at, order) => (near = maybeSingular(A, f, at, 1, n, n, order())) : undefined);
       if (!N) return tuple([null, 3, 0, 0, NaN]);
+      if (near && askExactly(A, n, "mldivide")) N.code = 5;
       return tuple([out(N.x, [n, bc]), N.code, N.col, N.structure, N.rcond]);
     }
     for (let i = 0; i < n * n; i++) if (!isFinite(A[i])) return tuple([null, 3, 0, 0, NaN]);
@@ -2886,6 +2936,7 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     const rc = gecon(L.lu, n, anorm);
     const X = luSolve(L, n, Bv, bc);
+    if (exact && luSingular(A, n, L, "mldivide")) return tuple([out(X, [n, bc]), 5, 0, structure, rc]);
     return tuple([out(X, [n, bc]), rc > 0 && rc < 2.220446049250313e-16 ? 4 : 1, 0, structure, rc]);
   });
   // MATLAB's lu, det, rcond and eigs' shift-invert (lib/_matlab.py _lu_engine): the m x n real A's factors as
@@ -2893,13 +2944,13 @@ newBuiltinModule("_nplinalg", (m) => {
   // itself), a finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the same pivot rule; the blocked
   // schedule rounds differently, within about n*eps*growth: the coordinator's ruling, Dec 8), `blocked` true in the
   // result; det, rcond and eigs keep their own elimination at every size.
-  fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false, diagOnly = false) => {
+  fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false, diagOnly = false, exact = false) => {
     const [m, n] = dims(a);
     if (a.ndim !== 2) raise(T.ValueError, "lu_factors: A must be a matrix");
     const nd = !!blocked && m === n && m >= LU_ND_MIN && useNd();
     // (the working copy and the output (only U's diagonal with `diagOnly`: det's), and a float64 copy of an A of
     // another type; on engine/nd, A, A and the work in the module's memory and its scratch, and the output)
-    work((nd ? 4 : diagOnly ? 2 : 3) * m * n + (nd ? ndScratch() : 0), "lu");
+    work((nd ? 4 : diagOnly ? 2 + +!!exact : 3) * m * n + (nd ? ndScratch() : 0), "lu");
     // (engine/nd's blocked LU has no Stop of its own: asked before and after it)
     if (nd) pollInterrupt();
     const N = nd ? ndLuFactors(view(a), n) : null;
@@ -2914,7 +2965,10 @@ newBuiltinModule("_nplinalg", (m) => {
     const c = ascontig(a.dt.name === "float64" ? a : npcopy(a, F64()));
     const A = c === a ? Float64Array.from(c.data.subarray(0, m * n)) : c.data.subarray(0, m * n);
     for (let i = 0; i < m * n; i++) if (!Number.isFinite(A[i])) return tuple([out([], [0]), out([], [0]), 1, -1, false]);
+    const given = exact && m === n ? Float64Array.from(A) : null;
     const L = luMatlab(A, m, n, !!divide, !!stop);
+    // (`exact`: info -2 for a square A that is singular as stored though no pivot is 0)
+    if (given && !L.info && luSingular(given, n, { lu: L.lu, piv: L.perm, singular: false }, "lu")) L.info = -2;
     if (diagOnly) {
       const k = Math.min(m, n), d = new Float64Array(k);
       for (let i = 0; i < k; i++) d[i] = L.lu[i * n + i];
@@ -2977,7 +3031,7 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     return out(x, [n]);
   });
-  fn("inv", (a: NDArray) => {
+  fn("inv", (a: NDArray, exact = false) => {
     // (as det's, and the identity, the solution and the output)
     // (on engine/nd, at most as many: A as contiguous float64, A, the identity, the work and its scratch in the
     // module's memory, X and the output)
@@ -2985,14 +3039,14 @@ newBuiltinModule("_nplinalg", (m) => {
     if (a.ndim === 2 && r0 !== c0) linalgError("Last 2 dimensions of the array must be square");
     const nd = r0 >= LU_ND_MIN && useNd();
     work(10 * r0 * c0 + (nd ? ndScratch() : 0), "inv");
-    const N = nd ? luNd(view(a), r0, null, r0, "inv") : null;
+    const N = nd ? luNd(view(a), r0, null, r0, "inv", !!exact) : null;
     if (N) {
       if (N.singular) linalgError("Singular matrix");
       return out(N.x, [r0, r0]);
     }
     const [A, n] = mat(a);
     const L = lu(A, n);
-    if (L.singular) linalgError("Singular matrix");
+    if (exact ? luSingular(A, n, L, "inv") : L.singular) linalgError("Singular matrix");
     const I = new Float64Array(n * n);
     for (let i = 0; i < n; i++) I[i * n + i] = 1;
     return out(luSolve(L, n, I, n), [n, n]);

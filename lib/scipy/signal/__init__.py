@@ -528,21 +528,34 @@ __all__ += [
 ]
 
 from ._filter import (
-    choose_conv_method, convolve, convolve2d, correlate, correlate2d, decimate, detrend, fftconvolve,
-    filtfilt, hilbert, lfilter, lfilter_zi, lfiltic, medfilt, oaconvolve, resample, resample_poly,
-    savgol_coeffs, savgol_filter, sosfilt, sosfilt_zi, sosfiltfilt, upfirdn, wiener,
+    choose_conv_method, convolve, convolve2d, correlate, correlate2d, correlation_lags, decimate, deconvolve,
+    detrend, fftconvolve, filtfilt, hilbert, lfilter, lfilter_zi, lfiltic, medfilt, medfilt2d, oaconvolve,
+    order_filter, resample, resample_poly,
+    savgol_coeffs, savgol_filter, sosfilt, sosfilt_zi, sosfiltfilt, upfirdn, vectorstrength, wiener,
 )
 
 __all__ += [
-    "choose_conv_method", "convolve", "convolve2d", "correlate", "correlate2d", "decimate", "detrend",
-    "fftconvolve", "filtfilt", "hilbert", "lfilter", "lfilter_zi", "lfiltic", "medfilt", "oaconvolve",
-    "resample", "resample_poly", "savgol_coeffs", "savgol_filter", "sosfilt", "sosfilt_zi", "sosfiltfilt",
-    "upfirdn", "wiener",
+    "choose_conv_method", "convolve", "convolve2d", "correlate", "correlate2d", "correlation_lags",
+    "decimate", "deconvolve", "detrend", "fftconvolve", "filtfilt", "hilbert", "lfilter", "lfilter_zi",
+    "lfiltic", "medfilt", "medfilt2d", "oaconvolve", "order_filter", "resample", "resample_poly", "savgol_coeffs", "savgol_filter", "sosfilt", "sosfilt_zi", "sosfiltfilt",
+    "upfirdn", "vectorstrength", "wiener",
 ]
 
-from ._residues import residue, residuez, unique_roots
+from ._czt import CZT, ZoomFFT, czt, czt_points, zoom_fft
 
-__all__ += ["residue", "residuez", "unique_roots"]
+__all__ += ["CZT", "ZoomFFT", "czt", "czt_points", "zoom_fft"]
+
+from ._envelope import envelope
+
+__all__ += ["envelope"]
+
+from ._extrema import argrelextrema, argrelmax, argrelmin
+
+__all__ += ["argrelextrema", "argrelmax", "argrelmin"]
+
+from ._residues import invres, invresz, residue, residuez, unique_roots
+
+__all__ += ["invres", "invresz", "residue", "residuez", "unique_roots"]
 
 from ._splines import (
     cspline1d, cspline1d_eval, cspline2d, qspline1d, qspline1d_eval, qspline2d, sepfir2d, symiirorder1,
@@ -576,11 +589,11 @@ __all__ += [
 ]
 
 from ._waveforms import (
-    chirp, gausspulse, max_len_seq, sawtooth, square, unit_impulse,
+    chirp, gausspulse, max_len_seq, sawtooth, square, sweep_poly, unit_impulse,
 )
 
 __all__ += [
-    "chirp", "gausspulse", "max_len_seq", "sawtooth", "square", "unit_impulse",
+    "chirp", "gausspulse", "max_len_seq", "sawtooth", "square", "sweep_poly", "unit_impulse",
 ]
 
 try:

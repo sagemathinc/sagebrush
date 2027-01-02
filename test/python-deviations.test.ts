@@ -538,3 +538,16 @@ a = np.lib.Arrayterator(np.arange(4), 2)[1:3]
 print(np.asarray(a), np.array(a), a.__array__(), a.shape, [int(x) for x in a.flat])
 `), "[1 2] [1 2] [1 2] (2,) [1, 2]");
 });
+
+test("NumPy: sign of a complex number whose absolute value is too large for its dtype", () => {
+  assert.equal(run(`
+import numpy as np
+for z in np.complex64(3e38 - 3e38j), np.complex128(-1e308 - 1.5e308j), np.complex128(1.7e308 + 1.7e308j):
+    r = np.sign(z)
+    print(type(r).__name__, r == np.sign(type(z)(z / 64)), abs(abs(r) - 1) < 1e-7)
+print(np.sign(np.array([3e38 - 3e38j], np.complex64)))
+`), `complex64 True True
+complex128 True True
+complex128 True True
+[0.70710677-0.70710677j]`);
+});

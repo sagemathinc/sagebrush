@@ -4375,6 +4375,15 @@ def _equal_labels(left, right):
     return True
 
 
+def _double(n):
+    """The whole number n as a double if that is the same number, else n."""
+    try:
+        d = float(n)
+    except OverflowError:
+        return n
+    return d if d == n and n else n
+
+
 def _edge_weight(u, v, label):
     """The weight of the edge from u to v with this label, where labels are
     lengths (by_weight=True): 1 without a label, as the manual says ("the edge
@@ -4689,9 +4698,21 @@ class Graph(GenericGraph):
         return {v for v in self if colour[v]}, {v for v in self if not colour[v]}
 
     def is_eulerian(self, path=False):
-        """Ignore singleton components. An open trail has two odd ends."""
+        """Whether a closed trail runs through every edge once: every degree is
+        even, and the vertices that have an edge are connected (Diestel, Graph
+        Theory, section 1.8). With path=True, the ends of an open such trail,
+        the two vertices of odd degree, or False if there is none.
+
+        A loop is an edge, and counts twice in the degree of its vertex::
+
+            sage: G = Graph([("p", "q"), ("q", "p"), ("r", "r")], loops=True, multiedges=True)
+            sage: G.is_eulerian()
+            False
+            sage: G.add_edge("q", "r"); G.is_eulerian(path=True)
+            ('q', 'r')
+        """
         _search.guard(2048 * len(self))
-        if sum(len(c) > 1 for c in self._components()) > 1:
+        if sum(len(c) > 1 or c[0] in self._adj[c[0]] for c in self._components()) > 1:
             return False
         odd = tuple(v for v, d in self.degree(labels=True).items() if d % 2)
         if path:
@@ -4818,7 +4839,10 @@ class Graph(GenericGraph):
 
     def _distance_search(self, by_weight, algorithm, weight_function, check_weight, operation, exact=False):
         """Prepare one source search, sharing edge conversions across sources.
-        exact: keep integer and rational weights, if all are, instead of doubles."""
+        Distances of whole weights are whole numbers, never rounded; with DHV
+        doubles where a double is the same number. Rational weights are kept
+        as they are too, but for DHV and Wiener sums, which use doubles unless
+        exact is set (the search's attribute exact finds those sums)."""
         _search.guard(2048 * len(self))
         weighted = by_weight or weight_function is not None
         if algorithm == "BFS" and weighted:
@@ -4859,7 +4883,8 @@ class Graph(GenericGraph):
         adj = {v: {} for v in self}
         first = None
         negative = set()  # (a vertex of every edge of negative weight)
-        rational = {v: {} for v in self} if exact else None
+        rational = {v: {} for v in self} if weighted else None  # (the weights as they are, if all are exact)
+        whole, beyond = True, None  # (beyond: an edge whose exact weight is beyond every double)
 
         for edge in self.edges(sort=False):
             x, y, label = edge
@@ -4870,7 +4895,12 @@ class Graph(GenericGraph):
                 w = weight_function(edge) if weight_function is not None else (1 if label is None else label)
                 if check_weight and isinstance(w, (str, bytes)):
                     raise TypeError
-                d = float(w)
+                try:
+                    d = float(w)
+                except OverflowError:
+                    if not isinstance(w, (int, type(_sa().Integer(0)), _sa().Rational)):
+                        raise
+                    d, beyond = w, edge
             except MemoryError:
                 raise
             except Exception:
@@ -4885,14 +4915,20 @@ class Graph(GenericGraph):
             if d != d or d == float("inf"):
                 continue  # (an edge of weight NaN, or of infinite weight, is as if it weren't there)
             if rational is not None:
-                if not isinstance(w, (int, type(_sa().Integer(0)), _sa().Rational)):
-                    rational = None
-                elif y not in rational[x] or w < rational[x][y]:
+                if not isinstance(w, (int, type(_sa().Integer(0)))):
+                    whole = False
+                    if not isinstance(w, _sa().Rational):
+                        rational = None
+                if rational is not None and (y not in rational[x] or w < rational[x][y]):
                     rational[x][y] = rational[y][x] = w
             w = w if floyd else d
             # (of parallel edges the lightest)
             if y not in adj[x] or w < adj[x][y]:
                 adj[x][y] = adj[y][x] = w
+        # (which of the two tables the searches use)
+        exact = rational is not None and (exact or whole or algorithm != "DHV" and operation != "wiener")
+        if beyond is not None and (rational is None if floyd else not exact):
+            raise ValueError("the weight function cannot find the weight of %r" % (beyond,))
         if negative and algorithm == "Dijkstra_Boost" and operation != "lengths":
             raise RuntimeError("Dijkstra requires nonnegative weights")
         if disconnected:
@@ -4931,22 +4967,29 @@ class Graph(GenericGraph):
                 if algorithm == "Dijkstra_Boost":
                     raise RuntimeError("Dijkstra requires nonnegative weights")
                 raise ValueError("the graph contains a negative cycle")
-            dist = self._dijkstra(u, adj if rational is None else rational)
-            # DHV and the Wiener sum use double distances directly. The
-            # single-source interface converts back to the first weight's type.
-            if first is None or algorithm == "DHV" or operation == "wiener":
+            dist = self._dijkstra(u, rational if exact else adj)
+            # DHV gives doubles, and the Wiener sum adds the distances as they
+            # are. The single-source interface converts back to the first
+            # weight's type, but for whole numbers beside fractions.
+            if first is None or operation == "wiener":
                 return dist
+            if algorithm == "DHV":
+                return {v: _double(d) for v, d in dist.items()} if whole and rational is not None else dist
+            if exact and not whole:
+                return {v: _sa().QQ(d) for v, d in dist.items()}
             if isinstance(first, bool):
                 return {v: bool(d) for v, d in dist.items()}
             if isinstance(first, int):
                 # In the CLI Sage integers share the built-in int type.
                 if unit_default or (type(first) is int and _sa()._ints_apart()):
-                    return {v: int(d) for v, d in dist.items()}
+                    n = {v: int(d) for v, d in dist.items()}
+                    return n if n == dist else {v: float(d) for v, d in dist.items()}
                 if any(int(d) != d for d in dist.values()):
                     raise TypeError("cannot convert non-integral float to integer")
                 return {v: _sa().Integer(d) for v, d in dist.items()}
             if isinstance(first, _sa().Rational):
-                return {v: _sa().QQ(d) for v, d in dist.items()}
+                # (beside weights that aren't exact: sums of doubles, no fractions)
+                return {v: float(d) for v, d in dist.items()}
             if _sa()._real_kind(first) == "rr":
                 if type(first).__name__ in ("_RealLiteral", "_RealLiteralMP"):
                     raise TypeError("cannot convert a distance to the real edge label type")
@@ -4955,6 +4998,7 @@ class Graph(GenericGraph):
                 return {v: float(d) for v, d in dist.items()}
             raise TypeError("cannot convert float to the edge weight type")
 
+        distances.exact = None if rational is None or whole else lambda u: self._dijkstra(u, rational)
         return distances
 
     def _dijkstra(self, u, adj):
@@ -5095,7 +5139,15 @@ class Graph(GenericGraph):
         return self._extreme_distance(max, True, by_weight, algorithm, weight_function, check_weight)
 
     def wiener_index(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
-        """Sum over unordered pairs, counting each pair once."""
+        """Add up how far apart any two vertices are; u, v and v, u count as one.
+        Whole weights are added as whole numbers, however large::
+
+            sage: G = Graph([(4, 7, 3^40), (4, 9, 5), (4, 2, 1)])
+            sage: G.wiener_index(by_weight=True) - 3^41
+            18
+            sage: G.diameter(by_weight=True) - 3^40
+            5
+        """
         if not self:
             raise ValueError("Wiener index is not defined for the empty graph")
         if len(self) == 1:
@@ -5113,8 +5165,19 @@ class Graph(GenericGraph):
                 return _sa().infinity
             for v in vs[i + 1:]:
                 total += row[v]
-        if isinstance(total, float) and not total.is_integer():
-            return total
+        if isinstance(total, float):
+            if not total.is_integer():
+                return total
+            if getattr(search, "exact", None) is not None:
+                # (a sum of rational numbers that rounding made whole)
+                exact = 0
+                for i, u in enumerate(vs):
+                    row = search.exact(u)
+                    for v in vs[i + 1:]:
+                        exact += row[v]
+                if int(exact) != exact:
+                    return total
+                total = int(exact)
         return _sa().Integer(total) if int(total) == total else total
 
     def average_distance(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
