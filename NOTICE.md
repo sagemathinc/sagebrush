@@ -500,6 +500,7 @@ result classes and messages), its reductions, diagonal updates and resizing
 adapt SciPy 1.18.1's `sparse/_base.py`, `_data.py`, `_compressed.py`,
 `_coo.py`, `_dia.py`, `_dok.py`, `_bsr.py`, `_index.py` and `_sputils.py`, and
 `lib/scipy/sparse/linalg/_operator.py` adapts `sparse/linalg/_interface.py`.
+The norms in `lib/scipy/sparse/linalg/_solve.py` adapt `sparse/linalg/_norm.py`.
 
 The filters, filter design, windows, splines, linear systems, waveforms
 and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
