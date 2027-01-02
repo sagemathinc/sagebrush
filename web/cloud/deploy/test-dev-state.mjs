@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFile, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync as wfs } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import { cfApi, siteState, prior, after, verify, VERIFY_WAIT_MS, VERIFY_POLL_MS,
 import { engineProblems } from "./engine-check.mjs";
 import { note, noteText, LABEL } from "./issue.mjs";
 import { attemptPayload, start as startAttempt, finish as finishAttempt } from "./attempt.mjs";
-import { haltOf, baselineOf } from "./gates.mjs";
+import { haltOf, baselineOf, readFloors } from "./gates.mjs";
 import { failurePayload } from "./payload.mjs";
 import { makeManifest } from "./artifact.mjs";
 
@@ -1002,4 +1002,31 @@ test("after (Dec 9): a live read that lags the deploy is read again, every 5 s u
   const now1 = { ownedBy: async () => null, activeVersion: async () => { reads++; return V1; } };
   const n1 = await after({ priorState: P, cf: now1, message: MSG, deployLog: LOG(V1), ...ck });
   assert.deepEqual([n1.deployed, t, reads], ["true", 0, 1]);
+});
+
+// ---- the site's own answers while its database is silent, by the programs that DEV serves
+test("a silent database: DEV's deploy stops at the compat gate, before anything is deployed; the smoke checks alone wouldn't see it", async () => {
+  const d = mkdtempSync(join(tmpdir(), "silent-"));
+  try {
+    const at = (f) => JSON.stringify(fileURLToPath(new URL(f, import.meta.url)));
+    wfs(join(d, "in.ts"), `export { handleSync } from ${at("../sync/server.ts")};\nexport { handleShare } from ${at("../share/server.ts")};\n`);
+    const b = spawnSync("bun", ["build", join(d, "in.ts"), "--format", "esm", "--target", "browser", "--outfile", join(d, "out.mjs")], { encoding: "utf8" });
+    assert.equal(b.status, 0, b.stderr);
+    const { handleSync, handleShare } = await import(join(d, "out.mjs"));
+    let asked = 0;
+    const fail = async () => { asked++; throw new Error("D1_ERROR: no answer"); }, one = { bind: () => one, first: fail, all: fail, run: fail, raw: fail }, limit = { limit: async () => ({ success: true }) };
+    const SHARE_DB = { prepare: () => one, batch: fail };
+    const env = { SHARE_DB, SHARE_BUCKET: {}, SHARE_DEV: "1", AUTH_PROVIDER: "workos", AUTH_ENV: "dev", AUTH_ORIGIN: "https://dev.sagebrush.space", SYNC_ACCOUNT: {}, SYNC_DOC: {}, SYNC_PREAUTH: limit, SYNC_INGRESS_IP: limit, SYNC_ACCOUNT_INGRESS: limit };
+    const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+    const site = async (url, init) => { const q = new Request(url, { headers: init?.headers }); return (await handleSync(q, env, ctx)) ?? (await handleShare(q, env, ctx)) ?? new Response("not here", { status: 404 }); };
+    const f = await readFloors("https://dev.sagebrush.space", site);
+    assert.equal(f.ok, false); assert.match(f.reason, /client-floor answered 503, not 200/); assert.ok(asked > 0);
+    // (what smoke-dev.sh asks of the two programs, read from it: signed out, they answer without the database)
+    const smoke = [...readFileSync(new URL("./smoke-dev.sh", import.meta.url), "utf8").matchAll(/^smoke (\/api\/\S+) (\d+) '([^']+)'$/gm)].map((m) => m.slice(1));
+    assert.deepEqual(smoke.map(([p]) => p), ["/api/share/me", "/api/sync/v1/account"]);
+    for (const [p, status, text] of smoke) { const r = await site(`https://dev.sagebrush.space${p}`); assert.equal(r.status, Number(status), p); assert.ok((await r.text()).includes(text), p); }
+    // (the gate comes before the first change)
+    const yml = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8"), gate = yml.indexOf("gates.mjs compat https://dev.sagebrush.space");
+    assert.ok(gate > 0 && gate < yml.indexOf("d1-migrate.mjs plan --mode dev") && gate < yml.indexOf("npx cf deploy --prebuilt --mode dev --secrets-file"));
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });
