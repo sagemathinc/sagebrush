@@ -37,8 +37,8 @@ await rig("agents-memory-waiting", async (K) => {
   const write = (H, id, description, body = "", more = {}) => { const r = H.memory.write({ kind: "decision", description, body, ...more }, as(id)); if (!r.ok) throw new Error(`${description}: ${r.why}`); return r.note.id; };
   const mine = (description) => H1.memory.write({ kind: "decision", description, body: "" }, { by: "person" }).note.id;
   const got = (H, id) => H.memory.get(id), is = (H, id) => got(H, id).provenance, D = "dialog.win ", q = (k) => `${D}[data-key="${k}"]`, I1 = K.idOf(H1), I2 = K.idOf(H2), all = q("keep all"), show = q("show new");
-  const text = (sel) => P.ev(`(document.querySelector(${js(sel)})?.innerText.replace(/\\s+/g, " ").trim() ?? null)`), body = () => text(`${D}.win-body`), line = () => text(`${D}.mem-new:has([data-key="show new"])`);
-  const says = (want, ms) => seen(`document.querySelector(${js(`${D}.mem-new:has([data-key="show new"])`)})?.innerText.replace(/\\s+/g, " ").trim() === ${js(want)}`, ms), did = (want) => seen(`document.querySelector(${js(`${D}.mem-new[role=status]`)})?.innerText.replace(/\\s+/g, " ").trim() === ${js(want)}`), outcome = () => text(`${D}.mem-new[role=status]`);
+  const text = (sel) => P.ev(`(document.querySelector(${js(sel)})?.innerText.replace(/\\s+/g, " ").trim() ?? null)`), body = () => text(`${D}.win-body`), line = () => text(`${D}.mem-waits:has([data-key="show new"])`);
+  const says = (want, ms) => seen(`document.querySelector(${js(`${D}.mem-waits:has([data-key="show new"])`)})?.innerText.replace(/\\s+/g, " ").trim() === ${js(want)}`, ms), did = (want) => seen(`document.querySelector(${js(`${D}.mem-waits[role=status]`)})?.innerText.replace(/\\s+/g, " ").trim() === ${js(want)}`), outcome = () => text(`${D}.mem-waits[role=status]`);
   const row = (H, id) => q(`note ${K.idOf(H)}/${id}`), rows = () => P.ev(`[...document.querySelectorAll('${D}.mem-row')].map((e) => e.dataset.key.replace(/^note [^/]*\\//, ""))`);
   // (exactly these are new in the list: the same number may still be of the notes before)
   const news = (...ids) => seen(`[...document.querySelectorAll('${D}.mem-row')].filter((e) => /new ·/.test(e.innerText)).map((e) => e.dataset.key.replace(/^note [^/]*\\//, "")).sort().join() === ${js(ids.sort().join())}`, 20000);
@@ -54,13 +54,13 @@ await rig("agents-memory-waiting", async (K) => {
 
   // ---- one line, and the list of notes as ever
   ok("MW-line", await says("7 new notes. Your agents say you said 6 of them. Keep all Show"), "one line says how many, over both computers", await body());
-  ok("MW-first", await P.ev(`document.querySelector('${D}.win-body').firstElementChild.matches(".mem-new") && document.querySelectorAll('${D}.mem-new').length === 1`) && !/To the button|Confirm|Waiting for you|Each of these/.test(await body()), "it's the first thing in the window, and the only one of its kind", await body());
+  ok("MW-first", await P.ev(`document.querySelector('${D}.win-body').firstElementChild.matches(".mem-waits") && document.querySelectorAll('${D}.mem-waits').length === 1`) && !/To the button|Confirm|Waiting for you|Each of these/.test(await body()), "it's the first thing in the window, and the only one of its kind", await body());
   ok("MW-closed", !/Row 1:|In the morning|may publish/.test(await body()) && same(await rows(), [old1, old2, long, lets, plain, ends, brief, ...there]) && await P.ev(`[...document.querySelectorAll('${D}.mem-row')].every((e) => e.getBoundingClientRect().height < 50)`), "every note is a line of the list, none with its text", await body());
   ok("MW-marked", /^decision Apples before pears new · /.test(await text(row(H1, plain))) && !/ new · /.test(await text(row(H1, old1))), "a new one says so there", [await text(row(H1, plain)), await text(row(H1, old1))]);
   await K.shot("waiting");
   for (const w of [390, 320]) {
     await size(w, 800, true); await sleep(400); await K.shot(`waiting-${w}`);
-    const at = await P.ev(`(() => { const b = document.querySelector('${D}.win-body'), r = b.getBoundingClientRect(), l = [...b.querySelectorAll(".mem-row")].filter((e) => e.getBoundingClientRect().bottom <= Math.min(r.bottom, innerHeight)).length; return { wide: b.scrollWidth <= b.clientWidth, l, line: b.querySelector(".mem-new").getBoundingClientRect().height }; })()`);
+    const at = await P.ev(`(() => { const b = document.querySelector('${D}.win-body'), r = b.getBoundingClientRect(), l = [...b.querySelectorAll(".mem-row")].filter((e) => e.getBoundingClientRect().bottom <= Math.min(r.bottom, innerHeight)).length; return { wide: b.scrollWidth <= b.clientWidth, l, line: b.querySelector(".mem-waits").getBoundingClientRect().height }; })()`);
     ok(`MW-phone-${w}`, at.wide && at.l >= 3, "on a phone the list of notes begins on the first screen, and nothing is wider than it", at);
   }
   await size(1280, 900); await sleep(300);

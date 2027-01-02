@@ -52,5 +52,5 @@
 .win .mem-open .mem-old { margin-bottom: 8px; }
 .win .mem-was { white-space: pre-wrap; overflow-wrap: anywhere; }
 .win :is(.mem-all, .mem-was) mark { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; font-size: 12px; }
-.win .mem-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 10px; }
-.win .mem-new > span { flex: 0 1 auto; margin-right: 4px; font-weight: 600; overflow-wrap: anywhere; }
+.win .mem-waits { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 10px; }
+.win .mem-waits > span { flex: 0 1 auto; margin-right: 4px; font-weight: 600; overflow-wrap: anywhere; }

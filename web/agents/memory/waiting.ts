@@ -81,7 +81,7 @@ export function openWaiting(o: WaitingOptions) {
     const l = d.came.filter((x) => there(x.h)), sum = (f: (x: Came) => number) => l.reduce((n, x) => n + f(x), 0), did = sum((x) => x.did), not = sum((x) => x.not), unsure = l.some((x) => x.unsure);
     if (!l.length) return null;
     const can = l.filter((x) => x.h.on && x.back.length), of = can.reduce((n, x) => n + x.back.length, 0);
-    return el("div", "mem-new", { role: "status" },
+    return el("div", "mem-waits", { role: "status" },
       el("span", "", {}, [did || not || !unsure ? `${plural(did, "note")} ${d.undone ? (did === 1 ? "is new again" : "are new again") : "kept"}.` : "", not ? `${not.toLocaleString("en")} not: look at the list.` : "", unsure ? `We don't know yet whether ${did || not ? "the rest" : "it"} was done.` : ""].filter(Boolean).join(" ")),
       of > 0 && o.button(of === did && !d.undone ? "Undo" : `Undo ${of.toLocaleString("en")}`, UNDO, (e) => { if (e.isTrusted) void undo(l, can); }, "btn", { disabled: atWork() }));
   }
@@ -94,7 +94,7 @@ export function openWaiting(o: WaitingOptions) {
       for (const { h, n } of l) counted.set(h, [...(counted.get(h) ?? []), { id: n.id, version: n.version, ...endsOf(h, n), further: further(h, n), over: !!ending(h, n) }]);
       return [
         done && outcome(done),
-        l.length > 0 && el("div", "mem-new", {}, el("span", "", {}, words(l)),
+        l.length > 0 && el("div", "mem-waits", {}, el("span", "", {}, words(l)),
           o.button(busy ? "Keeping…" : l.length === 1 ? "Keep" : "Keep all", KEEP, (e) => { if (e.isTrusted) void keep(counted); }, "btn primary", { disabled: atWork() }),
           o.button(only ? "Show all" : "Show", "show new", () => { only = !only; if (only) o.clear(); o.draw(); }, "btn")),
       ];
