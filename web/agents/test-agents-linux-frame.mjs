@@ -18,7 +18,7 @@
 // this test bypasses CSP to frame its loopback stand-in. Who is offered any of it: test-agents-linux-offer.mjs.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-frame.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -136,6 +136,25 @@ try {
   const menus = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => [o.value, o.text]), model: m.value, efforts: [...e.options].map((o) => [o.value, o.text]) }; })()`);
   ok("LF-menus", menus.ver === "Claude Code 2.1.354" && JSON.stringify(menus.models) === JSON.stringify([["claude-opus-5-6", "Opus 5.6"], ["claude-fable-5-2", "Fable 5.2"], ["claude-sonnet-5-6", "Sonnet 5.6"], ["claude-haiku-5-5", "Haiku 5.5"]]) && menus.model === "claude-opus-5-6" && JSON.stringify(menus.efforts) === JSON.stringify([["low", "Low"], ["", "Medium (default)"], ["high", "High"], ["xhigh", "Xhigh"], ["max", "Max"]]), "the chat's menus: Claude Code 2.1.354, the four models by exact ID and version (Opus by default), the thinking levels, the default one by name", menus);
   ok("LF-lazy", await ev(`!document.querySelector('.lp-panel')`), "choosing makes no frame");
+  // (on a phone: not squeezed into the empty box's one row; tapped, the box opens with both, each to read and to press, and
+  // stays open while one of them is used)
+  for (const w of [390, 320]) {
+    await ev(`(document.activeElement?.blur(), true)`);
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: 684, deviceScaleFactor: 1, mobile: true }); await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    const slim = `document.querySelector('.composer').classList.contains('slim')`, two = `[...document.querySelectorAll('#agent-opts select')]`;
+    const tap = async (sel) => { const [x, y] = await ev(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(450); };
+    const shut = await until(slim, 5000) && await ev(`${two}.map((e) => e.checkVisibility())`);
+    // (the list beside the chat has slid away)
+    const free = await until(`(() => { const e = document.querySelector('#editor'), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`, 5000).catch(notYet);
+    if (!free) console.log("over the box:", await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).outerHTML.slice(0, 200) + document.body.className; })()`));
+    await tap("#editor");
+    const open = await ev(`({ slim: ${slim}, two: ${two}.map((e) => { const r = e.getBoundingClientRect(), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(e).font; return { words: e.selectedOptions[0].text, w: Math.round(r.width), need: Math.round(c.measureText(e.selectedOptions[0].text).width), in: r.left >= 0 && r.right <= innerWidth, hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e }; }) })`);
+    const kept = await ev(`(${two}[1].focus(), new Promise((r) => setTimeout(() => r(!${slim} && ${two}.every((e) => e.checkVisibility())), 400)))`);
+    ok(`LF-menus-${w}`, JSON.stringify(shut) === "[false,false]" && !open.slim && open.two.every((x) => x.in && x.hit && x.w >= x.need + 4) && kept, `on a phone of ${w} px: the box, tapped, has both menus, each wide enough for its words, and stays open while one is used`, { shut, open, kept });
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `tab-${w}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  }
+  await ev(`(document.activeElement?.blur(), true)`); await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   await ev(`(() => { const [m, e] = document.querySelectorAll('#agent-opts select'); m.value = 'claude-sonnet-5-6'; m.dispatchEvent(new Event('change')); const e2 = document.querySelectorAll('#agent-opts select')[1]; e2.value = 'high'; e2.dispatchEvent(new Event('change')); return true; })()`);
 
   // ---- a turn: the frame made, the port handed over, the turn sent with the chat's model and thinking level

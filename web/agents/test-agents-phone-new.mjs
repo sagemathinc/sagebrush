@@ -127,7 +127,7 @@ await rig("agents-phone-new", async (K) => {
   await P.send("Page.navigate", { url: `${origin}/agents/no-such-page` }); await P.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`); await P.ev(`(localStorage.removeItem("sb-home-tabs-v1"), true)`);
   await clear();
   await plainAt(1500); await load(notes); await sleep(2000);
-  await click("#editor"); await P.ev(`(document.querySelector("#editor").querySelector("textarea, [contenteditable]")?.focus(), true)`); await P.send("Input.insertText", { text: "a reply not sent" }); await sleep(500);
+  await tap("#editor"); await P.send("Input.insertText", { text: "a reply not sent" }); await sleep(500);
   const typed = await P.ev(`document.querySelector("#editor").innerText.trim() || document.querySelector("#editor textarea")?.value`); await toHome(); await tap("#home-new"); await sleep(1500);
   const n8 = await P.ev(NOW);
   ok(!!typed && isNew(n8, [talk, relay, notes], lite), `ST-plus-typed-host: a reply typed in a chat on the computer, not sent, after something was said in this browser: from Home, on the computer  ${js([typed, n8])}`);
