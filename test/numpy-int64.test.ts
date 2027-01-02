@@ -24,6 +24,22 @@ test("wide NumPy integer scalar operators and ufuncs match NumPy 2.5.1", () => {
   for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `wide scalar row ${i + 1}`);
 });
 
+test("sums in dtypes of 32 bits or fewer wrap at each step, as NumPy 2.5.1's", () => {
+  const name = "numpy_narrow_sums_cases";
+  const want = readFileSync(TEST + name + ".out", "utf8").trimEnd().split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name + ".py"], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `narrow sum row ${i + 1}`);
+});
+
+test("sums of products in dtypes of 32 bits or fewer wrap where the total passes 2**53, as NumPy 2.5.1's", () => {
+  const name = "numpy_narrow_products_cases";
+  const want = readFileSync(TEST + name + ".out", "utf8").trimEnd().split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name + ".py"], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `narrow product row ${i + 1}`);
+});
+
 // (the correctness review CORR-76A-1/2: the protocols a Python object is converted
 // through, counted, and the float64 products' order)
 test("a Python object into int64 or uint64 converts through NumPy's protocol, once", () => {
