@@ -120,6 +120,7 @@ import "./page/message-links";
 import { composerHighlight, composerRender } from "./page/addresses";
 import { startsIn } from "./page/projects";
 import { lastIn, renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
+import { watchFileDrop } from "./page/drop-file";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { KEEP_TYPED } from "./page/keep-typed";
 import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
@@ -264,6 +265,7 @@ function stay(unsaved: boolean) {
 onCalledOff((asked) => { const unsaved = asked || unsavedText(); stay(unsaved); back = true; stopped = !unsaved; });
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
 watchSidebarPress();
+watchFileDrop();
 wireConnBar();
 
 // ---------------------------------------------------------------------------

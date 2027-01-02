@@ -33,6 +33,7 @@ export const ALLOWANCES = [
 // (rooted at tmpdir() or a variable made from it) or reviewed and listed here; one no longer found fails too)
 export const UNPLACED = {
   "web/agents/test-agents-bookmarks-files.mjs :: mkdirSync(join(home, \"teaching\"))": "home is the folder of $STUB_LOG, which projects-kit.mjs makes under its tempHome()",
+  "web/agents/test-agents-drop-file.mjs :: mkdirSync(join(home, \"notes\"))": "home is the folder of $STUB_LOG, which projects-kit.mjs makes under its tempHome()",
   "web/cocalc/test-conat-wire.mjs :: mkdir(\"d/e\")": "an fs.project-<id> wire call to a fake socket (the request's shape), not on disk",
   "web/atlas/test-atlas.mjs :: mkdirSync(shots)": "$SHOTS, the screenshots' dir the person running it names",
   "web/test-app-agent-bundle.mjs :: mkdirSync(part)": "fetchChecked's fill callback: part is the .part path beside dest, under the test's mkdtempSync(join(tmpdir(), ...)) root",
@@ -71,6 +72,7 @@ export const UNPLACED = {
   "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(dirname(join(root, name)))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
   "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(join(dir, \"wasm-expected\"))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
   'web/agents/test-agents-files-places.mjs :: mkdirSync(join(home, "sub"))': "a folder beside the test host's own, in two-hosts-kit.mjs's temporary home under tmpdir()",
+  'web/agents/test-agents-files-places.mjs :: mkdirSync(join(home, "dots"))': "a folder beside the test host's own, in two-hosts-kit.mjs's temporary home under tmpdir()",
   [`${CLOUD_ROOT}hostdrive/test-away-back.mjs :: mkdirSync(x.at)`]: "tree() makes G, and x.at in it, under the test's mkdtempSync(join(tmpdir(), ...)) root",
   [`${CLOUD_ROOT}hostdrive/test-away-back.mjs :: mkdirSync(e)`]: "at() is a new path under the test's mkdtempSync(join(tmpdir(), ...)) root",
   [`${CLOUD_ROOT}hostdrive/test-away-run.mjs :: mkdirSync(t)`]: "the path put back, made as back2 under the test's mkdtempSync(join(tmpdir(), ...)) root",
