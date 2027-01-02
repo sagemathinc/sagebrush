@@ -14,9 +14,11 @@ const test = createMockFleet({ manual: true });     // tests: test.clock.advance
 
 | | |
 |---|---|
-| `fleet.hosts`, `agents`, `pools`, `audit`, `messages`, `pairings`, `approvals` | copies of the current state |
+| `fleet.hosts`, `agents`, `pools`, `audit`, `messages`, `pairings`, `approvals`, `questions`, `records` | copies of the current state |
 | `fleet.turnEvents(agentId)` | that agent's `TurnEvent`s so far (`web/workspace/agent-chat/events.ts`), seq 1, 2, 3...; apply them to a `Thread` with `apply()` |
 | `fleet.logs(agentId)` | the host's log lines for that agent |
+| `fleet.load(agentId)` | resolves once that agent's turn events and logs are here (the real fleet fetches them when the agent's pane opens; the mock has them all) |
+| `fleet.query(name, args)` | big or paged reads the page doesn't keep: `audit` (`{ before?: seq, limit? }`, newest first) and `records` (`{ state?, after?: the last record id of the previous page, limit? }`, newest first); an unknown name rejects `bad_op` |
 | `fleet.subscribe(fn)` | every change as a `FleetEvent`; returns an unsubscribe function |
 | `fleet.clock` | `now()`, `speed(x)`, `pause()`, `resume()`, `advance(ms)` (manual clocks) |
 | `fleet.scenarios`, `fleet.scenario(name)` | the error and team scenarios (below) |
@@ -34,6 +36,8 @@ const test = createMockFleet({ manual: true });     // tests: test.clock.advance
 | `approval` | `approval` (`awaiting-device`, then `signed`) |
 | `audit` | `entry` |
 | `log` | `agent` and `line` |
+| `question` | `set` (each change of a `QuestionSet`) |
+| `record` | `record` (each change of a `NeedsYou` record) |
 | `scenario` | `name` |
 
 ## Acting
@@ -61,9 +65,37 @@ const test = createMockFleet({ manual: true });     // tests: test.clock.advance
 | `host.revoke` | `{ host }` | `null` | yes (`revoke`) |
 | `pool.set-state` | `{ sub, state: "ok" \| "login-expired" \| "exhausted" }` | `null` | |
 | `pool.renew-login` | `{ sub }` | `null` | |
+| `question.ask` | `{ agent, title, questions, blocking? }`, or `{ agent, title, text, approval: true }` | `QuestionSet` (revision 1), and a `question` or `approval` record | the agent's own op |
+| `question.revise` | `{ set, questions, note }` (all the questions, as they now are) | `QuestionSet` | the agent's own op |
+| `question.withdraw` | `{ set, note }` | `QuestionSet` | the agent's own op |
+| `question.answer` | `{ set, revision, values: { [questionId]: { choice: string[], text } } }` | `QuestionSet`, answered; the agent gets the answers as a message from the person, naming the revision | yes (`answer`) |
+| `question.decline` | `{ set }` | `QuestionSet`, declined; the agent is told | |
+| `record.open` | `{ kind: "service" \| "policy", agent?, host?, title, detail?, ref? }` | `NeedsYou` | the host's own op |
+| `record.resolve` | `{ id, action: "dismiss" \| "restart" }` (restart: a service only) | `NeedsYou`, resolved | `restart` (`approve`) |
 | `clock.speed` | `{ x }` | the speed | |
 
-Error codes: `not_found`, `bad_form`, `bad_state`, `bad_op`, `host_offline`, `login_expired`, `pool_exhausted`, `budget`, `paused`, `archived`, `not_running`, and `internal`.
+Error codes: `not_found`, `bad_form`, `bad_state`, `bad_op`, `host_offline`, `login_expired`, `pool_exhausted`, `budget`, `paused`, `archived`, `not_running`, `stale_revision`, `set_closed`, and `internal`.
+
+## Needs you
+
+Everything the fleet asks of the person is one list of `NeedsYou` records (`fleet.records`, newest first), whatever its kind:
+
+| kind | opened when | closed when | `ref` |
+|---|---|---|---|
+| `question` | an agent asks (`question.ask`) | answered, declined or withdrawn (the record's state says which); a revision that changes an answered question opens it again | the `QuestionSet` |
+| `approval` | an agent asks for an approval (`approval: true`): one question, Approve or Not now, answered with one click | answered | the `QuestionSet` |
+| `permission` | a turn asks permission (an `attention` event) | answered, or its turn ends | the attention id |
+| `host` | a host goes offline | it's back, or revoked | the host |
+| `pool` | a pool needs signing in again, or is at its limit | it's `ok` again | the pool's `sub` |
+| `service`, `policy` | the host opens it (`record.open`): a supervised service died, a policy blocked an agent | the person dismisses it, or restarts the service (`record.resolve`) | the host's own |
+
+A question set's rules (`mock/questions.ts`, both sides use them):
+- An answer is to one revision. It is refused (`stale_revision`) when a question changed since that revision. A question changed if its text, kind or option labels did; a new header, description or recommendation alone doesn't count.
+- Every current question needs an answer (a choice, or words): `bad_form` otherwise. A choice is one of the question's option labels, without repeats; at most one for a single choice, exactly one for an approval, none for a text question. The person's own words may go with any.
+- What the person signs is what is stored: the answers are checked and copied before signing, and the signed statement binds the set id, the revision and those answers.
+- A set that isn't open takes no answer (`set_closed`), and a withdrawn one takes no revision.
+- A revision that only drops questions leaves an answered set answered. A set a revision opens again keeps its earlier `answer`, which the page offers as drafts.
+- An archived agent's set can't be answered (`archived`); it stays open.
 
 A turn ends with a `turn_finished` event. Its `outcome` is `completed`, `interrupted` or `error`, and its `code` is `budget`, `stalled`, `stopped` or `host_offline`. A permission prompt is an `attention` event of kind `permission`, open until `agent.answer`. A rate-limit report is a `turn_state` line plus the agent's `spendToday`.
 
@@ -92,6 +124,7 @@ A turn ends with a `turn_finished` event. Its `outcome` is `completed`, `interru
 | `Message`, mid-turn delivery, `in_reply_to`, acks, redelivery | **design** (M7 messages; the host side is P4) |
 | `route: "local"`, the team scenario | **design-only**: team mode doesn't exist; see the team-mode note |
 | `Approval` and signed ops (pair, widen, stop, pause, revoke) | **real** as person-signed chain ops and grants; the demo's "confirm on your device" step stands in for the device key |
+| `QuestionSet`, `NeedsYou`, the `question.*` and `record.*` ops | **design** (team-mode §8 records; the agreed contract for the M1 inbox): the host's records store, and the `ask` command any agent can call, whose answer goes out as an agent-network message until the host bus lands |
 | `AuditEntry` | **partly real**: the host's audit log and the chain exist; one merged feed for the page is **design** |
 | permission prompts (`attention`, allow once/always/deny) | **real** in the assistant-mode chat; for host agents **design** |
 | cost (`spendToday`, the 5-hour utilization share) | **real** measure (the advisor's); per-agent daily totals are **design** |
