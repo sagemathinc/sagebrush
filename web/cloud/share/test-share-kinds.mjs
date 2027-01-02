@@ -121,6 +121,17 @@ try {
   const p3 = await press(P);
   ok("SK-version", p3.href === p1.href && /^Published version 2/.test(p3.state) && (await all()).length === 2 && (await kindAt(p3.href)) === "private", "a new version at the same link, still private", p3);
 
+  // (its key is here, but its list of files doesn't come: not taken for one that never had a title)
+  await close(P);
+  await type(P, "\nmore = 3");
+  await P.ev(`(() => { const f = window.fetch; window.__good = () => { window.fetch = f; }; window.fetch = async (u, i) => String(u?.url ?? u).includes(${J(`/c/${row1.id}/`)}) && (i?.method ?? "GET") === "GET" ? new Response("", { status: 503 }) : f(u, i); return true; })()`);
+  await share(P);
+  const newest = () => dev.db.prepare("SELECT latest FROM collections WHERE id = ?1").bind(row1.id).first().then((r) => r.latest), had2 = await newest(), no1 = await press(P);
+  ok("SK-unread", /^Couldn't read the title and author it was published with\. Nothing was published\./.test(no1.result) && await newest() === had2, "its title can't be read back: nothing goes out under the notebook's name, and it is said", no1);
+  await P.ev("(window.__good(), true)");
+  const yes1 = await press(P);
+  ok("SK-read-again", yes1.title === "Notes of mine" && yes1.author === "Ada Lovelace" && yes1.href === p1.href && await newest() !== had2, "pressed again once it can be: with its title and author", yes1);
+
   // ---- the other kind: a new link; the one before ends when the person says so, and only then
   const had = await instead(P), q0 = await look(P);
   ok("SK-instead", had && /^This makes a new, public link, which Sagebrush can read\. The private one works until you end it\./.test(q0.note ?? "") && q0.button === "Make public link" && (await all()).length === 2, "public instead: what that means is said first, and nothing is sent yet", q0);
@@ -305,9 +316,13 @@ try {
   await answer(P, [["share/c/", 500, {}]]);
   await share(P);
   await P.ev(`(() => { const t = ${DLG}.querySelector("#sharetitlein"); t.value = "Other title"; t.dispatchEvent(new Event("input")); return true; })()`);
+  const h0 = await press(P), author = (js) => P.ev(`(() => { const a = ${DLG}.querySelector("#shareauthor"); ${js}; return true; })()`);
+  ok("SK-kind-unread", /^Couldn't read the title and author/.test(h0.result) && !blobs(await P.ev("window.__sent")), "its key gone too, and the site doesn't answer: its author can't be read back either, and not a file goes", h0);
+  await author('a.value = "Other name"; a.dispatchEvent(new Event("input"))');
   const h2 = await press(P), hs = await P.ev("window.__sent");
+  await author('a.value = ""; delete a.dataset.typed'); // (as if only the title had been typed: the next press asks the site)
   await back(P);
-  ok("SK-kind-unasked", /didn't say what kind of link this is, so nothing was sent/.test(h2.result) && !blobs(hs), "its key gone too, and the site doesn't answer: not a file goes", [h2, hs]);
+  ok("SK-kind-unasked", /didn't say what kind of link this is, so nothing was sent/.test(h2.result) && !blobs(hs), "both typed, and the site doesn't answer: not a file goes", [h2, hs]);
   await answer(P, []);
   const h3 = await press(P), hs3 = await back(P);
   ok("SK-kind-asked", /^This link is a private one, and stays that\. Nothing was sent/.test(h3.result) && !blobs(hs3) && (await stored(P, "/Pub.ipynb")).share_kind === "private" && h3.who.startsWith("Private link."), "the site answers: it's private; not a file goes, and it's kept", [h3, hs3]);

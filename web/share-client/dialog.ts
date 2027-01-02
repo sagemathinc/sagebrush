@@ -94,6 +94,8 @@ export function createShareDialog(h: ShareDialogHost) {
   authorIn.placeholder = AUTHOR_HINT;
   authorIn.addEventListener("input", () => (authorIn.dataset.typed = "1"));
   let authorOpen = 0;
+  // the title and author this notebook was published with, being read back: `now` says whether they were (or there are none)
+  let before: { read: () => Promise<boolean>; now: Promise<boolean> | null } | null = null;
   let busy = false;
   let idleWaiters: (() => void)[] = [];
   // (the link this open published, until the notebook's own record of it is read at the next open)
@@ -306,6 +308,7 @@ export function createShareDialog(h: ShareDialogHost) {
       if (!d.open) d.showModal();
       return;
     }
+    before = null;
     if (h.notebookId() !== null) {
       publishedNow = null;
       out.textContent = "";
@@ -334,18 +337,25 @@ export function createShareDialog(h: ShareDialogHost) {
       authorIn.value = "";
       delete authorIn.dataset.typed;
       // (and its title: a notebook published before keeps its published title, unless the person types another.
-      // Marked, so the page doesn't put the notebook's name over it)
+      // Every open starts from the notebook's name and no author, never from what an earlier open read or was typed there)
       const titleIn = $(d, "#sharetitlein") as HTMLInputElement;
-      delete titleIn.dataset.published;
+      titleIn.value = titleIn.dataset.nameDefault ?? titleIn.value;
       delete titleIn.dataset.typed;
       titleIn.oninput = () => (titleIn.dataset.typed = "1");
       const id = now ? new URL(now).pathname.match(/^\/s\/([a-z2-7]{12})/)?.[1] : null;
-      if (id) void fetch(`/api/share/c/${id}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then(async (c) => (c?.kind === "private" ? K?.open(c) : c)).then((c) => {
+      const read = () => fetch(`/api/share/c/${id}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(String(r.status))))).then(async (c) => {
+        if (c?.kind !== "private" || !K) return c;
+        // (one whose key is here and that doesn't open wasn't read. One whose key isn't can't be, and gets no new version; nor does one
+        //  that only the site calls private: the upload asks, and says so)
+        return (await K.open(c)) ?? (K.kind() === "private" && !K.keyless() ? Promise.reject(new Error("not opened")) : null);
+      }).then((c) => {
         if (me === authorOpen && !authorIn.dataset.typed && typeof c?.manifest?.author === "string") authorIn.value = c.manifest.author;
         // (only over the page's default, the notebook's name, or nothing: never over a title typed or set meanwhile)
         const untouched = titleIn.value === "" || titleIn.value === titleIn.dataset.nameDefault;
-        if (me === authorOpen && !titleIn.dataset.typed && untouched && typeof c?.manifest?.title === "string" && c.manifest.title) { titleIn.value = c.manifest.title; titleIn.dataset.published = "1"; }
-      }, () => {});
+        if (me === authorOpen && !titleIn.dataset.typed && untouched && typeof c?.manifest?.title === "string" && c.manifest.title) { titleIn.value = c.manifest.title; summarize(); }
+        return !c || typeof c.manifest?.title === "string";
+      }).catch(() => false);
+      before = id ? { read, now: read() } : null;
     }
     // (not to be pressed before the files are listed: there's nothing yet to publish. The list's first drawing lets it be.
     //  What was chosen the last time goes first, with its count: opened again at once, no close may have come between)
@@ -375,6 +385,16 @@ export function createShareDialog(h: ShareDialogHost) {
       out.textContent = `Couldn't read the notebook's images: ${e?.message ?? e}. Nothing was published.`;
       return;
     }
+    // (never under the notebook's name, or without its author, only because what it was published with isn't read yet)
+    const b = before, titleIn = $(d, "#sharetitlein") as HTMLInputElement;
+    if (b && !(await Promise.race([(b.now ??= b.read()), new Promise<boolean>((r) => setTimeout(r, 10000, false))]))) {
+      b.now = null; // (the next press reads again)
+      if (!(titleIn.dataset.typed && authorIn.dataset.typed)) {
+        setBusy(false);
+        if (d.open) out.textContent = "Couldn't read the title and author it was published with. Nothing was published. Try again, or type both under Options.";
+        return;
+      }
+    }
     if (!d.open || !picker.mine()) {
       if (d.open) out.textContent = "The notebook changed since Share was opened: open Share again.";
       setBusy(false);
@@ -388,7 +408,7 @@ export function createShareDialog(h: ShareDialogHost) {
       return;
     }
     const { snap, stillRunning } = picker.take();
-    const title = ($(d, "#sharetitlein") as HTMLInputElement).value;
+    const title = titleIn.value;
     const license = ($(d, "#sharelicense") as HTMLSelectElement).value;
     const author = authorIn.value;
     out.textContent = "";

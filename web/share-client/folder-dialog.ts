@@ -200,6 +200,7 @@ export async function openShareFolder(h: ShareFolderHost): Promise<void> {
   for (const r of rows) if (maxFile !== undefined && (r.f.entry.size ?? 0) > maxFile) { r.box.checked = false; r.box.disabled = true; r.warn ||= `larger than the ${h.fmtSize(maxFile)} a shared file can be`; }
 
   const title = el("input", { type: "text", value: talk ? nameOf(talk.rel).replace(/\.tex$/i, "") : nameOf(h.folder.path), maxLength: 200 });
+  title.addEventListener("input", () => (title.dataset.typed = "1"), { once: true });
   // (who it's by, as typed, shown on its page as "by …": any names, or none; for a share made before, its last
   // version's, unless typed over first; never the account's name)
   const author = el("input", { type: "text", maxLength: 200, placeholder: AUTHOR_HINT });
@@ -257,26 +258,23 @@ export async function openShareFolder(h: ShareFolderHost): Promise<void> {
     upload: (o: any, p: any, opts: any) => uploadCollection(o, p, opts),
     attemptError: (e: unknown) => (e instanceof AttemptError ? { kind: e.kind, share: e.share } : null),
   };
-  // (the files of the share's last version, for the chapter links it no longer has: read before uploading)
-  const lastFiles = async (): Promise<string[] | null> => {
+  // (its last version, read again before uploading: its files, for the chapter links it no longer has, its title, and who it's by.
+  //  null: not shared before, or deleted since; "unread": it couldn't be read)
+  const last = async (): Promise<{ files: string[] | null } | "unread" | null> => {
     try {
       const b = await h.getShare();
       if (!b?.share_id) return null;
-      const r = await fetch(`/api/share/c/${encodeURIComponent(b.share_id)}`, { credentials: "same-origin" });
-      if (!r.ok) return null;
-      const files = (await r.json())?.manifest?.files;
-      return Array.isArray(files) ? files.map((f: any) => String(f?.path ?? "")) : null;
+      const r = await fetch(`/api/share/c/${encodeURIComponent(b.share_id)}`, { credentials: "same-origin", signal: AbortSignal.timeout(10000) });
+      if (!r.ok) return r.status === 404 ? null : "unread";
+      const m = (await r.json())?.manifest;
+      if (typeof m?.title === "string" && m.title && !title.dataset.typed) title.value = m.title;
+      if (typeof m?.author === "string" && !author.dataset.typed) author.value = m.author;
+      return { files: Array.isArray(m?.files) ? m.files.map((f: any) => String(f?.path ?? "")) : null };
     } catch {
-      return null;
+      return "unread";
     }
   };
-  void (async () => {
-    const b = await h.getShare().catch(() => null);
-    if (!b?.share_id) return;
-    const r = await fetch(`/api/share/c/${encodeURIComponent(b.share_id)}`, { credentials: "same-origin" }).catch(() => null);
-    const was = r?.ok ? (await r.json().catch(() => null))?.manifest?.author : undefined;
-    if (typeof was === "string" && !author.dataset.typed) author.value = was;
-  })();
+  void last();
   upload.onclick = async () => {
     if (busy) return;
     busy = true;
@@ -287,7 +285,11 @@ export async function openShareFolder(h: ShareFolderHost): Promise<void> {
       if (talk) {
         try { await h.saveOpen(); } catch { progress.textContent = TALK_SAVE_FAILED; return; }
       } else await h.saveOpen().catch(() => {});
-      const before = await lastFiles();
+      const was = await last(), before = was && was !== "unread" ? was.files : null;
+      // (closed meanwhile, whatever closed it: nothing goes out)
+      if (!dlg.open) return;
+      // (never under the folder's name, or without its author, only because what it was shared with couldn't be read)
+      if (was === "unread" && !(title.dataset.typed && author.dataset.typed)) throw Object.assign(new Error("Couldn't read the title and author it was shared with. Nothing was uploaded. Try again, or type both."), { plain: true });
       const chosen = ticked().map((r) => r.f);
       const files: LazyFile[] = chosen.map((f) => f.notebook
         ? { path: f.rel, read: async () => new TextEncoder().encode(h.notebookText(await h.readNotebook(f.entry))) }
