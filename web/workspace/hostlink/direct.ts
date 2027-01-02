@@ -72,6 +72,8 @@ export class DirectSocket {
       if (this.waiting && this.waiting < left) this.watch(); else this.onquiet?.();
     }, QUIET_MS);
   }
+  /** a WebSocket's: what waits here too */
+  get bufferedAmount() { return this.waiting; }
   private get waiting() { return this.dc.bufferedAmount + this.queue.reduce((n, m) => n + m.length, 0); }
   close(code = 1000, reason = "") { this.end(code, reason); }
   private end(code: number, reason: string) {

@@ -1008,7 +1008,8 @@ try {
     // (a big call given up on counts as on its way until something sent after it, or it, is answered)
     const Q = await page(), c = await Q.chats.create("claude");
     Q.line.freeze();
-    const big = await Q.client.call("chat.send", { conversation: c.id, id: "m-big", text: "x".repeat(60_000) }, 300);
+    const t3 = Date.now(), big = await Q.client.call("chat.send", { conversation: c.id, id: "m-big", text: "x".repeat(20_000) }, 300);
+    ok(big.timeout && Date.now() - t3 > 2000, "a big call is waited for as long as it may take on a slow line", Date.now() - t3);
     const t1 = Date.now(), slow = await Q.client.alive(200), took = Date.now() - t1;
     ok(big.timeout && !slow && took > 1000, "…a slow line is given the time for what's still on its way", took);
     Q.line.thaw();

@@ -9,6 +9,8 @@
 //     opened: page-runs.ts; etag: the SHA-256 of the bytes that was said of, hex; data (base64): those, up to 8 MiB)
 //   fs.read {path, offset?, length?} → {path, data (base64), offset, size, mtime, etag, more?}   (8 MiB a read)
 //   fs.write {path, data (base64), etag?, create?} → {etag, created} | {conflict: true, etag}   (8 MiB a write)
+//   fs.part {save, at, data (base64)} → {have}, then fs.write {path, save, size, sha256, etag?, create?}, or fs.drop {save} → {dropped}
+//     (the same write, its bytes sent in pieces before it: files/pieces.ts. hello's answer says `saves: 1` where a host has them)
 //   fs.mkdir {path} → {path, existed}
 //   fs.rename {from, to}, fs.copy {from, to}   (never over anything)
 //   fs.trash {path, expect?: {files, sum}} → {id, path, checked?}, fs.trashList {} → {items}, fs.restore {id} → {path, was?}
@@ -17,6 +19,7 @@
 import { ERR } from "../protocol.ts";
 import { FsError, fsError, LIST_MAX, type Place } from "../files/place.ts";
 import type { Runs } from "../files/page-runs.ts";
+import { Pieces } from "../files/pieces.ts";
 import { FolderWatches, WatchHub } from "../files/watch.ts";
 import { obj, VerbError, type CallContext, type VerbTable } from "../verbs.ts";
 
@@ -43,7 +46,22 @@ const optBool = (p: Record<string, unknown>, k: string) => {
   return v === true;
 };
 
-export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void; moved?: (from: string, to: string) => void; runs?: (path: string, data?: boolean) => Runs }) {
+/** The bytes of `data`: canonical base64 only (what decodes is exactly what was sent, never a truncated or empty file),
+ *  and at most VERB_WRITE_MAX of them. */
+const bytesOf = (data: unknown): Uint8Array => {
+  const bad = () => new VerbError(ERR.BAD_PARAMS, `data: the bytes, base64 with its padding (at most ${VERB_WRITE_MAX >> 20} MB)`);
+  if (typeof data !== "string" || data.length > Math.ceil(VERB_WRITE_MAX / 3) * 4 || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw bad();
+  const bytes = Buffer.from(data, "base64");
+  if (bytes.length > VERB_WRITE_MAX || bytes.toString("base64") !== data) throw bad();
+  return bytes;
+};
+/** A save's own name, the client's. */
+const saveName = (p: Record<string, unknown>) => {
+  if (typeof p.save !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(p.save)) throw new VerbError(ERR.BAD_PARAMS, "save: the save's own name, 1 to 64 letters, digits, - or _");
+  return p.save;
+};
+
+export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; pieces?: Pieces; log?: (s: string) => void; moved?: (from: string, to: string) => void; runs?: (path: string, data?: boolean) => Runs }) {
   const P = o.place;
   P.recoverTrash(o.log ?? (() => {}));
   const hub = o.hub ?? new WatchHub();
@@ -62,6 +80,13 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     }
     return w;
   };
+  // (the saves whose bytes come in pieces, and the connections whose end is already heard for them)
+  const pieces = o.pieces ?? new Pieces(VERB_WRITE_MAX), saving = new Set<string>();
+  const connOf = (ctx: CallContext) => {
+    const c = ctx.conn;
+    if (!c?.onClose || !c.id) throw new VerbError(ERR.NOT_ALLOWED, "a save in pieces needs a connection whose end is known");
+    return { id: c.id, onClose: c.onClose.bind(c) };
+  };
   const reg = <T>(name: string, params: (p: Record<string, unknown>) => T, run: (p: T, ctx: CallContext) => unknown) =>
     verbs.register({ name, params: (raw) => params(obj(raw)), handler: async (p, ctx) => { try { return await run(p, ctx); } catch (e) { throw e instanceof VerbError ? e : fileErr(e); } } });
 
@@ -79,20 +104,28 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     return { path: r.path, data: Buffer.from(r.data).toString("base64"), offset: r.offset, size: r.size, mtime: r.mtime, etag: r.etag, ...(r.more ? { more: true } : {}) };
   });
   reg("fs.write", (p) => {
-    const data = p.data;
-    // (canonical base64 only: what decodes is exactly what was sent, never a truncated or empty file)
-    const bad = () => new VerbError(ERR.BAD_PARAMS, `data: the bytes, base64 with its padding (at most ${VERB_WRITE_MAX >> 20} MB)`);
-    if (typeof data !== "string" || data.length > Math.ceil(VERB_WRITE_MAX / 3) * 4 || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw bad();
-    if (Buffer.from(data, "base64").toString("base64") !== data) throw bad();
-    // (the bytes it decodes to, exactly: at most VERB_WRITE_MAX)
-    if ((data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0) > VERB_WRITE_MAX) throw bad();
     if (p.etag !== undefined && (typeof p.etag !== "string" || p.etag.length > 100)) throw new VerbError(ERR.BAD_PARAMS, "etag: as stat or read gave it");
-    return { path: path(p), data, etag: p.etag as string | undefined, create: optBool(p, "create") };
-  }, (p) => {
-    const r = P.write(p.path, Buffer.from(p.data, "base64"), { etag: p.etag, create: p.create });
+    const it = { path: path(p), etag: p.etag as string | undefined, create: optBool(p, "create") };
+    if (p.save === undefined) return { ...it, data: bytesOf(p.data) };
+    const size = optInt(p, "size", VERB_WRITE_MAX);
+    if (p.data !== undefined || size === undefined || typeof p.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(p.sha256)) throw new VerbError(ERR.BAD_PARAMS, "save: with the bytes' size and SHA-256, and without data");
+    return { ...it, save: saveName(p), size, sha256: p.sha256 };
+  }, (p, ctx) => {
+    const data = "data" in p ? p.data : pieces.take(connOf(ctx).id, p.save, p.size, p.sha256);
+    const r = P.write(p.path, data, { etag: p.etag, create: p.create });
     if ("conflict" in r) return { conflict: true, etag: r.etag };
     return { etag: r.etag, created: r.created };
   });
+  reg("fs.part", (p) => {
+    const at = optInt(p, "at", VERB_WRITE_MAX), data = bytesOf(p.data);
+    if (at === undefined || !data.length) throw new VerbError(ERR.BAD_PARAMS, "a piece: where it begins, and at least one byte");
+    return { save: saveName(p), at, data };
+  }, (p, ctx) => {
+    const c = connOf(ctx);
+    if (!saving.has(c.id)) { saving.add(c.id); c.onClose(() => { saving.delete(c.id); pieces.drop(c.id); }); }
+    return { have: pieces.add(c.id, p.save, p.at, p.data) };
+  });
+  reg("fs.drop", (p) => ({ save: saveName(p) }), (p, ctx) => ({ dropped: pieces.drop(connOf(ctx).id, p.save) }));
   reg("fs.mkdir", (p) => ({ path: path(p) }), (p) => P.mkdir(p.path));
   reg("fs.rename", (p) => ({ from: path(p, "from"), to: path(p, "to") }), (p) => { const r = P.rename(p.from, p.to); o.log?.(`[files] moved ${r.from} to ${r.to}`); o.moved?.(r.from, r.to); return r; });
   reg("fs.copy", (p) => ({ from: path(p, "from"), to: path(p, "to") }), async (p) => await P.copy(p.from, p.to));
@@ -118,5 +151,5 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     if (typeof p.query !== "string" || !p.query.trim() || p.query.length > 200) throw new VerbError(ERR.BAD_PARAMS, "query: words to find in names (at most 200 characters)");
     return { query: p.query, path: p.path === undefined ? undefined : path(p) };
   }, (p) => P.search(p.query, p.path));
-  return { hub, watching: () => [...byConn.values()].reduce((n, w) => n + w.size, 0), stop: () => { for (const w of byConn.values()) w.closeAll(); byConn.clear(); hub.closeAll(); } };
+  return { hub, pieces, watching: () => [...byConn.values()].reduce((n, w) => n + w.size, 0), stop: () => { for (const w of byConn.values()) w.closeAll(); byConn.clear(); hub.closeAll(); pieces.stop(); } };
 }

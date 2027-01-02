@@ -1306,11 +1306,14 @@
     .place-head > .place-copy::before { content: "\29C9"; } .place-head > .place-reload::before { content: "\21BB"; } .place-head > .md-plain::before { content: "M\2193"; } .place-head > .host-dl:enabled::before { content: "\2913"; }
     .place-head > .place-name { min-width: 2.5em; } .place-head > .saved { min-width: 3em; }
   }
-  @container sb-place-head (max-width: 340px) { .place-head > button { padding-inline: 4px; } .place-head > .place-where { margin-left: -6px; } .place-head > .place-name { min-width: 0; } } /* (the name, which its tab has too, gives way before a button) */
+  @container sb-place-head (max-width: 340px) { .place-head > button { padding-inline: 2px; margin-left: -3px; } .place-head > .place-where { margin-left: -6px; } .place-head > .place-name { min-width: 0; } .place-head > .saved { min-width: 2.4em; } } /* (the name, which its tab has too, gives way before a button) */
   /* (a text: its head stays as it's scrolled, View and Edit and how it is always at hand) */
   .pane-host:not([hidden]):has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) { display: flex; flex-direction: column; overflow: hidden; }
   .pane-host:has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) > .place-head { flex: none; padding-bottom: 6px; }
   .pane-host:has(> .place-head + .file-body > :is(.doc, .code-view, .place-view)) > .file-body { flex: 1; min-height: 0; overflow: auto; }
+  /* (TimeTravel in a file's place, web/timetravel/panel.ts: its head stays; what writes in it waits) */
+  .pane-host:not([hidden]):has(> .tt-panel:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; } .pane-host > .file-body[hidden] { display: none; }
+  .file-path.tt-on > .mode-toggle:not(.place-more) { visibility: hidden; }
   .pane-body .file-body > .doc { padding-top: 16px; }
   /* a task's checkbox, where the editor has it (mdedit/editor.css), in a list with room between its items too; an item with no words to show still has its line, a list in it below that */
   .doc:not(.me) li:has(> input[type="checkbox"]:first-child, > p:first-child > input[type="checkbox"]:first-child) { list-style: none; position: relative; }

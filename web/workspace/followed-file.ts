@@ -4,7 +4,7 @@
 // Gone, with nothing typed: what is at the path is the file to show. Once it has been followed
 // to another path, or what is typed went on in a copy, the path it was opened at is never its own again: if it's gone then,
 // it is missing, whatever has that path by now (another's file), and what is typed next is a copy again.
-import { type FileLocation, type LocationEntry, isGone } from "./locations";
+import { type FileLocation, type LocationEntry, isGone, type OnItsWay } from "./locations";
 
 export type Followed = FileLocation & {
   /** the file, by its place's own word for it (fileOf); undefined: not read yet, or the place has none */
@@ -64,20 +64,20 @@ export function followed(loc: FileLocation, unsaved: () => boolean, moved: () =>
       return Promise.all(paths.map(async (path) => (await ofIt(path, async (p) => (await loc.versions([p]))[0], (v) => (!v || "missing" in v ? null : v.version))) ?? { path, missing: true as const }));
     },
     // (made anew where it was opened, once it's gone: the file from here on)
-    async create(path: string, bytes: Uint8Array, by?: Parameters<FileLocation["create"]>[2]) {
-      const gone = to !== null && (await where(path)) === null, made = await loc.create(path, bytes, by);
+    async create(path: string, bytes: Uint8Array, by?: Parameters<FileLocation["create"]>[2], way?: OnItsWay) {
+      const gone = to !== null && (await where(path)) === null, made = await loc.create(path, bytes, by, way);
       if (gone) { file = loc.fileOf?.(made.version); to = null; other = false; }
       return made;
     },
-    async writeIfUnchanged(path: string, bytes: Uint8Array, sha: string, by?: Parameters<FileLocation["writeIfUnchanged"]>[3]) {
+    async writeIfUnchanged(path: string, bytes: Uint8Array, sha: string, by?: Parameters<FileLocation["writeIfUnchanged"]>[3], _file?: string, way?: OnItsWay) {
       let p = await where(path);
       if (p === null) return { missing: true as const };
-      let r = await loc.writeIfUnchanged(p, bytes, sha, by, file);
+      let r = await loc.writeIfUnchanged(p, bytes, sha, by, file, way);
       // (moved as this was on its way: written where it is by now)
       for (let i = 0; i < 3 && file && !("ok" in r); i++) {
         const now: string | null = await where(path);
         if (now === null || now === p) break;
-        r = await loc.writeIfUnchanged((p = now), bytes, sha, by, file);
+        r = await loc.writeIfUnchanged((p = now), bytes, sha, by, file, way);
       }
       // (it's gone, and another has its path: the one the person is asked about from here on)
       if ("conflict" in r && file && p === path && (await loc.where?.(file)) === null) file = loc.fileOf?.(r.current.version);
