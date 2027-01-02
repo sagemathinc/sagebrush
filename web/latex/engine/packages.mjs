@@ -34,7 +34,7 @@ export const HARMLESS = new Set([
   // page layout, spacing, headers and footers
   "geometry", "fullpage", "fancyhdr", "setspace", "indentfirst", "parskip", "ragged2e", "lastpage", "titlesec",
   "titletoc", "tocloft", "tocbibind", "sectsty", "footmisc", "placeins", "afterpage", "changepage", "hyphenat", "lineno",
-  "chngcntr", "titling", "authblk", "eso-pic", "lscape", "pdflscape", "flafter", "needspace",
+  "chngcntr", "titling", "authblk", "eso-pic", "lscape", "pdflscape", "flafter", "needspace", "bookmark",
   // programming and engine helpers
   "etoolbox", "xparse", "calc", "ifthen", "ifxetex", "ifluatex", "ifpdf", "iftex", "kvoptions", "epstopdf", "xkeyval",
   "keyval", "comment", "import", "subfiles", "datetime", "scrhack",

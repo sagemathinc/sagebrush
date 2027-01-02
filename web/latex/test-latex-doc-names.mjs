@@ -272,5 +272,86 @@ for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\secti
 { const r = new Engine().update(doc("\\renewcommand{\\tablename}{\\sage{1+1}Tab}", FIG + FIG), { cold: true }); check(r.sageItems.length === 0, "an unused name's code isn't an item", r.sageItems.length); }
 { const r = new Engine().update(doc("\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\addtocounter{ALG@line}{\\value{ALG@line}}\\State b\\end{algorithmic}"), { cold: true }); check(r.problems.some((p) => p.name === "value"), "a line number's \\value is said", r.problems); }
 
+// A title's references are links in the heading. The contents takes the whole title to the heading.
+{
+  const h = new Engine().update(doc(H, "\\tableofcontents\\section{Intro}\\label{i}\\section{See \\ref{i} and \\cite{a} again}" + BIB)).chunks.join("");
+  check(h.includes('<a href="#sec-2"><span class="tocnum">2</span>See 1 and [1] again</a>') &&
+    h.includes('See <a class="ref" href="#sec-1">1</a> and [<a href="#bib-1">1</a>] again'), "one link per contents entry", h);
+}
+
+// An unnumbered heading has its own link destination, even where the reference number is inherited.
+{
+  const h = new Engine().update(doc(H, "\\section{Intro}\\section*{After}\\label{a}\\nameref{a} (\\ref{a})")).chunks.join("");
+  check(h.includes('<a class="ref" href="#sec-2">After</a> (<a class="ref" href="#sec-2">1</a>)'), "label after a starred section", h);
+}
+
+// A title used in a formula can itself refer to something farther down the page.
+{
+  const e = new Engine();
+  for (const name of ["Intro", "Revised", "Intro"]) {
+    const body = "$\\nameref{i}$ and $\\nameref{s}$\\section{" + name + "}\\label{i}\\section{See \\ref{i}}\\label{s}";
+    const h = e.update(doc(H, body)).chunks.join("").split("<h2")[0].replace(/<math[^]*?<\/math>|<[^>]+>|\s/g, "");
+    check(h === name + "andSee1", "forward names in formulas, " + name, h);
+  }
+}
+
+// A label inside the braces of the title it names; a title in a formula whose own formula refers to something later. In a
+// formula, in the text and at the link's end the same, as after each edit.
+{
+  const said = (h) => [/<annotation[^>]*>\\text\{([^{}]*)\}<\/annotation>/.exec(h)?.[1] ?? h.replace(/<math[^]*?<\/math>|<[^>]+>/g, "").trim().split(/\s*\|/)[0], /\| <a class="ref" href="#([^"]+)">([^]*?)<\/a>$/.exec(h.replace(/<math[^]*?<\/math>/g, "").replace(/<\/(?:p|div)>\s*|\s+$/g, ""))].flat();
+  const alg = "\\usepackage{algorithm}", e = new Engine();
+  for (const [what, body, name, id] of [
+    ["\\section*", "\\section{First}\\label{a}\\section*{Second\\label{b}}", "Second", "sec-2"],
+    ["\\section", "\\section{First}\\label{a}\\section{Second\\label{b}}", "Second", "sec-2"],
+    ["\\section with a short title", "\\section{First}\\label{a}\\section[Short]{Second\\label{b}}", "Short", "sec-2"],
+    ["\\caption with a short one", "\\section{First}\\label{a}\\begin{figure}\\caption[Brief]{Details\\label{b}}\\end{figure}", "Brief", "figure-2"],
+    ["a title with a period at its end", "\\section*{Notes.\\label{b}}", "Notes", "sec-1"],
+    ["one that has a period inside only", "\\section{St. John}\\label{b}", "St. John", "sec-1"],
+    ["\\caption", "\\section{First}\\label{a}\\begin{figure}\\caption{Second\\label{b}}\\end{figure}", "Second", "figure-2"],
+    ["an algorithm's \\caption", "\\section{First}\\label{a}\\begin{algorithm}\\caption{Second\\label{b}}x\\end{algorithm}", "Second", "algorithm-2"],
+    ["a title with a later number in a formula", "\\section{See $\\ref{c}$}\\label{b}\\section{Later}\\label{c}", "See 2", "sec-1"],
+    ["the same, the number another after an edit", "\\section{See $\\ref{c}$}\\label{b}\\section{New}\\section{Later}\\label{c}", "See 3", "sec-1"],
+  ]) for (const [how, E] of [["from the start", new Engine()], ["after an edit", e]]) {
+    const h = E.update(doc(H + alg, "$\\nameref{b}$ |\n\n" + body + "\n\n| \\nameref{b}")).chunks.join(""), [math, , to, text] = said(h);
+    check(math.replace(/\s+/g, " ") === name && to === id && text.replace(/<[^>]+>/g, "") === name, "a name in a formula, " + what + ", " + how, [math, to, text]);
+  }
+}
+
+// Titles that name titles in formulas, each farther down: as many runs as it takes. One that names itself is said.
+{
+  const inMath = (h) => /<annotation[^>]*>\\text\{([^{}]*)\}<\/annotation>/.exec(h)?.[1].replace(/\s+/g, " ");
+  const h = new Engine().update(doc(H, "$\\nameref{a}$\\section{See \\ensuremath{\\nameref{b}}}\\label{a}\\section{Part \\ensuremath{\\ref{c}}}\\label{b}\\section{End}\\label{c}")).chunks.join("");
+  check(inMath(h) === "See Part 3", "a chain of forward names in formulas", inMath(h));
+  const r = new Engine().update(doc(H, "$\\nameref{a}$\\section{A \\ensuremath{\\nameref{a}}}\\label{a}"));
+  check(r.stats.outcome === "ok" && r.problems.some((p) => p.kind === "expansion" && /nameref/.test(p.name)), "a title that names itself in a formula ends, and is said", r.problems);
+}
+
+// Links inside a custom link: one link where its label is there; where it is missing, they are links still. The label may
+// stand in braces.
+{
+  const h = (b) => new Engine().update(doc(H, b)).chunks.join("");
+  const lost = h("\\section{One}\\label{a}\\hyperref[missing]{See \\ref{a} and \\href{https://example.org/}{there}}");
+  check(/See <a class="ref" href="#sec-1">1<\/a> and <a [^>]*href="https:\/\/example\.org\/"[^>]*>there<\/a>/.test(lost), "a missing outer label leaves the links inside", lost);
+  const one = h("\\section{One}\\label{a}\\hyperref[a]{See \\ref{a} and \\href{https://example.org/}{there}}");
+  check(one.includes('<a class="ref" href="#sec-1">See 1 and there</a>'), "one link where the outer label is there", one);
+  const nested = h("\\section{One}\\label{a}\\hyperref[missing]{See \\hyperref[a]{part \\ref{a}}}");
+  check(nested.includes('See <a class="ref" href="#sec-1">part 1</a>'), "a custom link in one whose label is missing", nested);
+  const braced = h("\\hyperref[{s:one}]{there}\\section{One}\\label{s:one}");
+  check(braced.includes('<a class="ref" href="#sec-1">there</a>'), "a label in braces", braced);
+}
+
+// The contents says why a page isn't known, as the heading does, without a link in its link.
+{
+  const h = new Engine().update(doc(H, "\\tableofcontents\\section{Page \\pageref{x}}\\section{Next}\\label{x}")).chunks.join(""), toc = h.slice(0, h.indexOf("<h2 id"));
+  check(/<a href="#sec-1">(?:(?!<a |<\/a>)[^])*Page <span class="ref pageref"[^>]* title="page numbers aren\u2019t known[^>]*>\u2191<\/span><\/a>/.test(toc) && !/<span[^>]*href/.test(toc), "a page reference in the contents", toc);
+}
+
+// Custom link text, including a number, belongs to one link. Unknown labels keep the text.
+{
+  const h = new Engine().update(doc(H, "\\hyperref[i]{See \\textbf{part} \\ref{i}}\\section{Intro}\\label{i}\\hyperref[i]{Back} and \\hyperref[missing]{Elsewhere}")).chunks.join("");
+  check(h.includes('<a class="ref" href="#sec-1">See <span class="b">part</span> 1</a>') &&
+    h.includes('<a class="ref" href="#sec-1">Back</a> and Elsewhere'), "custom links to labels", h);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the names a document prints, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

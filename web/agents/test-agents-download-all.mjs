@@ -175,6 +175,8 @@ try {
   await ev(`window.__pageFiles.w.create("/plan.board.json", { content: { title: "Original", nodes: [], edges: [] } }).then(() => true)`);
   await make("/b.txt", "first b\n");
   const FR = (c) => `${PANE}.querySelector('iframe.${c}')`;
+  // (its source beside it, as if chosen: it is typed in)
+  await ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   await show("/paper.tex", `!!${FR("tex-frame")}?.contentDocument?.querySelector(".tex-page[data-view] .tex-src") && ((t) => /First/.test(t.value) && !t.readOnly)(${FR("tex-frame")}.contentDocument.querySelector(".tex-src"))`);
   await ev(`(() => { const f = ${FR("tex-frame")}, t = f.contentDocument.querySelector(".tex-src"); window.__tex = f; t.focus(); t.setSelectionRange(0, 0); return f.contentDocument.execCommand("insertText", false, "% typed\\n") && t.value.startsWith("% typed"); })()`).then((is) => ok("DA-tex-typed", is, "a .tex, typed in"));
   await start();
@@ -261,8 +263,8 @@ try {
   await start();
   const r8 = await ready(), drafted = await said();
   const line = (p) => drafted.split("\n").find((l) => l.trim().startsWith(p + ": ")) ?? "";
-  ok("DA-drafts", r8 && /What was last typed in these files isn't saved in them yet; the \.zip has them as last saved\./.test(drafted) && ["/late.tex", "/big.tex"].every((p) => /open it once and it is/.test(line(p))) && !/(same|mark|binned)\.tex/.test(drafted) && !/could be saved|could be checked/.test(drafted), "a .tex with text only in a draft, a small and a large one: named; not one that has it (another's line ends too), or one in the Trash", drafted.slice(0, 900));
-  ok("DA-drafts-asked", ["/asked.tex", "/since.tex"].every((p) => /open it and choose which text to keep/.test(line(p))), "one asked about and not answered, and one typed before the file changed: opening asks, and that's said", [line("/asked.tex"), line("/since.tex")]);
+  ok("DA-drafts", r8 && /What was last typed in these files isn't saved in them yet; the \.zip has them as last saved\./.test(drafted) && /open it once and it is/.test(line("/late.tex")) && !/(same|mark|binned)\.tex/.test(drafted) && !/could be saved|could be checked/.test(drafted), "a .tex with text only in a draft: named; not one that has it (another's line ends too), or one in the Trash", drafted.slice(0, 900));
+  ok("DA-drafts-asked", ["/asked.tex", "/since.tex", "/big.tex"].every((p) => /open it and choose which text to keep/.test(line(p))), "one asked about and not answered, one typed before the file changed, and a large one, which only the browser's database has: opening asks, and that's said", [line("/asked.tex"), line("/since.tex"), line("/big.tex")]);
   ok("DA-drafts-several", /there's more than one text: open it and each is kept as a version in TimeTravel/.test(line("/two.tex")), "typed in two windows: opening chooses neither, and that's said", line("/two.tex"));
   ok("DA-drafts-older", /choose which text to keep/.test(line("/older.tex")), "one kept from when the page knew the file by its name: named too", line("/older.tex"));
   ok("DA-drafts-latest", !/gens\.tex/.test(drafted), "of one window's texts only the latest counts: the file has it", line("/gens.tex"));
@@ -277,7 +279,7 @@ try {
   const r9 = await ready(), one = await said();
   await press("Save…");
   await seen(`/Exported sagebrush-/.test(${D}?.innerText ?? "")`, 30000);
-  ok("DA-drafts-opened", r9 && /What was last typed in \/big\.tex isn't saved in it yet\. Open it once and it is; the \.zip has it as last saved\./.test(one) && !/late\.tex/.test(one) && (await inZip("files/late.tex")).startsWith("% typed late"), "opened once, it isn't named any more, and its text is in the .zip", one.slice(0, 600));
+  ok("DA-drafts-opened", r9 && /What was last typed in \/big\.tex isn't saved in it yet\. Open it and choose which text to keep; the \.zip has it as last saved\./.test(one) && !/late\.tex/.test(one) && (await inZip("files/late.tex")).startsWith("% typed late"), "opened once, it isn't named any more, and its text is in the .zip", one.slice(0, 600));
   await press("Close");
   await until(`!document.querySelector('dialog.sb-all-dlg')`, 5000);
   // (the export stopped; what was named is saved meanwhile, and another typed in: Export again looks again)

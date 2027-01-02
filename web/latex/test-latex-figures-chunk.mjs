@@ -45,11 +45,15 @@ try {
   writeFileSync(join(built, "sagebrush-math.js"), `import k from ${JSON.stringify(pathToFileURL(katexPath).href)};\nexport const renderToString = k.renderToString;\nexport const __renderToHTMLTree = k.__renderToHTMLTree;\n`);
   // (the math fix-ups' chunk: a label KaTeX can't typeset asks for it, #18158; the journals' and the front
   //  matter's, for AASTeX's bibliography, with natbib's above)
-  const more = ["mathfix:math", "journals", "frontmatter"].map((x) => x.split(":")).map(([m, name = m]) => [m, `sagebrush-latex-${name}.js`]);
+  const more = ["mathfix:math", "journals", "frontmatter", "redraw"].map((x) => x.split(":")).map(([m, name = m]) => [m, `sagebrush-latex-${name}.js`]);
   for (const [m, name] of more) {
     const r = await Bun.build({ entrypoints: [join(here, "engine", m + ".mjs")], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
     if (!r.success) throw new Error("bundling " + m + ": " + r.logs.join("; "));
   }
+  // (whether it came, and whether it drew an edit in part: engine/redraw.mjs says "part" at that)
+  const redrawFile = join(built, "sagebrush-latex-redraw.js"), redrawCode = readFileSync(redrawFile, "utf8"), said = redrawCode.replaceAll(/(["`])part\1/g, '(self.redrawn="part")');
+  if (said === redrawCode) throw new Error("the redraw chunk doesn't say part");
+  writeFileSync(redrawFile, "self.redrawLoaded = true;\n" + said);
   const FAILS = 'throw new Error("HTTP 404");\n';
 
   // A request or sequence of requests to a fresh bundled worker: {fail: [chunk file names whose import fails]} -> the worker's reply
@@ -269,10 +273,33 @@ try {
       const r = await ask({ text: doc(b) });
       check("lengths-" + name, r?.ok && !probs(r).length && want.every((w) => html(r).includes("width:" + w + ".00pt")), { problems: probs(r), h: html(r).slice(0, 500) });
     }
+    // (so are the boxes with a width of their own, saved boxes and \char; minipage isn't: lengths-not-needed)
+    const boxed = await ask({ text: doc("\\newsavebox{\\q}\\sbox{\\q}{In}\\usebox{\\q}\\makebox[2cm][r]{M}\\parbox{3cm}{P}\\raisebox{2pt}{R}\\char65") });
+    check("lengths-boxes", boxed?.ok && !probs(boxed).length && /In.*width:56\.91pt;text-align:right">M.*class="parbox.*>P.*bottom:2\.00pt">R.*A/s.test(html(boxed)), { problems: probs(boxed), h: html(boxed).slice(0, 700) });
+    // (what only a test or a number reads, or what is left out, asks for the programming chunk as well)
+    for (const [name, b, want] of [["left-out", "A\\iffalse\\ifdim1pt<2pt B\\else C\\fi D\\fi E", /AE/], ["strcmp", "\\setcounter{part}{2}\\ifnum\\pdfstrcmp{II}{\\thepart}=0\\relax Same\\else Other\\fi", />\s*Same/], ["not-same", "A \\ifnum\\pdfstrcmp{b}{a}=0 Same\\else Different\\fi End", /A Different\s*End/], ["tolerance", "A \\ifnum\\tolerance>0 Positive\\else Low\\fi", /A Positive/]]) {
+      const r = await ask({ text: doc(b) });
+      check("programming-" + name, r?.ok && !probs(r).length && want.test(html(r)) && !/Other|B|C|Low/.test(html(r).replace(/<[^>]*>/g, "")), { problems: probs(r), h: html(r).slice(0, 500) });
+    }
     const failed = await ask({ text: doc(L("\\newlength")) }, { fail: [file] });
     check("lengths-failed", failed?.ok && missing(failed) === 1 && /The document's lengths could not be loaded \(HTTP 404\)/.test(html(failed)) && />x<\/td>/.test(html(failed)), { problems: probs(failed), h: html(failed).slice(0, 500) });
     const plain = await ask({ text: doc("\\setlength{\\parindent}{0pt}\\setlength{\\tabcolsep}{4pt}\\rule{.5\\linewidth}{1pt}\\vspace{2ex}\\hspace*{1em}\\begin{minipage}{5cm}a\\end{minipage}\\begin{tabular}{p{.5\\textwidth}}b\\end{tabular}") }, { fail: [file] });
     check("lengths-not-needed", plain?.ok && !probs(plain).length, probs(plain));
+  }
+
+  // ---- a long document's edits, drawn in part by a chunk of its own: the reply is a fresh worker's; without the chunk
+  //  too, with nothing to say; and a short document doesn't fetch it
+  {
+    const line = (i) => "Paragraph " + i + " with $x_{" + i + "}$ and some more words to fill it.\n\n", long = doc(Array.from({ length: 2000 }, (_, i) => line(i)).join("")), edited = long.replace("Paragraph 900 ", "Paragraph \\emph{900} ");
+    const what = (r) => JSON.stringify([r?.items, r?.check]);
+    const fresh = await ask({ text: edited });
+    check("redraw-first", fresh?.ok && self.redrawLoaded && !self.redrawn && !probs(fresh).length && html(fresh).includes("900"), [self.redrawLoaded, self.redrawn, probs(fresh), fresh?.items?.length, html(fresh).slice(-300)]);
+    for (const [name, fail] of [["edit", []], ["failed", ["sagebrush-latex-redraw.js"]]]) {
+      const r = await ask([{ text: long, doc: 1 }, { text: edited, doc: 1 }], { fail });
+      check("redraw-" + name, r.length === 2 && what(r[1]) === what(fresh) && (self.redrawn === "part") === !fail.length, [r.length, self.redrawn, what(r[1]).slice(0, 300)]);
+    }
+    const short = await ask({ text: doc(line(1)) });
+    check("redraw-not-needed", short?.ok && !self.redrawLoaded, short);
   }
 
   // ---- LaTeX's picture environment, a code item's result and \cref and \nameref: each chunk on demand, in the first

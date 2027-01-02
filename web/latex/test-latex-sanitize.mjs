@@ -236,8 +236,8 @@ const inert = (html) => whyActive(html) === null;
 
 // ---- both places that put the preview into the page go through the pass
 {
-  const ed = readFileSync(new URL("./editor.ts", import.meta.url), "utf8"), bu = readFileSync(new URL("./build.ts", import.meta.url), "utf8"), pg = readFileSync(new URL("./page.ts", import.meta.url), "utf8");
-  check("preview-sanitize-at-both-sinks", /piece\.innerHTML = safePreviewHtml\(h\)/.test(ed) && !/piece\.innerHTML = h\b/.test(ed) && /p\.innerHTML = safePreviewHtml\(it\.h\)/.test(bu) && !/innerHTML = it\.h\b/.test(bu)
+  const [ed, dr, rd] = ["editor", "drawn", "reader"].map((f) => readFileSync(new URL("./" + f + ".ts", import.meta.url), "utf8")), bu = readFileSync(new URL("./build.ts", import.meta.url), "utf8"), pg = readFileSync(new URL("./page.ts", import.meta.url), "utf8");
+  check("preview-sanitize-at-both-sinks", (dr.match(/innerHTML/g) ?? []).length === 1 && /p\.innerHTML = o\.safe\(html\(h\)\)/.test(dr) && (ed.match(/safe: \w+/g) ?? []).join() === "safe: safePreviewHtml" && !/innerHTML|insertAdjacentHTML/.test(ed + rd) && /p\.innerHTML = safePreviewHtml\(it\.h\)/.test(bu) && !/innerHTML = it\.h\b/.test(bu)
     && /buildDeps = \[[^\]]*safePreviewHtml\] as const/.test(pg), null);
 }
 

@@ -49,6 +49,8 @@ try {
 
   // ---- renamed elsewhere with an edit not saved yet, another file of the same bytes at its name
   await agents();
+  // (each .tex with its source beside it, as if chosen: it is typed in)
+  await P.ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   const ONE = tex("The first.");
   await make({ "/main.tex": ONE });
   await open("/main.tex");
@@ -147,7 +149,7 @@ try {
   // ---- typed and not saved, its file changed since: asked about at every opening, whatever is done meanwhile, and never
   // written nor dropped till it's answered
   const NEWER = tex("The newer."), MINE = `[...(${D}?.querySelectorAll("button") ?? [])].find((b) => b.className === "tex-mine" && b.offsetParent)`;
-  const kept = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).map((k) => JSON.parse(localStorage.getItem(k)).text).filter((t) => t.includes("Draft. "))`);
+  const kept = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).map((k) => JSON.parse(localStorage.getItem(k)).text).filter((t) => t?.includes("Draft. "))`);
   /** whether `p`, opened, asks about the draft; and a while later its text is still the newer one, the draft there */
   const asks = async (p) => {
     await open(p);

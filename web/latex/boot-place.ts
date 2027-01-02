@@ -37,16 +37,14 @@ const EMBEDDED_CSS = `
   .tex-page.tex-embedded[data-view="both"] .tex-main > .sb-edge { display: block !important; }
 }
 `;
-/** The Agents page's side of an embedded document (page.ts Host.pane): its layout, the view the address asks for (at full
- *  width, Home's, &view=both: both, as on its own page), and the pane's messages, only from the frame's own parent, of this
+/** The Agents page's side of an embedded document (page.ts Host.pane): its layout, and the pane's messages, only from the frame's own parent, of this
  *  very origin. It asks before it closes, {t: "may-close", id}, and the page's leave guard answers, its edit written or the
  *  person asked, {t: "may-close", id, ok}; {t: "stay"}: it stays after all (its file wasn't renamed), written in again.
  *  {t: "saved", id}: its last edit written, and whether the file has all of it, nobody asked and nothing held. */
 export function inPane(leave?: string) {
   document.head.append(Object.assign(document.createElement("style"), { textContent: EMBEDDED_CSS }));
-  const view = new URLSearchParams(location.search).get("view");
   return {
-    ...(view === "both" || view === "source" ? { view } : {}), ...(leave ? { leave } : {}),
+    ...(leave ? { leave } : {}),
     listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions, saved: () => Promise<boolean>) {
       addEventListener("message", (e: MessageEvent) => {
         if (e.source !== parent || e.origin !== location.origin) return;
@@ -62,10 +60,11 @@ export function inPane(leave?: string) {
 
 /** `s`, which finds the drafts kept under the id `was` too. The version each names isn't one of the file's own numbers, so
  *  the editor asks before one is written (autosave.ts recover: made on another revision). */
-const draftsAlsoOf = (s: DraftStore, was: string): DraftStore => ({
+export const draftsAlsoOf = (s: DraftStore, was: string): DraftStore => ({
   put: (d) => s.put(d),
   drop: async (fid, w, upTo) => { await Promise.all([s.drop(fid, w, upTo), s.drop(was, w, upTo)]); },
   all: async (fid) => (await s.all(fid)).concat(await s.all(was)),
+  ending: (fid, w) => s.ending?.(fid, w) ?? null,
 });
 
 /** A file of another place in the editor, its workspace the page around this frame's (place-ws.ts): the same page as

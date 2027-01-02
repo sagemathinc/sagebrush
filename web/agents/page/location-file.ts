@@ -739,7 +739,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     h.handOver = async (place, to) => { const v = nbNow(); gone(); const kept = v && handOn(place, to, v, "notebook", key); await nb.dispose(); await kept; };
     return;
   }
-  // (a .tex: the LaTeX editor's own page in a frame, its source and PDF side by side)
+  // (a .tex: the LaTeX editor's own page in a frame)
   if (ext === "tex" && other && __SB_LATEX__) {
     const tex = mountPlaceTexFrame(box, { loc: following(loc), path, address, edited: () => { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } });
     use(tex);

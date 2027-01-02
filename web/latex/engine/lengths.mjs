@@ -1,14 +1,15 @@
 // The lengths' code, a chunk of its own (dist/sagebrush-latex-lengths.js, web/build.ts): the document's own lengths
 // (\newlength, \newdimen, \newskip, and some of LaTeX's), \setlength and TeX's assignments, \advance, \multiply and
-// \divide, sums and \dimexpr, and \kern's, \hskip's and \vskip's amounts. Fetched by the worker only for a document that
-// needs it (a render met one, or its text declares one: pipeline.mjs declaresLengths), installed by the host (render.mjs
-// installLengths) and then rendered again; the CLI and the tests install it at once.
+// \divide, sums and \dimexpr, and \kern's, \hskip's and \vskip's amounts; and the boxes with a width or a place of their
+// own (\makebox, \parbox, \raisebox), saved boxes and \char. Fetched by the worker only for a document that needs it (a render met
+// one, or its text declares one: pipeline.mjs declaresLengths), installed by the host (render.mjs installLengths) and
+// then rendered again; the CLI and the tests install it at once.
 
 // (a document's lengths, kept in the context, so a \setlength ends with its group: the sum of a length's parts, pt, em, ex,
 //  and the outermost line's and the page height's shares; bad: one the preview can't measure, with the command to say)
 const addLen = (x, y, k) => { if (x.bad || y.bad) return x.bad ? x : y; const o = { ...x }; for (const u of Object.keys(y)) o[u] = (o[u] || 0) + k * y[u]; return o; };
 // (LaTeX's own lengths a width is often reckoned with, as the standard classes set them)
-const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\fboxsep": { pt: 3 }, "\\fboxrule": { pt: 0.4 }, "\\arrayrulewidth": { pt: 0.4 }, "\\columnsep": { pt: 10 } });
+const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\fboxsep": { pt: 3 }, "\\fboxrule": { pt: 0.4 }, "\\arrayrulewidth": { pt: 0.4 }, "\\columnsep": { pt: 10 }, "\\baselineskip": { em: 1.2 } });
 // (a \dimexpr or \glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
 //  this, the assignment isn't read (the text after the register shows) and that is said)
 export const EXPR_DEPTH = 32;
@@ -25,7 +26,88 @@ const LINE = /^\\(?:textwidth|linewidth|columnwidth|hsize)$/;
 const inSp = (v, r) => Math.trunc(v * 65536 + Math.sign(v) * r) / 65536;
 
 /** The renderer's methods; the second argument is what they use of render.mjs. */
-export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim }) {
+export function install(proto, { CMDS, LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf, cssDim, esc, Flow, boxCost, fitsBoxes }) {
+  // (the boxes with a width or a place of their own, fancybox's frames, saved boxes and \char: CMDS's go through R.boxed, so what another
+  //  chunk wraps around one holds in either order)
+  const framed = (cls) => function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox ' + cls + '">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; };
+  const BOXED = {
+    makebox(nodes, i, ctx, flow) { return this.makebox(nodes, i, ctx, flow, false); },
+    framebox(nodes, i, ctx, flow) { return this.makebox(nodes, i, ctx, flow, true); },
+    shadowbox: framed("shadow"), doublebox: framed("double"), ovalbox: framed("oval"), Ovalbox: framed("oval"),
+    parbox(nodes, i, ctx, flow) {
+      let j = i, o, pos = "c", h = null, ipos = null;
+      [o, j] = this.opt(nodes, j); if (o) pos = this.str(o).trim()[0] || "c";
+      [o, j] = this.opt(nodes, j); if (o) h = this.dim(o, ctx);
+      [o, j] = this.opt(nodes, j); if (o) ipos = this.str(o).trim()[0] || null;
+      const [w, j2] = this.arg(nodes, j); const [a, j3] = this.arg(nodes, j2);
+      const width = this.dim(w, ctx) || "auto";
+      const f = new Flow(false); this.group(a, Object.assign({}, ctx, { boxw: this.boxw(w, ctx), pctw: undefined, st: Object.assign({}, ctx.st, { al: "" }) }), f);
+      const inner = f.finish().join("");
+      const ip = ipos || pos;
+      flow.html('<span class="parbox va-' + esc(pos === "m" ? "c" : pos) + '" style="width:' + width + (h ? ";height:" + h : "") + '"><span class="pbin ip-' + esc(ip === "m" ? "c" : ip) + '">' + inner + "</span></span>", ctx.st);
+      return j3;
+    },
+    raisebox(nodes, i, ctx, flow) { const [d, j] = this.arg(nodes, i); let j2 = j, o; [o, j2] = this.opt(nodes, j2); [o, j2] = this.opt(nodes, j2); void o; const [a, j3] = this.arg(nodes, j2); flow.html('<span style="display:inline-block;position:relative;bottom:' + (this.dim(d, ctx, true) || "0") + '">' + this.inline(a, this.inBox(ctx)) + "</span>", ctx.st); return j3; },
+    // saved boxes (the correctness review's digest, gap 3: they were dropped, silently): \sbox{\name}{text}, \savebox{\name}[width][pos]{text}
+    // (as \makebox), and lrbox (the environments) kept, and \usebox{\name} shows the box; one never saved shows nothing,
+    // as TeX's empty box, and check says so
+    sbox(nodes, i, ctx) { const [a, j0] = this.arg(nodes, i), [b, j] = this.arg(nodes, j0); this.saveBox(a, () => this.inline(b, ctx)); return j; },
+    savebox(nodes, i, ctx) { const [a, j0] = this.arg(nodes, i); let j = j0; this.saveBox(a, () => { const f = new Flow(true); j = this.makebox(nodes, j0, ctx, f, false); return f.inlineHtml(); }); return j; },
+    usebox(nodes, i, ctx, flow) {
+      const [a, j] = this.arg(nodes, i), b = this.boxes.get(this.boxName(a));
+      if (!b) { this.problem("box", "\\usebox of a box not saved: " + this.boxName(a)); return j; }
+      // (every copy within one budget, BOX_MAX, checked before it's made: a box copied into a box, again and again, would
+      //  double each time (the correctness review, BOX653-EXPAND-1); its SageTeX items too, each once in the box (a box doubled into itself
+      //  with no HTML still doubled them, BOX653-EXPAND-1's residual); past it, left out, said once)
+      const cost = boxCost(b);
+      if (!fitsBoxes(this.boxUsed, cost)) { if (!this.boxOver) { this.boxOver = true; this.problems.push({ kind: "box", name: "saved boxes left out from here on: over the budget for their copies", at: this.lastPos }); } return j; }
+      this.boxUsed += cost;
+      // (its SageTeX seen as where it's used is: shown in the body, held in a field or another box until those are, never
+      //  in the preamble (the hardening review, BOX653-SAGE-CAPTURE-1))
+      for (const k of b.keys) this.sageSeen(k);
+      flow.html(b.h, ctx.st); return j;
+    },
+    symbol(nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const c = this.charCode(this.str(a)); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j; },
+    char(nodes, i, ctx, flow) { let s = "", j = i + 1; while (j < nodes.length && nodes[j].t === "x" && !isCs(nodes[j].v) && catOf(nodes[j].v) !== CAT.SPACE && /["'`0-9A-Fa-f]/.test(String.fromCodePoint(codeOf(nodes[j].v)))) { s += String.fromCodePoint(codeOf(nodes[j].v)); j++; } if (this.isSp(nodes[j])) j++; const c = this.charCode(s); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j - 1; },
+  };
+  proto.boxed = function (nm, ...a) { return BOXED[nm].apply(this, a); };
+  proto.charCode = function (s) {
+    s = s.trim(); let m;
+    if ((m = /^"([0-9A-Fa-f]+)$/.exec(s))) return parseInt(m[1], 16) <= 0x10ffff ? parseInt(m[1], 16) : null;
+    if ((m = /^'([0-7]+)$/.exec(s))) return parseInt(m[1], 8);
+    if ((m = /^`\\?(.)$/u.exec(s))) return m[1].codePointAt(0);
+    if ((m = /^([0-9]+)$/.exec(s))) return parseInt(m[1], 10) <= 0x10ffff ? parseInt(m[1], 10) : null;
+    return null;
+  };
+  proto.makebox = function (nodes, i, ctx, flow, framed) {
+    let j = i, o, w = null, pos = "c";
+    [o, j] = this.opt(nodes, j); if (o) w = this.dim(o, ctx); const wide = w && o;
+    if (o) { const [p, j2] = this.opt(nodes, j); if (p) { pos = this.str(p).trim()[0] || "c"; j = j2; } }
+    const [a, j3] = this.arg(nodes, j);
+    const al = pos === "l" ? "left" : pos === "r" ? "right" : pos === "s" ? "justify" : "center";
+    flow.html('<span class="' + (framed ? "tex-fbox mkbox" : "mkbox") + '" style="' + (w ? "width:" + w + ";" : "") + "text-align:" + al + '">' + this.inline(a, this.inBox(ctx, wide)) + "</span>", ctx.st);
+    return j3;
+  };
+  // (a length register given as an amount, \kern\parindent or \hspace{\parindent}: the preview doesn't keep registers'
+  //  values, so the register is said, as it was before such registers went quiet in the text, and the space is none)
+  // (\hspace{\parindent}, \vspace{-\baselineskip}: an amount the preview can't size, a register other than the widths
+  //  cssDim knows, said; a written amount it can't read stays as before)
+  proto.unknownLength = function (a, css) {
+    if (css) return;
+    const m = /^[-+\s]*(?:[0-9.]+\s*|\\numexpr[-\s\d]+\\relax\s*)?\\([A-Za-z@]+)\s*(?:(?:\\relax|plus|minus)[^]*)?$/i.exec(typeof a === "string" ? a : this.str(a));
+    if (m && LENGTHS.has(m[1])) this.problem("command", m[1]);
+  };
+  // (\addvspace: the larger of it and the space before it)
+  CMDS.addvspace = function (nodes, i, ctx, flow) {
+    const k = CMDS.vspace.call(this, nodes, i, ctx, flow), it = flow.cur().items, [b, a] = [1, 2].map((n) => /^<div class="vsp" style="height:([^"]*)"><\/div>$/.exec(it[it.length - n])?.[1]);
+    if (a && b) it.splice(-2, 2, '<div class="vsp" style="height:max(' + a + "," + b + ')"></div>');
+    return k;
+  };
+  // (\hangindent: every line of its paragraph but the first further in, or, \hangafter 0, all; another number of lines, or a
+  //  length from the right: not drawn)
+  const hang = (flow, w, n) => { flow.hang = Object.assign((f) => (!w || n === "no" ? "" : ' style="padding-left:' + w + (n ? "" : ";text-indent:" + (f.pni ? "calc(0em - " : "calc(1.5em - ") + w + ")") + '"'), { w, n }); };
+  CMDS.hangindent = function (nodes, i, ctx, flow) { const tok = this.toks(nodes); let k = i + 1; while (tok(k) === " ") k++; const [d, j] = this.dimen(nodes, tok(k) === "=" ? k : i, ctx, false, true); hang(flow, /-/.test(d) ? "" : d, flow.hang?.n); return j; };
+  for (const [name, n] of [["all", "all"], ["no", "no"], ["one", ""]]) CMDS["sb@hang" + name] = (nodes, i, ctx, flow) => { hang(flow, flow.hang?.w, n); return i; };
   // (TeX's <dimen>, <glue> and number, read as TeX reads them, for every length: an argument's text, an assignment, \kern's
   //  amount. tok(k): the k-th token, a character, "\\name" or " ". A sign or several, then digits with a point or comma and
   //  one unit in either case (true allowed), or a register or an expression with or without a number before it; one space

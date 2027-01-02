@@ -287,13 +287,13 @@ const at = (s) => [TEX.indexOf(s), TEX.indexOf(s) + s.length];
   check("LC316-A3-steps-same-as-resolve", same && yields >= anchors.length && R1.work() === R2.work(), { yields, w1: R1.work(), w2: R2.work() });
 }
 
-// ---- PR 316's source limit: comments on a .tex of at most 2 Mi UTF-16 units; one more is refused, by the resolver and
+// ---- PR 316's source limit: comments on a .tex of at most 4 Mi UTF-16 units; one more is refused, by the resolver and
 // by makeAnchor, with the size in the message
 {
   const at = "x".repeat(C.LIMITS.sourceUnits), over = at + "y";
-  check("source-limit-exactly-2Mi-ok", !throws(() => C.resolver(at)) && !throws(() => C.makeAnchor(at, 0, 1)));
+  check("source-limit-exactly-4Mi-ok", !throws(() => C.resolver(at)) && !throws(() => C.makeAnchor(at, 0, 1)));
   const e1 = throws(() => C.resolver(over)), e2 = throws(() => C.makeAnchor(over, 0, 1));
-  check("source-limit-one-over-refused", e1?.code === "limit" && e1.detail?.limit === "sourceUnits" && e2?.code === "limit" && /up to 2 MiB \(this one is 2\.0 MiB\)/.test(e1.message), e1?.message);
+  check("source-limit-one-over-refused", e1?.code === "limit" && e1.detail?.limit === "sourceUnits" && e2?.code === "limit" && /up to 4 MiB \(this one is 4\.0 MiB\)/.test(e1.message), e1?.message);
 }
 
 // ---- (#316 r4) the hasher's reused encode buffer: in 8 Ki-unit pieces (and pieces of every size, the buffer grown

@@ -79,6 +79,8 @@ try {
       else { kept = 0; await send("Storage.clearDataForOrigin", { origin, storageTypes: "all" }); }
       await sleep(50);
     }
+    // (a .tex with its source beside it, as if chosen: the cases write in it)
+    await ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);

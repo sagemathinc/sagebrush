@@ -89,6 +89,26 @@ function splitText(t: string, max: number): string[] | null {
   return out;
 }
 
+/** About how high a piece will be, in pixels at the page's usual width, for its place until it is laid out: a slide has
+ *  its page's shape; else its lines, and what a displayed formula, each further row of one, a picture and a heading take. */
+export function tall(html: string): number {
+  let px = 0, slides = 0, n = 0, rows = 0, math = false;   // (one pass over the tags: n is the line's characters so far)
+  const line = () => { px += 27 * Math.ceil(n / 90); n = 0; };
+  for (const [, tag, text] of html.matchAll(/<([^<>]*)>([^<]*)/g)) {
+    const name = tag.split(" ")[0], slide = /^section class="slide.*aspect-ratio:([\d.]+)\/([\d.]+)/.exec(tag);
+    if (math && name === "mtr" && rows++) px += 25;
+    if (math && name !== "/math") continue;   // (a formula's MathML isn't seen; it says how many rows there are)
+    math = name === "math"; rows = 0;
+    if (slide) slides += 634 * +slide[2] / +slide[1] + 20;
+    // (hide-tail: a formula's own drawing, a root or a brace)
+    px += /^(img|svg)$/.test(name) ? 60 : /"hide-tail/.test(tag) ? -60 : /"dmath/.test(tag) ? 45 : /^h[1-4]$/.test(name) ? 40 : 0;
+    if (/^(br|\/(div|p|li|tr|pre|h\d))$/.test(name)) line();
+    if (!math) text.split("\n").map((x, k) => { if (k) line(); n += x.length; });
+  }
+  line();
+  return Math.round(slides || Math.max(24, px));
+}
+
 /** One chunk as pieces, each at most PIECE_MAX bytes (or one placeholder: `tooLarge`, if given, is told why and its
  * size, for latex check). */
 export function splitChunk(h: string, tooLarge?: (why: string, size: number) => void, depth = 0): string[] {
@@ -148,41 +168,9 @@ export function splitChunk(h: string, tooLarge?: (why: string, size: number) => 
   return pieces.every((p) => weight(p) <= PIECE_MAX) ? pieces : ph("this block is too large to display in the prototype");
 }
 
-/** A render's whole size: its chunks' pieces in all, at most `html` bytes and `chunks` chunks (the page's memory). */
-export const RENDER_BOUNDS = { chunks: 20000, html: 16 * 2 ** 20 };
-
-/** A render's chunks as the page's items, within RENDER_BOUNDS: whole chunks in order while they fit, and if any are
- * left, one more chunk in their place saying where the preview stops (its source line) and why, the chunks before it
- * fewer if the note needs their room; never part of a chunk. `tooLarge` is told of the shown chunks' placeholders
- * only; `cut` is where the rest begins. */
-export function boundRender(chunks: string[], chunkPos: number[] | undefined, text: string,
-  tooLarge?: (g: number, why: string, size: number) => void): { items: { g: number; h: string; b: number }[]; groups: number; pos: number[]; cut: { at: number; line: number | null } | null } {
-  const kept: { ps: string[]; bs: number[]; told: [string, number][]; n: number }[] = [];
-  let total = 0, g = 0;
-  for (; g < chunks.length && g < RENDER_BOUNDS.chunks; g++) {
-    const told: [string, number][] = [];
-    const ps = splitChunk(chunks[g], (why, size) => told.push([why, size])), bs = ps.map(bytes), n = bs.reduce((a, b) => a + b, 0);
-    if (total + n > RENDER_BOUNDS.html) break;
-    total += n;
-    kept.push({ ps, bs, told, n });
-  }
-  let note: string | null = null, at = -1, line: number | null = null;
-  if (g < chunks.length) {
-    // (the note in the place of the chunks left: a chunk of its own, within both bounds with the ones before it)
-    const say = (k: number) => {
-      at = typeof chunkPos?.[k] === "number" ? chunkPos[k] : -1;
-      line = null;
-      if (at >= 0) { line = 1; for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) line++; }
-      return '<div class="bounderr">The preview stops here: it shows at most ' + RENDER_BOUNDS.html / 2 ** 20 + " MiB of a document, and the rest" +
-        (line ? ", from line " + line + " of the source on," : "") + " is past that. <code>sagebrush latex render</code> shows all of it.</div>";
-    };
-    note = say(kept.length);
-    while (kept.length && (kept.length + 1 > RENDER_BOUNDS.chunks || total + bytes(note) > RENDER_BOUNDS.html)) { total -= kept.pop()!.n; note = say(kept.length); }
-  }
-  const items: { g: number; h: string; b: number }[] = [];
-  kept.forEach((c, k) => { c.ps.forEach((h, j) => items.push({ g: k, h, b: c.bs[j] })); for (const [why, size] of c.told) tooLarge?.(k, why, size); });
-  if (note === null) return { items, groups: chunks.length, pos: chunkPos || [], cut: null };
-  items.push({ g: kept.length, h: note, b: bytes(note) });
-  const pos = Array.from({ length: kept.length }, (_, k) => (typeof chunkPos?.[k] === "number" ? chunkPos[k] : -1));
-  return { items, groups: kept.length + 1, pos: pos.concat([at]), cut: { at, line } };
+/** A chunk's pieces (`ps`), the UTF-8 size of each (`bs`), and why and how large each part of it shown as a placeholder is. */
+export type Split = { ps: string[]; bs: number[]; told: [why: string, size: number][] };
+export function split(h: string): Split {
+  const told: [string, number][] = [], ps = splitChunk(h, (why, size) => told.push([why, size]));
+  return { ps, bs: ps.map(bytes), told };
 }

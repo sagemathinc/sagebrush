@@ -101,6 +101,8 @@ try {
 
   // the person's paper, and another .tex outside the folder they will grant
   ok(await go("?latex=1"), "the site opens, the LaTeX editor on");
+  // (each .tex with its source beside it, as if chosen: the person comments there)
+  await ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
   const TEX = "\\documentclass{article}\n\\begin{document}\nThe first claim is obvious from the definitions.\n\nA last paragraph.\n\\end{document}\n";
   const fid = await ev(`(async () => { await ${W}.mkdir("/papers"); await ${W}.mkdir("/other"); await ${W}.create("/other/x.tex", { content: new TextEncoder().encode("\\\\documentclass{article}\\n") }); return (await ${W}.create("/papers/paper.tex", { content: new TextEncoder().encode(${J(TEX)}) })).fid; })()`);
   ok(typeof fid === "string", "the paper is made");

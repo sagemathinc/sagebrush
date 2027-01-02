@@ -130,6 +130,6 @@ export function viewOf(E: ReturnType<typeof createEditor>): Omit<LatexEditor, "s
     },
     // the groups whose source ranges meet [start, end) (a point, start === end, meets the group it falls in)
     previewRangesOf: (start, end) => E.groups().filter((g) => (start === end ? g.start <= start && start < g.end : g.start < end && start < g.end)).map((g) => g.el),
-    on: (_ev, f) => E.onRendered(f),
+    on: (_ev, f) => E.onRendered(f, true),
   };
 }

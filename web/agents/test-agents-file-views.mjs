@@ -10,9 +10,9 @@
 // - the pane head as the prototype's: tabs, then ⤢ (another place's file) or ⇱ (this browser's: to Home), and ✕; each
 //   file's head with its place, folder and Copy address; a single click in the tree a preview tab (in italics, the next
 //   single click replaces it), a double click kept; tabs dragged into another order; ⇱ opens the file in Home at full
-//   width, where the tree opens any place's file too (a .tex there with its source and PDF side by side);
+//   width, where the tree opens any place's file too (a .tex there as beside a chat);
 // - This browser's files as the prototype has its own: a single click a preview tab, also for a file whose tab was closed
-//   beside the chat (its artifact kept there); a .tex with its source and PDF side by side, File ▾ and no Terminal, beside
+//   beside the chat (its artifact kept there); a .tex as the document alone, File ▾ and no Terminal, beside
 //   a chat as in Home; a notebook's toolbar flush with the pane.
 // - ✎ Edit on a Markdown file: the caret in it at once, its words where they were, the block being written not cut off;
 // - the Files list stays where it's scrolled to when a place that was away is back;
@@ -167,11 +167,11 @@ try {
   ok("FV-tex-frame", /place=1/.test(await ev(`${shown}.querySelector('iframe.tex-frame').src`)), "a place's .tex: the LaTeX editor's page in a frame (place=1)");
   await until(`/Hello/.test(${shown}.querySelector('iframe.tex-frame').contentDocument?.querySelector('.tex-page .tex-src')?.value ?? "")`, 40000);
   ok("FV-tex-source", true, "…its source read from the place, through this page (place-ws)");
-  // (beside a chat as in Home: the source and the PDF side by side, its File menu, no Terminal button, as the prototype)
-  const texUi = () => ev(`(() => { const f = ${shown}.querySelector('iframe.tex-frame'), d = f.contentDocument, vis = (e) => !!e && !e.hidden && e.offsetParent !== null && getComputedStyle(e).display !== 'none'; const p = d?.querySelector('.tex-page'); return { both: /view=both/.test(f.src), view: p?.dataset.view, left: vis(d?.querySelector('.tex-main > .tex-left')), right: vis(d?.querySelector('.tex-main > .tex-right')), file: vis(d?.querySelector('.tex-filebtn')), terminal: [...(d?.querySelectorAll('button') ?? [])].some((b) => vis(b) && /Terminal/.test(b.textContent)) }; })()`);
+  // (beside a chat as in Home: the document alone, its File menu, no Terminal button)
+  const texUi = () => ev(`(() => { const f = ${shown}.querySelector('iframe.tex-frame'), d = f.contentDocument, vis = (e) => !!e && !e.hidden && e.offsetParent !== null && getComputedStyle(e).display !== 'none'; const p = d?.querySelector('.tex-page'); return { view: p?.dataset.view, left: vis(d?.querySelector('.tex-main > .tex-left')), right: vis(d?.querySelector('.tex-main > .tex-right')), file: vis(d?.querySelector('.tex-filebtn')), terminal: [...(d?.querySelectorAll('button') ?? [])].some((b) => vis(b) && /Terminal/.test(b.textContent)) }; })()`);
   await until(`(${shown}.querySelector('iframe.tex-frame').contentDocument?.querySelector('.tex-page')?.dataset.view ?? "") !== ""`, 10000);
   let tx = await texUi();
-  ok("FV-tex-both-beside-chat", tx.both && tx.view === "both" && tx.left && tx.right && tx.file && !tx.terminal, "a place's .tex beside a chat: source and PDF side by side, File ▾, no Terminal", tx);
+  ok("FV-tex-beside-chat", tx.view === "pdf" && !tx.left && tx.right && tx.file && !tx.terminal, "a place's .tex beside a chat: the document alone, File ▾, no Terminal", tx);
   await shot("12b-tex-beside-chat");
   // (as wide as a phone: the bar's rows end inside it)
   const narrow = await ev(`(async () => { const f = ${shown}.querySelector('iframe.tex-frame'), was = f.style.cssText; f.style.cssText += ";width:360px;max-width:none;flex:none"; await new Promise((r) => setTimeout(r, 300)); const w = f.contentWindow.innerWidth, past = [...f.contentDocument.querySelectorAll('.tex-head button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > w).map((b) => b.textContent); f.style.cssText = was; return { w, past }; })()`);
@@ -392,13 +392,13 @@ try {
   await send("Input.insertText", { text: " " });
   await until(`!document.querySelector('#artifacts .tab.preview.on')`, 5000);
   ok("FV-browser-edit-pins", true, "…an edit in it keeps it");
-  // (This browser's .tex beside a chat, as the prototype has its files: source and PDF side by side, File ▾, no Terminal)
+  // (This browser's .tex beside a chat: the document alone, File ▾, no Terminal)
   await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.tex", new TextEncoder().encode(${JSON.stringify(FILES["/paper.tex"].replace("on a machine", "in this browser"))})); return true; })()`);
   await until(`!!${row("Mine.tex", "browser")}`, 10000);
   await press(row("Mine.tex", "browser"));
   await until(`${onTab("Mine.tex")} && /in this browser/.test(${shown}?.querySelector('iframe.tex-frame')?.contentDocument?.querySelector('.tex-page .tex-src')?.value ?? "")`, 40000);
   tx = await texUi();
-  ok("FV-browser-tex", tx.both && tx.view === "both" && tx.left && tx.right && tx.file && !tx.terminal, "This browser's .tex beside a chat: source and PDF side by side, File ▾, no Terminal", tx);
+  ok("FV-browser-tex", tx.view === "pdf" && !tx.left && tx.right && tx.file && !tx.terminal, "This browser's .tex beside a chat: the document alone, File ▾, no Terminal", tx);
   t = await mineTabs();
   ok("FV-browser-tex-tab", t.length === 2 && /Mine\.ipynb/.test(t[0].title) && !t[0].preview && /Mine\.tex/.test(t[1].title) && t[1].preview, "…in a preview tab beside the kept notebook", t);
   await sleep(1500);
@@ -458,16 +458,15 @@ try {
   const home = await ev(`({ main: document.body.classList.contains('file-main'), tabs: [...document.querySelectorAll('#artifacts .pane-head [data-tab]')].map((t) => t.textContent.trim()), url: location.search })`);
   ok("FV-to-home", home.main && home.tabs.some((x) => /Mine\.ipynb/.test(x)) && /home/.test(home.url), "⇱: the notebook in Home, at full width, among Home's tabs", home);
   await shot("16b-notebook-in-home");
-  // (in Home, another place's files too, from the tree: a notebook with its toolbar, a .tex with its source and PDF side
-  //  by side)
+  // (in Home, another place's files too, from the tree: a notebook with its toolbar, a .tex as in the pane)
   await press(row("notes.ipynb"));
   await until(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('[data-nb=runall]') && ${shown}?.querySelector('.place-head .place-name')?.textContent === "notes.ipynb"`, 15000);
   ok("FV-home-place-nb", true, "another place's notebook in Home, with its toolbar");
   await press(row("paper.tex"));
-  await until(`/view=both/.test(${shown}?.querySelector('iframe.tex-frame')?.src ?? "")`, 10000);
-  ok("FV-tex-wide", true, "a .tex in Home: its page asked for the source and the PDF side by side (view=both)");
-  await until(`/Hello/.test(${shown}.querySelector('iframe.tex-frame').contentDocument?.querySelector('.tex-page .tex-src')?.value ?? "")`, 40000);
+  await until(`document.body.classList.contains('file-main') && /Hello/.test(${shown}?.querySelector('iframe.tex-frame')?.contentDocument?.querySelector('.tex-page .tex-src')?.value ?? "")`, 40000);
   await sleep(1500);
+  tx = await texUi();
+  ok("FV-tex-home", tx.view === "pdf" && !tx.left && tx.right, "a .tex in Home: the document alone there too", tx);
   await shot("17-tex-in-home");
   ok("FV-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

@@ -539,6 +539,8 @@ try {
     await A.send("Page.navigate", { url: ORIGIN + "/?tex=" + fid9 });
     const up = await A.until(`(() => { const t = document.querySelector(".tex-page .tex-src"); return !!t && !t.readOnly && t.value.includes("Hello."); })()`, 45_000);
     check(up && (await A.until(row(path3), 15_000)), `A: the LaTeX page opens /Flush.tex, editable, with the Files sidebar beside it`);
+    // (it opens as the document alone: its source is shown with the page's own button before it is typed in)
+    await A.ev(`(document.querySelector('.tex-view [data-view="both"]').click(), 1)`);
     await A.ev(`(() => { const t = document.querySelector(".tex-page .tex-src"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return 1; })()`);
     await A.send("Input.insertText", { text: "% A9tex" });
     const clicked = await A.ev(`(() => { const r = [...document.querySelectorAll("#wssidebar .frow")].find((x) => x.dataset.path === ${J(path3)}); r?.click(); return !!r; })()`);

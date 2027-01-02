@@ -132,9 +132,7 @@ function texFrame(): TexFrame {
   const frame = document.createElement("iframe");
   frame.className = "tex-frame";
   frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:var(--bg)";
-  // (the source and the PDF side by side, beside a chat as in Home, as the prototype has it; the person's choice of view
-  //  in the frame's own buttons)
-  frame.src = `${TEX_PAGE}?tex=${fid}&place=1&embed=1&view=both`;
+  frame.src = `${TEX_PAGE}?tex=${fid}&place=1&embed=1`;
   // (what it asks before a file is given to it: hello, once)
   const asked: unknown[] = [];
   const on = (e: MessageEvent) => { if (e.source === frame.contentWindow && e.origin === location.origin && e.data?.t === "place" && e.data.fid === fid && e.data.op === "hello") asked.push(e.data.id); };
