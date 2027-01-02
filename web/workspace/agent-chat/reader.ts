@@ -20,7 +20,7 @@
 //     back to the list, u the next unread (high first), m mark unread, s star;
 //   - the composer stays below. A message sent from the newest item, or from the list, opens its item. Sent from an older one,
 //     that one stays as it is, at its place (for whoever goes through the turns one by one, answering as they go);
-//     a button over the composer says where the answer comes ("Answering in turn 173"), goes there, and from there back. It fades
+//     a button over the composer says where the answer comes ("Answering · 10:52 PM"), goes there, and from there back. It fades
 //     away by itself; the bar's "1 unread" then leads there;
 // Its state (watermark, opened, unread marks, starred, the view) is the chat's own (thread.reader): kept with the chat,
 // so it survives reloads, and merged across tabs with it (thread-merge.ts). The open item is this tab's.
@@ -74,6 +74,15 @@ export function when(ms: number) {
   const d = new Date(ms), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { month: "short", day: "numeric" })}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ""}`;
 }
+/** when a turn was, which is what it's called by (a chat's turns have no numbers: how many come before one hangs on what this
+ *  page has loaded, and on the turns taken back): "10:52 PM", "Yesterday 3:10 PM", "Dec 30, 3:10 PM" */
+export function turnTime(ms: number, now = Date.now()) {
+  if (!ms) return "";
+  const d = new Date(ms), n = new Date(now), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), yesterday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+  if (d.toDateString() === n.toDateString()) return t;
+  if (d.toDateString() === yesterday.toDateString()) return `Yesterday ${t}`;
+  return `${d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() === n.getFullYear() ? {} : { year: "numeric" }) })}, ${t}`;
+}
 function dur(ms: number) {
   const s = Math.round(ms / 1000);
   return s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
@@ -125,8 +134,6 @@ const CSS = `
   #reader-list .rl-head .rl-high { flex: none; display: inline-flex; align-items: center; gap: 4px; }
   #reader-list .rl-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   #reader-list .rl-row.unread .rl-dot { background: var(--accent); }
-  /* (the number the open turn has above it: Turn 3 of 9) */
-  #reader-list .rl-num { flex: none; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); margin-right: -4px; }
   #reader-list .rl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   #reader-list .rl-l1, #reader-list .rl-l2 { display: flex; gap: 7px; align-items: baseline; min-width: 0; white-space: nowrap; }
   #reader-list .rl-who { flex: none; font-size: 12px; color: var(--muted); min-width: 0; }
@@ -151,7 +158,6 @@ const CSS = `
   @media ${PHONE} {
     #reader-list { padding: 0 0 8px; }
     #reader-list .rl-head { flex-wrap: nowrap; padding: 2px 4px 2px 12px; }
-    #reader-list .rl-head .rl-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     #reader-list .rl-head button { flex: none; min-height: 36px; font-size: 13px; } #reader-list .rl-head .rl-unread { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #reader-list .rl-head .rl-menu { display: block; min-width: 44px; min-height: 44px; border-color: transparent; background: none; font-weight: 600; }
     #reader-list .rl-head .rl-rest { display: none; position: absolute; top: 100%; right: 4px; max-width: calc(100% - 8px); box-sizing: border-box; flex-direction: column; align-items: stretch; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 4px 18px #0003; }
@@ -175,7 +181,7 @@ const CSS = `
     #reader-bar .rb-i { display: inline; } #reader-bar .rb-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     #reader-bar .rl-chip.low { display: none; }
   }
-  @container sb-rbar (max-width: 330px) { #reader-bar .rb-star, #reader-bar .rb-t { display: none; } }
+  @container sb-rbar (max-width: 330px) { #reader-bar .rb-star { display: none; } }
   /* (the narrowest: less room between them and in them; Mark unread stays, a finger has no other way to it) */
   @container sb-rbar (max-width: 230px) { #reader-bar .rb-state { display: none; } #reader-bar > * { margin-right: -3px; } #reader-bar > button { padding-inline: 5px; } }
   body.reader-item #log:focus { outline: none; }
@@ -220,7 +226,7 @@ export function mountReader(d: ReaderDeps) {
   const list = el("div", { id: "reader-list", hidden: true, tabIndex: 0 });
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Turns");
-  list.innerHTML = `<div class="rl-head"><span class="rl-count"></span><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><span class="rl-rest"><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></span><button type="button" class="rl-menu" aria-label="More" aria-expanded="false">⋯</button></div><div class="rl-before" hidden><span role="status"></span> <button type="button" class="rl-more">Load more</button> <button type="button" class="rl-all">Load all</button></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
+  list.innerHTML = `<div class="rl-head"><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><span class="rl-rest"><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></span><button type="button" class="rl-menu" aria-label="More" aria-expanded="false">⋯</button></div><div class="rl-before" hidden><span role="status"></span> <button type="button" class="rl-more">Load earlier turns</button> <button type="button" class="rl-all">Load all</button></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
   log.after(list);
   // (over the composer, where the button to the chat's end is, which goes to the same turn: one of the two)
   const go = el("button", { type: "button", id: "turn-go", hidden: true });
@@ -333,7 +339,6 @@ export function mountReader(d: ReaderDeps) {
     }
     return st;
   }
-  const numberOf = (it: ReaderItem) => (cur!.vis.indexOf(it) + 1) || cur!.items.indexOf(it) + 1;
   /** Where the answer to what was sent from an older item comes, or further on came and isn't read yet: the one that runs first. */
   function answering(st: ReaderState): ReaderItem | null {
     const { t, items, open } = cur!, keys = sentFrom.get(t.id);
@@ -365,9 +370,11 @@ export function mountReader(d: ReaderDeps) {
     go.hidden = !it || gone;
     if (!it || gone) return false;
     if (key && !goClock) { let at = performance.now(); goClock = window.setInterval(() => { const now = performance.now(); goTick(Math.min(now - at, 1000)); at = now; }, 200); }
-    const n = numberOf(it), s = itemState(it);
-    go.dataset.go = b ? "back" : "there";
-    const words = b ? `Back to turn ${n}` : needsYou(it) ? `Turn ${n} needs you` : s === "running" ? `Answering in turn ${n}` : s === "waiting" ? `Waiting in turn ${n}` : s === "done" ? `Answered in turn ${n}` : `Turn ${n}: ${STATE_WORDS[s] ?? "sent"}`;
+    const at = turnTime(it.time), s = itemState(it);
+    go.dataset.go = b ? "back" : "there"; go.dataset.turn = it.id;
+    const said = needsYou(it) ? "Needs you" : s === "running" ? "Answering" : s === "waiting" ? "Waiting" : s === "done" ? "Answered" : STATE_WORDS[s] ?? "Sent";
+    const words = b ? (at ? `Back to ${at.replace(/^Yesterday/, "yesterday")}` : "Back") : `${said[0].toUpperCase()}${said.slice(1)}${at ? ` · ${at}` : ""}`;
+    go.title = b ? "Back to the turn you were reading" : "Go to that turn";
     if (go.textContent !== words) go.textContent = words;
     return true;
   }
@@ -401,7 +408,9 @@ export function mountReader(d: ReaderDeps) {
 
   function drawBar(it: ReaderItem, st: ReaderState) {
     const vis = cur!.vis, k = vis.indexOf(it);
-    (bar.querySelector(".rb-pos") as HTMLElement).innerHTML = `<span class="rb-t">Turn </span>${k + 1} of ${cur && d.before?.(cur.t) ? "the latest " : ""}${vis.length}`;
+    const at = bar.querySelector<HTMLElement>(".rb-pos")!;
+    at.textContent = turnTime(it.time); at.title = it.time ? new Date(it.time).toLocaleString() : "";
+    bar.dataset.turn = it.id;
     (bar.querySelector(".rb-state") as HTMLElement).innerHTML = chip(it, true);
     (bar.querySelector(".rb-prev") as HTMLButtonElement).disabled = k <= 0;
     (bar.querySelector(".rb-next") as HTMLButtonElement).disabled = k >= vis.length - 1;
@@ -425,10 +434,9 @@ export function mountReader(d: ReaderDeps) {
     const more = d.before?.(t) ?? null, bf = list.querySelector<HTMLElement>(".rl-before")!;
     bf.hidden = !more;
     if (more) {
-      bf.querySelector("span")!.textContent = loading.has(t.id) ? "Loading earlier turns…" : "Earlier turns aren't loaded.";
+      bf.querySelector("span")!.textContent = loading.has(t.id) ? "Loading earlier turns…" : "";
       for (const b of bf.querySelectorAll("button")) b.disabled = loading.has(t.id);
     }
-    (list.querySelector(".rl-count") as HTMLElement).textContent = `${more ? "Latest " : ""}${vis.length} turn${vis.length === 1 ? "" : "s"}`;
     // (those in the list: with High only, no others)
     const ub = list.querySelector<HTMLButtonElement>(".rl-unread")!, here = highOnly ? high : unread.length;
     ub.textContent = unreadWords(here, high);
@@ -519,7 +527,6 @@ export function mountReader(d: ReaderDeps) {
         continue;
       }
       html.push(row +
-        `<span class="rl-num" style="min-width:${String(vis.length).length}ch">${k + 1}</span>` +
         `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
         `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +
         `<div class="rl-l2">${chip(it)}<span class="rl-reply">${esc(second)}</span></div></div>` +

@@ -2,7 +2,8 @@
 // The list of turns on a phone (reader.ts), in headless Chrome: the component with the Agents page's own styles, over a made-up
 // chat. At 320, 375, 390 and 430 px, and with larger text: a subject begins at the left edge and has the row's whole width, on up
 // to two lines (three in large type); what's unread is seen without a column of its own; the star is 44 px and doesn't open the turn; the controls
-// are one row, the rest of them in its menu; every row can be scrolled clear of the head and of the box below. On a computer: as it was.
+// are one row, the rest of them in its menu; every row can be scrolled clear of the head and of the box below. On a phone and a
+// computer: a turn is called by its time, never by a number, so that nothing said of it changes as earlier turns are loaded.
 //   CHROME=google-chrome bun web/workspace/agent-chat/test-reader-phone.mjs   (SHOTS=a folder that is there: pictures)
 import { createServer } from "node:http"; import { readFileSync, writeFileSync } from "node:fs"; import { join } from "node:path";
 import { check } from "../../../host/test/kit.mjs";
@@ -36,7 +37,7 @@ const thread = (n) => {
   // (read but for the last three and one far up)
   return { id: "t", title: "t", entries, reader: { v: "turns", w: t0 + (n - 3) * 600_000 - 100_000, u: [`t${1}`, `u:u${0}`] } };
 };
-const main = `import { mountReader } from "/reader.js"; window.opened = 0;
+const main = `import { mountReader, turnTime } from "/reader.js"; window.turnTime = turnTime; window.opened = 0;
   window.make = (t, part) => { window.t = t; document.querySelector("#slot").replaceChildren(); for (const e of document.querySelectorAll("#reader-list, #reader-bar, #turn-go")) e.remove();
     const draw = () => { r.paint(); window.opened = r.openId(); }, r = window.r = mountReader({ slot: document.querySelector("#slot"), thread: () => window.t, before: () => (part ? async () => {} : null), save() {}, redraw: draw }); draw(); }; window.set = 1;`;
 const site = createServer((q, a) => {
@@ -122,14 +123,27 @@ try {
     const late = await B.ev(MEASURE); ok(late.rows.at(-1)?.k === 39 && late.rows.every((r) => r.high > 70 && r.under) && await ends(), "RP-late: drawn out of sight, then shown: its rows have their height, at the newest one", late.rows.at(-1));
     // ---- turned on its side and back: the row at the top stays
     await B.go(390, 690, true); await B.ev(`(document.querySelector("#reader-list").scrollTop = 800, 1)`); await sleep(80); const top = async () => { const k = await B.ev(`(() => { const h = document.querySelector(".rl-head").getBoundingClientRect().bottom; return +[...document.querySelectorAll(".rl-row")].find((r) => r.getBoundingClientRect().bottom > h + 4).dataset.k; })()`); return k; };
-    const a = await top(); await B.size(844, 390, true); await sleep(250); const b = await top(), other = await B.ev(`!!document.querySelector(".rl-num") && document.querySelector(".rl-row").offsetHeight`); await B.size(390, 690, true); await sleep(250); const c = await top();
+    const a = await top(); await B.size(844, 390, true); await sleep(250); const b = await top(), other = await B.ev(`!!document.querySelector(".rl-main") && document.querySelector(".rl-row").offsetHeight`); await B.size(390, 690, true); await sleep(250); const c = await top();
     ok(Math.abs(a - b) <= 1 && Math.abs(a - c) <= 1 && other === 56, "RP-turned: the window turned and back: the list stands where it stood", [a, b, c, other]);
   });
   await browser("desk", [], async (B) => {
+    // ---- an open turn is called by its time, and that stays as earlier turns are loaded; neither it nor the list has a number of a turn or of turns
+    for (const [w, phone] of [[1280, false], [390, true]]) {
+      const t40 = thread(40), all = { ...t40, reader: { ...t40.reader, u: [] } }, part = { ...all, entries: all.entries.filter((e) => +(e.id ?? e.turn_id).slice(1) >= 28) }, at = all.entries.find((e) => e.id === "u34").time;
+      await B.go(w, 800, phone, 12, true); await B.ev(`(make(${J(part)}, true), 1)`); await sleep(150);
+      const head = () => B.ev(`document.querySelector(".rl-head").textContent.replace("Open chats in Turns", "") + "|" + document.querySelector(".rl-before").innerText.replace(/\\s+/g, " ").trim()`), h0 = await head(); await B.shot(`times-list-${w}`);
+      await B.ev(`(document.querySelector('.rl-row[data-id="u:u34"]').click(), 1)`); await sleep(100);
+      const bar = () => B.ev(`(() => { const b = document.querySelector("#reader-bar"); return { shown: !b.hidden, said: b.querySelector(".rb-pos").textContent, all: b.innerText.replace(/\\s+/g, " "), turn: b.dataset.turn }; })()`), b0 = await bar(), want = await B.ev(`turnTime(${at})`); await B.shot(`times-open-${w}`);
+      await B.ev(`(window.t = { ...${J(all)}, reader: window.t.reader }, r.paint(), 1)`); await sleep(100); const b1 = await bar();
+      ok(b0.shown && b0.said === want && /\d:\d\d\s[AP]M$/.test(want) && b0.turn === "u:u34" && J(b0) === J(b1), `RP-time-${w}: an open turn's bar says when it was, the same once earlier turns are loaded`, { b0, b1, want });
+      ok(!/\d+ turns?\b|[Ll]atest/.test(h0) && h0.endsWith("|Load earlier turns Load all"), `RP-time-list-${w}: the list doesn't count what is loaded; its button loads earlier turns`, h0);
+    }
+    const times = await B.ev(`(() => { const now = new Date(2027, 0, 2, 0, 20).getTime(), t = (...a) => turnTime(new Date(...a).getTime(), now).replace(/\\s/g, " "); return [t(2027, 0, 2, 0, 5), t(2027, 0, 1, 15, 10), t(2026, 11, 31, 22, 52), t(2026, 11, 30, 9, 1), turnTime(0, now)]; })()`);
+    ok(J(times) === J(["12:05 AM", "Yesterday 3:10 PM", "Dec 31, 2026, 10:52 PM", "Dec 30, 2026, 9:01 AM", ""]), "RP-time-words: today's by the clock, yesterday's as such, an older one with its day, another year's with the year", times);
     for (const w of [1280, 700]) {
       await B.go(w, 800, false); await B.shot(`list-${w}`); if (process.env.READER) continue;
       const d = await B.ev(`(() => { const r = [...document.querySelectorAll(".rl-row")].at(-1), h = document.querySelector(".rl-head"); return { high: r.offsetHeight, parts: [...r.children].map((e) => e.className.split(" ")[0]).join(), menu: document.querySelector(".rl-menu").checkVisibility(), all: [".rl-allread", ".rl-high", ".rl-dflt"].every((q) => h.querySelector(q).checkVisibility()), cut: [...document.querySelectorAll(".rl-start")].filter((e) => e.scrollWidth > e.clientWidth).length }; })()`);
-      ok(d.high === 56 && d.parts === "rl-num,rl-dot,rl-main,rl-meta,rl-star" && !d.menu && d.all && (w < 1200 || !d.cut), `RP-computer-${w}: a computer's list: its rows and controls as they were${w > 1200 ? ", no subject cut off" : ""}`, d);
+      ok(d.high === 56 && d.parts === "rl-dot,rl-main,rl-meta,rl-star" && !d.menu && d.all && (w < 1200 || !d.cut), `RP-computer-${w}: a computer's list: its rows and controls, nothing before the subject but the mark of an unread one${w > 1200 ? ", no subject cut off" : ""}`, d);
     }
   });
 } catch (e) { ok(false, `it ran to its end: ${String(e?.stack ?? e).slice(0, 900)}`); }

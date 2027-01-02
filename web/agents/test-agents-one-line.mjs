@@ -20,8 +20,8 @@ await hostPage("agents-one-line", { ms: 5 }, async (K) => {
   await ev(`(document.querySelector('.rd-toggle [data-view="turns"]').click(), true)`);
   await until(`document.querySelectorAll("#reader-list .rl-row").length >= 3`);
   await ev(`(document.querySelectorAll("#reader-list .rl-row")[1].click(), true)`);
-  await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("2 of")`);
-  /** each of the cases drawn, and what they measure: the page's own elements, with the numbers put in as it writes them */
+  await until(`!document.querySelector("#reader-bar").hidden && /\\d:\\d\\d/.test(document.querySelector("#reader-bar .rb-pos").textContent)`);
+  /** each of the cases drawn, and what they measure: the page's own elements, with the numbers and the turn's time put in as it writes them */
   const all = (names) => ev(`(() => {
     const q = (s) => document.querySelector(s), top = q("main > .top"), bar = q("#reader-bar"), badge = q(".rd-n"), un = bar.querySelector(".rb-unreadn"), arts = q("#arts-top"), pos = bar.querySelector(".rb-pos"), who = q("#who"), out = [];
     let ip = q("#in-project"); if (!ip) { ip = document.createElement("button"); ip.id = "in-project"; q("#who-info").after(ip); } ip.hidden = false;
@@ -30,7 +30,7 @@ await hostPage("agents-one-line", { ms: 5 }, async (K) => {
       if (who.dataset.chat) who.dataset.chat = name;
       arts.hidden = !a; arts.innerHTML = '☰<span class="arts-w"> Artifacts</span> (' + a + ')';
       badge.hidden = !n; badge.textContent = n > 99 ? "99+" : n; un.hidden = !n; un.innerHTML = n + '<span class="rb-w"> unread, 3 high</span>';
-      pos.innerHTML = '<span class="rb-t">Turn </span>' + (n ? "689 of 703" : "2 of 3");
+      pos.textContent = { 0: "9:11 AM", 9: "12:58 PM", 10: "Yesterday 12:58 PM", 100: "Dec 30, 2025, 12:58 PM" }[n];
       const r = (e) => e.getBoundingClientRect(), seen = (box) => [...box.querySelectorAll("button, .rb-pos")].filter((e) => e.checkVisibility() && r(e).width > 0 && !e.closest("#who-info"));
       const gone = [...seen(top), ...seen(bar)].filter((e) => r(e).right > r(top).right + 0.5 || r(e).left < r(top).left - 0.5).map((e) => e.id || e.className || e.textContent);
       const two = (box) => { const l = seen(box).map((e) => r(e)); return l.some((x) => l.some((y) => x.top >= y.bottom - 1)); };
