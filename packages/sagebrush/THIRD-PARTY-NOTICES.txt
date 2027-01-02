@@ -431,7 +431,12 @@ kernels are replaced by Python and NumPy implementations and by the
 typed-array loops in `src/runtime/signal.ts`. `upfirdn` in
 `_filter.py` follows `scipy/signal/_upfirdn.py` and `_upfirdn_apply.pyx`,
 which SciPy adapted from the "upfirdn" library, Copyright (c) 2009,
-Motorola, Inc, under the same BSD 3-Clause terms.
+Motorola, Inc, under the same BSD 3-Clause terms. `_czt.py` follows
+`scipy/signal/_czt.py`, whose authors, Paul Kienzle and Nadav Horesh, put it
+in the public domain; `_extrema.py` follows `scipy/signal/_peak_finding.py`.
+SciPy's `_signaltools.py` is by Travis Oliphant (1999-2002); its
+`_waveforms.py` is by Travis Oliphant (2003), updated in 2010 by Warren
+Weckesser, who rewrote much of `chirp` and added `sweep_poly`.
 
 `lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
 for argument handling, normalization and errors. `test/scipy_fft_examples.py`

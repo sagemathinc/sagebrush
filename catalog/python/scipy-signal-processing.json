@@ -2118,5 +2118,350 @@
       "scipy.signal.residuez"
     ],
     "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.correlation_lags",
+    "kind": "function",
+    "signature": "(in1_len, in2_len, mode='full')",
+    "summary": "The lag that belongs to each value of a correlation.",
+    "doc": "The lag at the largest value of `correlate(x, y)` says by how many samples `x` comes after `y`.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.correlation_lags(4, 3)",
+        "expected": "array([-2, -1,  0,  1,  2,  3])\n"
+      }
+    ],
+    "differs": [
+      "With mode='same', an odd in1_len and an even in2_len, the lags are those of the values that correlate returns; SciPy's are one more."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.correlate"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.deconvolve",
+    "kind": "function",
+    "signature": "(signal, divisor)",
+    "summary": "Divide polynomials, or undo a convolution: the quotient and the remainder.",
+    "doc": "`signal` equals `convolve(divisor, quotient) + remainder`. The coefficients are given highest power first.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.deconvolve([3, 7, 5], [1, 2])",
+        "expected": "(array([3., 1.]), array([0., 0., 3.]))\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.convolve",
+      "scipy.signal.lfilter"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.medfilt2d",
+    "kind": "function",
+    "signature": "(input, kernel_size=3)",
+    "summary": "Perform a median filter on a two-dimensional array.",
+    "doc": "Outside the array there are zeros.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.medfilt2d(np.array([[1., 9., 2.], [4., 3., 8.], [7., 5., 6.]]))",
+        "expected": "array([[0., 2., 0.],\n       [3., 5., 3.],\n       [0., 4., 0.]])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.medfilt",
+      "scipy.signal.order_filter"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.order_filter",
+    "kind": "function",
+    "signature": "(a, domain, rank)",
+    "summary": "Take the value of a given rank among the neighbours that a mask selects.",
+    "doc": "Rank 0 is the least. Outside the array there are zeros, and the mask has an odd size in each direction.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.order_filter(np.array([3, 1, 4, 1, 5]), [1, 1, 1], 2)",
+        "expected": "array([3, 4, 4, 5, 5])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.medfilt"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.argrelextrema",
+    "kind": "function",
+    "signature": "(data, comparator, axis=0, order=1, mode='clip')",
+    "summary": "Find the values for which a comparison holds with every near neighbour.",
+    "doc": "The result is a tuple with an array of positions for each axis, as `nonzero` gives it.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.argrelextrema(np.array([1, 3, 3, 2, 5, 5]), np.greater_equal)",
+        "expected": "(array([1, 2, 4, 5]),)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.argrelmax",
+      "scipy.signal.argrelmin",
+      "scipy.signal.find_peaks"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.argrelmax",
+    "kind": "function",
+    "signature": "(data, axis=0, order=1, mode='clip')",
+    "summary": "Find the values greater than their neighbours on both sides.",
+    "doc": "Flat tops are left out; `find_peaks` finds them.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.argrelmax(np.array([1, 3, 2, 5, 4]))",
+        "expected": "(array([1, 3]),)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.argrelmin",
+      "scipy.signal.argrelextrema",
+      "scipy.signal.find_peaks"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.argrelmin",
+    "kind": "function",
+    "signature": "(data, axis=0, order=1, mode='clip')",
+    "summary": "Find the values less than their neighbours on both sides.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.argrelmin(np.array([1, 3, 2, 5, 4]))",
+        "expected": "(array([2]),)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.argrelmax",
+      "scipy.signal.argrelextrema"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.czt",
+    "kind": "function",
+    "signature": "(x, m=None, w=None, a=(1+0j), *, axis=-1)",
+    "summary": "The chirp z-transform: the z-transform at points along a circle or a spiral.",
+    "doc": "The points are $a w^{-k}$ for $k = 0, \\dots, m-1$. Without `m`, `w` and `a` it is the discrete Fourier transform, for any length.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nx = [1, 2, 4, 8, 16]\nbool(np.allclose(s.czt(x), np.fft.fft(x)))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Where w isn't on the unit circle and the points run far along a spiral, each sum is evaluated by itself: it is slower, and right where SciPy's chirp overflows."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.czt_points",
+      "scipy.signal.zoom_fft",
+      "scipy.signal.CZT"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.czt_points",
+    "kind": "function",
+    "signature": "(m, w=None, a=(1+0j))",
+    "summary": "The points at which a chirp z-transform is taken.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.czt_points(4).round(3) + 0",
+        "expected": "array([ 1.+0.j,  0.+1.j, -1.+0.j,  0.-1.j])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.czt"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.zoom_fft",
+    "kind": "function",
+    "signature": "(x, fn, m=None, *, fs=2, endpoint=False, axis=-1)",
+    "summary": "The Fourier transform on a fine grid of frequencies within a band.",
+    "doc": "`fn` is the band `[f1, f2]`, or its end `f2`, with `f1 = 0`. The grid is finer than that of an FFT of the same samples, but near frequencies aren't separated any better.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(100) / 100\nx = np.cos(2 * np.pi * 7.3 * t)\nspectrum = abs(s.zoom_fft(x, [5, 10], 51, fs=100, endpoint=True))\nfloat(np.linspace(5, 10, 51)[spectrum.argmax()].round(3))",
+        "expected": "7.3\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.czt",
+      "scipy.signal.ZoomFFT"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.CZT",
+    "kind": "class",
+    "signature": "(n, m=None, w=None, a=(1+0j))",
+    "summary": "A chirp z-transform prepared for signals of n samples.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ntransform = s.CZT(4)\ntransform([1, 0, 0, 0]).round(3).real",
+        "expected": "array([1., 1., 1., 1.])\n"
+      }
+    ],
+    "differs": [
+      "Where w isn't on the unit circle and the points run far along a spiral, each sum is evaluated by itself: it is slower, and right where SciPy's chirp overflows."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.czt",
+      "scipy.signal.ZoomFFT"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.ZoomFFT",
+    "kind": "class",
+    "signature": "(n, fn, m=None, *, fs=2, endpoint=False)",
+    "summary": "A Fourier transform within a band, prepared for signals of n samples.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ntransform = s.ZoomFFT(4, [0, 1], 3, fs=8, endpoint=True)\ntransform([1, 0, 0, 0]).round(3).real",
+        "expected": "array([1., 1., 1.])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.zoom_fft",
+      "scipy.signal.CZT"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.envelope",
+    "kind": "function",
+    "signature": "(z, bp_in=(1, None), *, n_out=None, squared=False, residual='lowpass', axis=-1)",
+    "summary": "The envelope of a signal within a band of frequencies, and what the band leaves out.",
+    "doc": "The band `bp_in` is counted in cycles over the whole signal, from its first number up to but without its second. `residual` is `'lowpass'` (what lies below the band), `'all'` (all outside it) or `None`. With `n_out` the result has that many samples; of a band with more frequencies than `n_out` the uppermost are left out.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nt = np.arange(8)\ns.envelope(2 + 3 * np.cos(2 * np.pi * 2 * t / 8)).round(6)",
+        "expected": "array([[3., 3., 3., 3., 3., 3., 3., 3.],\n       [2., 2., 2., 2., 2., 2., 2., 2.]])\n"
+      }
+    ],
+    "differs": [
+      "Right for a band that ends at 0, and for residual='all' with a band that begins at 0, where SciPy returns zeros."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.hilbert",
+      "scipy.signal.resample"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.invres",
+    "kind": "function",
+    "signature": "(r, p, k, tol=0.001, rtype='avg')",
+    "summary": "Put partial fractions in s together into one quotient of polynomials.",
+    "doc": "The inverse of `residue`. Neighbouring poles within `tol` of each other are taken as one, chosen by `rtype`.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.invres([2, -3], [-1, -2], [1])",
+        "expected": "(array([1., 2., 3.]), array([1., 3., 2.]))\n"
+      }
+    ],
+    "differs": [
+      "Poles taken as one are the mean, the least or the greatest of them, as rtype says; SciPy keeps the first.",
+      "r and p of different lengths are refused; SciPy leaves out residues without a pole and takes 0 for a pole's missing residue."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.residue",
+      "scipy.signal.invresz"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.invresz",
+    "kind": "function",
+    "signature": "(r, p, k, tol=0.001, rtype='avg')",
+    "summary": "Put partial fractions in 1/z together into one quotient of polynomials.",
+    "doc": "The inverse of `residuez`. The coefficients are those of $z^0, z^{-1}, \\dots$.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.invresz([1, -2], [0.5, 0.25], [])",
+        "expected": "(array([-1.  ,  0.75]), array([ 1.   , -0.75 ,  0.125]))\n"
+      }
+    ],
+    "differs": [
+      "Poles taken as one are the mean, the least or the greatest of them, as rtype says; SciPy keeps the first.",
+      "r and p of different lengths are refused; SciPy leaves out residues without a pole and takes 0 for a pole's missing residue."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.residuez",
+      "scipy.signal.invres"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.sweep_poly",
+    "kind": "function",
+    "signature": "(t, poly, phi=0)",
+    "summary": "A cosine whose frequency changes in time as a polynomial.",
+    "doc": "The coefficients of `poly` are given highest power first; `phi` is the phase at $t = 0$ in degrees.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\ns.sweep_poly(np.array([0, 0.5, 1]), [4, 0])",
+        "expected": "array([ 1., -1.,  1.])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.signal.chirp"
+    ],
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.signal.vectorstrength",
+    "kind": "function",
+    "signature": "(events, period)",
+    "summary": "Measure how well the times of events keep to a period.",
+    "doc": "A strength of 1 means that all events come at the same phase.",
+    "examples": [
+      {
+        "code": "from scipy import signal as s\nstrength, phase = s.vectorstrength([0, 0.25, 1, 1.25], 1)\nfloat(strength.round(6)), float(phase.round(6))",
+        "expected": "(0.707107, 0.785398)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
   }
 ]
