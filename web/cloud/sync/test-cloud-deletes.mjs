@@ -228,6 +228,7 @@ export async function round(seed, count) {
     record.keep = (x) => {
       const tree = trees.get(x?.snapshot ?? null);
       if (x?.snapshot) for (const [p, sha] of Object.entries(x.files)) {
+        if (p in (x.unread ?? {})) continue; // (what the volume has there waits: here is still what was before, and not taken for that)
         const e = ws.entries.get("/" + p);
         if (e?.bytes && e.sha256 === sha && tree?.get(p) && (x.idents?.[p]?.[1] ?? e.ident) === e.ident) agreed.push([versionOf(b, e), tree.get(p)]);
       }
