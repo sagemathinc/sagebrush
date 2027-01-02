@@ -36,14 +36,17 @@ const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 
-const LONG = chatId(1), BIG = chatId(2), chatsDir = join(hostOpts.dir, "chats"), TURNS = 900, STEP = 12_000;
+const LONG = chatId(1), BIG = chatId(2), MID = chatId(3), chatsDir = join(hostOpts.dir, "chats"), TURNS = 900, STEP = 12_000;
 synthChat(chatsDir, { id: LONG, title: "Long one", turns: TURNS, step: STEP, at: Date.now() - TURNS * STEP, events: (i) => workTurn(i, { calls: 20, body: 1500 }) });
+// (a little more than what's loaded for a find)
+synthChat(chatsDir, { id: MID, title: "Middle one", turns: 320, step: STEP, at: Date.now() - 2 * 86_400_000, events: (i) => workTurn(i, { calls: 20, body: 1500 }) });
 // (its last turn is longer than what's read of a chat's end, all of it in a few closed rows)
 synthChat(chatsDir, { id: BIG, title: "Big turn", turns: 40, step: STEP, at: Date.now() - 86_400_000, events: (i) => workTurn(i, { calls: i === 40 ? 1500 : 20, body: 300 }).filter(([, p]) => !/_/.test(p.event?.message ?? "")) });
-// (the host's calls: `at` one of them: held, or refused, before the host sees it)
+// (the host's calls; `noSearch`: it answers that it can't search one chat now)
 const log2 = [];
+let noSearch = false, refused = 0;
 const call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { const t0 = performance.now(), r = await call0.call(this, name, raw, ctx); if (name === "chat.events" && r.result) log2.push({ chat: raw.conversation, n: r.result.events.length, bytes: JSON.stringify(r.result).length, first: r.result.events[0]?.seq, last: r.result.last, ms: Math.round(performance.now() - t0) }); return r; };
+VerbTable.prototype.call = async function (name, raw, ctx) { if (noSearch && name === "chat.search" && raw.conversation) { refused++; return { error: { code: -32001, message: "not now" } }; } const t0 = performance.now(), r = await call0.call(this, name, raw, ctx); if (name === "chat.events" && r.result) log2.push({ chat: raw.conversation, n: r.result.events.length, bytes: JSON.stringify(r.result).length, first: r.result.events[0]?.seq, last: r.result.last, ms: Math.round(performance.now() - t0) }); return r; };
 let H = startHost({ ...hostOpts, port: 0 });
 
 let code = 1;
@@ -136,6 +139,31 @@ try {
   void ev(`(() => { const a = document.createElement("span"); a.innerHTML = '<a class="msg-link" role="link" tabindex="0" data-message="message:${LONG}/t200">x</a>'; [...document.querySelectorAll("#log .msg")].find((m) => m.getClientRects().length).append(a); a.firstChild.click(); return true; })()`);
   const there = await seen(`[...document.querySelectorAll("#log .msg")].some((m) => m.getClientRects().length && /^Answer 200:/.test(m.textContent))`); r = await quiet(LONG, f);
   ok("LC-link", there && r.asks <= 6 && r.kB < 1500, "a turn far back opened by a link, from a turn open in the Turns view: it, and not the chat on both sides of it", { there, ...r });
+  // ---- find in it: its host looks, and only what's around the match comes
+  await go(`${origin}/agents/?chat=${LONG}`); await until(`!!document.querySelector(".rd-toggle [data-view=log]")?.getClientRects().length`); await view("Chat"); await until(`/Answer ${TURNS}:/.test(document.querySelector("#log").textContent)`); await quiet(LONG, log2.length);
+  f = log2.length;
+  await ev(`(document.activeElement?.blur(), true)`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 });
+  await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 5000);
+  await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = "Answer 150:"; i.dispatchEvent(new Event("input")); return true; })()`);
+  // (its host may still be reading the chat into its index: it's asked again till it has)
+  const met = await seen(`window.__sbFind.state().current?.entry === "t150" && [...document.querySelectorAll("#log .msg")].some((m) => m.getClientRects().length && /^Answer 150:/.test(m.textContent))`, 60_000); r = await quiet(LONG, f);
+  ok("LC-find", met && r.asks <= 6 && r.kB < 1500, "find in it, words far back: its host finds them, and the chat isn't loaded for it", { met, ...r, count: await ev(`document.querySelector(".sb-find-count").textContent`) });
+  // ---- a find that stays open while the person goes up in the chat: what it found far back is still gone to
+  const finds = async (chat, last, words) => {
+    await go(`${origin}/agents/?chat=${chat}`); await until(`!!document.querySelector(".rd-toggle [data-view=log]")?.getClientRects().length`); await view("Chat"); await until(`/Answer ${last}:/.test(document.querySelector("#log").textContent)`); await quiet(chat, log2.length);
+    await ev(`(document.activeElement?.blur(), true)`); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 }); await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 5000);
+    await ev(`(() => { const i = document.querySelector(".sb-find input"); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("input")); return true; })()`);
+  };
+  const firstHere = () => ev(`Number(/Answer (\\d+):/.exec(document.querySelector("#log").textContent)?.[1])`), counted = () => ev(`document.querySelector(".sb-find-count").textContent`);
+  await finds(MID, 320, "Answer 31"); const all = await seen(`/11/.test(document.querySelector(".sb-find-count").textContent)`, 30_000), from0 = await firstHere();
+  for (let i = 0; i < 300 && (await firstHere()) > 150; i++) { await ev(`((l) => (l.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), l.scrollTop = 0, true))(document.querySelector("#log"))`); await sleep(100); }
+  const from1 = await firstHere(); let to = "";
+  for (let i = 0; i < 14 && to !== "t31"; i++) { await ev(`(document.querySelector(".sb-find input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })), true)`); await sleep(400); to = await ev(`window.__sbFind.state().current?.entry ?? ""`); }
+  ok("LC-find-open", all && from0 > 260 && from1 > 31 && from1 <= 150 && to === "t31", "find stays open while the person goes up: Next still goes to a match that isn't here", { all, from0, from1, to, count: await counted() });
+  // ---- a host that answers that it can't search: the chat is loaded and searched here
+  noSearch = true; await finds(MID, 320, "Answer 31");
+  const here2 = await seen(`/11/.test(document.querySelector(".sb-find-count").textContent)`, 30_000); ok("LC-find-refused", here2 && refused > 0, "a host that can't search its chats now: the chat is loaded and searched in the browser", { here2, refused, count: await counted() }); noSearch = false;
   ok("LC-errors", !exceptions.length, "no error on the page", exceptions.slice(0, 3));
   code = fails ? 1 : 0;
 } catch (e) { console.log("FAIL", e.stack); }
