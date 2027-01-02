@@ -74,7 +74,7 @@ try {
     await P.ev(`(() => { ${W}.restore = () => Promise.reject(new Error("no room for it")); window.wasHost = ${PANE}; return 1; })()`);
     await P.ev(`(${row(f)}.focus(), 1)`); for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
     await seen(P, `/Trash/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`);
-    const let_ = await seen(P, `/moved or removed|went to Trash/.test((${PANE})?.innerText ?? "")`);
+    const let_ = await seen(P, `/moved or removed|went to Trash/.test(document.querySelector("#artifacts .pane-bar:not([hidden])")?.textContent ?? "")`);
     await P.ev(`(document.querySelector("#toast .toast-act").click(), 1)`);
     const said = await seen(P, `/Not put back: no room for it/.test(document.querySelector("#toast")?.textContent ?? "")`);
     await sleep(2500);

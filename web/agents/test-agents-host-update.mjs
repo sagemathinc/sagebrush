@@ -353,7 +353,7 @@ try {
   await page();
   now = { ...now, turns: 1, draining: { to: "0.1.8", when: "idle", waiting: 1 } };
   tellPage(now); await says(/^Updating to 0\.1\.8 once 1 running turn ends/);
-  await P.ev(`(() => { const s = window.setTimeout; window.__timers = s; window.setTimeout = (f, ms, ...a) => s(f, ms === 60000 ? 500 : ms, ...a); return true; })()`);
+  await P.ev(`(() => { const s = window.setTimeout; window.__timers = s; window.setTimeout = (f, ms, ...a) => s(f, ms >= 60000 && ms < 61000 ? 500 : ms, ...a); return true; })()`);
   at["host.upgrade"] = () => new Promise(() => {});
   await press("Update now (stops 1");
   await says(/hasn't answered yet/); await sleep(400);
