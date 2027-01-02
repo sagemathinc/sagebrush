@@ -148,7 +148,7 @@ try {
         const b = document.querySelector("${warning}"), m = document.querySelector("#agent-opts .om-line");
         if (!b || !m) return false;
         const r = b.getBoundingClientRect(), left = m.getBoundingClientRect();
-        return ${warned} && r.width > 0 && r.right <= innerWidth && left.left >= 0 && left.width >= 60 && left.right <= r.left && r.top < left.bottom && b.scrollWidth <= b.clientWidth;
+        return ${warned} && r.width > 0 && r.right <= innerWidth && left.left >= 0 && left.width >= 60 && r.right <= left.left && r.top < left.bottom && b.scrollWidth <= b.clientWidth;
       })()`);
       ok(`HM-first-${font}-${width}`, fit, "the model and whether it asks fit together");
       if (process.env.SHOTS) { await sleep(200); writeFileSync(join(process.env.SHOTS, font + "-" + width + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); }
@@ -357,13 +357,13 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 380, deviceScaleFactor: 2, mobile: true }); await sleep(500);
   const tight = await ev(`(() => { const at = (q) => document.querySelector(q).getBoundingClientRect(), box = at(".composer-wrap .composer"), list = at("#host-approvals"), pre = at("#host-approvals pre"), row = at("#host-approvals .clq-row"); const seen = (b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }; return { box: box.bottom, buttons: [...document.querySelectorAll("#host-approvals button")].map(seen), words: Math.round(Math.min(row.top, list.bottom) - Math.max(pre.top, list.top)), wide: document.documentElement.scrollWidth }; })()`);
   ok("HM-phone-keyboard", tight.box <= 380 && tight.buttons.every(Boolean) && tight.words >= 36 && tight.wide <= 360, "…over a small phone's keyboard too: what it asks, every answer and the message box", tight);
-  // (the line of its model, and the room kept for it as a chat opens, take none of that; both are there in a high window)
-  const LINE = `(() => { const o = document.querySelector("#agent-opts"), h = () => Math.round(o.getBoundingClientRect().height), was = o.hidden, line = h(); o.hidden = true; document.body.classList.add("line-room"); const room = h(); o.hidden = was; document.body.classList.remove("line-room"); return [line, room]; })()`;
+  // (the line of its model takes none of that; it is there in a high window)
+  const LINE = `(() => { const o = document.querySelector("#agent-opts"); return o.hidden ? null : Math.round(o.getBoundingClientRect().height); })()`;
   const hint = () => ev(`document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder`);
   const lowLine = await ev(LINE), smallHint = await hint();
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
   const highLine = await ev(LINE), largeHint = await hint();
-  ok("HM-phone-hint", smallHint === "Message Claude Code on lab box…" && largeHint === smallHint + " Shift+Enter to send", "at 360 × 380 the box keeps the host name and leaves the shortcut for a wider window", [smallHint, largeHint]);
+  ok("HM-phone-hint", smallHint === "Message “Lead” on lab box…" && largeHint === smallHint + " Shift+Enter to send", "at 360 × 380 the box keeps the host name and leaves the shortcut for a wider window", [smallHint, largeHint]);
   // (by keyboard alone)
   await ev(`([...document.querySelectorAll("#host-approvals button")].find((b) => b.textContent === "Deny").focus(), true)`); await sleep(500);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
@@ -371,7 +371,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 380, deviceScaleFactor: 2, mobile: true }); await sleep(300);
   const backLine = await ev(LINE);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
-  ok("HM-phone-line", lowLine.join() === "0,0" && [...highLine, ...backLine].every((h) => h > 15), "the line of its model gives way over a phone's keyboard while a question waits, and is back once it's answered", { lowLine, highLine, backLine });
+  ok("HM-phone-line", lowLine === 0 && highLine > 15 && backLine > 15, "the line of its model gives way over a phone's keyboard while a question waits, and is back once it's answered", { lowLine, highLine, backLine });
 
   // ---- Codex, and an agent with nothing to choose
   await showChat(B);
@@ -418,7 +418,7 @@ try {
   await pick("default"); await shut();
   // (another agent for it, before it's made: held back there too; and back again, as it was)
   // (by way of one that has no modes)
-  await agent("open"); const lo = await ev(text("#who"));
+  await agent("open"); const lo = await ev(`document.querySelector("#who").title`);
   ok("HM-new-open", /Open model/.test(lo), "an open model for it, which has no modes", lo);
   await agent("codex"); const lx = await menu(); await press("#attach-add");
   ok("HM-new-agent", lx?.[1] === "What it may do… | Workspace write, approvals on request", "its agent changed, and again: one of the new agent's that asks, never everything", lx);
@@ -457,7 +457,7 @@ try {
     await fresh(); await agent("claude"); await sheet(); await pick("default"); await shut(); await agent("open"); await type(`late ${when}`); await sleep(600);
     const free = hold("chat.list");
     await go(await ev("location.href")); await until(`/late ${when}/.test(document.querySelector("#editor .mb")?.innerText ?? "")`, 10000);
-    await agent("codex"); const early = await ev(text("#who")), chats = H.chats.list().length;
+    await agent("codex"); const early = await ev(`document.querySelector("#who").title`), chats = H.chats.list().length;
     if (!after) { await sendBox(); await sleep(400); }
     const waited = H.chats.list().length === chats && (await none());
     free(); delete at["chat.list"];
@@ -489,7 +489,7 @@ try {
   await send("Page.navigate", { url: `${origin}/favicon.ico` }); await sleep(500); await ev(`(sessionStorage.clear(), true)`);
   await go(`${origin}/agents/?speed=20`); await until(`[...document.querySelectorAll("#threads .thread")].some((t) => t.dataset.thread.startsWith("host-"))`, 15000); await ev(`([...document.querySelectorAll("#threads .thread")].find((t) => t.dataset.thread.startsWith("host-")).click(), true)`);
   await until(`/from a closed tab/.test(document.querySelector("#editor .mb")?.innerText ?? "")`, 8000);
-  { const w = await ev(text("#who")); await agent("codex"); const x = await menu(); await press("#attach-add"); await agent("open"); await agent("claude"); const c = await menu(); await press("#attach-add"); await agent("open");
+  { const w = await ev(`document.querySelector("#who").title`); await agent("codex"); const x = await menu(); await press("#attach-add"); await agent("open"); await agent("claude"); const c = await menu(); await press("#attach-add"); await agent("open");
     await sendBox(); const id = await onHost(); await idle(id); await agent("codex");
     ok("HM-new-open-tab", /Open model/.test(w) && x?.[1] === "What it may do… | Workspace write, approvals on request" && c?.[1] === "What it may do… | Manual" && modeOf(id) === "workspace-write/on-request", "the picker closed, the tab closed: in another tab the chat still asks, before its first message and after it", [w, x, c, modeOf(id)]); }
   // (the host starts anew between the chat made and its mode)

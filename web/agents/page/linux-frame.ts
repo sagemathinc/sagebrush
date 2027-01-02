@@ -3,7 +3,7 @@
 // Linux origin (web/cloud/linux on master), never on this origin (launch gate O1, #16718). This module draws what the
 // person sees of them here and hosts the frame (web/workspace/agent-frame-host.ts: the port protocol and the grant):
 //   - the chooser, per chat: Claude or Codex, then in your browser or on your computer, carrying the conversation over;
-//   - each chat's model and thinking menus under the composer (#agent-opts), named with exact versions;
+//   - each chat's model and thinking menus in the message box (#agent-opts), named with exact versions;
 //   - its terminal (where the person signs in) by the button beside the header's status: a tab of the page's one terminal
 //     panel, a host's being the others (host-term.ts), in the same colours; the frame draws what's in it;
 //   - the reload guard while an agent in this tab is working.
@@ -452,7 +452,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     });
   }
 
-  // ---- each chat's model and thinking level: the menus under the composer, for the chat shown
+  // ---- each chat's model and thinking level: the menus in the message box, for the chat shown
   /** Claude Code's thinking level for a model when none is chosen: as its latest turn said, else as this version has it. */
   const claudeLevel = (model: string | undefined): string | null => claudeLevels()[model ?? ""] ?? CLAUDE_LEVEL[version.claude] ?? null;
   const defaultCodex = () => codexModels.find((x) => x.isDefault) ?? null;

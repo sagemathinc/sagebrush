@@ -322,7 +322,7 @@ export async function firstDone(offered: Promise<unknown> | null, settled: () =>
 /** …under the box of a host's chat once its line is there (it comes with the host's chats, page/host-agents.ts), another
  *  chat is shown, or it doesn't come: the box doesn't go down and up again meanwhile. */
 function letUnder() {
-  const id = state.current, opts = $("#agent-opts"), go = () => { seen.disconnect(); clearTimeout(late); $(".composer-wrap").style.minHeight = ""; document.body.classList.remove("line-room"); };
+  const id = state.current, opts = $("#agent-opts"), go = () => { seen.disconnect(); clearTimeout(late); for (const s of [".composer-wrap", ".composer > .row"]) $(s).style.minHeight = ""; };
   const seen = new MutationObserver(() => { if (!opts.hidden) go(); }), late = setTimeout(go, 5000);
   if (!isHostChat(id) || !opts.hidden) return go();
   seen.observe(opts, { attributes: true, attributeFilter: ["hidden"], childList: true });
@@ -478,7 +478,7 @@ function write() {
     const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: off ? was.listTop : Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
-      Object.assign(rec, { chat: id, pane: is("has-artifact") || (fileBehind() && openArtifact !== null), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
+      Object.assign(rec, { chat: id, pane: is("has-artifact") || (fileBehind() && openArtifact !== null), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")), rowH: h($(".composer > .row")) });
       if (!theirs) {
         rec.head = headShape();
         if (rec.head) rec.ph = document.querySelector<HTMLElement>("#editor [data-placeholder]")?.dataset.placeholder || document.querySelector<HTMLTextAreaElement>("#editor textarea")?.placeholder || "";
