@@ -7,6 +7,8 @@
 //                         encrypted in the data directory (off at first); from the server's next start
 //   sagebrush-server signup --data DIR on|off       whether people can make their own accounts (built-in sign-in; off
 //                                                  unless init had --signup); from the server's next start
+//   sagebrush-server outputs --data DIR on --url URL [--listen HOST:PORT] | off     a hostname of its own for the frame that
+//                         notebooks' outputs are drawn in (off at first); from the server's next start
 //   sagebrush-server serve --data DIR [--share DIR] [--previous DIR]
 //   sagebrush-server check --data DIR [--share DIR]
 //   sagebrush-server --version
@@ -45,6 +47,7 @@ import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, ty
 import { hashOf } from "./auth/deletion-begun.ts";
 import { aheadNoted, aheadSaid, storeAhead } from "./store-age.ts";
 import { ONLY_ITS_LOG, OLDER, storeCounts, storeLost, SWEEP_OWED, sweepHeld, syncedCounts } from "./store-check.ts";
+import { listenAt, listenOutputs, originProblem, outputsProblems } from "./outputs-listener.ts";
 import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, openToRead, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
@@ -81,6 +84,10 @@ export interface SiteConfig {
    */
   files_url?: string;
   listen_files?: string;
+  /** the outputs' origin: the frame that notebooks' outputs are drawn in, and nothing else (outputs-listener.ts), on a
+   * hostname that is neither of the other two's.  Both or neither; absent: off.  `sagebrush-server outputs on|off` changes them. */
+  outputs_url?: string;
+  listen_outputs?: string;
   /** how many files one address may be sent at once (files-listener.ts: 100 unless set here) */
   downloads_per_address?: number;
   /** the UTC hour the daily jobs run at or after (default 9) */
@@ -103,22 +110,18 @@ export function originProblems(c: SiteConfig): string[] {
   const out: string[] = [];
   const parsed: URL[] = [];
   for (const [what, raw] of [["public_url", c.public_url], ["files_url", c.files_url]] as const) {
-    let u: URL;
-    try {
-      u = new URL(raw);
-    } catch {
-      out.push(`${what} isn't a URL`);
-      continue;
-    }
-    parsed.push(u);
-    if (u.protocol !== "https:" && u.protocol !== "http:") out.push(`${what} must be https:// (or http:// for a local loopback name)`);
-    // (any spelling URL normalization makes the same origin is accepted, e.g. https://Host:443; init stores the normalized
-    // origin)
-    if (u.username || u.password || u.search || u.hash || u.pathname !== "/" || /[?#@]/.test(raw) || !/^[a-z][a-z0-9+.-]*:\/\/[^/]+\/?$/i.test(raw)) out.push(`${what} must be an origin only (scheme, host, port): no credentials, path, query or fragment`);
-    const local = u.hostname === "localhost" || u.hostname.endsWith(".localhost") || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
-    if (u.protocol !== "https:" && !local) out.push(`${what} must be https:// (http:// only for local testing on localhost, *.localhost or loopback): put a TLS proxy in front`);
+    out.push(...originProblem(what, raw));
+    try { parsed.push(new URL(raw)); } catch {}
   }
   if (parsed.length === 2 && parsed[0].hostname === parsed[1].hostname) out.push(`the site and the files origin share the hostname ${parsed[0].hostname}: they must differ by hostname (cookies aren't port-scoped), e.g. site.localhost and files.localhost`);
+  if (c.outputs_url !== undefined || c.listen_outputs !== undefined) {
+    if (!c.outputs_url || !c.listen_outputs) out.push("outputs_url and listen_outputs go together: both, or neither (sagebrush-server outputs on|off)");
+    else {
+      out.push(...outputsProblems(c.outputs_url, { public_url: c.public_url, files_url: c.files_url }));
+      if (!listenAt(c.listen_outputs)) out.push("listen_outputs is HOST:PORT");
+      else if ([c.listen, c.listen_files].includes(c.listen_outputs)) out.push(`listen_outputs (${c.listen_outputs}) is another listener's`);
+    }
+  }
   return out;
 }
 
@@ -456,7 +459,7 @@ async function serve(argv: string[]) {
   // (a stop is heard from here on, before the first write arms the record: a signal while the site is still starting, or
   // just as it says that it serves, also leaves the record "clean".  Before this, in the comparison and the check above,
   // it ends the process as it is, with the record as it was)
-  let site: Awaited<ReturnType<typeof import("./sync-server.ts").startSyncServer>> | undefined, ctl: { stop(closeActive?: boolean): unknown } | undefined;
+  let site: Awaited<ReturnType<typeof import("./sync-server.ts").startSyncServer>> | undefined, outputs: ReturnType<typeof listenOutputs> | undefined, ctl: { stop(closeActive?: boolean): unknown } | undefined;
   const stop = () => {
     // (after a disk error nothing is committed, closed or checkpointed: the process ends as it is)
     if (g.poisoned) return g.kill(`a shutdown after a disk error: ${g.reason}`);
@@ -464,6 +467,7 @@ async function serve(argv: string[]) {
     ctl?.stop(true);
     site?.server.stop(true);
     site?.filesServer?.stop(true);
+    outputs?.stop(true);
     // (every pending group commit committed and every database closed, its errors seen; then the record is "clean".  With
     // the site not up yet, nobody has been told of a commit: what is open is closed, as after a start that fails)
     site?.runtime.closeAll();
@@ -515,6 +519,8 @@ async function serve(argv: string[]) {
     const assets = new PortableAssets(join(share, "site"), JSON.parse(readFileSync(join(share, "site-manifest.json"), "utf8")));
     const lost = storeLost(join(p.data, "share.sqlite"), p.bucket);
     if (lost) throw new Error(`${lost}. Restore the site from a backup (RUNBOOK.md)`);
+    // (first: if its port can't be had, nothing else has been started)
+    if (c.outputs_url) outputs = listenOutputs({ ...listenAt(c.listen_outputs!)!, url: c.outputs_url, site: pub.origin });
     const s = await startSyncServer({
       dataDir: p.data, stateDir: p.state, bucket: new PortableDiskBucket(p.bucket), hostname: host, port: Number(portS),
       auth: c.auth === "builtin" ? { mode: "builtin", origin: pub.origin, signup: c.signup === true } : undefined,
@@ -532,7 +538,7 @@ async function serve(argv: string[]) {
     const { controlHandler } = await import("./auth/control.ts");
     ctl = Bun.serve({ unix: p.control, fetch: controlHandler(s.d1.db, s.revoke, c.control_secret, c.auth, s.relay, s.del) });
     (await import("node:fs")).chmodSync(p.control, 0o600);
-    console.log(`Serving ${c.public_url} (listening on ${c.listen}), files at ${c.files_url} (on ${c.listen_files}).${c.relay ? ` The relay is on, for ${relayFor(c.relay)}.` : ""}${s.locked.length ? ` ${s.locked.length} account(s) left locked by an unfinished change: run the same admin command again.` : ""}`);
+    console.log(`Serving ${c.public_url} (listening on ${c.listen}), files at ${c.files_url} (on ${c.listen_files}).${c.outputs_url ? ` Outputs' frame at ${c.outputs_url} (on ${c.listen_outputs}).` : ""}${c.relay ? ` The relay is on, for ${relayFor(c.relay)}.` : ""}${s.locked.length ? ` ${s.locked.length} account(s) left locked by an unfinished change: run the same admin command again.` : ""}`);
   }
 }
 
@@ -780,6 +786,7 @@ async function check(argv: string[]) {
     const reg = (h: string) => h.split(".").slice(-2).join(".");
     console.log(`note the files hostname is ${reg(ph) === reg(fh) ? "on the same registrable domain as the site (same-site: the site's Origin checks are what protect it; RUNBOOK.md explains)" : "on its own registrable domain (cross-site)"}`);
   }
+  if (bad.length === 0 && c.outputs_url) console.log(`note notebooks' outputs have a hostname of their own: ${c.outputs_url} (on ${c.listen_outputs})`);
   say(c.trusted_proxy == null || isIP(c.trusted_proxy) !== 0, `the trusted proxy: ${c.trusted_proxy ?? "none (the socket's peer)"}`);
   const relayBad = relayProblem(c.relay);
   const downloadsBad = downloadsProblem(c.downloads_per_address);
@@ -1080,6 +1087,36 @@ async function drive(argv: string[]) {
   console.log(`People's hosts can save a folder each here, encrypted, for ${relayFor({ accounts })}, when the server next starts: up to ${Math.round((bytes ?? 20e9) / 1e9)} GB a host, in ${join(paths(dir).data, "host-drives")}.${accounts === "*" ? "\nEvery account means strangers too, if people can make their own accounts here: --accounts names who may." : ""}`);
 }
 
+/** The outputs' own hostname on or off, in the config; a running server reads it at its next start */
+async function outputs(argv: string[]) {
+  const usage = "outputs --data DIR on --url URL [--listen HOST:PORT] | off";
+  const opt: Record<string, string> = {}, words: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const at = argv[i], m = /^--([^=]*)(?:=(.*))?$/s.exec(at);
+    if (!m) { words.push(at); continue; }
+    const v = m[2] ?? argv[++i];
+    if (!["data", "url", "listen"].includes(m[1]) || m[1] in opt || !v || (m[2] === undefined && v.startsWith("--"))) die(`${at}: not understood. ${usage}`);
+    opt[m[1]] = v;
+  }
+  const on = words[0] === "on";
+  if (words.length !== 1 || (!on && words[0] !== "off") || on !== "url" in opt || (!on && "listen" in opt)) die(usage);
+  const dir = dataDir(opt.data);
+  const lockDb = configLock(dir);
+  const { outputs_url: _u, listen_outputs: was, ...c } = readConfig(dir);
+  if (!on) {
+    writeConfig(dir, c);
+    lockDb.close();
+    return console.log("Notebooks' outputs have no hostname of their own, when the server next starts.");
+  }
+  const next: SiteConfig = { ...c, outputs_url: opt.url, listen_outputs: opt.listen ?? was ?? "127.0.0.1:8789" };
+  const bad = originProblems(next);
+  if (bad.length) die(bad.join("; "));
+  next.outputs_url = new URL(opt.url).origin;
+  writeConfig(dir, next);
+  lockDb.close();
+  console.log(`The frame that notebooks' outputs are drawn in is served at ${next.outputs_url} (on ${next.listen_outputs}), when the server next starts. The proxy in front must send that name there. The pages of this release don't use it yet.`);
+}
+
 /** Sign-up on or off, in the config; a running server reads it at its next start */
 async function signup(argv: string[]) {
   const dir = dataDir(arg(argv, "data"));
@@ -1100,8 +1137,8 @@ export async function main(argv: string[]) {
     version();
     process.exit(0);
   }
-  const run = { init, serve, admin, relay, drive, signup, check, backup, restore, "backup-key": backupKey, "forget-files": forget, integrity }[cmd as string] ?? null;
-  if (!run) die("usage: sagebrush-server init|serve|admin|relay|drive|signup|check|backup|restore|backup-key|forget-files ... | --version");
+  const run = { init, serve, admin, relay, drive, outputs, signup, check, backup, restore, "backup-key": backupKey, "forget-files": forget, integrity }[cmd as string] ?? null;
+  if (!run) die("usage: sagebrush-server init|serve|admin|relay|drive|outputs|signup|check|backup|restore|backup-key|forget-files ... | --version");
   await run!(rest);
 }
 

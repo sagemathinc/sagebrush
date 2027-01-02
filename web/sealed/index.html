@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Outputs</title>
+<style>
+  :root { color-scheme: light; --fg: #1f2421; --line: #d4d4cb; --accent: #4a6b49; }
+  html, body { margin: 0; background: transparent; }
+  body { position: relative; color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .sb-output { position: absolute; box-sizing: border-box; overflow: auto hidden; display: flow-root; }
+  .sb-output.sb-kept { overflow: auto; }
+  .sb-output[hidden] { display: block !important; visibility: hidden; }
+</style>
+</head>
+<body>
+<script>
+// The frame that a notebook's outputs are drawn in (web/notebook/sealed-outputs.js): one for all of a notebook's, so that what
+// one output loads is there for the next. It has an opaque origin and no way to the page around it but one port, and it is
+// served with one of three policies (web/sealed/host.mjs): outputs run as they are, with no address to reach; the same with
+// the hosts the person allowed; or nothing runs but this script. This page says sizes, which hosts were
+// refused and which link was pressed, and no more: the page around it takes nothing else from here.
+(() => {
+  // (only as such a frame: opened by itself, or where it isn't sealed, it shows nothing)
+  if (self.origin !== "null" || parent === self) return;
+  let port = null, runs = false, busy = false;
+  const outputs = new Map(), queue = [], say = (m) => port.postMessage(m);
+
+  // Whether the browser keeps this page to its list of addresses (Connection-Allowlist): asked by one try that must be refused,
+  // before anything else is here. A browser that doesn't know the header says nothing, and its outputs are drawn without scripts.
+  const kept = () => new Promise((done) => {
+    const end = (yes) => { clearTimeout(timer); watch?.disconnect(); try { call?.close(); } catch {} done(yes); };
+    let watch = null, call = null;
+    const timer = setTimeout(end, 8000, false);
+    try {
+      watch = new ReportingObserver((reports) => { if (reports.some((r) => r.type === "connection-allowlist" && r.body?.connection === "webrtc" && r.body?.disposition === "enforce")) end(true); }, { buffered: true });
+      watch.observe();
+      call = new RTCPeerConnection();
+      call.createDataChannel("try");
+      call.createOffer().then((o) => call.setLocalDescription(o)).catch(() => {});
+    } catch { end(false); }
+  });
+
+  // ---- sizes
+  const sizes = new ResizeObserver((entries) => {
+    const heights = [];
+    for (const e of entries) { const id = e.target.sbId; if (outputs.get(id)?.el === e.target) heights.push([id, Math.ceil(e.target.getBoundingClientRect().height)]); }
+    if (heights.length) say({ heights });
+  });
+  const place = (o, [x, y, w, h]) => {
+    o.el.hidden = !(w > 0);
+    if (!(w > 0)) return;
+    o.el.style.left = x + "px";
+    o.el.style.top = y + "px";
+    o.el.style.width = w + "px";
+    // (an output whose height follows the frame's: the page keeps it to this one, and it scrolls in it)
+    if (h) { o.el.classList.add("sb-kept"); o.el.style.height = h + "px"; }
+  };
+
+  // ---- what was refused, and links
+  const host = (at) => { try { const u = new URL(at); return u.protocol === "https:" ? u.host : null; } catch { return null; } };
+  const refused = (at) => { const h = host(at); if (h) say({ refused: h }); };
+  addEventListener("securitypolicyviolation", (e) => refused(e.blockedURI));
+  // (the same of a frame that an output brings as text, folium's map: told by the line put into it, below)
+  const TELL = "<script>addEventListener('securitypolicyviolation',(e)=>{let w=parent;w.postMessage({sbRefused:String(e.blockedURI).slice(0,2000)},'*')})</" + "script>";
+  addEventListener("message", (e) => { if (e.source !== parent && typeof e.data?.sbRefused === "string") refused(e.data.sbRefused); });
+  const tellingFrames = (root) => {
+    for (const f of root.querySelectorAll("iframe[srcdoc]")) {
+      const t = f.getAttribute("srcdoc"), at = /^\s*(?:<!--[^]*?-->\s*)*<!doctype[^>]*>/i.exec(t)?.[0].length ?? 0;
+      f.setAttribute("srcdoc", t.slice(0, at) + TELL + t.slice(at));
+    }
+  };
+  for (const type of ["click", "auxclick"]) addEventListener(type, (e) => {
+    const a = e.composedPath().find((x) => x instanceof Element && /^(a|area)$/.test(x.localName));
+    const to = a && (a.getAttribute("href") ?? a.getAttributeNS("http://www.w3.org/1999/xlink", "href"));
+    if (!to || /^\s*javascript:/i.test(to)) return;
+    // (the page around it opens a link, and shows where it goes)
+    e.preventDefault();
+    if (/^\s*(https?|mailto):/i.test(to)) say({ link: to.trim().slice(0, 2000) });
+  });
+
+  // ---- scripts: those of all outputs one after another, in the order they stand in, each waited for
+  let writing = null;
+  const write = (...parts) => { (writing ?? document.body).insertAdjacentHTML("beforeend", parts.join("")); };
+  document.write = write;
+  document.writeln = (...parts) => write(...parts, "\n");
+  const run = (old, o) => new Promise((done) => {
+    const s = document.createElement("script");
+    for (const a of old.attributes) s.setAttribute(a.name, a.value);
+    s.textContent = old.textContent;
+    const waits = s.hasAttribute("src") || s.type === "module";
+    if (waits) { s.async = false; s.onload = s.onerror = () => done(); setTimeout(done, 20000); }
+    writing = o.el;
+    old.replaceWith(s);
+    if (!waits) done();
+  });
+  async function pump() {
+    if (busy) return;
+    busy = true;
+    while (queue.length) { try { await queue.shift()(); } catch (e) { console.error(e); } writing = null; }
+    busy = false;
+    say({ idle: true });
+  }
+  // (what IPython's Javascript calls `element`: the output's own place, by the few names that such code uses)
+  const wrap = (el) => {
+    const w = { 0: el, length: 1, get: (i) => (i === undefined ? [el] : el), append: (...x) => { for (const y of x) if (typeof y === "string") el.insertAdjacentHTML("beforeend", y); else el.append(y?.[0] ?? y); return w; },
+      html: (x) => (x === undefined ? el.innerHTML : ((el.innerHTML = x), w)), text: (x) => (x === undefined ? el.textContent : ((el.textContent = x), w)), empty: () => (el.replaceChildren(), w),
+      attr: (k, v) => (v === undefined ? el.getAttribute(k) : (el.setAttribute(k, v), w)), css: (k, v) => (el.style.setProperty(k, v), w), width: () => el.clientWidth, height: () => el.clientHeight };
+    return w;
+  };
+
+  function add({ id, kind, body, at }) {
+    const el = document.createElement("div"), o = { el };
+    el.className = "sb-output";
+    el.sbId = id;
+    outputs.set(id, o);
+    place(o, at);
+    document.body.append(el);
+    if (kind === "js") { if (runs) queue.push(() => { if (outputs.get(id) === o) { writing = el; return new Function("element", body).call(window, wrap(el)); } }); }
+    else {
+      const t = document.createElement("template");
+      t.innerHTML = body;
+      tellingFrames(t.content);
+      el.append(t.content);
+      if (runs) for (const s of el.querySelectorAll("script")) if (!/json|template|x-/i.test(s.type)) queue.push(() => (s.isConnected ? run(s, o) : null));
+    }
+    sizes.observe(el);
+  }
+  const drop = (id) => { const o = outputs.get(id); if (!o) return; sizes.unobserve(o.el); o.el.remove(); outputs.delete(id); };
+
+  const hear = ({ data: m }) => {
+    for (const [k, v] of Object.entries(m.colours ?? {})) document.documentElement.style.setProperty(k, v);
+    for (const id of m.gone ?? []) drop(id);
+    for (const o of m.add ?? []) add(o);
+    for (const [id, at] of m.places ?? []) { const o = outputs.get(id); if (o) place(o, at); }
+    if (m.add && runs) void pump();
+  };
+  addEventListener("message", async function first(e) {
+    if (e.source !== parent || e.data?.sb !== "sealed" || e.ports.length !== 1) return;
+    removeEventListener("message", first);
+    port = e.ports[0];
+    // (which policy this page came with shows in whether it may make code of text at all)
+    let may = false;
+    try { may = Function("return true")(); } catch {}
+    runs = may && e.data.scripts === true && (await kept());
+    port.onmessage = hear;
+    say({ ready: runs ? "runs" : may ? "open" : "still" });
+  });
+  parent.postMessage({ sb: "sealed" }, "*");
+})();
+</script>
+</body>
+</html>
