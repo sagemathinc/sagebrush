@@ -7667,6 +7667,16 @@ def continued_fraction(x, nterms=20):
         [31, 2, 1, 1, 3, 1, 44, 1, 89, 1]
         sage: continued_fraction(e)[:24], continued_fraction((1 + sqrt(5))/2)[:4]
         ([2; 1, 2, 1, 1, 4, 1, 1, 6, 1, 1, 8, 1, 1, 10, 1, 1, 12, 1, 1, 14, 1, 1, 16], [1; 1, 2])
+
+    Continued fractions aren't added or multiplied; their values are::
+
+        sage: a = continued_fraction(7/3); b = continued_fraction(1/2)
+        sage: continued_fraction(a.value() + b.value())
+        [2; 1, 5]
+        sage: a + b
+        Traceback (most recent call last):
+        ...
+        TypeError: continued fractions aren't added here: add their values, a.value() + b.value()
     """
     if isinstance(x, (_ContinuedFraction, _ContinuedFractionReal)):
         return x
@@ -7819,6 +7829,13 @@ def _cf_order(test, default=NotImplemented):
     return method
 
 
+def _cf_refuse(words):
+    """+ or * of continued fractions, on either side: refused, where a tuple would be joined or repeated."""
+    def method(self, other):
+        raise TypeError("continued fractions aren't " + words)
+    return method
+
+
 class _ContinuedFraction(tuple):
     """Partial quotients, printed as Sage prints a continued fraction.
     Immutable, as Sage's (CORR-1D1-4: a list that could be changed
@@ -7838,6 +7855,8 @@ class _ContinuedFraction(tuple):
     __lt__, __le__ = _cf_order(lambda c: c < 0), _cf_order(lambda c: c <= 0)
     __gt__, __ge__ = _cf_order(lambda c: c > 0), _cf_order(lambda c: c >= 0)
     __hash__ = None  # (as Sage's)
+    __add__ = __radd__ = _cf_refuse("added here: add their values, a.value() + b.value()")
+    __mul__ = __rmul__ = _cf_refuse("multiplied here: multiply their values, a.value() * b.value()")
 
     def __getitem__(self, i):
         if isinstance(i, slice):
@@ -7917,6 +7936,8 @@ class _ContinuedFractionReal:
     __eq__, __ne__ = _ContinuedFraction.__eq__, _ContinuedFraction.__ne__
     __lt__, __le__ = _ContinuedFraction.__lt__, _ContinuedFraction.__le__
     __gt__, __ge__ = _ContinuedFraction.__gt__, _ContinuedFraction.__ge__
+    __add__ = __radd__ = _ContinuedFraction.__add__
+    __mul__ = __rmul__ = _ContinuedFraction.__mul__
 
     def __init__(self, x):
         self._x = x
