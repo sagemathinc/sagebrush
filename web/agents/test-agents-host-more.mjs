@@ -486,7 +486,8 @@ try {
   await click("#new");
   ok("HM-where-phone", await seen(shownWhole, 3000), "…and on a phone with the list closed: in view", await ev(`JSON.stringify([...document.querySelectorAll(".new-menu")].map((m) => m.getBoundingClientRect()))`));
   await ev(`([...${where}?.querySelectorAll("button") ?? []].find((b) => /^On lab box/.test(b.textContent))?.click(), true)`);
-  ok("HM-where-there", await seen(`/on lab box/.test(${who}) && !${where}`, 5000), "…and the new chat is made where it was chosen", await ev(who));
+  // (a phone's header says the computer without "on")
+  ok("HM-where-there", await seen(`/lab box/.test(${who}) && !${where}`, 5000), "…and the new chat is made where it was chosen", await ev(who));
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   void count;
 

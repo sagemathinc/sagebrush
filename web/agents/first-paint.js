@@ -242,6 +242,9 @@
   // (the draft a chat had as its words were begun here: another tab may save a newer one meanwhile, page/drafts.ts)
   const begin = () => { if (!F.from.has(at)) F.from.set(at, draftOf(at)); return F.words.get(at) ?? F.from.get(at); };
   const fit = () => { if (ta) { ta.style.height = "0"; ta.style.height = `${ta.scrollHeight}px`; } };
+  // (a phone's box, empty: one row till it's tapped, and no caret in it by itself, page/phone.ts)
+  const phone = cl.contains("ui-next") && matchMedia("(max-width: 480px)").matches;
+  const fold = () => { const slim = phone && !ta.value.trim() && document.activeElement !== ta; $(".composer").classList.toggle("slim", slim); if (slim) ta.style.height = ""; else fit(); };
   function box() {
     const ed = $("#editor");
     if (!ed) return;
@@ -249,14 +252,15 @@
     ta.id = "first-box"; ta.rows = 1; ta.spellcheck = true; ta.setAttribute("aria-label", "Message"); ta.value = begin();
     if (same && typeof S.ph === "string") ta.placeholder = S.ph.slice(0, 200);
     ed.append(ta);
-    if (here && S.w === innerWidth) for (const [n, h] of [[ed, S.boxH], [$(".composer-wrap"), S.wrapH], [$(".composer > .row"), S.rowH]]) { const v = num(h, 0, 2000); if (v) n.style.minHeight = `${v}px`; }
-    fit();
+    if (here && S.w === innerWidth && !(phone && !ta.value.trim())) for (const [n, h] of [[ed, S.boxH], [$(".composer-wrap"), S.wrapH], [$(".composer > .row"), S.rowH]]) { const v = num(h, 0, 2000); if (v) n.style.minHeight = `${v}px`; }
+    fold();
     ed.scrollTop = ed.scrollHeight;
     $(".composer").classList.toggle("has-text", !!ta.value.trim());
     ta.addEventListener("input", () => { F.words.set(at, ta.value); F.send = null; fit(); $(".composer").classList.toggle("has-text", !!ta.value.trim()); unkept(); });
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } });
     for (const t of ["compositionstart", "compositionend"]) ta.addEventListener(t, () => { F.composing = t === "compositionstart"; });
-    if (!home && !over() && document.activeElement === document.body) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    for (const t of ["focus", "blur"]) ta.addEventListener(t, () => { if (!F.over) fold(); });
+    if (!(phone && !ta.value.trim()) && !home && !over() && document.activeElement === document.body) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   }
   // (a browser that stores nothing: said at the box as the page does, and asked before it's left; that too where the storage
   //  is full. The page's own from then on: page/drafts.ts)
@@ -304,13 +308,14 @@
     // (the chat shown already, or New chat again: on with what's typed)
     // (at Home there's no box in sight: a new chat's words wait in it all the same, out of sight till the page is there)
     const on = () => {
-      if (over() || (home && row)) return;
+      // (nor in an empty one on a phone: one row till it's tapped)
+      if (over() || (home ? row : phone && !ta.value.trim())) return;
       if (home && ta.parentElement !== root) { root.append(ta); ta.style.cssText = "position: fixed; top: 0; left: 0; width: 50%; opacity: 0; pointer-events: none; z-index: -1"; }
       ta.focus({ preventScroll: true });
     };
     if (to === at) { if (home) on(); setTimeout(on); return; }
     at = to; F.send = null;
-    ta.value = begin(); fit();
+    ta.value = begin(); fold();
     if (home) { on(); setTimeout(on); }
     else if (!over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); delete $("#who").dataset.chat; F.head = false; setTimeout(on); on(); }
   }, true);
