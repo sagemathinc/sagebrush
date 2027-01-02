@@ -15,7 +15,7 @@
 // Each item has a STAMP, which changes whenever something new comes into it (a message, its turn, the turn's end): read
 // is pinned to it, so it needs no clock, and two tabs (each applying the agent's events at its own moment) agree on it.
 // An item is READ when its last activity is at or before the chat's watermark (a time: every item up to it was read),
-// or it was opened at its current stamp, and it isn't marked unread again. STARS stay whatever comes later. (No
+// or it was opened, or its end was on the screen, at its current stamp, and it isn't marked unread again. STARS stay whatever comes later. (No
 // archive: William, Dec 20, "I basically use read/unread as my signal for what I need to read, and also star things I
 // need to come back to".)
 //
@@ -38,7 +38,7 @@ export interface ReaderState {
   v?: "turns" | "log";
   /** the watermark (ms, this browser's clock): every item whose last activity is at or before it is read */
   w?: number;
-  /** opened: item id -> its stamp when last opened (the newest kept) */
+  /** opened, or its end on the screen: item id -> its stamp then (the newest kept) */
   o?: Record<string, string>;
   /** marked unread again, oldest first */
   u?: string[];
@@ -287,6 +287,13 @@ export function isRead(it: ReaderItem, st: ReaderState | undefined): boolean {
   if (isMarkedUnread(it, st)) return false;
   return (st?.w !== undefined && it.last <= st.w) || st?.o?.[it.id] === it.stamp;
 }
+/** Whether it's counted and shown as unread: not read, and with something to read. A turn still running has none yet (its
+ *  end is what's new), nor has a message waiting for its turn; one that waits for the person has, and one they marked
+ *  unread is. */
+export const isUnread = (it: ReaderItem, st: ReaderState | undefined): boolean =>
+  isMarkedUnread(it, st) || (!isRead(it, st) && (needsYou(it) || !["running", "away", "waiting"].includes(itemState(it))));
+/** The entry whose end is the item's: its last turn's, or its message's. */
+export const endOf = (it: ReaderItem): Entry => it.turns.at(-1) ?? it.entries.findLast((e) => e.kind !== "user" || !e.marker) ?? it.entries[0];
 export const isStarred = (it: ReaderItem, st: ReaderState | undefined) => marked(it, st?.s);
 
 const cap = <T>(xs: T[], n: number) => (xs.length > n ? xs.slice(xs.length - n) : xs);
@@ -327,7 +334,7 @@ export function advance(items: ReaderItem[], st: ReaderState): ReaderState {
   return to > (st.w ?? -Infinity) && to > 0 ? { ...st, w: to } : st;
 }
 
-/** Opened: read at its current stamp (no longer marked unread), and the watermark moved over what's read:
+/** Opened, or its end seen: read at its current stamp (no longer marked unread), and the watermark moved over what's read:
  *  not where only a `part` of the chat is here, as a turn before that may be unread. */
 export function markRead(items: ReaderItem[], it: ReaderItem, st: ReaderState = {}, part = false): ReaderState {
   const next: ReaderState = { ...st, u: unmarked(it, st.u), o: withKey(st.o, it.id, it.stamp, READER_LIMITS.opened) };

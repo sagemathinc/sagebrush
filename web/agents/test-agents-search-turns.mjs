@@ -75,6 +75,8 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
+  // (a person whose window is in front)
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await send("Page.enable");
 
   /** The page opened on the chat `current`, its store holding CHATS as they are above, nothing else kept. */
@@ -529,6 +531,14 @@ try {
       got[`${over}, ${how}`] = [n, kept, await steady(() => ev(badge), (x) => x === "0")];
     }
     ok("ST-home-unread", Object.values(got).every((x) => x.join() === "1,1,0"), "a turn open behind Home or the board, marked unread elsewhere or with a new reply: unread till the chat is shown again", got);
+    // (back at a turn that was read all along, then marked unread in another tab: the mark stays, as the person's own word)
+    await open("turns"); await click('#reader-list .rl-row[data-id="u:u2"]'); await when((l) => l.turn === "u:u2"); await ev(`window.__sbChatStore.flush()`);
+    await click("#brand"); await until(`document.body.classList.contains('file-main')`);
+    await click('#threads .thread[data-thread="turns"]'); await when((l) => l.turn === "u:u2"); await sleep(400);
+    await elsewhere(`t.reader = { ...t.reader, u: ["u:u2"] }`);
+    const after = await steady(() => ev(badge), (x) => x === "1");
+    await ev(`(window.dispatchEvent(new Event("focus")), true)`); await sleep(500);
+    ok("ST-home-back", after === "1" && (await ev(badge)) === "1", "back from Home at a read turn, then marked unread in another tab: it stays so", [after, await ev(badge)]);
   }
 
   // ---- Search chats where its place is folded or away

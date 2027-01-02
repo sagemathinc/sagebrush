@@ -26,7 +26,7 @@ import { atStart, cameBack, joined, placeOf, type Came } from "../../workspace/h
 import { asKept, behind, claim, fates, keepAsked, keepFailed, keepLeft, keepStay, sentHere, shareFate, staying, writer, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { type Pressed, sign, signedBefore } from "../../workspace/hostlink/press";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
-import { dropMarks, leaveMarks, leftFiles, moveLeft, takeMarks, type LeftMarks } from "./host-reader";
+import { dropMarks, dropRecorded, leaveMarks, lastRecorded, leftFiles, moveLeft, recordMarks, takeMarks, withRecorded, type LeftMarks } from "./host-reader";
 import { byHand, forgetKept, forgetSeen, forgetSent, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_ARRANGED, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, signingOut, isHostChat, isNewHostChat, linkEpoch, newHostChat, waitApart, onceSeen } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { wordsKey } from "./global";
@@ -456,6 +456,7 @@ let out = false;
  *  so one of that name later is read afresh; and what's typed and not saved in a file beside it is kept, in Home. */
 function gone(id: string, t: Thread | undefined) {
   for (const m of [looked, arts, loads, came, arrived, waits, restored, marksKept]) m.delete(id);
+  dropRecorded(id);
   past.gone(id);
   seenIn(id);
   forgetPlace(id);
@@ -682,7 +683,7 @@ async function letGo(l: Live, ids: string[]) {
   for (const c of ids) l.doubted.delete(c);
   if (!sure.length) return;
   for (const c of sure) { movePane(c); dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
-  unpin(...sure);
+  unpin(...sure); for (const id of sure) dropRecorded(id, true);
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
 }
@@ -903,11 +904,19 @@ function keepNow() {
     if (l && k && now.has(l.record.id) && now.get(l.record.id) === l.record.paired) cache.leave(l.record.id, id, k, filesIn(l.chats.thread(id) ?? k.thread).files);
   }
 }
+/** What other pages marked in a chat, by the record of marks: here too. */
+function fromRecord(id: string, ...ts: Thread[]) {
+  const had = ts[0].reader, r = withRecorded(id, had, marksKept.get(id));
+  if (sameMarks(had, r)) return;
+  for (const t of ts) setMarks(t, r);
+  if (up && id === state.current) schedule();
+}
 async function store(l: Live, id: string) {
   const k = toKeep(l, id);
   if (!k) return;
   const t = l.chats.thread(id) ?? k.thread;
   filesLeft(l.record.id, id, t);
+  fromRecord(id, t, k.thread);
   setMarks(k.thread, takeMarks(l.record.id, id, k.thread.reader));
   const mine = k.thread.reader ?? {}, f = filesIn(t), now = await cache.put(l.record.id, id, k, marksKept.get(id) ?? {}, f.files), o = openIn(t);
   if (now) { o.kept = f.mine; if (o.left === f.left) o.left = undefined; }
@@ -916,7 +925,9 @@ async function store(l: Live, id: string) {
 /** Marked by the person: in this browser's copy at once, or with the chat if there's none yet. */
 function mark(l: Live, id: string) {
   inTurn(id, async () => {
-    const mine = l.chats.thread(id)?.reader ?? {}, now = await cache.mark(l.record.id, id, mine, marksKept.get(id) ?? {});
+    const t = l.chats.thread(id);
+    if (t) fromRecord(id, t);
+    const mine = t?.reader ?? {}, now = await cache.mark(l.record.id, id, mine, marksKept.get(id) ?? {});
     if (now) marked(l, id, mine, now); else keep(l, id);
   });
 }
@@ -924,6 +935,7 @@ function marked(l: Live, id: string, mine: ReaderState, now: ReaderState | null)
   const t = l.chats.thread(id);
   if (!now || !t || live.get(l.record.id) !== l) return;
   marksKept.set(id, now);
+  now = recordMarks(id, now);
   // (what another tab marked: here too)
   const r = mergeReader(mine, t.reader ?? {}, now);
   if (sameMarks(r, t.reader)) return;
@@ -934,7 +946,7 @@ function marked(l: Live, id: string, mine: ReaderState, now: ReaderState | null)
 function keepMarks() {
   const now = new Map(hostRecords().map((r) => [r.id, r.paired])), left: LeftMarks[] = [];
   for (const [host, l] of live) if (now.has(host) && now.get(host) === l.record.paired) for (const id of l.chats.opened()) {
-    const mine = l.chats.thread(id)?.reader ?? {}, base = marksKept.get(id) ?? {};
+    const mine = l.chats.thread(id)?.reader ?? {}, base = marksKept.get(id) ?? lastRecorded(id) ?? {};
     const t = l.chats.thread(id), f = t && toKeep(l, id) ? filesIn(t) : null, files = f && (f.left || f.mine !== (openIn(t!).kept ?? "[]")) ? f.files : undefined;
     if (files || !sameMarks(mine, base)) left.push({ host, chat: id, page, base, mine, ...(files ? { files } : {}) });
   }
@@ -1109,6 +1121,8 @@ async function loadIt(l: Live, id: string) {
       placed(l, k.thread);
       const late = !!l.chats.lastOf(id);
       marksKept.set(id, k.thread.reader ?? {});
+      // (the record by chat, where it has the chat, is the later of the two)
+      fromRecord(id, k.thread);
       // (what a page that went had opened or closed meanwhile, too)
       const left = leftFiles(l.record.id, id), files = left ? merge(left, k.files) : k.files;
       if (left) Object.assign(k.thread, filesBy(k.thread, files));
@@ -1132,6 +1146,7 @@ async function loadIt(l: Live, id: string) {
   const t = await l.chats.open(id);
   // (this browser had no copy of it)
   if (filesLeft(l.record.id, id, t)) keep(l, id);
+  fromRecord(id, t);
   setMarks(t, takeMarks(l.record.id, id, t.reader));
   if (up && id === state.current) { renderAll(); if (!past.thread()) placeCame(id); }
 }
@@ -2330,7 +2345,7 @@ const hostAgents: import("./state").HostAgents = {
       try {
         const e = await l.chats.remove(id);
         if (e) { toast(e, 4000); if (was) renderAll(); return; } // (still there: its files opened again)
-        cache.drop(l.record.id, id); movePane(id); takeMarks(l.record.id, id, undefined); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
+        cache.drop(l.record.id, id); movePane(id); takeMarks(l.record.id, id, undefined); dropRecorded(id, true); looked.delete(id); dropDraft(id); forgetAnswers(id, true); unpin(id);
         if (state.current === id) goOn(id); else redraw();
         void coordinatorAfter(id, null).then((x) => { if (x.said) toast(x.said, 6000); });
       } finally { deleting.delete(id); }

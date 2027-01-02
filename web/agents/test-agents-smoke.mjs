@@ -7,7 +7,7 @@
 // N1 (Home and the places): the next UI opens on Home; the address follows the place, with Back and Forward; Home's
 // files at full width with their own tabs; the chat's ✕ and "☰ Artifacts (n)"; the agent chooser's Open model card.
 // N5 (the next UI): find in this chat (Ctrl+F: its count, ↑↓, Aa, whole words, highlights), Search chats (Ctrl+Shift+F:
-// a result opens its chat at the hit), and the Turns view (a new turn unread, Mark all read, Mark unread, High only, its
+// a result opens its chat at the hit), and the Turns view (a turn seen in the chat read there too, Mark all read, Mark unread, High only, its
 // state kept over a reload); the classic page has none of them.
 // N1b (the next UI's shell as the prototype's): ☰ Artifacts (n) follows a file opened from the Files tree; a chat's ⋯ on
 // hover and focus (every row on a touch screen); the place menu's "3D view"; Stop says "Stop"; a newer build said by the
@@ -183,7 +183,9 @@ try {
     await key("Escape", "Escape", 27);
     ok("SM-next-search-closed", await ev(`document.querySelector('.sb-cs').hidden && !document.getElementById('threads').hidden && document.querySelector('.sb-find').hidden`), "…closed: the chat list back");
 
-    // (the Turns view: a chat read in Turns for the first time starts read; a turn after that is unread until opened)
+    // (the Turns view: a chat read in Turns for the first time starts read; a turn after that is unread until its end was
+    //  seen, in the chat or here: test-agents-turns-read.mjs)
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     const rd = () => ev(`(() => { const L = document.getElementById('reader-list'); return { list: document.body.classList.contains('reader-list'), item: document.body.classList.contains('reader-item'), rows: L.querySelectorAll('.rl-row').length, unread: L.querySelectorAll('.rl-row.unread').length, count: L.querySelector('.rl-count').textContent, un: L.querySelector('.rl-unread').textContent, allDisabled: L.querySelector('.rl-allread').disabled, badge: document.querySelector('.rd-toggle .rd-n').hidden ? '' : document.querySelector('.rd-toggle .rd-n').textContent, logShown: getComputedStyle(document.getElementById('log')).display !== 'none', pressed: document.querySelector('.rd-toggle [data-view=turns]').getAttribute('aria-pressed') }; })()`);
     await click(".rd-toggle [data-view=turns]");
     await sleep(150);
@@ -191,12 +193,19 @@ try {
     ok("SM-next-turns", r1.list && r1.rows === 1 && r1.count === "1 turn" && r1.unread === 0 && r1.un === "No unread" && r1.allDisabled && !r1.logShown && r1.pressed === "true", "Turns: one row per turn, the log hidden; a chat first shown in Turns starts read", r1);
     await click(".rd-toggle [data-view=log]");
     await say("What can you do?", `document.querySelector('#stop').hidden && document.querySelectorAll('#log .turn').length >= 2`);
+    await until(`document.querySelector('.rd-toggle .rd-n').hidden`, 3000).catch(notYet);
     const r2 = await rd();
-    ok("SM-next-turns-badge", r2.badge === "1" && !r2.list && r2.logShown, "back in the chat, a new turn: the Turns button says 1 unread", r2);
+    ok("SM-next-turns-badge", r2.badge === "" && !r2.list && r2.logShown, "back in the chat, a new turn seen to its end there: the Turns button counts none unread", r2);
     await click(".rd-toggle [data-view=turns]");
     await sleep(150);
+    const r3a = await rd();
+    ok("SM-next-turns-seen", r3a.rows === 2 && r3a.unread === 0 && r3a.un === "No unread", "…nor does Turns", r3a);
+    await click("#reader-list .rl-row[data-k='1']");
+    await sleep(150);
+    await click("#reader-bar .rb-mark");
+    await sleep(150);
     const r3 = await rd();
-    ok("SM-next-turns-unread", r3.rows === 2 && r3.unread === 1 && r3.un === "1 unread" && !r3.allDisabled, "…in Turns: the new turn unread (bold, counted)", r3);
+    ok("SM-next-turns-unread", r3.rows === 2 && r3.unread === 1 && r3.un === "1 unread" && r3.badge === "1" && !r3.allDisabled, "…marked unread: bold, and counted", r3);
     await click("#reader-list .rl-allread");
     await sleep(100);
     const r4 = await rd();

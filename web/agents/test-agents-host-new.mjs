@@ -95,6 +95,8 @@ try {
       throw new Error("no copy of the tab");
     };
     await send("Runtime.enable"); await send("Page.enable"); await plainBox(send); await send("Inspector.enable");
+    // (each tab in turn has a person at it: its window is in front)
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
     tabs.add(T);
     return T;
