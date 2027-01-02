@@ -59,6 +59,12 @@ export interface TreeHooks {
   trashing?(items: TreeAddr[], work: Promise<void>): void;
   /** After each successful move to Trash, including a partially successful selection. */
   trashed?(at: TreeAddr): void;
+  /** files dragged from the tree (null: that drag is over), for the page's own places that take one */
+  carries?(files: TreeAddr[] | null): void;
+  /** what letting go here would do, said beside the pointer */
+  dragSays?(e: DragEvent, text: string): void;
+  /** a file opened beside an agent the person picks */
+  beside?(a: TreeAddr): void;
   /** something said for a moment; answers whether that very notice is still there (not closed, replaced or over) */
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): () => boolean;
   copyText(text: string): void;
@@ -1973,7 +1979,7 @@ export function createFiles(page: TreeHooks) {
     const nb3d = v3 && isFile && /\.ipynb$/i.test(r.path), dir3d = v3 && (r.kind === "dir" || r.kind === "place") && !!r.path;
     hooks.warm?.();
     popMenu(x, y, [
-      ...(isFile ? [["Open", () => openFile(r, { pin: true }), "Enter"] as Item, ...(nb3d ? [["View in 3D", () => v3!(addrOf(r), "notebook"), "", false, "", "This notebook as a space in 3D: its cells laid out by what each one reads from another"] as Item] : []), null] : []),
+      ...(isFile ? [["Open", () => openFile(r, { pin: true }), "Enter"] as Item, ...(nb3d ? [["View in 3D", () => v3!(addrOf(r), "notebook"), "", false, "", "This notebook as a space in 3D: its cells laid out by what each one reads from another"] as Item] : []), ...(hooks.beside ? [["Open beside an agent…", () => { elOf(r.key)?.focus({ preventScroll: true }); hooks.beside!(addrOf(r)); }] as Item] : []), null] : []),
       ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
       ...newItems(r),
       ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
@@ -2311,13 +2317,15 @@ export function createFiles(page: TreeHooks) {
       if (!sel.length) return e.preventDefault();
       dragging = sel.map(itemOf);
       dragKeys.clear(); for (const x of sel) dragKeys.add(x.key);
+      const files = sel.filter((x) => x.kind !== "dir").map(addrOf);
+      hooks.carries?.(files.length ? files : null);
       e.dataTransfer.effectAllowed = "copyMove";
       e.dataTransfer.setData(DND, JSON.stringify({ mark: (myMark = dragMark()), items: dragging }));
       e.dataTransfer.setData("text/plain", dragging.map((x) => shownAddress({ place: x.place, path: x.path })).join("\n"));
       for (const x of sel) elOf(x.key)?.classList.add("dragging");
     });
     // (its mark gone with it: at once if it went nowhere; dropped, perhaps in another tab that hasn't got to it yet, soon)
-    root.addEventListener("dragend", (e) => { dragging = null; const m = myMark; if (e.dataTransfer?.dropEffect === "none") takeDragMark(m); else setTimeout(() => takeDragMark(m), 5000); clearDrop(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); if (dragKeys.size) { dragKeys.clear(); paint(); } });
+    root.addEventListener("dragend", (e) => { dragging = null; hooks.carries?.(null); const m = myMark; if (e.dataTransfer?.dropEffect === "none") takeDragMark(m); else setTimeout(() => takeDragMark(m), 5000); clearDrop(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); if (dragKeys.size) { dragKeys.clear(); paint(); } });
     root.addEventListener("dragover", (e) => {
       const dt = e.dataTransfer;
       if (!dt) return;
@@ -2328,6 +2336,7 @@ export function createFiles(page: TreeHooks) {
       e.preventDefault();
       dt.dropEffect = outside || e.ctrlKey || e.altKey ? "copy" : "move";
       lightDrop(d);
+      if (mine && placeOf(d.row.place)?.pl.writable !== false) { const dir = dirOf(d.row); hooks.dragSays?.(e, `${dt.dropEffect === "copy" ? "Copy" : "Move"} to ${dir === "/" ? labelOf(d.row.place) : baseOf(dir)}`); }
     });
     // (dragging near the list's top or bottom edge, or past it, scrolls the list, as file managers do (William, Dec 19: a
     //  file dragged up from far down the list couldn't reach Cloud at the top). Faster the closer to (or further past) the
@@ -2460,6 +2469,8 @@ export function createFiles(page: TreeHooks) {
 
   return {
     mount, refresh, placeOf, placeNames, search, download,
+    /** a file opened as a double click on its row opens it (its row needn't be there) */
+    openFile: (a: TreeAddr) => openFile(rowOf(k(a.place, a.path)) ?? { key: k(a.place, a.path), ...a, kind: "file", depth: 0, name: baseOf(a.path), off: false }, { pin: true }),
     /** A notice at the top of Files (null: none) */
     notice(n: HTMLElement | null) { noticeSlot.replaceChildren(...(n ? [n] : [])); },
     /** Files and folders copied into a place's folder (made if it isn't there), by reading and writing: how many. */

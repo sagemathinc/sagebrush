@@ -99,6 +99,13 @@
   #threads .drop-line { position: absolute; left: 2px; right: 2px; z-index: 2; height: 3px; margin-top: -1.5px; border-radius: 2px; pointer-events: none; background: var(--accent2, #1a73e8); }
   #threads .drop-here::after { content: attr(data-says); position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 6px; background: var(--accent2, #1a73e8); color: light-dark(#fff, #10140f); font-size: 12px; font-weight: 600; white-space: nowrap; }
   dialog.project-dlg > input { box-sizing: border-box; width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; } dialog.project-dlg > input:focus-visible { outline: 2px solid var(--accent2); outline-offset: -1px; }
+  /* (a file dragged over an agent; what letting go does, beside the pointer, here and over Files; page/drop-file.ts) */
+  #threads :is(.trow, .asks-row).file-over { box-shadow: inset 0 0 0 2px var(--accent2); background: color-mix(in srgb, var(--accent2) 14%, transparent); } #threads .trow.file-over .thread { background: none; }
+  .drag-says { position: fixed; left: 0; top: 0; z-index: 70; box-sizing: border-box; max-width: min(320px, 100vw - 12px); padding: 4px 10px; border-radius: 7px; background: var(--accent2); color: var(--on-accent); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; }
+  .beside-agents { height: min(320px, 45vh); overflow-y: auto; margin: 8px 0; display: flex; flex-direction: column; gap: 2px; } .beside-agents p { color: var(--muted); }
+  .beside-agents button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex: none; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; padding: 8px 10px; cursor: pointer; }
+  .beside-agents button > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .beside-agents small { flex: 0 1 auto; color: var(--muted); font-size: 12.5px; }
+  .beside-agents button:hover { background: var(--side); } .beside-agents button[aria-selected="true"] { background: light-dark(#e2ded2, #303431); }
   #threads .thost .thost-name { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 3px 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #threads .thost .thost-name:hover { color: var(--ink); }
   #threads .thost .conn { display: inline-block; vertical-align: middle; margin-right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); box-sizing: border-box; }
@@ -806,6 +813,9 @@
   .tab-x { border: 0; background: none; cursor: pointer; padding: 2px 6px; margin-left: -6px; border-radius: 5px; color: var(--muted); font-size: 15px; line-height: 1; visibility: hidden; }
   .tab-wrap:hover .tab-x, .tab-wrap.on .tab-x, .tab-wrap:focus-within .tab-x { visibility: visible; }
   .tab-x:hover { background: var(--side); color: inherit; }
+  /* (the keyboard on a tab: the frame goes round the whole of it, its × too, within its own room) */
+  .tab-wrap .tab:focus-visible { outline: none; } .tab-wrap:has(> .tab:focus-visible) { outline: 2px solid var(--accent2); outline-offset: -2px; }
+  .tab-x:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
   dialog.arts-dlg { border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; width: min(520px, 92vw); }
   dialog.arts-dlg h3 { margin: 0 0 8px; font-size: 16px; }
   dialog.arts-dlg .arts-list { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow-y: auto; }
