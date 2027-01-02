@@ -50,17 +50,18 @@ import { estimatedOpen, keepOpenPrices, openPriceIn, openPriceOf, type OpenPrice
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { allowTraining, everyKey, forgetTraining, keepKey, keepTraining, maySendTraining, mayTrain, offered, onKept, recordWriter, sender, takesKey, theirKey, toAskTraining, writersOf, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
+import { dollarsOf } from "../../workspace/agent-chat/turn-cost";
 import { drawLine, leftWords, lineOf, lineWarnings, note, row, settingsDialog, STEPS_NOTE, TEMPERATURE_NOTE, tick, type Section } from "./settings";
 
-/** The step cap: a chat that never chose one gets DEFAULT_STEPS (50 since Dec 20; was 12: a chat that chose 12 or 40
- *  keeps it); 0 is unlimited (William, Dec 20: "it's my money, and i'm running this in my browser watching it"): until
- *  the model answers, the person presses Stop, or the key's limit is reached; never the default. */
-export const DEFAULT_STEPS = 50, UNLIMITED = 0;
+/** The step cap; 0 is unlimited: until the model answers, the person presses Stop, or the key's limit is reached. A chat
+ *  that never chose one has none; on this browser's GPU, LOCAL_STEPS: a small model wanders more, and no key's limit ends it. */
+export const UNLIMITED = 0, LOCAL_STEPS = 50;
+const stepsOf = (m: Pick<OpenModel, "maxSteps" | "provider">) => m.maxSteps ?? (m.provider === "webllm" ? LOCAL_STEPS : UNLIMITED);
 /** A step's reply at most, on this browser's GPU (its output is the slow part: a few tokens a second on a laptop). */
 export const LOCAL_MAX_TOKENS = 512;
 /** The longest reply asked for: the model's own (OpenRouter's catalogue), up to ROOM_MOST. */
 const roomOf = (m: OpenModel) => m.maxTokens ?? (m.provider === "webllm" ? LOCAL_MAX_TOKENS : Math.min(ROOM_MOST, m.caps?.room ?? (m.provider === "openrouter" ? ROOM : ROOM_OWN)));
-export const stepCap = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? Infinity : m.maxSteps ?? DEFAULT_STEPS);
+export const stepCap = (m: Pick<OpenModel, "maxSteps" | "provider">) => stepsOf(m) || Infinity;
 /** Web search for new chats: on unless the person last turned it off (William, Dec 20: "YES" on by default, "a
  *  checkbox so the user can turn it off, either to save money or for privacy or benchmarking"). */
 const WEB_PREF = "sb-open-model-web";
@@ -86,7 +87,7 @@ export function webRow(w: WebUse): { summary: string; body: string } {
   const body = [...w.sources.map((x) => `${x.title ? `${x.title} — ` : ""}${x.url}`), ...(w.cost !== null ? [`(this request: $${w.cost.toFixed(4)}, searches and tokens; about $0.007 a search)`] : [])].join("\n");
   return { summary, body: body || "(no pages listed)" };
 }
-export const stepsWords = (m: Pick<OpenModel, "maxSteps">) => (m.maxSteps === UNLIMITED ? "∞ steps" : `${stepCap(m)} steps`);
+export const stepsWords = (m: Pick<OpenModel, "maxSteps" | "provider">) => (stepsOf(m) ? `${stepsOf(m)} steps` : "∞ steps");
 /** A catalogue name without its maker ("Qwen: Qwen3.5-9B" is "Qwen3.5-9B") and without "(free)" (the label says it). */
 export const shortName = (name: string, id: string) => (name.replace(/^[^:]{1,40}:\s*/, "").replace(/\s*\(free\)\s*$/i, "").trim() || id.split("/").pop() || id).slice(0, 60);
 /** Who the model is, in one line, before its system prompt. */
@@ -679,7 +680,10 @@ export function openModels(d: OMDeps) {
         emit({ type: "tool_call_finished", call: id, status: "ok", duration_ms: 0, body: r.body.slice(0, 8000) });
       };
       spec.onWeb = onWeb; spec.onHold = (on) => setPhase(on ? "credit" : "waiting");
-      const sum = new UseSum();
+      const sum = new UseSum(), dollars = dollarsOf();
+      // (what the dollar lines go by: all that was said to be charged, also where a request came without its cost; the turn's
+      //  own total says none then)
+      let charged = 0, unsaid = false;
       let answered = false, runs = 0;
       // (the model's text, streamed as it comes: a message per model turn)
       const streamed = new Set<string>();
@@ -709,6 +713,12 @@ export function openModels(d: OMDeps) {
       const askRepeat = async (tool: string, times: number) => {
         const go = await ask(`repeat-${++asks}`, `The agent seems stuck repeating ${tool}`, `It made the same ${tool} call, with the same arguments, ${times} times in a row.`, { buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
         if (!go) { repeatStop = tool; ac.abort(); }
+        return go;
+      };
+      // (…and the same few calls over and over, each with the same result)
+      const askCircle = async (tools: string[], times: number) => {
+        const what = [...new Set(tools)].join(", "), go = await ask(`repeat-${++asks}`, "The agent seems to go in circles", `It made the same ${tools.length} calls (${what}) ${times} times over, with the same results each time. It may be waiting for something.`, { buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
+        if (!go) { repeatStop = what; ac.abort(); }
         return go;
       };
       const cloudOn = withTools && canAsk() && !!d.files?.cloud?.();
@@ -811,6 +821,9 @@ export function openModels(d: OMDeps) {
           specs: files ? (eyes() ? withEyes : (x: ToolSpec[]) => x)((cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN.filter((t) => !noBoards || !t.name.startsWith("whiteboard_")) : OM_TOOLS)) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
+            // (at each full dollar a line, with Stop beside it (view.ts))
+            const line = dollars(charged, unsaid);
+            if (line) { emit({ type: "message_revised", message: line.id, revision: 1 }); emit({ type: "text_delta", message: line.id, revision: 1, text: line.text }); }
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
             const w = toolRow(s.tool, s.args);
             // (a Python call's code goes with its row: shown above its output when the row is opened)
@@ -818,11 +831,11 @@ export function openModels(d: OMDeps) {
             emit({ type: "tool_call_started", call: id, tool: s.tool, name: w.name, summary: w.summary, ...(code ? { input: code } : {}) });
           },
           steer: added, onText: stream, onThink: think,
-          onUse: (u) => sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)),
+          onUse: (u) => { if (u.cost_usd === undefined) unsaid = true; else charged += u.cost_usd; sum.add({ model: m.model, from: local ? "browser" : m.provider === "openrouter" ? "openrouter" : "own", ...u }, u.input_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0)); },
           onPhase: setPhase, onDelta: (n: number) => { chars += n; },
           // (a streamed model's speeds from its timing; this browser's come from its own figures, above)
           ...(local ? {} : { onSpeed: (x: { input: number; output: number; prefillMs: number; decodeMs: number }) => addSpeed(x.input, x.prefillMs, x.output, x.decodeMs > 50 ? x.decodeMs : 0) }),
-          ...(stepCap(m) === Infinity ? { onRepeat: askRepeat } : {}),
+          ...(stepCap(m) === Infinity ? { onRepeat: askRepeat, onCircle: askCircle } : {}),
           onRetract: (turn: number) => { const id = `p${runs}-${turn}`; texts.delete(id); if (streamed.has(id)) emit({ type: "message_revised", message: id, revision: 2 }); },
           onStep: (s: Step) => {
             const rid = rowOf.get(s);
@@ -1001,7 +1014,7 @@ export function openModels(d: OMDeps) {
     const tempNow = (of: OpenModel) => String(temperatureOf(of) ?? "");
     const temp = sel("om-temp", "Temperature", [...(levels.some((l) => l !== "none") ? [["", "The model's own"] as [string, string]] : []), ["0", "0"], ["0.3", "0.3"], ["0.7", "0.7"], ["1", "1"]], tempNow(m), (m, v) => { if (v) m.temperature = Number(v); else delete m.temperature; temp.value = tempNow(m); });
     const stepOpts: [string, string][] = [["6", "6"], ["12", "12"], ["24", "24"], ["40", "40"], ["50", "50"], ["100", "100"], [String(UNLIMITED), "Unlimited"]];
-    const cur = String(m.maxSteps === UNLIMITED ? UNLIMITED : stepCap(m));
+    const cur = String(stepsOf(m));
     if (!stepOpts.some(([v]) => v === cur)) stepOpts.splice(-1, 0, [cur, cur]);
     const steps = sel("om-steps", "Steps", stepOpts, cur, (m, v) => (m.maxSteps = Number(v)));
     const chg = Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Change…", title: "Choose another open model for this chat" });

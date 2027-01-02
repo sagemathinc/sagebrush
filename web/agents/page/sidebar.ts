@@ -475,10 +475,11 @@ export function renderSidebar() {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") + (h.linked ? "" : " off") });
       b.dataset.asks = c.id;
       const more = Math.max(0, c.questions.length - 1), sub = Object.assign(document.createElement("small"), {});
-      // (who asks, before what may be cut)
-      sub.append(`${c.handle && nameNews(c.title, c.handle, !!c.tags?.length) ? `@${c.handle}` : c.title} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · `, agoNode(q.at), more ? ` · ${more} more` : "");
+      // (who asks, before what may be cut: the chat's title and its agent's name)
+      const at = c.handle && nameNews(c.title, c.handle, !!c.tags?.length) ? ` (@${c.handle})` : "", who = c.title + at;
+      sub.append(Object.assign(document.createElement("span"), { className: "asks-who", textContent: at && c.title.length > 24 ? `${c.title.slice(0, 23).trimEnd()}…${at}` : who }), ` · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · `, agoNode(q.at), more ? ` · ${more} more` : "");
       b.append(Object.assign(document.createElement("span"), { textContent: q.text }), sub);
-      b.title = `${q.text}\n${c.title}, on ${h.name}${h.linked ? "" : `. You can ${c.questions.length ? "answer" : "go on with it"} when ${h.name} is back.`}`;
+      b.title = `${q.text}\n${who}, on ${h.name}${h.linked ? "" : `. You can ${c.questions.length ? "answer" : "go on with it"} when ${h.name} is back.`}`;
       b.onclick = () => (q.id ? hostAgents!.answer(c.id, q.id) : hostAgents!.open(c.id));
       list.append(b);
     }

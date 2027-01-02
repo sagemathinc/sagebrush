@@ -769,13 +769,16 @@ try {
     ...["Compare $(x+1)**2$ with $2**x$?", "Is (x+1)**2 larger than 2**x?", "Is (x+1)**n larger than n**x?", "Is a[0]**2 or (b)**(n-1) or 2.5**x?", "Is **x**2 + 2**y large?", "Is 2**-n more than n**(1/2)?"].map((x) => [x, x]),
     ["Is **the 2**x table** the one?", "Is the 2**x table the one?"], ["Pick **2** or **a**?", "Pick 2 or a?"], ["Use **f(x)** or **a[0]**, **Option A**?", "Use f(x) or a[0], Option A?"],
     // (a formula whole; dollars that aren't one)
-    ...["Use $\\text{train\\_loss}$?", "Is $a**b$ or $$c**d$$ meant?", "Keep __变量__ and __init__?", "Use [__old](a) or [new__](b)?", "Is \\$5 or \\[a\\] fine?"].map((x) => [x, x]),
-    ["Pay $5 for **this** or $10?", "Pay $5 for this or $10?"], ["Set $HOME or `$PATH` to **a**?", "Set $HOME or $PATH to a?"], ["See **[the __old__ file](a)** and [**b**](c)?", "See [the __old__ file](a) and [b](c)?"], ["Is **a [b** c] it?", "Is a [b c] it?"]];
+    ...["Use $\\text{train\\_loss}$?", "Is $a**b$ or $$c**d$$ meant?", "Keep __变量__ and __init__?", "Is \\$5 or \\[a\\] fine?"].map((x) => [x, x]),
+    ["Pay $5 for **this** or $10?", "Pay $5 for this or $10?"], ["Set $HOME or `$PATH` to **a**?", "Set $HOME or $PATH to a?"], ["See **[the __old__ file](a)** and [**b**](c)?", "See the __old__ file and b?"], ["Is **a [b** c] it?", "Is a [b c] it?"],
+    // (a link is its words, and what is open in it stays in it; one cut off too; code that looks like one is code)
+    ["Use [__old](a) or [new__](b)?", "Use __old or new__?"], ["Edit [__init__.py](/src/__init__.py) or [my_old_file.py](a__b)?", "Edit __init__.py or my_old_file.py?"], ["Read [the **new** plan](/w/plan.md) and [`a_b`](x) now", "Read the new plan and a_b now"],
+    ["Is [plan.md](/work/a very long na", "Is plan.md"], ["Is `[a](b)` or \\[a](b) or [](b) or [a] (b) one?", "Is [a](b) or \\[a](b) or [](b) or [a] (b) one?"], ["Is [a [b](c) right?", "Is [a b right?"], ["Is **[a](b** c) or** it?", "Is a or it?"]];
   for (const [text, want] of short) ok(inShort({ text }) === want, `in short: ${want}`, inShort({ text }));
   ok(inShort({ text: "which?", title: "The **name**" }) === "The name: which?", "…its title too", inShort({ text: "which?", title: "The **name**" }));
   ok(inShort({ text: "once**?", title: "**Retry" }) === "**Retry: once**?", "…a sign in the title and one in the question aren't a pair", inShort({ text: "once**?", title: "**Retry" }));
   ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
-  const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
+  const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a ", "[a](", "[a]( ", "[a](b) ", "[ ](", "](", "[a [", "[**a](b"]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
   ok(took < 4000, "…a very long one without a wait that grows with its square", took);
 
   // ---- the agents' names, and what they're in: said by the list, or (a host whose list doesn't) asked for beside it
