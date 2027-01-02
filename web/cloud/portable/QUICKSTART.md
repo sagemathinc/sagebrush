@@ -69,7 +69,7 @@ these two lines in `/etc/hosts` first (edit it with `sudo`):
 127.0.0.1 files.localhost
 ```
 
-To add people, open <http://site.localhost:8787/site-admin/accounts>. Each new account gets a one-time password,
+To add people, open <http://site.localhost:8787/site-admin/accounts>. Each change there asks for your own password. Each new account gets a one-time password,
 shown to you once.
 
 ## Let people sign up

@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { migrate, ownMigrations, type Migration } from "../migrate";
 import { bootstrap, byEmail, commitForcedChange, CORE_LOCAL, insertAccount, insertSession, issuePending, livePending, liveSession, nowS, PENDING_MAX, PENDING_PER_ACCOUNT, sha256Hex, SESSION_IDLE_S, SESSIONS_MAX, touchSession } from "../auth/store";
 import { change, enable, finish, lock, OpRefused, promote, reconcile, resumeAll, setLimit } from "../auth/machine";
-import { blocked, fail, Gate, GLOBAL_FAILS, MAX_ROWS, succeeded } from "../auth/limits";
+import { blocked, EMAIL_FAILS, fail, Gate, GLOBAL_FAILS, MAX_ROWS, succeeded } from "../auth/limits";
 import { makeOtp, makeVerifier, normalizeOtp, SCRYPT_GATE, verify } from "../auth/password";
 import { handleAuth, type AuthDeps } from "../auth/http";
 import { FRESH_MS, freshCovers } from "../../auth/fresh";
@@ -67,7 +67,7 @@ const adminSess = insertSession(db, admin.account_id)!;
   touchSession(db, s1.token);
   ok(!freshCovers(at(s1.token).reauth_ms), "\u2026and only then: using it doesn't confirm it again");
 }
-const web = { kind: "web" as const, account: admin.account_id, session: sha256Hex(adminSess.token) };
+const web = { kind: "web" as const, account: admin.account_id, session: sha256Hex(adminSess.token), password: true };
 
 // ---- a revoke that fails: locked, closed, nothing irreversible; resumed later
 lock(db, userId, "reset", web);
@@ -108,7 +108,7 @@ ok(db.query("SELECT COUNT(*) AS n FROM sessions WHERE account_id = ?").get(userI
 const other = insertAccount(db, { email: "other@example.org", role: "admin", actor: "test", v });
 db.query("UPDATE selfhost_accounts SET must_change = 0 WHERE account_id = ?").run(other);
 const otherSess = insertSession(db, other)!;
-const web2 = { kind: "web" as const, account: other, session: sha256Hex(otherSess.token) };
+const web2 = { kind: "web" as const, account: other, session: sha256Hex(otherSess.token), password: true };
 lock(db, other, "demote", web);
 await finish(db, other, async () => {});
 ok(refused(() => lock(db, userId, "disable", web2)), "a demoted admin's own session (gone with the demotion) can't act");
@@ -329,17 +329,17 @@ for (const [what, set, clear] of [
     const sess = insertSession(db, adm)!;
     const h = sha256Hex(sess.token);
     db.query(sql).run(h);
-    const actor = { kind: "web" as const, account: adm, session: h };
+    const actor = { kind: "web" as const, account: adm, session: h, password: true };
     ok(liveSession(db, sess.token) === null, `${what}: not a live session`);
     ok(refused(() => lock(db, target, "demote", actor)) && refused(() => enable(db, target, actor)) && refused(() => promote(db, target, actor)) && refused(() => setLimit(db, target, 10, 1, actor)), `${what}: lock, enable, promote and set-limit refused`);
-    const r = await postTo(deps(), "/site-admin/accounts", { email: `made-${what.length}@example.org`, action: "create" }, `__Host-sb_session=${sess.token}`);
+    const r = await postTo(deps(), "/site-admin/accounts", { email: `made-${what.length}@example.org`, action: "create", password: ADM }, `__Host-sb_session=${sess.token}`);
     ok(r.status === 303 && !byEmail(db, `made-${what.length}@example.org`), `${what}: the admin page refuses, and creates nothing`);
     db.query("DELETE FROM sessions WHERE token_hash = ?").run(h);
   }
   // (and checked again after scrypt, inside the create's own transaction: the session ends while its verifier is made)
   const sess = insertSession(db, adm)!;
   const g = new HoldGate();
-  const create = postTo(deps({ gate: g }), "/site-admin/accounts", { email: "late-create@example.org", action: "create" }, `__Host-sb_session=${sess.token}`);
+  const create = postTo(deps({ gate: g }), "/site-admin/accounts", { email: "late-create@example.org", action: "create", password: ADM }, `__Host-sb_session=${sess.token}`);
   ok(await computedIn(g), "(the derivation ran through the gate)");
   db.query("UPDATE sessions SET abs_expires = ? WHERE token_hash = ?").run(nowS() - 1, sha256Hex(sess.token));
   g.go();
@@ -451,11 +451,11 @@ for (const [what, set, clear] of [
   })) as typeof SCRYPT_GATE.run;
   const [a, b, c] = await Promise.all([
     postTo(deps(), "/auth/login", { email: "sim@example.org", password: PWS }),
-    postTo(deps(), "/site-admin/accounts", { email: "simnew@example.org", action: "create" }, `__Host-sb_session=${adm.token}`),
+    postTo(deps(), "/site-admin/accounts", { email: "simnew@example.org", action: "create", password: "sim admin password!!" }, `__Host-sb_session=${adm.token}`),
     runCommand(db, noRevoke, { op: "reset", email: "simreset@example.org" }, "builtin"),
   ]);
   ok(a.status === 303 && /One-time password/.test(await b.text()) && c.ok && typeof (c as { otp?: string }).otp === "string", "a sign-in, an admin's create and the host's reset at once: all done");
-  ok(calls === 3 && peak === 1, `…through the one gate, one derivation at a time (${calls} derivations, peak ${peak})`);
+  ok(calls === 4 && peak === 1, `…through the one gate, one derivation at a time (${calls} derivations, peak ${peak})`);
   ok(byEmail(db, "simreset@example.org")!.must_change && !!victim, "the reset's account must change its password");
   SCRYPT_GATE.run = orig;
   // (busy is a deterministic answer: the gate full, every path refuses before computing)
@@ -463,7 +463,7 @@ for (const [what, set, clear] of [
   const hold = new Promise<void>((r) => (release = r));
   const holders = Array.from({ length: 1 + SCRYPT_GATE.queue }, () => SCRYPT_GATE.run(() => hold));
   const busyLogin = await postTo(deps(), "/auth/login", { email: "sim@example.org", password: PWS });
-  const busyCreate = await postTo(deps(), "/site-admin/accounts", { email: "busy@example.org", action: "create" }, `__Host-sb_session=${adm.token}`);
+  const busyCreate = await postTo(deps(), "/site-admin/accounts", { email: "busy@example.org", action: "create", password: "sim admin password!!" }, `__Host-sb_session=${adm.token}`);
   const busyCtl = await runCommand(db, noRevoke, { op: "create", email: "busy2@example.org" }, "builtin");
   const busyReset = await runCommand(db, noRevoke, { op: "reset", email: "sim@example.org" }, "builtin");
   ok(busyLogin.status === 429 && /busy/.test(await busyLogin.text()), "gate full: a sign-in is answered busy (429)");
@@ -474,6 +474,68 @@ for (const [what, set, clear] of [
   await Promise.all(holders);
   const again2 = await runCommand(db, noRevoke, { op: "reset", email: "sim@example.org" }, "builtin");
   ok(again2.ok && byEmail(db, "sim@example.org")!.status === "active", "the same reset again, the gate free: finished");
+}
+
+// ---- a change on the admin page takes the admin's own password, each time; the host's commands don't
+{
+  db.query("DELETE FROM selfhost_failures").run();
+  const PW = "confirming admin password!!";
+  const id = await withPassword("pw-confirm@example.org", PW, "admin");
+  await withPassword("pw-second@example.org", "second admin password!!", "admin");
+  await withPassword("pw-plain@example.org", "plain user password!!");
+  await withPassword("pw-off@example.org", "off user password!!");
+  await change(db, byEmail(db, "pw-off@example.org")!.account_id, "disable", host, noRevoke);
+  const sess = insertSession(db, id)!, cookie = `__Host-sb_session=${sess.token}`;
+  const d = deps({ addr: () => "192.0.2.90" });
+  const all = () => JSON.stringify([db.query("SELECT * FROM selfhost_accounts ORDER BY email_canon").all(), db.query("SELECT * FROM account_limits ORDER BY account_id").all(), db.query("SELECT token_hash FROM sessions ORDER BY token_hash").all()]);
+  const ask = async (email: string, action: string, password?: string) => await (await postTo(d, "/site-admin/accounts", { email, action, storage: "100", max_file: "10", ...(password === undefined ? {} : { password }) }, cookie)).text();
+  const actions = [["pw-new@example.org", "create"], ["pw-new@example.org", "create-admin"], ["pw-plain@example.org", "reset"], ["pw-plain@example.org", "disable"], ["pw-off@example.org", "enable"], ["pw-plain@example.org", "promote"], ["pw-second@example.org", "demote"], ["pw-plain@example.org", "set-limit"]];
+  const before = all();
+  for (const [email, action] of actions) {
+    const r = await ask(email, action);
+    ok(/Type your own password too/.test(r) && !/class="otp"/.test(r) && all() === before, `${action} without the admin's password: refused, nothing changed`);
+  }
+  for (const [email, action] of actions) ok(/isn&#39;t your password/.test(await ask(email, action, "some other password!!")) && all() === before, `${action} with a wrong password: refused, nothing changed`);
+  // (the rules themselves refuse too, whatever route asks)
+  const bare = { kind: "web" as const, account: id, session: sha256Hex(sess.token) };
+  const plain = byEmail(db, "pw-plain@example.org")!.account_id, offId = byEmail(db, "pw-off@example.org")!.account_id;
+  ok(refused(() => lock(db, plain, "reset", bare)) && refused(() => enable(db, offId, bare)) && refused(() => promote(db, plain, bare)) && refused(() => setLimit(db, plain, 10, 1, bare)) && all() === before, "lock, enable, promote and set-limit refuse a web admin whose password wasn't typed");
+  // (wrong tries count with the sign-in's)
+  for (let i = actions.length; i < EMAIL_FAILS; i++) await ask("pw-plain@example.org", "reset", "some other password!!");
+  ok(/Too many attempts/.test(await ask("pw-plain@example.org", "reset", PW)) && all() === before, `after ${EMAIL_FAILS} wrong tries the right password is refused too`);
+  ok((await postTo(d, "/auth/login", { email: "pw-confirm@example.org", password: PW })).status === 429, "…and so is a sign-in: one count for both");
+  db.query("DELETE FROM selfhost_failures").run();
+  ok(/Your own password isn&#39;t reset here/.test(await ask("pw-confirm@example.org", "reset", PW)) && all() === before, "one's own account isn't reset on the page, with the password either");
+  const r = await ask("pw-plain@example.org", "reset", PW);
+  ok(/class="otp"/.test(r) && byEmail(db, "pw-plain@example.org")!.must_change, "with the password a reset is done, and its one-time password shown");
+  for (const [email, action] of actions.filter(([, a]) => a !== "create-admin" && a !== "reset" && a !== "disable")) ok(!/class="e"/.test(await ask(email, action, PW)), `${action} with the password: done`);
+  ok(byEmail(db, "pw-new@example.org")?.role === "user" && byEmail(db, "pw-off@example.org")!.status === "active" && byEmail(db, "pw-plain@example.org")!.role === "admin" && byEmail(db, "pw-second@example.org")!.role === "user", "…each of them as asked");
+  const own = await runCommand(db, noRevoke, { op: "reset", email: "pw-confirm@example.org" }, "builtin");
+  ok(own.ok && typeof (own as { otp?: string }).otp === "string", "the host's command resets any account, with no password asked");
+}
+
+// ---- changing one's own password: its form, the one there is now, and the same limit on wrong tries
+{
+  db.query("DELETE FROM selfhost_failures").run();
+  const OLD = "own change old password!!", NEW = "own change new password!!";
+  const id = await withPassword("own-change@example.org", OLD);
+  const a = insertSession(db, id)!, cookie = `__Host-sb_session=${a.token}`;
+  insertSession(db, id);
+  const d = deps({ addr: () => "192.0.2.91" });
+  const change1 = (current: string, confirm = NEW) => postTo(d, "/auth/password", { current, password: NEW, confirm }, cookie);
+  const shown = await getAt(d, "/auth/password", cookie), html = await shown.text();
+  ok(shown.status === 200 && ["current", "password", "confirm"].every((n) => html.includes(`name="${n}"`)) && /every browser/.test(html), "the form: the password now, the new one twice, and what it does");
+  ok(/doesn't lock a browser out of your computers/.test(html) && /remove its browser at each computer/.test(html), "…and what it doesn't do: a paired browser is removed at each computer");
+  ok((await getAt(d, "/auth/password", "")).headers.get("location") === "/auth/login", "signed out: to the sign-in");
+  const differ = await change1(OLD, "another one, also long"), differs = await differ.text();
+  ok(differ.status === 400 && /differ/.test(differs) && /name="current"/.test(differs) && sessionsOf(id) === 2, "two new passwords that differ: said above the form, nothing changed");
+  for (let i = 0; i < EMAIL_FAILS; i++) ok((await change1("not the password now!!")).status === 403, `wrong try ${i + 1}: refused`);
+  ok((await change1(OLD)).status === 429 && sessionsOf(id) === 2, `after ${EMAIL_FAILS} wrong tries the right password is refused too`);
+  ok((await postTo(d, "/auth/login", { email: "own-change@example.org", password: OLD })).status === 429, "…and so is a sign-in: one count for both");
+  db.query("DELETE FROM selfhost_failures").run();
+  const r = await change1(OLD);
+  ok(r.status === 303 && r.headers.get("location") === "/auth/login" && sessionsOf(id) === 0, "with the password there is now: changed, and every session of the account ended");
+  ok((await postTo(d, "/auth/login", { email: "own-change@example.org", password: OLD })).status === 200 && issued(await postTo(d, "/auth/login", { email: "own-change@example.org", password: NEW }), "__Host-sb_session"), "the old password signs in no more, the new one does");
 }
 
 // ---- the site-wide failure limit, and the failure table's cap (fail closed, no live lockout evicted)
