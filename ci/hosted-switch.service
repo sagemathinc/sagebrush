@@ -1,0 +1,42 @@
+# The hosted-runner switch, one tick (ci/hosted-switch.md).  Installed on the ops host as
+# /etc/systemd/system/hosted-switch.service, started every 5 min by hosted-switch.timer.
+# A dry run unless /etc/hosted-switch/env sets HOSTED_SWITCH_FLAGS=--live.
+[Unit]
+Description=Hosted-runner switch for pull request CI (one tick)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# (a dedicated unprivileged user, created once: useradd --system --no-create-home --shell /usr/sbin/nologin hosted-switch)
+User=hosted-switch
+Group=hosted-switch
+# (HOSTED_SWITCH_APP_ID, HOSTED_SWITCH_INSTALLATION_ID, optional HOSTED_SWITCH_ISSUE and HOSTED_SWITCH_FLAGS; no secret)
+EnvironmentFile=/etc/hosted-switch/env
+Environment=HOSTED_SWITCH_FLAGS=
+# (the App's private key: root-owned 0400 on disk; systemd hands this unit a private read-only copy at
+#  $CREDENTIALS_DIRECTORY/hosted-switch-key, which the script reads; nothing else on the host can)
+LoadCredential=hosted-switch-key:/etc/hosted-switch/app-key.pem
+# (state.json and log.jsonl in /var/lib/hosted-switch, $STATE_DIRECTORY)
+StateDirectory=hosted-switch
+StateDirectoryMode=0700
+WorkingDirectory=/opt/sagebrush
+ExecStart=/usr/bin/node /opt/sagebrush/scripts/hosted-switch.mjs $HOSTED_SWITCH_FLAGS
+TimeoutStartSec=240
+# hardening: it only needs outbound https and its state directory
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# (AF_UNIX: name resolution through systemd-resolved or nscd)
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+# (Node's JIT needs writable-executable memory)
+MemoryDenyWriteExecute=no
+CapabilityBoundingSet=
+UMask=0077
