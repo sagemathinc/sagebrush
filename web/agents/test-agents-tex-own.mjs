@@ -189,7 +189,12 @@ try {
   await go(Q, "/agents/connect/", "true");
   await agents(Q);
   await P.send("Page.bringToFront");
-  ok("TO-asked-two", there && (await text("/asked.tex")) === NEWER && (await kept()).length === 1, "…opened in another tab as well: asked there, nothing written as that tab goes", [there, await text("/asked.tex"), await kept()]);
+  // (the draft is handed from one editor to the next: written by the new one, then the old one's removed, so for a moment
+  //  there are two. Waited for, and then the file and the drafts read together, once, for what is judged and what is said)
+  const two = `${W}.read("/asked.tex").then((r) => { const now = new TextDecoder().decode(r.content), drafts = ${DRAFTS}.map((k) => JSON.parse(localStorage.getItem(k)).text).filter((t) => t.includes("Draft. ")); return { now, drafts, stays: now === ${J(NEWER)} && drafts.length === 1 }; })`;
+  await seen(`${two}.then((x) => x.stays)`);
+  const left = await P.ev(two);
+  ok("TO-asked-two", there && left.stays, "…opened in another tab as well: asked there, nothing written as that tab goes", [there, left]);
   // (undone in the editor: the draft is still what's asked about)
   await P.ev(`(() => { const t = ${SRC}; t.focus(); t.select(); ${F}.contentDocument.execCommand("insertText", false, ${J(NEWER)}); return true; })()`);
   await sleep(1500);
