@@ -136,7 +136,7 @@ const CSS = `
   #reader-list .rl-chip.high, #reader-bar .rl-chip.high { border-color: light-dark(#e2a08c, #825345); color: light-dark(#a3361c, #f08d74); background: light-dark(#fff2ec, #2e231e); font-weight: 650; }
   #reader-list .rl-chip.low, #reader-bar .rl-chip.low { color: var(--muted); }
   #reader-list .rl-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: var(--muted); }
-  @media (max-width: 280px) { #reader-list .rl-stats { display: none; } #reader-list .rl-row { gap: 6px; } }
+  @media (max-width: 280px) { #reader-list .rl-stats { display: none; } #reader-list .rl-row { gap: 5px; } }
   #reader-list .rl-row.unread .rl-time { color: var(--ink); font-weight: 600; }
   #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: light-dark(#c9c5b8, #7d817e); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
   #reader-list .rl-star.on { color: light-dark(#d19a00, #a47800); }

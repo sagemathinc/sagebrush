@@ -140,10 +140,22 @@ try {
   await showChat(A);
   const warning = "#agent-opts .no-ask";
   const warned = `document.querySelector("${warning}")?.innerText === "Doesn't ask first"`;
+  const box1 = `({ box: document.querySelector(".composer").className, on: document.activeElement?.className || document.activeElement?.nodeName, row: document.querySelector("#agent-opts")?.innerText, mark: (() => { const l = document.querySelector("#agent-opts .om-line"); return l && [l.checkVisibility(), getComputedStyle(l, "::after").width]; })() })`;
+  // (the page has the keyboard, as in a window that's used: else it isn't told what is entered and left. And the line is whole)
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await until(`/ · \\S/.test(document.querySelector("#agent-opts .om-line")?.textContent ?? "")`, 5000);
   for (const font of ["system", "dejavu"]) {
     if (font === "dejavu") await ev('document.body.style.fontFamily = "DejaVu Sans"');
     for (const width of [1280, 390, 320]) {
       await send("Emulation.setDeviceMetricsOverride", { width, height: 840, deviceScaleFactor: 1, mobile: false });
+      // (a phone's empty box is one row: a mark on the model's sign says it there; the words stand in the open box)
+      if (width <= 480) {
+        await ev(`(document.activeElement?.blur(), true)`);
+        const mark = await seen(`document.querySelector(".composer.slim") && (() => { const l = document.querySelector("#agent-opts .om-line"), a = getComputedStyle(l, "::after"); return l.checkVisibility() && a.content === '""' && parseFloat(a.width) >= 8 && a.backgroundColor !== "rgba(0, 0, 0, 0)"; })()`, 3000);
+        ok(`HM-first-mark-${font}-${width}`, mark, "an empty box of one row: the model's sign is marked", await ev(box1));
+        await ev(`(document.querySelector("${warning}").focus(), true)`);
+        ok(`HM-first-open-${font}-${width}`, await seen(`!document.querySelector(".composer.slim") && document.activeElement?.matches(".no-ask")`, 3000), "…and the box opens for what it says", await ev(box1));
+      }
       const fit = await ev(`(() => {
         const b = document.querySelector("${warning}"), m = document.querySelector("#agent-opts .om-line");
         if (!b || !m) return false;
@@ -155,6 +167,7 @@ try {
     }
   }
   await ev('document.body.style.fontFamily = ""');
+  await send("Emulation.setFocusEmulationEnabled", { enabled: false });
   await click(warning);
   const opened = await seen('!!document.querySelector("dialog.use-dlg[open]")', 1500);
   ok("HM-first-opens", opened && (await chosen()) === "bypassPermissions", "its own button opens the same choices as +");

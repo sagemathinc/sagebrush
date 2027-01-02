@@ -30,6 +30,7 @@ import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
 import { stoppedHere } from "./stopped";
 import { otherKey, refusedNow, retryTurn, retryableOf, type Drawn } from "./chat-polish";
+import { mountPhone, phoneTurn, stepTurn, wakeArrows } from "./phone";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -432,16 +433,23 @@ const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.string
 function toEnd(came = false) {
   const log = $("#log"), b = $("#to-end");
   if (atVery(log, log.scrollHeight - log.scrollTop - log.clientHeight)) noteEnd(log);
-  const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
+  // (on a phone, in an open turn, the two also go to the one before and the one after: page/phone.ts)
+  const turn = phoneTurn(), below = log.scrollHeight - log.scrollTop - log.clientHeight > 30, away = turn ? below || turn.next : !!later || below;
   if (b.hidden === away) b.hidden = !away;
-  // (the next UI; not where a turn at a time is shown)
-  const up = $("#to-start"), off = !away || !uiNext() || apart || !!later;
+  // (the next UI; where a turn at a time is shown, on a phone alone)
+  const up = $("#to-start"), off = turn ? !(log.scrollTop > 30 || turn.prev) : !away || !uiNext() || apart || !!later;
   if (up.hidden !== off) up.hidden = off;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
-  const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
-  if (b.title !== say) { b.title = say; b.setAttribute("aria-label", say); }
+  const news = b.classList.contains("new") ? " (there is something new)" : "";
+  for (const [x, say] of [[b, (turn ? (below ? "To the end of this turn" : "Next turn") : "To the latest message") + news], [up, turn ? (log.scrollTop > 30 ? "To the start of this turn" : "Previous turn") : "To the first message"]] as const) if (x.title !== say) { x.title = say; x.setAttribute("aria-label", say); }
+  const at = b.parentElement!, no = document.getElementById("turn-at");
+  // (at the turn's end there's room for them under its last line: there they stay)
+  at.classList.toggle("stay", !!turn && !below);
+  if (no && no.textContent !== (turn?.at ?? "")) no.textContent = turn?.at ?? "";
+  if (came && away) wakeArrows();
 }
 export function mountToEnd() {
+  mountPhone(() => toEnd());
   const log = $("#log"), b = $("#to-end");
   log.addEventListener("scroll", () => toEnd(), { passive: true });
   new ResizeObserver(() => toEnd()).observe(log);
@@ -450,8 +458,11 @@ export function mountToEnd() {
   // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
   const up = $("#to-start");
   for (const x of [b, up]) x.addEventListener("mousedown", (e) => e.preventDefault());
-  up.onclick = () => { if (!hooks.toStart.some((f) => f())) { toTop(); log.scrollTop = 0; } };
+  const step = (by: -1 | 1) => { const t = phoneTurn(); if (!t || (by < 0 ? log.scrollTop > 30 : log.scrollHeight - log.scrollTop - log.clientHeight > 30)) return false; stepTurn(by); wakeArrows(); return true; };
+  up.onclick = () => { if (step(-1)) return; if (phoneTurn()) { log.scrollTop = 0; return; } if (!hooks.toStart.some((f) => f())) { toTop(); log.scrollTop = 0; } };
   b.onclick = () => {
+    if (step(1)) return;
+    if (phoneTurn()) { const l = $("#log"); l.scrollTop = l.scrollHeight; return; }
     if (later) revealEntry(later);
     const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };
     // (the key held down still isn't the message box's; and the box, written in, may take more room: to the end again,

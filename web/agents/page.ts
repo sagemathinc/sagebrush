@@ -80,6 +80,7 @@ import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { drawnAt, firstDone, firstDraw, noneTaken, takenAsNew, unsentShown } from "./page/first-paint";
+import { phone } from "./page/phone";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
 import { allOf, copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, partHere, typeset, typesetBox } from "./page/render";
@@ -362,6 +363,8 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
 }
 for (const f of hooks.composerExtras) f($(".composer"));
 if (uiNext()) mountQuote((md) => {
+  // (an empty box is gone into first: then the quote is drawn as one, and the caret is in the line after it)
+  if (!editor.value.trim()) editor.focus();
   addLine(draftOf || current().id, `${md}\n\n`);
   const end = editor.value.length;
   if (editor.focusAt) editor.focusAt(end); else editor.focus();
@@ -715,7 +718,8 @@ mountLayout();
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
 //  come in the message box, and Enter send them; or a button or a link they have gone to with the keyboard meanwhile)
 // (not from words being selected already: the selection would be gone)
-if ((!document.activeElement || document.activeElement === document.body) && getSelection()?.isCollapsed !== false) editor.focus();
+// (not in an empty one on a phone: it is one row until it is tapped, page/phone.ts)
+if (!(phone() && !editor.value.trim()) && (!document.activeElement || document.activeElement === document.body) && getSelection()?.isCollapsed !== false) editor.focus();
 // (on a slow line this browser's agents come late: half a minute at most, for what's sent meanwhile waits too)
 void firstDone(uiNext() ? Promise.allSettled([Promise.race([offered, new Promise((r) => setTimeout(r, 30_000))]), known]) : offered, () => { renderHeader(); renderComposer(); }, tried);
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
