@@ -18,18 +18,22 @@
 //   the host is back; `copied` says so. The status stays "offline": nothing is written anywhere, and what's typed waits.
 //   What a file shown came from is kept by path: only one read from the copy is compared with it, so a file read from
 //   the host itself, maybe a newer one, is never replaced by the copy's.
-import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
+import type { FileLocation, LocationEntry, LocationStatus, OnItsWay, WriteResult } from "../locations";
 import { HOME_MOVED } from "../address";
 import type { FileCache } from "../file-cache";
 import { NotDevice } from "./drive-ask";
 import type { HostCopy, NotShown } from "./host-copy";
 import type { Reply } from "./host-client";
+import { PIECES_MIN, wantsWhole, writeInPieces } from "./in-pieces";
 import { listing, readInParts, unlessStopped, walk } from "./host-download";
 
 /** The host's connection, as this location needs it (the page shares one per host with its chats). */
 export type HostConn = {
   call(method: string, params?: unknown, ms?: number): Promise<Reply>;
   online(): boolean;
+  /** how long (ms) so many bytes more may take to go out (host-client.ts) */
+  takes?(bytes: number): number;
+  left?(): number;
   /** connected now, or connect (one attempt; false when the host can't be reached) */
   ensure(): Promise<boolean>;
   /** the same, asked for by the person: also when it isn't tried by itself (it let this browser go; the browser would
@@ -40,6 +44,8 @@ export type HostConn = {
   onState(cb: () => void): () => void;
   /** the openings so far: a connection may be followed by another without being closed first */
   gen?(): number;
+  /** how this host takes a file's bytes, as it said at hello: 1, also in pieces (in-pieces.ts); absent or 0, in one call */
+  saves?(): number;
   /** it opens again by itself (the page's own link does): nothing is tried from here */
   persists?: true;
 };
@@ -175,6 +181,32 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   /** (one of many that are) */
   const notInCopy = (p: string) => new HostFileError(`${p} isn't in ${o.label}'s saved copy`, "not_saved");
 
+  /** fs.write: a larger file in pieces, where the host takes them, one file after another; else, and where the host has no
+   *  use for the pieces after all, in one call. */
+  let putting: Promise<unknown> = Promise.resolve(), unsent = 0; // (as it goes, base64)
+  const movers = new Set<OnItsWay>();
+  async function put<T>(params: Record<string, unknown>, bytes: Uint8Array, way?: OnItsWay): Promise<T> {
+    const whole = () => call<T>("fs.write", { ...params, data: b64(bytes) }, undefined, way?.signal);
+    if (bytes.length < PIECES_MIN || !conn.online() || !(conn.saves?.() ?? 0)) return whole();
+    let rest = Math.ceil(bytes.length / 3) * 4;
+    const went = (n: number) => { n = Math.min(n, rest); rest -= n; unsent -= n; };
+    unsent += rest;
+    if (way) movers.add(way);
+    const mine = putting.then(() => {
+      if (closed) throw new HostFileError(`${o.label} isn't paired with this browser now`, "refused");
+      return writeInPieces(bytes, params, {
+        call: (m, p, ms) => { if (m === "fs.part") went((p as { data: string }).data.length); return conn.call(m, p, ms); }, b64, signal: way?.signal,
+        // (those that wait for this one move with it)
+        arrived: (have) => { for (const w of movers) w.moved?.(w === way ? have : undefined); },
+      });
+    }).finally(() => { went(rest); if (way) movers.delete(way); });
+    putting = mine.catch(() => {});
+    const r = await mine;
+    if ("stopped" in r) throw new HostFileError("the save took too long", "offline");
+    if (wantsWhole(r)) return whole();
+    if (!r.result) throw failure(r);
+    return r.result as T;
+  }
   async function call<T>(method: string, params: unknown, ms?: number, signal?: AbortSignal): Promise<T> {
     if (closed) throw new HostFileError(`${o.label} isn't paired with this browser now`, "refused");
     if (!conn.online() && !(await conn.ensure())) { tryAgain(); throw new HostFileError(`${o.label} isn't connected`, "offline"); }
@@ -414,6 +446,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     // ("trash:/<id>/where/it/was")
     trashedFrom: (p) => { const at = trashId(p); return at === null ? "" : p.slice(HOST_TRASH_DIR.length + 1 + at.length).replace(/\/[^/]*$/, "") || "/"; },
     writable: () => conn.online(),
+    // (as they go: base64)
+    takes: (n) => conn.takes?.(Math.ceil(n / 3) * 4 + unsent) ?? 0,
+    left: () => (((conn.left?.() ?? 0) + unsent) * 3) / 4,
     status: (): LocationStatus => (conn.online() ? "online" : "offline"),
     ...(conn.reach ? { reach: async () => !closed && conn.reach!() } : {}),
     notShown: () => (closed || conn.online() ? false : barred !== null ? "barred" : older),
@@ -532,11 +567,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       return out;
     },
 
-    async writeIfUnchanged(p, bytes, baseSha): Promise<WriteResult> {
+    async writeIfUnchanged(p, bytes, baseSha, _by, _file, way): Promise<WriteResult> {
       if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a computer in one go (${bytes.length} bytes; ${WRITE_MAX} at most)`, "too_large");
       const path = await abs(p);
       let r: { etag?: string; conflict?: boolean };
-      try { r = await call("fs.write", { path, data: b64(bytes), etag: baseSha }); }
+      try { r = await put({ path, etag: baseSha }, bytes, way); }
       catch (e) { if ((e as HostFileError).reason === "not_found") return { missing: true }; throw e; }
       // (a conflict with no version now: the file isn't there)
       if (r.conflict) return r.etag ? { conflict: true, current: { version: r.etag, sha256: r.etag } } : { missing: true };
@@ -546,9 +581,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       return { ok: true, version: r.etag, sha256: r.etag };
     },
 
-    async create(p, bytes) {
+    async create(p, bytes, _by, way) {
       if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a computer in one go (${bytes.length} bytes)`, "too_large");
-      const w = await call<{ etag?: string }>("fs.write", { path: await abs(p), data: b64(bytes), create: true });
+      const w = await put<{ etag?: string }>({ path: await abs(p), create: true }, bytes, way);
       if (typeof w?.etag === "string" && w.etag) keep(p, bytes, w.etag);
       tell();
       return entryOf(p);

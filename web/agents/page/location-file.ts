@@ -48,7 +48,7 @@ import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDo
 import { mountSpaceView, spaceFilesOf } from "./space-view";
 import { spaceOffered } from "../../workspace/space-gate";
 import { saveBlob } from "../../workspace/place-download";
-import { anyLeft, bound, cameFrom, fileUnkept, flush, follow, forgetTyped, inFile, isKept, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
+import { anyLeft, bound, cameFrom, fileUnkept, flush, follow, forgetTyped, inFile, isKept, leftFree, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -246,6 +246,9 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
   });
 }
 
+const KEEP_OPEN = " Keep this page open";
+/** two words of the line that says how a file is saved, a full stop between them where the first has no end of its own */
+const stop = (said: string, more: string) => (more && !said.endsWith("…") ? `${said}.` : said) + more;
 const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "", away: "Can't reach it", clean: "Saved", saving: "Saving…", conflict: "Not saved", failed: "Not saved" };
 
 // (the person's unsaved text, kept in this tab across a reload of the page (sessionStorage), with the version it was
@@ -626,6 +629,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     return;
   }
   look();
+  if (loc && view && !before && mayBeLeft(key)) void whenLeft(key, view);
   if (!loc) {
     // (the place isn't connected in this page now (a host offline, Cloud not loaded): said; the tab stays, and opens
     //  the file once the place is back.  The person's unsaved text waits for it, and is never dropped by a close)
@@ -690,6 +694,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const nb = mountPlaceNotebook({
       box, loc, path, host: hostPlace(loc), address: placeAddress(loc, path), toast, copied: (as, text) => sayKept(loc, as, text), workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; const st = nb.doc.state(); tooLargeOver(box, following(loc), path, st.kind === "gone" && st.large ? st.why : null); bar(); keepNb(); guardLeave(); },
+      stay: (said) => stop(said, fileUnkept(key) ? KEEP_OPEN : ""),
       touched: () => { asPut = false; if (!letGo && (takes || !handed.has(key))) keepFile(key, nbKept); },
       edited: (changed) => { if (letGo) return; if (changed) asPut = false; if (changed && old === 1) { old = 2; bar(); } keepNb(); guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
       running: (on) => ranOrStopped(h, on), kernelChanged,
@@ -737,6 +742,32 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     };
     h.handOver = async (place, to) => { const v = nbNow(); gone(); const kept = v && handOn(place, to, v, "notebook", key); await nb.dispose(); await kept; };
     return;
+  }
+  // (text of it is kept by a page the browser says is still open: it may have been closed just now. Put back once it's over,
+  //  or offered where something was done here meanwhile)
+  async function whenLeft(k: string, v: "text" | "notebook") {
+    if (!(await leftFree(k, v, AbortSignal.timeout(60_000)))) return;
+    // (a page loaded again takes its own back first)
+    await new Promise((ok) => setTimeout(ok, 1000));
+    const still = () => hosts.get(h.key) === h && drops.get(h)?.look === look && key === k && mayBeLeft(k);
+    const back = async (asked = true) => {
+      if (!still()) return;
+      await h.flush?.().catch(() => {});
+      if (!still()) return;
+      if (h.unsaved?.()) { toast(`${name}: what you typed now isn't saved yet. Press Put it back again once it is.`, 6000); return; }
+      // (one started meanwhile isn't ended unasked)
+      if (!asked && h.nb?.kernel?.()) return offer(true);
+      await h.dispose?.();
+      if (hosts.get(h.key) !== h) return;
+      setBar(null);
+      h.el.replaceChildren();
+      mount(threadId, a, h);
+    };
+    if (!still()) return;
+    const runs = !!h.nb?.kernel?.();
+    if (!runs && !h.unsaved?.()) return back(false);
+    offer(runs);
+    function offer(runs: boolean) { notice = { kind: "refused", text: `What you typed in ${name} in a tab that is closed now isn't saved yet.${runs ? " Putting it back ends the kernel that runs here." : ""}`, actions: [{ label: "Put it back", run: () => void back() }] }; drawBar(); }
   }
   // (a .tex: the LaTeX editor's own page in a frame, its source and PDF side by side)
   if (ext === "tex" && other && __SB_LATEX__) {
@@ -857,7 +888,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     })() }] });
   };
   // (what isn't in the file yet is kept nowhere else: too long, or no room for it in this browser)
-  const stay = () => { const why = doc.unsaved() ? fileUnkept(key) : ""; saved.title = why; return why ? " Keep this page open" : ""; };
+  const stay = () => { const why = doc.unsaved() ? fileUnkept(key) : ""; saved.title = why; return why ? KEEP_OPEN : ""; };
   const edited = (t: string) => {
     // (a close under way takes what's typed till it ends; a Markdown editor's own text as it closes is no edit)
     if (closing) { if (!bd && !isMd) doc.edit(t); return; }
@@ -869,7 +900,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     // ("Saving…" only where a save will go: not while asked, or away, nor once what was typed is undone)
     const k = doc.state().kind;
     if (k === "clean" && !doc.unsaved()) paintState();
-    else if (k === "clean" || k === "saving" || k === "failed") saved.textContent = SAY.saving + stay();
+    else if (k === "clean" || k === "saving" || k === "failed") saved.textContent = stop(doc.saving(), stay());
     else if (since?.old) paintState(); // (typed on from an earlier text: said)
     clearTimeout(timer);
     timer = window.setTimeout(() => void doc.save(), 700);
@@ -924,6 +955,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     merge: (base, mine, theirs) => bd ? mergeBoards(base, mine, theirs) : joinTexts(path, base, mine, theirs),
     composing: () => composing && box.contains(document.activeElement),
     ...(isBoard ? { live: true as const, whole: wholeBoard } : {}),
+    moves: () => { if (!gone && doc.state().kind === "saving") paintState(); },
     state: () => { if (gone) return; paintState(); keep(); lines.drawn(); },
   });
   let doc: LocationDoc = docOn(own ?? loc); // (another once its place is registered anew)
@@ -1054,8 +1086,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (sourceB) sourceB.hidden = mode === "edit" || !doc.holds();
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "clean" && bd?.noteChanged() ? SAY.conflict : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && doc.unsaved() ? SAY.saving : st.kind === "clean" && found() ? savedIn() : st.kind === "clean" && went ? went : SAY[st.kind];
-    if (st.kind === "clean" || st.kind === "saving") saved.textContent += stay(); else saved.title = "";
+    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "clean" && bd?.noteChanged() ? SAY.conflict : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && doc.unsaved() ? SAY.saving : st.kind === "clean" && found() ? savedIn() : st.kind === "clean" && went ? went : st.kind === "saving" ? doc.saving() : SAY[st.kind];
+    if (st.kind === "clean" || st.kind === "saving") saved.textContent = stop(saved.textContent!, stay()); else saved.title = "";
     if (st.kind === "clean") since = null;
     // (all that was typed is in its file, which is elsewhere now: its tab goes along; where it can't now, asked again the next time)
     const at = found();

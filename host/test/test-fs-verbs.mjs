@@ -4,11 +4,13 @@
 // closes.
 //   bun host/test/test-fs-verbs.mjs
 // ci: checks.1 order=59 runner=bun
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";
 import { startHost } from "../src/main.ts";
 import { Place } from "../src/files/place.ts";
+import { Pieces } from "../src/files/pieces.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -97,6 +99,52 @@ ok(typeof w13d.result?.etag === "string" && existsSync(join(home, "big4.bin")) &
 mkdirSync(join(home, "opts")); writeFileSync(join(home, "opts", ".dot"), "d"); writeFileSync(join(home, "opts", "file"), "f");
 const l20 = await r(A, "fs.list", { path: join(home, "opts"), hidden: false, find: ["file"] });
 ok(l20.result?.entries?.map((e) => e.name).join() === "file" && l20.result.found?.file === 0, "fs.list with hidden: false and find: dot files left out, the name's place found", l20.result);
+
+// ================= a write whose bytes come in pieces
+{
+  const file = join(home, "pieces.bin"), text = () => readFileSync(file, "utf8");
+  writeFileSync(file, "before");
+  const etag = (await r(A, "fs.stat", { path: file })).result.etag;
+  const b64 = (x) => Buffer.from(x).toString("base64"), sum = (x) => createHash("sha256").update(x).digest("hex");
+  const part = (c, save, at, x) => r(c, "fs.part", { save, at, data: b64(x) }), why = (x) => x.error?.data?.reason;
+  const write = (c, save, x, o = {}) => r(c, "fs.write", { path: file, save, size: Buffer.byteLength(x), sha256: sum(x), ...o });
+  ok(reply.result.saves === 1, "hello says that this host takes a file in pieces", reply.result);
+  const p = await Promise.all([part(A, "one", 0, "né"), part(A, "one", 3, "w te"), part(A, "one", 7, "xt\r\n")]);
+  ok(p.map((x) => x.result?.have).join() === "3,7,11" && text() === "before", "three pieces, sent at once: each answered with what is there, the file as it was", p);
+  ok(why(await part(A, "two", 0, "x")) === "busy" && (await r(A, "fs.drop", { save: "two" })).result?.dropped === false, "a second save on the connection: busy, and the first is untouched");
+  const w = await write(A, "one", "néw text\r\n", { etag });
+  ok(typeof w.result?.etag === "string" && w.result.created === false && text() === "néw text\r\n", "fs.write with their size and SHA-256: the file is what was meant", w);
+  ok(why(await write(A, "one", "néw text\r\n", { etag: w.result?.etag })) === "parts", "the same save again: this host has nothing of it");
+  await part(A, "old", 0, "lost");
+  const st = await write(A, "old", "lost", { etag });
+  ok(st.result?.conflict === true && st.result.etag === w.result?.etag && text() === "néw text\r\n", "pieces for a version that isn't the file's any more: a conflict, nothing written", st);
+  await part(A, "sum", 0, "abc");
+  ok(why(await write(A, "sum", "abd")) === "parts" && why(await write(A, "sum", "abc")) === "parts" && text() === "néw text\r\n", "another SHA-256: nothing written, and the save is over");
+  await part(A, "len", 0, "abc");
+  ok(why(await r(A, "fs.write", { path: file, save: "len", size: 4, sha256: sum("abc") })) === "parts" && text() === "néw text\r\n", "another size: nothing written");
+  await part(A, "gap", 0, "abc");
+  ok(why(await part(A, "gap", 4, "e")) === "parts" && why(await part(A, "gap", 3, "d")) === "parts", "a piece that doesn't begin where the last one ended ends the save");
+  await part(A, "drop", 0, "abc");
+  ok((await r(A, "fs.drop", { save: "drop" })).result?.dropped === true && why(await write(A, "drop", "abc")) === "parts", "fs.drop: forgotten");
+  const no = await Promise.all([part(A, "a b", 0, "x"), part(A, "ok", 0, ""), r(A, "fs.part", { save: "ok", at: 0, data: "A" }), r(A, "fs.part", { save: "ok", data: "AAAA" }), r(A, "fs.write", { path: file, save: "ok", size: 1, sha256: "x" }), r(A, "fs.write", { path: file, save: "ok", size: 1, sha256: sum("x"), data: "eA==" })]);
+  ok(no.every((x) => x.error?.code === ERR.BAD_PARAMS), "a name with a space, no bytes, no base64, no place, no SHA-256, data and pieces: BAD_PARAMS", no);
+  const denied = join(home, ".sagebrush-host", "x");
+  await part(A, "deny", 0, "abc");
+  ok(why(await r(A, "fs.write", { path: denied, save: "deny", size: 3, sha256: sum("abc") })) === "denied" && !existsSync(denied), "into the host's own folder: denied, as with data");
+  await part(A, "big", 0, Buffer.alloc(5 << 20));
+  const over = await A.call("fs.part", { save: "big", at: 5 << 20, data: Buffer.alloc((3 << 20) + 1).toString("base64") }, 20000);
+  ok(over.error?.code === ERR.BAD_PARAMS && /8 MB/.test(over.error.message), "8 MiB and one byte in pieces: refused as in one call", over);
+  const { client: C } = await pairedClient({ ...at, device: dev }, { kind: "browser" });
+  await part(C, "his", 0, "abc");
+  ok(why(await write(A, "his", "abc")) === "parts" && (await part(C, "his", 3, "d")).result?.have === 4, "a save belongs to its connection");
+  ok(H.files.pieces.bytes === 4, "4 bytes are held", H.files.pieces.bytes);
+  C.close();
+  ok(await until(() => H.files.pieces.bytes === 0, 4000), "the connection's end forgets them", H.files.pieces.bytes);
+  const P = new Pieces(10, 12, 60), refused = (f) => { try { f(); return null; } catch (e) { return e.data?.reason; } };
+  P.add("a", "s", 0, Buffer.alloc(8));
+  ok(refused(() => P.add("b", "s", 0, Buffer.alloc(5))) === "busy" && P.add("b", "s", 0, Buffer.alloc(4)) === 4 && P.bytes === 12, "all connections together hold no more than they may", P.bytes);
+  ok(await until(() => P.bytes === 0, 2000) && refused(() => P.take("a", "s", 8, "")) === "parts", "a save without a new piece for a while is forgotten");
+}
 
 // ================= folder watches: only the connection that asked; ended when it closes
 const { client: B } = await pairedClient({ ...at, device: dev }, { kind: "browser" });
