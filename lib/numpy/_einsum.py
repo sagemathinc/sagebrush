@@ -245,6 +245,12 @@ def _plain(args, out=None, dtype=None, order="K", casting="safe"):
     # laid out as NumPy allocates it)
     if common.kind in "fc":
         return _into(out, target, _np.einsum_sop(ops, eq, common, order, target))
+    if not res and common.kind in "iu" and common.itemsize == 8 and out is None:
+        # (one integer: summed exactly, a scalar, which holds all 64 bits. Numbers that aren't integers are cast first)
+        ops = [op if op.dtype.kind in "biu" else op.astype(common) for op in ops]
+        full = tuple(dims[c] for c in letters)
+        return _np.exact_sop([np.broadcast_to(np.transpose(op, [spec.index(c) for c in letters if c in spec]).reshape(
+            [dims[c] if c in spec and op.shape[spec.index(c)] != 1 else 1 for c in letters]), full) for spec, op in zip(ins, ops)], common)
     acc = None
     for spec, op in zip(ins, ops):
         if numeric and op.dtype != common:

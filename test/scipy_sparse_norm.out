@@ -1,0 +1,1345 @@
+coo_matrix bool -> float64 2
+coo_matrix bool fro -> float64 2
+coo_matrix bool 1 -> float64 3
+coo_matrix bool -1 -> float64 0
+coo_matrix bool inf -> float64 3
+coo_matrix bool -inf -> float64 0
+coo_matrix bool None 0 -> ndarray float64 [2.2360679775, 0.0, 2.2360679775]
+coo_matrix bool None 1 -> ndarray float64 [2.2360679775, 2.2360679775, 0.0]
+coo_matrix bool 1 0 -> ndarray float64 [3.0, 0.0, 3.0]
+coo_matrix bool 1 1 -> ndarray float64 [3.0, 3.0, 0.0]
+coo_matrix bool inf 0 -> ndarray float64 [2.0, 0.0, 2.0]
+coo_matrix bool -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_matrix bool 2 0 -> ndarray float64 [2.2360679775, 0.0, 2.2360679775]
+coo_matrix bool 0 0 -> ndarray int64 [2.0, 0.0, 2.0]
+coo_matrix bool 0 1 -> ndarray int64 [2.0, 2.0, 0.0]
+coo_matrix bool 1 (0, 1) -> float64 3
+coo_matrix bool 1 (1, 0) -> float64 3
+coo_matrix bool inf (0, 1) -> float64 3
+coo_matrix bool fro (0, 1) -> float64 2
+coo_matrix bool None (1, 0) -> float64 2
+coo_matrix int64 -> float64 6.55744
+coo_matrix int64 fro -> float64 6.55744
+coo_matrix int64 1 -> float64 8
+coo_matrix int64 -1 -> float64 0
+coo_matrix int64 inf -> float64 6
+coo_matrix int64 -inf -> float64 0
+coo_matrix int64 2 -> float64 6.07478
+coo_matrix int64 None 0 -> ndarray float64 [5.830951894845, 0.0, 3.0]
+coo_matrix int64 None 1 -> ndarray float64 [4.242640687119, 5.0, 0.0]
+coo_matrix int64 1 0 -> ndarray float64 [8.0, 0.0, 3.0]
+coo_matrix int64 1 1 -> ndarray float64 [6.0, 5.0, 0.0]
+coo_matrix int64 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+coo_matrix int64 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_matrix int64 2 0 -> ndarray float64 [5.830951894845, 0.0, 3.0]
+coo_matrix int64 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_matrix int64 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_matrix int64 1 (0, 1) -> float64 8
+coo_matrix int64 1 (1, 0) -> float64 6
+coo_matrix int64 inf (0, 1) -> float64 6
+coo_matrix int64 fro (0, 1) -> float64 6.55744
+coo_matrix int64 None (1, 0) -> float64 6.55744
+coo_matrix int8 -> float64 56.3028
+coo_matrix int8 fro -> float64 56.3028
+coo_matrix int8 1 -> float64 205
+coo_matrix int8 -1 -> float64 0
+coo_matrix int8 inf -> float64 203
+coo_matrix int8 -inf -> float64 0
+coo_matrix int8 2 -> float64 200.085
+coo_matrix int8 None 0 -> ndarray float64 [200.062490237426, 0.0, 3.0]
+coo_matrix int8 None 1 -> ndarray float64 [200.022498734517, 5.0, 0.0]
+coo_matrix int8 1 0 -> ndarray float64 [205.0, 0.0, 3.0]
+coo_matrix int8 1 1 -> ndarray float64 [203.0, 5.0, 0.0]
+coo_matrix int8 inf 0 -> ndarray float64 [200.0, 0.0, 3.0]
+coo_matrix int8 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_matrix int8 2 0 -> ndarray float64 [200.062490237426, 0.0, 3.0]
+coo_matrix int8 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_matrix int8 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_matrix int8 1 (0, 1) -> float64 205
+coo_matrix int8 1 (1, 0) -> float64 203
+coo_matrix int8 inf (0, 1) -> float64 203
+coo_matrix int8 fro (0, 1) -> float64 56.3028
+coo_matrix int8 None (1, 0) -> float64 56.3028
+coo_matrix float32 -> float32 6.80074
+coo_matrix float32 fro -> float32 6.80074
+coo_matrix float32 1 -> float64 8.5
+coo_matrix float32 -1 -> float64 0
+coo_matrix float32 inf -> float64 6.5
+coo_matrix float32 -inf -> float64 0
+coo_matrix float32 2 -> float32 6.38163
+coo_matrix float32 None 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+coo_matrix float32 None 1 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+coo_matrix float32 1 0 -> ndarray float64 [8.5, 0.0, 3.0]
+coo_matrix float32 1 1 -> ndarray float64 [6.5, 5.0, 0.0]
+coo_matrix float32 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+coo_matrix float32 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_matrix float32 2 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+coo_matrix float32 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_matrix float32 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_matrix float32 1 (0, 1) -> float64 8.5
+coo_matrix float32 1 (1, 0) -> float64 6.5
+coo_matrix float32 inf (0, 1) -> float64 6.5
+coo_matrix float32 fro (0, 1) -> float32 6.80074
+coo_matrix float32 None (1, 0) -> float32 6.80074
+coo_matrix float64 -> float64 6.80074
+coo_matrix float64 fro -> float64 6.80074
+coo_matrix float64 1 -> float64 8.5
+coo_matrix float64 -1 -> float64 0
+coo_matrix float64 inf -> float64 6.5
+coo_matrix float64 -inf -> float64 0
+coo_matrix float64 2 -> float64 6.38163
+coo_matrix float64 None 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+coo_matrix float64 None 1 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+coo_matrix float64 1 0 -> ndarray float64 [8.5, 0.0, 3.0]
+coo_matrix float64 1 1 -> ndarray float64 [6.5, 5.0, 0.0]
+coo_matrix float64 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+coo_matrix float64 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_matrix float64 2 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+coo_matrix float64 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_matrix float64 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_matrix float64 1 (0, 1) -> float64 8.5
+coo_matrix float64 1 (1, 0) -> float64 6.5
+coo_matrix float64 inf (0, 1) -> float64 6.5
+coo_matrix float64 fro (0, 1) -> float64 6.80074
+coo_matrix float64 None (1, 0) -> float64 6.80074
+coo_matrix complex128 -> float64 8.12404
+coo_matrix complex128 fro -> float64 8.12404
+coo_matrix complex128 1 -> float64 10.6569
+coo_matrix complex128 -1 -> float64 0
+coo_matrix complex128 inf -> float64 8.65685
+coo_matrix complex128 -inf -> float64 0
+coo_matrix complex128 2 -> float64 7.89898
+coo_matrix complex128 None 0 -> ndarray float64 [7.549834435271, 0.0, 3.0]
+coo_matrix complex128 None 1 -> ndarray float64 [6.403124237433, 5.0, 0.0]
+coo_matrix complex128 1 0 -> ndarray float64 [10.656854249492, 0.0, 3.0]
+coo_matrix complex128 1 1 -> ndarray float64 [8.656854249492, 5.0, 0.0]
+coo_matrix complex128 inf 0 -> ndarray float64 [5.656854249492, 0.0, 3.0]
+coo_matrix complex128 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_matrix complex128 2 0 -> ndarray float64 [7.549834435271, 0.0, 3.0]
+coo_matrix complex128 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_matrix complex128 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_matrix complex128 1 (0, 1) -> float64 10.6569
+coo_matrix complex128 1 (1, 0) -> float64 8.65685
+coo_matrix complex128 inf (0, 1) -> float64 8.65685
+coo_matrix complex128 fro (0, 1) -> float64 8.12404
+coo_matrix complex128 None (1, 0) -> float64 8.12404
+coo_array bool -> float64 2
+coo_array bool fro -> float64 2
+coo_array bool 1 -> float64 3
+coo_array bool -1 -> float64 0
+coo_array bool inf -> float64 3
+coo_array bool -inf -> float64 0
+coo_array bool None 0 -> ndarray float64 [2.2360679775, 0.0, 2.2360679775]
+coo_array bool None 1 -> ndarray float64 [2.2360679775, 2.2360679775, 0.0]
+coo_array bool 1 0 -> ndarray float64 [3.0, 0.0, 3.0]
+coo_array bool 1 1 -> ndarray float64 [3.0, 3.0, 0.0]
+coo_array bool inf 0 -> ndarray float64 [2.0, 0.0, 2.0]
+coo_array bool -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_array bool 2 0 -> ndarray float64 [2.2360679775, 0.0, 2.2360679775]
+coo_array bool 0 0 -> ndarray int64 [2.0, 0.0, 2.0]
+coo_array bool 0 1 -> ndarray int64 [2.0, 2.0, 0.0]
+coo_array bool 1 (0, 1) -> float64 3
+coo_array bool 1 (1, 0) -> float64 3
+coo_array bool inf (0, 1) -> float64 3
+coo_array bool fro (0, 1) -> float64 2
+coo_array bool None (1, 0) -> float64 2
+coo_array int64 -> float64 6.55744
+coo_array int64 fro -> float64 6.55744
+coo_array int64 1 -> float64 8
+coo_array int64 -1 -> float64 0
+coo_array int64 inf -> float64 6
+coo_array int64 -inf -> float64 0
+coo_array int64 2 -> float64 6.07478
+coo_array int64 None 0 -> ndarray float64 [5.830951894845, 0.0, 3.0]
+coo_array int64 None 1 -> ndarray float64 [4.242640687119, 5.0, 0.0]
+coo_array int64 1 0 -> ndarray float64 [8.0, 0.0, 3.0]
+coo_array int64 1 1 -> ndarray float64 [6.0, 5.0, 0.0]
+coo_array int64 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+coo_array int64 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_array int64 2 0 -> ndarray float64 [5.830951894845, 0.0, 3.0]
+coo_array int64 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_array int64 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_array int64 1 (0, 1) -> float64 8
+coo_array int64 1 (1, 0) -> float64 6
+coo_array int64 inf (0, 1) -> float64 6
+coo_array int64 fro (0, 1) -> float64 6.55744
+coo_array int64 None (1, 0) -> float64 6.55744
+coo_array int8 -> float64 56.3028
+coo_array int8 fro -> float64 56.3028
+coo_array int8 1 -> float64 205
+coo_array int8 -1 -> float64 0
+coo_array int8 inf -> float64 203
+coo_array int8 -inf -> float64 0
+coo_array int8 2 -> float64 200.085
+coo_array int8 None 0 -> ndarray float64 [200.062490237426, 0.0, 3.0]
+coo_array int8 None 1 -> ndarray float64 [200.022498734517, 5.0, 0.0]
+coo_array int8 1 0 -> ndarray float64 [205.0, 0.0, 3.0]
+coo_array int8 1 1 -> ndarray float64 [203.0, 5.0, 0.0]
+coo_array int8 inf 0 -> ndarray float64 [200.0, 0.0, 3.0]
+coo_array int8 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_array int8 2 0 -> ndarray float64 [200.062490237426, 0.0, 3.0]
+coo_array int8 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_array int8 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_array int8 1 (0, 1) -> float64 205
+coo_array int8 1 (1, 0) -> float64 203
+coo_array int8 inf (0, 1) -> float64 203
+coo_array int8 fro (0, 1) -> float64 56.3028
+coo_array int8 None (1, 0) -> float64 56.3028
+coo_array float32 -> float32 6.80074
+coo_array float32 fro -> float32 6.80074
+coo_array float32 1 -> float64 8.5
+coo_array float32 -1 -> float64 0
+coo_array float32 inf -> float64 6.5
+coo_array float32 -inf -> float64 0
+coo_array float32 2 -> float32 6.38163
+coo_array float32 None 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+coo_array float32 None 1 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+coo_array float32 1 0 -> ndarray float64 [8.5, 0.0, 3.0]
+coo_array float32 1 1 -> ndarray float64 [6.5, 5.0, 0.0]
+coo_array float32 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+coo_array float32 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_array float32 2 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+coo_array float32 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_array float32 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_array float32 1 (0, 1) -> float64 8.5
+coo_array float32 1 (1, 0) -> float64 6.5
+coo_array float32 inf (0, 1) -> float64 6.5
+coo_array float32 fro (0, 1) -> float32 6.80074
+coo_array float32 None (1, 0) -> float32 6.80074
+coo_array float64 -> float64 6.80074
+coo_array float64 fro -> float64 6.80074
+coo_array float64 1 -> float64 8.5
+coo_array float64 -1 -> float64 0
+coo_array float64 inf -> float64 6.5
+coo_array float64 -inf -> float64 0
+coo_array float64 2 -> float64 6.38163
+coo_array float64 None 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+coo_array float64 None 1 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+coo_array float64 1 0 -> ndarray float64 [8.5, 0.0, 3.0]
+coo_array float64 1 1 -> ndarray float64 [6.5, 5.0, 0.0]
+coo_array float64 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+coo_array float64 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_array float64 2 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+coo_array float64 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_array float64 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_array float64 1 (0, 1) -> float64 8.5
+coo_array float64 1 (1, 0) -> float64 6.5
+coo_array float64 inf (0, 1) -> float64 6.5
+coo_array float64 fro (0, 1) -> float64 6.80074
+coo_array float64 None (1, 0) -> float64 6.80074
+coo_array complex128 -> float64 8.12404
+coo_array complex128 fro -> float64 8.12404
+coo_array complex128 1 -> float64 10.6569
+coo_array complex128 -1 -> float64 0
+coo_array complex128 inf -> float64 8.65685
+coo_array complex128 -inf -> float64 0
+coo_array complex128 2 -> float64 7.89898
+coo_array complex128 None 0 -> ndarray float64 [7.549834435271, 0.0, 3.0]
+coo_array complex128 None 1 -> ndarray float64 [6.403124237433, 5.0, 0.0]
+coo_array complex128 1 0 -> ndarray float64 [10.656854249492, 0.0, 3.0]
+coo_array complex128 1 1 -> ndarray float64 [8.656854249492, 5.0, 0.0]
+coo_array complex128 inf 0 -> ndarray float64 [5.656854249492, 0.0, 3.0]
+coo_array complex128 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+coo_array complex128 2 0 -> ndarray float64 [7.549834435271, 0.0, 3.0]
+coo_array complex128 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+coo_array complex128 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+coo_array complex128 1 (0, 1) -> float64 10.6569
+coo_array complex128 1 (1, 0) -> float64 8.65685
+coo_array complex128 inf (0, 1) -> float64 8.65685
+coo_array complex128 fro (0, 1) -> float64 8.12404
+coo_array complex128 None (1, 0) -> float64 8.12404
+csr_matrix bool -> float64 2
+csr_matrix bool fro -> float64 2
+csr_matrix bool 1 -> float64 3
+csr_matrix bool -1 -> float64 0
+csr_matrix bool inf -> float64 3
+csr_matrix bool -inf -> float64 0
+csr_matrix bool None 0 -> ndarray float64 [2.2360679775, 0.0, 2.2360679775]
+csr_matrix bool None 1 -> ndarray float64 [2.2360679775, 2.2360679775, 0.0]
+csr_matrix bool 1 0 -> ndarray float64 [3.0, 0.0, 3.0]
+csr_matrix bool 1 1 -> ndarray float64 [3.0, 3.0, 0.0]
+csr_matrix bool inf 0 -> ndarray float64 [2.0, 0.0, 2.0]
+csr_matrix bool -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csr_matrix bool 2 0 -> ndarray float64 [2.2360679775, 0.0, 2.2360679775]
+csr_matrix bool 0 0 -> ndarray int64 [2.0, 0.0, 2.0]
+csr_matrix bool 0 1 -> ndarray int64 [2.0, 2.0, 0.0]
+csr_matrix bool 1 (0, 1) -> float64 3
+csr_matrix bool 1 (1, 0) -> float64 3
+csr_matrix bool inf (0, 1) -> float64 3
+csr_matrix bool fro (0, 1) -> float64 2
+csr_matrix bool None (1, 0) -> float64 2
+csr_matrix int64 -> float64 6.55744
+csr_matrix int64 fro -> float64 6.55744
+csr_matrix int64 1 -> float64 8
+csr_matrix int64 -1 -> float64 0
+csr_matrix int64 inf -> float64 6
+csr_matrix int64 -inf -> float64 0
+csr_matrix int64 2 -> float64 6.07478
+csr_matrix int64 None 0 -> ndarray float64 [5.830951894845, 0.0, 3.0]
+csr_matrix int64 None 1 -> ndarray float64 [4.242640687119, 5.0, 0.0]
+csr_matrix int64 1 0 -> ndarray float64 [8.0, 0.0, 3.0]
+csr_matrix int64 1 1 -> ndarray float64 [6.0, 5.0, 0.0]
+csr_matrix int64 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+csr_matrix int64 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csr_matrix int64 2 0 -> ndarray float64 [5.830951894845, 0.0, 3.0]
+csr_matrix int64 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+csr_matrix int64 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+csr_matrix int64 1 (0, 1) -> float64 8
+csr_matrix int64 1 (1, 0) -> float64 6
+csr_matrix int64 inf (0, 1) -> float64 6
+csr_matrix int64 fro (0, 1) -> float64 6.55744
+csr_matrix int64 None (1, 0) -> float64 6.55744
+csr_matrix int8 -> float64 56.3028
+csr_matrix int8 fro -> float64 56.3028
+csr_matrix int8 1 -> float64 205
+csr_matrix int8 -1 -> float64 0
+csr_matrix int8 inf -> float64 203
+csr_matrix int8 -inf -> float64 0
+csr_matrix int8 2 -> float64 200.085
+csr_matrix int8 None 0 -> ndarray float64 [200.062490237426, 0.0, 3.0]
+csr_matrix int8 None 1 -> ndarray float64 [200.022498734517, 5.0, 0.0]
+csr_matrix int8 1 0 -> ndarray float64 [205.0, 0.0, 3.0]
+csr_matrix int8 1 1 -> ndarray float64 [203.0, 5.0, 0.0]
+csr_matrix int8 inf 0 -> ndarray float64 [200.0, 0.0, 3.0]
+csr_matrix int8 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csr_matrix int8 2 0 -> ndarray float64 [200.062490237426, 0.0, 3.0]
+csr_matrix int8 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+csr_matrix int8 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+csr_matrix int8 1 (0, 1) -> float64 205
+csr_matrix int8 1 (1, 0) -> float64 203
+csr_matrix int8 inf (0, 1) -> float64 203
+csr_matrix int8 fro (0, 1) -> float64 56.3028
+csr_matrix int8 None (1, 0) -> float64 56.3028
+csr_matrix float32 -> float32 6.80074
+csr_matrix float32 fro -> float32 6.80074
+csr_matrix float32 1 -> float64 8.5
+csr_matrix float32 -1 -> float64 0
+csr_matrix float32 inf -> float64 6.5
+csr_matrix float32 -inf -> float64 0
+csr_matrix float32 2 -> float32 6.38163
+csr_matrix float32 None 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+csr_matrix float32 None 1 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+csr_matrix float32 1 0 -> ndarray float64 [8.5, 0.0, 3.0]
+csr_matrix float32 1 1 -> ndarray float64 [6.5, 5.0, 0.0]
+csr_matrix float32 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+csr_matrix float32 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csr_matrix float32 2 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+csr_matrix float32 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+csr_matrix float32 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+csr_matrix float32 1 (0, 1) -> float64 8.5
+csr_matrix float32 1 (1, 0) -> float64 6.5
+csr_matrix float32 inf (0, 1) -> float64 6.5
+csr_matrix float32 fro (0, 1) -> float32 6.80074
+csr_matrix float32 None (1, 0) -> float32 6.80074
+csr_matrix float64 -> float64 6.80074
+csr_matrix float64 fro -> float64 6.80074
+csr_matrix float64 1 -> float64 8.5
+csr_matrix float64 -1 -> float64 0
+csr_matrix float64 inf -> float64 6.5
+csr_matrix float64 -inf -> float64 0
+csr_matrix float64 2 -> float64 6.38163
+csr_matrix float64 None 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+csr_matrix float64 None 1 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+csr_matrix float64 1 0 -> ndarray float64 [8.5, 0.0, 3.0]
+csr_matrix float64 1 1 -> ndarray float64 [6.5, 5.0, 0.0]
+csr_matrix float64 inf 0 -> ndarray float64 [5.0, 0.0, 3.0]
+csr_matrix float64 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csr_matrix float64 2 0 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+csr_matrix float64 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+csr_matrix float64 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+csr_matrix float64 1 (0, 1) -> float64 8.5
+csr_matrix float64 1 (1, 0) -> float64 6.5
+csr_matrix float64 inf (0, 1) -> float64 6.5
+csr_matrix float64 fro (0, 1) -> float64 6.80074
+csr_matrix float64 None (1, 0) -> float64 6.80074
+csr_matrix complex128 -> float64 8.12404
+csr_matrix complex128 fro -> float64 8.12404
+csr_matrix complex128 1 -> float64 10.6569
+csr_matrix complex128 -1 -> float64 0
+csr_matrix complex128 inf -> float64 8.65685
+csr_matrix complex128 -inf -> float64 0
+csr_matrix complex128 2 -> float64 7.89898
+csr_matrix complex128 None 0 -> ndarray float64 [7.549834435271, 0.0, 3.0]
+csr_matrix complex128 None 1 -> ndarray float64 [6.403124237433, 5.0, 0.0]
+csr_matrix complex128 1 0 -> ndarray float64 [10.656854249492, 0.0, 3.0]
+csr_matrix complex128 1 1 -> ndarray float64 [8.656854249492, 5.0, 0.0]
+csr_matrix complex128 inf 0 -> ndarray float64 [5.656854249492, 0.0, 3.0]
+csr_matrix complex128 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csr_matrix complex128 2 0 -> ndarray float64 [7.549834435271, 0.0, 3.0]
+csr_matrix complex128 0 0 -> ndarray int64 [2.0, 0.0, 1.0]
+csr_matrix complex128 0 1 -> ndarray int64 [2.0, 1.0, 0.0]
+csr_matrix complex128 1 (0, 1) -> float64 10.6569
+csr_matrix complex128 1 (1, 0) -> float64 8.65685
+csr_matrix complex128 inf (0, 1) -> float64 8.65685
+csr_matrix complex128 fro (0, 1) -> float64 8.12404
+csr_matrix complex128 None (1, 0) -> float64 8.12404
+csc_array bool -> float64 2
+csc_array bool fro -> float64 2
+csc_array bool 1 -> float64 3
+csc_array bool -1 -> float64 0
+csc_array bool inf -> float64 3
+csc_array bool -inf -> float64 0
+csc_array bool None 0 -> ndarray float64 [2.2360679775, 2.2360679775, 0.0]
+csc_array bool None 1 -> ndarray float64 [2.2360679775, 0.0, 2.2360679775]
+csc_array bool 1 0 -> ndarray float64 [3.0, 3.0, 0.0]
+csc_array bool 1 1 -> ndarray float64 [3.0, 0.0, 3.0]
+csc_array bool inf 0 -> ndarray float64 [2.0, 2.0, 0.0]
+csc_array bool -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csc_array bool 2 0 -> ndarray float64 [2.2360679775, 2.2360679775, 0.0]
+csc_array bool 0 0 -> ndarray int64 [2.0, 2.0, 0.0]
+csc_array bool 0 1 -> ndarray int64 [2.0, 0.0, 2.0]
+csc_array bool 1 (0, 1) -> float64 3
+csc_array bool 1 (1, 0) -> float64 3
+csc_array bool inf (0, 1) -> float64 3
+csc_array bool fro (0, 1) -> float64 2
+csc_array bool None (1, 0) -> float64 2
+csc_array int64 -> float64 6.55744
+csc_array int64 fro -> float64 6.55744
+csc_array int64 1 -> float64 6
+csc_array int64 -1 -> float64 0
+csc_array int64 inf -> float64 8
+csc_array int64 -inf -> float64 0
+csc_array int64 2 -> float64 6.07478
+csc_array int64 None 0 -> ndarray float64 [4.242640687119, 5.0, 0.0]
+csc_array int64 None 1 -> ndarray float64 [5.830951894845, 0.0, 3.0]
+csc_array int64 1 0 -> ndarray float64 [6.0, 5.0, 0.0]
+csc_array int64 1 1 -> ndarray float64 [8.0, 0.0, 3.0]
+csc_array int64 inf 0 -> ndarray float64 [3.0, 5.0, 0.0]
+csc_array int64 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csc_array int64 2 0 -> ndarray float64 [4.242640687119, 5.0, 0.0]
+csc_array int64 0 0 -> ndarray int64 [2.0, 1.0, 0.0]
+csc_array int64 0 1 -> ndarray int64 [2.0, 0.0, 1.0]
+csc_array int64 1 (0, 1) -> float64 6
+csc_array int64 1 (1, 0) -> float64 8
+csc_array int64 inf (0, 1) -> float64 8
+csc_array int64 fro (0, 1) -> float64 6.55744
+csc_array int64 None (1, 0) -> float64 6.55744
+csc_array int8 -> float64 56.3028
+csc_array int8 fro -> float64 56.3028
+csc_array int8 1 -> float64 203
+csc_array int8 -1 -> float64 0
+csc_array int8 inf -> float64 205
+csc_array int8 -inf -> float64 0
+csc_array int8 2 -> float64 200.085
+csc_array int8 None 0 -> ndarray float64 [200.022498734517, 5.0, 0.0]
+csc_array int8 None 1 -> ndarray float64 [200.062490237426, 0.0, 3.0]
+csc_array int8 1 0 -> ndarray float64 [203.0, 5.0, 0.0]
+csc_array int8 1 1 -> ndarray float64 [205.0, 0.0, 3.0]
+csc_array int8 inf 0 -> ndarray float64 [200.0, 5.0, 0.0]
+csc_array int8 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csc_array int8 2 0 -> ndarray float64 [200.022498734517, 5.0, 0.0]
+csc_array int8 0 0 -> ndarray int64 [2.0, 1.0, 0.0]
+csc_array int8 0 1 -> ndarray int64 [2.0, 0.0, 1.0]
+csc_array int8 1 (0, 1) -> float64 203
+csc_array int8 1 (1, 0) -> float64 205
+csc_array int8 inf (0, 1) -> float64 205
+csc_array int8 fro (0, 1) -> float64 56.3028
+csc_array int8 None (1, 0) -> float64 56.3028
+csc_array float32 -> float32 6.80074
+csc_array float32 fro -> float32 6.80074
+csc_array float32 1 -> float64 6.5
+csc_array float32 -1 -> float64 0
+csc_array float32 inf -> float64 8.5
+csc_array float32 -inf -> float64 0
+csc_array float32 2 -> float32 6.38163
+csc_array float32 None 0 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+csc_array float32 None 1 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+csc_array float32 1 0 -> ndarray float64 [6.5, 5.0, 0.0]
+csc_array float32 1 1 -> ndarray float64 [8.5, 0.0, 3.0]
+csc_array float32 inf 0 -> ndarray float64 [3.5, 5.0, 0.0]
+csc_array float32 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csc_array float32 2 0 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+csc_array float32 0 0 -> ndarray int64 [2.0, 1.0, 0.0]
+csc_array float32 0 1 -> ndarray int64 [2.0, 0.0, 1.0]
+csc_array float32 1 (0, 1) -> float64 6.5
+csc_array float32 1 (1, 0) -> float64 8.5
+csc_array float32 inf (0, 1) -> float64 8.5
+csc_array float32 fro (0, 1) -> float32 6.80074
+csc_array float32 None (1, 0) -> float32 6.80074
+csc_array float64 -> float64 6.80074
+csc_array float64 fro -> float64 6.80074
+csc_array float64 1 -> float64 6.5
+csc_array float64 -1 -> float64 0
+csc_array float64 inf -> float64 8.5
+csc_array float64 -inf -> float64 0
+csc_array float64 2 -> float64 6.38163
+csc_array float64 None 0 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+csc_array float64 None 1 -> ndarray float64 [6.103277807867, 0.0, 3.0]
+csc_array float64 1 0 -> ndarray float64 [6.5, 5.0, 0.0]
+csc_array float64 1 1 -> ndarray float64 [8.5, 0.0, 3.0]
+csc_array float64 inf 0 -> ndarray float64 [3.5, 5.0, 0.0]
+csc_array float64 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csc_array float64 2 0 -> ndarray float64 [4.609772228646, 5.0, 0.0]
+csc_array float64 0 0 -> ndarray int64 [2.0, 1.0, 0.0]
+csc_array float64 0 1 -> ndarray int64 [2.0, 0.0, 1.0]
+csc_array float64 1 (0, 1) -> float64 6.5
+csc_array float64 1 (1, 0) -> float64 8.5
+csc_array float64 inf (0, 1) -> float64 8.5
+csc_array float64 fro (0, 1) -> float64 6.80074
+csc_array float64 None (1, 0) -> float64 6.80074
+csc_array complex128 -> float64 8.12404
+csc_array complex128 fro -> float64 8.12404
+csc_array complex128 1 -> float64 8.65685
+csc_array complex128 -1 -> float64 0
+csc_array complex128 inf -> float64 10.6569
+csc_array complex128 -inf -> float64 0
+csc_array complex128 2 -> float64 7.89898
+csc_array complex128 None 0 -> ndarray float64 [6.403124237433, 5.0, 0.0]
+csc_array complex128 None 1 -> ndarray float64 [7.549834435271, 0.0, 3.0]
+csc_array complex128 1 0 -> ndarray float64 [8.656854249492, 5.0, 0.0]
+csc_array complex128 1 1 -> ndarray float64 [10.656854249492, 0.0, 3.0]
+csc_array complex128 inf 0 -> ndarray float64 [5.656854249492, 5.0, 0.0]
+csc_array complex128 -inf 1 -> ndarray float64 [0.0, 0.0, 0.0]
+csc_array complex128 2 0 -> ndarray float64 [6.403124237433, 5.0, 0.0]
+csc_array complex128 0 0 -> ndarray int64 [2.0, 1.0, 0.0]
+csc_array complex128 0 1 -> ndarray int64 [2.0, 0.0, 1.0]
+csc_array complex128 1 (0, 1) -> float64 8.65685
+csc_array complex128 1 (1, 0) -> float64 10.6569
+csc_array complex128 inf (0, 1) -> float64 10.6569
+csc_array complex128 fro (0, 1) -> float64 8.12404
+csc_array complex128 None (1, 0) -> float64 8.12404
+coo_array 1-D -> float64 1.41421
+coo_array 1-D 1 -> ndarray float64 [3.0]
+coo_array 1-D 2 -> ndarray float64 [2.2360679775]
+coo_array 1-D inf -> ndarray float64 [2.0]
+coo_array 1-D 3 -> float64 2.08008
+coo_array 1-D 1 0 -> ndarray float64 [3.0]
+csr_matrix 0 () -> ValueError: Improper number of dimensions to norm.
+csr_matrix 0 (0,) -> ndarray int64 [2.0, 1.0]
+csr_matrix 0 (1,) -> ndarray int32 [1.0, 2.0]
+csr_matrix 0 (-1,) -> ndarray int32 [1.0, 2.0]
+csr_matrix 0 (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix 0 (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix 0 (0, 1) -> ValueError: Invalid norm order for matrices.
+csr_matrix 0 (1, 0) -> ValueError: Invalid norm order for matrices.
+csr_matrix 0 (-1, 0) -> ValueError: Invalid norm order for matrices.
+csr_matrix 0 (0, -2) -> ValueError: Duplicate axes given.
+csr_matrix 0 (0, 0) -> ValueError: Duplicate axes given.
+csr_matrix 0 (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+csr_matrix 0 (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_matrix 0 (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix 0 (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix 0 0 -> ndarray int64 [2.0, 1.0]
+csr_matrix 0 1 -> ndarray int32 [1.0, 2.0]
+csr_matrix 0 -1 -> ndarray int32 [1.0, 2.0]
+csr_matrix 0 -2 -> ndarray int64 [2.0, 1.0]
+csr_matrix 0 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix 0 -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix 0 1.0 -> ndarray int32 [1.0, 2.0]
+csr_matrix 0 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix 0 True -> ndarray int32 [1.0, 2.0]
+csr_matrix 0 '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix 0 [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix 0 [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix 0 np.int64(1) -> ndarray int32 [1.0, 2.0]
+csr_matrix None () -> ValueError: Improper number of dimensions to norm.
+csr_matrix None (0,) -> ndarray float64 [2.2360679775, 3.0]
+csr_matrix None (1,) -> ndarray float64 [1.0, 3.605551275464]
+csr_matrix None (-1,) -> ndarray float64 [1.0, 3.605551275464]
+csr_matrix None (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix None (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix None (0, 1) -> float64 3.74166
+csr_matrix None (1, 0) -> float64 3.74166
+csr_matrix None (-1, 0) -> float64 3.74166
+csr_matrix None (0, -2) -> ValueError: Duplicate axes given.
+csr_matrix None (0, 0) -> ValueError: Duplicate axes given.
+csr_matrix None (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+csr_matrix None (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_matrix None (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix None (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix None 0 -> ndarray float64 [2.2360679775, 3.0]
+csr_matrix None 1 -> ndarray float64 [1.0, 3.605551275464]
+csr_matrix None -1 -> ndarray float64 [1.0, 3.605551275464]
+csr_matrix None -2 -> ndarray float64 [2.2360679775, 3.0]
+csr_matrix None 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix None -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix None 1.0 -> ndarray float64 [1.0, 3.605551275464]
+csr_matrix None 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix None True -> ndarray float64 [1.0, 3.605551275464]
+csr_matrix None '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix None [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix None [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix None np.int64(1) -> ndarray float64 [1.0, 3.605551275464]
+csr_matrix 1 () -> ValueError: Improper number of dimensions to norm.
+csr_matrix 1 (0,) -> ndarray float64 [3.0, 3.0]
+csr_matrix 1 (1,) -> ndarray float64 [1.0, 5.0]
+csr_matrix 1 (-1,) -> ndarray float64 [1.0, 5.0]
+csr_matrix 1 (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix 1 (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix 1 (0, 1) -> float64 3
+csr_matrix 1 (1, 0) -> float64 5
+csr_matrix 1 (-1, 0) -> float64 5
+csr_matrix 1 (0, -2) -> ValueError: Duplicate axes given.
+csr_matrix 1 (0, 0) -> ValueError: Duplicate axes given.
+csr_matrix 1 (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+csr_matrix 1 (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_matrix 1 (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix 1 (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix 1 0 -> ndarray float64 [3.0, 3.0]
+csr_matrix 1 1 -> ndarray float64 [1.0, 5.0]
+csr_matrix 1 -1 -> ndarray float64 [1.0, 5.0]
+csr_matrix 1 -2 -> ndarray float64 [3.0, 3.0]
+csr_matrix 1 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix 1 -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix 1 1.0 -> ndarray float64 [1.0, 5.0]
+csr_matrix 1 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix 1 True -> ndarray float64 [1.0, 5.0]
+csr_matrix 1 '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix 1 [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix 1 [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix 1 np.int64(1) -> ndarray float64 [1.0, 5.0]
+csr_matrix inf () -> ValueError: Improper number of dimensions to norm.
+csr_matrix inf (0,) -> ndarray float64 [2.0, 3.0]
+csr_matrix inf (1,) -> ndarray float64 [1.0, 3.0]
+csr_matrix inf (-1,) -> ndarray float64 [1.0, 3.0]
+csr_matrix inf (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix inf (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix inf (0, 1) -> float64 5
+csr_matrix inf (1, 0) -> float64 3
+csr_matrix inf (-1, 0) -> float64 3
+csr_matrix inf (0, -2) -> ValueError: Duplicate axes given.
+csr_matrix inf (0, 0) -> ValueError: Duplicate axes given.
+csr_matrix inf (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+csr_matrix inf (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_matrix inf (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix inf (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix inf 0 -> ndarray float64 [2.0, 3.0]
+csr_matrix inf 1 -> ndarray float64 [1.0, 3.0]
+csr_matrix inf -1 -> ndarray float64 [1.0, 3.0]
+csr_matrix inf -2 -> ndarray float64 [2.0, 3.0]
+csr_matrix inf 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix inf -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix inf 1.0 -> ndarray float64 [1.0, 3.0]
+csr_matrix inf 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix inf True -> ndarray float64 [1.0, 3.0]
+csr_matrix inf '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix inf [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix inf [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix inf np.int64(1) -> ndarray float64 [1.0, 3.0]
+csr_matrix fro () -> ValueError: Improper number of dimensions to norm.
+csr_matrix fro (0,) -> ValueError: Invalid norm order for vectors.
+csr_matrix fro (1,) -> ValueError: Invalid norm order for vectors.
+csr_matrix fro (-1,) -> ValueError: Invalid norm order for vectors.
+csr_matrix fro (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix fro (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix fro (0, 1) -> float64 3.74166
+csr_matrix fro (1, 0) -> float64 3.74166
+csr_matrix fro (-1, 0) -> float64 3.74166
+csr_matrix fro (0, -2) -> ValueError: Duplicate axes given.
+csr_matrix fro (0, 0) -> ValueError: Duplicate axes given.
+csr_matrix fro (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+csr_matrix fro (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_matrix fro (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix fro (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_matrix fro 0 -> ValueError: Invalid norm order for vectors.
+csr_matrix fro 1 -> ValueError: Invalid norm order for vectors.
+csr_matrix fro -1 -> ValueError: Invalid norm order for vectors.
+csr_matrix fro -2 -> ValueError: Invalid norm order for vectors.
+csr_matrix fro 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+csr_matrix fro -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+csr_matrix fro 1.0 -> ValueError: Invalid norm order for vectors.
+csr_matrix fro 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix fro True -> ValueError: Invalid norm order for vectors.
+csr_matrix fro '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix fro [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix fro [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_matrix fro np.int64(1) -> ValueError: Invalid norm order for vectors.
+coo_array 0 () -> ValueError: Improper number of dimensions to norm.
+coo_array 0 (0,) -> ndarray int64 [2.0, 1.0]
+coo_array 0 (1,) -> ndarray int64 [1.0, 2.0]
+coo_array 0 (-1,) -> ndarray int64 [1.0, 2.0]
+coo_array 0 (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array 0 (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array 0 (0, 1) -> ValueError: Invalid norm order for matrices.
+coo_array 0 (1, 0) -> ValueError: Invalid norm order for matrices.
+coo_array 0 (-1, 0) -> ValueError: Invalid norm order for matrices.
+coo_array 0 (0, -2) -> ValueError: Duplicate axes given.
+coo_array 0 (0, 0) -> ValueError: Duplicate axes given.
+coo_array 0 (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+coo_array 0 (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+coo_array 0 (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array 0 (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array 0 0 -> ndarray int64 [2.0, 1.0]
+coo_array 0 1 -> ndarray int64 [1.0, 2.0]
+coo_array 0 -1 -> ndarray int64 [1.0, 2.0]
+coo_array 0 -2 -> ndarray int64 [2.0, 1.0]
+coo_array 0 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array 0 -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array 0 1.0 -> ndarray int64 [1.0, 2.0]
+coo_array 0 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array 0 True -> ndarray int64 [1.0, 2.0]
+coo_array 0 '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array 0 [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array 0 [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array 0 np.int64(1) -> ndarray int64 [1.0, 2.0]
+coo_array None () -> ValueError: Improper number of dimensions to norm.
+coo_array None (0,) -> ndarray float64 [2.2360679775, 3.0]
+coo_array None (1,) -> ndarray float64 [1.0, 3.605551275464]
+coo_array None (-1,) -> ndarray float64 [1.0, 3.605551275464]
+coo_array None (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array None (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array None (0, 1) -> float64 3.74166
+coo_array None (1, 0) -> float64 3.74166
+coo_array None (-1, 0) -> float64 3.74166
+coo_array None (0, -2) -> ValueError: Duplicate axes given.
+coo_array None (0, 0) -> ValueError: Duplicate axes given.
+coo_array None (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+coo_array None (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+coo_array None (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array None (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array None 0 -> ndarray float64 [2.2360679775, 3.0]
+coo_array None 1 -> ndarray float64 [1.0, 3.605551275464]
+coo_array None -1 -> ndarray float64 [1.0, 3.605551275464]
+coo_array None -2 -> ndarray float64 [2.2360679775, 3.0]
+coo_array None 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array None -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array None 1.0 -> ndarray float64 [1.0, 3.605551275464]
+coo_array None 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array None True -> ndarray float64 [1.0, 3.605551275464]
+coo_array None '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array None [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array None [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array None np.int64(1) -> ndarray float64 [1.0, 3.605551275464]
+coo_array 1 () -> ValueError: Improper number of dimensions to norm.
+coo_array 1 (0,) -> ndarray float64 [3.0, 3.0]
+coo_array 1 (1,) -> ndarray float64 [1.0, 5.0]
+coo_array 1 (-1,) -> ndarray float64 [1.0, 5.0]
+coo_array 1 (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array 1 (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array 1 (0, 1) -> float64 3
+coo_array 1 (1, 0) -> float64 5
+coo_array 1 (-1, 0) -> float64 5
+coo_array 1 (0, -2) -> ValueError: Duplicate axes given.
+coo_array 1 (0, 0) -> ValueError: Duplicate axes given.
+coo_array 1 (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+coo_array 1 (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+coo_array 1 (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array 1 (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array 1 0 -> ndarray float64 [3.0, 3.0]
+coo_array 1 1 -> ndarray float64 [1.0, 5.0]
+coo_array 1 -1 -> ndarray float64 [1.0, 5.0]
+coo_array 1 -2 -> ndarray float64 [3.0, 3.0]
+coo_array 1 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array 1 -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array 1 1.0 -> ndarray float64 [1.0, 5.0]
+coo_array 1 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array 1 True -> ndarray float64 [1.0, 5.0]
+coo_array 1 '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array 1 [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array 1 [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array 1 np.int64(1) -> ndarray float64 [1.0, 5.0]
+coo_array inf () -> ValueError: Improper number of dimensions to norm.
+coo_array inf (0,) -> ndarray float64 [2.0, 3.0]
+coo_array inf (1,) -> ndarray float64 [1.0, 3.0]
+coo_array inf (-1,) -> ndarray float64 [1.0, 3.0]
+coo_array inf (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array inf (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array inf (0, 1) -> float64 5
+coo_array inf (1, 0) -> float64 3
+coo_array inf (-1, 0) -> float64 3
+coo_array inf (0, -2) -> ValueError: Duplicate axes given.
+coo_array inf (0, 0) -> ValueError: Duplicate axes given.
+coo_array inf (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+coo_array inf (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+coo_array inf (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array inf (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array inf 0 -> ndarray float64 [2.0, 3.0]
+coo_array inf 1 -> ndarray float64 [1.0, 3.0]
+coo_array inf -1 -> ndarray float64 [1.0, 3.0]
+coo_array inf -2 -> ndarray float64 [2.0, 3.0]
+coo_array inf 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array inf -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array inf 1.0 -> ndarray float64 [1.0, 3.0]
+coo_array inf 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array inf True -> ndarray float64 [1.0, 3.0]
+coo_array inf '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array inf [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array inf [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array inf np.int64(1) -> ndarray float64 [1.0, 3.0]
+coo_array fro () -> ValueError: Improper number of dimensions to norm.
+coo_array fro (0,) -> ValueError: Invalid norm order for vectors.
+coo_array fro (1,) -> ValueError: Invalid norm order for vectors.
+coo_array fro (-1,) -> ValueError: Invalid norm order for vectors.
+coo_array fro (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array fro (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array fro (0, 1) -> float64 3.74166
+coo_array fro (1, 0) -> float64 3.74166
+coo_array fro (-1, 0) -> float64 3.74166
+coo_array fro (0, -2) -> ValueError: Duplicate axes given.
+coo_array fro (0, 0) -> ValueError: Duplicate axes given.
+coo_array fro (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+coo_array fro (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+coo_array fro (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array fro (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+coo_array fro 0 -> ValueError: Invalid norm order for vectors.
+coo_array fro 1 -> ValueError: Invalid norm order for vectors.
+coo_array fro -1 -> ValueError: Invalid norm order for vectors.
+coo_array fro -2 -> ValueError: Invalid norm order for vectors.
+coo_array fro 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+coo_array fro -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+coo_array fro 1.0 -> ValueError: Invalid norm order for vectors.
+coo_array fro 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array fro True -> ValueError: Invalid norm order for vectors.
+coo_array fro '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array fro [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array fro [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+coo_array fro np.int64(1) -> ValueError: Invalid norm order for vectors.
+dia_array 0 () -> ValueError: Improper number of dimensions to norm.
+dia_array 0 (0,) -> ndarray int64 [2.0, 1.0]
+dia_array 0 (1,) -> ndarray int32 [1.0, 2.0]
+dia_array 0 (-1,) -> ndarray int32 [1.0, 2.0]
+dia_array 0 (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array 0 (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array 0 (0, 1) -> ValueError: Invalid norm order for matrices.
+dia_array 0 (1, 0) -> ValueError: Invalid norm order for matrices.
+dia_array 0 (-1, 0) -> ValueError: Invalid norm order for matrices.
+dia_array 0 (0, -2) -> ValueError: Duplicate axes given.
+dia_array 0 (0, 0) -> ValueError: Duplicate axes given.
+dia_array 0 (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+dia_array 0 (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+dia_array 0 (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array 0 (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array 0 0 -> ndarray int64 [2.0, 1.0]
+dia_array 0 1 -> ndarray int32 [1.0, 2.0]
+dia_array 0 -1 -> ndarray int32 [1.0, 2.0]
+dia_array 0 -2 -> ndarray int64 [2.0, 1.0]
+dia_array 0 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array 0 -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array 0 1.0 -> ndarray int32 [1.0, 2.0]
+dia_array 0 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array 0 True -> ndarray int32 [1.0, 2.0]
+dia_array 0 '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array 0 [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array 0 [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array 0 np.int64(1) -> ndarray int32 [1.0, 2.0]
+dia_array None () -> ValueError: Improper number of dimensions to norm.
+dia_array None (0,) -> ndarray float64 [2.2360679775, 3.0]
+dia_array None (1,) -> ndarray float64 [1.0, 3.605551275464]
+dia_array None (-1,) -> ndarray float64 [1.0, 3.605551275464]
+dia_array None (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array None (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array None (0, 1) -> float64 3.74166
+dia_array None (1, 0) -> float64 3.74166
+dia_array None (-1, 0) -> float64 3.74166
+dia_array None (0, -2) -> ValueError: Duplicate axes given.
+dia_array None (0, 0) -> ValueError: Duplicate axes given.
+dia_array None (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+dia_array None (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+dia_array None (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array None (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array None 0 -> ndarray float64 [2.2360679775, 3.0]
+dia_array None 1 -> ndarray float64 [1.0, 3.605551275464]
+dia_array None -1 -> ndarray float64 [1.0, 3.605551275464]
+dia_array None -2 -> ndarray float64 [2.2360679775, 3.0]
+dia_array None 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array None -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array None 1.0 -> ndarray float64 [1.0, 3.605551275464]
+dia_array None 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array None True -> ndarray float64 [1.0, 3.605551275464]
+dia_array None '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array None [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array None [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array None np.int64(1) -> ndarray float64 [1.0, 3.605551275464]
+dia_array 1 () -> ValueError: Improper number of dimensions to norm.
+dia_array 1 (0,) -> ndarray float64 [3.0, 3.0]
+dia_array 1 (1,) -> ndarray float64 [1.0, 5.0]
+dia_array 1 (-1,) -> ndarray float64 [1.0, 5.0]
+dia_array 1 (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array 1 (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array 1 (0, 1) -> float64 3
+dia_array 1 (1, 0) -> float64 5
+dia_array 1 (-1, 0) -> float64 5
+dia_array 1 (0, -2) -> ValueError: Duplicate axes given.
+dia_array 1 (0, 0) -> ValueError: Duplicate axes given.
+dia_array 1 (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+dia_array 1 (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+dia_array 1 (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array 1 (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array 1 0 -> ndarray float64 [3.0, 3.0]
+dia_array 1 1 -> ndarray float64 [1.0, 5.0]
+dia_array 1 -1 -> ndarray float64 [1.0, 5.0]
+dia_array 1 -2 -> ndarray float64 [3.0, 3.0]
+dia_array 1 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array 1 -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array 1 1.0 -> ndarray float64 [1.0, 5.0]
+dia_array 1 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array 1 True -> ndarray float64 [1.0, 5.0]
+dia_array 1 '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array 1 [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array 1 [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array 1 np.int64(1) -> ndarray float64 [1.0, 5.0]
+dia_array inf () -> ValueError: Improper number of dimensions to norm.
+dia_array inf (0,) -> ndarray float64 [2.0, 3.0]
+dia_array inf (1,) -> ndarray float64 [1.0, 3.0]
+dia_array inf (-1,) -> ndarray float64 [1.0, 3.0]
+dia_array inf (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array inf (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array inf (0, 1) -> float64 5
+dia_array inf (1, 0) -> float64 3
+dia_array inf (-1, 0) -> float64 3
+dia_array inf (0, -2) -> ValueError: Duplicate axes given.
+dia_array inf (0, 0) -> ValueError: Duplicate axes given.
+dia_array inf (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+dia_array inf (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+dia_array inf (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array inf (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array inf 0 -> ndarray float64 [2.0, 3.0]
+dia_array inf 1 -> ndarray float64 [1.0, 3.0]
+dia_array inf -1 -> ndarray float64 [1.0, 3.0]
+dia_array inf -2 -> ndarray float64 [2.0, 3.0]
+dia_array inf 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array inf -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array inf 1.0 -> ndarray float64 [1.0, 3.0]
+dia_array inf 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array inf True -> ndarray float64 [1.0, 3.0]
+dia_array inf '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array inf [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array inf [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array inf np.int64(1) -> ndarray float64 [1.0, 3.0]
+dia_array fro () -> ValueError: Improper number of dimensions to norm.
+dia_array fro (0,) -> ValueError: Invalid norm order for vectors.
+dia_array fro (1,) -> ValueError: Invalid norm order for vectors.
+dia_array fro (-1,) -> ValueError: Invalid norm order for vectors.
+dia_array fro (2,) -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array fro (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array fro (0, 1) -> float64 3.74166
+dia_array fro (1, 0) -> float64 3.74166
+dia_array fro (-1, 0) -> float64 3.74166
+dia_array fro (0, -2) -> ValueError: Duplicate axes given.
+dia_array fro (0, 0) -> ValueError: Duplicate axes given.
+dia_array fro (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (2, 2)
+dia_array fro (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+dia_array fro (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array fro (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+dia_array fro 0 -> ValueError: Invalid norm order for vectors.
+dia_array fro 1 -> ValueError: Invalid norm order for vectors.
+dia_array fro -1 -> ValueError: Invalid norm order for vectors.
+dia_array fro -2 -> ValueError: Invalid norm order for vectors.
+dia_array fro 2 -> ValueError: Invalid axis (2,) for an array with shape (2, 2)
+dia_array fro -3 -> ValueError: Invalid axis (-3,) for an array with shape (2, 2)
+dia_array fro 1.0 -> ValueError: Invalid norm order for vectors.
+dia_array fro 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array fro True -> ValueError: Invalid norm order for vectors.
+dia_array fro '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array fro [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array fro [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+dia_array fro np.int64(1) -> ValueError: Invalid norm order for vectors.
+csr_array 1-D 0 () -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D 0 (0,) -> int64 2
+csr_array 1-D 0 (1,) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 0 (-1,) -> int64 2
+csr_array 1-D 0 (2,) -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D 0 (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D 0 (0, 1) -> ValueError: Invalid axis (0, 1) for an array with shape (3,)
+csr_array 1-D 0 (1, 0) -> ValueError: Invalid axis (1, 0) for an array with shape (3,)
+csr_array 1-D 0 (-1, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D 0 (0, -2) -> ValueError: Invalid axis (0, -2) for an array with shape (3,)
+csr_array 1-D 0 (0, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D 0 (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (3,)
+csr_array 1-D 0 (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D 0 (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D 0 (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D 0 0 -> int64 2
+csr_array 1-D 0 1 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 0 -1 -> int64 2
+csr_array 1-D 0 -2 -> ValueError: Invalid axis (-2,) for an array with shape (3,)
+csr_array 1-D 0 2 -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D 0 -3 -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D 0 1.0 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 0 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D 0 True -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 0 '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D 0 [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D 0 [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D 0 np.int64(1) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D None () -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D None (0,) -> ndarray float64 [2.2360679775]
+csr_array 1-D None (1,) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D None (-1,) -> ndarray float64 [2.2360679775]
+csr_array 1-D None (2,) -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D None (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D None (0, 1) -> ValueError: Invalid axis (0, 1) for an array with shape (3,)
+csr_array 1-D None (1, 0) -> ValueError: Invalid axis (1, 0) for an array with shape (3,)
+csr_array 1-D None (-1, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D None (0, -2) -> ValueError: Invalid axis (0, -2) for an array with shape (3,)
+csr_array 1-D None (0, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D None (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (3,)
+csr_array 1-D None (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D None (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D None (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D None 0 -> ndarray float64 [2.2360679775]
+csr_array 1-D None 1 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D None -1 -> ndarray float64 [2.2360679775]
+csr_array 1-D None -2 -> ValueError: Invalid axis (-2,) for an array with shape (3,)
+csr_array 1-D None 2 -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D None -3 -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D None 1.0 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D None 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D None True -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D None '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D None [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D None [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D None np.int64(1) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 1 () -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D 1 (0,) -> ndarray float64 [3.0]
+csr_array 1-D 1 (1,) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 1 (-1,) -> ndarray float64 [3.0]
+csr_array 1-D 1 (2,) -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D 1 (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D 1 (0, 1) -> ValueError: Invalid axis (0, 1) for an array with shape (3,)
+csr_array 1-D 1 (1, 0) -> ValueError: Invalid axis (1, 0) for an array with shape (3,)
+csr_array 1-D 1 (-1, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D 1 (0, -2) -> ValueError: Invalid axis (0, -2) for an array with shape (3,)
+csr_array 1-D 1 (0, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D 1 (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (3,)
+csr_array 1-D 1 (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D 1 (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D 1 (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D 1 0 -> ndarray float64 [3.0]
+csr_array 1-D 1 1 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 1 -1 -> ndarray float64 [3.0]
+csr_array 1-D 1 -2 -> ValueError: Invalid axis (-2,) for an array with shape (3,)
+csr_array 1-D 1 2 -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D 1 -3 -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D 1 1.0 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 1 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D 1 True -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D 1 '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D 1 [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D 1 [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D 1 np.int64(1) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D inf () -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D inf (0,) -> ndarray float64 [2.0]
+csr_array 1-D inf (1,) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D inf (-1,) -> ndarray float64 [2.0]
+csr_array 1-D inf (2,) -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D inf (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D inf (0, 1) -> ValueError: Invalid axis (0, 1) for an array with shape (3,)
+csr_array 1-D inf (1, 0) -> ValueError: Invalid axis (1, 0) for an array with shape (3,)
+csr_array 1-D inf (-1, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D inf (0, -2) -> ValueError: Invalid axis (0, -2) for an array with shape (3,)
+csr_array 1-D inf (0, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D inf (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (3,)
+csr_array 1-D inf (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D inf (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D inf (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D inf 0 -> ndarray float64 [2.0]
+csr_array 1-D inf 1 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D inf -1 -> ndarray float64 [2.0]
+csr_array 1-D inf -2 -> ValueError: Invalid axis (-2,) for an array with shape (3,)
+csr_array 1-D inf 2 -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D inf -3 -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D inf 1.0 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D inf 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D inf True -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D inf '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D inf [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D inf [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D inf np.int64(1) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D fro () -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D fro (0,) -> ValueError: Invalid norm order for vectors.
+csr_array 1-D fro (1,) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D fro (-1,) -> ValueError: Invalid norm order for vectors.
+csr_array 1-D fro (2,) -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D fro (-3,) -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D fro (0, 1) -> ValueError: Invalid axis (0, 1) for an array with shape (3,)
+csr_array 1-D fro (1, 0) -> ValueError: Invalid axis (1, 0) for an array with shape (3,)
+csr_array 1-D fro (-1, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D fro (0, -2) -> ValueError: Invalid axis (0, -2) for an array with shape (3,)
+csr_array 1-D fro (0, 0) -> ValueError: Duplicate axes given.
+csr_array 1-D fro (0, 2) -> ValueError: Invalid axis (0, 2) for an array with shape (3,)
+csr_array 1-D fro (0, 1, 2) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D fro (0, 1, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D fro (0, 0, 0) -> ValueError: Improper number of dimensions to norm.
+csr_array 1-D fro 0 -> ValueError: Invalid norm order for vectors.
+csr_array 1-D fro 1 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D fro -1 -> ValueError: Invalid norm order for vectors.
+csr_array 1-D fro -2 -> ValueError: Invalid axis (-2,) for an array with shape (3,)
+csr_array 1-D fro 2 -> ValueError: Invalid axis (2,) for an array with shape (3,)
+csr_array 1-D fro -3 -> ValueError: Invalid axis (-3,) for an array with shape (3,)
+csr_array 1-D fro 1.0 -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D fro 1.5 -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D fro True -> ValueError: Invalid axis (1,) for an array with shape (3,)
+csr_array 1-D fro '1' -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D fro [0] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D fro [0, 1] -> TypeError: 'axis' must be None, an integer or a tuple of integers
+csr_array 1-D fro np.int64(1) -> ValueError: Invalid axis (1,) for an array with shape (3,)
+coo_matrix bool 3 1 -> matrix float64 [[2.080083823052], [2.080083823052], [0.0]]
+coo_matrix bool 3 0 -> matrix float64 [[2.080083823052, 0.0, 2.080083823052]]
+coo_matrix bool 0.5 1 -> matrix float64 [[5.828427124746], [5.828427124746], [0.0]]
+coo_matrix bool 3 (-1,) -> matrix float64 [[2.080083823052], [2.080083823052], [0.0]]
+coo_matrix int64 3 1 -> matrix float64 [[3.779763149685], [5.0], [0.0]]
+coo_matrix int64 3 0 -> matrix float64 [[5.336803297444, 0.0, 3.0]]
+coo_matrix int64 0.5 1 -> matrix float64 [[12.0], [5.0], [0.0]]
+coo_matrix int64 3 (-1,) -> matrix float64 [[3.779763149685], [5.0], [0.0]]
+coo_matrix int8 3 1 -> matrix float64 [[200.000224999747], [5.0], [0.0]]
+coo_matrix int8 3 0 -> matrix float64 [[200.001041661241, 0.0, 3.0]]
+coo_matrix int8 0.5 1 -> matrix float64 [[251.989794855664], [5.0], [0.0]]
+coo_matrix int8 3 (-1,) -> matrix float64 [[200.000224999747], [5.0], [0.0]]
+coo_matrix float32 3 1 -> matrix float64 [[4.11883069214], [5.0], [0.0]]
+coo_matrix float32 3 0 -> matrix float64 [[5.516479499232, 0.0, 3.0]]
+coo_matrix float32 0.5 1 -> matrix float64 [[12.980740698408], [5.0], [0.0]]
+coo_matrix float32 3 (-1,) -> matrix float64 [[4.11883069214], [5.0], [0.0]]
+coo_matrix float64 3 1 -> matrix float64 [[4.11883069214], [5.0], [0.0]]
+coo_matrix float64 3 0 -> matrix float64 [[5.516479499232, 0.0, 3.0]]
+coo_matrix float64 0.5 1 -> matrix float64 [[12.980740698408], [5.0], [0.0]]
+coo_matrix float64 3 (-1,) -> matrix float64 [[4.11883069214], [5.0], [0.0]]
+coo_matrix complex128 3 1 -> matrix float64 [[5.925175729766], [5.0], [0.0]]
+coo_matrix complex128 3 0 -> matrix float64 [[6.738806035397, 0.0, 3.0]]
+coo_matrix complex128 0.5 1 -> matrix float64 [[16.895922825121], [5.0], [0.0]]
+coo_matrix complex128 3 (-1,) -> matrix float64 [[5.925175729766], [5.0], [0.0]]
+coo_array bool 3 1 -> ndarray float64 [2.080083823052, 2.080083823052, 0.0]
+coo_array bool 3 0 -> ndarray float64 [2.080083823052, 0.0, 2.080083823052]
+coo_array bool 0.5 1 -> ndarray float64 [5.828427124746, 5.828427124746, 0.0]
+coo_array bool 3 (-1,) -> ndarray float64 [2.080083823052, 2.080083823052, 0.0]
+coo_array int64 3 1 -> ndarray float64 [3.779763149685, 5.0, 0.0]
+coo_array int64 3 0 -> ndarray float64 [5.336803297444, 0.0, 3.0]
+coo_array int64 0.5 1 -> ndarray float64 [12.0, 5.0, 0.0]
+coo_array int64 3 (-1,) -> ndarray float64 [3.779763149685, 5.0, 0.0]
+coo_array int8 3 1 -> ndarray float64 [200.000224999747, 5.0, 0.0]
+coo_array int8 3 0 -> ndarray float64 [200.001041661241, 0.0, 3.0]
+coo_array int8 0.5 1 -> ndarray float64 [251.989794855664, 5.0, 0.0]
+coo_array int8 3 (-1,) -> ndarray float64 [200.000224999747, 5.0, 0.0]
+coo_array float32 3 1 -> ndarray float64 [4.11883069214, 5.0, 0.0]
+coo_array float32 3 0 -> ndarray float64 [5.516479499232, 0.0, 3.0]
+coo_array float32 0.5 1 -> ndarray float64 [12.980740698408, 5.0, 0.0]
+coo_array float32 3 (-1,) -> ndarray float64 [4.11883069214, 5.0, 0.0]
+coo_array float64 3 1 -> ndarray float64 [4.11883069214, 5.0, 0.0]
+coo_array float64 3 0 -> ndarray float64 [5.516479499232, 0.0, 3.0]
+coo_array float64 0.5 1 -> ndarray float64 [12.980740698408, 5.0, 0.0]
+coo_array float64 3 (-1,) -> ndarray float64 [4.11883069214, 5.0, 0.0]
+coo_array complex128 3 1 -> ndarray float64 [5.925175729766, 5.0, 0.0]
+coo_array complex128 3 0 -> ndarray float64 [6.738806035397, 0.0, 3.0]
+coo_array complex128 0.5 1 -> ndarray float64 [16.895922825121, 5.0, 0.0]
+coo_array complex128 3 (-1,) -> ndarray float64 [5.925175729766, 5.0, 0.0]
+csr_matrix bool 3 1 -> matrix float64 [[2.080083823052], [2.080083823052], [0.0]]
+csr_matrix bool 3 0 -> matrix float64 [[2.080083823052, 0.0, 2.080083823052]]
+csr_matrix bool 0.5 1 -> matrix float64 [[5.828427124746], [5.828427124746], [0.0]]
+csr_matrix bool 3 (-1,) -> matrix float64 [[2.080083823052], [2.080083823052], [0.0]]
+csr_matrix int64 3 1 -> matrix float64 [[3.779763149685], [5.0], [0.0]]
+csr_matrix int64 3 0 -> matrix float64 [[5.336803297444, 0.0, 3.0]]
+csr_matrix int64 0.5 1 -> matrix float64 [[12.0], [5.0], [0.0]]
+csr_matrix int64 3 (-1,) -> matrix float64 [[3.779763149685], [5.0], [0.0]]
+csr_matrix int8 3 1 -> matrix float64 [[200.000224999747], [5.0], [0.0]]
+csr_matrix int8 3 0 -> matrix float64 [[200.001041661241, 0.0, 3.0]]
+csr_matrix int8 0.5 1 -> matrix float64 [[251.989794855664], [5.0], [0.0]]
+csr_matrix int8 3 (-1,) -> matrix float64 [[200.000224999747], [5.0], [0.0]]
+csr_matrix float32 3 1 -> matrix float64 [[4.11883069214], [5.0], [0.0]]
+csr_matrix float32 3 0 -> matrix float64 [[5.516479499232, 0.0, 3.0]]
+csr_matrix float32 0.5 1 -> matrix float64 [[12.980740698408], [5.0], [0.0]]
+csr_matrix float32 3 (-1,) -> matrix float64 [[4.11883069214], [5.0], [0.0]]
+csr_matrix float64 3 1 -> matrix float64 [[4.11883069214], [5.0], [0.0]]
+csr_matrix float64 3 0 -> matrix float64 [[5.516479499232, 0.0, 3.0]]
+csr_matrix float64 0.5 1 -> matrix float64 [[12.980740698408], [5.0], [0.0]]
+csr_matrix float64 3 (-1,) -> matrix float64 [[4.11883069214], [5.0], [0.0]]
+csr_matrix complex128 3 1 -> matrix float64 [[5.925175729766], [5.0], [0.0]]
+csr_matrix complex128 3 0 -> matrix float64 [[6.738806035397, 0.0, 3.0]]
+csr_matrix complex128 0.5 1 -> matrix float64 [[16.895922825121], [5.0], [0.0]]
+csr_matrix complex128 3 (-1,) -> matrix float64 [[5.925175729766], [5.0], [0.0]]
+csc_array bool 3 1 -> ndarray float64 [2.080083823052, 0.0, 2.080083823052]
+csc_array bool 3 0 -> ndarray float64 [2.080083823052, 2.080083823052, 0.0]
+csc_array bool 0.5 1 -> ndarray float64 [5.828427124746, 0.0, 5.828427124746]
+csc_array bool 3 (-1,) -> ndarray float64 [2.080083823052, 0.0, 2.080083823052]
+csc_array int64 3 1 -> ndarray float64 [5.336803297444, 0.0, 3.0]
+csc_array int64 3 0 -> ndarray float64 [3.779763149685, 5.0, 0.0]
+csc_array int64 0.5 1 -> ndarray float64 [15.745966692415, 0.0, 3.0]
+csc_array int64 3 (-1,) -> ndarray float64 [5.336803297444, 0.0, 3.0]
+csc_array int8 3 1 -> ndarray float64 [200.001041661241, 0.0, 3.0]
+csc_array int8 3 0 -> ndarray float64 [200.000224999747, 5.0, 0.0]
+csc_array int8 0.5 1 -> ndarray float64 [268.245553203368, 0.0, 3.0]
+csc_array int8 3 (-1,) -> ndarray float64 [200.001041661241, 0.0, 3.0]
+csc_array float32 3 1 -> ndarray float64 [5.516479499232, 0.0, 3.0]
+csc_array float32 3 0 -> ndarray float64 [4.11883069214, 5.0, 0.0]
+csc_array float32 0.5 1 -> ndarray float64 [16.866600265341, 0.0, 3.0]
+csc_array float32 3 (-1,) -> ndarray float64 [5.516479499232, 0.0, 3.0]
+csc_array float64 3 1 -> ndarray float64 [5.516479499232, 0.0, 3.0]
+csc_array float64 3 0 -> ndarray float64 [4.11883069214, 5.0, 0.0]
+csc_array float64 0.5 1 -> ndarray float64 [16.866600265341, 0.0, 3.0]
+csc_array float64 3 (-1,) -> ndarray float64 [5.516479499232, 0.0, 3.0]
+csc_array complex128 3 1 -> ndarray float64 [6.738806035397, 0.0, 3.0]
+csc_array complex128 3 0 -> ndarray float64 [5.925175729766, 5.0, 0.0]
+csc_array complex128 0.5 1 -> ndarray float64 [21.293446043382, 0.0, 3.0]
+csc_array complex128 3 (-1,) -> ndarray float64 [6.738806035397, 0.0, 3.0]
+0 (1.0,) -> ndarray int32 [1.0, 2.0]
+0 (-1.0,) -> ndarray int32 [1.0, 2.0]
+0 (True,) -> ndarray int32 [1.0, 2.0]
+0 (np.int64(1),) -> ndarray int32 [1.0, 2.0]
+0 (np.int8(-1),) -> ndarray int32 [1.0, 2.0]
+0 (np.float64(1.0),) -> ndarray int32 [1.0, 2.0]
+0 (array(1),) -> ndarray int32 [1.0, 2.0]
+None (1.0,) -> ndarray float64 [1.0, 3.605551275464]
+None (-1.0,) -> ndarray float64 [1.0, 3.605551275464]
+None (True,) -> ndarray float64 [1.0, 3.605551275464]
+None (np.int64(1),) -> ndarray float64 [1.0, 3.605551275464]
+None (np.int8(-1),) -> ndarray float64 [1.0, 3.605551275464]
+None (np.float64(1.0),) -> ndarray float64 [1.0, 3.605551275464]
+None (array(1),) -> ndarray float64 [1.0, 3.605551275464]
+1 (1.0,) -> ndarray float64 [1.0, 5.0]
+1 (-1.0,) -> ndarray float64 [1.0, 5.0]
+1 (True,) -> ndarray float64 [1.0, 5.0]
+1 (np.int64(1),) -> ndarray float64 [1.0, 5.0]
+1 (np.int8(-1),) -> ndarray float64 [1.0, 5.0]
+1 (np.float64(1.0),) -> ndarray float64 [1.0, 5.0]
+1 (array(1),) -> ndarray float64 [1.0, 5.0]
+2 (1.0,) -> ndarray float64 [1.0, 3.605551275464]
+2 (-1.0,) -> ndarray float64 [1.0, 3.605551275464]
+2 (True,) -> ndarray float64 [1.0, 3.605551275464]
+2 (np.int64(1),) -> ndarray float64 [1.0, 3.605551275464]
+2 (np.int8(-1),) -> ndarray float64 [1.0, 3.605551275464]
+2 (np.float64(1.0),) -> ndarray float64 [1.0, 3.605551275464]
+2 (array(1),) -> ndarray float64 [1.0, 3.605551275464]
+3 (1.0,) -> ndarray float64 [1.0, 3.271066310189]
+3 (-1.0,) -> ndarray float64 [1.0, 3.271066310189]
+3 (True,) -> ndarray float64 [1.0, 3.271066310189]
+3 (np.int64(1),) -> ndarray float64 [1.0, 3.271066310189]
+3 (np.int8(-1),) -> ndarray float64 [1.0, 3.271066310189]
+3 (np.float64(1.0),) -> ndarray float64 [1.0, 3.271066310189]
+3 (array(1),) -> ndarray float64 [1.0, 3.271066310189]
+None (0, 1.0) -> float64 3.74166
+None (1.0, 0) -> float64 3.74166
+None (0.0, 1.0) -> float64 3.74166
+None (False, True) -> float64 3.74166
+None (0, array(1)) -> float64 3.74166
+inf (0, 1.0) -> float64 5
+inf (1.0, 0) -> float64 3
+inf (0.0, 1.0) -> float64 5
+inf (False, True) -> float64 5
+inf (0, array(1)) -> float64 5
+-inf (0, 1.0) -> float64 1
+-inf (1.0, 0) -> float64 3
+-inf (0.0, 1.0) -> float64 1
+-inf (False, True) -> float64 1
+-inf (0, array(1)) -> float64 1
+fro (0, 1.0) -> float64 3.74166
+fro (1.0, 0) -> float64 3.74166
+fro (0.0, 1.0) -> float64 3.74166
+fro (False, True) -> float64 3.74166
+fro (0, array(1)) -> float64 3.74166
+1-D 0 (0.0,) -> int64 2
+1-D 0 (-1.0,) -> int64 2
+1-D 0 (False,) -> int64 2
+1-D 0 (np.int8(-1),) -> int64 2
+2-D None (0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D None (-0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D None (1.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D None (2.0,) -> ValueError: Invalid axis (2.0,) for an array with shape (2, 2)
+2-D None (nan,) -> ValueError: Invalid axis (nan,) for an array with shape (2, 2)
+2-D None (inf,) -> ValueError: Invalid axis (inf,) for an array with shape (2, 2)
+2-D None ('1',) -> TypeError: '<=' not supported between instances of 'int' and 'str'
+2-D None (None,) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+2-D None ([0],) -> TypeError: '<=' not supported between instances of 'int' and 'list'
+2-D None (0, '1') -> TypeError: '<=' not supported between instances of 'int' and 'str'
+2-D None (0, None) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+2-D None (0, 0.0) -> ValueError: Duplicate axes given.
+2-D None (0.5, 0.5) -> ValueError: Duplicate axes given.
+2-D None (0.5, 1, 2) -> ValueError: Improper number of dimensions to norm.
+2-D 1 (0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D 1 (-0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D 1 (1.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D 1 (2.0,) -> ValueError: Invalid axis (2.0,) for an array with shape (2, 2)
+2-D 1 (nan,) -> ValueError: Invalid axis (nan,) for an array with shape (2, 2)
+2-D 1 (inf,) -> ValueError: Invalid axis (inf,) for an array with shape (2, 2)
+2-D 1 ('1',) -> TypeError: '<=' not supported between instances of 'int' and 'str'
+2-D 1 (None,) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+2-D 1 ([0],) -> TypeError: '<=' not supported between instances of 'int' and 'list'
+2-D 1 (0, '1') -> TypeError: '<=' not supported between instances of 'int' and 'str'
+2-D 1 (0, None) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+2-D 1 (0, 0.0) -> ValueError: Duplicate axes given.
+2-D 1 (0.5, 0.5) -> ValueError: Duplicate axes given.
+2-D 1 (0.5, 1, 2) -> ValueError: Improper number of dimensions to norm.
+2-D inf (0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D inf (-0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D inf (1.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D inf (2.0,) -> ValueError: Invalid axis (2.0,) for an array with shape (2, 2)
+2-D inf (nan,) -> ValueError: Invalid axis (nan,) for an array with shape (2, 2)
+2-D inf (inf,) -> ValueError: Invalid axis (inf,) for an array with shape (2, 2)
+2-D inf ('1',) -> TypeError: '<=' not supported between instances of 'int' and 'str'
+2-D inf (None,) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+2-D inf ([0],) -> TypeError: '<=' not supported between instances of 'int' and 'list'
+2-D inf (0, '1') -> TypeError: '<=' not supported between instances of 'int' and 'str'
+2-D inf (0, None) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+2-D inf (0, 0.0) -> ValueError: Duplicate axes given.
+2-D inf (0.5, 0.5) -> ValueError: Duplicate axes given.
+2-D inf (0.5, 1, 2) -> ValueError: Improper number of dimensions to norm.
+2-D 3 (0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D 3 (-0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D 3 (1.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+2-D 3 (2.0,) -> ValueError: Invalid axis (2.0,) for an array with shape (2, 2)
+2-D 3 (nan,) -> ValueError: Invalid axis (nan,) for an array with shape (2, 2)
+2-D 3 (inf,) -> ValueError: Invalid axis (inf,) for an array with shape (2, 2)
+2-D 3 ('1',) -> TypeError: '<=' not supported between instances of 'int' and 'str'
+2-D 3 (None,) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+2-D 3 ([0],) -> TypeError: '<=' not supported between instances of 'int' and 'list'
+2-D 3 (0, '1') -> TypeError: '<=' not supported between instances of 'int' and 'str'
+2-D 3 (0, None) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+2-D 3 (0, 0.0) -> ValueError: Duplicate axes given.
+2-D 3 (0.5, 0.5) -> ValueError: Duplicate axes given.
+2-D 3 (0.5, 1, 2) -> ValueError: Improper number of dimensions to norm.
+2-D 0 (0.5,) -> refused True
+2-D 0 (-0.5,) -> refused True
+2-D 0 (1.5,) -> refused True
+2-D 0 (array(0.5),) -> refused True
+2-D 0 (0, 0.5) -> refused True
+2-D TypeError: axis must be an integer/tuple of ints, not <class 'float'> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D None (0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D None (-0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D None (1.5,) -> ValueError: Invalid axis (1.5,) for an array with shape (3,)
+1-D None (2.0,) -> ValueError: Invalid axis (2.0,) for an array with shape (3,)
+1-D None (nan,) -> ValueError: Invalid axis (nan,) for an array with shape (3,)
+1-D None (inf,) -> ValueError: Invalid axis (inf,) for an array with shape (3,)
+1-D None ('1',) -> TypeError: '<=' not supported between instances of 'int' and 'str'
+1-D None (None,) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+1-D None ([0],) -> TypeError: '<=' not supported between instances of 'int' and 'list'
+1-D None (0, '1') -> TypeError: '<=' not supported between instances of 'int' and 'str'
+1-D None (0, None) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+1-D None (0, 0.0) -> ValueError: Duplicate axes given.
+1-D None (0.5, 0.5) -> ValueError: Duplicate axes given.
+1-D None (0.5, 1, 2) -> ValueError: Improper number of dimensions to norm.
+1-D 1 (0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D 1 (-0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D 1 (1.5,) -> ValueError: Invalid axis (1.5,) for an array with shape (3,)
+1-D 1 (2.0,) -> ValueError: Invalid axis (2.0,) for an array with shape (3,)
+1-D 1 (nan,) -> ValueError: Invalid axis (nan,) for an array with shape (3,)
+1-D 1 (inf,) -> ValueError: Invalid axis (inf,) for an array with shape (3,)
+1-D 1 ('1',) -> TypeError: '<=' not supported between instances of 'int' and 'str'
+1-D 1 (None,) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+1-D 1 ([0],) -> TypeError: '<=' not supported between instances of 'int' and 'list'
+1-D 1 (0, '1') -> TypeError: '<=' not supported between instances of 'int' and 'str'
+1-D 1 (0, None) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+1-D 1 (0, 0.0) -> ValueError: Duplicate axes given.
+1-D 1 (0.5, 0.5) -> ValueError: Duplicate axes given.
+1-D 1 (0.5, 1, 2) -> ValueError: Improper number of dimensions to norm.
+1-D inf (0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D inf (-0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D inf (1.5,) -> ValueError: Invalid axis (1.5,) for an array with shape (3,)
+1-D inf (2.0,) -> ValueError: Invalid axis (2.0,) for an array with shape (3,)
+1-D inf (nan,) -> ValueError: Invalid axis (nan,) for an array with shape (3,)
+1-D inf (inf,) -> ValueError: Invalid axis (inf,) for an array with shape (3,)
+1-D inf ('1',) -> TypeError: '<=' not supported between instances of 'int' and 'str'
+1-D inf (None,) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+1-D inf ([0],) -> TypeError: '<=' not supported between instances of 'int' and 'list'
+1-D inf (0, '1') -> TypeError: '<=' not supported between instances of 'int' and 'str'
+1-D inf (0, None) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+1-D inf (0, 0.0) -> ValueError: Duplicate axes given.
+1-D inf (0.5, 0.5) -> ValueError: Duplicate axes given.
+1-D inf (0.5, 1, 2) -> ValueError: Improper number of dimensions to norm.
+1-D 3 (0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D 3 (-0.5,) -> TypeError: axis must be an integer/tuple of ints, not <class 'float'>
+1-D 3 (1.5,) -> ValueError: Invalid axis (1.5,) for an array with shape (3,)
+1-D 3 (2.0,) -> ValueError: Invalid axis (2.0,) for an array with shape (3,)
+1-D 3 (nan,) -> ValueError: Invalid axis (nan,) for an array with shape (3,)
+1-D 3 (inf,) -> ValueError: Invalid axis (inf,) for an array with shape (3,)
+1-D 3 ('1',) -> TypeError: '<=' not supported between instances of 'int' and 'str'
+1-D 3 (None,) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+1-D 3 ([0],) -> TypeError: '<=' not supported between instances of 'int' and 'list'
+1-D 3 (0, '1') -> TypeError: '<=' not supported between instances of 'int' and 'str'
+1-D 3 (0, None) -> TypeError: '<=' not supported between instances of 'int' and 'NoneType'
+1-D 3 (0, 0.0) -> ValueError: Duplicate axes given.
+1-D 3 (0.5, 0.5) -> ValueError: Duplicate axes given.
+1-D 3 (0.5, 1, 2) -> ValueError: Improper number of dimensions to norm.
+1-D 0 (0.5,) -> refused True
+1-D 0 (-0.5,) -> refused True
+1-D 0 (1.5,) -> refused True
+1-D 0 (array(0.5),) -> refused True
+1-D 0 (0, 0.5) -> refused True
+1-D TypeError: axis must be an integer/tuple of ints, not <class 'float'> TypeError: axis must be an integer/tuple of ints, not <class 'float'>

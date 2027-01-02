@@ -79,4 +79,18 @@ v = S.vector(S.ZZ, [2 ** 70, 1])
 assert v.numpy(dtype=str).tolist() == [str(2 ** 70), "1"] and np.array(v, dtype="<U5").tolist() == ["11805", "1"]
 assert type(np.array(v).flat[1]) is S.Integer and str(np.array(v)[0] / 3) == "1180591620717411303424/3"
 
+# Matrices over RDF and CDF by NumPy's det, inv and solve: Sagebrush's own NumPy has these under private names too, which aren't here
+A = S.matrix(S.RDF, [[4, 1, 0, 0], [1, 4, 1, 0], [0, 1, 4, 1], [0, 0, 1, 4]])
+near = lambda X, Y: X.nrows() == Y.nrows() and all(abs(complex(x - y)) < 1e-12 for x, y in zip(X.list(), Y.list()))
+one = S.identity_matrix(S.RDF, 4)
+assert abs(A.det() - 209) < 1e-11 and near(A * ~A, one) and near((2 / A) * A, 2 * one), (A.det(), ~A, 2 / A)
+assert near((S.CDF(1, 2) / A) * A, S.CDF(1, 2) * one) and near(A * A.solve_right(one), one)
+assert max(abs(x - y) for x, y in zip(A * A.solve_right(S.vector(S.RDF, [1, 2, 3, 4])), [1, 2, 3, 4])) < 1e-12
+B = A.change_ring(S.CDF) * S.CDF(0, 1)
+assert abs(B.det() - 209) < 1e-11 and near(B * ~B, one)
+# (the eigenvectors that RealField's and ComplexField's eigenvalues begin with: None would be a slower way)
+import _sage_realmat
+for a, b in (([[1, 2, 0], [0, 3, 1], [4, 0, 5]], None), ([[1, 2, 0], [0, 3, 1], [4, 0, 5]], [[0, 1, 0], [2, 0, 0], [0, 0, 1]])):
+    assert _sage_realmat._Similar.start(a, b, 3) is not None, (a, b)
+
 print("test_qq_numpy: ok")

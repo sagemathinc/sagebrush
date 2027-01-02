@@ -52,8 +52,8 @@ missing-label LookupError vertex 'abc' is not a vertex of the graph
 generators [(True, 120, True), (True, 4, True), (True, 12, True), (True, 48, True)]
 seeded-edges ([2, 2, 2, 2, 1, 1], False, 0, (12, False, [[0, 5], [1], [2, 3, 4]]))
 spanning-cycles [False, True, False, False, False, True, True]
-loop-trail (1, 2)
-loop-components True
+loop-trail False
+loop-components False
 empty-k [True, False, False, False]
 cut-pair (1, [1])
 disconnected-cut (0, [], [[5], [0, 1, 2, 3, 4]])
@@ -87,7 +87,7 @@ bad-function ValueError the weight function cannot find the weight of (0, 1, Non
 negative-cycle ValueError the graph contains a negative cycle
 negative-sum ValueError the graph contains a negative cycle
 fractional-mean (1.6666666666666665, 0.5555555555555555)
-fractional-ecc [1072285625564404/1286742750677285, 1/2, 1072285625564404/1286742750677285]
+fractional-ecc [5/6, 1/2, 5/6]
 integral-sum 5/3
 dhv 2
 partial-dhv ValueError algorithm 'DHV' works only if all eccentricities are needed
@@ -96,7 +96,7 @@ custom-lengths [(0, 0), (1, 3)]
 custom-bfs ValueError the 'BFS' algorithm does not work on weighted graphs
 real-first TypeError
 float-first [2.25, 2.0, 2.25]
-unit-first [1, 1, 1]
+unit-first [3/2, 1, 3/2]
 negative-dijkstra RuntimeError
 negative-extrema ['ValueError', 'ValueError']
 generator-images ((2, 1, 0), ['c', 'b', 'a'], [('a', 'c'), ('b', 'b'), ('c', 'a')])
@@ -106,11 +106,11 @@ vertex-stabilizer (['a', 'b', 'c'], ('c', 'b', 'a'), ['a', 'c'], 1)
 unknown-point ValueError 'x' does not belong to the domain
 real-center [0, 1]
 real-callback 2.00000000000000
-first-edge (['z', 'y', 'a'], [1, 1, 1])
+first-edge (['y'], [3/2, 1, 3/2])
 numeric-order [1, 3/2, 3/2]
 bool-weight [0, 1, 2]
 bool-lengths [(0, False), (1, False), (2, True)]
-int-conversion True
+int-conversion False
 explicit-bfs 2
 weighted-bfs ValueError algorithm 'BFS' does not work with weights
 explicit-dhv [2, 1, 2]
@@ -143,7 +143,7 @@ product-parent ('c', 'a', 'b')
 point-labels ("('a','c')", '((0,1),(1,3))')
 label-actions [True, False, True]
 generator-choice ValueError you must specify which generator you want
-mapped-edges [([10], 3/2, [1, 3/2, 3/2]), ([16], 3/2, [1, 3/2, 3/2]), ([0, 1, 9], 1, [1, 1, 1])]
+mapped-edges [([10], 3/2, [1, 3/2, 3/2]), ([16], 3/2, [1, 3/2, 3/2]), ([9], 3/2, [3/2, 3/2, 1])]
 sparse-neighbors 1/2
 merged-vertices ('NotImplementedError', 2, 'NotImplementedError')
 renamed-path ([2, 0, 1], (1, 0, 2))

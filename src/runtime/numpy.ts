@@ -1114,6 +1114,119 @@ function wideAdd(d: DType): (x: number, y: number) => number {
     return Number.isSafeInteger(r) && Number.isSafeInteger(x) && Number.isSafeInteger(y) ? r : wideExact(d, "add", r, x, y);
   };
 }
+// (a running sum's step in rt: in a dtype of 32 bits or fewer each value and each partial sum taken modulo 2**32, as C's
+// fixed-width addition is, and wrapped to rt's width when stored. A sum of doubles wrapped only at its end is rounded
+// once it passes 2**53: 2**21 elements of a uint32 array, or two of an int64 one, are enough)
+function addIn(rt: DType): (x: number, y: number) => number {
+  if (isWide(rt)) return wideAdd(rt);
+  if (rt.isInt) return (x, y) => ((x | 0) + (y | 0)) | 0;
+  // (bools added are or'ed, each value first converted to a bool: 2 and -2 give True)
+  return rt.kind === "b" ? (x, y) => (x !== 0 || y !== 0 ? 1 : 0) : (x, y) => x + y;
+}
+// ------------------------------------------------------------------ exact totals
+// A sum, product or sum of products in int64 or uint64 that leaves the safe range: worked out again in BigInt, wrapped
+// once at the end (the arithmetic modulo 2**64 gives the same total in any order). A total that is one number is a
+// NumPy scalar, which holds all 64 bits; one an array would have to store is stored where a double holds it, else
+// refused. The first pass stops at the first unsafe partial result by throwing LEFT_SAFE, which its caller catches.
+const LEFT_SAFE = { name: "an integer total left the safe range" };
+const safeAdd = (x: number, y: number): number => {
+  const r = x + y;
+  if (Number.isSafeInteger(r) && Number.isSafeInteger(x) && Number.isSafeInteger(y)) return r;
+  throw LEFT_SAFE;
+};
+const safeMul = (x: number, y: number): number => {
+  const r = x * y;
+  if (Number.isSafeInteger(r) && Number.isSafeInteger(x) && Number.isSafeInteger(y)) return r;
+  throw LEFT_SAFE;
+};
+const isInts = (dt: DType): boolean => dt.isInt || dt.kind === "b";
+// (an integer as a NumPy scalar of the 64-bit dtype dt, wrapped into it)
+function wideScalar(dt: DType, b: bigint): any {
+  const ctor = scalarCtors[scalarName(dt)], v = O.normBig(wrap64(dt, b));
+  if (ctor !== undefined && ctor.$ctor !== undefined) {
+    const o = new ctor.$ctor();
+    o.$v = v;
+    return o;
+  }
+  return ctor ? Obj.callObj(ctor, [v]) : v;
+}
+// (a running total: doubles while they are safe, moved into the BigInt when they aren't)
+class ExactTotal {
+  private big: bigint;
+  private t: number;
+  private steps = 0;
+  constructor(private mul: boolean, start: bigint) {
+    this.big = start;
+    this.t = mul ? 1 : 0;
+  }
+  add(x: number) {
+    if ((++this.steps & 1023) === 0) O.pollInterrupt();
+    const r = this.mul ? this.t * x : this.t + x;
+    if (Number.isSafeInteger(r) && Number.isSafeInteger(x)) this.t = r;
+    else if (this.mul) {
+      this.big = (this.big * BigInt(this.t) * BigInt(x)) & MASK64;
+      this.t = 1;
+    } else {
+      this.big += BigInt(this.t) + BigInt(x);
+      this.t = 0;
+    }
+  }
+  // (the total plus a product of values)
+  addProduct(x: number, y: number) {
+    const q = x * y;
+    if (Number.isSafeInteger(q)) this.add(q);
+    else {
+      if ((++this.steps & 1023) === 0) O.pollInterrupt();
+      this.big += BigInt(x) * BigInt(y);
+    }
+  }
+  value(): bigint {
+    return this.mul ? this.big * BigInt(this.t) : this.big + BigInt(this.t);
+  }
+}
+// The sum (or product) of an integer or bool array over axes, each total exact, from start; mask: a where= mask of a's
+// shape. A number where no axis is left (NumPy's scalar), else an array.
+function exactReduce(mul: boolean, a: NDArray, axes: number[] | null, keepdims: boolean, rt: DType, start: bigint, mask: NDArray | null): any {
+  const nd = a.ndim, ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))];
+  const keep = a.shape.map((_, i) => i).filter((i) => !ax.includes(i)), m = mask ?? a;
+  const rshape = ax.map((i) => a.shape[i]), rst = ax.map((i) => a.strides[i]), rmst = ax.map((i) => m.strides[i]);
+  const d = a.data, md = m.data, bool = a.dt.kind === "b";
+  const total = (p0: number, q0: number): bigint => {
+    const acc = new ExactTotal(mul, start);
+    loop2(rshape, rst, p0, rmst, q0, (p, q) => {
+      if (mask === null || md[q]) acc.add(bool ? (d[p] !== 0 ? 1 : 0) : d[p]);
+    });
+    return acc.value();
+  };
+  if (!keep.length && !(keepdims && nd > 0)) return wideScalar(rt, total(a.offset, m.offset));
+  const out = empty(keep.map((i) => a.shape[i]), rt), od = out.data;
+  loop2(out.shape, keep.map((i) => a.strides[i]), a.offset, keep.map((i) => m.strides[i]), m.offset, (p, q, k) => {
+    od[k] = exact64(rt, total(p, q)) ?? wideRefuse(rt);
+  });
+  return freshResult(keepdims ? reshape(out, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : out);
+}
+// The sum over every element of the product of integer or bool arrays of one shape, as a NumPy scalar of dt.
+function exactSop(ops: NDArray[], dt: DType): any {
+  const read = ops.map((x) => (x.dt.kind === "b" ? (p: number) => (x.data[p] !== 0 ? 1 : 0) : (p: number) => x.data[p]));
+  const acc = new ExactTotal(false, 0n), last = ops[ops.length - 1];
+  loop2(last.shape, last.strides, last.offset, ops[0].strides, ops[0].offset, (p, q, k) => {
+    if (ops.length === 1) return acc.add(read[0](p));
+    if (ops.length === 2) return acc.addProduct(read[1](p), read[0](q));
+    // (three or more: the k-th element's place in each)
+    let v = 1n;
+    for (let o = 0; o < ops.length; o++) {
+      let r = k, at = ops[o].offset;
+      for (let i = last.ndim - 1; i >= 0; i--) {
+        at += (r % last.shape[i]) * ops[o].strides[i];
+        r = Math.floor(r / last.shape[i]);
+      }
+      v = (v * BigInt(read[o](at))) & MASK64;
+    }
+    acc.addProduct(Number(v & 0xffffffffn), 1);
+    acc.addProduct(Number(v >> 32n), 4294967296);
+  });
+  return wideScalar(dt, acc.value());
+}
 function allNonNeg(a: NDArray): boolean {
   let ok = true;
   loop1(a.shape, a.strides, a.offset, (p) => {
@@ -2364,6 +2477,10 @@ function fill(out: NDArray, x: any) {
     }
     if (cplx && v !== null && typeof v === "object" && putCplxWords(d, k, v.$cw)) {
       // (a complex scalar's NaN words, pyScalarOf's)
+    } else if (cplx && v instanceof PyComplex && !fpWatch) {
+      // (each part on its own: V8 may give a NaN put in an array literal its own bits)
+      d[2 * k] = v.re;
+      d[2 * k + 1] = v.im;
     } else if (cplx) {
       const c = toC(v);
       d[2 * k] = c[0];
@@ -6021,6 +6138,18 @@ function ctanU(a: number, b: number): [number, number] {
   const [p, q] = ctanhU(-b, a);
   return [q, -p];
 }
+// (z / |z|, 0 for 0, as NumPy's sign has it: the parts divided by |z| rounded to the dtype; with one infinite part that
+// part's sign, whatever the other is; NaN for two infinite parts or a NaN. |z| past the dtype's largest number, for
+// finite parts, is NumPy's 1j or -1j, by the sign of the imaginary part: there both are scaled first)
+function csign(a: number, b: number, to: (x: number) => number): [number, number] {
+  const h = to(CR.hypot(a, b));
+  if (h === 0) return [0, 0];
+  if (h !== h) return [NaN, NaN];
+  if (h !== Infinity) return [a / h, b / h];
+  const p = Math.abs(a) === Infinity, q = Math.abs(b) === Infinity;
+  if (p && q) return [NaN, NaN];
+  return p ? [Math.sign(a), 0] : q ? [0, Math.sign(b)] : csign(a / 4, b / 4, to);
+}
 function logTimes(a: number, b: number, k: number): [number, number] {
   const [p, q] = clog(a, b);
   return [p * k, q * k];
@@ -6029,7 +6158,7 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
   negative: { f: (x) => -x, c: (a, b) => [-a, -b], keepInt: true },
   positive: { f: (x) => x, c: (a, b) => [a, b], keepInt: true },
   absolute: { f: Math.abs, keepInt: true },
-  sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), keepInt: true },
+  sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), c: (a, b) => csign(a, b, (x) => x), c32: (a, b) => csign(a, b, Math.fround), keepInt: true },
   // (complex: NumPy's loop as written, a a - b b and a b + b a; on hardware
   // with fused multiply-add NumPy's SIMD loop fuses them, in the last bit)
   square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], keepInt: true },
@@ -8179,14 +8308,29 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     // (the operand itself, in its own layout (NumPy's iterator orders the axes by it), its values converted as read)
     const ax = axs === null ? a.shape.map((_, i) => i) : axs;
     if (rt === D.float32) return finish(maskedSum(a, mask, ax, keepdims, rt, (x, y) => f32(x + y), part ? pairwiseCplx32 : pairwise32, cast || rt !== a.dt), axis, keepdims);
-    const add = isWide(rt) ? wideAdd(rt) : (x: number, y: number) => x + y;
-    const r = maskedSum(a, mask, ax, keepdims, rt, add, rt.kind === "f" ? (part ? pairwiseCplx : pairwise) : undefined, cast || rt !== a.dt);
+    const ints = isWide(rt) && isInts(a.dt) && Number.isInteger(maskedStart);
+    const add = ints ? safeAdd : addIn(rt);
+    let r: NDArray;
+    try {
+      r = maskedSum(a, mask, ax, keepdims, rt, add, rt.kind === "f" ? (part ? pairwiseCplx : pairwise) : undefined, cast || rt !== a.dt);
+    } catch (e) {
+      if (e !== LEFT_SAFE) throw e;
+      return exactReduce(false, a, ax, keepdims, rt, BigInt(maskedStart), mask);
+    }
     warnInvalidReduce();
     return finish(r, axis, keepdims);
   }
   if (rt === D.float32) return finish(reduceAxes(src, axesArg(axis, a.ndim), keepdims, rt, init, (x, y) => f32(x + y), part ? pairwiseCplx32 : pairwise32, first), axis, keepdims);
-  // (int64: each partial sum checked, as wideExact)
-  const add = isWide(rt) ? wideAdd(rt) : (x: number, y: number) => x + y;
+  // (int64: each partial sum checked, and the sum worked out exactly where one isn't safe)
+  if (isWide(rt) && isInts(a.dt)) {
+    try {
+      return finish(reduceAxes(src, axs, keepdims, rt, init, safeAdd, undefined, first), axis, keepdims);
+    } catch (e) {
+      if (e !== LEFT_SAFE) throw e;
+      return exactReduce(false, a, axs, keepdims, rt, 0n, null);
+    }
+  }
+  const add = addIn(rt);
   return finish(reduceAxes(src, axesArg(axis, a.ndim), keepdims, rt, init, add, rt.kind === "f" ? (part ? pairwiseCplx : pairwise) : undefined, first), axis, keepdims);
 }
 // The product of a complex array (or of one into a complex dtype) over the
@@ -8808,7 +8952,7 @@ function prodReduce(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DT
   const outShape = keep.map((i) => a.shape[i]);
   const out = empty(outShape, rt);
   const { off, rshape, rst, order } = prodOrder(a, ax, rt, mask);
-  const mul = mulIn(rt, "prod");
+  const mul = isWide(rt) && isInts(a.dt) ? safeMul : mulIn(rt, "prod"); // (safeMul's caller catches LEFT_SAFE)
   // (a float operand in an integer or bool dtype: each element cast as NumPy's float-to-int cast, warning "reduce")
   const toInt = a.dt.kind === "f" && (rt.isInt || rt.kind === "b");
   if (toInt) castInvalid = false;
@@ -8897,7 +9041,7 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
   // (a complex operand in a real dtype was taken as its real parts above; never here)
   if (a.dt.cplx) raise(T.TypeError, `${isProd ? "cumprod" : "cumsum"}: a complex array accumulated in the real dtype ${rt.name} would lose its imaginary parts; take .real first`);
   const mul = mulIn(rt, "cumprod");
-  const add = isWide(rt) ? (x: number, y: number) => wideExact(rt, "add", x + y, x, y) : (x: number, y: number) => x + y;
+  const add = addIn(rt);
   // (each element cast to rt before it is accumulated, as NumPy's buffer casts it: a float operand in an integer or bool
   // dtype truncated as floatToInt converts it (a uint64 one kept congruent, wrapped when stored), with the cast's
   // warning; into float32 rounded)
@@ -9435,24 +9579,35 @@ function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "vdot" | "
   const Bb = bstrides(new NDArray(B.dt, B.data, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
   const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
   const ad = A.data, bd = B.data, od = out.data;
-  // (int64: each product and partial sum checked and wrapped, in order)
+  // (int64: each product and partial sum checked; an element whose sum leaves the safe range worked out exactly)
   if (isWide(ct)) {
+    const lone = a.ndim === 1 && b.ndim === 1;
+    let number: any;
     loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
       for (let i = 0; i < n; i++)
         for (let j = 0; j < p; j++) {
           let sum = 0;
           for (let k = 0; k < m; k++) {
             const x = ad[pa + i * as0 + k * as1], y = bd[pb + k * bs0 + j * bs1];
-            const q = wideExact(ct, "multiply", x * y, x, y);
-            sum = wideExact(ct, "add", sum + q, sum, q);
+            const q = x * y, r = sum + q;
+            if (Number.isSafeInteger(q) && Number.isSafeInteger(r)) sum = r;
+            else {
+              const acc = new ExactTotal(false, 0n);
+              for (let l = 0; l < m; l++) acc.addProduct(ad[pa + i * as0 + l * as1], bd[pb + l * bs0 + j * bs1]);
+              if (lone) number = wideScalar(ct, acc.value());
+              else sum = exact64(ct, acc.value()) ?? wideRefuse(ct);
+              break;
+            }
           }
           od[ob(bk) + i * p + j] = sum;
         }
     });
+    if (number !== undefined) return number;
     return squeezeMatmul(out, a, b, ct);
   }
-  // (int32 and uint32 where a sum may pass 2**53, which a double no longer holds: in 32-bit arithmetic, wrapped as C's)
-  if ((ct === D.int32 || ct === D.uint32) && largest(A) * largest(B) * m >= 2 ** 53) {
+  // (integers of 32 bits or fewer where a sum may pass 2**53, which a double no longer holds: in 32-bit arithmetic,
+  // wrapped as C's; 2**21 values of uint16 are enough. The values are looked at only where the dtype allows such a sum)
+  if (ct.isInt && 2 ** (16 * ct.itemsize) * m >= 2 ** 53 && largest(A) * largest(B) * m >= 2 ** 53) {
     const row = new Int32Array(p);
     loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
       const o = ob(bk);
@@ -15357,7 +15512,13 @@ newBuiltinModule("_numpy", (m) => {
     // rounded to it or wrapped to its integer width; from initial, in the
     // reduced elements' memory order: prodReduce)
     const init = initial === null ? 1 : rt.isInt ? toNum(initial, rt) : castNum(rt, toNum(initial));
-    const r = prodReduce(x, axesArg(axis, x.ndim), !!keepdims, rt, init, initial !== null, m);
+    let r: NDArray;
+    try {
+      r = prodReduce(x, axesArg(axis, x.ndim), !!keepdims, rt, init, initial !== null, m);
+    } catch (e) {
+      if (e !== LEFT_SAFE) throw e;
+      return exactReduce(true, x, axesArg(axis, x.ndim), !!keepdims, rt, BigInt(init), m);
+    }
     warnInvalidReduce();
     if (fpWatch) fpReduce("multiply", x, axesArg(axis, x.ndim), r, initial === null ? null : [init, 0], m);
     return finish(r, axis, !!keepdims);
@@ -15518,6 +15679,8 @@ newBuiltinModule("_numpy", (m) => {
     const r = einsumSop(xs, ins.split(","), outSpec, toDtype(dt), einsumHow(order, into));
     return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
   });
+  // (the sum of the products of integer arrays, broadcast to one shape, exact and wrapped into dt: a NumPy scalar)
+  fn("exact_sop", (ops: any, dt: any) => exactSop(O.toArray(ops).map((x: any) => loopArray(asarray(x))), toDtype(dt)));
   // (the axes of a result, outermost first, in the order in which NumPy's einsum lays them out: for objects)
   fn("einsum_axes", (ops: any, spec: any, order: any = "K", into: any = null) => {
     const [ins, outSpec] = String(spec).split("->"), any = (x: any): NDArray => (anyArray(x) ? (x as any) : asarray(x));

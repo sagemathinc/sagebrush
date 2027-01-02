@@ -1,0 +1,280 @@
+uint32 4294967293 sum 4288675835 uint32
+uint32 4294967293 backwards 4288675835 uint32
+uint32 4294967293 where 4288675834 uint32
+uint32 4294967293 cumsum [4288675825, 4288675835] uint32
+uint32 4294967293 add.accumulate [4288675825, 4288675835] uint32
+uint32 4294967293 einsum i-> 4288675835 uint32
+uint32 4294967293 einsum i,i 4288675835 uint32
+uint32 4294967293 nansum 4288675835 uint32
+uint32 4294967293 rows [4288675835, 4288675835] uint32
+uint32 4294967293 columns [[4288675835, 4288675835]] uint32
+uint32 4294967293 einsum ij-> 4282384374 uint32
+uint32 4294967293 to int16 -5 int16
+int32 2147483642 sum 2122317798 int32
+int32 2147483642 backwards 2122317798 int32
+int32 2147483642 where 2122317797 int32
+int32 2147483642 cumsum [2122317788, 2122317798] int32
+int32 2147483642 add.accumulate [2122317788, 2122317798] int32
+int32 2147483642 einsum i-> 2122317798 int32
+int32 2147483642 einsum i,i 2122317798 int32
+int32 2147483642 nansum 2122317798 int32
+int32 2147483642 rows [2122317798, 2122317798] int32
+int32 2147483642 columns [[2122317798, 2122317798]] int32
+int32 2147483642 einsum ij-> -50331700 int32
+int32 2147483642 to int16 -26 int16
+int32 -2147483644 sum -2130706388 int32
+int32 -2147483644 backwards -2130706388 int32
+int32 -2147483644 where -2130706389 int32
+int32 -2147483644 cumsum [-2130706398, -2130706388] int32
+int32 -2147483644 add.accumulate [-2130706398, -2130706388] int32
+int32 -2147483644 einsum i-> -2130706388 int32
+int32 -2147483644 einsum i,i -2130706388 int32
+int32 -2147483644 nansum -2130706388 int32
+int32 -2147483644 rows [-2130706388, -2130706388] int32
+int32 -2147483644 columns [[-2130706388, -2130706388]] int32
+int32 -2147483644 einsum ij-> 33554520 int32
+int32 -2147483644 to int16 44 int16
+int64 to int8 sum -54 int8
+int64 to int8 rows [-54, -54, -54] int8
+int64 to int8 columns [-64, 5, 0, 36, 0, -11, -128] int8
+int64 to int8 both 94 int8
+int64 to int8 where -61 int8
+int64 to int8 initial -50 int8
+int64 to int8 out -54 int8
+int64 to int8 add.reduce -54 int8
+int64 to int8 add.reduceat [7, -61] int8
+int64 to int8 cumsum [0, 7, 7, 19, 19, 10, -54] int8
+int64 to int8 cumsum columns [[0, 7, 0, 12, 0, -9, -64], [-64, -2, 0, 24, 0, -2, -64], [-64, 5, 0, 36, 0, -11, -128]] int8
+int64 to int8 cumsum out [0, 7, 7, 19, 19, 10, -54] int8
+int64 to int8 add.accumulate [0, 7, 7, 19, 19, 10, -54] int8
+int64 to int8 nancumsum [0, 7, 7, 19, 19, 10, -54] int8
+int64 to int8 cumulative_sum [0, 7, 7, 19, 19, 10, -54] int8
+int64 to int8 trace -54 int8
+int64 to int8 nansum -54 int8
+int64 to int8 einsum i-> -54 int8
+int64 to int8 einsum ij-> 94 int8
+int64 to int8 einsum i,i 18 int8
+int64 to uint8 sum 202 uint8
+int64 to uint8 rows [202, 202, 202] uint8
+int64 to uint8 columns [192, 5, 0, 36, 0, 245, 128] uint8
+int64 to uint8 both 94 uint8
+int64 to uint8 where 195 uint8
+int64 to uint8 initial 206 uint8
+int64 to uint8 out 202 uint8
+int64 to uint8 add.reduce 202 uint8
+int64 to uint8 add.reduceat [7, 195] uint8
+int64 to uint8 cumsum [0, 7, 7, 19, 19, 10, 202] uint8
+int64 to uint8 cumsum columns [[0, 7, 0, 12, 0, 247, 192], [192, 254, 0, 24, 0, 254, 192], [192, 5, 0, 36, 0, 245, 128]] uint8
+int64 to uint8 cumsum out [0, 7, 7, 19, 19, 10, 202] uint8
+int64 to uint8 add.accumulate [0, 7, 7, 19, 19, 10, 202] uint8
+int64 to uint8 nancumsum [0, 7, 7, 19, 19, 10, 202] uint8
+int64 to uint8 cumulative_sum [0, 7, 7, 19, 19, 10, 202] uint8
+int64 to uint8 trace 202 uint8
+int64 to uint8 nansum 202 uint8
+int64 to uint8 einsum i-> 202 uint8
+int64 to uint8 einsum ij-> 94 uint8
+int64 to uint8 einsum i,i 18 uint8
+int64 to int16 sum -54 int16
+int64 to int16 rows [-54, -54, -54] int16
+int64 to int16 columns [-64, 5, 0, 36, 0, -11, -128] int16
+int64 to int16 both -162 int16
+int64 to int16 where -61 int16
+int64 to int16 initial -50 int16
+int64 to int16 out -54 int16
+int64 to int16 add.reduce -54 int16
+int64 to int16 add.reduceat [7, -61] int16
+int64 to int16 cumsum [0, 7, 7, 19, 19, 10, -54] int16
+int64 to int16 cumsum columns [[0, 7, 0, 12, 0, -9, -64], [-64, -2, 0, 24, 0, -2, -64], [-64, 5, 0, 36, 0, -11, -128]] int16
+int64 to int16 cumsum out [0, 7, 7, 19, 19, 10, -54] int16
+int64 to int16 add.accumulate [0, 7, 7, 19, 19, 10, -54] int16
+int64 to int16 nancumsum [0, 7, 7, 19, 19, 10, -54] int16
+int64 to int16 cumulative_sum [0, 7, 7, 19, 19, 10, -54] int16
+int64 to int16 trace -54 int16
+int64 to int16 nansum -54 int16
+int64 to int16 einsum i-> -54 int16
+int64 to int16 einsum ij-> -162 int16
+int64 to int16 einsum i,i 4370 int16
+int64 to uint16 sum 65482 uint16
+int64 to uint16 rows [65482, 65482, 65482] uint16
+int64 to uint16 columns [65472, 5, 0, 36, 0, 65525, 65408] uint16
+int64 to uint16 both 65374 uint16
+int64 to uint16 where 65475 uint16
+int64 to uint16 initial 65486 uint16
+int64 to uint16 out 65482 uint16
+int64 to uint16 add.reduce 65482 uint16
+int64 to uint16 add.reduceat [7, 65475] uint16
+int64 to uint16 cumsum [0, 7, 7, 19, 19, 10, 65482] uint16
+int64 to uint16 cumsum columns [[0, 7, 0, 12, 0, 65527, 65472], [65472, 65534, 0, 24, 0, 65534, 65472], [65472, 5, 0, 36, 0, 65525, 65408]] uint16
+int64 to uint16 cumsum out [0, 7, 7, 19, 19, 10, 65482] uint16
+int64 to uint16 add.accumulate [0, 7, 7, 19, 19, 10, 65482] uint16
+int64 to uint16 nancumsum [0, 7, 7, 19, 19, 10, 65482] uint16
+int64 to uint16 cumulative_sum [0, 7, 7, 19, 19, 10, 65482] uint16
+int64 to uint16 trace 65482 uint16
+int64 to uint16 nansum 65482 uint16
+int64 to uint16 einsum i-> 65482 uint16
+int64 to uint16 einsum ij-> 65374 uint16
+int64 to uint16 einsum i,i 4370 uint16
+int64 to int32 sum -54 int32
+int64 to int32 rows [-54, -54, -54] int32
+int64 to int32 columns [-64, 5, 0, 36, 0, -11, -128] int32
+int64 to int32 both -162 int32
+int64 to int32 where -61 int32
+int64 to int32 initial -50 int32
+int64 to int32 out -54 int32
+int64 to int32 add.reduce -54 int32
+int64 to int32 add.reduceat [7, -61] int32
+int64 to int32 cumsum [0, 7, 7, 19, 19, 10, -54] int32
+int64 to int32 cumsum columns [[0, 7, 0, 12, 0, -9, -64], [-64, -2, 0, 24, 0, -2, -64], [-64, 5, 0, 36, 0, -11, -128]] int32
+int64 to int32 cumsum out [0, 7, 7, 19, 19, 10, -54] int32
+int64 to int32 add.accumulate [0, 7, 7, 19, 19, 10, -54] int32
+int64 to int32 nancumsum [0, 7, 7, 19, 19, 10, -54] int32
+int64 to int32 cumulative_sum [0, 7, 7, 19, 19, 10, -54] int32
+int64 to int32 trace -54 int32
+int64 to int32 nansum -54 int32
+int64 to int32 einsum i-> -54 int32
+int64 to int32 einsum ij-> -162 int32
+int64 to int32 einsum i,i 4370 int32
+int64 to uint32 sum 4294967242 uint32
+int64 to uint32 rows [4294967242, 4294967242, 4294967242] uint32
+int64 to uint32 columns [4294967232, 5, 0, 36, 0, 4294967285, 4294967168] uint32
+int64 to uint32 both 4294967134 uint32
+int64 to uint32 where 4294967235 uint32
+int64 to uint32 initial 4294967246 uint32
+int64 to uint32 out 4294967242 uint32
+int64 to uint32 add.reduce 4294967242 uint32
+int64 to uint32 add.reduceat [7, 4294967235] uint32
+int64 to uint32 cumsum [0, 7, 7, 19, 19, 10, 4294967242] uint32
+int64 to uint32 cumsum columns [[0, 7, 0, 12, 0, 4294967287, 4294967232], [4294967232, 4294967294, 0, 24, 0, 4294967294, 4294967232], [4294967232, 5, 0, 36, 0, 4294967285, 4294967168]] uint32
+int64 to uint32 cumsum out [0, 7, 7, 19, 19, 10, 4294967242] uint32
+int64 to uint32 add.accumulate [0, 7, 7, 19, 19, 10, 4294967242] uint32
+int64 to uint32 nancumsum [0, 7, 7, 19, 19, 10, 4294967242] uint32
+int64 to uint32 cumulative_sum [0, 7, 7, 19, 19, 10, 4294967242] uint32
+int64 to uint32 trace 4294967242 uint32
+int64 to uint32 nansum 4294967242 uint32
+int64 to uint32 einsum i-> 4294967242 uint32
+int64 to uint32 einsum ij-> 4294967134 uint32
+int64 to uint32 einsum i,i 4370 uint32
+uint64 to int8 sum 18 int8
+uint64 to int8 rows [18, 18, 18] int8
+uint64 to int8 columns [13, 10, 0, 5, 26] int8
+uint64 to int8 both 54 int8
+uint64 to int8 where 13 int8
+uint64 to int8 initial 22 int8
+uint64 to int8 out 18 int8
+uint64 to int8 add.reduce 18 int8
+uint64 to int8 add.reduceat [5, 13] int8
+uint64 to int8 cumsum [0, 5, 5, 5, 18] int8
+uint64 to int8 cumsum columns [[0, 5, 0, 0, 13], [13, 5, 0, 5, 13], [13, 10, 0, 5, 26]] int8
+uint64 to int8 cumsum out [0, 5, 5, 5, 18] int8
+uint64 to int8 add.accumulate [0, 5, 5, 5, 18] int8
+uint64 to int8 nancumsum [0, 5, 5, 5, 18] int8
+uint64 to int8 cumulative_sum [0, 5, 5, 5, 18] int8
+uint64 to int8 trace 18 int8
+uint64 to int8 nansum 18 int8
+uint64 to int8 einsum i-> 18 int8
+uint64 to int8 einsum ij-> 54 int8
+uint64 to int8 einsum i,i -62 int8
+uint64 to uint8 sum 18 uint8
+uint64 to uint8 rows [18, 18, 18] uint8
+uint64 to uint8 columns [13, 10, 0, 5, 26] uint8
+uint64 to uint8 both 54 uint8
+uint64 to uint8 where 13 uint8
+uint64 to uint8 initial 22 uint8
+uint64 to uint8 out 18 uint8
+uint64 to uint8 add.reduce 18 uint8
+uint64 to uint8 add.reduceat [5, 13] uint8
+uint64 to uint8 cumsum [0, 5, 5, 5, 18] uint8
+uint64 to uint8 cumsum columns [[0, 5, 0, 0, 13], [13, 5, 0, 5, 13], [13, 10, 0, 5, 26]] uint8
+uint64 to uint8 cumsum out [0, 5, 5, 5, 18] uint8
+uint64 to uint8 add.accumulate [0, 5, 5, 5, 18] uint8
+uint64 to uint8 nancumsum [0, 5, 5, 5, 18] uint8
+uint64 to uint8 cumulative_sum [0, 5, 5, 5, 18] uint8
+uint64 to uint8 trace 18 uint8
+uint64 to uint8 nansum 18 uint8
+uint64 to uint8 einsum i-> 18 uint8
+uint64 to uint8 einsum ij-> 54 uint8
+uint64 to uint8 einsum i,i 194 uint8
+uint64 to int16 sum 4114 int16
+uint64 to int16 rows [4114, 4114, 4114] int16
+uint64 to int16 columns [16397, -4086, 0, -8187, 8218] int16
+uint64 to int16 both 12342 int16
+uint64 to int16 where 4109 int16
+uint64 to int16 initial 4118 int16
+uint64 to int16 out 4114 int16
+uint64 to int16 add.reduce 4114 int16
+uint64 to int16 add.reduceat [8197, -4083] int16
+uint64 to int16 cumsum [8192, 8197, 8197, 4101, 4114] int16
+uint64 to int16 cumsum columns [[8192, 5, 0, -4096, 13], [8205, -4091, 0, -4091, 8205], [16397, -4086, 0, -8187, 8218]] int16
+uint64 to int16 cumsum out [8192, 8197, 8197, 4101, 4114] int16
+uint64 to int16 add.accumulate [8192, 8197, 8197, 4101, 4114] int16
+uint64 to int16 nancumsum [8192, 8197, 8197, 4101, 4114] int16
+uint64 to int16 cumulative_sum [8192, 8197, 8197, 4101, 4114] int16
+uint64 to int16 trace 4114 int16
+uint64 to int16 nansum 4114 int16
+uint64 to int16 einsum i-> 4114 int16
+uint64 to int16 einsum ij-> 12342 int16
+uint64 to int16 einsum i,i 194 int16
+uint64 to uint16 sum 4114 uint16
+uint64 to uint16 rows [4114, 4114, 4114] uint16
+uint64 to uint16 columns [16397, 61450, 0, 57349, 8218] uint16
+uint64 to uint16 both 12342 uint16
+uint64 to uint16 where 4109 uint16
+uint64 to uint16 initial 4118 uint16
+uint64 to uint16 out 4114 uint16
+uint64 to uint16 add.reduce 4114 uint16
+uint64 to uint16 add.reduceat [8197, 61453] uint16
+uint64 to uint16 cumsum [8192, 8197, 8197, 4101, 4114] uint16
+uint64 to uint16 cumsum columns [[8192, 5, 0, 61440, 13], [8205, 61445, 0, 61445, 8205], [16397, 61450, 0, 57349, 8218]] uint16
+uint64 to uint16 cumsum out [8192, 8197, 8197, 4101, 4114] uint16
+uint64 to uint16 add.accumulate [8192, 8197, 8197, 4101, 4114] uint16
+uint64 to uint16 nancumsum [8192, 8197, 8197, 4101, 4114] uint16
+uint64 to uint16 cumulative_sum [8192, 8197, 8197, 4101, 4114] uint16
+uint64 to uint16 trace 4114 uint16
+uint64 to uint16 nansum 4114 uint16
+uint64 to uint16 einsum i-> 4114 uint16
+uint64 to uint16 einsum ij-> 12342 uint16
+uint64 to uint16 einsum i,i 194 uint16
+uint64 to int32 sum 4114 int32
+uint64 to int32 rows [4114, 4114, 4114] int32
+uint64 to int32 columns [16397, -4086, 0, -8187, 8218] int32
+uint64 to int32 both 12342 int32
+uint64 to int32 where 4109 int32
+uint64 to int32 initial 4118 int32
+uint64 to int32 out 4114 int32
+uint64 to int32 add.reduce 4114 int32
+uint64 to int32 add.reduceat [8197, -4083] int32
+uint64 to int32 cumsum [8192, 8197, 8197, 4101, 4114] int32
+uint64 to int32 cumsum columns [[8192, 5, 0, -4096, 13], [8205, -4091, 0, -4091, 8205], [16397, -4086, 0, -8187, 8218]] int32
+uint64 to int32 cumsum out [8192, 8197, 8197, 4101, 4114] int32
+uint64 to int32 add.accumulate [8192, 8197, 8197, 4101, 4114] int32
+uint64 to int32 nancumsum [8192, 8197, 8197, 4101, 4114] int32
+uint64 to int32 cumulative_sum [8192, 8197, 8197, 4101, 4114] int32
+uint64 to int32 trace 4114 int32
+uint64 to int32 nansum 4114 int32
+uint64 to int32 einsum i-> 4114 int32
+uint64 to int32 einsum ij-> 12342 int32
+uint64 to int32 einsum i,i 83886274 int32
+uint64 to uint32 sum 4114 uint32
+uint64 to uint32 rows [4114, 4114, 4114] uint32
+uint64 to uint32 columns [16397, 4294963210, 0, 4294959109, 8218] uint32
+uint64 to uint32 both 12342 uint32
+uint64 to uint32 where 4109 uint32
+uint64 to uint32 initial 4118 uint32
+uint64 to uint32 out 4114 uint32
+uint64 to uint32 add.reduce 4114 uint32
+uint64 to uint32 add.reduceat [8197, 4294963213] uint32
+uint64 to uint32 cumsum [8192, 8197, 8197, 4101, 4114] uint32
+uint64 to uint32 cumsum columns [[8192, 5, 0, 4294963200, 13], [8205, 4294963205, 0, 4294963205, 8205], [16397, 4294963210, 0, 4294959109, 8218]] uint32
+uint64 to uint32 cumsum out [8192, 8197, 8197, 4101, 4114] uint32
+uint64 to uint32 add.accumulate [8192, 8197, 8197, 4101, 4114] uint32
+uint64 to uint32 nancumsum [8192, 8197, 8197, 4101, 4114] uint32
+uint64 to uint32 cumulative_sum [8192, 8197, 8197, 4101, 4114] uint32
+uint64 to uint32 trace 4114 uint32
+uint64 to uint32 nansum 4114 uint32
+uint64 to uint32 einsum i-> 4114 uint32
+uint64 to uint32 einsum ij-> 12342 uint32
+uint64 to uint32 einsum i,i 83886274 uint32
+bool True bool
+bool rows [True, False] bool
+bool where True bool
+bool cumsum [True, True, True, True, True, True] bool
