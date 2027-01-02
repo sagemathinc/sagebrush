@@ -22,6 +22,30 @@ const RANGES: Record<string, [bigint, bigint]> = table({
 export const SIZES: Record<string, number> = table({ b: 1, B: 1, u: 4, h: 2, H: 2, i: 4, I: 4, l: 8, L: 8, q: 8, Q: 8, f: 4, d: 8 });
 const BIG = new Set(["l", "L", "q", "Q"]);
 
+// (CPython's words for a number x that typecode tc can't hold: it converts x first to the C type of the table's first
+// row that x doesn't fit, a signed char by way of a short, an unsigned short by way of an int, each of them by way of a
+// long, and that type is named)
+const LONG = 2n ** 63n;
+const STEPS: Record<string, [bigint, bigint, string][]> = table({
+  b: [[-32768n, 32767n, "signed short integer"], [-128n, 127n, "signed char"]],
+  B: [[0n, 255n, "unsigned byte integer"]],
+  h: [[-32768n, 32767n, "signed short integer"]],
+  H: [[-2147483648n, 2147483647n, "signed integer"], [0n, 65535n, "unsigned short"]],
+  i: [[-2147483648n, 2147483647n, "signed integer"]],
+  I: [[0n, 4294967295n, "unsigned int"]],
+  l: [],
+});
+function outOfRange(tc: string, x: bigint): string {
+  if (tc === "q" || (tc === "Q" && x > 0n)) return "int too big to convert";
+  if (tc === "Q") return "can't convert negative int to unsigned";
+  if (tc === "I" || tc === "L") {
+    if (x < 0n) return "can't convert negative value to unsigned int";
+    if (x >= 2n * LONG) return "Python int too large to convert to C unsigned long";
+  } else if (x < -LONG || x >= LONG) return "Python int too large to convert to C long";
+  const [lo, , what] = STEPS[tc].find(([l, h]) => x < l || x > h)!;
+  return `${what} is ${x < lo ? "less than minimum" : "greater than maximum"}`;
+}
+
 export class PyArray {
   a: TA;
   n = 0;
@@ -55,10 +79,7 @@ export class PyArray {
       x = BigInt(O.index(v));
     }
     const [lo, hi] = RANGES[this.tc];
-    if (x < lo || x > hi) {
-      if (lo === 0n && x < 0n) raise(T.OverflowError, "unsigned integer is less than minimum");
-      raise(T.OverflowError, `${lo === 0n ? "unsigned" : "signed"} integer is ${x < lo ? "less than minimum" : "greater than maximum"}`);
-    }
+    if (x < lo || x > hi) raise(T.OverflowError, outOfRange(this.tc, x));
     return BIG.has(this.tc) ? x : Number(x);
   }
   get(i: number): any {

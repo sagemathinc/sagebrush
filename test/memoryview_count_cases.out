@@ -1,0 +1,463 @@
+== B B [3, 200, 7, 3, 0, 3, 255, 7]
+3 3 0
+3.0 3 0
+True 0 ValueError: memoryview.index(x): x not found
+0 1 4
+-56 0 ValueError: memoryview.index(x): x not found
+200 1 1
+255 1 6
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 3 0
+99 0 ValueError: memoryview.index(x): x not found
+== b b [3, -56, 7, 3, 0, 3, -1, 7]
+3 3 0
+3.0 3 0
+True 0 ValueError: memoryview.index(x): x not found
+0 1 4
+-56 1 1
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 3 0
+99 0 ValueError: memoryview.index(x): x not found
+== c c [b'\x03', b'\xc8', b'\x07', b'\x03', b'\x00', b'\x03', b'\xff', b'\x07']
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 0 ValueError: memoryview.index(x): x not found
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 3 0
+b'\xc8' 1 1
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 3 0
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== ? ? [False, True, True, False]
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 2 1
+0 2 0
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== h h [5, -5, 300, 5]
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 0 ValueError: memoryview.index(x): x not found
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 2 0
+-5 1 1
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== i i [70000, -1, 70000, 2]
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 0 ValueError: memoryview.index(x): x not found
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 2 0
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== Q Q [18446744073709551615, 0, 9223372036854775808, 18446744073709551615]
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 1 1
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 2 0
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== f f [0.5, 0.10000000149011612, -0.0, 0.5]
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 1 2
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 2 0
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== d d [1.5, 0.0, nan, 1.5, -0.0]
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 2 1
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 2 0
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== e e [0.5, 2.0, -0.0, 0.5]
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 1 2
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 2 0
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== every other B [3, 7, 0, 255]
+3 1 0
+3.0 1 0
+True 0 ValueError: memoryview.index(x): x not found
+0 1 2
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 1 3
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 1 0
+99 0 ValueError: memoryview.index(x): x not found
+== backwards B [7, 255, 3, 0, 3, 7, 200, 3]
+3 3 2
+3.0 3 2
+True 0 ValueError: memoryview.index(x): x not found
+0 1 3
+-56 0 ValueError: memoryview.index(x): x not found
+200 1 6
+255 1 1
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 3 2
+99 0 ValueError: memoryview.index(x): x not found
+== backwards i i [2, 3]
+3 1 1
+3.0 1 1
+True 0 ValueError: memoryview.index(x): x not found
+0 0 ValueError: memoryview.index(x): x not found
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 1 1
+99 0 ValueError: memoryview.index(x): x not found
+== part B [99, 97, 98]
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 0 ValueError: memoryview.index(x): x not found
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 1 0
+== empty B []
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 0 ValueError: memoryview.index(x): x not found
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== empty part B []
+3 0 ValueError: memoryview.index(x): x not found
+3.0 0 ValueError: memoryview.index(x): x not found
+True 0 ValueError: memoryview.index(x): x not found
+0 0 ValueError: memoryview.index(x): x not found
+-56 0 ValueError: memoryview.index(x): x not found
+200 0 ValueError: memoryview.index(x): x not found
+255 0 ValueError: memoryview.index(x): x not found
+5 0 ValueError: memoryview.index(x): x not found
+-5 0 ValueError: memoryview.index(x): x not found
+70000 0 ValueError: memoryview.index(x): x not found
+18446744073709551615 0 ValueError: memoryview.index(x): x not found
+18446744073709551616 0 ValueError: memoryview.index(x): x not found
+0.5 0 ValueError: memoryview.index(x): x not found
+0.1 0 ValueError: memoryview.index(x): x not found
+1.5 0 ValueError: memoryview.index(x): x not found
+nan 0 ValueError: memoryview.index(x): x not found
+b'\x03' 0 ValueError: memoryview.index(x): x not found
+b'\xc8' 0 ValueError: memoryview.index(x): x not found
+b'\x03\x03' 0 ValueError: memoryview.index(x): x not found
+bytearray(b'\x03') 0 ValueError: memoryview.index(x): x not found
+'3' 0 ValueError: memoryview.index(x): x not found
+None 0 ValueError: memoryview.index(x): x not found
+(3,) 0 ValueError: memoryview.index(x): x not found
+(3+0j) 0 ValueError: memoryview.index(x): x not found
+99 0 ValueError: memoryview.index(x): x not found
+== start and stop
+[3, 1] 3
+[3, 4] 5
+[3, 6] ValueError: memoryview.index(x): x not found
+[3, 0, 0] ValueError: memoryview.index(x): x not found
+[3, 1, 3] ValueError: memoryview.index(x): x not found
+[3, 1, 4] 3
+[3, -3] 5
+[3, -2] ValueError: memoryview.index(x): x not found
+[3, -100, 1] 0
+[3, 0, -3] 0
+[3, 1, -5] ValueError: memoryview.index(x): x not found
+[3, 100] ValueError: memoryview.index(x): x not found
+[3, 5, 2] ValueError: memoryview.index(x): x not found
+[3, 0, 1000000000000000000000000000000] 0
+[3, -1000000000000000000000000000000] 0
+[7, 3, 8] 7
+[7, True] 2
+[3, 1] 3
+[3, 4, 6] 5
+[3, 1.0] TypeError: slice indices must be integers or have an __index__ method
+[3, None] TypeError: slice indices must be integers or have an __index__ method
+[3, 0, None] TypeError: slice indices must be integers or have an __index__ method
+[3, '1'] TypeError: slice indices must be integers or have an __index__ method
+[3, 0, 1, 2] TypeError: index expected at most 3 arguments, got 4
+[] TypeError: index expected at least 1 argument, got 0
+one 4 4
+TypeError: memoryview.count() takes exactly one argument (0 given) TypeError: memoryview.count() takes exactly one argument (2 given) TypeError: memoryview.count() takes no keyword arguments TypeError: memoryview.index() takes no keyword arguments TypeError: memoryview.index() takes no keyword arguments
+== how often the value is asked, and what it does
+8 8
+0 1 5 2
+0 8 ValueError: memoryview.index(x): x not found 16 ValueError: memoryview.index(x): x not found 18
+0 ValueError: memoryview.index(x): x not found
+8 0
+ZeroDivisionError: division by zero ZeroDivisionError: division by zero
+4 3 bytearray(b'aaa\x00')
+== released, no dimension, more than one
+ValueError: operation forbidden on released memoryview object ValueError: operation forbidden on released memoryview object TypeError: index expected at least 1 argument, got 0 TypeError: slice indices must be integers or have an __index__ method
+TypeError: invalid indexing of 0-dim memory TypeError: invalid lookup on 0-dim memory
+ValueError: operation forbidden on released memoryview object ValueError: operation forbidden on released memoryview object
+ValueError: operation forbidden on released memoryview object ValueError: operation forbidden on released memoryview object
+1 0
+ValueError: operation forbidden on released memoryview object
+2 0
+ValueError: operation forbidden on released memoryview object
+count index True True
+True 3 3

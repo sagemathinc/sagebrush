@@ -4,6 +4,21 @@
   "owner": "python",
   "reason": "CPython converts array.__reduce_ex__'s protocol to a C long before interpreting it."
  },
+ "src/runtime/array.ts :: outOfRange :: if (x >= 2n * LONG) return \"Python int too large to convert to C unsigned long\"; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's words for a number past an array typecode's range: the range is the item type's, as Python's; no limit of Sagebrush's"
+ },
+ "src/runtime/array.ts :: outOfRange :: return `${what} is ${x < lo ? \"less than minimum\" : \"greater than maximum\"}`; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's words for a number past an array typecode's range: the range is the item type's, as Python's; no limit of Sagebrush's"
+ },
+ "src/runtime/array.ts :: outOfRange :: } else if (x < -LONG || x >= LONG) return \"Python int too large to convert to C long\"; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's words for a number past an array typecode's range: the range is the item type's, as Python's; no limit of Sagebrush's"
+ },
  "src/runtime/array.ts :: wideUnavailable :: const wideUnavailable = (): never => raise(T.NotImplementedError, 'array typecode \"w\" is unavailable'); #0": {
   "class": "coverage",
   "owner": "python",

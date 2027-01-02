@@ -701,6 +701,9 @@ function addSlow(a: any, b: any): any {
 export function concatBytes(a: PyBytes, b: any): PyBytes {
   const got = whileHeld(a, () => takeOrNone(b)) ?? raise(T.TypeError, `can't concat ${typeName(b)} to ${typeName(a)}`);
   try {
+    // (nothing added to an exact bytes: that object itself)
+    if (got[0].length === 0 && typeOf(a) === T.bytes) return a;
+    if (a.n === 0 && typeOf(a) === T.bytes && typeOf(b) === T.bytes) return b;
     const r = new Uint8Array(a.n + got[0].length);
     r.set(a.a.subarray(0, a.n), 0);
     r.set(got[0], a.n);
@@ -794,6 +797,7 @@ export function repeatBytes(a: PyBytes, n: Count): PyBytes {
   // past an index-sized length, bytes's OverflowError, as CPython's, the
   // length exact)
   if (n < 0) n = 0;
+  if (n === 1 && typeOf(a) === T.bytes) return a;
   if (a.n > 0 && (typeof n === "bigint" || n > Math.floor(4294967295 / a.n))) {
     if (!(a instanceof PyByteArray) && BigInt(a.n) * BigInt(n) > SSIZE_MAX) raise(T.OverflowError, "repeated bytes are too long");
     raise(T.MemoryError);
@@ -3445,6 +3449,8 @@ function getitemSlow(o: any, k: any): any {
     if (typeof k === "number" && k >= 0 && k < o.n && isInt(k)) return o.a[k];
     if (k instanceof PySlice) {
       const [start, step, n] = sliceIndices(k, () => o.n);
+      // (the whole of an exact bytes: that object itself)
+      if (step === 1 && n === o.n && typeOf(o) === T.bytes) return o;
       const r = new Uint8Array(n);
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o.a[j];
       return o instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
