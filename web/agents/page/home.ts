@@ -6,6 +6,7 @@
 // address says which place and which file: ?home[&file=<id>] or ?chat=<id>[&file=<id>], Back and Forward going between them.
 // In the classic UI none of this runs: fileMode is never on, and the address is the page's as before.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
+import { listedCount } from "./art-marks";
 import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
@@ -532,9 +533,9 @@ async function homeNew(k: string | undefined) {
 /** The header's "☰ Artifacts (n)" for the chat shown: drawn with the chat, and again whenever the pane is (a file opened
  *  from the Files tree, a tab closed), so its count follows the chat's files at once. */
 function artsTop(t: Thread) {
-  const b = $("#arts-top"), n = t.artifacts.length, text = `☰ Artifacts (${n})`;
-  if (!n && artsHeld(t.id)) return;
-  if (b.hidden !== !n) b.hidden = !n;
+  const b = $("#arts-top"), any = t.artifacts.length > 0, n = listedCount(t), text = `☰ Artifacts (${n})`;
+  if (!any && artsHeld(t.id)) return;
+  if (b.hidden === any) b.hidden = !any;
   if (b.textContent !== text) b.innerHTML = `☰<span class="arts-w"> Artifacts</span> (${n})`;
   $("#all-arts-chat").hidden = true;
 }
