@@ -14,6 +14,9 @@ import { boardJson } from "../workspace/upload";
 import { fromFile } from "../notebook/ipynb.js";
 
 export const ATTACH_ROOT = "/Attachments";
+/** A pasted text of more characters or lines than these is saved as a file and attached: neither the page nor the person
+ *  has it all in the box. Up to PASTE_TEXT_MOST characters (the most a message may have), Ctrl+Shift+V pastes it as text. */
+export const PASTE_MOST = 20_000, PASTE_LINES = 1_000, PASTE_TEXT_MOST = 64_000;
 /** At most this many images from one paste or drop. */
 export const ATTACH_MAX = 8;
 
@@ -33,6 +36,10 @@ export const ATTACH_COPY = {
   fileFailed: (why: string) => `The file wasn't saved: ${why}`,
   docTooBig: (name: string, n: number) => `${name} wasn't attached: kept in this browser it would be ${(n / 1e6).toFixed(1)} MB, and files can be at most ${FILE_BYTES_MAX / 1e6} MB.`,
   notDoc: (name: string, what: string) => `${name} wasn't attached: it isn't a ${what} this page can read.`,
+  pasted: (n: number, text: boolean) => `Attached as a file: ${n > 1 ? `${n.toLocaleString("en")} lines` : "a long line"}.${text && !matchMedia("(pointer: coarse) and (hover: none)").matches ? ` ${/Mac|iPhone|iPad/.test(navigator.platform) ? "Cmd" : "Ctrl"}+Shift+V pastes it as text.` : ""}`,
+  asText: "It's in the box as text.",
+  onClipboard: "It's still on your clipboard.",
+  tooLong: (n: number) => `That's ${n.toLocaleString("en")} characters: too long for a message, and this chat takes no files.`,
   replay: (name: string) => `${name} wasn't attached: a notebook with its history is opened from Files (Upload), not attached.`,
   /** the same as a picture in the text, for a box that shows it: `width` in the page's pixels, if one is known */
   picture: (name: string, path: string, width?: number) => {
@@ -196,6 +203,9 @@ async function attachFile(h: AttachHost, conversation: string, folder: string, f
   h.toast(ATTACH_COPY.fileFailed(ATTACH_COPY.why.exists));
 }
 
+/** The lines of a text, counted without a copy of it. */
+const linesOf = (t: string, most = Infinity) => { let n = 1; for (let i = t.indexOf("\n"); i >= 0 && n <= most; i = t.indexOf("\n", i + 1)) n++; return n; };
+
 /** Take the composer's pastes and drops of files: before the editor's own paste (text only), in the capture phase. A
  * paste that also has text (a document's selection) keeps its text: the editor pastes it, as before. */
 export function mountAttach(h: AttachHost) {
@@ -204,6 +214,26 @@ export function mountAttach(h: AttachHost) {
     const come = h.onWay?.(chat, files.map((f) => safeName(f.name)));
     try { await h.ready?.(); await attach(h, chat, files, undefined, come); } finally { come?.(); }
   };
+  // (a long text: a file, before the editor lays out, colours or guesses about all of it, which can stop the page)
+  const putText = async (chat: string, text: string) => {
+    const f = new File([text], "pasted.txt", { type: "text/plain" }), come = h.onWay?.(chat, [f.name]), short = text.length <= PASTE_TEXT_MOST;
+    let ok = false, why = "";
+    try { await h.ready?.(); await attach({ ...h, append: (c, line) => { ok = true; h.append(c, line); }, toast: (t) => { why = t; } }, chat, [f], undefined, come); }
+    finally { come?.(); }
+    if (!ok && short) h.append(chat, text);
+    h.toast(ok ? ATTACH_COPY.pasted(linesOf(text), short) : `${why} ${short ? ATTACH_COPY.asText : ATTACH_COPY.onClipboard}`);
+  };
+  let plain = 0; // (Ctrl+Shift+V pressed: the paste it makes, until then, is text)
+  h.composer.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyV") plain = Date.now() + 1000; }, true);
+  h.composer.addEventListener("paste", (e) => {
+    const text = (e as ClipboardEvent).clipboardData?.getData("text/plain") ?? "", asText = Date.now() < plain && text.length <= PASTE_TEXT_MOST;
+    plain = 0;
+    if (asText || (e.target as Element | null)?.closest?.("input") || (text.length <= PASTE_MOST && linesOf(text, PASTE_LINES) <= PASTE_LINES)) return;
+    const chat = h.conversation(), takes = h.elsewhere?.(chat) || (h.create && attachFolder(chat) && h.anyFile?.(chat));
+    if (!takes && text.length <= PASTE_TEXT_MOST) return;
+    e.preventDefault(); e.stopPropagation();
+    if (takes) void putText(chat, text); else h.toast(ATTACH_COPY.tooLong(text.length));
+  }, true);
   const take = (e: Event, dt: DataTransfer | null) => {
     const files = filesOf(dt), text = !!dt?.getData("text/plain");
     if (!files.length || (!text && h.inText && (e.target as Element | null)?.closest?.(h.inText))) return;
