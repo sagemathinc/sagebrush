@@ -18,6 +18,7 @@ import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runFolder } from "../web/run-folder.mjs";
 import { check as checkEngine } from "./engine-cache.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -132,6 +133,8 @@ function main(argv) {
   const logs = mkdtempSync(join(tmpdir(), "precheck-"));
   // (the census's base, as CI's: the baseline may only shrink against the branch's merge base)
   const env = { ...process.env, PRECHECK_BASE: base, CENSUS_SINCE: process.env.CENSUS_SINCE || base };
+  // (what the steps make in the temporary folder goes with this run; the logs stay, to be read)
+  runFolder(env);
   const results = [];
   const ciLines = workflowLines();
   const run = (s) => {

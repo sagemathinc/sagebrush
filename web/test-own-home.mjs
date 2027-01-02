@@ -4,11 +4,13 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { runFolder } from "./run-folder.mjs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 let bad = 0;
 const check = (name, ok, got = "") => { console.log(`${ok ? "ok" : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(got)}`}`); if (!ok) bad++; };
+runFolder();
 const T = mkdtempSync(join(tmpdir(), "own-home-test-")), helper = JSON.stringify(fileURLToPath(new URL("./own-home.mjs", import.meta.url)));
 const env = { ...process.env }; delete env.SB_TEST_OWN_HOME; delete env.KEEP;
 process.on("exit", () => rmSync(T, { recursive: true, force: true }));
@@ -39,7 +41,8 @@ for (const how of ["spawn", "spawnSync", "a shell", ...(globalThis.Bun ? ["Bun.s
 }
 
 // stopped as soon as the home is there, before the suite itself has begun, both processes at once as Ctrl+C in a terminal does
-const homes = process.platform === "win32" ? tmpdir() : "/tmp";
+// (own-home.mjs's own choice: the run's folder, unless its path is long)
+const homes = process.platform === "win32" || tmpdir().length < 30 ? tmpdir() : "/tmp";
 for (const sig of ["SIGTERM", "SIGINT"]) {
   // (the file that says whose home it is is there for a few milliseconds: missed on a busy machine, the suite is run again.
   //  The folder is watched, not listed: it may have very many files)

@@ -33,6 +33,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runFolder } from "../web/run-folder.mjs";
 import { changedForJob, runChanged } from "./changed-suites.mjs";
 import { inForce, read as readQuarantine } from "./quarantine.mjs";
 
@@ -742,7 +743,10 @@ const isMain = () => {
     return false;
   }
 };
-if (isMain())
+if (isMain()) {
+  // (all that its suites make in the temporary folder lies in one, which the next run removes if this one is killed)
+  if (process.argv[2] === "run") runFolder();
   Promise.resolve(main(process.argv.slice(2))).then((code) => {
     process.exitCode = code;
   });
+}
