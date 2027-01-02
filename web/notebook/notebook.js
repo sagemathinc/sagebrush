@@ -3686,6 +3686,8 @@ export function createNotebook(root, opts = {}) {
   function undelete() {
     const t = trash.pop();
     if (!t) return;
+    // (changed elsewhere since, it came back by itself: this is one beside it)
+    if (cellById(t.el.cell.id)) t.el.cell.id = cellId();
     if (t.next?.isConnected) t.next.before(t.el);
     else if (t.prev?.isConnected) t.prev.after(t.el);
     else cellsEl.appendChild(t.el);
@@ -5369,6 +5371,17 @@ export function createNotebook(root, opts = {}) {
     const order = cells().map((c) => c.id);
     const sameOrder = prior && prior.doc.cells.length === list?.length && prior.doc.cells.every((c, i) => c.id === list[i].id);
     const mine = new Map(cells().map((c) => [c.id, c]));
+    // (a cell is taken out and put in again only if it has to move, and the one written in never is, as that would take its
+    //  caret: the others are moved past it. A cell made here and not saved yet lost it so at any change from elsewhere)
+    const there = new Set(list?.map((c) => c.id)), before = (el) => { do el = el.previousElementSibling; while (el?.cell && mine.has(el.cell.id) && !there.has(el.cell.id)); return el; };
+    const place = (el, after) => {
+      const at = after ? after.nextElementSibling : cellsEl.firstElementChild;
+      if (at === el) return;
+      if (!el.contains(document.activeElement)) return void cellsEl.insertBefore(el, at);
+      const past = (x, to) => (cellsEl.moveBefore ? cellsEl.moveBefore(x, to) : cellsEl.insertBefore(x, to));
+      if (after && el.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) while (el.previousElementSibling !== after) past(el.nextElementSibling, el);
+      else for (const end = el.nextElementSibling; el.previousElementSibling !== after; ) past(after ? after.nextElementSibling : cellsEl.firstElementChild, end);
+    };
     let prev = null;
     for (let rc of list ?? []) {
       if (cellType(rc) === "code") goneThere.delete(rc.id);
@@ -5526,9 +5539,9 @@ export function createNotebook(root, opts = {}) {
       }
       const fit = fitSource(c.metadata, c.ta.value); // (an older page's edit, which kept the file's text: not kept here)
       if (fit !== c.metadata) { c.metadata = fit; dirty = true; }
-      if (c.el.previousElementSibling !== prev) {
+      if (before(c.el) !== prev) {
         if (sameOrder) dirty = true;
-        else prev ? prev.after(c.el) : cellsEl.prepend(c.el);
+        else place(c.el, prev);
       }
       prev = c.el;
       if (conflictText !== null) {
@@ -5560,8 +5573,7 @@ export function createNotebook(root, opts = {}) {
         const p = cells().find((x) => x.id === order[j]);
         if (p && p.el.isConnected && p !== c) after = p.el;
       }
-      if (after) after.after(c.el);
-      else cellsEl.prepend(c.el);
+      place(c.el, after);
     }
     if (!cells().length) addCell("");
     relabel();
