@@ -113,6 +113,12 @@ let sectionChecks = 0;
 const LIST = process.env.LATEX_PAGE_LIST === "1";
 const check = (ok, what, detail) => { checks++; if (LIST) console.log("CHECK", what); if (!ok) { fails.push(what); console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 500)); } };
 const W = "window.sagebrush?.workspace";
+// (no draft of the LaTeX editor's left: none of file `fid` in localStorage, and nothing at all in its database, which has each too)
+const noDrafts = (fid) => ev(`(async () => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith("sb-tex-draft:" + ${JSON.stringify(fid)} + ":")) localStorage.removeItem(k);
+  const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-tex-drafts", 1); q.onupgradeneeded = () => q.result.createObjectStore("drafts", { keyPath: ["fid", "writerId"] }); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+  await new Promise((r, no) => { const t = db.transaction("drafts", "readwrite"); t.objectStore("drafts").clear(); t.oncomplete = r; t.onerror = t.onabort = () => no(t.error); });
+  db.close(); return true; })()`);
 // (in a page script: until A's close has written the row's mark, its last write released, at most 10 s: the person's
 //  Back that a row takes once A's close is released is taken then, not after a fixed 50 ms that a slow write outlasts:
 //  issue 1571)
@@ -426,7 +432,7 @@ try {
       const drafts = await ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:" + ${JSON.stringify(fa)} + ":")).map((k) => JSON.parse(localStorage.getItem(k)).text)`);
       await ev(`(delete window.__sbTexSaveWrite, window.__answer = false, true)`);
       // (A's left-over draft removed: the blocks after this open A again and must find only its file's text)
-      await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:" + ${JSON.stringify(fa)} + ":")).forEach((k) => localStorage.removeItem(k)), true)`);
+      await noDrafts(fa);
       check(frozen && !during.includes("NEW") && during.includes("% OLD in A") && opened && drafts.some((t) => t.includes("% OLD in A")) && !drafts.some((t) => t.includes("NEW")),
         "U8-DURABLE-CLOSE-1: a single, frozen close: held read-only through its last write, nothing typed then gets in; A's last edit durable in its draft; B opens", { frozen, during: during.slice(-30), opened, drafts: drafts.map((t) => t.slice(-30)) });
     }
@@ -746,7 +752,8 @@ try {
         await ev(`(() => { window.__asks = []; window.confirm = (m) => { window.__asks.push({ m, ro: document.querySelector(".tex-src")?.readOnly }); return false; };
           window.__failP = new Promise((_, rej) => (window.__failNow = () => rej(new Error("test: the write failed")))); window.__failP.catch(() => {});
           window.__sbTexSaveWrite = () => window.__failP;
-          if (${lost}) { window.__lsSet = localStorage.setItem; localStorage.setItem = function (k, v) { if (String(k).startsWith("sb-tex-draft:")) throw new Error("test: storage full"); return window.__lsSet.call(localStorage, k, v); }; }
+          if (${lost}) { window.__lsSet = localStorage.setItem; localStorage.setItem = function (k, v) { if (String(k).startsWith("sb-tex-draft:")) throw new Error("test: storage full"); return window.__lsSet.call(localStorage, k, v); };
+            const T = IDBDatabase.prototype.transaction; window.__idbSet = T; IDBDatabase.prototype.transaction = function (s, m, ...a) { if (m === "readwrite" && this.name === "sagebrush-tex-drafts") throw new Error("test: storage full"); return T.call(this, s, m, ...a); }; }
           const t = document.querySelector(".tex-src"); t.value += ${JSON.stringify(mark + "\n")}; t.dispatchEvent(new Event("input")); return true; })()`);
         await sleep(1200);
         await ev(`(window.__sbTex({ path: "/sw/b.tex", fid: ${JSON.stringify(fb)} }), true)`); await sleep(100);
@@ -755,7 +762,7 @@ try {
         await ev(`(window.__failNow(), true)`);
         await until(`window.__asks.length >= 1`, 10000); await sleep(800);
         const r = await ev(`({ asks: window.__asks.map((a) => ({ lost: /couldn't keep a copy/.test(a.m), ro: a.ro })), ro: document.querySelector(".tex-src")?.readOnly, url: new URLSearchParams(location.search).get("tex"), at: history.state && history.state.sbTex, src: document.querySelector(".tex-src")?.value.slice(-60), saw: window.__sawX })`);
-        await ev(`(() => { if (window.__lsSet) { localStorage.setItem = window.__lsSet; delete window.__lsSet; } window.__obsB?.disconnect(); return true; })()`);
+        await ev(`(() => { if (window.__lsSet) { localStorage.setItem = window.__lsSet; IDBDatabase.prototype.transaction = window.__idbSet; delete window.__lsSet; delete window.__idbSet; } window.__obsB?.disconnect(); return true; })()`);
         await writesWork();
         await ev(`(() => { window.confirm = () => { window.__asked++; return window.__answer; }; const t = document.querySelector(".tex-src"); t.dispatchEvent(new Event("input")); return true; })()`); await saveStateIs(/^Saved/);
         check(frozen && r.asks.length === 1 && r.asks[0].ro === true && r.asks[0].lost === lost && r.ro === false && r.url === fa && r.at === 0 && r.src.includes(mark) && !r.saw,
@@ -794,8 +801,8 @@ try {
           const k = Object.keys(localStorage).find((k) => k.startsWith("sb-tex-draft:" + ${JSON.stringify(fa)} + ":"));
           if (!k) return null; const d = JSON.parse(localStorage.getItem(k)); d.writerId = "0123456789abcdef0123456789abcdef"; window.__foreign = d; return { key: k, text: d.text.slice(-30) }; })()`);
         await ev(`(window.__answer = true, window.__sbTex({ path: "/sw/c.tex", fid: ${JSON.stringify(fc)} }), true)`); await shownIs(fc); await sleep(300);
-        const seeded = await ev(`(() => { Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:" + ${JSON.stringify(fa)} + ":")).forEach((k) => localStorage.removeItem(k));
-          const d = window.__foreign; localStorage.setItem("sb-tex-draft:" + d.fid + ":" + d.writerId, JSON.stringify(d));
+        await noDrafts(fa);
+        const seeded = await ev(`(() => { const d = window.__foreign; localStorage.setItem("sb-tex-draft:" + d.fid + ":" + d.writerId, JSON.stringify(d));
           window.__idbHold = new Promise((r) => (window.__idbRel = r)); const orig = IDBDatabase.prototype.transaction; window.__idbOrig = orig;
           IDBDatabase.prototype.transaction = function (names, mode, ...rest) { const t = orig.call(this, names, mode, ...rest); if (mode !== "readwrite" || this.name !== "sagebrush-tex-drafts") return t;
             let f = null; t.addEventListener("complete", (e) => { const h = window.__idbHold; (h ? h : Promise.resolve()).then(() => f && f.call(t, e)); });
@@ -1024,8 +1031,8 @@ try {
           const k = Object.keys(localStorage).find((k) => k.startsWith("sb-tex-draft:" + ${JSON.stringify(fa)} + ":"));
           if (!k) return null; const d = JSON.parse(localStorage.getItem(k)); d.writerId = "0123456789abcdef0123456789abcdef"; window.__foreign = d; return { key: k, text: d.text.slice(-30) }; })()`);
         await ev(`(window.__answer = true, window.__sbTex({ path: "/sw/c.tex", fid: ${JSON.stringify(fc)} }), true)`); await shownIs(fc); await sleep(300);
-        const seeded = await ev(`(() => { Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:" + ${JSON.stringify(fa)} + ":")).forEach((k) => localStorage.removeItem(k));
-          const d = window.__foreign; localStorage.setItem("sb-tex-draft:" + d.fid + ":" + d.writerId, JSON.stringify(d));
+        await noDrafts(fa);
+        const seeded = await ev(`(() => { const d = window.__foreign; localStorage.setItem("sb-tex-draft:" + d.fid + ":" + d.writerId, JSON.stringify(d));
           window.__idbHold = new Promise((r) => (window.__idbRel = r)); const orig = IDBDatabase.prototype.transaction; window.__idbOrig = orig;
           IDBDatabase.prototype.transaction = function (names, mode, ...rest) { const t = orig.call(this, names, mode, ...rest); if (mode !== "readwrite" || this.name !== "sagebrush-tex-drafts") return t;
             let f = null; t.addEventListener("complete", (e) => { const h = window.__idbHold; (h ? h : Promise.resolve()).then(() => f && f.call(t, e)); });
@@ -1205,7 +1212,7 @@ try {
       await ev(`(window.__answer = true, window.__sbTex({ path: "/sw/a.tex", fid: ${JSON.stringify(fa)} }), true)`);
       const fromR = await shown("a.tex"); await sleep(500);
       const said4 = await saidSoFar();
-      await ev(`(window.__answer = false, Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:" + ${JSON.stringify(fr)} + ":")).forEach((k) => localStorage.removeItem(k)), true)`);
+      await ev(`(window.__answer = false, true)`); await noDrafts(fr);
       check(toR && ro === "Read-only" && fromR && !said4.includes("Saving before switching…"), "#841 L4: a switch from a document that can't be saved here, edited, never says \"Saving before switching…\"", { toR, ro, fromR, said: said4 });
     }
     await ev(`localStorage.removeItem("sagebrush-files-sidebar"); delete window.__sbTexSaveWrite; delete window.__failWrites; true`);

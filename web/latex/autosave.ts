@@ -31,6 +31,9 @@ export interface DraftStore {
   put(d: Draft): true | Promise<void>;
   drop(fid: string, writerId: string, upTo: number): Promise<void>;
   all(fid: string): Promise<Draft[]>;
+  /** A removal of this writer's under way that nothing but its end makes sure of: a page gone before that would leave the
+   *  draft to be found; null: none is. It rejects when it failed. */
+  ending?(fid: string, writerId: string): Promise<void> | null;
 }
 
 export interface SaverIO {
@@ -101,6 +104,18 @@ export class AutoSaver {
   private fail(why: string) { this.show({ k: "failed", why }); }
   /** A writer's drafts of this file up to gen `upTo` removed (its own) */
   private drop(upTo: number, writer = this.id.writerId) { return this.drafts.drop(this.id.fid, writer, upTo).catch(() => {}); }
+  /** the removal that Saved waits for (drafts.ending) */
+  private gone: Promise<boolean> = Promise.resolve(true);
+  /** Saved, said once no draft of this writer's that was given up can be found again: at once but where only the browser's
+   * database can say so. */
+  private said() {
+    const end = this.drafts.ending?.(this.id.fid, this.id.writerId);
+    if (!end) { this.show({ k: "saved" }); return; }
+    this.show({ k: "saving" });
+    const g = this.gen, mine = () => this.gen === g && !this.writing && this.state.k === "saving";
+    this.gone = end.then(() => { if (mine()) this.show({ k: "saved" }); return true; },
+      (e) => { if (mine()) this.fail("an earlier text couldn't be taken out of this browser (" + errorText(e) + ")"); return false; });
+  }
   private stop() { if (this.timer !== null) this.timers.clear(this.timer); this.timer = null; }
   /** A refused write is tried again by itself, each time a little later */
   private tries = 0;
@@ -161,7 +176,7 @@ export class AutoSaver {
   private clean(): void {
     if (this.ui.blocked()) { if (!this.failed) this.show({ k: "blocked" }); return; }
     if (this.gen && !this.io.shut?.()) void this.drop(this.gen);
-    this.show({ k: "saved" });
+    this.said();
     this.retire(this.ui.text());
   }
 
@@ -210,7 +225,7 @@ export class AutoSaver {
     const dirty = this.ui.dirty();
     this.unread = false;
     void this.drop(dirty ? upTo : this.gen);
-    this.show({ k: dirty ? "edited" : "saved" }); if (dirty) this.schedule();
+    if (dirty) { this.show({ k: "edited" }); this.schedule(); } else this.said();
     if (upTo || !dirty) this.retire(dirty ? null : this.ui.text());
   }
 
@@ -243,8 +258,8 @@ export class AutoSaver {
         this.ui.adopt(d.text);
         this.edited();
         // (the text now in this writer's draft, marked if it's asked about: the other writer's dropped once that is durable,
-        //  and not if it failed)
-        if (await this.putting) await this.drop(d.gen, d.writerId);
+        //  and not if it failed, nor if this was undone meanwhile: retire has seen to it)
+        if (await this.putting && this.adopted === d && this.ui.dirty()) await this.drop(d.gen, d.writerId);
         return { recovered: 1, kept: 0 };
       }
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
@@ -267,7 +282,7 @@ export class AutoSaver {
     for (let tried = -1; ;) {
       const g = this.gen, on = this.under();
       if (on) { await on; continue; }
-      if (!this.ui.dirty() && !this.unread) return await this.flush() && this.turned;
+      if (!this.ui.dirty() && !this.unread) return await this.flush() && await this.gone && this.turned;
       if (!this.ui.blocked() && tried !== g) { tried = g; await this.flush(); continue; }
       const durable = await this.putting;
       if (this.gen === g && !this.under()) return durable;
