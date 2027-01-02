@@ -1445,6 +1445,31 @@ const CASES = {
     const all = d.ws.files().map((e) => dec.decode(e.bytes)).join();
     return b.files.write !== write ? "not moved" : all.includes("old") && all.includes("new") ? null : `the volume has ${d.ws.files().map((e) => e.path)}: ${all}`;
   },
+  // (the new name before the old one in the list, and after it; the file alone, and with its folder)
+  ...Object.fromEntries([["d/x", "a/x"], ["d/x", "z/x"], ["x", "w"], ["x", "z"]].flatMap(([x, w]) => [false, true].filter((f) => !f || x === "d/x").map((folder) => [`a file is renamed from ${x} to ${w} in two browsers${folder ? ", with its folder" : ""}, in one of them back again while it syncs, and the other makes a new ${x}: both stay`, async ({ browser, client }) => {
+    const top = (p) => "/" + (folder ? p.split("/")[0] : p);
+    let moved = 0;
+    // (the one move as the sync has listed what is here for the first time, the other after the list `j`, or once it has
+    //  looked at the new name `j` times)
+    for (const [how, j] of [["list", 2], ["list", 3], ["list", 4], ["sha", 1], ["sha", 2], ["sha", 3]]) {
+      const n = how + j, a = await browser("a" + n), b = await browser("b" + n), { list, sha } = b.files;
+      await b.sync(), await b.make(x, "one " + n), await b.sync(), await a.sync();
+      await a.ws.rename(top(x), top(w)), await a.make(x, "two " + n), await a.sync();
+      // (a name that is taken by then is refused, as the page does)
+      const move = (from, to) => b.ws.rename(from, to).then(() => true, (e) => { if (!e.code) throw e; return false; });
+      let l = 0, m = 0, away = false;
+      const then = async (at, k) => { if (away && at === how && k === j && (await move(top(w), top(x)))) moved++; };
+      b.files.list = async (...args) => { const is = await list(...args); if (++l === 1) away = await move(top(x), top(w)); await then("list", l); return is; };
+      b.files.sha = async (p) => { const is = await sha(p); if (away && p === w) await then("sha", ++m); return is; };
+      for (let k = 0; k < 3; k++) await b.sync();
+      b.files.list = list, b.files.sha = sha;
+      await a.sync(), await b.sync(), await a.sync();
+      for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)); if (!["one ", "two "].every((t) => has.includes(t + n))) return `after ${how} ${j}, a browser has only ${y.ws.files().map((e) => `${e.path} = ${dec.decode(e.bytes)}`)}`; }
+      for (const e of await a.ws.files()) await a.ws.remove(e.path);
+      await a.sync(), await b.sync();
+    }
+    return moved ? null : "never moved back";
+  }]))),
   "a file here that the volume had there once, and has under another name, which comes here too: the volume's later one, and nothing twice": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.sync(), await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
     await b.make("x", "one"), await b.sync(), await a.sync(), await b.sync();

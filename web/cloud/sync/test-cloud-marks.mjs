@@ -29,7 +29,7 @@ const OFF = 930002369;
 // (a file d there, and here a folder d with a file put back in it that waits to be sent: neither stops the other files)
 const STUCK = 950000060;
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
-const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
+const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509, 857188693];
 const run = async (M, seed, rounds, count, back) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
   for (let i = 0; i < rounds; i++) {
@@ -147,7 +147,7 @@ const PLANTS = [
   ["…or one put there since it was listed", "return !!x && x[0] === local.get(p) && !!this.files.which &&", "return false &&", 1],
   ["one that the volume has and no file here stands for is taken for deleted here", "if (agree && headSnap && this.moves.get(p)?.sent && !by.has(p))", "if (false)", 328405103, "together"],
   ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
-  ["…or for that name's own, though its removal at the other is still to be sent", "return at.some((q) => q !== p && ours.has(q) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
+  ["…or for that name's own, though its removal at the other is still to be sent", "return at.some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
   ["…or stays though each of its two names was deleted there", "&& !offThere.has(q)", "", 1],
   ["a file that a sync took off as it was fetched, and was cut off, counts as deleted by the person", "await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), () => true);", "await this.files.remove(path, sha, is);", 930002369],
   ["…or one of them that the person put back goes once more", "this.taking([[path, is]]);", "", 1],
@@ -155,7 +155,9 @@ const PLANTS = [
   ["…or though another version was put at the other name there", "gone.has(p) || changed.has(p)", "gone.has(p)", 1],
   ["the journal isn't asked for a sent file's old name", "if (was !== null && files[p] === undefined && !Object.hasOwn(landed.sent.files, p))", "if (false)", 502349735],
   ["…or a file in Trash is looked at without what the journal says", "if (q === undefined && was.at(-1) === null)", "if (false)", 502400576],
-  ["…or goes where another file is put at its old name", "ours.has(q) && (q in baseFiles)", "ours.get(q) === null && (q in baseFiles)", 1],
+  ["…or goes where another file is put at its old name", "(ours.has(q) || whose.get(q)?.[1] === id) && (q in baseFiles)", "(ours.get(q) === null || whose.get(q)?.[1] === id) && (q in baseFiles)", 1],
+  ["…or for that name's own, though it was listed at the other and came back since", "(ours.has(q) || whose.get(q)?.[1] === id)", "ours.has(q)", 1],
+  ["a file at a name that is left out isn't known for the one that is gone from another", "id && l.length ? l.includes(id) : asListed.get(q) !== agreed[q]", "asListed.get(q) !== agreed[q] && (!id || !l.length || l.includes(id))", 857188693, true],
   ["of the names a file was moved and copied to only the last is known", "[...moved.get(from) ?? [], c.path]", "[c.path]", 1],
   ["what a page that was closed had read for an earlier version stays", "past = true;\n  looks()", "past = false;\n  looks()", 1],
   ["…or for one listed here without its contents", "if (id && await isFrom(p, id))", "if (false)", 1, /^then b deleted w, and a had let go of it$/],
