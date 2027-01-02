@@ -74,8 +74,9 @@ try {
   await put("/l/names.tex", "\\newcommand{\\mine}{MYNAME}\n"); await put("/l/own.cls", "\\LoadClass{article}\n");
   const fid = await put("/l/long.tex", LONG());
   await t.ev(`(localStorage.setItem("sagebrush-tex-view", JSON.stringify({ last: "pdf" })), 1)`);
-  // (long: over 100 KB of HTML; about 300 KB of it kept drawn. Each worker the page starts is kept for the rows below)
-  const LESS = "window.__sbTexDraw = { all: 1e5, keep: 3e5 };", START = `window.__workers = []; { const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); if (/latex-worker/.test(String(a[0]))) window.__workers.push(this); } }; }
+  // (long: over 100 KB of HTML; about 300 KB of it kept drawn. Each worker the page starts is kept for the rows below;
+  //  the rest of the document reaches the page once its first pages are there, however busy the computer is)
+  const LESS = "window.__sbTexDraw = { all: 1e5, keep: 3e5 };", START = `window.__workers = []; { const W = Worker; window.Worker = class extends W { constructor(...a) { super(...a); if (!/latex-worker/.test(String(a[0]))) return; window.__workers.push(this); let first = false; this.addEventListener("message", (e) => { if (e.data?.first) first = true; else if (first && !window.__firstSeen) { e.stopImmediatePropagation(); const i = setInterval(() => { if (window.__firstSeen) { clearInterval(i); this.dispatchEvent(new MessageEvent("message", { data: e.data })); } }, 10); } }); } }; }
     new MutationObserver(() => { const cs = window.__firstSeen ? [] : [...document.querySelectorAll(".tex-preview > .ch:not([hidden])")]; if (cs.length) window.__firstSeen = { n: cs.length, sign: document.querySelector(".tex-right").dataset.redraw, el: cs.find((c) => /Paragraph 5 /.test(c.textContent)) }; }).observe(document, { childList: true, subtree: true });`;
   const openDoc = async (f = fid, less = LESS) => { const x = await open("about:blank"); await x.send("Page.enable"); await x.send("Page.addScriptToEvaluateOnNewDocument", { source: less + START }); await x.goto(`${site}?tex=${encodeURIComponent(f)}`); return x; };
   const other = t;

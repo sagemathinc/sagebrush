@@ -236,7 +236,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // 192,056 / 70,378 on the shipped build of the merge with master, after #28017, + 64 each
 // Dec 30 2026, a long document is shown to its end and drawn near the window: how the preview is drawn is a chunk of the page's
 // own now, which latex_build doesn't fetch: 189,170 / 69,585 on the shipped build of the merge with master, + 64 each
-const AGG_RAW = 189234, AGG_GZIP = 69649;
+// Jan 1 2027, the same two with Keep mine's copy beside them, and pictures read again when their folders change: 189,890 / 69,845
+// measured by CI on the shipped build of the merge with master, + 64 each
+const AGG_RAW = 189954, AGG_GZIP = 69909;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

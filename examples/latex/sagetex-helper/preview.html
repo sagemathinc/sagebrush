@@ -239,6 +239,15 @@ html.tex-print .page.tex-preview { contain: none; overflow: visible; }
 .tex-page ol.bib { list-style: none; padding-left: 2.6em; }
 .tex-page ol.bib li { position: relative; margin: .3em 0; }
 .tex-page ol.bib .biblab { position: absolute; right: 100%; margin-right: .5em; }
+/* (till the preview is there: over the page to come, taking no room of its own; and a sign while it is drawn again) */
+.tex-page .tex-wait { left: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: center; font: 13px/1.4 system-ui, sans-serif; color: #5d645f; opacity: 0; animation: tex-wait .2s .4s forwards; }
+.tex-wait > * { flex: none; max-width: calc(100% - 48px); margin-top: 54px; }
+.tex-wait:not(.no) > span::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border: 2px solid #c9cdc0; border-top-color: #4a6b4a; border-radius: 50%; animation: tex-turn .8s linear infinite; }
+.tex-page .tex-right[data-redraw]::before { content: ""; display: block; position: sticky; z-index: 2; top: 10px; width: 10px; height: 10px; box-sizing: border-box; margin: 0 10px -10px auto; border: 2px solid #8f988f; border-top-color: transparent; border-radius: 50%; animation: tex-turn .8s linear infinite; }
+.tex-wait.no { flex-wrap: wrap; gap: 0 10px; } .tex-wait.no > button { margin-top: 48px; font: inherit; padding: 4px 10px; border: 1px solid #c9cdc0; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+@keyframes tex-wait { to { opacity: 1; } } @keyframes tex-turn { to { transform: rotate(360deg); } }
+/* (a very long source: the text's own box shows it, highlight.ts) */
+.tex-page .tex-ed.bare .tex-src { color: #1d2330; }
 
 .slide img[style*="--w"]{width:calc(var(--w)*var(--spx)*1cqw);max-width:100%}
 .tex-page .slide { display: flex; flex-direction: column; container-type: inline-size; position: relative; box-sizing: border-box; width: 100%; margin: 0 0 1.2em; overflow: hidden; background: #fff; border: 1px solid #c8c8d0; box-shadow: 0 1px 3px rgba(0,0,0,.15); text-indent: 0; text-align: left; font-family: "Latin Modern Sans", "CMU Sans Serif", "Helvetica Neue", Arial, sans-serif; line-height: 1.25; }
