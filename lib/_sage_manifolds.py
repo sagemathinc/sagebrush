@@ -5,6 +5,7 @@ divergences, curls and Laplacians, the metric; components are displayed
 in any frame and chart (derivatives in textbook notation, d(f)/dx)."""
 
 import re
+from operator import index as _index
 
 
 def _sa():
@@ -1365,7 +1366,14 @@ class EuclideanSpace_:
 
             sage: E.<x,y> = EuclideanSpace(); p = E((-2, 3), name='p'); p  # sagebrush only
             Point p on the Euclidean plane E^2
+            sage: E((1, 2, 3))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: a point of the Euclidean plane E^2 has 2 coordinates, not 3
         """
+        coords = tuple(coords)
+        if len(coords) != self._n:
+            raise ValueError("a point of the %r has %d coordinates, not %d" % (self, self._n, len(coords)))
         return Point(self, coords, chart or self._default_chart, name)
 
     def metric(self, name=None):
@@ -1453,15 +1461,23 @@ def EuclideanSpace(n=None, latex_name=None, coordinates="Cartesian", symbols=Non
 
         sage: E.<x,y,z> = EuclideanSpace(); E  # sagebrush only
         Euclidean space E^3
+        sage: EuclideanSpace(2.5)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        TypeError: the dimension of a Euclidean space is an integer, not 2.50000000000000
     """
     if n is None:
         n = len(names) if names else 3
+    try:
+        n = _index(n)
+    except TypeError:
+        raise TypeError("the dimension of a Euclidean space is an integer, not %s" % (n,)) from None
     kind = str(coordinates).lower()
     if kind == "cartesian":
-        return EuclideanSpace_(int(n), names, start_index)
+        return EuclideanSpace_(n, names, start_index)
     # a curvilinear space: the Cartesian chart is used internally, but is
     # only added to the atlas when asked for
-    E = EuclideanSpace_(int(n), None, start_index)
+    E = EuclideanSpace_(n, None, start_index)
     E._hidden, E._charts, E._frames = True, [], []
     C = getattr(E, kind + "_coordinates")(names=names)
     E._default_chart = C
@@ -1777,6 +1793,19 @@ class _Algebra:
 
 # ------------------------------------------------------------ vector fields
 
+def _place(M, i):
+    """The place in a list of the component with the index i, which counts from the start index of M."""
+    k = _index(i) - M._start
+    if not 0 <= k < M._n:
+        raise IndexError("a component on the %r has an index from %d to %d, not %s" % (M, M._start, M._start + M._n - 1, i))
+    return k
+
+
+def _same_space(u, v):
+    if isinstance(v, VectorField) and v._M is not u._M:
+        raise ValueError("vector fields on two spaces: the %r and the %r" % (u._M, v._M))
+
+
 class VectorField:
     """A vector field, with components in frames and charts.
 
@@ -1875,7 +1904,7 @@ class VectorField:
         if isinstance(i, list):
             M = self._M
             f = ScalarField(M)
-            f._expr[M._cart] = self._cart()[int(i[0]) - M._start]
+            f._expr[M._cart] = self._cart()[_place(M, i[0])]
             return f
         if isinstance(i, tuple):
             frame = i[0]
@@ -1884,12 +1913,14 @@ class VectorField:
             comps = self.comp(frame, chart)
             if isinstance(idx, slice):
                 return [ChartFunction(chart, e) for e in comps]
-            return ChartFunction(chart, comps[int(idx) - self._M._start])
+            return ChartFunction(chart, comps[_place(self._M, idx)])
         comps = self.comp()
         if isinstance(i, slice):
             return [ChartFunction(self._M._default_chart, e) for e in comps]
-        k = int(i) - self._M._start
+        k = _place(self._M, i)
         return ChartFunction(self._M._default_chart, comps[k], (comps, k))
+
+    __iter__ = None  # (the indices don't start at 0: v[:] is the list)
 
     def __setitem__(self, i, value):
         M = self._M
@@ -1898,7 +1929,7 @@ class VectorField:
         if isinstance(i, slice):
             comps = [_SR(x) for x in value]
         else:
-            comps[int(i) - M._start] = _SR(value)
+            comps[_place(M, i)] = _SR(value)
         _note_free(comps, M._default_chart)
         self._comp = {key: comps}
 
@@ -1983,6 +2014,7 @@ class VectorField:
         return v
 
     def _binop(self, other, f):
+        _same_space(self, other)
         a, b = self._w(), other._w()
         return self._from_w([f(x, y) for x, y in zip(a, b)])
 
@@ -2019,6 +2051,7 @@ class VectorField:
             sage: v.dot(w)  # sagebrush only
             Scalar field v.w on the Euclidean plane E^2
         """
+        _same_space(self, other)
         M = self._M
         name = "%s.%s" % (self._name, other._name) if self._name and other._name else None
         e = _simplify(sum((x * y for x, y in zip(self._w(), other._w())), _SR(0)))
@@ -2055,6 +2088,9 @@ class VectorField:
             sage: u.cross(v).display()  # sagebrush only
             u x v = e_z
         """
+        _same_space(self, other)
+        if self._M._n != 3:
+            raise ValueError("the cross product is defined in dimension 3, not %d" % self._M._n)
         a, b = self._w(), other._w()
         c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
         name = "%s x %s" % (self._name, other._name) if self._name and other._name else None
@@ -2502,14 +2538,29 @@ class Metric:
         return [[_simplify(sum((mat[i][k] * mat[j][k] for k in range(n)), _SR(0))) for j in range(n)] for i in range(n)]
 
     def __getitem__(self, key):
+        """g[i, j], one component, or g[:], the matrix of all; a frame may come first and a chart last.
+
+        EXAMPLES::
+
+            sage: E.<x,y> = EuclideanSpace(); polar.<r,ph> = E.polar_coordinates(); g = E.metric()  # sagebrush only
+            sage: g[1, 1], g[1, 2], g[polar.frame(), 2, 2, polar]  # sagebrush only
+            (1, 0, r^2)
+        """
         M = self._M
-        frame, chart = M._default_frame, None
-        if isinstance(key, tuple) and isinstance(key[0], Frame):
-            frame = key[0]
-            if len(key) > 2 and isinstance(key[2], Chart):
-                chart = key[2]
-        G = self._gram(frame, chart)
-        return _sa().matrix(_sa().SR, G) if False else _matrix_sr(G)
+        frame, chart = M._default_frame, M._default_chart
+        at = list(key) if isinstance(key, tuple) else [key]
+        if at and isinstance(_unframe(at[0]), Frame):
+            frame = _unframe(at.pop(0))
+        if at and isinstance(at[-1], Chart):
+            chart = at.pop()
+        if len(at) == 1 and isinstance(at[0], slice) and at[0] == slice(None):
+            return _matrix_sr(self._gram(frame, chart))
+        if len(at) != 2:
+            raise ValueError("a component of the metric has two indices, not %d" % len(at))
+        if any(isinstance(i, slice) for i in at):
+            raise NotImplementedError("a part of the metric's matrix is not available in sagebrush yet: take it from g[:]")
+        i, j = (_place(M, i) for i in at)
+        return ChartFunction(chart, self._gram(frame, chart)[i][j])
 
     def display(self, frame=None, chart=None):
         """The metric in a frame: g = sum g_ij F^i⊗F^j.
@@ -2760,6 +2811,10 @@ def curl(v):
         curl(v) = 2 e_z
     """
     M = v._M
+    if M._n < 3:
+        raise ValueError("a vector field has a curl in dimension 3, not %d" % M._n)
+    if M._n > 3:
+        raise NotImplementedError("the curl in dimension %d is not available in sagebrush yet" % M._n)
     C, F, h = _work(M)
     return v._from_w(_curl_w(v._w(), C, h), "curl(%s)" % v._name if v._name else None)
 

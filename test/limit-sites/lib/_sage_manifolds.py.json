@@ -1,0 +1,12 @@
+{
+ "lib/_sage_manifolds.py :: Metric.__getitem__ :: raise NotImplementedError(\"a part of the metric's matrix is not available in sagebrush yet: take it from g[:]\") #0": {
+  "class": "coverage",
+  "owner": "Sage mode's Euclidean spaces",
+  "reason": "a slice of the indices: an unsupported feature, refused in words; not a cap"
+ },
+ "lib/_sage_manifolds.py :: curl :: raise NotImplementedError(\"the curl in dimension %d is not available in sagebrush yet\" % M._n) #0": {
+  "class": "coverage",
+  "owner": "Sage mode's Euclidean spaces",
+  "reason": "above dimension 3 the curl is no vector field: an unsupported feature, refused in words; not a cap"
+ }
+}
