@@ -216,8 +216,10 @@ export let loads = 0; // (the page's load events so far)
 const timing = new Map();
 let firstLoadLogged = false;
 export let dialogNote = null; // (the Connect dialog's first line, from the first pairing)
+let leaving = null; // (the browser's questions, as `pair` leaves the page: each one's kind)
 cdp.onmessage = (ev) => {
   const m = JSON.parse(ev.data);
+  if (leaving && m.method === "Page.javascriptDialogOpening") { leaving.push(m.params.type); void send("Page.handleJavaScriptDialog", { accept: true }); }
   try { // (recorded for the first pairing load only; never throws)
     if (firstLoadLogged) {}
     else if (m.method === "Network.requestWillBeSent") timing.set(m.params.requestId, { url: m.params.request.url, start: Date.now() - t0 });
@@ -371,11 +373,16 @@ export const loaded = (name) => requested.some((u) => new URL(u).pathname.endsWi
  * May run code unticked, so a notebook the agent creates isn't run by itself (workspace/agent-made.ts). `ui`: the page's
  * look, always in its address: an address with ?ui= decides over what the browser keeps (web/agents/page/ui-flag.ts), so
  * a section that only stored "next" would be in the classic one wherever another part of the suite asks for that. */
-export async function pair({ ui = "classic", run = true, remember = null, how = null } = {}) {
+/** (`asks`: the page there has something typed that is in no file, so leaving it asks first, once; else it doesn't ask) */
+export async function pair({ ui = "classic", run = true, remember = null, how = null, asks = false } = {}) {
   const before = loads;
   stamp("pair: navigate");
   if (!firstLoadLogged) timing.clear();
+  leaving = [];
   await send("Page.navigate", { url: `${site}/agents/?ui=${ui}&pair=123-456&port=${daemon.port}` });
+  const asked = leaving.join();
+  leaving = null;
+  if (asked !== (asks ? "beforeunload" : "")) throw new Error(`leaving the page asked ${JSON.stringify(asked)}, and was to ask ${asks ? "once" : "nothing"}`);
   // (the page loaded before its Connect is looked for: a load that never comes fails here, with the page's state)
   const t1 = Date.now();
   while (loads === before && Date.now() - t1 < 20000) await sleep(50);
