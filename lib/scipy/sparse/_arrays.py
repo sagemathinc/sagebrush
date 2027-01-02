@@ -355,13 +355,21 @@ class _Sparse:
               "dia": "DIAgonal", "lil": "List of Lists", "dok": "Dictionary Of Keys", "bsr": "Block Sparse Row"}
 
     @property
+    def shape(self):
+        return self._shape
+
+    def __setstate__(self, state):
+        # (an older pickle names the shape "shape")
+        self.__dict__.update({"_shape" if k == "shape" else k: v for k, v in state.items()})
+
+    @property
     def dtype(self):
         if self.format not in ("lil", "dok") and hasattr(self, "data"):
             return self.data.dtype
         return self._dtype
 
     def _setup(self, shape, dtype, index=None):
-        self.shape = _shape(shape)
+        self._shape = _shape(shape)
         self.ndim = len(shape)
         if self.ndim == 1 and (self._matrix or self.format not in ("csr", "coo", "dok")):
             if self.format == "csc" and not self._matrix:
@@ -401,7 +409,7 @@ class _Sparse:
             else:
                 self._store(list(arg1._entries()), arg1._canonical_coo())
             if shape is not None and self.format in ("csr", "csc"):
-                self.shape = _shape(shape)
+                self._shape = _shape(shape)
                 self.ndim = len(self.shape)
                 if len(self.indptr) != self._major() + 1:
                     raise ValueError("index pointer size %d should be %d" % (len(self.indptr), self._major() + 1))
@@ -775,7 +783,7 @@ class _Sparse:
                 return self.copy() if copy else self._with_data(self.data)
             other = self.copy() if copy else self
             result = self._with_data(other.data)
-            result.shape, result._canonical = shape, False
+            result._shape, result._canonical = shape, False
             result.row, result.col = ((other.row, other.col)[k] for k in axes)
             return result
         if self.ndim == 1 and (axes is None or self.format == "dok"):
@@ -1223,13 +1231,13 @@ class _Sparse:
             if shape[0] > self.shape[0]:
                 # Clear what the old shape hid.
                 self.data[self.offsets[:, None] + self.shape[0] <= np.arange(self.data.shape[1])] = 0
-            self.shape = shape
+            self._shape = shape
             return
         if len(shape) != self.ndim:
             _unsupported("sparse resize changing rank")
         entries = [(i, j, v) for i, j, v in self._entries()
                    if (self.ndim == 1 or i < shape[0]) and j < shape[-1]]
-        self.shape = shape
+        self._shape = shape
         self._store(entries, raw=self.format in ("csr", "csc"))
 
     def reshape(self, *shape, order="C", copy=False):
@@ -2413,6 +2421,15 @@ class sparray:
 class spmatrix:
     """Base class of sparse matrices."""
     _matrix = True
+
+    @property
+    def shape(self):
+        return self._shape
+
+    @shape.setter
+    def shape(self, shape):
+        # A reshape in place, of the entries too. (a sparse array's shape can't be set)
+        self.__dict__.update(self.reshape(shape).asformat(self.format).__dict__)
 
     def _get_line(self, index, row):
         n = self.shape[0 if row else 1]
