@@ -110,6 +110,35 @@ function chat(L = browserLoc(), over = {}) {
 }
 const count = (s, w) => s.split(w).length - 1;
 
+// ---- a stored chat continues from its saved exchanges or the visible conversation
+for (const [what, memory, extra, reuse] of [
+  ["marked as having shared context", true, "old notes", false],
+  ["before the flag, with pinned notes", undefined, "[The person's own word, from their memory:]", false],
+  ["before the flag, with news", undefined, "[New on the message board since the last message]", false],
+  ["before the flag, with a board call", undefined, '"board_read"', false],
+  ["before the flag, with a bookmark lookup", undefined, "find_bookmark", false],
+  ["before the flag, with ordinary context", undefined, "browser:/guide.md", true],
+  ["known to omit shared context", false, "reduce memory usage", true],
+]) {
+  const original = chat();
+  const first = original.send("say"); await original.idle();
+  const stored = structuredClone(original.t);
+  const session = stored.omSession;
+  if (memory === undefined) delete session.memory; else session.memory = memory;
+  const user = session.messages.find(m => m.role === "user");
+  user.content = textOf(user.content) + "\n\n---\n" + extra + " ONLYINTRANSCRIPT";
+  const previous = stored.entries.length, visible = JSON.stringify(stored.entries);
+  const again = chat(original.L, { thread: stored });
+  for (const word of ["CONTINUE", "ONCEMORE"]) {
+    again.s.submit(`SAY: ${word} say`, "sent"); await again.idle();
+    const sent = again.asked(word).body;
+    ok(sent.includes("ONLYINTRANSCRIPT") === reuse && sent.includes(`SAY: ${first}`) && sent.includes(`answer${first}`) &&
+      !JSON.parse(sent).tools.some(t => /^(memory_|board_|find_bookmark)/.test(t.function.name)),
+      `reopened ${what}, ${word}: visible history and only eligible context`);
+  }
+  ok(JSON.stringify(again.t.entries.slice(0, previous)) === visible, `reopened ${what}: earlier messages unchanged`);
+}
+
 // ---- Clear context: nothing from before it, and a new working folder, the old one left as it is
 for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder was named before folders said when", () => { const c = chat(); c.before = () => { delete c.t.omFolderAt; delete c.t.omOld; }; return c; }]]) {
   const c = mk();

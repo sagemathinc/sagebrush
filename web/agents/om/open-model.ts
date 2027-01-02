@@ -315,9 +315,13 @@ export function blindLine(m: OpenModel, names: string[]): string {
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
  *  every one of the chat's `answered` turns. */
-export function ownTranscript(kept: { model: string; clears: number; messages: unknown[]; turns?: string[] } | undefined, key: string, clears: number, answered: string[] = []) {
+export function ownTranscript(kept: { model: string; clears: number; messages: unknown[]; turns?: string[]; memory?: boolean } | undefined, key: string, clears: number, answered: string[] = []) {
   const all = answered.every((id) => !!kept?.turns?.includes(id)); // (one kept before `turns` were: not known to have them)
-  return kept && all && kept.model === key && kept.clears === clears && kept.messages.length ? kept.messages as AgentMessage[] : undefined;
+  if (!kept || !all || kept.model !== key || kept.clears !== clears || !kept.messages.length) return undefined;
+  // Use the visible conversation if the transcript contains shared notes, board updates or bookmark lookups.
+  // If the flag is absent, check for their headings and tool names.
+  if (kept.memory ?? kept.messages.some(m => /memory|message board|\bboard_|find_bookmark/i.test(JSON.stringify(m)))) return undefined;
+  return kept.messages as AgentMessage[];
 }
 /** The turns answered since the last "Context cleared" line (a failed or stopped one has no answer to know of). */
 const answeredIn = (t: Thread): string[] => sinceClear(t.entries).flatMap((e) => (e.kind === "turn" && e.outcome === "completed" ? [e.turn_id] : []));
@@ -872,7 +876,7 @@ export function openModels(d: OMDeps) {
         if ((cut || r.stop !== "error") && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
           const whole = withoutPictures(withoutThought(asSent(r.session))), messages = trimSession(whole);
-          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}) }; d.save();
+          t.omSession = { model: modelKey(m), clears, messages, memory: false, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}) }; d.save();
         }
       };
       used = () => {
