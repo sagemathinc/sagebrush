@@ -119,6 +119,9 @@ for name in ("jvp", "ivp"):
     said("sc.%s(1.99999999, f4(-1), 1)" % name)
 said("sc.jv(0, 10 ** 30)")
 said("sc.boxcox(10 ** 30, 2)")
+# (a loop asked for takes the arguments as they are; an integer degree stays one: 0 below 0, and nothing is cut above 2^53)
+said("sc.elliprf(f4(1.1), .1, .7, dtype='d') == sc.elliprf(np.float64(f4(1.1)), .1, .7)")
+said("sc.eval_laguerre(np.array([-1, 3]), f4(.5))")
 # a part of a larger array, which needs no conversion
 part = (np.arange(12.).reshape(3, 4) / 16)[1:, 1:3]
 for name, args in (("hyp2f1", ".5, 1.5, 2.5, part"), ("hyp2f1", "part, part, 2.5, part[0]"), ("hyp1f1", ".5, 1.5, part"), ("wright_bessel", "part, 1.5, part"),

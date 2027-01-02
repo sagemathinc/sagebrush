@@ -182,6 +182,11 @@
   "owner": "Sage kernel",
   "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
  },
+ "lib/_sage_expr.py :: _beside_cut :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an argument whose sign has no proof keeps the value at its double: not a cap"
+ },
  "lib/_sage_expr.py :: _c_int :: raise OverflowError(\"value too large to convert to int\") #0": {
   "class": "none",
   "owner": "Sage symbolic ring",

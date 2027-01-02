@@ -1,0 +1,22 @@
+{
+ "engine/algo-legendre-legendre/src/lib.rs ::  :: pub const N_MAX: i64 = (1 << 24) - 1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-legendre-legendre/src/lib.rs :: degree :: if n > N_MAX { Err(Error::TooLarge) } else { Ok(n as u64) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-legendre-legendre/src/lib.rs :: order :: if m.unsigned_abs() > N_MAX as u64 { Err(Error::TooLarge) } else { Ok((m.unsigned_abs(), m < 0)) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-legendre-legendre/src/lib.rs :: sizes :: if n > N_MAX || m > N_MAX { Err(Error::TooLarge) } else { Ok((n as u64, m as u64)) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
