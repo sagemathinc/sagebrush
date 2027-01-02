@@ -918,6 +918,8 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       setHeadKey("");
       renderArtifacts();
     },
+      // (dragged, also onto an agent in the chat list; the menu's way to the same: page/drop-file.ts)
+      ...(hooks.fileDrag ? { carries: hooks.fileDrag.carry, dragSays: hooks.fileDrag.says, beside: hooks.fileDrag.choose } : {}),
     toast: (t, o) => treeToast(t, o),
     copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
     preview: previewIn,

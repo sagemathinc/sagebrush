@@ -80,6 +80,9 @@ export const hooks = {
   /** Opens a terminal of a host's running the program's own sign-in for one of its sign-ins (host-accounts.ts), `done` once
    *  it ends; null where the page has no such terminal. */
   hostSignIn: null as ((host: HostRecord, which: { agent: "claude" | "codex"; id: string }, done: () => void) => void) | null,
+  /** A file dragged onto an agent (page/drop-file.ts): files are carried from now on (null: that drag is over), what
+   *  letting go does said beside the pointer, and the same without a drag, the agent picked from a list. */
+  fileDrag: null as { carry: (files: { place: string; path: string }[] | null) => void; says: (e: DragEvent, text: string) => void; choose: (file: { place: string; path: string }) => void } | null,
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
   /** A notebook's cell started or stopped running, in the pane or behind it. */
