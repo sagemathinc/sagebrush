@@ -658,7 +658,7 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
       if (old) {
         const o = shut ? undefined : hosts.get(hostKey(t.id, id));
         // (something of the person's is in it: both stay as they are)
-        if (o && (o.unsaved?.() || goesOn(o))) { if (h) { still(h, false); h.stay?.(); } continue; }
+        if (o && (o.unsaved?.() || o.nb?.unsaved?.() || goesOn(o))) { if (h) { still(h, false); h.stay?.(); } continue; }
         // (one tab for the file: the moved one, unless it's closed and the other isn't)
         const out = shutTab(was) && !shutTab(id) && !h ? art : old;
         t.artifacts = t.artifacts.filter((x) => x !== out);
@@ -733,6 +733,11 @@ export function goingAlong(from: string): ((to: string | null) => void) & { held
   return Object.assign(then, { held });
 }
 
+/** What's open beside the chat of a file or folder: its editors, by their keys. */
+function openOf(a: TreeAddr): [string, Host][] {
+  const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
+  return [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); });
+}
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
 export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
@@ -853,8 +858,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)
     moving: async (a, to) => {
-      const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
-      const open = [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); });
+      const open = openOf(a);
       const pathThen = (key: string) => (to.place === a.place ? to.path + fileOfHost(key)!.path!.slice(a.path.length) : undefined);
       // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
       const back = () => { for (const [, h] of open) { still(h, false); h.stay?.(); } };
@@ -867,10 +871,38 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       try { await Promise.all(open.map(settled)); } catch (e) { back(); throw e; }
       return back;
     },
+    // (…or about to be deleted: each saves by itself, and all can be typed in again at `release`, whatever still saves. One
+    //  that ends its saving only then goes on as one whose file wasn't moved)
+    deleting: (a) => {
+      const open = openOf(a);
+      let released = false;
+      const stay = (h: Host) => { if (!h.el.inert) h.stay?.(); };
+      for (const [, h] of open) h.el.inert = true;
+      const saved = Promise.all(open.map(async ([, h]) => { try { await (h.settle ? h.settle() : h.flush?.()); } catch {} if (released) stay(h); }));
+      return { saved, release: () => { released = true; for (const [, h] of open) h.el.inert = false; for (const [, h] of open) stay(h); } };
+    },
     // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:
     //  its new place, path, title and view (read again from where it is now), what wasn't written yet with it)
     trashing,
     trashed: (at) => paneFileChanged(at),
+    // (a notebook let go of as it went to the Trash is opened anew, unless something in it isn't in the file; the rest look
+    //  again by themselves)
+    back: (a) => {
+      const look = () => {
+        for (const [key, h] of [...hosts]) {
+          const f = fileOfHost(key);
+          if (f?.place !== a.place || !f.path || !(f.path === a.path || f.path.startsWith(a.path + "/")) || !h.nb?.letGoOf?.()) continue;
+          void h.leave!().then(async (all) => {
+            if (!all || hosts.get(key) !== h) return;
+            hosts.delete(key); h.el.remove(); await h.dispose?.();
+            setHeadKey("");
+            renderArtifacts();
+          }, () => {});
+        }
+      };
+      look();
+      setTimeout(look, 1500); // (one that was only just finding out that it's gone)
+    },
     moved: (from, to) => {
       paneFileChanged(from, to);
       movedKept(from, to);
@@ -886,6 +918,8 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       setHeadKey("");
       renderArtifacts();
     },
+      // (dragged, also onto an agent in the chat list; the menu's way to the same: page/drop-file.ts)
+      ...(hooks.fileDrag ? { carries: hooks.fileDrag.carry, dragSays: hooks.fileDrag.says, beside: hooks.fileDrag.choose } : {}),
     toast: (t, o) => treeToast(t, o),
     copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
     preview: previewIn,
