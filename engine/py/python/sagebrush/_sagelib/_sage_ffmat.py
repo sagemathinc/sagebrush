@@ -3543,6 +3543,20 @@ class FFMatrix(_ToNumPy):
 
     T = property(transpose)
 
+    def conjugate_transpose(self):
+        """The transpose with every entry conjugated (also .H).
+
+        EXAMPLES::
+
+            sage: matrix(CDF, [[1 + I, 2 - I]]).H
+            [1.0 - 1.0*I]
+            [2.0 + 1.0*I]
+        """
+        import _sage_entries
+        return _sage_entries.conjugate_transpose(self)
+
+    H = property(conjugate_transpose)
+
     # ---- arithmetic
     _is_ffmatrix = True
 

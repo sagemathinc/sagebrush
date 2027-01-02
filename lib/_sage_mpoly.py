@@ -713,6 +713,17 @@ class MPolynomialRing_(_ParentMethods):
                                names if names is not None else self._names,
                                order if order is not None else self._order)
 
+    def base_extend(self, R):
+        """The ring over R, where the base ring coerces into R.
+
+        EXAMPLES::
+
+            sage: ZZ['x, y'].base_extend(QQ)
+            Multivariate Polynomial Ring in x, y over Rational Field
+        """
+        import _sage_entries
+        return _sage_entries.ring_base_extend(self, R)
+
     def random_element(self, degree=2, terms=5, choose_degree=False, *args, **kwds):
         """A random polynomial of at most the given degree.
 

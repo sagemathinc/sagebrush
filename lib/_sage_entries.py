@@ -676,6 +676,61 @@ def from_constants(f, A, args, kw):
     return into(f(B, *args, **kw))
 
 
+def conjugate_transpose(A):
+    """The transpose of A with its entries conjugated, each in A's own ring.
+
+    TESTS::
+
+        sage: K.<i> = QuadraticField(-1); matrix(K, [[i, 2]]).H, matrix(SR, [[I, 2]]).H.parent()
+        (
+        [-i]
+        [ 2], Full MatrixSpace of 2 by 1 dense matrices over Symbolic Ring
+        )
+        sage: matrix(GF(7), [[1, 2]]).conjugate_transpose()
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the conjugates of elements of Finite Field of size 7 are not available in sagebrush yet
+    """
+    T, R = A.transpose(), A.base_ring()
+    if R is _sm._sa().ZZ or R is _sm._sa().QQ:
+        return T
+    try:
+        xs = [x.conjugate() for x in T.list()]
+    except AttributeError:
+        raise NotImplementedError("the conjugates of elements of %r are not available in sagebrush yet" % (R,)) from None
+    C = _sm._sa().matrix(R, T.nrows(), T.ncols(), xs)
+    C._subdiv = getattr(T, "_subdiv", None)
+    return C
+
+
+def ring_base_extend(P, R):
+    """The polynomial ring P over R, where its base ring coerces into R.
+
+    TESTS::
+
+        sage: QQ['x'].base_extend(SR), ZZ['x'].base_extend(GF(5))
+        (Univariate Polynomial Ring in x over Symbolic Ring, Univariate Polynomial Ring in x over Finite Field of size 5)
+        sage: QQ['x'].base_extend(ZZ)
+        Traceback (most recent call last):
+        ...
+        TypeError: no such base extension
+    """
+    B, sa = P.base_ring(), _sm._sa()
+    if R is B or R == B or B is sa.ZZ:
+        ok = True
+    elif _sm._is_sr(R):
+        ok = not B.characteristic()
+    elif hasattr(R, "has_coerce_map_from"):
+        ok = R.has_coerce_map_from(B)
+    elif _sm._is_padic(R) and B is sa.QQ:
+        ok = R.is_field()
+    else:
+        raise NotImplementedError("the base extension from %r to %r is not available in sagebrush yet" % (B, R))
+    if not ok:
+        raise TypeError("no such base extension")
+    return P.change_ring(R)
+
+
 def base_extend(obj, R):
     """The matrix or space obj over R, where its ring maps into R.
 

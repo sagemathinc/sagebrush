@@ -68,7 +68,7 @@ import { typeName } from "./runtime/object";
 import { cpCount, onBoundaries } from "./runtime/strpos";
 import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
 import { dropLeadingLines, leadingLines } from "./leading-lines";
-import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory, cellMagicBodyStart } from "./magic-syntax";
+import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, sageQuit, outputHistory, cellMagicBodyStart } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
 import { magmaSessionRan } from "./magma-session";
 import { installMagmaCompile } from "./magma-builtin";
@@ -920,7 +920,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a cell as IPython cleans it, leading blank lines dropped and whitespace-only lines made empty; the prompt's
         // input as given.  The initialization lines' places, the magics' marks and a cell magic's body line are read
         // from the same text)
-        const cellSrc = m.repl ? code : ipythonCleanup(code);
+        const cellSrc = m.repl ? (m.sage ? sageQuit(code) : code) : ipythonCleanup(code);
         const dropped = m.repl ? 0 : leadingLines(code);
         // (and of the first line kept, what was dropped with them: a form feed ends a line for IPython, not here)
         const cut = m.repl ? "" : code.slice(0, code.length - dropLeadingLines(code).length);

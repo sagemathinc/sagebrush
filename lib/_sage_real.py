@@ -5103,6 +5103,9 @@ class ComplexNumberMP:
     def __neg__(self):
         return ComplexNumberMP(self._C, -self._re, -self._im)
 
+    def __pos__(self):
+        return self
+
     def __sub__(self, o):
         return self._operate("sub", o)
 
@@ -5489,9 +5492,6 @@ class _WideComplex(_Element, ComplexNumberMP):
     def _parts(self):
         import _sage_cc
         return _sage_cc.number(self._re), _sage_cc.number(self._im)
-
-    def __pos__(self):
-        return self
 
     def is_imaginary(self):
         """Whether the real part is 0.
@@ -6099,6 +6099,9 @@ def N(x, prec=None, digits=None):
         # in Sage)
         p = _approx_prec(prec, 53) if type(x) is float else _prec_int(prec)
         return RealField(p)(float.__float__(x))
+    if isinstance(x, complex) and type(x).__name__ != "ComplexNumber":
+        # (a Python complex: two doubles, an element of CC)
+        return _sa().CC(x).n(prec)
     prec = _prec_int(prec)
     s = getattr(x, "_s", None)
     if s is not None:

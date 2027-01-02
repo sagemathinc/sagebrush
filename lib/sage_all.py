@@ -3046,6 +3046,8 @@ def n(x, prec=None, digits=None, algorithm=None):
         3.1415926535897932384626433832795028841971693993751
         sage: N(exp(I), 100)
         0.54030230586813971740093660744 + 0.84147098480789650665250232163*I
+        sage: N(complex(1, 2)), N(complex(1, 2), digits=3)
+        (1.00000000000000 + 2.00000000000000*I, 1.00 + 2.00*I)
     """
     if prec is not None or digits is not None:
         import _sage_real
@@ -3064,7 +3066,7 @@ def n(x, prec=None, digits=None, algorithm=None):
             return _sage_real.N(x, q)
     if hasattr(x, "n") and not isinstance(x, (int, float)):
         return x.n()
-    return RR(x)
+    return CC(x) if isinstance(x, complex) else RR(x)
 
 
 numerical_approx = n

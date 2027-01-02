@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 
 /** Each row's expression in one session of Sage mode: its value's text, or the kind of its error. */
 function answers(setup: string, rows: [string, string][]) {
@@ -84,3 +84,79 @@ test("Euclidean spaces: dimensions, coordinates and indices are checked", () => 
   ["EuclideanSpace(2.5)", "TypeError"], ["EuclideanSpace(6/2)", "Euclidean space E^3"],
   ["E((1, 2, 3))", "ValueError"], ["E((1,))", "ValueError"], ["E((1, 2)).coord()", "(1, 2)"],
 ]));
+
+const CACHED = `@cached_function
+def f(n, k=1): return (n, k)
+@cached_function
+def g(a, *args, y=5, **kw): return a
+class A:
+    @cached_method
+    def w(self, u, v=2): return (u, v)
+    @cached_method(key=lambda self, u, v, alg: (u, v))
+    def z(self, u, v, alg='a'): return (u, v, alg)
+    @cached_method(key=lambda self, n, **kw: n)
+    def m(self, n, proof=True): return (n, proof)
+    def key(self, n): return n
+@cached_function(key=lambda n, **kw: n)
+def o(n, proof=True): return (n, proof)
+@cached_function(key=lambda n, *, proof=True: (n, proof))
+def q(n, proof=True): return (n, proof)
+@cached_function(key=lambda b, **kw: (b, kw['a']))
+def r(a, b): return (a, b)
+@cached_function
+def h(a, b=2, *args, y=5): return (a, b, args, y)
+p = A(); bk = cached_function(lambda n: n, key=p.key); kk = cached_function(lambda x: x, key=lambda *a, **kw: a)`;
+test("cached functions: a default is used beside keyword arguments, and a key function gets positions", () => check(CACHED, [
+  ["f(n=2), f(k=3, n=2)", "((2, 1), (2, 3))"],
+  ["f.get_key(n=2) == f.get_key(2)", "True"],
+  ["f(k=3)", "KeyError"],
+  ["p.w(u=1), p.w(v=5, u=1), len(p.w.cache)", "((1, 2), (1, 5), 2)"],
+  // (Sage 10.10: the default of a keyword-only parameter isn't used)
+  ["g.get_key(1, y=6)", "((1, 6), ())"], ["g.get_key(a=1)", "KeyError"],
+  ["kk(x=1), kk(x=2)", "(1, 2)"],
+  // (a key function's options by name: **kw or keyword-only)
+  ["o(2, proof=False), o(n=2), o(n=3)", "((2, False), (2, False), (3, True))"],
+  ["q(2, proof=False), q(n=2), q(2, proof=False)", "((2, False), (2, True), (2, False))"],
+  ["p.m(2, proof=False), p.m(n=2), p.m(n=3)", "((2, False), (2, False), (3, True))"],
+  ["r(a=1, b=2), r(b=3, a=1)", "((1, 2), (1, 3))"],
+  ["bk(n=1), bk(n=2), bk(2)", "(1, 2, 2)"],
+  ["h(1, 2, 3)", "(1, 2, (3,), 5)"], ["h(1, y=3)", "KeyError"],
+  ["p.z(1, 1, alg='b'), p.z(1, v=1, alg='c')", "((1, 1, 'b'), (1, 1, 'b'))"],
+]));
+
+test("complex numbers, conjugate transposes and base extensions", () => check("K.<i> = QuadraticField(-1); S = matrix(CDF, 2, 3, range(1, 7)); S.subdivide([1], [1, 2])", [
+  ["N(complex(1, 2))", "1.00000000000000 + 2.00000000000000*I"],
+  ["parent(N(complex(3, 0))), N(complex(1, 2), digits=3)", "(Complex Field with 53 bits of precision, 1.00 + 2.00*I)"],
+  ["N(complex(1, 2), 100)", "TypeError"],
+  ["+CC(0, 1), parent(+CC(2, 0)), +ComplexField(20)(1, 2)", "(1.00000000000000*I, Complex Field with 53 bits of precision, 1.0000 + 2.0000*I)"],
+  ["matrix(QQ, [[1, 2], [3, 4]]).H.list()", "[1, 3, 2, 4]"],
+  ["matrix(CDF, [[1 + I, 2 - I], [3*I, 4]]).conjugate_transpose().list()", "[1.0 - 1.0*I, -3.0*I, 2.0 + 1.0*I, 4.0]"],
+  ["matrix(K, [[i, 2]]).H.list(), matrix(SR, [[I, 2]]).H.list()", "([-i, 2], [-I, 2])"],
+  ["matrix(CDF, 0, 3).H.dimensions(), S.H.get_subdivisions()", "((3, 0), ([1, 2], [1]))"],
+  ["matrix(GF(7), [[1, 2]]).H", "NotImplementedError"],
+  ["ZZ['x'].base_extend(QQ)", "Univariate Polynomial Ring in x over Rational Field"],
+  ["ZZ['x, y'].base_extend(QQ)", "Multivariate Polynomial Ring in x, y over Rational Field"],
+  ["RR['x'].base_extend(CC)", "Univariate Polynomial Ring in x over Complex Field with 53 bits of precision"],
+  ["GF(7)['x'].base_extend(GF(49, 'a'))", "Univariate Polynomial Ring in x over Finite Field in a of size 7^2"],
+  ["K['x'].base_extend(QQbar)", "Univariate Polynomial Ring in x over Algebraic Field"],
+  ["QQ['x'].base_extend(GF(7))", "TypeError"], ["QQ['x'].base_extend(ZZ)", "TypeError"], ["QQ['x'].base_extend(ZZ['t'])", "TypeError"],
+]));
+
+test("exit or quit alone leaves Sage's prompt, unless the name has another value", async () => {
+  const at = (input: string) => new Promise((done) => {
+    const p = execFile(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-i"], { encoding: "utf8", timeout: 60000 }, (e, out) => done([e?.code ?? 0, out.replaceAll("sage: ", "").trim().split("\n").at(-1)]));
+    p.stdin!.end(input);
+  });
+  assert.deepEqual(await Promise.all([at("exit\n6*7\n"), at(" quit \n6*7\n"), at("quit = 5\nquit\n"), at("type = 3\nexit\n6*7\n")]), [[0, ""], [0, ""], [0, "5"], [0, ""]]);
+});
+
+test("the Console: exit alone ends a Sage session, and is a value in Python's", async () => {
+  const { notebookSession } = require("../src/notebook-session");
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  await s.handle({ id: 1, code: "exit", repl: true });
+  await s.handle({ id: 2, code: "exit", repl: true, sage: true });
+  await s.handle({ id: 3, code: "exit", sage: true });
+  assert.deepEqual([1, 2, 3].map((id) => !!msgs.find((m) => m.id === id && m.done)?.exited), [false, true, false]);
+});
