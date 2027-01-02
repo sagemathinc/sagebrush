@@ -1416,6 +1416,13 @@
    "new": "(*operands=, out=, optimize=, **kwargs=)",
    "reason": "NumPy's own signature (NumPy 2.5.1): the subscripts are its first operand, a string, or lists of axes after the operands; numpy.einsum(subscripts=...) is a TypeError in NumPy.",
    "pr": 26113
+  },
+  {
+   "name": "numpy.pad",
+   "old": "(array, pad_width, mode=, constant_values=)",
+   "new": "(array, pad_width, mode=, **kwargs=)",
+   "reason": "NumPy's own signature (NumPy 2.5.1): each mode has its own keywords (constant_values, end_values, stat_length, reflect_type), a mode that is a function any; a fourth argument by position is a TypeError in NumPy.",
+   "pr": 23392
   }
  ]
 }

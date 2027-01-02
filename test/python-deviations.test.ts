@@ -453,6 +453,22 @@ test("sin and cos give the float nearest to the exact value, also where glibc an
   ]);
 });
 
+test("NumPy: the last value in C order stays for a repeated index, in any memory order", () => {
+  assert.equal(run(`
+import numpy as np
+i, v = np.array([[0, 1], [1, 2]]), np.array([[1., 2.], [3., 4.]])
+for I, V in ((i, v), (np.asfortranarray(i), np.asfortranarray(v)), (i[::-1, ::-1][::-1, ::-1], v)):
+    a = np.zeros(4)
+    a[I] = V
+    b = np.zeros((2, 4))
+    b[:, I[:, 0]] = [[5, 6], [7, 8]]
+    b[0, I[0]] = 9
+    c = np.zeros(4, int)
+    c[I.T] = V.T
+    print(a.tolist(), b.tolist(), c.tolist())
+`), Array(3).fill("[1.0, 3.0, 4.0, 0.0] [[9.0, 9.0, 0.0, 0.0], [7.0, 8.0, 0.0, 0.0]] [1, 2, 4, 0]").join("\n"));
+});
+
 test("Matplotlib: an axis shared after bars were drawn keeps their categories; lines alone are placed anew", () => {
   const out = run([
     "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
