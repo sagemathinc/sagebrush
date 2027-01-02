@@ -14,7 +14,7 @@ import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageByt
 import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
 import { AutoSaver, type DraftStore, errorText, type SaveState } from "./autosave";
 import { leaver } from "./leave";
-import { browserDrafts, newWriterId } from "./drafts";
+import { browserDrafts, DRAFT_OPEN, newWriterId } from "./drafts";
 import { type Token } from "./gate";
 import { createEditor } from "./editor";
 
@@ -1373,7 +1373,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // hidden, pagehide and a switch. (For every text file: one that can't be saved here now may become saveable, its
   // text replaced by a change made elsewhere; until then its edits are drafts, and it says Read-only)
   {
-    const beside: string[] = [];
+    const beside: string[] = [], writerId = newWriterId();
+    // (held while this editor is open beside a chat: its draft is its own, though its file is renamed there: moved-drafts.ts)
+    if (host.embed) void navigator.locks?.request(DRAFT_OPEN + writerId, () => new Promise<void>((ok) => { if (life.signal.aborted) ok(); else life.signal.addEventListener("abort", () => ok()); })).catch(() => {});
     saver = new AutoSaver({
       write: writeText,
       // (a recovered draft kept as a version of this file, never written over it: by its entry, checked to be this file)
@@ -1384,7 +1386,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (made) beside.push(made); // (a place's file: kept beside it, its name)
       },
       shut: () => host.ws.othersWhy,
-    }, host.drafts?.(browserDrafts()) ?? browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
+    }, host.drafts?.(browserDrafts()) ?? browserDrafts(), { fid: host.fid, writerId, path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,
       rev: () => docRev,

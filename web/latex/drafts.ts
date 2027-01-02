@@ -42,13 +42,43 @@ export function overUpTo(ls: Storage, fid: string, w: string): number {
  *  is over (`over`: the gen the database says; a draft turned down at that very gen was marked after it). One that isn't in
  *  localStorage as it is in the database had no room there, or the browser lost it: then nothing may be known of a removal
  *  either, so it counts as turned down, and is asked about. */
-export function found(inLs: Draft[], inDb: Draft[], over: (d: Draft) => number): Draft[] {
+function found(inLs: Draft[], inDb: Draft[], over: (d: Draft) => number): Draft[] {
   const best = new Map<string, Draft>(), key = (d: Draft) => d.fid + ":" + d.writerId, here = new Set(inLs.map((d) => key(d) + ":" + d.gen));
   for (const x of [...inLs, ...inDb]) {
     const o = over(x), d: Draft = here.has(key(x) + ":" + x.gen) ? x : { ...x, down: 1 }, b = best.get(key(x));
     if (x.gen > o || (x.gen === o && x.down)) if (!b || d.gen > b.gen || (d.gen === b.gen && d.down)) best.set(key(x), d);
   }
   return [...best.values()];
+}
+
+/** An editor that is open holds the lock of this name and its writer id. */
+export const DRAFT_OPEN = "sb-tex-draft-open:";
+
+const OPEN_MS = 5000;
+/** The drafts of every document in this browser, only looked at: no database is made. `whole`: all of it could be read. */
+export async function draftsHere(): Promise<{ drafts: Draft[]; whole: boolean }> {
+  const here: Draft[] = [], there: Draft[] = [], cut = new Map<string, number>(); // (up to where each writer's are over, as the database says)
+  let whole = true;
+  const add = (to: Draft[], v: unknown) => { const fid = (v as { fid?: unknown } | null)?.fid, d = typeof fid === "string" ? draftOf(v, fid) : null; if (d) to.push(d); };
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(LS_PREFIX)) try { add(here, JSON.parse(localStorage.getItem(k) ?? "null")); } catch {}
+  }
+  await new Promise<void>((done) => {
+    let made = false;
+    const r = indexedDB.open("sagebrush-tex-drafts"), end = (ok: boolean) => { clearTimeout(late); whole &&= ok; done(); }, late = setTimeout(end, OPEN_MS, false);
+    r.onupgradeneeded = () => { made = true; r.transaction!.abort(); };
+    r.onerror = () => end(made);
+    r.onsuccess = () => {
+      const db = r.result, over = (ok: boolean) => { db.close(); end(ok); };
+      try {
+        const q = db.transaction("drafts", "readonly").objectStore("drafts").openCursor();
+        q.onsuccess = () => { const c = q.result; if (c) { if (c.value?.fid === OVER) cut.set(c.value.writerId, c.value.gen); else add(there, c.value); c.continue(); } else over(true); };
+        q.onerror = () => over(false);
+      } catch { over(false); }
+    };
+  });
+  return { drafts: found(here, there, (d) => Math.max(overUpTo(localStorage, d.fid, d.writerId), cut.get(d.fid + ":" + d.writerId) ?? 0)), whole };
 }
 
 /** A fresh writer id: 128 random bits, hex. */

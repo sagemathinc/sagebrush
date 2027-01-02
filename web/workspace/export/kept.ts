@@ -3,10 +3,10 @@
 // An export has the files only; it names these (agents/page/download-all.ts). Everything here is only looked at: nothing is
 // fetched, stored, marked as used or cleared away.
 import type { Draft } from "../../latex/autosave";
-import { draftOf, found, LS_PREFIX, OVER, overUpTo } from "../../latex/drafts";
+import { draftsHere } from "../../latex/drafts";
 import type { Workspace } from "../api";
 
-const AGAIN_MS = 1000, OPEN_MS = 5000;
+const AGAIN_MS = 1000;
 
 /** What opening the file does with its text (latex/autosave.ts recover): `open`: puts it in, and it's saved; `ask`: asks
  *  whether to keep it or the file's; `several`: keeps each one as a version, none chosen. */
@@ -16,29 +16,8 @@ export type TexNotSaved = { files: NotSaved[]; whole: boolean };
 
 /** Each document's drafts, by the id they're kept under. */
 async function drafts() {
-  const by = new Map<string, Draft[]>(), here: Draft[] = [], there: Draft[] = [], cut = new Map<string, number>(); // (up to where each writer's are over, as the database says)
-  let whole = true;
-  const add = (to: Draft[], v: unknown) => { const fid = (v as { fid?: unknown } | null)?.fid, d = typeof fid === "string" ? draftOf(v, fid) : null; if (d) to.push(d); };
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k?.startsWith(LS_PREFIX)) try { add(here, JSON.parse(localStorage.getItem(k) ?? "null")); } catch {}
-  }
-  // (each in the database too, and a large one only there: one only a browser that had a draft has, never made here)
-  await new Promise<void>((done) => {
-    let made = false;
-    const r = indexedDB.open("sagebrush-tex-drafts"), end = (ok: boolean) => { clearTimeout(late); whole &&= ok; done(); }, late = setTimeout(end, OPEN_MS, false);
-    r.onupgradeneeded = () => { made = true; r.transaction!.abort(); };
-    r.onerror = () => end(made);
-    r.onsuccess = () => {
-      const db = r.result, over = (ok: boolean) => { db.close(); end(ok); };
-      try {
-        const q = db.transaction("drafts", "readonly").objectStore("drafts").openCursor();
-        q.onsuccess = () => { const c = q.result; if (c) { if (c.value?.fid === OVER) cut.set(c.value.writerId, c.value.gen); else add(there, c.value); c.continue(); } else over(true); };
-        q.onerror = () => over(false);
-      } catch { over(false); }
-    };
-  });
-  for (const d of found(here, there, (d) => Math.max(overUpTo(localStorage, d.fid, d.writerId), cut.get(`${d.fid}:${d.writerId}`) ?? 0))) by.set(d.fid, [...(by.get(d.fid) ?? []), d]);
+  const by = new Map<string, Draft[]>(), { drafts, whole } = await draftsHere();
+  for (const d of drafts) by.set(d.fid, [...(by.get(d.fid) ?? []), d]);
   return { by, whole };
 }
 

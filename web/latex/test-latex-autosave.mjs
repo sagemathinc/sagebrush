@@ -881,6 +881,42 @@ for (const [name, as] of [["", (s) => s], ["-own-file", (s) => draftsAlsoOf(s, "
   check("turned-down-said-in-the-database", e.stale === 1 && f.text === "A", { stale: e.stale, f: f.text });
 }
 
+// ---- moved-drafts.ts: a .tex known by its name (a computer's) renamed or moved in Files, its unsaved text with it
+{
+  const ls = storage(Infinity), db = fakeDb(), held = new Set();
+  globalThis.localStorage = ls; globalThis.indexedDB = db;
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { query: async () => ({ held: [...held].map((name) => ({ name })) }) } } });
+  const { docOf, draftsMoved, moveDrafts } = await import("./moved-drafts.ts"), { DRAFT_OPEN, draftsHere } = await import("./drafts.ts");
+  const M = "machine:one", d = browserDrafts(ls, db), W = (c) => c.repeat(32), id = (path, place = M) => docOf(place, path);
+  const put = async (w, path, text, more) => { await d.put({ fid: await id(path), writerId: W(w), gen: 3, path, baseRev: 7, text, t: 5, ...more }); };
+  const has = async (path, place) => (await d.all(await id(path, place))).map((x) => [x.text, x.path, x.baseRev, x.down ?? 0].join()).sort().join("|");
+  const go = async (from, to, place = M, was = M) => { moveDrafts({ place: was, path: from }, { place, path: to }); await draftsMoved(); await settle(); };
+  await put("a", "/p/one.tex", "one"); await put("b", "/p/one.tex", "down", { down: 1 }); await put("c", "/p/one.tex.tex", "other"); await settle();
+  await go("/p/one.tex", "/p/new.tex");
+  check("renamed-goes-along", (await has("/p/new.tex")) === "down,/p/new.tex,7,1|one,/p/new.tex,7,0" && (await has("/p/one.tex")) === "" && (await has("/p/one.tex.tex")) === "other,/p/one.tex.tex,7,0", [await has("/p/new.tex"), await has("/p/one.tex"), await has("/p/one.tex.tex")]);
+  await go("/p", "/q/r");
+  check("renamed-folder", (await has("/q/r/new.tex")).startsWith("down,/q/r/new.tex") && (await has("/q/r/one.tex.tex")) === "other,/q/r/one.tex.tex,7,0" && (await has("/p/new.tex")) === "", await has("/q/r/new.tex"));
+  await go("/q/r/one.tex.tex", "/x.tex", "machine:two");
+  check("moved-to-another-computer", (await has("/x.tex", "machine:two")) === "other,/x.tex,7,0" && (await has("/q/r/one.tex.tex")) === "", await has("/x.tex", "machine:two"));
+  // (the same path on another computer: not its file)
+  await put("d", "/same.tex", "mine"); await go("/same.tex", "/else.tex", "machine:two", "machine:two");
+  check("another-computers-file-renamed", (await has("/same.tex")) === "mine,/same.tex,7,0", await has("/same.tex"));
+  held.add(DRAFT_OPEN + W("d")); await go("/same.tex", "/then.tex");
+  check("renamed-open-editors-own-stays", (await has("/same.tex")) === "mine,/same.tex,7,0" && (await has("/then.tex")) === "", [await has("/same.tex"), await has("/then.tex")]);
+  // (there and back, and so again: still found, by the one opening it and by an export)
+  await put("e", "/to.tex", "back"); await settle(); for (const _ of [1, 2]) { await go("/to.tex", "/fro.tex"); await go("/fro.tex", "/to.tex"); }
+  const all = (await draftsHere()).drafts.filter((x) => x.text === "back").map((x) => x.path).join();
+  check("renamed-there-and-back", (await has("/to.tex")) === "back,/to.tex,7,0" && (await has("/fro.tex")) === "" && all === "/to.tex", [await has("/to.tex"), await has("/fro.tex"), all]);
+  // (two renames at once, the editor just closed: it's where the file is in the end)
+  setTimeout(() => held.clear(), 120); moveDrafts({ place: M, path: "/same.tex" }, { place: M, path: "/s2.tex" }); await go("/s2.tex", "/s3.tex");
+  check("renamed-twice-as-it-closes", (await has("/s3.tex")) === "mine,/s3.tex,7,0" && (await has("/same.tex")) === "" && (await has("/s2.tex")) === "", await has("/s3.tex"));
+  // (another account here while it waits for the editor to close: the text stays the first one's, where it was)
+  ls.setItem("sagebrush-signed-in", "one"); await put("f", "/acct.tex", "first's"); held.add(DRAFT_OPEN + W("f")); moveDrafts({ place: M, path: "/acct.tex" }, { place: M, path: "/acct2.tex" });
+  await new Promise((ok) => setTimeout(ok, 60)); ls.setItem("sagebrush-signed-in", "two"); held.clear(); await draftsMoved(); await settle();
+  const other = await has("/acct2.tex"); ls.setItem("sagebrush-signed-in", "one");
+  check("renamed-as-the-account-changes", other === "" && (await has("/acct.tex")) === "first's,/acct.tex,7,0" && (await has("/acct2.tex")) === "", [other, await has("/acct.tex"), await has("/acct2.tex")]);
+}
+
 const failed = results.filter(([, ok]) => !ok);
 console.log(`${results.length - failed.length}/${results.length} autosave checks passed`);
 if (failed.length) process.exit(1);
