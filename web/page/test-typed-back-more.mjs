@@ -918,8 +918,11 @@ try {
     const T = `[...(${PANE})?.querySelectorAll(".cell textarea") ?? []]`, L = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser")`, BAR = `(document.querySelector("#artifacts")?.innerText ?? "")`;
     const mine = (f) => A.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path).filter((p) => p.startsWith(${J(f.replace(".ipynb", " (your changes"))})).sort())`);
     const asks = (P) => P.ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`);
-    const shownIn = async (f) => { const P = await B.tab(); await P.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); await open(P, f, false); await P.until(`${T}.map((t) => t.value).join() === "abc,second"`, 40_000); await sleep(1500); return P; };
-    const typeAt = async (P, text) => { await P.send("Page.bringToFront"); await P.ev(`(() => { const t = ${T}[0]; t.focus(); t.setSelectionRange(3, 3); return true; })()`); await P.send("Input.insertText", { text }); };
+    // (from a word typed till `lets`, no save begins: none gets ahead of the other tab on a busy machine. The page's own timers wait for it)
+    const waits = `(() => { const set = window.setTimeout.bind(window), clear = window.clearTimeout.bind(window), at = new Map(); window.setTimeout = (f, ms = 0, ...a) => { if (ms < 300 || typeof f !== "function") return set(f, ms, ...a); const id = set(function t() { if (window.__still) at.set(id, set(t, 50)); else { at.delete(id); f(...a); } }, ms); return id; }; window.clearTimeout = (id) => { clear(id); if (at.has(id)) { clear(at.get(id)); at.delete(id); } }; })()`;
+    const lets = (...l) => Promise.all(l.map((P) => P.ev("(window.__still = false, 1)")));
+    const shownIn = async (f) => { const P = await B.tab(); await P.send("Page.addScriptToEvaluateOnNewDocument", { source: waits }); await P.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); await open(P, f, false); await P.until(`${T}.map((t) => t.value).join() === "abc,second"`, 40_000); await sleep(1500); return P; };
+    const typeAt = async (P, text) => { await P.send("Page.bringToFront"); await P.ev(`(() => { const t = ${T}[0]; t.focus(); t.setSelectionRange(3, 3); window.__still = true; return true; })()`); await P.send("Input.insertText", { text }); };
     // (as a move to another place: the same cells under another name, and the notebook in the Trash; `gone`: out of it too)
     const away = (f, to, gone = false) => A.ev(`(async () => { const r = await ${L}.read(${J(f)}); ${to ? `await ${L}.create(${J(to)}, r.bytes);` : ""} await ${L}.trash(${J(f)}, { sha256: r.sha256 }); ${gone ? `await ${W}.emptyTrash();` : ""} return true; })()`);
     const loaded = async (P) => { await HOW["a reload"](P); await P.until(`!!window.__pageFiles?.w`, 30_000); return P; };
@@ -928,7 +931,7 @@ try {
     for (const how of ["moved", "deleted", "loaded again at once"]) {
       const [f, ref] = await makeNb(), to = how === "deleted" ? "" : `/to${n}.ipynb`, P = await shownIn(f);
       await typeAt(P, how === "loaded again at once" ? " zq" : " zqzq");
-      await away(f, to);
+      await away(f, to); if (how !== "loaded again at once") await lets(P);
       let bar = "", asked1 = null;
       if (how !== "loaded again at once") { await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000); bar = await P.ev(`${BAR}.match(/This notebook[^\\n]*/)?.[0] ?? ""`); asked1 = await asks(P); }
       await loaded(P);
@@ -954,7 +957,7 @@ try {
     // (Save as a copy…: in the copy, and nothing more to ask or to make)
     {
       const [f, ref] = await makeNb(), P = await shownIn(f);
-      await typeAt(P, " zqzq"); await away(f, "");
+      await typeAt(P, " zqzq"); await away(f, ""); await lets(P);
       const B1 = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Save as a copy…")`;
       await P.until(`!!${B1}`, 15_000); await P.ev(`(${B1}.click(), 1)`);
       const copy = f.replace(".ipynb", " (copy).ipynb"), saved = await until(async () => J(await cellsOf(copy)) === NOW), ask = await asks(P);
@@ -965,7 +968,7 @@ try {
     // (out of the Trash too: what was typed is all there is)
     {
       const [f] = await makeNb(), P = await shownIn(f);
-      await typeAt(P, " zqzq"); await away(f, "", true); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000);
+      await typeAt(P, " zqzq"); await away(f, "", true); await lets(P); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000);
       await loaded(P); await until(async () => (await mine(f)).length === 1, 20_000);
       const now = (await mine(f)).length === 1 && await cellsOf((await mine(f))[0]);
       ok(J(now) === J([["code", "abc zqzq"]]), "…deleted for good: the cell that was typed in", { now });
@@ -975,10 +978,10 @@ try {
     for (const all of [false, true]) {
       const d = `/dir${++n}`, f = `${d}/k.ipynb`;
       await A.ev(`${W}.create(${J(f)}, { content: { name: "k", mode: "python", cells: [{ id: "c1", code: "abc" }, { id: "c2", code: "second" }] } }).then(() => true)`);
-      const P = await B.tab(); await P.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+      const P = await B.tab(); await P.send("Page.addScriptToEvaluateOnNewDocument", { source: waits }); await P.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
       await go(P, "/agents/?ui=next&home", `!!window.__pageFiles?.w`); await P.until(`!!${row(d)}`, 15_000); await P.ev(`(${row(d)}.click(), 1)`); await P.until(`!!${row(f)}`, 15_000); await P.ev(`(${row(f)}.click(), 1)`);
       await P.until(`${T}.map((t) => t.value).join() === "abc,second"`, 40_000); await sleep(1500);
-      await typeAt(P, " zqzq"); await A.ev(`${W}.remove(${J(all ? d : f)}).then(() => true)`); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000);
+      await typeAt(P, " zqzq"); await A.ev(`${W}.remove(${J(all ? d : f)}).then(() => true)`); await lets(P); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000);
       const at = `${all ? "" : d}/k (your changes, not saved there).ipynb`;
       await loaded(P); const made = await until(async () => J(await cellsOf(at)) === NOW, 20_000);
       ok(made, `…in a folder, ${all ? "the folder deleted: it's at the top" : "deleted from it: it's in that folder"}`, { at, files: await A.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path).filter((p) => p.includes("/k (")))`) });
@@ -987,7 +990,7 @@ try {
     // (two tabs with words of their own; the one still open keeps its own till it's left)
     {
       const [f, ref] = await makeNb(), P = await shownIn(f), Q = await shownIn(f);
-      await typeAt(P, " one"); await A.ev("1"); await typeAt(Q, " two"); await away(f, "");
+      await typeAt(P, " one"); await A.ev("1"); await typeAt(Q, " two"); await away(f, ""); await lets(P, Q);
       for (const X of [P, Q]) await seen(X, `/isn't saved anymore/.test(${BAR})`, 15_000);
       const both = [await P.ev(`${T}[0]?.value`), await Q.ev(`${T}[0]?.value`)];
       await loaded(P); await until(async () => (await mine(f)).length === 1, 20_000); await sleep(1500);
@@ -1000,7 +1003,7 @@ try {
     // (it can't be stored: kept, and made by the next page that can)
     {
       const [f, ref] = await makeNb(), P = await shownIn(f);
-      await typeAt(P, " zqzq"); await away(f, ""); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000); await until(async () => (await keptNb(ref)).length === 1);
+      await typeAt(P, " zqzq"); await away(f, ""); await lets(P); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000); await until(async () => (await keptNb(ref)).length === 1);
       const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const put = IDBObjectStore.prototype.put, add = IDBObjectStore.prototype.add; for (const [k, own] of [["put", put], ["add", add]]) IDBObjectStore.prototype[k] = function (v, ...a) { if (JSON.stringify(v ?? null)?.includes("abc zqzq")) { window.__refused = 1; throw new DOMException("full", "QuotaExceededError"); } return own.call(this, v, ...a); }; })()` });
       await loaded(P); const refused = await seen(P, "window.__refused === 1", 20_000); await sleep(1500);
       const none = (await mine(f)).length, still = (await keptNb(ref)).length, said = await P.ev(`document.querySelector("#kept-said")?.innerText ?? ""`);
@@ -1013,7 +1016,7 @@ try {
     {
       const [f, ref] = await makeNb(), P = await shownIn(f), name = f.replace(".ipynb", " (your changes, not saved there)");
       await A.ev(`${W}.create(${J(`${name}.ipynb`)}, { content: { name: "x", mode: "python", cells: [{ id: "c1", code: "there before" }] } }).then(() => true)`);
-      await typeAt(P, " zqzq"); await away(f, ""); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000); await until(async () => (await keptNb(ref)).length === 1);
+      await typeAt(P, " zqzq"); await away(f, ""); await lets(P); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000); await until(async () => (await keptNb(ref)).length === 1);
       const Q = await B.tab(), R = await B.tab();
       await Promise.all([loaded(P), ...[Q, R].map((X) => go(X, "/agents/?ui=next&home", `!!window.__pageFiles?.w`))]);
       await until(async () => (await mine(f)).length > 1, 20_000); await sleep(2000);
@@ -1036,9 +1039,9 @@ try {
     for (const typed of [true, false]) {
       const [f, ref] = await makeNb(), P = await shownIn(f);
       if (typed) await typeAt(P, " zqzq"); else await P.send("Page.bringToFront");
-      await P.ev(`(${T}[1].focus(), 1)`);
+      await P.ev(`(${T}[1].focus(), window.__still = true, 1)`);
       for (const [key, text] of [["Escape"], ["d", "d"], ["d", "d"]]) { const k = { key, windowsVirtualKeyCode: text ? 68 : 27 }; await P.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...(text ? { text } : {}), ...k }); await P.send("Input.dispatchKeyEvent", { type: "keyUp", ...k }); }
-      await away(f, ""); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000);
+      await away(f, ""); await lets(P); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000);
       const did = await P.ev(`${T}.map((t) => t.value)`), before = (await until(async () => (await keptNb(ref)).length === 1, 3000));
       await loaded(P); await until(async () => !(await keptNb(ref)).length, 20_000); await sleep(1500);
       const l = await mine(f), d = { did, before, l, now: l[0] && await cellsOf(l[0]), kept: await keptNb(ref) };
