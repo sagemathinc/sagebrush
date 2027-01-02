@@ -1992,11 +1992,12 @@ export function markRaised(e: any): any {
 }
 
 export function captureTraceback(e: any, force = false) {
-  if (e.$tb === undefined || force) {
-    const holder: any = {};
-    Error.captureStackTrace(holder, captureTraceback);
-    Object.defineProperty(e, "$tb", { value: holder, writable: true, enumerable: false, configurable: true });
-  }
+  if (e.$tb === undefined || force) captureHere(e);
+}
+function captureHere(e: any): void {
+  const holder: any = {};
+  Error.captureStackTrace(holder, captureHere);
+  Object.defineProperty(e, "$tb", { value: holder, writable: true, enumerable: false, configurable: true });
 }
 
 // `raise X` / `raise X from Y` in compiled code.
@@ -2013,7 +2014,9 @@ export function raiseExc(x: any, cause?: any): any {
     e.__suppress_context__ = true;
   }
   setContext(e);
-  captureTraceback(e, true);
+  // (raised before: its traceback goes on from here, the frames it had after these, as CPython's)
+  if (e.$raised === true && e.$tb !== undefined) hooks.raisedAgain(e);
+  else captureHere(e);
   return markRaised(e);
 }
 
@@ -2387,7 +2390,7 @@ export function newDict(): PyDict {
 export type Hash = number | bigint;
 export const bucketOf = (h: Hash): number => (typeof h === "number" ? h : Number(BigInt.asIntN(53, h ^ (h >> 53n))));
 // Hooks filled in by ops.ts (hash and equality need the full operator set).
-export const hooks: { hash: (x: any) => Hash; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
+export const hooks: { hash: (x: any) => Hash; special: (o: any, name: string) => any; eq: (a: any, b: any) => boolean; repr: (x: any) => string; primProxy: (base: PyType) => PyType; typeCall: any; importModule: (name: string) => any; callerModule: () => string; raisedAgain: (e: any) => void; traceback: (e: any) => any; setTraceback: (e: any, tb: any) => void; excResumed: (e: any) => void; excThrown: (e: any) => void; genRaised: (e: any) => void; isinstance: (x: any, spec: any) => boolean; issubclass: (c: any, spec: any) => boolean; toList: (x: any) => any[]; sortList: (a: any[]) => void; realIsinstance: (x: any, spec: any) => boolean; realIssubclass: (c: any, spec: any) => boolean } = {
   typeCall: null,
   // (isinstance() and issubclass()'s whole protocol, builtins.ts; never
   // through the replaceable builtins)
@@ -2400,6 +2403,10 @@ export const hooks: { hash: (x: any) => Hash; special: (o: any, name: string) =>
   // (a generator's handled exception, as it resumes; one thrown into a
   // generator: the traceback bookkeeping, index.ts)
   excResumed: () => {},
+  // (an exception raised once more; its __traceback__, read and assigned: index.ts too)
+  raisedAgain: () => {},
+  traceback: () => null,
+  setTraceback: () => {},
   excThrown: () => {},
   genRaised: () => {},
   importModule: () => null,

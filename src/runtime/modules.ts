@@ -873,7 +873,7 @@ newBuiltinModule("sys", (m) => {
   fn(m, "exception", () => handled());
   fn(m, "exc_info", () => {
     const e = handled();
-    return e === null ? tuple([null, null, null]) : tuple([typeOf(e), e, e.__traceback__ ?? null]);
+    return e === null ? tuple([null, null, null]) : tuple([typeOf(e), e, hooks.traceback(e)]);
   });
   m.float_info = Ty.structseq("sys.float_info", ["max", "max_exp", "max_10_exp", "min", "min_exp", "min_10_exp", "dig", "mant_dig", "epsilon", "radix", "rounds"], [new FloatBox(1.7976931348623157e308), 1024, 308, 2.2250738585072014e-308, -1021, -307, 15, 53, 2.220446049250313e-16, 2, 1]);
 });
@@ -2403,9 +2403,11 @@ newBuiltinModule("types", (m) => {
   m.WrapperDescriptorType = (T as any).wrapper_descriptor;
   m.MethodDescriptorType = (T as any).method_descriptor;
   m.MemberDescriptorType = (T as any).member_descriptor;
-  for (const n of ["MethodWrapperType", "ClassMethodDescriptorType", "FrameType", "TracebackType", "AsyncGeneratorType", "CapsuleType"]) {
+  for (const n of ["MethodWrapperType", "ClassMethodDescriptorType", "AsyncGeneratorType", "CapsuleType"]) {
     m[n] = Ty.builtinTypeFor(n, class {}, "types", () => raise(T.TypeError, `cannot create '${n}' instances`));
   }
+  m.TracebackType = (T as any).traceback;
+  m.FrameType = (T as any).frame;
   // A generator function whose generators may be awaited.
   fn(m, "coroutine", (f: any) => {
     if (typeof f !== "function") raise(T.TypeError, "types.coroutine() expects a callable");

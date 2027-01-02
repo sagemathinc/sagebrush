@@ -1666,7 +1666,7 @@ method(BaseException, "__repr__", (self: any) => {
   return a.length === 1 ? `${typeName(self)}(${repr(a[0])})` : typeName(self) + repr(a);
 });
 method(BaseException, "with_traceback", (self: any, tb: any) => {
-  if (tb !== null) raise(T.TypeError, "__traceback__ must be a traceback or None");
+  hooks.setTraceback(self, tb);
   return self;
 });
 // (as CPython's BaseException_add_note: a str (a subclass too), into __notes__, which must be a list if present)
@@ -1697,10 +1697,8 @@ getset(BaseException, "__suppress_context__", (o) => o.__suppress_context__ ?? f
   if (typeof v !== "boolean") raise(T.TypeError, "attribute value type must be bool");
   o.__suppress_context__ = v;
 }, () => raise(T.TypeError, "can't delete numeric/char attribute"));
-// (always None: the runtime has no traceback objects)
-getset(BaseException, "__traceback__", () => null, (_o, v) => {
-  if (v !== null) raise(T.TypeError, "__traceback__ must be a traceback or None");
-}, noDelete("__traceback__"));
+// (made when it is read, index.ts PyTraceback; None for one never raised)
+getset(BaseException, "__traceback__", (o) => hooks.traceback(o), (o, v) => hooks.setTraceback(o, v), noDelete("__traceback__"));
 // (its type and args, then its instance dict when it has one; a copy or an unpickled one is made again by __init__, which
 // sets the fields from args, as CPython's. The values of a class's __slots__ are added to that state, whose entries
 // __setstate__ sets as attributes: CPython's copy of such an exception loses them. One whose class has an __init__ of
@@ -5341,9 +5339,10 @@ method(generator, "throw", (g: any, e: any, v: any = undefined, tb: any = undefi
   let x: any;
   const args = v === undefined ? [e] : tb === undefined ? [e, v] : [e, v, tb];
   try {
-    // (a third argument other than None: CPython's TypeError, checked first; no Sagebrush object is a traceback)
-    if (tb !== undefined && tb !== null) raise(T.TypeError, "throw() third argument must be a traceback object");
+    // (a third argument that is no traceback: CPython's TypeError, checked first)
+    if (tb !== undefined && tb !== null && typeOf(tb) !== (T as any).traceback) raise(T.TypeError, "throw() third argument must be a traceback object");
     x = throwable(e, v);
+    if (tb !== undefined && tb !== null) hooks.setTraceback(x, tb);
   } catch (err: any) {
     // Invalid here, but a delegate's throw() may accept it: send a TypeError
     // that carries the original arguments (see yieldFrom).
