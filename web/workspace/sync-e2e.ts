@@ -33,6 +33,7 @@ export const NO_DEVICE = "This account's sync is end-to-end encrypted. To sync h
 export const UPDATE_NEEDED = "This page can't read your account's encryption keys: a newer version of Sagebrush may have changed them. Reload the page, or update Sagebrush, to keep syncing here. If this message stays, tell us.";
 export const FORKED = "This browser was shown a different history of your account's keys than before, so it stopped syncing to keep your files safe. Reset this device to set it up again.";
 export const UNREADABLE = "Sync couldn't check your account's end-to-end keys; it will try again.";
+export const KEY_LOST = "This browser can't read its key for your files, so nothing is synced in this tab. Every file here is kept.";
 export const CONTENTS_PENDING = "This account is end-to-end encrypted, and this browser can't sync encrypted file contents yet, so sync is off here for now. Your files stay in this browser.";
 /** Whether the sync client seals file contents (blobs) and notebooks' patches as well as the index: until it does, no
  * page starts a client for an end-to-end account (startSync refuses one too). */
@@ -143,6 +144,7 @@ export async function e2eStart({
     if (code === "enroll_pending") return { kind: "blocked", reason: SETUP_PENDING, retry: true };
     if (code === "unsupported_op") return { kind: "blocked", reason: UPDATE_NEEDED, retry: false };
     if (code === "no_device") return noDevice;
+    if (code === "key_lost") return { kind: "blocked", reason: KEY_LOST, retry: false };
     if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") return { kind: "blocked", reason: FORKED, retry: false };
     return unreadable;
   }

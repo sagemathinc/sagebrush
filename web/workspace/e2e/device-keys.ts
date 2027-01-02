@@ -20,6 +20,8 @@ import { e2eCore } from "./core-ready.ts";
 import { hpke } from "./hpke.ts";
 import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
 import { checkFloor, makeKeyPairs } from "./floor.ts";
+import { holdsKey, type KeptKem, keepsKem, KeyLost, KeyUntried, kemPrivate, newBox } from "./account-box.ts";
+import { isSealed } from "../sealed-x25519.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
 import { CliJoinChannel, CLI_ACCOUNT, CLI_SITES, newCliCode, readCliCode } from "./cli-join.mjs";
@@ -94,8 +96,9 @@ type Pin = { seq: number; hash: string; generation: string };
  * `savedCode`: the public key of the code the person said here that they saved. Not there: nothing here says that they did
  * (a browser that another one approved), and once the account has another code, nothing does again (recoverySaved).
  * `savedAt`: when they said it, or last typed the code to check it. */
+/** `kem`: the pair, or a box (account-box.ts). What opens a box is never put in a record. */
 /** (Stored only once the chain has it: until then it is a try, `PendingTry`, or an approval, `PendingN`.) */
-type DeviceRecord = { id: string; sign: CryptoKeyPair; signRaw: Uint8Array; kem: CryptoKeyPair; kemRaw: Uint8Array; created: number; recoveryShown?: boolean; newCode?: string; savedCode?: string; savedAt?: number };
+type DeviceRecord = { id: string; sign: CryptoKeyPair; signRaw: Uint8Array; kem: KeptKem; kemRaw: Uint8Array; created: number; recoveryShown?: boolean; newCode?: string; savedCode?: string; savedAt?: number };
 type PinRecord = Pin & { forked?: { at: number; code: string } };
 /** The verified chain state as chain.mjs makes it (the fields read here). */
 type State = {
@@ -160,21 +163,84 @@ async function get<T>(store: string, key: string): Promise<T | undefined> {
   return (await req(tx.objectStore(store).get(key))) as T | undefined;
 }
 
-/** A new device's keys, non-extractable: made only in a browser that passes the floor (floor.ts: every primitive the
- * encryption uses gives its standard's known answer, and both kinds of key can be stored and used after), else refused with what to do, and nothing is stored or sent. */
-async function newDeviceKeys(): Promise<Omit<DeviceRecord, "id" | "created">> {
+const whose = (account: string, device: string) => ({ site: location.origin, account, device });
+/** A key of this browser's was kept and can't be read: it stays as it is until the person forgets it (forgetLost). `device`:
+ * its device's id, null where the whole row is unreadable; `approval`: it is an approval's, begun and not settled; `other`:
+ * it may well be read, but isn't the one the account has for this device: its public key. */
+export type Lost = { device: string | null; approval?: boolean; other?: string };
+const lost = (l: Lost) => Object.assign(new DeviceKeysError("key_lost", "this browser can't read its key"), { lost: l });
+/** The account's device row: undefined, there is none. Throws `key_lost` for one that isn't a record any more. */
+async function deviceRow(account: string): Promise<DeviceRecord | undefined> {
+  const r = await getWhole<DeviceRecord>("devices", account, (x) => x);
+  if (r === undefined || isRecord(r)) return r;
+  throw lost({ device: null });
+}
+const isRecord = (r: unknown): r is DeviceRecord => {
+  const x = r as Partial<DeviceRecord> | null;
+  return typeof x === "object" && x !== null && typeof x.id === "string" && x.signRaw instanceof Uint8Array && x.kemRaw instanceof Uint8Array;
+};
+/** What is at `key`, read once more where there's no key in its record (`of`) at all: that says nothing yet. */
+async function getWhole<T>(store: string, key: string, of: (row: T) => unknown): Promise<T | null | undefined> {
+  const r = await get<T | null>(store, key), rec = r && of(r);
+  return r === undefined || (isRecord(rec) && holdsKey(rec.kem)) ? r : get<T | null>(store, key);
+}
+/** The private half of `rec`'s X25519 key, for use here; null: it's lost. Fails where that can't be told now: later, again. */
+const kemOf = (account: string, rec: DeviceRecord): Promise<CryptoKey | null> => kemPrivate(rec.kem, whose(account, rec.id), rec.kemRaw).catch((e) => {
+  if (e instanceof KeyLost) return null;
+  throw e instanceof KeyUntried ? new DeviceKeysError("server", e.message) : e;
+});
+
+/** Whether a pair of each kind would stay in this browser. "kept": it passes the floor (floor.ts). "lost": it passes all of it
+ * but that the X25519 pair doesn't come back from storage, and a box would do (keepsKem). "unknown": that couldn't be told,
+ * or the two tries of it disagree. "no": it fails anything else. */
+async function keepsKeys(): Promise<{ keeps: "kept" | "lost" | "unknown" | "no"; missing: readonly string[]; message: string }> {
   const floor = await checkFloor();
-  if (floor.ok === false) throw new DeviceKeysError("no_crypto", floor.message, undefined, floor.missing);
-  let sign: CryptoKeyPair, kem: CryptoKeyPair;
+  if (floor.ok !== false) return { keeps: "kept", missing: [], message: "" };
+  const { missing, message } = floor;
+  if (missing.length !== 1 || missing[0] !== "x25519Stored") return { keeps: "no", missing, message };
+  return { keeps: (await keepsKem()) === "lost" ? "lost" : "unknown", missing, message };
+}
+
+/** A new device: its record, and its X25519 private key to use here. Non-extractable keys, made only in a browser that passes
+ * the floor (floor.ts: every primitive the encryption uses gives its standard's known answer, and both kinds of key can be
+ * stored and used after); where it loses the X25519 one alone, that is kept in a box if the site has them (`boxes`). Else
+ * refused with what to do, and nothing is stored or sent. */
+async function newDevice(account: string, boxes: boolean): Promise<{ rec: DeviceRecord; priv: CryptoKey }> {
+  const { keeps, missing, message } = await keepsKeys();
+  if (keeps !== "kept" && !(keeps === "lost" && boxes)) throw new DeviceKeysError("no_crypto", message, undefined, missing);
+  const id = newId();
+  let sign: CryptoKeyPair, kem: KeptKem, kemRaw: Uint8Array;
   try {
     ({ sign, kem } = await makeKeyPairs(crypto.subtle));
+    if (keeps === "lost") ({ kem, kemRaw } = await newBox(whose(account, id)));
+    else kemRaw = new Uint8Array(await crypto.subtle.exportKey("raw", kem.publicKey));
   } catch {
     throw new DeviceKeysError("no_crypto", "this browser can't hold end-to-end keys", undefined, ["newKeys"]);
   }
-  if (sign.privateKey.extractable !== false || kem.privateKey.extractable !== false) throw new DeviceKeysError("no_crypto", "this browser can't hold end-to-end keys", undefined, ["newKeys"]);
-  const kemRaw = e2eCore().checkKemPublic(new Uint8Array(await crypto.subtle.exportKey("raw", kem.publicKey))) as Uint8Array;
-  return { sign, signRaw: new Uint8Array(await crypto.subtle.exportKey("raw", sign.publicKey)), kem, kemRaw };
+  kemRaw = e2eCore().checkKemPublic(kemRaw) as Uint8Array;
+  const rec: DeviceRecord = { id, created: Date.now(), sign, signRaw: new Uint8Array(await crypto.subtle.exportKey("raw", sign.publicKey)), kem, kemRaw };
+  const priv = await kemOf(account, rec);
+  if (sign.privateKey.extractable !== false || !priv) throw new DeviceKeysError("no_crypto", "this browser can't hold end-to-end keys", undefined, ["newKeys"]);
+  return { rec, priv };
 }
+
+/** Whether `rec`, just put into "pending" under `key`, is there: read over a connection of its own, and both its keys used.
+ * `gone`: another tab has settled or ended what it was for. */
+async function keptWell(account: string, key: string, rec: DeviceRecord): Promise<"yes" | "no" | "gone"> {
+  const r = indexedDB.open(DB), d = await req(r);
+  let row: { rec?: DeviceRecord; commit?: { rec: DeviceRecord } } | null | undefined;
+  try { row = await req(d.transaction("pending", "readonly").objectStore("pending").get(key)); } finally { d.close(); }
+  if (row === undefined) return "gone";
+  const back = row?.commit?.rec ?? row?.rec;
+  if (row && isRecord(back) && back.id !== rec.id) return "gone";
+  try {
+    if (!isRecord(back) || b64(back.signRaw) !== b64(rec.signRaw) || b64(back.kemRaw) !== b64(rec.kemRaw) || back.sign.privateKey.extractable !== false) return "no";
+    const m = new TextEncoder().encode("sagebrush: whether this key was kept"), pub = await crypto.subtle.importKey("raw", rec.signRaw as BufferSource, "Ed25519", true, ["verify"]);
+    if (!(await crypto.subtle.verify("Ed25519", pub, (await rawSign(back.sign.privateKey)(m)) as BufferSource, m))) return "no";
+    return (await kemOf(account, back)) ? "yes" : "no";
+  } catch { return "no"; }
+}
+const notKept = () => new DeviceKeysError("no_crypto", "this browser can't keep its keys safely, so nothing was sent");
 
 /** Whether `pin` is a position of the chain `state`. */
 const onChain = (pin: Pin, state: { generation: string; base: number; hashes: readonly string[] }): boolean => pin.generation === state.generation && pin.seq >= state.base && state.hashes[pin.seq - state.base] === pin.hash;
@@ -204,20 +270,21 @@ async function markForked(account: string, code: string): Promise<void> {
 
 /** The server's chain for the signed-in account: its E2E account id, audience and entries. The server gives a long one a page
  * at a time: all of them are read, up to the head it names. */
-async function fetchChain(t: Transport, expect: string | null): Promise<{ account: string; aud: string; entries: string[]; times: (number | null)[] }> {
+type ChainAnswer = { account: string; aud: string; entries: string[]; times: (number | null)[]; /** the site lets a browser that needs one keep its key in a box */ boxes: boolean };
+async function fetchChain(t: Transport, expect: string | null): Promise<ChainAnswer> {
   const E = e2eCore(), isEntries = (x: unknown): x is string[] => Array.isArray(x) && x.every((e) => typeof e === "string");
   const notOne = () => new DeviceKeysError("server", "the key chain's answer isn't one");
-  let out: { account: string; aud: string; entries: string[]; times: (number | null)[] } | null = null, from = 0;
+  let out: ChainAnswer | null = null, from = 0;
   for (;;) {
     const r = await t("GET", `${API}/chain?from=${from}`);
     // (the server's own reason: none begins while the account has files in the notebook page's sync)
     if (r.status === 404 && (r.json as { reason?: unknown } | null)?.reason === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet", 404);
     if (r.status !== 200) throw new DeviceKeysError("server", `the key chain couldn't be read (${r.status})`, r.status);
-    const { account, aud, entries, times, head } = r.json as { account?: unknown; aud?: unknown; entries?: unknown; times?: unknown; head?: { seq?: unknown } | null };
+    const { account, aud, entries, times, head, key_box } = r.json as { key_box?: unknown; account?: unknown; aud?: unknown; entries?: unknown; times?: unknown; head?: { seq?: unknown } | null };
     if (typeof account !== "string" || typeof aud !== "string" || !E.AUDIENCES.includes(aud) || !isEntries(entries)) throw notOne();
     if (expect !== null && account !== expect) throw new DeviceKeysError("wrong_account", "the key chain's answer is for another account");
     if (out && (account !== out.account || aud !== out.aud)) throw notOne();
-    out ??= { account, aud, entries: [], times: [] };
+    out ??= { account, aud, entries: [], times: [], boxes: key_box === "on" };
     entries.forEach((e, i) => { const at = Array.isArray(times) ? times[i] : null; out!.entries.push(e); out!.times.push(Number.isSafeInteger(at) ? (at as number) : null); });
     const base = firstSeq(out.entries), last = head?.seq;
     // (entries whose positions don't join up don't verify)
@@ -235,6 +302,8 @@ export class DeviceKeys implements OpKeys {
   readonly device: { readonly id: string; sign(bytes: Uint8Array): Promise<Uint8Array> };
   /** the site this key chain is for, as its entries name it */
   get site(): string { return this.ctx.aud; }
+  /** whether this browser keeps its key in a box (account-box.ts) */
+  get boxed(): boolean { return isSealed(this.rec.kem); }
   /** whether this device's recovery code may never have been saved (see DeviceRecord.recoveryShown) */
   get recoveryUnconfirmed(): boolean { return this.#unconfirmed && (this.rec.newCode ?? this.state.recovery.signKey) === this.state.recovery.signKey; }
   #unconfirmed: boolean;
@@ -285,6 +354,8 @@ export class DeviceKeys implements OpKeys {
     readonly account: string,
     private readonly ctx: { aud: string; account: string },
     private rec: DeviceRecord,
+    /** the private half of `rec.kem` */
+    private readonly priv: CryptoKey,
     private readonly signer: Signer,
     private state: State,
     private readonly t: Transport,
@@ -327,19 +398,20 @@ export class DeviceKeys implements OpKeys {
     const E = e2eCore();
     // (the stored device and pin first, then the chain, as chain() does: a pin another tab moves on meanwhile, read after an
     // older answer, would look like a rollback and mark this account forked for good)
-    const had = (await get<DeviceRecord>("devices", expect))?.id, pin = await get<PinRecord>("pins", expect);
+    const had = (await get<DeviceRecord | null>("devices", expect))?.id, pin = await get<PinRecord>("pins", expect);
     const c = await fetchChain(t, expect);
     // (a chain or a recovery begun here whose entry was stored after all)
     let settled: string | null = null;
     if ((await triesOf(c.account)).length && e2eFirstIsGenesis(c.entries[0] ?? "") && !pin?.forked)
       settled = await settleTries(c.account, await DeviceKeys.verify(E, c.entries, { aud: c.aud, account: c.account }, pin ?? null, c.account));
-    const rec = await get<DeviceRecord>("devices", c.account);
+    const row = await getWhole<DeviceRecord>("devices", c.account, (x) => x), rec = isRecord(row) ? row : null;
     if (rec && rec.id !== had && rec.id !== settled) return "again";
-    if (!rec) {
+    if (row === undefined) {
       // (a second-device enrollment past phase 5: reconcile it now, H2; still pending says so)
       const r = await reconcileN(c.account, t);
       if (r.state === "device") return r.keys;
-      if (await get<DeviceRecord>("devices", c.account)) return "again";
+      if ((await get("devices", c.account)) !== undefined) return "again";
+      if (r.state === "lost") { if (pin?.forked) throw new DeviceKeysError("forked", "this device saw a forked key chain"); throw lost({ device: r.device, approval: true }); }
       if (r.state === "pending") throw new DeviceKeysError("enroll_pending", "finishing setup: open Sagebrush on your other device, or choose Start over");
       return null;
     }
@@ -356,6 +428,7 @@ export class DeviceKeys implements OpKeys {
       throw new DeviceKeysError("chain_unanchored", "a compacted key chain needs its anchor (recovery)");
     }
     const state = await DeviceKeys.verify(E, c.entries, ctx, pin ?? null, c.account);
+    if (!rec) throw lost({ device: null });
     const signer = await asKey(rec.signRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", rec.sign.privateKey, m as BufferSource)));
     const me = E.currentDevice(state, rec.id);
     // (`removed`: this browser's own replay of the chain names the entry that removed `device`. Not in the chain at all: it was
@@ -363,7 +436,11 @@ export class DeviceKeys implements OpKeys {
     const was = state.devices.get(rec.id);
     if (!me || me.signKey !== signer.key) throw Object.assign(new DeviceKeysError("no_device", "this device isn't one of the account's current devices"), { removed: !!was && was.removed !== null && was.signKey === signer.key, device: rec.id });
     await advance(c.account, E.pinOf(state), state.hashes, state.base);
-    const keys = new DeviceKeys(c.account, ctx, rec, signer, state, t);
+    // (after what the chain says of this device: one removed is told that, whatever became of its key)
+    if (b64(me.kem) !== b64(rec.kemRaw)) throw lost({ device: rec.id, other: b64(rec.kemRaw) });
+    const priv = await kemOf(c.account, rec);
+    if (!priv) throw lost({ device: rec.id });
+    const keys = new DeviceKeys(c.account, ctx, rec, priv, signer, state, t);
     keys.#times = c.times;
     return keys;
   }
@@ -377,6 +454,14 @@ export class DeviceKeys implements OpKeys {
     return seen ? "gone" : "none";
   }
 
+  /** Whether this browser could be made a device of the account now: its keys would stay, as they are or in a box. */
+  static async canBe(expect: string, t: Transport = sameOrigin): Promise<boolean> {
+    const { boxes } = await fetchChain(t, expect);
+    const { keeps } = await keepsKeys();
+    if (keeps === "unknown") throw new DeviceKeysError("server", "whether this browser keeps its keys couldn't be tried");
+    return keeps === "kept" || (keeps === "lost" && boxes);
+  }
+
   /** Set this browser up as a new device of the signed-in account from another of its devices (second-device
    * enrollment, N's side): fresh non-extractable keys and an enrollment session; the page shows the session (QR or
    * text) for the other device, then code(), approved() and finish() in turn. */
@@ -385,8 +470,8 @@ export class DeviceKeys implements OpKeys {
   }
 
   /** @internal A device for a chain the caller verified (second-device enrollment's last step). */
-  static adopt(account: string, ctx: { aud: string; account: string }, rec: DeviceRecord, signer: Signer, state: State, t: Transport): DeviceKeys {
-    return new DeviceKeys(account, ctx, rec, signer, state, t);
+  static adopt(account: string, ctx: { aud: string; account: string }, rec: DeviceRecord, priv: CryptoKey, signer: Signer, state: State, t: Transport): DeviceKeys {
+    return new DeviceKeys(account, ctx, rec, priv, signer, state, t);
   }
 
   /** Replay entries under the pin; a fork, rollback or reset refuses and marks the account forked here. */
@@ -420,8 +505,8 @@ export class DeviceKeys implements OpKeys {
     //  begin another)
     if (seen) throw new DeviceKeysError("keys_gone", "this account's keys are gone from the server");
     const ctx = { aud: c.aud, account: c.account };
-    const k = await newDeviceKeys();
-    const rec: DeviceRecord = { id: newId(), created: Date.now(), ...k };
+    await deviceRow(c.account);
+    const { rec, priv } = await newDevice(c.account, c.boxes);
     const signer = await asKey(rec.signRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", rec.sign.privateKey, m as BufferSource)));
     // (the recovery seed lives only until its keys and code are made: zeroed in the finally below, on success and on
     //  every failure; the epoch secret too, unless it was handed to the device)
@@ -442,10 +527,10 @@ export class DeviceKeys implements OpKeys {
       const wrappers = [];
       for (const recipient of [{ kind: "device", id: rec.id }, { kind: "recovery", id: c.account }]) wrappers.push(new TextDecoder().decode(await E.wrapEpoch({ hpke, state, ctx, sender, recipient, n: 0, S: Sn })));
       const exists = () => new DeviceKeysError("exists", "this browser already has a device for the account");
-      if (await get<DeviceRecord>("devices", c.account)) throw exists();
+      if (await deviceRow(c.account)) throw exists();
       // (kept before the append, and after one that failed or got no answer, as a recovery's: the entry may be stored yet, and
       // the person may try again meanwhile. Whichever is stored first is this browser's device; settleTries)
-      await keepTry(c.account, { role: "R", seq: 0, prev: "", code: rk.sign.key, rec });
+      if (!(await keepTry(c.account, { role: "R", seq: 0, prev: "", code: rk.sign.key, rec }))) throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
       const text = new TextDecoder().decode(entry);
       // (the append's status, or null when its answer was lost on the way)
       let status: number | null = null, why: unknown = undefined;
@@ -466,7 +551,7 @@ export class DeviceKeys implements OpKeys {
         } catch { /* (it couldn't be read, or doesn't verify: it says nothing) */ }
       }
       if (now) await settleTries(c.account, now);
-      const mine = (await get<DeviceRecord>("devices", c.account))?.id;
+      const mine = (await deviceRow(c.account))?.id;
       if (mine !== rec.id) {
         if (mine !== undefined) throw exists();
         if (status === 401) throw signIn();
@@ -475,7 +560,7 @@ export class DeviceKeys implements OpKeys {
         throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
       }
       await advance(c.account, E.pinOf(state), state.hashes, state.base);
-      const keys = new DeviceKeys(c.account, ctx, { ...rec, recoveryShown: false, newCode: rk.sign.key }, signer, state as State, t);
+      const keys = new DeviceKeys(c.account, ctx, { ...rec, recoveryShown: false, newCode: rk.sign.key }, priv, signer, state as State, t);
       keys.#current = { n: 0, S: Sn };
       kept = true;
       const confirm = () => keys.#saved(rk.sign.key);
@@ -930,7 +1015,7 @@ export class DeviceKeys implements OpKeys {
       const keys = await DeviceKeys.load(account, t);
       if (keys) return keys;
     }
-    if (await get<DeviceRecord>("devices", account)) throw new DeviceKeysError("exists", "this browser already has a device for the account");
+    if (await deviceRow(account)) throw new DeviceKeysError("exists", "this browser already has a device for the account");
     const w = await t("GET", `${API}/wrapper?kind=recovery&code=stays`);
     if (w.status !== 200 || typeof w.json.wrapper !== "string") throw new DeviceKeysError("server", `the account's keys couldn't be read (${w.status})`);
     const r = (await E.openRecovery({ hpke, state, ctx, typed, wrapper: utf8.encode(w.json.wrapper), seen: () => false }).catch(async (e: unknown) => {
@@ -945,7 +1030,7 @@ export class DeviceKeys implements OpKeys {
       if (r.n !== n) throw new DeviceKeysError("server", "the account's keys aren't the current ones");
       const view = viewOf(state), old = await deriveEpochKeys(r.S, account, n);
       // (before anything is done for the account: a browser that can't keep keys does none of it)
-      const k = await newDeviceKeys();
+      const { rec, priv } = await newDevice(account, c.boxes);
       await before({
         account, device: { id: "", sign: async () => { throw new DeviceKeysError("no_device", "not a device yet"); } }, chainAsPinned: async () => view,
         // (a recovery that was cut short before the volumes were sealed for its epoch: they are for an earlier one still)
@@ -957,7 +1042,6 @@ export class DeviceKeys implements OpKeys {
         },
         chain: async () => { if ((await DeviceKeys.verify(E, (await fetchChain(t, account)).entries, ctx, E.pinOf(state), account)).head !== state.head) throw new DeviceKeysError("stale", "the key chain changed; try again"); return view; },
       });
-      const rec: DeviceRecord = { id: newId(), created: Date.now(), ...k };
       const signer = await asKey(rec.signRaw, rawSign(rec.sign.privateKey));
       const rk = await E.recoveryKeys(seed, account, c.aud, state.head);
       const Sn: Uint8Array = (S = E.newEpochSecret());
@@ -969,15 +1053,15 @@ export class DeviceKeys implements OpKeys {
       const next = (await E.applyChainEntry(state, entry, ctx)).state as State;
       const wrappers = await wrapAll(next, ctx, { id: rec.id, sign: signer }, Sn);
       // (kept before the append, and after one that failed or got no answer: only the chain says that it has no use)
-      await keepTry(account, { role: "R", seq: next.seq, prev: state.head, code: rk.sign.key, rec, saved: Date.now() });
+      if (!(await keepTry(account, { role: "R", seq: next.seq, prev: state.head, code: rk.sign.key, rec, saved: Date.now() }))) throw new DeviceKeysError("stale", "another change reached the key chain first; try again");
       await sendEntry(t, ctx, state, entry, ring.bytes, wrappers);
       // (or another tab found it on the chain by now, and settled it)
       await settleTries(account, next);
-      const mine = (await get<DeviceRecord>("devices", account))?.id;
+      const mine = (await deviceRow(account))?.id;
       if (mine === undefined) throw new DeviceKeysError("unconfirmed", "this change couldn't be confirmed; look at the devices list again");
       if (mine !== rec.id) throw new DeviceKeysError("exists", "this browser already has a device for the account");
       await advance(account, E.pinOf(next), next.hashes, next.base);
-      const keys = new DeviceKeys(account, ctx, { ...rec, ...codeOf(rk.sign.key, Date.now()) }, signer, next, t);
+      const keys = new DeviceKeys(account, ctx, { ...rec, ...codeOf(rk.sign.key, Date.now()) }, priv, signer, next, t);
       keys.#current = { n: n + 1, S: Sn };
       keys.#times = [...c.times, Date.now()];
       kept = true;
@@ -1059,7 +1143,7 @@ export class DeviceKeys implements OpKeys {
     const E = e2eCore(), asked = this.state.epoch.n;
     const r = await this.t("GET", `${API}/wrapper?kind=device&id=${encodeURIComponent(this.rec.id)}`, undefined, KEY_READ.ms);
     if (r.status !== 200 || typeof r.json.wrapper !== "string") return false;
-    const me = { kind: "device", id: this.rec.id, recipient: { publicRaw: this.rec.kemRaw, privateKey: this.rec.kem.privateKey } as Kem };
+    const me = { kind: "device", id: this.rec.id, recipient: { publicRaw: this.rec.kemRaw, privateKey: this.priv } as Kem };
     const got = await E.openWrapper({ hpke, state: this.state, ctx: this.ctx, bytes: new TextEncoder().encode(r.json.wrapper), me, seen: (id: string) => this.#seen.has(id) });
     this.#seen.add(got.id);
     // (never back to an older epoch than a removal here has begun meanwhile)
@@ -1206,14 +1290,21 @@ const codeOf = (code: string, saved?: number) => (saved ? { recoveryShown: true,
 type PendingTry = Place & { role: "R"; code: string; rec: DeviceRecord; saved?: number };
 const rKey = (account: string, id: string) => `R:${account}:${id}`;
 const rKeys = (account: string) => IDBKeyRange.bound(rKey(account, ""), rKey(account, "\uffff"));
+/** (one whose record can't be read says nothing of itself: it is passed over and stays in this browser, where nothing uses it) */
+const isTry = (p: unknown): p is PendingTry => isRecord((p as PendingTry | null)?.rec);
 async function triesOf(account: string): Promise<PendingTry[]> {
   const tx = (await open()).transaction("pending", "readonly");
-  return (await req(tx.objectStore("pending").getAll(rKeys(account)))) as PendingTry[];
+  return (await req(tx.objectStore("pending").getAll(rKeys(account)))).filter(isTry);
 }
-async function keepTry(account: string, p: PendingTry): Promise<void> {
-  const tx = await strictly("pending");
-  tx.objectStore("pending").put(p, rKey(account, p.rec.id));
+/** Keeps a try and reads it back, before its entry is sent. False: another tab settled it already. */
+async function keepTry(account: string, p: PendingTry): Promise<boolean> {
+  const tx = await strictly("pending"), key = rKey(account, p.rec.id);
+  tx.objectStore("pending").put(p, key);
   await done(tx);
+  const there = await keptWell(account, key, p.rec).catch(() => "no" as const);
+  if (there !== "no") return there === "yes";
+  await pendingDelete(key);
+  throw notKept();
 }
 /** What the verified chain `state` says of a device whose entry would be at `p`: `in`, it has it, by its signing key (its id
  * is in what was sent, so another's entry can name it too); `over`, it never will, or removed it; `open`, neither, or this
@@ -1231,10 +1322,12 @@ async function settleTries(account: string, state: State): Promise<string | null
   const tx = (await open()).transaction(["devices", "pins", "pending"], "readwrite");
   const ds = tx.objectStore("devices"), pins = tx.objectStore("pins"), ps = tx.objectStore("pending");
   const pin = (await req(pins.get(account))) as PinRecord | undefined;
-  let had = (await req(ds.get(account))) as DeviceRecord | undefined, found: string | null = null;
+  const row = (await req(ds.get(account))) as DeviceRecord | null | undefined;
+  let had = isRecord(row) ? row : undefined, found: string | null = null;
   // (another tab has verified a newer chain, or marked this account: that one says it)
-  if (!pin || (!pin.forked && onChain(pin, state))) {
-    for (const p of (await req(ps.getAll(rKeys(account)))) as PendingTry[]) {
+  // (nor over a device whose row can't be read: that stays until the person forgets it, and the tries until then)
+  if ((row === undefined || had) && (!pin || (!pin.forked && onChain(pin, state)))) {
+    for (const p of (await req(ps.getAll(rKeys(account)))).filter(isTry)) {
       const is = verdict(state, p, p.rec);
       if (is === "open") continue;
       if (is === "in" && had && had.id !== p.rec.id) {
@@ -1252,7 +1345,7 @@ async function settleTries(account: string, state: State): Promise<string | null
       ps.delete(rKey(account, p.rec.id));
     }
     // (an approval of this browser that was being asked for)
-    const n = (await req(ps.get(nKey(account)))) as PendingN | undefined;
+    const n = (await req(ps.get(nKey(account)))) as PendingN | null | undefined;
     if (n && (n.commit ? verdict(state, n.commit, n.commit.rec) === "over" : found !== null)) ps.delete(nKey(account));
   }
   await done(tx);
@@ -1273,6 +1366,29 @@ export async function forgetKeys(account: string, removed?: string): Promise<voi
   await done(tx);
 }
 
+/** The lost key `l` (`key_lost`) forgotten, at the person's word: that row alone, and only while it is still that one and still
+ * can't be read. True: it's gone; false: it can be read after all, another is there by now, or none. Fails, and forgets nothing,
+ * where the row can't be looked at or this browser can't use such keys at the moment. The pin, what was begun here otherwise,
+ * and every file stay. */
+export async function forgetLost(account: string, l: Lost): Promise<boolean> {
+  const store = l.approval ? "pending" : "devices", key = l.approval ? nKey(account) : account;
+  type Row = DeviceRecord | PendingN | null | undefined;
+  const recOf = (row: Row): unknown => (l.approval ? (row as PendingN | null | undefined)?.commit?.rec : row);
+  // (an approval that is under way, before its keys are kept, is a row without them, and no lost one)
+  const is = (row: Row): boolean => {
+    const rec = recOf(row);
+    if (row === undefined || l.device !== null) return isRecord(rec) && rec.id === l.device && (l.other === undefined || b64(rec.kemRaw) === l.other);
+    return l.approval ? row === null || (!!(row as PendingN).commit && !isRecord(rec)) : !isRecord(row);
+  };
+  const now = await getWhole<NonNullable<Row>>(store, key, recOf), rec = recOf(now);
+  if (!is(now)) return false;
+  // (tried again. Before the transaction, which ends rather than wait for this: under its id a device has one key)
+  if (isRecord(rec) && l.other === undefined && (await kemOf(account, rec))) return false;
+  const tx = (await open()).transaction(store, "readwrite"), s = tx.objectStore(store), still = is((await req(s.get(key))) as Row);
+  if (still) s.delete(key);
+  await done(tx);
+  return still;
+}
 /** A lock-out begun here, kept till all of it is done (LOCK_KEY + account, among the pending ones). `out`: who; `seq`: the
  * chain's position as it began; `code`: the public key of the recovery code made for it. */
 type LockRecord = { role: "X"; seq: number; out: { id: string; name: string }[]; code?: string };
@@ -1409,6 +1525,7 @@ export class NewDeviceEnrollment {
     readonly account: string,
     private readonly ctx: { aud: string; account: string },
     private readonly rec: DeviceRecord,
+    private readonly priv: CryptoKey,
     readonly device: EnrollDevice,
     nN: Uint8Array,
     private readonly t: Transport,
@@ -1420,19 +1537,19 @@ export class NewDeviceEnrollment {
     const pin = await get<PinRecord>("pins", expect); // (before the chain, as in load)
     const c = await fetchChain(t, expect);
     if (c.entries.length === 0) throw new DeviceKeysError("no_chain", "this account has no end-to-end encryption yet: turn it on from another device, or here");
-    if ((await get<DeviceRecord>("devices", c.account)) || (await triesOf(c.account)).length) {
+    if ((await deviceRow(c.account)) || (await triesOf(c.account)).length) {
       const state = await DeviceKeys.verify(e2eCore(), c.entries, { aud: c.aud, account: c.account }, pin ?? null, c.account);
       await settleTries(c.account, state);
-      if (await get<DeviceRecord>("devices", c.account)) throw new DeviceKeysError("exists", "this browser already has a device for the account");
+      if (await deviceRow(c.account)) throw new DeviceKeysError("exists", "this browser already has a device for the account");
     }
-    const old = await pendingGet<PendingN>(nKey(c.account));
+    const old = await pendingGet<PendingN | null>(nKey(c.account));
+    if (old === null) throw lost({ device: null, approval: true });
     if (old?.commit) throw new DeviceKeysError("enroll_pending", "finishing an earlier setup: reload, or choose Start over");
     if (old) {
       await pendingDeleteSession(nKey(c.account), old.session);
       giveUp(t, old.session);
     }
-    const k = await newDeviceKeys();
-    const rec: DeviceRecord = { id: newId(), created: Date.now(), ...k };
+    const { rec, priv } = await newDevice(c.account, c.boxes);
     const device: EnrollDevice = { id: rec.id, name, kind: "browser", sign: b64(rec.signRaw), kem: b64(rec.kemRaw) };
     const nN = randomBytes(32);
     const session = newId();
@@ -1447,7 +1564,7 @@ export class NewDeviceEnrollment {
       giveUp(t, session); // (it may be there all the same, its answer lost)
       throw e;
     }
-    return new NewDeviceEnrollment(session, c.account, { aud: c.aud, account: c.account }, rec, device, nN, t, release);
+    return new NewDeviceEnrollment(session, c.account, { aud: c.aud, account: c.account }, rec, priv, device, nN, t, release);
   }
 
   /** Wait for the other device (phase 2), check it is a current device of this account's chain (a tentative replay:
@@ -1505,7 +1622,7 @@ export class NewDeviceEnrollment {
     if (canon(p4.draft) !== canon(want)) throw new EnrollError("mismatch", "the approval isn't for this browser; start again");
     const pre = await E.preEntryHash(p4.draft);
     const enc = fleetCore().unb64(p4.enc, 32);
-    const mac = await E.respond(hpke, { publicRaw: this.rec.kemRaw, privateKey: this.rec.kem.privateKey }, enc, pre);
+    const mac = await E.respond(hpke, { publicRaw: this.rec.kemRaw, privateKey: this.priv }, enc, pre);
     const final = { ...p4.draft, pop: { enc: p4.enc, mac: b64(mac) } };
     const signer = E.deviceSigner(this.#e.device.id, { key: await fleetCore().keyId("ed25519", unb64(this.#e.device.sign)) });
     const cosig = await rawSign(this.rec.sign.privateKey)(E.signedBytes(E.CHAIN_TYPE, signer, final));
@@ -1517,10 +1634,27 @@ export class NewDeviceEnrollment {
       role: "N", session: this.session, phase: 5, created: Date.now(),
       commit: { rec: this.rec, device: this.device, seq: this.#view.seq + 1, prev: this.#view.head, addHash: await addHashOf(final), aud: this.ctx.aud },
     });
+    // (read back before the other device hears of it: once it does, it may add these keys)
+    const there = await keptWell(this.account, nKey(this.account), this.rec).catch(() => "no" as const);
+    if (there !== "yes") {
+      if (there === "no") await this.#unkept();
+      this.#phase = 0;
+      this.#release();
+      if (there === "gone") throw new EnrollError("stale", "this setup moved on in another tab or was reset; start again");
+      throw notKept();
+    }
     this.#phase = 5;
     // (a failed or lost post is deliberately not thrown: commit-uncertain is already recorded, so the outcome is decided
     //  only by finish()'s reconciliation, never by this call; throwing here would skip it)
     await mailPost(this.t, this.session, 5, { v: 1, mac: b64(mac), cosig: b64(cosig) }).catch(() => {});
+  }
+
+  /** This setup's record, which this browser didn't keep: gone, and no other's. */
+  async #unkept(): Promise<void> {
+    const key = nKey(this.account), tx = (await open()).transaction("pending", "readwrite"), st = tx.objectStore("pending");
+    const cur = (await req(st.get(key))) as PendingN | null | undefined;
+    if (cur === null || cur?.session === this.session) st.delete(key);
+    await done(tx);
   }
 
   /** Cancel before phase 5: the keys and the session go. After phase 5 there is no cancel (Start over, below). */
@@ -1548,6 +1682,7 @@ export class NewDeviceEnrollment {
           if (k) return k;
           throw new EnrollError("stale", "this setup ended in another tab");
         }
+        if (r.state === "lost") throw lost({ device: r.device, approval: true });
         if (r.state === "gone") throw new EnrollError("stale", "another change reached the key chain first; start again");
         if ((o.now ?? Date.now)() >= until) throw new DeviceKeysError("enroll_pending", "finishing setup: open Sagebrush on your other device");
         await new Promise((ok) => setTimeout(ok, o.pollMs ?? 1500));
@@ -1560,10 +1695,12 @@ export class NewDeviceEnrollment {
 
 /** Reconcile N's commit-uncertain record against the chain: our exact add at h+1 -> the device (pinned, stored, the
  * record cleared, in one step), or the record erased where the device was removed since; another entry at h+1 -> the record
- * erased; h+1 empty -> still pending. `none`: there is no such record, or this browser has a device by now. */
-async function reconcileN(account: string, t: Transport): Promise<{ state: "device"; keys: DeviceKeys } | { state: "gone" } | { state: "pending" } | { state: "none" }> {
-  const p = await pendingGet<PendingN>(nKey(account));
-  if (!p) return { state: "none" };
+ * erased; h+1 empty -> still pending. `lost`: its own key can't be read, so waiting won't finish it. `none`: there is no such record, or this browser has a device by now. */
+async function reconcileN(account: string, t: Transport): Promise<{ state: "device"; keys: DeviceKeys } | { state: "gone" } | { state: "pending" } | { state: "none" } | { state: "lost"; device: string | null }> {
+  const p = await getWhole<PendingN>("pending", nKey(account), (x) => x.commit?.rec);
+  if (p === undefined) return { state: "none" };
+  // (only a record with keys in it can come back as nothing)
+  if (p === null) return { state: "lost", device: null };
   if (!p.commit) {
     // (before phase 5: a stale session is simply cleared, H2's pre-phase-5 rule; so is one whose page was reloaded or closed,
     //  and the account's browsers aren't asked about it any more)
@@ -1576,23 +1713,26 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   const pin = await get<PinRecord>("pins", account); // (before the chain, as in load)
   const c = await fetchChain(t, account);
   const { seq, prev, addHash, rec } = p.commit;
+  // (its key first, by itself: with a good one, whatever doesn't open yet may later)
+  if (!isRecord(rec)) return { state: "lost", device: null };
+  const priv = await kemOf(account, rec), wait = priv ? { state: "pending" as const } : { state: "lost" as const, device: rec.id };
   const ctx = { aud: c.aud, account };
   // (every decision below is made on the chain verified from genesis under this browser's pin: a server's word never
   //  erases the record. A compacted chain (one that starts at a reset) can't be verified until recovery (M1b): it
   //  stays pending, and the person's Start over is the way out)
-  if (c.entries.length === 0 || !e2eFirstIsGenesis(c.entries[0])) return { state: "pending" };
+  if (c.entries.length === 0 || !e2eFirstIsGenesis(c.entries[0])) return wait;
   let state: State;
   try {
     state = (await E.replayFrom(c.entries.map((x) => new TextEncoder().encode(x)), ctx, { pin: pin ? { seq: pin.seq, hash: pin.hash, generation: pin.generation } : null })) as State;
   } catch (e) {
     // (it can't finish here before an update; the pending record stays, so it goes on after one)
     if ((e as { code?: string })?.code === "unsupported_op") throw tooOld(true);
-    return { state: "pending" };
+    return wait;
   }
   // (position h+1 by the verified state's own positions, never by array index alone)
-  if (state.seq < seq) return { state: "pending" };
+  if (state.seq < seq) return wait;
   // (nor on another chain than the one the add was made for)
-  if (state.hashes[seq - 1 - state.base] !== prev) return { state: "pending" };
+  if (state.hashes[seq - 1 - state.base] !== prev) return wait;
   const at = c.entries[seq - state.base];
   const body = (JSON.parse(at) as { body: Record<string, unknown> }).body;
   if ((await addHashOf(body)) !== addHash) {
@@ -1614,10 +1754,11 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
     return { state: "gone" };
   }
   if (!me || me.signKey !== signer.key) throw new DeviceKeysError("no_device", "this browser's add isn't current in the key chain");
+  if (!priv) return wait;
   // (its wrapper must open before anything is stored: a device that can't read the current epoch isn't finished)
   const w = await t("GET", `${API}/wrapper?kind=device&id=${encodeURIComponent(rec.id)}`);
   if (w.status !== 200 || typeof w.json.wrapper !== "string") return { state: "pending" };
-  const me2 = { kind: "device", id: rec.id, recipient: { publicRaw: rec.kemRaw, privateKey: rec.kem.privateKey } as Kem };
+  const me2 = { kind: "device", id: rec.id, recipient: { publicRaw: rec.kemRaw, privateKey: priv } as Kem };
   let opened: { n: number; S: Uint8Array } | null = null;
   try { opened = await E.openWrapper({ hpke, state, ctx, bytes: new TextEncoder().encode(w.json.wrapper), me: me2, seen: () => false }); } catch { /* (not yet) */ }
   if (!opened || opened.n !== state.epoch.n) return { state: "pending" };
@@ -1636,7 +1777,7 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   if (!cur || cur.seq < pinNext.seq) ps.put({ seq: pinNext.seq, hash: pinNext.hash, generation: pinNext.generation } satisfies PinRecord, account);
   tx.objectStore("pending").delete(nKey(account));
   await done(tx);
-  return { state: "device", keys: DeviceKeys.adopt(account, ctx, { ...rec, ...known }, signer, state, t) };
+  return { state: "device", keys: DeviceKeys.adopt(account, ctx, { ...rec, ...known }, priv, signer, state, t) };
 }
 
 type Approver = {
