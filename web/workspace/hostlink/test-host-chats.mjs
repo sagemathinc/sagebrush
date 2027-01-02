@@ -289,6 +289,30 @@ try {
     O.notify("chat.list", { chats: [{ ...row, running: true, cut }] });
     ok(!O.mayGoOn(c, ot), "nothing to stop so while a turn runs");
   }
+  {
+    // (whether a turn runs: the list comes a while after the log, or before it; whichever is newer says)
+    const c = "b".repeat(16), ev = (seq, type, turn) => ({ seq, t: seq, method: "turn.event", params: { conversation: c, turn_id: turn, agent: "claude", event: { type, ...(type === "turn_finished" ? { outcome: "completed" } : {}) } } });
+    const row = (last, running) => ({ id: c, title: "r", agent: "claude", created: 1, updated: last, running, last }), log = [];
+    let list = row(0, false);
+    const page = () => new HostChats({ call: async (m, p) => ({ result: m === "chat.list" ? { chats: [list] } : { events: log.filter((e) => e.seq > p.after), last: log.length } }) });
+    const R = page(), says = (h, l) => { list = l; h.notify("chat.list", { chats: [l] }); return h.runs(c); }, hears = (e) => { log.push(e); R.notify("chat.event", { event: e }); return R.runs(c); };
+    await R.refresh(); await R.open(c);
+    const begun = [R.runs(c), hears(ev(1, "turn_started", "t1")), says(R, row(1, true))];
+    ok(begun.join() === "false,true,true", "a turn runs from its beginning in the log on, before the list says so, and after", begun);
+    ok(!hears(ev(2, "turn_finished", "t1")) && !says(R, row(2, false)), "…and not from its end on, whichever says it first");
+    ok(hears(ev(3, "turn_started", "t2")) && !says(R, row(4, false)) && !hears(ev(4, "turn_finished", "t2")) && !R.runs(c), "…a list that is further than the log here counts: the turn is over, and stays so as its end comes");
+    hears(ev(5, "turn_started", "t3")); list = row(5, true);
+    const again = page(); await again.refresh(); await again.open(c);
+    ok(again.runs(c) && !says(again, row(6, false)), "…after a reload in a turn: it runs till the list says that it's over");
+    says(R, row(5, true)); log.push(ev(6, "turn_finished", "t3")); list = row(6, false);
+    await R.refresh(); await R.catchUp(c);
+    ok(!R.runs(c), "…nor after a connection that was lost over its end");
+    hears(ev(7, "turn_started", "t4"));
+    ok(R.runs(c) && !says(R, row(7, false)), "…nor one that the host was killed in, once the list has it", R.runs(c));
+    // (a host whose list doesn't say how far the log went: the list alone, as it comes)
+    const { last: _, ...bare } = row(8, true), old = [says(R, { ...bare, running: false }), hears(ev(8, "turn_started", "t5")), says(R, bare), hears(ev(9, "turn_finished", "t5")), says(R, { ...bare, running: false })];
+    ok(old.join() === "false,false,true,true,false", "…and with a list that doesn't say how far the log went, the list alone says it", old);
+  }
 
   // ---- model, thinking level
   ok((await C.set(id, { model: "claude-opus-5-6", effort: "high" })) === null && C.chats.find((c) => c.id === id)?.model === "claude-opus-5-6" && C.chats.find((c) => c.id === id)?.effort === "high", "the conversation's model and thinking level are set, and listed");

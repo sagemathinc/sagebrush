@@ -198,8 +198,8 @@ export async function openHostChats(id: string) {
     if (!c || !t) { head.innerHTML = `<p class="muted">Pick a chat, or start one.</p>`; log.replaceChildren(); ask.hidden = true; return; }
     if (!waits(head)) drawHead(c);
     if (!waits(log)) drawLog(c, t);
-    // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
-    const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
+    // (the host says whether a turn runs, by its list or the chat's log; while it can't be asked, the thread's last turn)
+    const running = l!.client ? l!.chats.runs(c.id) : t.entries.some((e) => e.kind === "turn" && e.state === "running");
     // (its questions that have ids are answered one at a time, the first one asked first; whole, once the host has said it)
     const first = l!.chats.waiting(c.id)[0], asking = first ? wholeOf(c.id, first) : l!.chats.asking(c.id);
     ask.hidden = !asking;
