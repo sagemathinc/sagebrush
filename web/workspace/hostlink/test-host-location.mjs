@@ -76,6 +76,28 @@ L.onChange(() => told++);
 const reason = async (p) => { try { await p; return "ok"; } catch (e) { return e.reason ?? e.message; } };
 
 try {
+  // ---- a folder of more files than the host lists at once (5,000) comes to the Files tree by pages, all of it
+  {
+    const dir = join(home, "many"), page = (offset, x = {}) => placeIOOf(L).listPage("/many", { offset, limit: 500, hidden: false, ...x });
+    mkdirSync(dir);
+    writeFileSync(join(dir, ".dot"), ""); writeFileSync(join(dir, "one"), "");
+    const small = await page(0);
+    ok(small.full && !small.truncated && small.entries.map((e) => e.name).sort().join() === ".dot,one", "a small folder: in one answer, its hidden files too", small);
+    rmSync(join(dir, "one"));
+    for (let i = 0; i < 5200; i++) writeFileSync(join(dir, `f${String(i).padStart(4, "0")}`), "");
+    symlinkSync(join(home, "nowhere"), join(dir, "f5200"));
+    const first = await page(0, { find: ["f0007"] }), names = first.entries.map((e) => e.name);
+    ok(first.total === 5201 && first.offset === 0 && names.length === 500 && first.found.f0007 === 7, "5,201 entries: the first page, with how many there are and where a name is", { ...first, entries: names.length });
+    for (let at = 500; at < 5201; at += 500) { const p = await page(at); if (p.version !== first.version || p.offset !== at) break; names.push(...p.entries.map((e) => e.name)); }
+    ok(names.length === 5201 && new Set(names).size === 5201 && names[5200] === "f5200", "…and its other pages: every entry once, a link that leads nowhere in its place", names.length);
+    for (let i = 0; i < 5200; i++) rmSync(join(dir, `f${String(i).padStart(4, "0")}`));
+    for (let i = 0; i < 5100; i++) writeFileSync(join(dir, `.h${i}`), "");
+    writeFileSync(join(dir, "seen"), "");
+    const dots = await page(0);
+    ok(dots.full && !dots.truncated && dots.entries.length === 5102 && dots.entries.some((e) => e.name === "seen"), "few files among very many hidden ones: all of them, none said to be missing", dots.entries.length);
+    rmSync(dir, { recursive: true });
+  }
+
   mkdirSync(join(home, "proj", "sub"), { recursive: true });
   writeFileSync(join(home, "proj", "a.txt"), "one\n");
   writeFileSync(join(home, "notes.md"), "# notes\n");
