@@ -3,7 +3,7 @@
 // and nothing in its folder is changed; with the name set, the chain goes on: it's read, and lets a browser in.
 //   bun web/cloud/portable/test/chain-site.ts <run dir>
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startSyncServer } from "../sync-server";
 import { PortableDiskBucket } from "../r2-disk";
@@ -96,6 +96,17 @@ cpSync(A, B, { recursive: true });
 const objects = join(B, "data/objects/SyncAccount");
 for (const f of readdirSync(objects)) if (f.endsWith(".sqlite")) writeFileSync(join(objects, f), "not a database, but longer than an empty file is");
 ok((await why(() => start(B, ann, { SYNC_CHAIN_SITE: OTHER }))).includes("can't be read"), "a chain that can't be read: it doesn't start, and says so");
+
+// ---- …and one whose database is gone or empty, with its log still there: the log may hold the chain
+for (const [k, what] of [["c", "empty"], ["d", "gone"]]) {
+  const C = join(dir, k), its = join(C, "data/objects/SyncAccount");
+  cpSync(A, C, { recursive: true });
+  const f = join(its, readdirSync(its).find((x) => x.endsWith(".sqlite"))!), log = Buffer.alloc(12_392, 7);
+  if (what === "gone") rmSync(f); else writeFileSync(f, "");
+  writeFileSync(`${f}-wal`, log);
+  const no = await why(() => start(C, ann, { SYNC_CHAIN_SITE: OTHER }));
+  ok(no.includes("can't be read") && existsSync(`${f}-wal`) && readFileSync(`${f}-wal`).equals(log), `an account's database is ${what}, and its log is there: it doesn't start, and the log is as it was`, no);
+}
 
 console.log(failures ? `chain-site: ${failures} of ${count} failed` : `chain-site: all ${count} passed`);
 process.exit(failures ? 1 : 0);

@@ -3,12 +3,16 @@
 // with the wrong name would answer, and nobody could open their files. So it doesn't start.
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { halfMade, openToRead } from "./disk-gate.ts";
+import { halfMade, onlyItsLog, openToRead } from "./disk-gate.ts";
+import { ONLY_ITS_LOG } from "./store-check.ts";
 
 /** The names of the chains kept in a data directory: each, and how many accounts have it. Nothing is written. */
 export function chainSites(dataDir: string): Map<string, number> {
   const dir = join(dataDir, "objects", "SyncAccount"), names = new Map<string, number>();
-  for (const f of existsSync(dir) ? readdirSync(dir).filter((x) => x.endsWith(".sqlite")).sort() : []) {
+  // (each that has a file, or only its log)
+  for (const f of new Set((existsSync(dir) ? readdirSync(dir) : []).filter((x) => /\.sqlite(-wal)?$/.test(x)).map((x) => x.replace(/-wal$/, "")).sort())) {
+    // (never opened: SQLite would delete the log, which may hold the chain)
+    if (!existsSync(join(dir, f)) || onlyItsLog(join(dir, f))) throw new Error(`an account's key chain can't be read, so its name isn't known: ${existsSync(join(dir, f)) ? ONLY_ITS_LOG(f) : `${f} is gone, with its log still there. Restore the site from a backup`}`);
     let db;
     try {
       db = openToRead(join(dir, f));
