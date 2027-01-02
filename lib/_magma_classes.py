@@ -298,11 +298,14 @@ def _cycles_of(images):
 
 def _power(n, cycles, e):
     """The images of c^e, c of degree n given by its cycles."""
+    # (by place, with no list or pair made on the way: a list of classes calls this once a class, and leaves little for
+    # V8 to collect)
     p = list(range(1, n + 1))
     for z in cycles:
-        k = e % len(z)
-        for x, y in zip(z, z[k:] + z[:k]):
-            p[x - 1] = y
+        L = len(z)
+        k = e % L
+        for i in range(L):
+            p[z[i] - 1] = z[i + k - L]
     return p
 
 
@@ -497,7 +500,8 @@ def _other_classes(G, count):
     if m * each > allow:
         raise _classes_refusal(n, m, allow, "a cyclic group of order %d" % m, each)
     if m * each >= _m._HEAP_CHECK_BYTES:
-        _m._heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m))
+        # (about 10 n + 1000 bytes a class stay: measured for n from 50 to 1600, up to 12% more at some sizes)
+        _m._heap_admit(m * each, "A list of %d conjugacy classes of a cyclic group of order %d" % (m, m), keeps=m * (10 * n + 1000))
     if len(exps) == 1:
         elements = exps  # (its powers)
     else:
