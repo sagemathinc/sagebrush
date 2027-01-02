@@ -14,7 +14,7 @@ import math
 
 from . import collate, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, plain, sym
+from .values import MISSING, NULL, Lang, RVector, has_class, plain, plain_days, sym
 
 
 def is_factor(v):
@@ -63,11 +63,24 @@ def _flag(v, what):
     raise NotSupported("%s other than TRUE or FALSE" % what)
 
 
+def dates_as_text(v):
+    """What factor() and table() sort and label: a Date's text, a time difference's numbers (R 4.5.3), or v itself.  Text is
+    in the dates' order only within the years 0 to 9999; other dates stay what they are, and are refused."""
+    out = plain_days(v)
+    if out is v or not has_class(v, "Date"):
+        return out
+    from .dates import text_of
+    with mem.reserve(len(v.data), "character"):
+        text = text_of(v)
+        return RVector("character", text, out.attrs) if all(s is None or len(s) == 10 and s[0] != "-" for s in text) else v
+
+
 def _strings(v, what):
     """An atomic vector's elements as R's as.character makes them (None: NA)."""
     from .base import coerce_elt
     if is_factor(v):
         return labels_of(v)
+    v = dates_as_text(v)
     if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and set(v.attrs) != {"names"}):
         raise NotSupported("%s of this kind of value" % what)
     return [coerce_elt(e, v.type, "character") for e in v.data]
@@ -108,6 +121,7 @@ def factor(sess, call, args, force_ordered=False):
         x = RVector("character", [])
     if not isinstance(x, RVector) or x.type == "complex":
         raise NotSupported("factor() of this kind of value")
+    x = dates_as_text(x)
     was_factor = is_factor(x)
     if x.attrs and not was_factor and set(x.attrs) != {"names"}:
         raise NotSupported("factor() of a vector with attributes other than names")
@@ -256,6 +270,7 @@ def as_vector(sess, call, args):
         return NULL if to == "any" else RVector(to, [])
     if not isinstance(x, RVector):
         raise NotSupported("as.vector() of this kind of value")
+    x = plain_days(x)
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):

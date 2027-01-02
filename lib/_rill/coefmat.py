@@ -5,7 +5,7 @@ import math
 from . import fmt, mat, mem
 from .access import _arg
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, sym
+from .values import MISSING, NULL, Lang, RVector, has_class, plain_days, sym
 
 DOUBLE_EPS = 2.0 ** -52
 NUMERIC = ("integer", "double")
@@ -132,6 +132,9 @@ def format_pval(sess, call, args):
     pv = _arg(args, "pv")
     if pv is NULL:
         return RVector("character", [])
+    if plain_days(pv) is not pv and has_class(pv, "Date") and all(e is None or abs(e) < 1e6 and e == e // 1 for e in pv.data):
+        # (R 4.5.3 cuts a part of a day off, and a day far beyond any calendar is NA: refused)
+        pv = plain_days(pv)
     if not isinstance(pv, RVector) or pv.type not in ("logical",) + NUMERIC or (
             pv.attrs and not set(pv.attrs) <= {"names", "dim", "dimnames"}):
         raise NotSupported("format.pval() of this kind of value")

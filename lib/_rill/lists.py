@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, plain
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, plain, plain_days
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -22,12 +22,17 @@ def names_of(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
-def _only_names(v, what, simple_list=False):
-    """Refused unless v has no attributes but names; with simple_list, R's simple.list class (R.version, version) is
-    accepted too: its $ and [[ are a plain list's, an element with no class of its own."""
+# classes without methods for $ and [[: their lists are read as plain ones (R.version, a model, and what qr(), eigen()
+# and determinant() give)
+PLAIN_READ = {"simple.list", "lm", "summary.lm", "qr", "eigen", "det"}
+
+
+def _only_names(v, what, plain_read=False):
+    """Refused unless v has no attributes but names; with plain_read (for $ and [[) a class of PLAIN_READ is accepted too."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
-        if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["simple.list"]:
+        # (useLAPACK: what qr(LAPACK = TRUE) gives)
+        if plain_read and set(v.attrs) <= {"names", "class", "useLAPACK"} and cls is not None and set(cls.data) <= PLAIN_READ:
             return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
@@ -115,8 +120,8 @@ def double_bracket(sess, call, args):
     if is_df(x):
         return double_bracket_df(x, i, call, exact)
     if is_list:
-        _only_names(x, "[[", simple_list=True)
-    elif x.attrs and set(x.attrs) != {"names"}:
+        _only_names(x, "[[", plain_read=True)
+    elif x.attrs and set(x.attrs) != {"names"} and plain_days(x) is x:
         # (a vector's summary, class summaryDefault and table, and summary(x)[], a table without extents, have no
         # [[ method of their own: the element comes out plain, R 4.5.3)
         cls = x.attrs.get("class")
@@ -190,11 +195,21 @@ def _call_part(x, i, call):
     return part
 
 
-def _element(x, k):
-    """x's element k: a list's value itself, or an atomic vector's element as a length-one vector (no names)."""
+def _element(x, k, listed=False):
+    """x's element k: a list's value itself, or an atomic vector's element as a length-one vector (no names): a Date's
+    is a Date, a time difference's a number (R 4.5.3: [[ and mapply()) unless listed, as as.list() and lapply() take it."""
     if isinstance(x, RList):
         return x.data[k]
-    return RVector(x.type, [x.data[k]])
+    own = {n: a for n, a in x.attrs.items() if n != "names"} if has_class(x, "Date") or listed and has_class(x, "difftime") else None
+    return RVector(x.type, [x.data[k]], own)
+
+
+def dated_list(x):
+    """as.list() of a Date or a time difference with at most names: an element each, of x's class and units (one set of
+    attributes for all of them), under x's names."""
+    own = {k: a for k, a in x.attrs.items() if k != "names"}
+    with mem.reserve(len(x.data), "list", extra_bytes=mem.PART_BYTES * len(x.data)):
+        return RList([RVector(x.type, [e], own) for e in x.data], {"names": x.attrs["names"]} if "names" in x.attrs else None)
 
 
 def _match_name(names, s, exact):
@@ -215,11 +230,8 @@ def _match_name(names, s, exact):
 
 def dollar_list(x, call):
     """x$name for a list: the element of that name, else the one name it uniquely begins, else NULL (R's $ on a
-    list matches partially, silently).  A model's list (classes with no $ method of their own: lm, summary.lm,
-    qr) is read as a list."""
-    cls = x.attrs.get("class") if x.attrs else None
-    if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr"}):
-        _only_names(x, "$", simple_list=True)
+    list matches partially, silently)."""
+    _only_names(x, "$", plain_read=True)
     f = call.args[1][1]
     if isinstance(f, Sym):
         name = f.name
@@ -296,6 +308,7 @@ def _leaves(x):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
+        v = plain_days(v)
         if v.attrs and set(v.attrs) != {"names"}:
             raise NotSupported("unlist() of a vector with attributes other than names")
         if v.attrs:
@@ -336,6 +349,7 @@ def _unlist_names(x):
             if isinstance(v, RList):
                 stack.append([v, 0, [], t])
                 continue
+            v = plain_days(v)
             if t is not None:
                 acc.extend((nm, False) for nm in _c_names(t, v))
             else:

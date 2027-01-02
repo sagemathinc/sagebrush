@@ -600,7 +600,7 @@ const WRITTEN: [string, string][] = [
   ["f <- function(...) summary(...); y <- coin(1); f(y, 1 + 1)", "[1] \"summary\"          \"object=promise y\" \"=promise 1 + 1\"  \n"],
   ["y <- coin(1); g <- summary; g(y, a = 1 + 1)", "[1] \"summary\"          \"object=promise y\" \"a=promise 1 + 1\" \n"],
   ["y <- coin(1); lapply(list(y), summary, 2 + 2)", "[[1]]\n[1] \"summary\"               \"object=promise X[[i]]\" \"=promise 2 + 2\"       \n\n"],
-  ["y <- coin(1); summary(y, q = { cat(\"early\\n\"); 1 }) -> z; z[2]", "early\n[1] \"object=promise y\"\n"],
+  ["y <- coin(1); summary(y, q = { cat(\"early\\n\"); 1 }) -> z; z[2]", "[1] \"object=promise y\"\n"],
   // (a value handed on under a call with `...` has no expression of its own)
   ["f <- function(...) asks(...); f(both(1), 5)", "Error: Sagebrush's R doesn't support the expression of this argument yet\n"],
   ["asks(both(1), 2 + 3)", "[1] \"gen\"               \"x=promise both(1)\" \"g=promise 2 + 3\"  \n"],
@@ -998,7 +998,7 @@ const ORDER: [string, string][] = [
   ["f <- function() opens(note(1), s(\"n\")); f()", "Error in opens.note(note(1), s(\"n\")) : 'n' without its name\nCalls: f -> opens -> opens.note\n"],
   ["opens(cash(1), a = s(\"a\"), b = s(\"b\", TRUE)); f <- function(...) opens(...); f(cash(1), s(\"a\"), s(\"b\", TRUE))", "b [1] \"opens.cash\"         \"x=1\"                \"a=promise s(\\\"a\\\")\"\n[4] \"b=TRUE\"            \nb [1] \"opens.cash\"         \"x=1\"                \"a=promise s(\\\"a\\\")\"\n[4] \"b=TRUE\"            \n"],
   ["asks(cash(1), 2)", "[1] \"gen.cash\" \"x=1\"      \"g=2\"     \n"],
-  ["mean(left = s(\"left\"), cash(s(\"x\", 1)), tr = s(\"trim\"))", "left x trim [1] \"mean.cash\"                \"x=1\"                     \n[3] \"trim=trim\"                \"left=promise s(\\\"left\\\")\"\n"],
+  ["mean(left = s(\"left\"), cash(s(\"x\", 1)), tr = s(\"trim\"))", "x trim [1] \"mean.cash\"                \"x=1\"                     \n[3] \"trim=trim\"                \"left=promise s(\\\"left\\\")\"\n"],
   ["x <- cash(1); mean(x, left = 1 + 1)", "[1] \"mean.cash\"          \"x=1\"                \"left=promise 1 + 1\"\n"],
   ["x <- cash(1); gen(x, s(\"g\")) <- s(\"v\"); x", "v g [1] \"gen<-.cash\"         \"x=1\"                \"g=promise s(\\\"g\\\")\"\n[4] \"value=v\"           \n"],
   ["`turn<-`(s(\"x\"), s(\"i\"), j = s(\"j\"), value = s(\"v\"))", "v j x [1] \"turn<-\"             \"x=x\"                \"i=promise s(\\\"i\\\")\"\n[4] \"j=j\"                \"value=v\"           \n"],

@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, PartNA, RList, RVector, has_class
+from .values import NULL, PartNA, RList, RVector, has_class, plain_days
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -1010,6 +1010,7 @@ def rank(sess, call, args):
         return RVector(rtype, [])
     if not isinstance(x, RVector):
         raise NotSupported("rank() of this kind of value")
+    x = plain_days(x)
     extra = set(x.attrs or ()) - {"names", "dim", "dimnames"}
     if extra and not is_factor(x):
         raise NotSupported("rank() of a value with a class")

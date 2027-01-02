@@ -663,6 +663,36 @@ def _recycled_names(out, x, y):
     return RVector(out.type, out.data, {k: v for k, v in out.attrs.items() if k != "names"} or None)
 
 
+def _is_time_difference(v):
+    """A non-empty vector of time differences and nothing more: numbers, their units, perhaps names."""
+    return (isinstance(v, RVector) and v.type in NUMERIC and v.data and has_class(v, "difftime")
+            and list(v.attrs["class"].data) == ["difftime"] and set(v.attrs) <= {"class", "units", "names"}
+            and "units" in v.attrs)
+
+
+def _is_plain_number(v):
+    return isinstance(v, RVector) and v.type in NUMERIC and v.data and set(v.attrs or ()) <= {"names"}
+
+
+def with_time_difference(sess, call, args):
+    """x + y, x - y and the comparisons, one of the two a time difference and the other one in the same units or a
+    number, which is taken to be in those units (the help page of difftime(): "Limited arithmetic is available on
+    difftime objects").  Differences in two units and the other operators are refused in words."""
+    from .base import arith, compare
+    op = call.fn.name
+    vals = [v for _, v in args]
+    spans = [v for v in vals if _is_time_difference(v)]
+    if (len(vals) != 2 or op in ("*", "/", "^", "%%", "%/%") or not spans
+            or not all(_is_time_difference(v) or _is_plain_number(v) for v in vals)
+            or len({v.attrs["units"].data[0] for v in spans}) != 1):
+        raise NotSupported("this operation on time differences (as.numeric() of one works)")
+    bare_vals = [(None, _unclassed(v)) for v in vals]
+    if op not in ("+", "-"):
+        return compare(sess, call, bare_vals)
+    out = arith(sess, call, bare_vals)
+    return _duration(out, spans[0].attrs["units"].data[0])
+
+
 def comparison(sess, call, args):
     from .base import compare
     vals = [v for _, v in args]

@@ -55,6 +55,16 @@ def plain(v):
     return not v.attrs or set(v.attrs) == {"names"}
 
 
+def plain_days(v):
+    """The numbers of a Date or a time difference with at most names, their names kept: what as.vector(), cbind(), array(),
+    unlist() and sapply() make of one (R 4.5.3).  Any other value is v itself."""
+    a = v.attrs if isinstance(v, RVector) else None
+    if not a or "class" not in a or list(a["class"].data) not in (["Date"], ["difftime"]) or \
+            set(a) - {"names", "class", "units"} or v.type not in ("logical", "integer", "double"):
+        return v
+    return RVector(v.type, v.data, {"names": a["names"]} if "names" in a else None)
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic

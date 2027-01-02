@@ -36,7 +36,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector, plain
+from .values import NULL, RList, RVector, plain, plain_days
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -201,11 +201,19 @@ def _numeric(t, c, tol, scale):
     return []
 
 
+def _own(v):
+    """A Date's or a time difference's class and units; None for any other value."""
+    return None if plain_days(v) is v else {k: list(a.data) for k, a in v.attrs.items() if k != "names"}
+
+
 def all_equal(sess, call, args):
     target = _arg(args, "target")
     current = _arg(args, "current")
     if target is None or current is None:
         raise NotSupported("all.equal() without both a target and a current")
+    if _own(target) and _own(target) == _own(current):
+        # (two dates, or two time differences in the same units: their numbers and names, R 4.5.3)
+        target, current = plain_days(target), plain_days(current)
     target, current = _checked(target, "target"), _checked(current, "current")
     tol, scale = _options(call, args, _mode(target) == "numeric")
     mt, mc = _mode(target), _mode(current)

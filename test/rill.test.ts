@@ -501,38 +501,28 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
-// (#6716) LAPACK's LU scales the column below a pivot by its reciprocal: 3 * (1 / 5) = 0.6000000000000001 cancels
-// exactly, so R refuses this system as exactly singular at U[2,2] whatever tol, at every size; the engine's LU,
-// dividing, meets another zero or none.  Where only the engine's LU meets a zero, R's own estimate, and with tol = 0
-// (which R solves) a refusal.  R 4.5.3 for the issue's rows, R 4.3.3 on reference LAPACK 3.12 for the others.
-test("solve() of a system LAPACK's LU finds exactly singular gives R's U[k,k], at every size and tol", () => {
-  const src = `for (n in c(2, 64, 65, 256)) { u <- as.vector(diag(n)); u[c(1, 2, n+1, n+2)] <- c(5, 3, 1, 0.6000000000000001)
-  for (t in c(0, 1e-300)) print(tryCatch(solve(matrix(u, n), rep(1, n), tol = t), error = function(e) conditionMessage(e))) }
-print(tryCatch(solve(matrix(u, 256)), error = function(e) conditionMessage(e)))
-print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2)), error = function(e) conditionMessage(e)))
-print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2), c(1, 1)), error = function(e) conditionMessage(e)))
-u <- as.vector(diag(65)); u[c(1, 2, 66, 67)] <- c(5, 3, 1, 0.6000000000000001); A <- matrix(u, 65)
+// (#6716) 3 * (1 / 5) is 0.6000000000000001 in doubles, so LAPACK's LU meets a zero pivot in a matrix that isn't exactly
+// singular, and R names U[2,2] whatever tol.  Ours names U[k,k] only for an exactly singular matrix; this one is singular
+// but for rounding, which its condition number says (rill-tests/basis/linear, rows S6b to S6g), as R does for the second
+test("solve() names U[k,k] for an exactly singular matrix, the condition number for one that rounding makes singular", () => {
+  const src = `one <- function(n, ...) { u <- as.vector(diag(n)); u[c(1, 2, n+1, n+2)] <- c(5, 3, 1, 0.6000000000000001); solve(matrix(u, n), ...) }
 f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
-print(f(solve(A, rep(0, 65), tol = 0))); print(f(solve(A, u[1:65], tol = 0)))
-print(f(solve(A * 2^40, c(2e300, 1.20000001e300, rep(0, 63)), tol = 0)))
-print(f(solve(A, cbind(rep(0, 65), u[1:65]), tol = 0)))
-u <- rep(1e-312, 512^2); u[seq(1, 512^2, by = 513)] <- 2e-308; print(as.vector(solve(matrix(u, 512), tol = 0))[1:2])
-u <- as.vector(diag(300)); k <- 200 * 300 + 201; u[c(k, k + 1, k + 300, k + 301)] <- c(5, 3, 1, 0.6000000000000001)
-print(f(solve(matrix(u, 300), rep(0, 300), tol = 0)))`;
+for (n in c(2, 65, 256)) print(f(one(n)))
+print(f(one(65, rep(0, 65))))
+print(f(solve(matrix(c(5, 7, 3, 4.2), 2)))); print(f(solve(matrix(c(5, 7, 3, 4.2), 2), c(1, 1))))
+for (n in c(2, 65, 300)) print(f(solve(matrix(1, n, n), rep(1, n), tol = 0)))`;
   const r = rill(src, ROOT);
   assert.equal(r.stderr, "");
-  // (#11119's review: past 64 the zero pivot whatever b, a zero b or one a solves exactly, and where |a| |x| or
-  // |b| overflows; a well-conditioned a whose 1-norm is subnormal solves, as R 4.5.3)
-  assert.equal(r.stdout, '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(9) +
+  assert.equal(r.stdout, '[1] "system is computationally singular: reciprocal condition number = 7.05861e-22"\n'.repeat(4) +
     '[1] "system is computationally singular: reciprocal condition number = 2.31296e-17"\n'.repeat(2) +
-    '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(4) +
-    "[1]  5.000006e+307 -2.437838e+303\n" +
-    // (round 2: from LU_ND_MIN rows engine/nd's blocked LU screens first; a zero pivot deep inside still found)
-    '[1] "Lapack routine dgesv: system is exactly singular: U[202,202] = 0"\n');
-  const z = rill("solve(matrix(c(5, 7, 3, 4.2), 2), tol = 0)", ROOT);
-  assert.equal(z.status, 1);
-  assert.equal(z.stdout, "");
-  assert.match(z.stderr, /doesn't support solve\(\) of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet/);
+    '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(3));
+  // (tol so small that it doesn't rule the matrix out: refused where a pivot is 0 by rounding alone, else solved)
+  for (const tol of ["0", "1e-300"]) {
+    const z = rill(`solve(matrix(c(5, 3, 1, 0.6000000000000001), 2), tol = ${tol})`, ROOT);
+    assert.deepEqual([z.status, z.stdout], [1, ""]);
+    assert.match(z.stderr, /doesn't support solve\(\) where rounding makes a pivot 0 and 'tol' doesn't rule the matrix out/);
+  }
+  assert.equal(rill("max(abs(solve(matrix(c(5, 7, 3, 4.2), 2), tol = 0))) > 1e15", ROOT).stdout, "[1] TRUE\n");
 });
 
 // (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
@@ -741,11 +731,12 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
   }
 });
 
-// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, kronecker) is refused by
+// (#4219) a name R has in its own packages but Sagebrush has no builtin for (pmax, as.matrix) is refused by
 // aggregate()'s default and formula methods, never the global function of that name: with eigen <- sum, R 4.5.3 finds
-// its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
+// its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17.
+// Rill's own eigen(), kronecker() and the others of lib/_rill/parts are found the same way
 test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
-  for (const name of ["eigen", "kronecker"]) {
+  for (const name of ["pmax", "as.matrix"]) {
     for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
                         'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
       const src = name + " <- sum; " + call.replace("NAME", name);
@@ -754,6 +745,35 @@ test("aggregate() with FUN = a name of R's own packages shadowed globally is ref
       assert.equal(r.stdout, "", src);
       assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = "${name}") through the default or formula method yet\n`, src);
     }
+  }
+  for (const name of ["eigen", "kronecker", "weighted.mean", "qr.X", "%x%"]) {
+    const src = "`" + name + "` <- sum; " + `aggregate(7:9, list(g = c(1, 2, 2)), FUN = "${name}")$x`;
+    const r = rill(src, ROOT);
+    if (name === "weighted.mean") assert.deepEqual([r.stdout, r.stderr], ["[1] 7.0 8.5\n", ""], src);
+    else assert.ok(r.status === 1 && r.stdout === "" && /^Error/.test(r.stderr), src + "\n" + r.stdout + r.stderr);
+  }
+});
+
+// (R 4.5.3, asked for every name of the planned parts: a global function goes before those of utils, grDevices and
+// methods, but not before these; aggregate.py's _GLOBAL_FIRST has the names)
+test("aggregate() knows of each function of the parts whether R finds a global one of its name first", () => {
+  const own = ["head", "tail", "str", "modifyList", "count.fields", "palette", "xy.coords", "dev.new"];
+  const packages = new Map<string, Set<string>>();
+  for (const file of ["upstream.txt", "upstream-more.txt"]) {
+    for (const [, where, name] of readFileSync(join(ROOT, "catalog", "rill", file), "utf8").matchAll(/^(\w+)::(.+)$/gm)) {
+      packages.set(name, (packages.get(name) ?? new Set()).add(where));
+    }
+  }
+  const r = spawnSync("python3", ["-I", "-c", `import sys, json; sys.path.append(${JSON.stringify(join(ROOT, "lib"))})
+from _rill import aggregate, base, parts
+print(json.dumps([sorted(parts.FUNCTIONS), sorted(aggregate._GLOBAL_FIRST), [m for m in sys.modules if m.startswith("_rill.parts.") and not m.startswith("_rill.parts.names")]]))`], { encoding: "utf8" });
+  const [functions, globalFirst, loaded] = JSON.parse(r.stdout) as string[][];
+  assert.ok(functions.includes("eigen"), r.stderr);
+  assert.deepEqual(loaded, []);
+  for (const name of functions) {
+    const where = packages.get(name) ?? new Set();
+    if (["base", "stats", "graphics"].some((p) => where.has(p))) assert.ok(!globalFirst.includes(name), name);
+    else assert.ok(globalFirst.includes(name) || own.includes(name), `${name}: ask R which function aggregate(FUN = "${name}") finds`);
   }
 });
 
@@ -1731,7 +1751,6 @@ s.evaluate(parse('fx <- factor(rep(c("a", "b"), 25))')[0])
 s.evaluate(parse("mx <- matrix(x, 5)")[0])
 s.evaluate(parse('mn <- matrix(x, 5, dimnames = list(c("a", "b", "c", "d", "e"), NULL))')[0])
 s.evaluate(parse("sp <- matrix(c(4, 1, 0, 1, 3, 1, 0, 1, 2), 3)")[0])
-s.evaluate(parse('dn <- matrix(1:9, 3, dimnames = list(c("a", "b", "c"), c("a", "b", "c")))')[0])
 s.evaluate(parse("ff <- factor(x)")[0])
 s.evaluate(parse("lx <- x > 25")[0])
 s.evaluate(parse("xa <- x")[0])
@@ -1835,10 +1854,12 @@ cases = {
   "min(z)": 64,
   "max(ch)": 136,
   "max(x, ch)": 136,
-  "mean(z)": 64,
-  "mean(cz)": 128,
-  "mean(z, trim = 0.1)": 50 * 64 + 64,
-  "mean(z, trim = 0.5)": 50 * 64 + 64,
+  # (mean, matrix(), products, solve() and the others of lib/_rill/parts: what each DESIGN.md of rill-tests/basis/ derives;
+  # test/rill-part-*.test.ts measures that their peaks stay within it.  mean(z) alone and diag(sp) copy nothing as large
+  # as x and reserve nothing)
+  "mean(zc)": 50 * 64,
+  "mean(z, trim = 0.1)": 50 * 64,
+  "mean(z, trim = 0.5)": 50 * 64,
   # (data frames) data.frame: every column at n cells and the factors' codes; d[j, ]: the picked rows' positions,
   # their cells and row names, bounded by the frame's rows; head: its index, then the selection (the larger);
   # (and the selected columns' positions, also before they're computed)
@@ -1865,8 +1886,8 @@ cases = {
   "head(d, 50)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 50 * 32,
   "dfz[j, ]": 50 * 136 + 50 * 32 + 50 * 136 + 32 + 50 * 8,
   # (#2509's review) matrices, admitted before any copy: t of a vector; matrix(); cbind/rbind (the result, its
-  # lines staged, the widest operand coerced, a label per line); %*% (the result and both operands as doubles);
-  # crossprod (the transposed copy, then the product)
+  # lines staged, the widest operand coerced, a label per line); %*% and crossprod (the result, both operands as
+  # doubles and as they are)
   "t(x)": 50 * 32,
   # (the dim family) dim of a matrix: its two extents, a fresh integer vector
   "dim(mx)": 2 * 32,
@@ -1899,24 +1920,21 @@ cases = {
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
   "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
-  "x %*% x": 64 + 50 * 64 * 2,
-  "crossprod(x)": 64 + 50 * 64 * 2,
+  "x %*% x": 64 + 2 * 50 * 64 + 2 * 50 * 32,
+  "crossprod(x)": 64 + 2 * 50 * 64 + 2 * 50 * 32,
   # print of a 5 x 10 matrix: a string per cell, row label and column head; the cells' bound, the heads ([,1]
   # ... [,10]: 41 characters) and the row labels ([5,] is 4); the laid-out lines held twice, 6 lines each of the
   # row label once per column block (at most 10), the 10 columns at 24 + 1 and their 10 separators
   "print(mx)": 65 * 136 + 50 * 24 + 41 + 5 * 4 + 2 * (6 * (4 * 10 + 10 * 25 + 10)),
   # (row names: each up to ten times its one character, so the label width is 10)
   "print(mn)": 65 * 136 + 50 * 24 + 41 + 5 * 10 + 2 * (6 * (10 * 10 + 10 * 25 + 10)),
-  # solve, det, chol, chol2inv and diag on a 3 x 3 matrix: the result and every array copy (solve: a, its inverse
-  # and b's array; det: a and the factorization's copy; chol: three n x n working copies; chol2inv: the block,
-  # R's inverse and its array)
-  "solve(sp)": 9 * 64 * 4,
-  "det(sp)": 64 + 9 * 64 * 2,
-  "chol(sp)": 9 * 64 * 4,
+  # solve, det, chol, chol2inv and diag on a 3 x 3 matrix: the result and every array copy (solve: four
+  # matrices and b; det: five; chol: the matrix as columns, eight numbers' worth more for each, and two of n x n;
+  # chol2inv: four)
+  "solve(sp)": 9 * 64 * 4 + 9 * 64,
+  "det(sp)": 9 * 64 * 5,
+  "chol(sp)": 3 * (3 + 8) * 64,
   "chol2inv(sp)": 9 * 64 * 4,
-  "diag(sp)": 3 * 64,
-  # (a named diagonal: the values and their names, reserved before the names are compared)
-  "diag(dn)": 3 * 32 + 3 * 136,
   # (#2607's follow-up) the distributions: the result and each argument's copy as floats, reserved before any
   # copy (a default argument is one value)
   "dnorm(z)": (50 + 50 + 1 + 1) * 64,
@@ -1938,11 +1956,11 @@ cases = {
   "quantile(z)": 5 * 64 + 50 * 64 + 5 * 640 + 20000,
   "var(z)": 50 * (36 + 43) + 2 * 50 * (330 + 43) + (1350 + 4 * 43) + 80 + 20000,
   "sd(z)": 50 * (36 + 43) + 2 * 50 * (330 + 43) + (1350 + 4 * 43) + 80 + 20000 + 45 * 50 + 430,
-  "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
+  "fivenum(w)": 50 * 64 + 50 * 32,
   "IQR(z)": 64 + 50 * 64 + 20000,
   "mad(z)": 64 + 50 * (61 + 2 * 34) + 20000,
-  # (summary's quartiles beside its copy: 12 bytes a number for their sorted copy and 32 for each of the five)
-  "summary(z)": 7 * 64 + 50 * 64 + 7 * 136 + 50 * 12 + 5 * 32,
+  # (summary: its sorted copy)
+  "summary(z)": 50 * 64,
   # (summary of a data frame: one column's copy as floats and its quartiles at a time, and nine cell strings a column)
   "summary(dz)": 50 * 64 + 9 * 136 + 50 * 12 + 5 * 32,
   "cor(x, z)": 100 * (36 + 43) + 2 * 50 * (330 + 43) + 2 * (1350 + 4 * 43) + 80 + 20000,
@@ -1952,9 +1970,8 @@ cases = {
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
-  # (complex sum and mean: the one result; their parts are streamed, nothing proportional to the input held)
+  # (complex sum: the one result; its parts are streamed, nothing proportional to the input held)
   "sum(zc)": 128,
-  "mean(zc)": 128,
   "qpois(z / 51, y)": (50 + 50 + 50) * 64,
   # (a factor rate: R's NA of the factor's length, made inside the same reservation)
   "dexp(z, rate = ff)": (50 + 50 + 50) * 64,

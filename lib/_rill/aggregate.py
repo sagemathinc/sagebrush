@@ -261,14 +261,33 @@ _NAMESPACE_FIRST = frozenset("""
     array is.array dim<-
 """.split())
 
+# (of the parts' functions, whose names parts.FUNCTIONS has, R finds its own first too, but for these: grDevices',
+# utils' and methods' functions and a few methods stats doesn't have itself.  Recorded in the same way for the names
+# of all planned parts; test/rill.test.ts asks for a function of such a package that isn't recorded)
+_GLOBAL_FIRST = frozenset("""
+    .hasSlot .initialize_default .show_default .unknown_default adjustcolor as as<- axisTicks boxplot.stats
+    callGeneric callNextMethod capture.output cm.colors coef.tukeyline col2rgb colorRamp colorRampPalette colors
+    colours combn contourLines convertColor data dev.off existsMethod extends fitted.HoltWinters fitted.loess
+    fitted.tukeyline format.object_size getClass getGenerics getMethod getRefClass getSlots glob2rx gray grey
+    hasMethod hcl hcl.colors hcl.pals heat.colors hsv initialize is isClass isGeneric isSealedClass
+    isSealedMethod isVirtualClass jpeg lines.histogram new nobs.Arima object.size palette.colors palette.pals
+    pdf plot.data.frame plot.factor plot.formula plot.histogram plot.table png postscript print.link-glm
+    print.object_size prototype rainbow read.fwf read.table removeClass removeGeneric removeMethod
+    representation residuals.Arima residuals.loess rgb rgb2hsv selectMethod setAs setClass setClassUnion
+    setGeneric setMethod setOldClass setRefClass setReplaceMethod setValidity show showClass showMethods
+    signature slot slot<- slotNames stack strOptions summary.ts svg terrain.colors topo.colors trans3d
+    type.convert unstack validObject write.csv write.csv2 write.table
+""".split())
+
 
 def _namespace_lookup(sess, name):
     """FUN's name as R's default and formula methods find it, from stats' namespace: a builtin first; a name R
     has in its own packages is refused (R finds its own function or a global one depending on the package); any
     other name among the global variables (h <- sum: sum), R 4.5.3."""
+    from .parts import FUNCTIONS
     from .r_names import NAMES
     from .values import RBuiltin, RClosure
-    if name in sess.builtins and name in _NAMESPACE_FIRST:
+    if name in sess.builtins and (name in _NAMESPACE_FIRST or name in FUNCTIONS and name not in _GLOBAL_FIRST):
         return name
     if name in sess.builtins:
         target = _bound_function(sess, name, global_only=True)

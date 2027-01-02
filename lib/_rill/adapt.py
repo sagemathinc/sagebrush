@@ -15,14 +15,14 @@ import math
 from . import mem
 from .args import DOTS, Closure, Primitive, check_required, match
 from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, Jump, LazyArg, Life, NotSupported, RError,
-                   Sentence, Target, _alias_frames, _AliasCall, _aliased, _any_class, _as_method, _dollar_name,
-                   _Element, _ErrorCondition, _Literal, _LoopJump, _named, _Promise, _ReturnJump)
-from .mem import reserve
+                   Sentence, Target, _alias_frames, _AliasCall, _aliased, _any_class, _as_method, _dollar_name, _dot_index,
+                   _Element, _ErrorCondition, _Literal, _LoopJump, _named, _Promise, _ReturnJump, force_arg)
+from .mem import Held, reserve
 from .statjoin import QUANTILE_BYTES, as_double, has_class
 from .parts import FUNCTIONS, OPS, PARTS
 from .unused import spelled, unused_args
-from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
-                     RVector, ShownCall, SpecialFrame, Sym, sym)
+from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, PartNA, RBuiltin, RClosure, REnv,
+                     RList, RVector, ShownCall, SpecialFrame, Sym, sym)
 
 INF = math.inf
 EMPTY = MISSING
@@ -238,9 +238,9 @@ def enter(sess, name, written, e, f, konts):
         if sig is not None:
             check_required(e, sig, held)
     except RError as err:
+        _as_method(e, err)
         if err.message.endswith(" is missing, with no default") and not err.frames:
             err.frames = (name,)            # (R finds it inside the function: "Calls: h -> two")
-        _as_method(e, err)
         _alias_frames(e, err)
         raise
     if not e.args:
@@ -812,7 +812,7 @@ def _unmatched(sess, joined, generic, call, args, err):
     and by its value what `...` or a function brought, and the name in x$name."""
     if err.message.startswith("unused "):
         plan = match_empty(Lang(call.fn, args), Closure(*spec(joined).signature.formals, DOTS), joined.name)
-        shown = [(tag, _shown(v, w, generic)) for (tag, v), w in zip(args, _arrived(call.args, len(args)))]
+        shown = [(tag, _shown(sess, v, w, generic)) for (tag, v), w in zip(args, _arrived(call.args, len(args)))]
         err = RError("unused " + unused_args([a for a, f in zip(shown, plan) if f is None], sess.options))
     err.call, frames = _named_by_r(joined, generic, call)
     err.frames = frames[:-1]
@@ -829,14 +829,15 @@ def _arrived(written, count):
     return [w for _, w in written for _ in range(each if w is sym(DOTS) else 1)]
 
 
-def _shown(v, w, generic):
-    """An argument in "unused argument (...)", which the call has as w (_arrived)."""
+def _shown(sess, v, w, generic):
+    """An argument in "unused argument (...)", which the call has as w (_arrived): what came through `...` or from a
+    function by its value, evaluated now if it wasn't yet."""
     if v is MISSING:
         return Lang(sym("alist"), [])
     if isinstance(v, LazyArg):
         p = v.expr
-        held = isinstance(p, _Promise) and p.value is not UNFORCED and (w is sym(DOTS) or isinstance(p.expr, _Unwritten))
-        return p.value if held else _expression(v)
+        brought = isinstance(p, _Promise) and (w is sym(DOTS) or isinstance(w, _Promise) or isinstance(p.expr, _Unwritten))
+        return force_arg(sess, v) if brought else _expression(v)
     return w if isinstance(w, (Sym, Lang)) and w is not sym(DOTS) and generic not in ("$", "@") else _expression(v)
 
 
@@ -1095,6 +1096,11 @@ def _seen(inner, sess):
         return inner.shown
 
 
+def promised(sess, args):
+    """Arguments of one of Rill's own functions as a part's function takes them: a Promise for each LazyArg."""
+    return [(name, _promised(view(sess).rill, v) if isinstance(v, LazyArg) else v) for name, v in args]
+
+
 def _expression(value):
     """An argument's expression as it was written, through a forwarded `...`."""
     while isinstance(value, (LazyArg, _Promise)):
@@ -1109,6 +1115,95 @@ def _expression(value):
 def force(value):
     """The value of an argument, evaluated or not."""
     return value.value() if isinstance(value, Promise) else value
+
+
+def left_out(value):
+    """Whether an argument that isn't evaluated yet is one its caller left out and has no value for: missing() says
+    that it is missing here too, however many functions handed it on, also through a default that is such an argument
+    itself, and for a place beyond those `...` holds (observed, R 4.5.3)."""
+    p, seen = getattr(value, "inner", None), set()
+    while isinstance(p, _Promise) and isinstance(p.expr, Sym) and p.env is not None:
+        if p in seen:
+            return True                 # (a default that is itself: function(b = b))
+        seen.add(p)
+        name, frame, at = p.expr.name, p.env, _dot_index(p.expr.name)
+        if at is None:
+            p = frame.bindings.get(name)
+        elif frame.dots is None:
+            return False                # (a function without `...`: an error)
+        else:
+            p = frame.dots[at - 1][1] if 0 < at <= len(frame.dots) else MISSING
+    return p is MISSING
+
+
+def unless_left_out(function, *names):
+    """function without the arguments of these names that are left_out(): for those it can do without."""
+    def run(sess, call, args):
+        return function(sess, call, [(name, v) for name, v in args if name not in names or not left_out(v)])
+    return run
+
+
+def listed(value):
+    """A vector with its data in a list (a long one's may be packed.py's, which are read only), a list with such
+    elements; any other value as it is."""
+    if isinstance(value, RVector):
+        return value if isinstance(value.data, list) else RVector(value.type, list(value.data), value.attrs)
+    if isinstance(value, RList) and any(isinstance(v, RVector) and not isinstance(v.data, list) for v in value.data):
+        return RList([listed(v) for v in value.data], value.attrs)
+    return value
+
+
+def holding(function):
+    """function(sess, call, args, held) with a Held() that is open until it returns."""
+    def run(sess, call, args):
+        with Held() as held:
+            return function(sess, call, args, held)
+    return run
+
+
+def late(value, held):
+    """An argument that is read late, listed() as on_lists() gives the others; held: what is reserved for the copy until
+    the call ends."""
+    value = force(value)
+    if isinstance(value, RVector) and not isinstance(value.data, list):
+        held.add(reserve(len(value.data), value.type))
+    return listed(value)
+
+
+def on_lists(function):
+    """function with its arguments listed(), under a reservation for the copies."""
+    def run(sess, call, args):
+        copies = [(len(v.data), v.type) for _, arg in args for v in (arg.data if isinstance(arg, RList) else [arg])
+                  if isinstance(v, RVector) and not isinstance(v.data, list)]
+        if not copies:
+            return function(sess, call, args)
+        with reserve(*copies[0], *copies[1:]):
+            return function(sess, call, [(name, listed(v)) for name, v in args])
+    return run
+
+
+def whole(value):
+    """A complex vector with each number that has NA in one part as NA: for a part that computes with them and knows
+    NA only as None.  Any other value as it is."""
+    if not _half_missing(value):
+        return value
+    with reserve(len(value.data), value.type):
+        return RVector(value.type, [None if type(z) is PartNA else z for z in value.data], value.attrs)
+
+
+def _half_missing(value):
+    return isinstance(value, RVector) and value.type == "complex" and any(type(z) is PartNA for z in value.data)
+
+
+def whole_na(function):
+    """function with its arguments whole(), under a reservation for the copies."""
+    def run(sess, call, args):
+        held = [(len(v.data), v.type) for _, v in args if _half_missing(v)]
+        if not held:
+            return function(sess, call, args)
+        with reserve(*held[0], *held[1:]):
+            return function(sess, call, [(name, whole(v)) for name, v in args])
+    return run
 
 
 def _asked(step):
@@ -1351,6 +1446,28 @@ def find_function(sess, name, env=None):
     return None
 
 
+def standing_function(sess, name, call):
+    """The function of that name that kronecker() finds: one of base R's, one made at top level, one of an attached
+    package; never one that is local to a caller."""
+    rill = view(sess).rill
+    from .r_names import NAMES
+    own = rill.globals.get(name)
+    if isinstance(own, _Promise):
+        own = rill.evaluate(own)
+    if name in rill.builtins or name in NAMES:
+        if is_function(own) and (name[0].isalpha() or name[0] == "."):
+            # (R looks for the program's between base's and those of stats and the other packages; Rill doesn't know
+            # which of them has this one)
+            raise NotSupported("a function by its name, %s, which both R and this program have" % name)
+        if name not in rill.builtins:
+            raise NotSupported("%s()" % name)
+        return RBuiltin(name)
+    found = own if is_function(own) else rill.attached_function(name)
+    if found is None:
+        raise RError("object '%s' of mode 'function' was not found" % name, call)
+    return found
+
+
 def method_for(sess, generic, value):
     """The S3 method of Rill's packages and parts for generic on value's class, or None: for a generic whose arguments
     aren't evaluated, which asks itself.  m(sess, call, args) gives its value."""
@@ -1559,6 +1676,21 @@ def convert(value, type):
     if type == "list":
         raise NotSupported("converting to a list here")
     return _builtin("as.vector", [("x", value), ("mode", RVector("character", [type]))])
+
+
+def as_matrix(sess, value):
+    """as.matrix(value), a data frame's."""
+    return listed(_builtin("as.matrix", [("x", value)]))
+
+
+def repeated(sess, value, times=1, each=1):
+    """rep(value, times = times, each = each), by the method of its class if a part has one."""
+    out = view(sess).apply(RBuiltin("rep"), [value, ("times", int_([times])), ("each", int_([each]))])
+    for name in ("POSIXct", "numeric_version", "roman", "person"):
+        # (R's rep() keeps these classes: observed, R 4.5.3)
+        if has_class(value, name) and not has_class(out, name):
+            raise NotSupported("rep() of class %s" % name)
+    return out
 
 
 def to_strings(value):
@@ -1906,17 +2038,24 @@ def tail_chisq(x, df):
     return _distribution("pchisq", [("q", x), ("df", df)], True)
 
 
-def matmul(a, b):
-    """The product of two matrices, lists of columns."""
+def matmul(a, b, reserved=False):
+    """The product of two matrices of doubles, lists of columns, in the engine.  reserved: the caller has reserved it."""
+    import array
+    import _numpy
     rows, inner = len(a[0]) if a else 0, len(a)
     if any(len(c) != inner for c in b):
         raise NotSupported("the product of matrices that don't fit")
-    from .mat import _product
-    with reserve(rows * len(b), "double", (rows * inner + inner * len(b), "list")):
-        x = RVector("double", [v for c in a for v in c])
-        y = RVector("double", [v for c in b for v in c])
-        out = _product(x, (rows, inner), y, (inner, len(b)), _here()[1]).data
-        return [out[j * rows:(j + 1) * rows] for j in range(len(b))]
+    if not (rows and inner and b):
+        return [[0.0] * rows for _ in b]
+    if any(None in c for m in (a, b) for c in m):
+        raise NotSupported("the product of matrices with missing values")
+
+    def held(columns, height):
+        flat = array.array("d", [e for c in columns for e in c])
+        return _numpy.frombuffer(flat.tobytes(), "float64").reshape((len(columns), height))
+    with reserve(0 if reserved else rows * len(b), "double", (0 if reserved else rows * inner + inner * len(b), "list")):
+        # (rows of the transposes: the product of the columns of b, as rows, and those of a)
+        return _numpy.matmul(held(b, inner), held(a, rows)).tolist()
 
 
 def qr_solve(columns, y):
@@ -2284,7 +2423,7 @@ LATER = {
     "tail_tukey": "dist-ranks", "quantile_tukey": "dist-ranks", "wilcoxon_tail": "dist-ranks",
     "signrank_tail": "dist-ranks", "gamma_ratio": "dist-t", "beta_ratio": "dist-t", "transform": "fourier",
     "gradient": "calculus", "exponential": "random", "sample_places": "sample", "factor_lu": "linear",
-    "svd_values": "decomp", "design_matrix": "formulas", "coef_table": "lm", "summary_value": "means",
+    "svd_values": "decomp", "eigen_pairs": "decomp", "solve_qr": "decomp", "design_matrix": "formulas", "coef_table": "lm", "summary_value": "means",
     "summary_counts": "means", "summary_parts": "means", "str_number": "numbers", "match_pattern": "patterns",
     "text_width": "plots", "draw": "plots",
     "replace_part": "part-assign", "groups_of": "verbs", "with_groups": "verbs", "signal": "conditions",

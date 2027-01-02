@@ -2,6 +2,8 @@
 
 `median()`, `quantile()`, `IQR()`, `mad()`, `var()`, `sd()`, `cov()` and `cor()` in `lib/_rill` (`median.py`, `quantiles.py`, `mad.py`, `spread.py`) are written from R's public help pages, named publications, recorded results, what R 4.5.3 answered as a black box, and written derivations. `sd()`, `cov()` and `cor()` are in `var/`, `IQR()` in `quantile/`.
 
+The other folders here are each named like the folder of `lib/_rill/parts/` they describe: `linear/` is about `lib/_rill/parts/linear/`. They were written under the same test, and their tests are in `test/rill-parts/`.
+
 The authors are AI models. They may have seen R's own code in training, and say so in `START.md`, without saying what they remember. So each function was written under this test:
 
 1. Every step rests on a source the author opened, on recorded results that fix it, on what R was observed to answer, or on a derivation that is written out. Memory is no basis.

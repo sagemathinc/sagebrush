@@ -37,8 +37,8 @@ OPERATOR_ARITY = {**dict.fromkeys(("+", "-"), (1, 2)), "!": (1,),
 SYNTAX_CALLS = frozenset(("function", "return", "if", "for", "while", "repeat", "break", "next", "switch", "quote",
                           "~", "<-", "=", "<<-", "(", "{", "&&", "||"))
 # R's function kinds where FORMALS describes argument matching without describing the call context.
-PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
-                                    "rep", "round", "signif", "sum", "tcrossprod"}
+PRIMITIVES_WITH_CLOSURE_MATCHING = {"%*%", "all", "any", "crossprod", "is.matrix", "list", "log", "max", "min", "prod",
+                                    "range", "rep", "round", "signif", "sum", "tcrossprod"}
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # the calls through which a break or next in a for loop's sequence still reaches an enclosing loop (R 4.5.3:
 # for (i in 1:3) for (j in sqrt(break)) 0 leaves i at 1, and for (j in c(break)) 0 finds no loop), with unary
@@ -65,7 +65,7 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBU
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
-LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot", "summary"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign"} | HELP_FORMS
@@ -850,7 +850,8 @@ class Session:
         if self.scopes and getattr(err, "passed", None) is not konts:
             # (once in each evaluation: a part's generator may raise again an error it caught)
             err.passed = konts
-            err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+            # (a part's call that has its frame already names itself: adapt._Turn)
+            err.pending = tuple(k[1] for k in konts if k[0] == "args" and getattr(k[-1], "under", None) is None) + (getattr(err, "pending", None) or ())
         if not err.contextualized:
             self._call_context(err, konts)
         stop, handler = 0, None

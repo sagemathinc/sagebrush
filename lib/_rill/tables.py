@@ -87,6 +87,7 @@ def _levels(v, use_na, drop_nan, exclude):
         where = {l: k for k, l in enumerate(levels)}
         keys = [None if s is None else where[s] for s in factors.labels_of(v)]
     else:
+        v = factors.dates_as_text(v)
         if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and set(v.attrs) != {"names"}):
             raise NotSupported("table() of this kind of value")
         if drop_nan and v.type != "double" and exclude is not MISSING:

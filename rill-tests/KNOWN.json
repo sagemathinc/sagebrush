@@ -110,11 +110,6 @@
    "reason": "Simplification of array-valued callback output (A3).",
    "sha256": "5014d2bd211fb19e5c605ca1f489cac54cb23f7440f486a0baf4efa626d9a521"
   },
-  "rill-tests/closures/test_1.R#fh-043-apply": {
-   "class": "not-implemented",
-   "reason": "The apply calls are exact; rowSums and colMeans are A3 matrix summaries.",
-   "sha256": "c32b22a182e426bcb7666948616788d7761ad3d8de892b149e3375624a8aa44b"
-  },
   "rill-tests/closures/test_1.R#trycatch-finally-handler": {
    "class": "not-implemented",
    "reason": "General condition handling and finally expressions (A1.4).",
@@ -142,8 +137,8 @@
   },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
-   "reason": "colMeans() and sapply() (A3: apply family)",
-   "sha256": "6116c2852e6817d2488e5756dd6ae555498d3d7d60fc2082c14e66a11e913bb1"
+   "reason": "colMeans() of a data frame needs as.matrix() (A3)",
+   "sha256": "f8f64d67f40f21dadfa741a2a8792c4eecb1842a2c8153a0085f91195bcb366a"
   },
   "rill-tests/df/test_1.R#df-16": {
    "class": "not-implemented",
@@ -351,14 +346,14 @@
    "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
   },
   "rill-tests/vec/test_7.R#mean-trim-null": {
-   "class": "not-implemented",
-   "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
-   "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "7c85940d9b4999f86de6421b0341d9afcf1b935418f977717eb27dd53059098f"
   },
   "rill-tests/vec/test_7.R#mean-trim-list": {
-   "class": "not-implemented",
-   "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
-   "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "2966010e03f957fa6fdeeaacec790cf24de52496b5c979747c88e9454912ff24"
   },
   "rill-tests/vec/test_7.R#range-factor-not-first": {
    "class": "not-implemented",
@@ -439,6 +434,31 @@
    "class": "not-implemented",
    "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
    "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#mean-factor": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "5494a0dc24ca6176c500754d1a8751e5342f93613a6942027da0b8df37e8a18d"
+  },
+  "rill-tests/vec/test_7.R#mean-factor-empty": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "c009408cbb370f8609059cb13022da7b0bcfc077c23ec5fc3a9ced77c760ac1e"
+  },
+  "rill-tests/vec/test_7.R#mean-factor-trim": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "7ed75024c9892469223b562768621932ec02dd6a5b16af125f64a39e4f7150b5"
+  },
+  "rill-tests/vec/test_7.R#mean-factor-trim-na": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "e09e944c28e2da4825b421e590729387410da5f25c4a5436308a22738cb0db6d"
+  },
+  "rill-tests/vec/test_7.R#mean-ordered": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "d12e18bb83aba656b70dfced93a660bf42f17842b6310ee352cdaa44cebd22ad"
   },
   "rill-tests/fac/test_1.R#fac-9": {
    "class": "not-implemented",
@@ -580,15 +600,65 @@
    "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
    "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
   },
-  "rill-tests/mat/test_3.R#det-lu-cancellation-blas": {
-   "class": "lapack-rounding",
-   "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
-   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  "rill-tests/mat/test_2.R#mat2-40": {
+   "class": "own-words",
+   "reason": "an error on both sides; ours names the range of a whole number, not the sign",
+   "sha256": "9694d3fe7f24a741d8c1c3d2d35eab3b279ae7b9e635d97469b7ab78485f05f8"
+  },
+  "rill-tests/mat/test_2.R#mat2-42": {
+   "class": "own-words",
+   "reason": "the same error on both sides; ours gives no warning about the conversion first",
+   "sha256": "cf43a8264d646201bc676e3907ab3f43da55de53c8b7cf365d7f2e2a2f7fdc81"
   },
   "rill-tests/mat/test_3.R#mat3-21": {
-   "class": "not-implemented",
-   "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
-   "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
+   "class": "own-arithmetic",
+   "reason": "solve() with NA in 'a': R prints -1 and 1 in the second row, ours is NA in all four places, since an unknown number makes the whole solution unknown",
+   "sha256": "c0f70bf04f320f2e57c69ea8713e48d4a7780e551bfd377e34ce1607698ece25"
+  },
+  "rill-tests/mat/test_3.R#det-finite-past-lu-overflow": {
+   "class": "own-arithmetic",
+   "reason": "only digits past the seventh differ; the determinant is the product of factors that are each rounded once",
+   "sha256": "726bec945bfd058c10e19a98c6dd3a82d8457d366ba6b46816f0b548fd25961f"
+  },
+  "rill-tests/mat/test_3.R#det-logarithm-twice": {
+   "class": "own-words",
+   "reason": "an error on both sides; only the call shown differs",
+   "sha256": "0d46e48341337edea0196413fe9f4684bc8d3cea19b6118de1786f37ca5a964d"
+  },
+  "rill-tests/mat/test_3.R#det-logarithm-twice-before-x": {
+   "class": "own-words",
+   "reason": "an error on both sides; only the call shown differs",
+   "sha256": "1efa89ad049f2d20b59f7fbb9906b75eae85ed239fa203e03015ec9496c6dfb0"
+  },
+  "rill-tests/mat/test_3.R#det-logarithm-twice-x-undefined": {
+   "class": "own-words",
+   "reason": "an error on both sides; only the call shown differs",
+   "sha256": "9b2141688ffc3825a94d13cb9df3d9cef28a00fcff31b415d7aa1d87a6aa4177"
+  },
+  "rill-tests/mat/test_3.R#mat3-10": {
+   "class": "own-words",
+   "reason": "an error on both sides; only the call shown differs",
+   "sha256": "3a97e0fb2d920d390fcdc4a01fe194930b76502606b4cb6adb749e56d13e5e67"
+  },
+  "rill-tests/mat/test_3.R#mat3-13": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "79e7d99289146056a0e835ff3367464f9306dcd3fa806d9dbc90d60ec86db501"
+  },
+  "rill-tests/mat/test_3.R#mat3-31": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "21007d300356b7ac25ab04fb0ca0de32e8677bdf5e1f4d3d4e7a8e45507bffed"
+  },
+  "rill-tests/mat/test_3.R#mat3-33": {
+   "class": "own-words",
+   "reason": "the same error on both sides; ours gives no warning about the conversion first",
+   "sha256": "afc7bd40229583bd8891cadf492de552238e97a26e64fba51aaa145d94ac58bf"
+  },
+  "rill-tests/mat/test_3.R#mat3-44": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "a7bb5604b829bcbe998619591650f241e3f7a1990d65110dceae241b05f8a883"
   },
   "rill-tests/mat/test_4.R#outer-matrix-refused": {
    "class": "not-implemented",
@@ -925,6 +995,11 @@
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "2f3832873b4a21de06dc17417f8608230e8a76a565e82847c09faa2f995ba963"
   },
+  "rill-tests/df/test_11.R#agg-warnings": {
+   "class": "own-words",
+   "reason": "the same values; the warning of mean() is in our own words",
+   "sha256": "2cba79e0c19cf52e0f555231f41bf78102ff858fc79e8a27fb446fe3b6f15ebc"
+  },
   "rill-tests/fac/test_9.R#fac-median-f": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
@@ -949,6 +1024,26 @@
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "e4c0c2147192a03ee3218446c6945b3a6d69b18650b139e5c5e083e5506d233f"
+  },
+  "rill-tests/fac/test_9.R#fac-df-column": {
+   "class": "own-words",
+   "reason": "NA and then an error on both sides; the warning of mean() is in our own words",
+   "sha256": "4610c1089b726f19b1ce6f9ed51208223c289f90f35b83ebec61d2bfdd938b75"
+  },
+  "rill-tests/fac/test_9.R#fac-mean-args": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "fef2098584db1b1b710f6dbfef2ac13b90bfeb0c208bc14a1af5ba1224e3e5be"
+  },
+  "rill-tests/fac/test_9.R#fac-mean-f": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "f7cf6c58a747ba1fdc1d046abdc3696fa2a8324c34d985c1fe824c0cfa98c0ed"
+  },
+  "rill-tests/fac/test_9.R#fac-mean-o": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "8350c2496c5a36a9b7538ac0ffc5e44d133ed4dc294eacfa6de69ed947e3b9c8"
   },
   "rill-tests/stats/test_2.R#iqr-missing-x": {
    "class": "own-words",
@@ -1095,6 +1190,16 @@
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "4c3bab9bed1b513d4f51d5ba08b17a55246304ed05b756b50fff5d5de0b7e893"
   },
+  "rill-tests/stats/test_2.R#fivenum-names-overflow": {
+   "class": "own-arithmetic",
+   "reason": "the sum of two values near 1.7e308 leaves the range of doubles in R, which prints Inf five times; ours are the exact values",
+   "sha256": "458b66444bd5e7e21bc10543ff11252cdbb2ee46cae135dc07851d2476d9ed07"
+  },
+  "rill-tests/stats/test_2.R#fivenum-strings": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "98330a30c5de8fea224e25900856c0c3df47f83fdcc47c882e602f22e204560b"
+  },
   "rill-tests/stats/test_3.R#cor-bad-method": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
@@ -1134,6 +1239,106 @@
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "7e7edb574cd8f2b56ed8821927d8fdad3fad7b659e9666187cfdd8183ed7f961"
+  },
+  "rill-tests/env/test_2.R#with-warning-generic": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning of mean() is in our own words",
+   "sha256": "7962b15c09579faac76adb13108ac857f386bb0afecc6878ea0d881f0eb57344"
+  },
+  "rill-tests/mat/test_6.R#chol-nonsquare": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "09c5c752d0cb24eb2077ad98709f2f3be90b43014d82cd2c4f67649ba282a299"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-after-dims": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "91d50df9f3b16a263396e4c77f93358bc5f07d491a907ba7202fcae5a1ab0308"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-after-shape": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "0bdbee23c90500fe7728fa98341eb5789daf6273efdec0cdb3a74793b1ef9edd"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-before-entries": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "f2684abe2b0c3549834364296a85c8998a4d0652ae9be31820e5e01d4c76d60d"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-complex-nan": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "23976d0c1964267000b23f7fb3ab89535d6377562335bee94cc4af26bb6819f1"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-integer-range": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "ee5aa9e73aa3ef84a918d7ac70f1878a9adeffbfa255237898c5f1393a0f5b2f"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-minus-one": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "18a13a0cc796761355d858cc4c60eb104212b5cef9745480dd4f99a0ac4ddec5"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-text-na": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "fd39a3a13756219d833539d3ac48dc7bdad9b354acbf96cf7baabc204912faaa"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-two": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "e2b0ca3e18b48482cf8921e90b67d00c853daf3418c47d154123386b9227c93e"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-two-complex": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "13e1bf61c8364e12fe2f29277be94f36249259d3bcecf3e3c87933ff1da17719"
+  },
+  "rill-tests/mat/test_6.R#chol2inv-size-integer-range": {
+   "class": "own-words",
+   "reason": "the same error on both sides; ours gives no warning about the conversion first",
+   "sha256": "3a4d159cae672ed9f17e3d6fea5f52d68eb24d2f45ca464765f2574ef2c89b04"
+  },
+  "rill-tests/mat/test_6.R#chol2inv-size-integer-range-complex": {
+   "class": "own-words",
+   "reason": "the same error on both sides; the warning beside it is about the imaginary part",
+   "sha256": "8e1cac4715f721cdba77abb0a8606435f300a4895fab67ec816d9a6456e199b9"
+  },
+  "rill-tests/mat/test_6.R#solve-zero-rows": {
+   "class": "own-words",
+   "reason": "an error on both sides: the program has two faults, and ours reports that the matrix isn't square",
+   "sha256": "750e8ce3ebd7ec2b6ac14a1c073cc186af20e24bd59c6f458d68418101623af6"
+  },
+  "rill-tests/mat/test_8.R#chol2inv-engine-extreme-scale": {
+   "class": "refused",
+   "reason": "chol2inv() where numbers leave the range of doubles and the order of the sums decides: refused",
+   "sha256": "ddfa9bc05bfddf4be7b584f0dd69e2963fb1e69ab1984295bd03497a857a050b"
+  },
+  "rill-tests/vec/test_3.R#mean-character": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "7962b15c09579faac76adb13108ac857f386bb0afecc6878ea0d881f0eb57344"
+  },
+  "rill-tests/vec/test_3.R#mean-complex-correction-joint": {
+   "class": "own-arithmetic",
+   "reason": "the mean of 1e16, 1 and -1e16 in the imaginary part: R's sum has rounded; ours is the exact mean, 1/3",
+   "sha256": "befba8db3a90666fb0b475f8e417ae7411acc64fc5eee2635560abac1e4da590"
+  },
+  "rill-tests/vec/test_3.R#mean-complex-na": {
+   "class": "own-arithmetic",
+   "reason": "only the last mean differs, in digit 16 of both parts; ours is the exact one, 3000000000000000.5",
+   "sha256": "17c728336e90fbc4fec24147455075681ddd91619202c1f14437d814bc6e901a"
+  },
+  "rill-tests/vec/test_3.R#mean-integer-one-pass": {
+   "class": "own-arithmetic",
+   "reason": "the last mean, of 1e20, 1 and -1e20: R's sum has lost the 1 and gives 0; ours is the exact mean, 1/3",
+   "sha256": "2b84d525098b10bb584ccd95d9049e4ad24d417665c80dbbd529930912ee0c12"
+  },
+  "rill-tests/vec/test_3.R#mean-two-pass": {
+   "class": "own-arithmetic",
+   "reason": "the mean of 1e20, 1 and -1e20: R's sum has lost the 1 and gives 0; ours is the exact mean, 1/3; another differs in digit 16",
+   "sha256": "a112a8cf45c78a053e35d75f9ef20d682cdfe85a8c566c29819005df0270b5b6"
   }
  },
  "format": 1
