@@ -3431,14 +3431,15 @@ export function createNotebook(root, opts = {}) {
   // Line edits (indent, dedent, comment) on the lines the selection touches, undoably.
   function editLines(ta, f) {
     const v = ta.value, s0 = ta.selectionStart, s1 = ta.selectionEnd;
-    const a = v.lastIndexOf("\n", s0 - 1) + 1;
+    const a = s0 ? v.lastIndexOf("\n", s0 - 1) + 1 : 0;
     let b = v.indexOf("\n", s1 > s0 && v[s1 - 1] === "\n" ? s1 - 1 : s1);
     if (b < 0) b = v.length;
     const old = v.slice(a, b), next = f(old.split("\n")).join("\n");
     if (next === old) return;
     ta.setSelectionRange(a, b);
     document.execCommand(next ? "insertText" : "delete", false, next);
-    if (s0 === s1 || !old.includes("\n")) { const p = Math.max(a, s0 + next.length - old.length); ta.setSelectionRange(p, p); }
+    if (!old.includes("\n")) { const at = (p) => Math.min(a + next.length, Math.max(a, p + next.length - old.length)); ta.setSelectionRange(at(s0), at(s1)); }
+    else if (s0 === s1) { const p = Math.max(a, s0 + next.length - old.length); ta.setSelectionRange(p, p); }
     else ta.setSelectionRange(a, a + next.length);
   }
   const indentLines = (ls) => ls.map((l) => (l.trim() ? "    " + l : l));
@@ -3635,7 +3636,7 @@ export function createNotebook(root, opts = {}) {
     } else if (e.key === "Tab" && !mod && !e.altKey) {
       done();
       const v = ta.value, s0 = ta.selectionStart, s1 = ta.selectionEnd;
-      if (v.slice(s0, s1).includes("\n")) editLines(ta, indentLines);
+      if (s0 !== s1) editLines(ta, indentLines); // (never in place of what's selected)
       else if (cell.type === "code" && s0 === s1) tabComplete(cell);
       else indent();
     } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !mod && !e.shiftKey && !e.altKey) {
