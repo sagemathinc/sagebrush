@@ -28,7 +28,7 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     if (await ev(`!document.querySelector("#reader-bar").hidden`)) await press("#reader-bar .rb-back");
     await until(`document.querySelectorAll("#reader-list .rl-row").length >= ${n}`);
     // (a long list draws only the rows in view)
-    await ev(`(document.querySelector("#reader-list").scrollTop = 0, true)`); await until(`document.querySelector("#reader-list .rl-row .rl-num")?.textContent === "1"`, 5000);
+    await ev(`(document.querySelector("#reader-list").scrollTop = 0, true)`); await until(`!!document.querySelector('#reader-list .rl-row[data-k="0"]')`, 5000);
     await ev(`(document.querySelectorAll("#reader-list .rl-row")[${n - 1}].click(), true)`);
     await until(`/(^|\\D)${n} of /.test(document.querySelector("#reader-bar .rb-pos").textContent)`, 5000); await sleep(150);
     await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel")); l.scrollTop = 300; return true; })()`); await sleep(150);
@@ -54,7 +54,7 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
   for (const [w, h, mobile] of [[1280, 900, false], [390, 780, true], [320, 640, true], [223, 446, true]]) {
     await size(w, h, mobile); await sleep(300);
     // (what was answered before is read)
-    if (await ev(`!document.querySelector("#reader-bar").hidden`)) await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await sleep(200);
+    if (await ev(`!document.querySelector("#reader-bar").hidden`)) await press("#reader-bar .rb-back"); if (w <= 480) await press("#reader-list .rl-menu"); await press("#reader-list .rl-allread"); await sleep(200);
     const total = await (async () => { await read(3); return Number((await look()).pos.match(/of (\d+)/)[1]); })(), a = await look();
     ok(`TS-read-${w}`, a.top === 300 && !a.go, "an older turn read, scrolled to a place in it", a);
     await K.say("slower first answer"); const came = await goes(new RegExp(`^Answering in turn ${total + 1}$`)), b = await look();
@@ -70,10 +70,10 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     ok(`TS-answered-${w}`, e.go === `Answered in turn ${total + 1}` && nth(e, 3) && e.top === 300 && !e.unread, "the answer there: the button says so, once, and nothing moves", e);
     await press("#reader-bar .rb-back"); await sleep(300);
     // (a phone so small that the list has no room for a whole row under its head: the row's first line at least)
-    const l = await ev(`(() => { const s = document.querySelector("#reader-list .rl-row.sel"), n = s?.querySelector(".rl-num"), r = s?.getBoundingClientRect(), b = document.querySelector("#reader-list").getBoundingClientRect(), head = document.querySelector("#reader-list .rl-head").getBoundingClientRect().height + 4, all = [...document.querySelectorAll("#reader-list .rl-row")]; return { n: n?.textContent, seen: !!r && r.top >= b.top && (r.bottom <= b.bottom + 1 || (b.height - head < r.height && b.bottom - r.top >= 40 && !!s.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 20)))), all: all.every((x) => +x.querySelector(".rl-num").textContent === +x.dataset.k + 1), wide: Math.max(...all.map((x) => x.scrollWidth - x.clientWidth)) }; })()`);
+    const l = await ev(`(() => { const s = document.querySelector("#reader-list .rl-row.sel"), n = s && (s.querySelector(".rl-num")?.textContent ?? String(+s.dataset.k + 1)), r = s?.getBoundingClientRect(), b = document.querySelector("#reader-list").getBoundingClientRect(), head = document.querySelector("#reader-list .rl-head").getBoundingClientRect().height + 4, all = [...document.querySelectorAll("#reader-list .rl-row")]; return { n, seen: !!r && r.top >= b.top && (r.bottom <= b.bottom + 1 || (b.height - head < r.height && b.bottom - r.top >= 40 && !!s.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 20)))), all: all.every((x) => ${w <= 480} ? !x.querySelector(".rl-num") : +x.querySelector(".rl-num").textContent === +x.dataset.k + 1), wide: Math.max(...all.map((x) => x.scrollWidth - x.clientWidth)) }; })()`);
     // (how much is left for the words hangs on the time beside them, so: with the shortest and the longest that a clock says)
-    const room = await ev(`(() => { const row = document.querySelector("#reader-list .rl-row.sel"), at = row.querySelector(".rl-time"), was = at.textContent, r = {}; for (const t of ["9:11 AM", "12:58 PM"]) { at.textContent = t; r[t] = [Math.round(at.getBoundingClientRect().width), row.querySelector(".rl-main").clientWidth, row.scrollWidth - row.clientWidth]; } at.textContent = was; return r; })()`), least = w < 281 ? 40 : 60;
-    ok(`TS-list-${w}`, l.n === "3" && l.seen && l.all && l.wide <= 0 && Object.values(room).every(([, words, over]) => words >= least && over <= 0), "back to the list after a message was sent: it stands at the turn just read, selected; each row has the number of its turn", { l, room }); await shot(`list-${w}`);
+    const room = await ev(`(() => { const row = document.querySelector("#reader-list .rl-row.sel"), at = row.querySelector(".rl-time"), was = at.textContent, r = {}; for (const t of ["9:11 AM", "12:58 PM"]) { at.textContent = t; r[t] = [Math.round(at.getBoundingClientRect().width), row.querySelector(".rl-main, .rl-text").clientWidth, row.scrollWidth - row.clientWidth]; } at.textContent = was; return r; })()`), least = w > 480 ? 60 : w - 30;
+    ok(`TS-list-${w}`, l.n === "3" && l.seen && l.all && l.wide <= 0 && Object.values(room).every(([, words, over]) => words >= least && over <= 0), "back to the list after a message was sent: it stands at the turn just read, selected; each row has the number of its turn (on a phone nothing stands before the subject, which has the whole width)", { l, room }); await shot(`list-${w}`);
     await ev(`(document.querySelector("#reader-list .rl-row.sel").click(), true)`); await sleep(300);
     await press("#reader-bar .rb-next"); await sleep(300);
     ok(`TS-down-${w}`, nth(await look(), 4), "Down goes to the turn after it", await look());
