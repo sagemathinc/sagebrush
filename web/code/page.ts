@@ -25,7 +25,7 @@ import { EDIT_BYTES, editableOf } from "./edit";
 import { codeUrl } from "./url";
 import { aboutUrl } from "../workspace/about-url";
 import { keepView, viewToRestore } from "../workspace/view-state";
-import { anyLeft, bare, bound, fileUnkept, follow, inFile, inTab, isKept, keepFile, mayBeLeft, onUnkept, takeLeft, takeTab } from "../agents/page/kept-files";
+import { anyLeft, bare, bound, fileAt, fileUnkept, follow, inFile, inTab, isKept, keepFile, mayBeLeft, onUnkept, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 import { sha256Bytes as shaOf } from "../workspace/sha256-bytes";
@@ -212,11 +212,14 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  last text typed; `sent`: a write on its way, which may land once the page is gone. `dropped`: the person said to)
   let sent: Kept["sent"] = null, old = false, since = "", dropped = false; // (`since`: the earlier text put back, if `old`)
   const fileKey = () => UNSAVED_PREFIX + JSON.stringify(["browser", path]);
-  let keptAt = fileKey();
-  const keep = () => {
-    // (renamed or moved: under its new name, and no more under the old one)
-    if (keptAt !== fileKey()) { keepFile(keptAt, null); keptAt = fileKey(); }
-    keepFile(keptAt, dropped || !dirty() ? null : () => (dropped || !dirty() ? null : { text: bare(live()), ...(stopped ? { base: null, sent: null } : { base: sha, sent: sent && { ...sent, text: bare(sent.text) } }), fid: host.fid, old: !old ? 0 : live() === since ? 1 : 2 }));
+  let keptAt = fileKey(), keeping = false;
+  const where = async (id: string) => { const p = await ws.pathOfFile(id); return p.ok ? p.path : null; };
+  const keep = (from?: string) => {
+    // A move can reach a save after pagehide. Keep the draft under one key until saved or dropped:
+    // removing it to queue a write under the new name could lose it. On reopening, follow finds it by file id.
+    if (!keeping) keptAt = from ?? fileKey();
+    keeping = !dropped && dirty();
+    keepFile(keptAt, !keeping ? null : () => (dropped || !dirty() ? null : { text: bare(live()), ...(stopped ? { base: null, sent: null } : { base: sha, sent: sent && { ...sent, text: bare(sent.text) } }), fid: host.fid, old: !old ? 0 : live() === since ? 1 : 2 }));
   };
   // (the file's byte-order mark is the text's first character here, and none of it beside a chat: it's kept without)
   const whole = (t: string) => (saved.startsWith(BOM) ? BOM + t : t);
@@ -251,9 +254,20 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const next = await shaOf(bytes);
       sent = { text: t, on: sha };
       keep(); // (undone since: that isn't in the file yet)
-      const w = await ws.write(at.path, bytes, { fid: host.fid, base: rev });
+      // A move can land after pathOfFile, even during a retry. Follow only a change of path, never of file or revision.
+      const expected = { fid: host.fid, base: rev };
+      let dest = at.path, w;
+      for (;;) {
+        try { w = await ws.write(dest, bytes, expected); break; }
+        catch (err: any) {
+          if (err?.code !== "missing" && err?.code !== "conflict") throw err;
+          const now = await ws.pathOfFile(host.fid);
+          if (!now.ok || now.path === dest || stopped || dropped || life.signal.aborted) throw err;
+          dest = now.path;
+        }
+      }
       saved = t; rev = w.rev; entry = w.entry; sha = next; sent = null; old = false;
-      if (at.path !== path) { path = at.path; showName(); }
+      if (entry.path !== path) { path = entry.path; showName(); }
       keep();
       return true;
     } catch (err) {
@@ -379,6 +393,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     else showMode();
     say("Updated: changed elsewhere");
     // (what a page closed since wrote as it ended isn't there to put back any more)
+    fileAt(keptAt, host.fid, where);
     void inFile(keptAt, text);
   };
   // (every op on this file carries its fid, whatever its path (the workspace's log): a write, a rename, a move to Trash)
@@ -481,12 +496,13 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   async function putBack() {
     // (looked for up to 1.5 s, as the page it was typed in may still be ending: no typing meanwhile, for it goes over the text)
     //  (from the Agents page in this tab, too: it keeps a copy in the tab)
-    if (!anyLeft()) return;
     const at = keptAt, was = text;
+    fileAt(at, host.fid, where);
+    if (!anyLeft()) return;
     ta.readOnly = true;
     const left = await (async () => {
       // (by the file, whatever it was called; a text of another file that had this name isn't this one's)
-      await follow(at, host.fid, async (id) => { const p = await ws.pathOfFile(id); return p.ok ? p.path : null; });
+      await follow(at, host.fid, where);
       if (life.signal.aborted || dirty() || (!mayBeLeft(at) && !inTab(at))) return null;
       const v = takeTab(at) ?? await takeLeft(at, "text");
       return v && bound({ ...v, text: whole(v.text), sent: v.sent && { ...v.sent, text: whole(v.sent.text) } }, host.fid);
@@ -498,7 +514,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     old = !!left.old;
     since = left.old === 2 ? "\0" : left.text;
     mode = "edit"; text = left.text; showMode();
-    keep();
+    keep(at); // The file may have moved while we waited for this draft.
     if (same) { await flush(); if (!dirty()) say("What you typed here before, and wasn't saved, is back"); }
     else { saysOld = old; stop(old ? oldWords(left.old === 2 ? 2 : 1) : "This file was changed elsewhere since you typed this; it isn't saved here."); }
   }
