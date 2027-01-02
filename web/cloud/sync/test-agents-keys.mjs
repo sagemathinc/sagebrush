@@ -682,8 +682,18 @@ try {
   await has(c, "Your new code works now");
   await press(c, "Done");
   ok(code3 !== code, "c: a new recovery code, in use at once");
-  // (what was written while My files waited)
+  // (what was written while My files waited. Its own use of the code, with no room in its storage then and the page loaded
+  //  again since, isn't told)
   await note(c, /before signing in/);
+  ok(!/asked for/.test(await c.ev(NOTE)), "c: its own use of the code, its localStorage full then, isn't told to it");
+  // (two things to say: an ask that this browser doesn't know as its own comes first, and the other is said after it)
+  ok(await c.ev(`(() => { const k = "sagebrush-myfiles-code-asked", had = localStorage.getItem(k) !== null; localStorage.removeItem(k); return had && sessionStorage.getItem(k) === null; })()`), "c: (kept in its localStorage, now that there is room)");
+  await c.ev(`(dispatchEvent(new Event("online")), document.dispatchEvent(new Event("visibilitychange")), true)`);
+  await note(c, /^The keys that your recovery code opens were asked for.*If (it|any of these) wasn't you/);
+  ok(!/before signing in|Somebody/.test(await c.ev(NOTE)), "c: an ask that it doesn't know as its own is said first, and not that it was somebody else");
+  await act(c, "OK");
+  await note(c, /before signing in/);
+  ok(true, "c: …and once that is read, what was written before signing in is said");
   await act(c, "OK");
   await c.until(`!/before signing in/.test(${NOTE})`, 30000);
   for (let i = 0; i < 40 && (await inCloud()) === before; i++) await sleep(500);

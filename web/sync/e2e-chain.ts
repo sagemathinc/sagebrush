@@ -130,6 +130,9 @@ export const E2E_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS e2e_cli_joins (session TEXT PRIMARY KEY, access TEXT NOT NULL, until INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'used', 'cancelled')), first TEXT)",
   // (when each entry was stored, by this server's clock: for the person to look at, never for a check)
   "CREATE TABLE IF NOT EXISTS e2e_times (seq INTEGER PRIMARY KEY, at INTEGER NOT NULL)",
+  // (each time the keys that the recovery code opens were asked for, for the account's browsers to tell. Those within
+  //  an hour of a first one, at `at`, are one row: `n` times, the last at `last`; `mail` is a name made up for them)
+  "CREATE TABLE IF NOT EXISTS e2e_code_asks (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, last INTEGER NOT NULL, n INTEGER NOT NULL, mail TEXT NOT NULL)",
   // (volumes deleted lately: a key's PUT that found its volume before the deletion is refused after it)
   "CREATE TABLE IF NOT EXISTS e2e_volumes_gone (vid TEXT PRIMARY KEY, at INTEGER NOT NULL)",
   // (the account's own record (account-record.mjs): its newest version, whole, with what its signature covers, so that a
@@ -165,8 +168,11 @@ function volumeKeyForm(vid: unknown, b: Record<string, unknown>): VolumeKeyForm 
 /** The entries that need a sign-in confirmed recently: the first, and each that changes who opens the account's files. */
 const FRESH_OPS = new Set(["genesis", "add", "remove", "epoch", "replace-recovery", "recover", "reset"]);
 
+/** How long it is told that the recovery key's wrapper was asked for, and how long after a first time the others count with it. */
+const ASKS_KEPT_MS = 30 * 86_400_000, ASKS_ONE_MS = 60 * 60_000;
+
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
-export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_volume_before", "e2e_cli_used", "e2e_volumes_gone", "e2e_times", "e2e_record"]);
+export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_volume_before", "e2e_cli_used", "e2e_volumes_gone", "e2e_times", "e2e_record", "e2e_code_asks"]);
 /** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept; and a deleted volume's
  * mark, far longer than any PUT of its key can take. */
 const TOMBSTONE_MS = 24 * 3600_000;
@@ -491,8 +497,9 @@ export class E2EStore {
   }
 
   /** The latest wrapper to a recipient for the current epoch: a current device by its id, or the recovery key (by the
-   * account alone: a caller's id for it is refused). Null if there is none. */
-  wrapper(kind: unknown, id: unknown): { wrapper: string; seq: number; epoch: number } | null {
+   * account alone: a caller's id for it is refused). Null if there is none. The recovery key's is given only once it is
+   * written down that it was asked for, and when (`asked`). */
+  wrapper(kind: unknown, id?: unknown, now = Date.now()): { wrapper: string; seq: number; epoch: number; asked?: number } | null {
     if (kind === "recovery") {
       if (id !== undefined && id !== null) throw new SyncError("invalid", "the recovery key's wrapper is found by account alone");
       id = this.ctx.account;
@@ -500,7 +507,26 @@ export class E2EStore {
     const h = this.headRow();
     if (!h || (kind === "device" && !h.devices.includes(id as string))) return null;
     const r = this.sql.exec("SELECT bytes, seq, epoch FROM e2e_wrappers WHERE kind = ? AND rid = ? AND epoch = ? ORDER BY seq DESC LIMIT 1", kind, id, h.epoch).toArray()[0] as Row | undefined;
-    return r ? { wrapper: r.bytes as string, seq: Number(r.seq), epoch: Number(r.epoch) } : null;
+    return r ? { wrapper: r.bytes as string, seq: Number(r.seq), epoch: Number(r.epoch), ...(kind === "recovery" ? { asked: this.codeAsked(now) } : {}) } : null;
+  }
+
+  /** Writes down that the recovery key's wrapper was asked for: its time. All within an hour of a first one are one row. */
+  private codeAsked(now: number): number {
+    return this.transaction(() => {
+      for (const s of E2E_SCHEMA) this.sql.exec(s);
+      this.sql.exec("DELETE FROM e2e_code_asks WHERE last <= ?", now - ASKS_KEPT_MS);
+      const r = this.sql.exec("SELECT id, at FROM e2e_code_asks ORDER BY id DESC LIMIT 1").toArray()[0] as Row | undefined;
+      if (r && Number(r.at) > now - ASKS_ONE_MS) this.sql.exec("UPDATE e2e_code_asks SET last = MAX(last, ?), n = n + 1 WHERE id = ?", now, r.id);
+      else this.sql.exec("INSERT INTO e2e_code_asks (at, last, n, mail) VALUES (?, ?, 1, ?)", now, now, crypto.randomUUID());
+      return now;
+    });
+  }
+
+  /** When the recovery key's wrapper was asked for in the last 30 days, the oldest first: the first and last time and how often, for
+   * each hour that began with one. */
+  codeAsks(now = Date.now()): { at: number; last: number; n: number }[] {
+    if (!this.hasTable("e2e_code_asks")) return [];
+    return (this.sql.exec("SELECT at, last, n FROM e2e_code_asks WHERE last > ? ORDER BY id", now - ASKS_KEPT_MS).toArray() as Row[]).map((r) => ({ at: Number(r.at), last: Number(r.last), n: Number(r.n) }));
   }
 
   /** An epoch's keyring, base64url, or null (only the current epoch's is kept). */
