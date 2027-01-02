@@ -675,19 +675,27 @@ try {
 
   // ---- at random: typed in beside a chat (its saves getting through or not), deleted elsewhere, made again, renamed and
   //      another made with its name, written by another, the page loaded again, none of its questions answered: each word is
-  //      in a file or kept, unless it was saved and then another deleted or replaced that file (SEED=, ROUNDS=)
+  //      in a file or kept, unless it was saved and then another deleted or replaced that file (SEED=, ROUNDS=). A page's
+  //      saves are noted from its first moment: one may be on its way before anything is shown
   if (on("random")) {
     const seed = Number(process.env.SEED ?? Date.now() % 1e6), rounds = Number(process.env.ROUNDS ?? 6);
     let r = seed; const rnd = (k) => { r = (Math.imul(r, 1103515245) + 12345) >>> 0; return (r >>> 8) % k; };
-    let words = 0, went = 0;
+    const noted = `(() => { const G = globalThis, l = (G[Symbol.for("sagebrush.file-locations.v1")] ??= { registered: new Map(), watchers: new Set() }).registered, set = l.set;
+      const words = (a) => a.map((b) => (b instanceof Uint8Array ? new TextDecoder().decode(b) : "")).join(" ").match(/w\\d+q/g) ?? [];
+      l.set = function (id, loc) { if (id === "browser") for (const k of ["writeIfUnchanged", "create"]) { const f = loc[k]; if (f) loc[k] = async function (...a) { const from = Date.now(), x = await f.apply(this, a); if (x?.ok) sessionStorage.setItem("test-saved", JSON.stringify([...JSON.parse(sessionStorage.getItem("test-saved") ?? "[]"), { words: words(a), from, to: Date.now() }])); return x; }; } return set.call(this, id, loc); }; })()`;
+    let typed = 0, words = 0, stay = 0, replaced = 0;
     for (let i = 0; i < rounds; i++) {
-      const ext = [".txt", ".py", ".md"][rnd(3)], f = await make(ext, "abc"), P = await B.tab(), did = [], here = new Set();
+      const ext = [".txt", ".py", ".md"][rnd(3)], f = await make(ext, "abc"), P = await B.tab(), did = [], here = new Set(), others = [];
+      await P.send("Page.addScriptToEvaluateOnNewDocument", { source: noted });
       await open(P, f, false); await P.until(`/abc/.test(${TEXT(false)})`, 15_000);
-      // (what this page's saves have put in a file, whoever replaced it in the same moment)
-      const log = () => P.ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), f = l.writeIfUnchanged; if (l.__logged) return 1; l.__logged = true; l.writeIfUnchanged = async function (...a) { const x = await f.apply(this, a); if (!x?.ok) return x; const t = a.map((b) => (b instanceof Uint8Array ? new TextDecoder().decode(b) : "")).join(" "); sessionStorage.setItem("test-saved", (sessionStorage.getItem("test-saved") ?? "") + " " + (t.match(/w\\d+q/g) ?? []).join(" ")); return x; }; return 1; })()`);
-      await log();
       // (saved there, and about to go with that file on purpose)
-      const other = async (what, then) => { did.push(what); for (const w of (await A.ev(`(async () => { const w = ${W}, t = await w.read(${J(f)}).then((x) => new TextDecoder().decode(x.content), () => ""); await (${then}); return t; })()`)).match(/w\d+q/g) ?? []) here.delete(w); };
+      const other = async (what, then) => {
+        did.push(what);
+        const x = await A.ev(`(async () => { const w = ${W}, from = Date.now(), t = await w.read(${J(f)}).then((x) => new TextDecoder().decode(x.content), () => ""); await (${then}); return { t, from, to: Date.now() }; })()`);
+        // (renamed, it's still there, under the other name)
+        if (!what.startsWith("renamed")) for (const w of x.t.match(/w\d+q/g) ?? []) if (here.delete(w)) replaced++;
+        others.push(x);
+      };
       const again = `w.putFile(${J(f)}, new TextEncoder().encode("theirs ${i}"))`, gone = `w.remove(${J(f)}).catch(() => {})`;
       const words1 = async () => {
         await P.send("Page.bringToFront");
@@ -696,10 +704,10 @@ try {
         const w = `w${++words}q`, no = rnd(2) === 1;
         await refuse(P, false, no); await type(P, false, " " + w, true);
         if (!(await P.ev(`${TEXT(false)}.includes(${J(w)})`))) return;
-        here.add(w); did.push(`${no ? "typed, no save gets through" : "typed"} ${w}`);
+        here.add(w); typed++; did.push(`${no ? "typed, no save gets through" : "typed"} ${w}`);
         if (rnd(3)) await sleep(rnd(1200));
       };
-      const load = async () => { did.push("reload"); await sleep(600); await HOW["a reload"](P); await seen(P, `!!(${PANE})`, 15_000); await log(); };
+      const load = async () => { did.push("reload"); await sleep(600); await HOW["a reload"](P); await seen(P, `!!(${PANE})`, 15_000); };
       const steps = [words1, words1, () => other("deleted", gone), () => other("made again", again), () => other("renamed, another made", `w.rename(${J(f)}, ${J(f.replace("/m", `/r${i}x${rnd(1000)}m`))}).catch(() => {}).then(() => ${again})`), load];
       await words1();
       // (the reported order in some, whole)
@@ -707,15 +715,19 @@ try {
       for (let k = 0; k < 7; k++) { await steps[rnd(steps.length)](); await sleep(rnd(900)); }
       const missing = async () => {
         const all = await A.ev(`(async () => { const w = ${W}, l = await w.list("/", { recursive: true }); return (await Promise.all(l.map((e) => w.read(e.path).then((x) => (x.content instanceof Uint8Array ? new TextDecoder().decode(x.content) : JSON.stringify(x.content)), () => "")))).join(" ") + Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)})).map((k) => localStorage.getItem(k)).join(" "); })()`);
-        const saved = await P.ev(`sessionStorage.getItem("test-saved") ?? ""`);
-        return [...here].filter((w) => !all.includes(w) && !saved.split(" ").includes(w));
+        return [...here].filter((w) => !all.includes(w));
       };
-      const all = await until(async () => !(await missing()).length, 5000), lost = await missing();
-      went += here.size;
-      if (!all) ok(false, `at random (SEED=${seed}, round ${i + 1}), a ${ext}: a word typed is nowhere`, { lost, did, bar: (await bar(P, false)).slice(0, 300) });
+      // (saved in the very moment that another was at that file, after it had looked: gone with it just the same)
+      const saves = async () => JSON.parse(await P.ev(`sessionStorage.getItem("test-saved") ?? "[]"`));
+      const wrote = (l, w) => l.some((s) => s.words.includes(w) && others.some((o) => s.from <= o.to && s.to >= o.from));
+      const left = async () => { const l = await missing(), s = l.length ? await saves() : []; return l.filter((w) => !wrote(s, w)); };
+      await until(async () => !(await left()).length, 5000);
+      const lost = await left(), with1 = (await missing()).length - lost.length;
+      replaced += with1; stay += here.size - with1 - lost.length;
+      if (lost.length) ok(false, `at random (SEED=${seed}, round ${i + 1}), a ${ext}: a word typed is nowhere`, { lost, did, bar: (await bar(P, false)).slice(0, 300) });
       await close(P);
     }
-    ok(went > 0, `at random (SEED=${seed}): ${rounds} rounds, ${words} words typed, the ${went} not deleted by another once saved are each in a file or kept`);
+    ok(typed > 0 && stay + replaced === typed, `at random (SEED=${seed}): ${rounds} rounds, ${typed} words typed, ${stay} of them in a file or kept, the other ${replaced} saved before another deleted or replaced that file`);
   }
 
   // ---- beside a chat with the browser's store full, then on its own page in the same tab with room again: put back, undone and saved, it's over
