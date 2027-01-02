@@ -5603,6 +5603,13 @@ def _ev(s, R, prec):
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
         f = {"pi": "p"}.get(name)
         raise TypeError("cannot evaluate the constant %r" % name)
+    if tag == "fun:lambert_w":
+        # (from proved balls: the argument, near -1/e, may be needed to more bits than the value)
+        try:
+            from _packs.special_lambertw import value
+        except ImportError as e:
+            raise NotImplementedError("lambert_w at more than 53 bits is not available without Sagebrush's packs: %s" % e) from None
+        return value(op[-1], op[1] if len(op) == 3 else "n0/1;", prec, R)
     if s.startswith("F9:integrate4{") and _sage_expr._closed(e):
         return _ev_number(_sage_expr._integral_value(*e.operands(), prec), R, prec)
     args = [_ev(t, R, prec) for t in op[1:]]

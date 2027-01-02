@@ -1,7 +1,7 @@
 //! Balls: proved by the independent check at the point, or at points of the ball given.
 mod common;
 use common::*;
-use lambertw::{derivative, lambertw, real_f64, taylor, Error, MAX_EXPONENT, MAX_TERMS};
+use lambertw::{derivative, lambertw, real_f64, taylor, Error, MAX_EXPONENT};
 use lambertw_check::{compare, Verdict};
 use sagebrush_ball::{Ball, CBall, Mag};
 use sagebrush_bigint::BigInt;
@@ -375,6 +375,8 @@ fn a_hundred_thousand_bits() {
         let x = z(-0.75, 0.5);
         let v = w(-1, &x, 100_000);
         assert!(tight(&v, 100_000) && w(-1, &x, 50_000).overlaps(&v));
+        let v = w(-1, &x, 300_000);
+        assert!(tight(&v, 300_000) && w(-1, &x, 299_000).overlaps(&v));
         // next to the branch point more bits are needed than are given back
         let near = w(-1, &CBall::real(minus_inverse_e(700).add(&exact(1, -600), 5000)), 100_000);
         assert!(tight(&near, 100_000));
@@ -610,7 +612,7 @@ fn errors() {
     let one = z(1.0, 0.0);
     let f = |k, x: &CBall, p| lambertw(k, x, p, &mut never).map(|_| ());
     let bad = Err(Error::Precision);
-    assert_eq!([0, 52, 53, 100_001, u64::MAX].map(|p| f(0, &one, p)), [bad, bad, Ok(()), bad, bad]);
+    assert_eq!([0, 52, 53, 1_000_001, u64::MAX].map(|p| f(0, &one, p)), [bad, bad, Ok(()), bad, bad]);
     assert_eq!(f(0, &CBall::real(Ball::indeterminate()), 60), Err(Error::NotFinite));
     assert_eq!(f(0, &CBall::new(Ball::one(), Ball::indeterminate()), 60), Err(Error::NotFinite));
     for k in [i64::MIN, -1, 1] {
@@ -625,9 +627,12 @@ fn errors() {
         assert_eq!(f(0, &wide, 60) == Err(Error::Range), e == MAX_EXPONENT, "{e}");
     }
     // closer to -1/e than the working precision reaches; the same point is an ordinary one for the other branches
-    let near = CBall::real(minus_inverse_e(111_990));
-    for k in either(&[0, 1, 2], &[-1, 0, 1, 2, i64::MIN]) {
-        assert_eq!(f(k, &near, 60), if k == 0 || k == -1 { Err(Error::PrecisionLimit) } else { Ok(()) }, "{k}");
+    // (minutes, for the constants at 10^6 bits: only in the long run)
+    if times(1) > 1 {
+        let near = CBall::real(minus_inverse_e(1_039_990));
+        for k in [-1, 0, 1, 2, i64::MIN] {
+            assert_eq!(f(k, &near, 60), if k == 0 || k == -1 { Err(Error::PrecisionLimit) } else { Ok(()) }, "{k}");
+        }
     }
     // the last numbers inside the range, and the first outside: 64 ones, 2^e (1 - 2^-64)
     for (e, ok) in [(MAX_EXPONENT, true), (MAX_EXPONENT + 1, false), (-MAX_EXPONENT, true), (-MAX_EXPONENT - 1, false)] {
@@ -636,8 +641,11 @@ fn errors() {
     }
     // (a number of terms that is accepted gets as far as the first question)
     let count = |n| taylor(0, &one, n, 53, &mut || true).err();
-    assert_eq!([0, 1, MAX_TERMS, MAX_TERMS + 1].map(count), [Some(Error::Terms), Some(Error::Cancelled), Some(Error::Cancelled), Some(Error::Terms)]);
-    let n = either(&[60], &[MAX_TERMS])[0];
+    assert_eq!([0, 1, 1001, 100_000].map(count), [None, Some(Error::Cancelled), Some(Error::Cancelled), Some(Error::Cancelled)]);
+    // so many that the bits they need are beyond the largest working precision
+    let too_many = |n| taylor(0, &one, n, 53, &mut never).err();
+    assert_eq!([519_970, usize::MAX].map(too_many), [Some(Error::PrecisionLimit); 2]);
+    let n = either(&[60], &[1200])[0];
     assert_eq!(taylor(0, &one, n, 53, &mut never).map(|c| c.len()), Ok(n));
     // c_j is about 2^(j 2^36): beyond 2^(2^40) from j = 17 on
     assert_eq!(taylor(1, &CBall::real(exact(1, -MAX_EXPONENT)), 20, 53, &mut never).err(), Some(Error::Range));
@@ -645,9 +653,9 @@ fn errors() {
 
 #[test]
 fn long_centres() {
-    // 300000 bits: more than are ever multiplied; cut to a ball first
-    let m: BigInt = (BigInt::from(1) << 300_000u64) + BigInt::from(1);
-    let x = Ball::exact(m, -300_000);
+    // 3000000 bits: more than are ever multiplied; cut to a ball first
+    let m: BigInt = (BigInt::from(1) << 3_000_000u64) + BigInt::from(1);
+    let x = Ball::exact(m, -3_000_000);
     let v = w(0, &CBall::real(x.clone()), 100);
     assert!(tight(&v, 100) && v.re.overlaps(&w(0, &z(1.0, 0.0), 200).re));
     assert!(lambertw(3, &CBall::new(x.clone(), x), 100, &mut never).is_ok());

@@ -339,7 +339,18 @@ def _expint_value(v):
     return _sf._e1_1(v)
 
 
-_unary("expint", _expint_value, allow_complex=True)
+def _expint(nargout, *args):
+    if len(args) != 1:
+        raise _err("Too many input arguments." if len(args) > 1 else "Not enough input arguments.")
+    A, cls = _values("expint", args[0])
+    try:
+        from _packs.expint_expint import matlab_expint
+    except ImportError:  # (no connection: the functions above)
+        return _m._finish(_map("expint", _expint_value, A), cls)
+    return _m._finish(matlab_expint(A), cls)
+
+
+_m._B["expint"] = _m.Builtin(_expint, "expint")
 
 
 # ------------------------------------------------------------------ besselj, bessely, besseli, besselk, besselh
@@ -600,8 +611,16 @@ def legendre_(nargout, *args):
     if A.dtype.kind == "c" or (A.size and (np.any(~(A >= -1)) or np.any(~(A <= 1)))):
         raise _err("legendre: X must be real and in the range -1 <= X <= 1.")
     flat = A.reshape(-1)
-    rows = [_sf.legendre_all(n, float(v), norm) for v in flat]
-    R = np.array(rows if rows else [], dtype=float).reshape((flat.size, n + 1))
+    R = None
+    if flat.size * (n * n + 300) > 20000:  # (below, about 1 us each, Python is done before the kernel is loaded)
+        try:
+            from _packs import legendre_legendre as _side
+            R = _side.column(n, flat, norm)
+        except ImportError:  # (no connection to load the kernel)
+            pass
+    if R is None:
+        rows = [_sf.legendre_all(n, float(v), norm) for v in flat]
+        R = np.array(rows if rows else [], dtype=float).reshape((flat.size, n + 1))
     # (Sagebrush stores arrays in MATLAB's column-major order, so this
     # numpy shape is MATLAB's (n+1)-by-numel; otherwise [n+1, size(X)])
     vector = A.ndim <= 2 and 1 in A.shape

@@ -1,0 +1,200 @@
+0F1 float64 float64 () 4.25235
+0F1 float32 float32 () 2.06571
+0F1 float64 float64 () 1.85752
+0F1 ndarray float64 (2,) 2.98041 2.06571
+1F1 float32 float32 () 11.5493
+1F1 ndarray float64 (2, 1) 2.56479 5.34718
+0F1 float64 float64 () 5.57162
+0F1 float32 float32 () 2.43141
+0F1 float64 float64 () 2.14201
+0F1 ndarray float64 (2,) 3.72864 2.43141
+1F1 float32 float32 () 20.4656
+1F1 ndarray float64 (2, 1) 3.39312 8.28624
+0F1 float64 float64 () 2.27959
+0F1 float32 float32 () 1.46157
+0F1 float64 float64 () 1.3779
+0F1 ndarray float64 (2,) 1.81343 1.46157
+1F1 float32 float32 () 3.54512
+1F1 ndarray float64 (2, 1) 1.54512 2.27256
+0F1 float32 float32 () 2.69934
+0F1 float32 float32 () 1.59804
+0F1 float64 float64 () 1.48749
+0F1 ndarray float64 (2,) 2.06827 1.59804
+1F1 float32 float32 () 4.79047
+1F1 ndarray float64 (2, 1) 1.74204 2.80653
+0F1 float32 float32 () 4.25235
+0F1 float32 float32 () 2.06571
+0F1 float64 float64 () 1.85752
+0F1 ndarray float64 (2,) 2.98041 2.06571
+1F1 float32 float32 () 11.5493
+1F1 ndarray float64 (2, 1) 2.56479 5.34718
+0F1 float64 float64 () 4.25235
+0F1 float64 float64 () 2.06571
+0F1 float64 float64 () 1.85752
+0F1 ndarray float64 (2,) 2.98041 2.06571
+1F1 float64 float64 () 11.5493
+1F1 ndarray float64 (2, 1) 2.56479 5.34718
+0F1 ndarray float64 (2,) 2.27959 4.25235
+0F1 ndarray float64 (2,) 1.46157 2.06571
+0F1 ndarray float64 (2,) 1.3779 1.85752
+0F1 ndarray float64 (2,) 1.81343 2.06571
+1F1 ndarray float64 (2,) 3.54512 11.5493
+1F1 ndarray float64 (2, 2) 1.54512 2.56479 2.27256 5.34718
+0F1 ndarray float64 (2,) 4.25235 7.159
+0F1 ndarray float64 (2,) 2.06571 2.8457
+0F1 ndarray float64 (2,) 1.85752 2.46023
+0F1 ndarray float64 (2,) 2.98041 2.8457
+1F1 ndarray float64 (2,) 11.5493 35.955
+1F1 ndarray float64 (2, 2) 2.56479 4.56501 5.34718 12.9125
+0F1 ndarray float32 (2, 1) 1.56608 3.16559
+0F1 ndarray float32 (2, 1) 1.21483 1.74388
+0F1 ndarray float64 (2, 1) 1.17744 1.60374
+0F1 ndarray float64 (2, 2) 1.3683 1.21483 2.34663 1.74388
+1F1 ndarray float32 (2, 1) 1.91069 6.44587
+1F1 ndarray float64 (2, 1) 1.23206 3.47293
+0F1 ndarray float64 (2,) 3.16559 5.57162
+0F1 ndarray float64 (2,) 1.74388 2.43141
+0F1 ndarray float64 (2,) 1.60374 2.14201
+0F1 ndarray float64 (2,) 2.34663 2.43141
+1F1 ndarray float64 (2,) 6.44587 20.4656
+1F1 ndarray float64 (2, 2) 1.97293 3.39312 3.47293 8.28624
+0F1 ndarray float64 (3,) 24.8921 11.3019 4.25235
+0F1 ndarray float64 (3,) 6.67362 3.84108 2.06571
+0F1 ndarray float64 (3,) 5.27926 3.21109 1.85752
+0F1 ValueError operands could not be broadcast together with shapes (2,) (3,)
+1F1 ndarray float64 (3,) 948.74 108.86 11.5493
+1F1 ndarray float64 (2, 3) 36.2208 8.655 2.56479 200.714 31.7925 5.34718
+0F1 ndarray float64 (0,)
+0F1 ndarray float64 (0,)
+0F1 ndarray float64 (0,)
+0F1 ValueError operands could not be broadcast together with shapes (2,) (0,)
+1F1 ndarray float64 (0,)
+1F1 ndarray float64 (2, 0)
+0F1 ndarray float64 (0, 2)
+0F1 ndarray float64 (0, 2)
+0F1 ndarray float64 (0, 2)
+0F1 ndarray float64 (0, 2)
+1F1 ndarray float64 (0, 2)
+1F1 ValueError operands could not be broadcast together with shapes (2,1) () (0,2)
+0F1 complex128 complex128 () (0.935365, 2.90023)
+0F1 complex64 complex64 () (1.18092, 1.01527)
+0F1 complex128 complex128 () (1.17711, 0.824878)
+0F1 ndarray complex128 (2,) (1.12317, 1.8234) (1.18092, 1.01527)
+1F1 complex64 complex64 () (-2.89567, 2.82401)
+1F1 ndarray complex128 (2, 1) (0.785242, 1.07608) (-0.259538, 2.10852)
+0F1 complex64 complex64 () (0.935365, 2.90023)
+0F1 complex64 complex64 () (1.18092, 1.01527)
+0F1 complex128 complex128 () (1.17711, 0.824878)
+0F1 ndarray complex128 (2,) (1.12317, 1.8234) (1.18092, 1.01527)
+1F1 complex64 complex64 () (-2.89567, 2.82401)
+1F1 ndarray complex128 (2, 1) (0.785242, 1.07608) (-0.259538, 2.10852)
+0F1 complex128 complex128 () (-0.315285, 0.26665)
+0F1 complex128 complex128 () (0.361826, 0.213609)
+0F1 complex128 complex128 () (0.452085, 0.194577)
+0F1 ndarray complex128 (2,) (0.0372328, 0.257107) (0.361826, 0.213609)
+1F1 complex128 complex128 () (-0.0443045, 0.0659398)
+1F1 ndarray complex128 (2, 1) (0.478209, 0.136321) (0.168155, 0.137406)
+0F1 ndarray complex64 (2,) (1.93722, 1.55526) (0.27828, -5.9988)
+0F1 ndarray complex64 (2,) (1.39074, 0.522727) (1.29769, -1.89709)
+0F1 ndarray complex128 (2,) (1.3273, 0.422208) (1.31733, -1.50909)
+0F1 ndarray complex128 (2,) (1.63835, 0.958622) (1.29769, -1.89709)
+1F1 ndarray complex64 (2,) (1.31654, 3.43857) (-13.0715, 3.22912)
+1F1 ndarray complex128 (2, 2) (1.328, 0.675679) (-0.149863, -1.83013) (1.48832, 1.66584) (-4.21518, -2.29561)
+0F1 ndarray complex128 (2, 2) (0.751734, 0.972292) (7.159, 0) (4.25235, 0) (-2.56342, 2.29269)
+0F1 ndarray complex128 (2, 2) (0.943049, 0.395773) (2.8457, 0) (2.06571, 0) (0.134432, 1.33513)
+0F1 ndarray complex128 (2, 2) (0.958449, 0.330559) (2.46023, 0) (1.85752, 0) (0.362682, 1.15892)
+0F1 ndarray complex128 (2, 2) (0.867371, 0.653994) (2.8457, 0) (2.98041, 0) (0.134432, 1.33513)
+1F1 ndarray complex128 (2, 2) (0.281407, 1.04654) (35.955, 0) (11.5493, 0) (-0.0812757, -1.77718)
+1F1 ndarray complex128 (2, 2) (0.890238, 0.375303) (4.56501, 0) (5.34718, 0) (-0.699591, -0.140276)
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+1F1 TypeError ufunc 'hyp1f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+1F1 TypeError ufunc 'hyp1f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+1F1 TypeError ufunc 'hyp1f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+1F1 TypeError ufunc 'hyp1f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+1F1 TypeError ufunc 'hyp1f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+1F1 TypeError ufunc 'hyp1f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError ufunc 'hyp0f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+1F1 TypeError ufunc 'hyp1f1' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+U TypeError ufunc 'hyperu' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+0F1 TypeError hyp0f1() takes from 2 to 3 positional arguments but 1 was given
+0F1 ValueError operands could not be broadcast together with shapes (2,) (3,3)
+0F1 0 1 float64 float64 () nan
+0F1 0 1 complex128 complex128 () (nan, 0)
+0F1 0 1+1j complex128 complex128 () (nan, 0)
+0F1 -1 0 float64 float64 () nan
+0F1 -1 0 complex128 complex128 () (nan, 0)
+0F1 -1 0+1j complex128 complex128 () (nan, 0)
+0F1 -2 nan float64 float64 () nan
+0F1 -2 nan complex128 complex128 () (nan, 0)
+0F1 -2 nan+1j complex128 complex128 () (nan, 0)
+0F1 nan 1 float64 float64 () nan
+0F1 nan 1 complex128 complex128 () (nan, nan)
+0F1 nan 1+1j complex128 complex128 () (nan, nan)
+0F1 nan 0 float64 float64 () 1
+0F1 nan 0 complex128 complex128 () (1, 0)
+0F1 nan 0+1j complex128 complex128 () (nan, nan)
+0F1 1 nan float64 float64 () nan
+0F1 1 nan complex128 complex128 () (nan, nan)
+0F1 1 nan+1j complex128 complex128 () (nan, nan)
+0F1 inf 3 float64 float64 () 1
+0F1 inf 3 complex128 complex128 () (1, 0)
+0F1 inf 3+1j complex128 complex128 () (1, 0)
+0F1 -inf 3 float64 float64 () nan
+0F1 -inf 3 complex128 complex128 () (nan, 0)
+0F1 -inf 3+1j complex128 complex128 () (nan, 0)
+0F1 inf nan float64 float64 () nan
+0F1 inf nan complex128 complex128 () (nan, nan)
+0F1 inf nan+1j complex128 complex128 () (nan, nan)
+0F1 -1.5 2 float64 float64 () 7.28296
+0F1 -1.5 2 complex128 complex128 () (7.28296, 0)
+0F1 -1.5 2+1j complex128 complex128 () (1.77624, 8.92171)
+0F1 1 0 float64 float64 () 1
+0F1 1 0 complex128 complex128 () (1, 0)
+0F1 1 0+1j complex128 complex128 () (0.751734, 0.972292)
+1F1 1 0 1j complex128 complex128 () (inf, 0)
+1F1 1.5 -2 2 complex128 complex128 () (inf, 0)
+1F1 nan 1 1j complex128 complex128 () (nan, nan)
+1F1 1 nan 1j complex128 complex128 () (nan, nan)
+1F1 1 1 (nan+1j) complex128 complex128 () (nan, nan)
+1F1 0 2.5 1j complex128 complex128 () (1, 0)
+1F1 inf -1 1j complex128 complex128 () (inf, 0)
+1F1 -3 2 (1+1j) complex128 complex128 () (-0.416667, -0.583333)
+values ndarray float64 (5,) 1.03346 0.00697962 6.51337 1385.33 1.1908
+values ndarray complex128 (5,) (-16.0407, 2.1726) (-0.00373574, -0.0750023) (6.51337, 0) (16209.1, -2658.17) (0.0958157, -1.21952)
+values ndarray float32 (5,) 1.03346 0.00697962 6.51337 1385.33 1.1908
+values ndarray complex128 (5,) (437.008, 16.5476) (3.69924, 0.201883) (4160.26, 0) (0.00705246, 0.00135769) (1.01225, -0.0531917)
+own
+1F1 right
+1F1 right
+1F1 right
+1F1 right
+1F1 right
+1F1 right
+1F1 right
+1F1 right
+0F1 right
+0F1 right
+0F1 right
+0F1 right
+0F1 right
+0F1 right
+0F1 right
+0F1 right
+inf -inf 0.0 nan inf (1+0.5j) (1+0j) (1+0j)
+True True
+[ 3.194528      -inf 20.085537] float32
+[(3, 500, 150), (1, 2000, 300), (1, 8000, 600), (1, 32000, 1200)] True
+1F1 right
+scipy.special.hyp1f1(1.5, 2.5, (1e+19+1e+19j)): the value is beyond the range or the precision of Sagebrush's arithmetic
+refused after the start: 0
