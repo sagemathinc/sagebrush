@@ -47,22 +47,23 @@ for (const b of ["examples/welcome", "cli/pyjs.cjs", "engine/sagebrush-worker.js
   assert.match(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).problems[0], /both 2% and 50,000 B/);
 }
 // (the algorithm packs' WebAssembly: an area's module at most 1,000,000 B in all, the command-line program's file of them
-// 1,500,000 B in a change and 8,000,000 B in all; `null`: a row the base doesn't have, held to the same limits)
+// 1,500,000 B in a change and 16,000,000 B in all; `null`: a row the base doesn't have, held to the same limits)
 const AREA = "engine/lib/algos/scattered.wasm";
 for (const [b, base, after, ok] of [
   [AREA, 575140, 626869, true], [AREA, 575140, 1000000, true], [AREA, 575140, 1000001, false], [AREA, 1000000, 1000001, false],
   [AREA, 1200000, 1200000, true], [AREA, 1200000, 1200001, false], [AREA, 1200000, 1100000, true], [AREA, 0, 1000001, false],
   [AREA, null, 1000000, true], [AREA, null, 1000001, false], [AREA, 1000000, null, true],
-  [PACKS_FILE, 2025885, 3525885, true], [PACKS_FILE, 2025885, 3525886, false], [PACKS_FILE, 6500000, 8000000, true], [PACKS_FILE, 6500000, 8000001, false],
-  [PACKS_FILE, 7900000, 8000000, true], [PACKS_FILE, 7900000, 8000001, false], [PACKS_FILE, 8100000, 8100000, true], [PACKS_FILE, 8100000, 8100001, false],
+  [PACKS_FILE, 2025885, 3525885, true], [PACKS_FILE, 2025885, 3525886, false], [PACKS_FILE, 14500000, 16000000, true], [PACKS_FILE, 14500000, 16000001, false],
+  [PACKS_FILE, 7900000, 9400000, true], [PACKS_FILE, 7900000, 9400001, false],
+  [PACKS_FILE, 15900000, 16000000, true], [PACKS_FILE, 15900000, 16000001, false], [PACKS_FILE, 16100000, 16100000, true], [PACKS_FILE, 16100000, 16100001, false],
   [PACKS_FILE, null, 1500000, true], [PACKS_FILE, null, 1500001, false],
 ]) {
   const r = compare(base === null ? {} : { [b]: base }, after === null ? {} : { [b]: after });
   assert.equal(r.ok, ok, b + " " + base + " -> " + after);
-  if (!ok) assert.match(r.problems.join("; "), b === AREA ? /^\S+: growth \+\d+ exceeds \d+ bytes \(a pack area's module: at most 1,000,000 B in all\)$/ : /^\S+: growth \+\d+ exceeds \d+ bytes \(the packs' file: 1,500,000 B in a change, 8,000,000 B in all\)$/);
+  if (!ok) assert.match(r.problems.join("; "), b === AREA ? /^\S+: growth \+\d+ exceeds \d+ bytes \(a pack area's module: at most 1,000,000 B in all\)$/ : /^\S+: growth \+\d+ exceeds \d+ bytes \(the packs' file: 1,500,000 B in a change, 16,000,000 B in all\)$/);
 }
 assert.deepEqual([limitOf(AREA, 0), limitOf(AREA, 575140), limitOf(AREA, 1200000)], [1000000, 424860, 0]);
-assert.deepEqual([limitOf(PACKS_FILE, 0), limitOf(PACKS_FILE, 7000000), limitOf(PACKS_FILE, 9000000)], [1500000, 1000000, 0]);
+assert.deepEqual([limitOf(PACKS_FILE, 0), limitOf(PACKS_FILE, 15000000), limitOf(PACKS_FILE, 17000000)], [1500000, 1000000, 0]);
 // (the packs' other files, their index and their Python, and names that only look like these keep the code backstop)
 for (const b of ["engine/lib/algos/index", "engine/lib/algos/_packs/scattered_rbf.py", "engine/lib/algos/x/y.wasm", "engine/scattered.wasm", "cli/sagebrush-algos.bin.gz"]) {
   assert.equal(isPackModule(b), false, b);

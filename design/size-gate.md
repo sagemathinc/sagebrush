@@ -101,13 +101,14 @@ row is new, from a base of zero:
 | row | limit |
 |---|---|
 | `engine/lib/algos/<area>.wasm` | 1,000,000 bytes in all, so a change may add what is left to that |
-| `cli/sagebrush-algos.bin` | 1,500,000 bytes a change, and 8,000,000 in all |
+| `cli/sagebrush-algos.bin` | 1,500,000 bytes a change, and 16,000,000 in all |
 
 An area's module is fetched at the first call into it, so what a person waits
 for is its whole size. The second file holds all the modules for the
-command-line program and grows with each group of packs; near 8,000,000 bytes
-it needs a decision on how the program gets them. The exact boundary passes. A
-pack's Python files keep the rule at the top of this page.
+command-line program and grows with each group of packs. The limit in all was
+8,000,000 bytes until Dec 30, 2026. The file leaves the programs for computers
+once the packs run natively there. The exact boundary passes. A pack's Python
+files keep the rule at the top of this page.
 
 ### Track pulls
 
