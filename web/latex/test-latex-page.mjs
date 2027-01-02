@@ -752,7 +752,8 @@ try {
         await ev(`(() => { window.__asks = []; window.confirm = (m) => { window.__asks.push({ m, ro: document.querySelector(".tex-src")?.readOnly }); return false; };
           window.__failP = new Promise((_, rej) => (window.__failNow = () => rej(new Error("test: the write failed")))); window.__failP.catch(() => {});
           window.__sbTexSaveWrite = () => window.__failP;
-          if (${lost}) { window.__lsSet = localStorage.setItem; localStorage.setItem = function (k, v) { if (String(k).startsWith("sb-tex-draft:")) throw new Error("test: storage full"); return window.__lsSet.call(localStorage, k, v); }; }
+          if (${lost}) { window.__lsSet = localStorage.setItem; localStorage.setItem = function (k, v) { if (String(k).startsWith("sb-tex-draft:")) throw new Error("test: storage full"); return window.__lsSet.call(localStorage, k, v); };
+            const T = IDBDatabase.prototype.transaction; window.__idbSet = T; IDBDatabase.prototype.transaction = function (s, m, ...a) { if (m === "readwrite" && this.name === "sagebrush-tex-drafts") throw new Error("test: storage full"); return T.call(this, s, m, ...a); }; }
           const t = document.querySelector(".tex-src"); t.value += ${JSON.stringify(mark + "\n")}; t.dispatchEvent(new Event("input")); return true; })()`);
         await sleep(1200);
         await ev(`(window.__sbTex({ path: "/sw/b.tex", fid: ${JSON.stringify(fb)} }), true)`); await sleep(100);
@@ -761,7 +762,7 @@ try {
         await ev(`(window.__failNow(), true)`);
         await until(`window.__asks.length >= 1`, 10000); await sleep(800);
         const r = await ev(`({ asks: window.__asks.map((a) => ({ lost: /couldn't keep a copy/.test(a.m), ro: a.ro })), ro: document.querySelector(".tex-src")?.readOnly, url: new URLSearchParams(location.search).get("tex"), at: history.state && history.state.sbTex, src: document.querySelector(".tex-src")?.value.slice(-60), saw: window.__sawX })`);
-        await ev(`(() => { if (window.__lsSet) { localStorage.setItem = window.__lsSet; delete window.__lsSet; } window.__obsB?.disconnect(); return true; })()`);
+        await ev(`(() => { if (window.__lsSet) { localStorage.setItem = window.__lsSet; IDBDatabase.prototype.transaction = window.__idbSet; delete window.__lsSet; delete window.__idbSet; } window.__obsB?.disconnect(); return true; })()`);
         await writesWork();
         await ev(`(() => { window.confirm = () => { window.__asked++; return window.__answer; }; const t = document.querySelector(".tex-src"); t.dispatchEvent(new Event("input")); return true; })()`); await saveStateIs(/^Saved/);
         check(frozen && r.asks.length === 1 && r.asks[0].ro === true && r.asks[0].lost === lost && r.ro === false && r.url === fa && r.at === 0 && r.src.includes(mark) && !r.saw,

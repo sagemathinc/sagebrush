@@ -742,17 +742,17 @@ for (const edited of [false, true]) {
 // ---- drafts.ts's two stores together: a storage of `cap` characters, and a database whose transactions end one after another
 globalThis.IDBKeyRange ??= { bound: (a, b) => ({ a, b }) };
 function fakeDb() {
-  const rows = new Map(), key = (k) => JSON.stringify(k), D = { rows, stuck: false, get drafts() { return [...rows.values()].filter((x) => x.text !== undefined); } };
+  const rows = new Map(), key = (k) => JSON.stringify(k), D = { rows, n: 0, stopAt: 0, stuck: false, get drafts() { return [...rows.values()].filter((x) => x.text !== undefined); } };
   let last = Promise.resolve();
   const transaction = () => {
-    const t = { error: null }, todo = [];
+    const t = { error: null }, todo = [], i = ++D.n; // (the `stopAt`th is stopped)
     const ask = (f) => { const q = {}; todo.push(() => { q.result = f(); q.onsuccess?.(); }); return q; };
     t.objectStore = () => ({
       openCursor: () => { const l = [...rows.values()], q = {}; let i = 0; const next = () => todo.push(() => { q.result = i < l.length ? { value: structuredClone(l[i++]), continue: next } : null; q.onsuccess?.(); }); next(); return q; },
       get: (k) => ask(() => structuredClone(rows.get(key(k)))), getAll: (r) => ask(() => [...rows.values()].filter((x) => x.fid === r.a[0]).map((x) => structuredClone(x))),
       put: (v) => ask(() => void rows.set(key([v.fid, v.writerId]), structuredClone(v))), delete: (k) => ask(() => void rows.delete(key(k))),
     });
-    last = last.then(async () => { await tick(); if (D.stuck) await new Promise(() => {}); await D.hold; if (D.abort) return t.onabort?.(); while (todo.length) todo.shift()(); t.oncomplete?.(); });
+    last = last.then(async () => { await tick(); if (D.stuck) await new Promise(() => {}); await D.hold; if (D.abort || i === D.stopAt) return t.onabort?.(); while (todo.length) todo.shift()(); t.oncomplete?.(); });
     return t;
   };
   D.open = () => { const q = { result: { transaction, close() {} } }; queueMicrotask(() => q.onsuccess?.()); return q; };
@@ -863,6 +863,39 @@ for (const [name, as] of [["", (s) => s], ["-own-file", (s) => draftsAlsoOf(s, "
   t.q = []; a.saver.disposed = true;
   const names = await notSaved(f, ls, db2), c = editor(f, as(browserDrafts(ls, db2)), t), r = await c.saver.recover(f.text); t.fire(); await settle();
   check("undone-no-room-page-" + end + name, st === "saving" && waits && (end === "left" || (after === "failed" && left === false)) && r.recovered === 1 && c.stale === 1 && f.writes === 0 && f.text === "A" && names === "/a.tex ask", { st, waits, after, left, r, stale: c.stale, writes: f.writes, names });
+}
+// (saved, and the page left: nothing of it stays, no note either. Left before the database had let go: the next opening sees to that)
+{
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t);
+  a.type("B"); await settle(); t.fire(); await settle(); await settle(); const saved = ls.length; db.stuck = true;
+  void a.saver.flush(); void a.saver.flush(); await settle(); a.saver.disposed = true;
+  check("left-saved-no-note", f.text === "B" && saved === 0 && ls.length === 0, { f: f.text, saved, ls: ls.length });
+  const g = fakeFile("A"), db2 = fakeDb(), b = editor(g, browserDrafts(ls, db2), t);
+  b.type("C"); await settle(); t.fire(); await tick(); db2.stuck = true; await settle(); b.saver.disposed = true; const note = ls.length, db3 = later(db2);
+  const e = editor(g, browserDrafts(ls, db3), t), r = await e.saver.recover(g.text); await settle();
+  check("left-over-note-cleared-at-the-next-opening", g.text === "C" && note === 1 && r.recovered === 0 && ls.length === 0 && db3.drafts.length === 0, { g: g.text, note, r, ls: ls.length, rows: db3.drafts.length });
+}
+// (…and a text turned down just as another tab clears such a note, which read it unmarked: it stays, to be asked about)
+for (const room of [true, false]) {
+  const ls = storage(Infinity), db = fakeDb(), W = "a".repeat(32), k = LS_PREFIX + "F:" + W, rec = { fid: "F", writerId: W, gen: 1, path: "/a.tex", baseRev: 1, text: "B".repeat(160), t: 5 };
+  const one = browserDrafts(ls, db); one.put(rec); await settle(); ls.setItem(k, JSON.stringify({ over: 1 })); if (!room) ls.cap = ls.used?.() ?? k.length + 10;
+  let go; db.hold = new Promise((ok) => (go = ok)); const read = browserDrafts(ls, db).all("F"); await settle();
+  const put = one.put({ ...rec, t: 0, down: 1 }); go(); db.hold = null; await put; await read; await settle(); await settle();
+  const l = await browserDrafts(ls, db).all("F"), again = await browserDrafts(ls, db).all("F"); await settle();
+  check("turned-down-as-a-note-is-cleared" + (room ? "" : "-no-room"), [l, again].every((x) => x.length === 1 && x[0].text === rec.text && x[0].down) && (await browserDrafts(ls, db).all("F")).length === 1, { l: l.length, again: again.length, ls: ls.length });
+}
+// (…the same with editors: the text found in one tab is undone there, no version to be had, as another tab opens the file; the
+//  removal before that hadn't come through)
+for (const reader of [false, true]) {
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t), B = "B".repeat(160);
+  a.type(B); await settle(); a.saver.disposed = true; t.q = []; let used = 0; for (let i = 0; i < ls.length; i++) used += ls.key(i).length + ls.getItem(ls.key(i)).length; ls.cap = used;
+  // (its writes: the draft; the read on opening, the new draft, the old one's removal)
+  db.stopAt = 4; const b = editor(f, browserDrafts(ls, db), t), first = await b.saver.recover(f.text); await settle();
+  f.keepFail = new Error("full"); let go; db.hold = new Promise((ok) => (go = ok));
+  const c = editor(f, browserDrafts(ls, db), t), opening = reader ? c.saver.recover(f.text) : null; await settle();
+  b.type("A"); go(); db.hold = null; await opening; await settle(); const ok = await b.saver.settle(); await settle();
+  const d = editor(f, browserDrafts(ls, db), t), again = await d.saver.recover(f.text); await settle();
+  check("turned-down-as-another-tab-opens" + (reader ? "" : "-alone"), first.recovered === 1 && ok && again.recovered === 1 && d.stale === 1 && d.text === B && f.writes === 0, { first, ok, again, bar: d.stale, writes: f.writes });
 }
 // (typed fast: the database has the last text, and after the save neither store has any)
 {

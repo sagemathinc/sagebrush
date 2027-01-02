@@ -86,9 +86,10 @@ export function browserDrafts(ls: Storage = localStorage, idb: IDBFactory = inde
     try { ls.setItem(k, note); return true; } catch { return false; }
   };
   const overs = IDBKeyRangeOf(OVER);
-  const dropIdb = (fid: string, w: string, upTo: number) => tx<void>("readwrite", (st) => {
+  // (`marked`: one turned down at that very gen stays)
+  const dropIdb = (fid: string, w: string, upTo: number, marked = false) => tx<void>("readwrite", (st) => {
     const g = st.get([fid, w]), o = st.getAll(overs());
-    g.onsuccess = () => { const r = g.result as Draft | undefined; if (r && !(r.gen > upTo)) st.delete([fid, w]); };
+    g.onsuccess = () => { const r = g.result as Draft | undefined; if (r && !(r.gen > upTo) && !(marked && r.down && r.gen === upTo)) st.delete([fid, w]); };
     o.onsuccess = () => {
       const me = fid + ":" + w, l = o.result as Over[], now = Date.now();
       if (!l.some((x) => x.writerId === me && x.gen >= upTo)) st.put({ fid: OVER, writerId: me, gen: upTo, t: now } satisfies Over);
@@ -98,6 +99,9 @@ export function browserDrafts(ls: Storage = localStorage, idb: IDBFactory = inde
   // (removals that only the database will know of: there was no room for the note)
   const ending = new Map<string, Promise<void>>();
   const newer = (d: Draft, v: Draft | null | undefined) => !!d.down && !!v && v.gen > d.gen;
+  // (up to where each writer's are known to be gone from both stores, none put since: said to be over again, as a page does each time
+  //  it's left, they need no note, which a page that ends right then couldn't take back)
+  const clear = new Map<string, number>(), puts = new Map<string, number>();
   // (each draft's next text for the database, and its write under way)
   const next = new Map<string, Draft>(), storing = new Map<string, Promise<void>>();
   const store = (k: string, d: Draft): Promise<void> => {
@@ -116,9 +120,22 @@ export function browserDrafts(ls: Storage = localStorage, idb: IDBFactory = inde
     storing.set(k, p);
     return p;
   };
+  const drop = async (fid: string, w: string, upTo: number) => {
+    const k = lsKey(fid, w), n = next.get(k);
+    if ((clear.get(k) ?? 0) >= upTo) return;
+    if (n && n.gen <= upTo) next.delete(k);
+    const noted = endLs(k, upTo);
+    // (after the write under way: the database takes them in their order)
+    const at = puts.get(k), gone = () => { if (overUpTo(ls, fid, w)) dropLs(k, upTo); if (puts.get(k) === at) clear.set(k, upTo); };
+    const p = dropIdb(fid, w, upTo).then(gone, (e) => open().then(() => { throw e; }, gone)); // (no database: nothing is in it)
+    if (!noted) { ending.set(k, p); const end = () => { if (ending.get(k) === p) ending.delete(k); }; p.then(end, end); }
+    await p.catch(() => {});
+  };
   return {
+    drop,
     put(d) {
       const k = lsKey(d.fid, d.writerId);
+      clear.delete(k); puts.set(k, (puts.get(k) ?? 0) + 1);
       if (d.text.length <= LS_CHARS) {
         const was = ls.getItem(k);
         if (d.down && was !== null && genOf(was) > d.gen) return true;
@@ -132,16 +149,6 @@ export function browserDrafts(ls: Storage = localStorage, idb: IDBFactory = inde
       }
       // (the smaller draft it replaces, in localStorage, goes once this one is durable)
       return store(k, d).then(() => dropLs(k, d.gen - 1));
-    },
-    async drop(fid, w, upTo) {
-      const k = lsKey(fid, w), n = next.get(k);
-      if (n && n.gen <= upTo) next.delete(k);
-      const noted = endLs(k, upTo);
-      // (after the write under way: the database takes them in their order)
-      const gone = () => { if (overUpTo(ls, fid, w)) dropLs(k, upTo); };
-      const p = dropIdb(fid, w, upTo).then(gone, (e) => open().then(() => { throw e; }, gone)); // (no database: nothing is in it)
-      if (!noted) { ending.set(k, p); const end = () => { if (ending.get(k) === p) ending.delete(k); }; p.then(end, end); }
-      await p.catch(() => {});
     },
     ending: (fid, w) => ending.get(lsKey(fid, w)) ?? null,
     async all(fid) {
@@ -160,9 +167,15 @@ export function browserDrafts(ls: Storage = localStorage, idb: IDBFactory = inde
         o.onsuccess = () => { for (const x of o.result as Over[]) over.set(x.writerId, x.gen); };
         const q = st.getAll(IDBKeyRange.bound([fid, ""], [fid, "￿"]));
         q.onsuccess = () => ret((q.result as unknown[]).map((v) => draftOf(v, fid)).filter((d): d is Draft => !!d));
-      }).catch(() => [] as Draft[]);
+      }).catch(() => null);
       look();
-      return found(out, rows, (d) => Math.max(overUpTo(ls, fid, d.writerId), over.get(fid + ":" + d.writerId) ?? 0));
+      // (a note of a page that ended before the database had let go: done now. One turned down at that gen meanwhile, in another tab
+      //  say, stays: looked at as it's done, and in localStorage only the note goes)
+      if (rows) for (const k of Array.from({ length: ls.length }, (_, i) => ls.key(i) ?? "")) if (k.startsWith(LS_PREFIX + fid + ":")) {
+        const w = k.slice(k.lastIndexOf(":") + 1), o = overUpTo(ls, fid, w);
+        if (o) void dropIdb(fid, w, o, true).then(() => { if (overUpTo(ls, fid, w)) dropLs(k, o); }, () => {});
+      }
+      return found(out, rows ?? [], (d) => Math.max(overUpTo(ls, fid, d.writerId), over.get(fid + ":" + d.writerId) ?? 0));
     },
   };
 }
