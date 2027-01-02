@@ -4,7 +4,7 @@
 // a page on plain http, a notebook's cell undone or made Markdown while its save is on its way, an earlier text dropped or
 // typed on from. In headless Chrome on the built pages, and the keeper itself with stores of its own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back-more.mjs
-// (ONLY=saved,stay,over,moving,still,name,along,gone,asked,again,random,full,bom,ends,plain,cells,drop,away,old,units: some of them)
+// (ONLY=saved,stay,over,moving,still,name,along,gone,asked,again,random,full,bom,ends,plain,cells,drop,away,elsewhere,old,units: some of them)
 import { check } from "../../host/test/kit.mjs";
 import { sleep, J, B, origin, plainOrigin, W, KEPT, seen, row, FIELD, TEXT, EDIT, PANE, A, read, write, kept, until, open, typeIn2, HOW, go, end } from "./typed-back-kit.mjs";
 import { backIn, keepCells } from "./cells-kept.ts";
@@ -735,6 +735,154 @@ try {
     const back = await seen(P, `${HERE}.join() === "abc typed,second"`, 20_000), saved = await until(async () => J(await cellsOf(f)) === J([["code", "abc typed"], ["code", "second"]]));
     ok(said && away && J(before) === J([["code", "abc"], ["code", "second"]]) && back && saved && (await copies()) === 0 && (await until(async () => !(await keptNb(ref)).length)), "a notebook put away that could be neither saved nor kept in a copy: it says so, and what was typed is in it again when it's opened, saved, and kept no longer", { said, away, before, back, saved, here: await P.ev(HERE), now: await cellsOf(f), copies: await copies(), kept: await keptNb(ref), notice: await P.ev(`document.querySelector("#kept-said")?.innerText ?? ""`) });
     await close(P);
+  }
+
+  // ---- beside a chat: a notebook that another tab moves away or deletes while it's typed in. What wasn't saved is said, leaving asks, and
+  //      the next page has it as a notebook of its own, beside where it was; the notebook it came from, and the one it was copied to, are as they were
+  if (on("elsewhere")) {
+    const T = `[...(${PANE})?.querySelectorAll(".cell textarea") ?? []]`, L = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser")`, BAR = `(document.querySelector("#artifacts")?.innerText ?? "")`;
+    const mine = (f) => A.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path).filter((p) => p.startsWith(${J(f.replace(".ipynb", " (your changes"))})).sort())`);
+    const asks = (P) => P.ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`);
+    const shownIn = async (f) => { const P = await B.tab(); await P.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); await open(P, f, false); await P.until(`${T}.map((t) => t.value).join() === "abc,second"`, 40_000); await sleep(1500); return P; };
+    const typeAt = async (P, text) => { await P.send("Page.bringToFront"); await P.ev(`(() => { const t = ${T}[0]; t.focus(); t.setSelectionRange(3, 3); return true; })()`); await P.send("Input.insertText", { text }); };
+    // (as a move to another place: the same cells under another name, and the notebook in the Trash; `gone`: out of it too)
+    const away = (f, to, gone = false) => A.ev(`(async () => { const r = await ${L}.read(${J(f)}); ${to ? `await ${L}.create(${J(to)}, r.bytes);` : ""} await ${L}.trash(${J(f)}, { sha256: r.sha256 }); ${gone ? `await ${W}.emptyTrash();` : ""} return true; })()`);
+    const loaded = async (P) => { await HOW["a reload"](P); await P.until(`!!window.__pageFiles?.w`, 30_000); return P; };
+    const WAS = J([["code", "abc"], ["code", "second"]]), NOW = J([["code", "abc zqzq"], ["code", "second"]]);
+    // (moved; deleted; reloaded in the middle of a word, before this page has heard of it)
+    for (const how of ["moved", "deleted", "loaded again at once"]) {
+      const [f, ref] = await makeNb(), to = how === "deleted" ? "" : `/to${n}.ipynb`, P = await shownIn(f);
+      await typeAt(P, how === "loaded again at once" ? " zq" : " zqzq");
+      await away(f, to);
+      let bar = "", asked1 = null;
+      if (how !== "loaded again at once") { await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000); bar = await P.ev(`${BAR}.match(/This notebook[^\\n]*/)?.[0] ?? ""`); asked1 = await asks(P); }
+      await loaded(P);
+      // (loaded again at once: its last save may still land, in the notebook as the Trash has it)
+      const trash = () => A.ev(`${W}.list("/Trash", { recursive: true }).then(async (l) => { const e = l.find((e) => e.ref === ${J(ref)}); return e ? (await ${W}.contents(e)).cells[0].code : null; })`), late = async () => how === "loaded again at once" && (await trash()) === "abc zq";
+      const made = await until(async () => (await mine(f)).length === 1 || await late(), 20_000), at = (await mine(f))[0], said = await P.ev(`document.querySelector("#kept-said")?.innerText ?? ""`);
+      const want = how === "loaded again at once" ? J([["code", "abc zq"], ["code", "second"]]) : NOW;
+      await loaded(P); await sleep(4000);
+      const d = { bar, asked1, made, said, now: at && await cellsOf(at), to: to && await cellsOf(to), again: await mine(f), kept: await keptNb(ref), trash: await trash() };
+      if (d.trash === "abc zq" && how === "loaded again at once") ok(made && J(d.to) === WAS && !d.again.length && !d.kept.length, `a notebook moved in another tab, this page loaded again at once, as it's typed in: its last save landed in it, in the Trash`, d);
+      else ok(made && J(d.now) === want && (!to || J(d.to) === WAS) && d.again.length === 1 && !d.kept.length && /wasn't saved before it was moved or deleted/.test(said) && (how === "loaded again at once" || (asked1 && !/the same cells/.test(bar) && (!to || /not what you typed after that/.test(bar)))), `a notebook ${how === "loaded again at once" ? "moved in another tab, this page loaded again at once," : `${how} in another tab`} as it's typed in: what wasn't saved is said, and is a notebook of its own after a reload, once`, d);
+      await close(P);
+    }
+    // (nothing typed: the same cells, and nothing to ask or keep)
+    {
+      const [f] = await makeNb(), to = `/to${n}.ipynb`, P = await shownIn(f);
+      await away(f, to);
+      const same = await seen(P, `/has the same cells/.test(${BAR})`, 15_000), ask = await asks(P);
+      await loaded(P); await sleep(4000);
+      ok(same && !ask && !(await mine(f)).length, "…with nothing typed: the other one has the same cells, leaving doesn't ask, and no notebook is made", { same, ask, made: await mine(f) });
+      await close(P);
+    }
+    // (Save as a copy…: in the copy, and nothing more to ask or to make)
+    {
+      const [f, ref] = await makeNb(), P = await shownIn(f);
+      await typeAt(P, " zqzq"); await away(f, "");
+      const B1 = `[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Save as a copy…")`;
+      await P.until(`!!${B1}`, 15_000); await P.ev(`(${B1}.click(), 1)`);
+      const copy = f.replace(".ipynb", " (copy).ipynb"), saved = await until(async () => J(await cellsOf(copy)) === NOW), ask = await asks(P);
+      await loaded(P); await sleep(4000);
+      ok(saved && !ask && !(await mine(f)).length && !(await keptNb(ref)).length, "…saved as a copy: it's there, leaving doesn't ask, and no second one is made", { saved, ask, made: await mine(f), kept: await keptNb(ref) });
+      await close(P);
+    }
+    // (out of the Trash too: what was typed is all there is)
+    {
+      const [f] = await makeNb(), P = await shownIn(f);
+      await typeAt(P, " zqzq"); await away(f, "", true); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000);
+      await loaded(P); await until(async () => (await mine(f)).length === 1, 20_000);
+      const now = (await mine(f)).length === 1 && await cellsOf((await mine(f))[0]);
+      ok(J(now) === J([["code", "abc zqzq"]]), "…deleted for good: the cell that was typed in", { now });
+      await close(P);
+    }
+    // (in a folder, and the folder deleted: in the folder while it's there, else at the top)
+    for (const all of [false, true]) {
+      const d = `/dir${++n}`, f = `${d}/k.ipynb`;
+      await A.ev(`${W}.create(${J(f)}, { content: { name: "k", mode: "python", cells: [{ id: "c1", code: "abc" }, { id: "c2", code: "second" }] } }).then(() => true)`);
+      const P = await B.tab(); await P.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+      await go(P, "/agents/?ui=next&home", `!!window.__pageFiles?.w`); await P.until(`!!${row(d)}`, 15_000); await P.ev(`(${row(d)}.click(), 1)`); await P.until(`!!${row(f)}`, 15_000); await P.ev(`(${row(f)}.click(), 1)`);
+      await P.until(`${T}.map((t) => t.value).join() === "abc,second"`, 40_000); await sleep(1500);
+      await typeAt(P, " zqzq"); await A.ev(`${W}.remove(${J(all ? d : f)}).then(() => true)`); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000);
+      const at = `${all ? "" : d}/k (your changes, not saved there).ipynb`;
+      await loaded(P); const made = await until(async () => J(await cellsOf(at)) === NOW, 20_000);
+      ok(made, `…in a folder, ${all ? "the folder deleted: it's at the top" : "deleted from it: it's in that folder"}`, { at, files: await A.ev(`${W}.list("/", { recursive: true }).then((l) => l.map((e) => e.path).filter((p) => p.includes("/k (")))`) });
+      await close(P);
+    }
+    // (two tabs with words of their own; the one still open keeps its own till it's left)
+    {
+      const [f, ref] = await makeNb(), P = await shownIn(f), Q = await shownIn(f);
+      await typeAt(P, " one"); await A.ev("1"); await typeAt(Q, " two"); await away(f, "");
+      for (const X of [P, Q]) await seen(X, `/isn't saved anymore/.test(${BAR})`, 15_000);
+      const both = [await P.ev(`${T}[0]?.value`), await Q.ev(`${T}[0]?.value`)];
+      await loaded(P); await until(async () => (await mine(f)).length === 1, 20_000); await sleep(1500);
+      const first = (await mine(f)).length;
+      await loaded(Q); await until(async () => (await mine(f)).length === 2, 20_000);
+      const texts = []; for (const x of await mine(f)) texts.push((await cellsOf(x))[0][1]);
+      ok(first === 1 && J(texts.sort()) === J([...both].sort()) && both[0] !== both[1] && !(await keptNb(ref)).length, "…typed in by two tabs: a notebook of each one's words, the second's once it's left", { first, both, texts, kept: await keptNb(ref) });
+      await close(P, Q);
+    }
+    // (it can't be stored: kept, and made by the next page that can)
+    {
+      const [f, ref] = await makeNb(), P = await shownIn(f);
+      await typeAt(P, " zqzq"); await away(f, ""); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000); await until(async () => (await keptNb(ref)).length === 1);
+      const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const put = IDBObjectStore.prototype.put, add = IDBObjectStore.prototype.add; for (const [k, own] of [["put", put], ["add", add]]) IDBObjectStore.prototype[k] = function (v, ...a) { if (JSON.stringify(v ?? null)?.includes("abc zqzq")) { window.__refused = 1; throw new DOMException("full", "QuotaExceededError"); } return own.call(this, v, ...a); }; })()` });
+      await loaded(P); const refused = await seen(P, "window.__refused === 1", 20_000); await sleep(1500);
+      const none = (await mine(f)).length, still = (await keptNb(ref)).length, said = await P.ev(`document.querySelector("#kept-said")?.innerText ?? ""`);
+      await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      await loaded(P); const made = await until(async () => (await mine(f)).length === 1, 20_000);
+      ok(refused && !none && still === 1 && said.includes(`What you typed in ${f.slice(1)} isn't in your files yet`) && /This browser still keeps it/.test(said) && made && J(await cellsOf((await mine(f))[0])) === NOW && (await until(async () => !(await keptNb(ref)).length)), "…there's no room to store it: that's said, it stays kept, and the next page makes it", { refused, none, still, said, made, kept: await keptNb(ref) });
+      await close(P);
+    }
+    // (the name taken already, two pages opened at once, and three reloads: one notebook, with a number, and that name said)
+    {
+      const [f, ref] = await makeNb(), P = await shownIn(f), name = f.replace(".ipynb", " (your changes, not saved there)");
+      await A.ev(`${W}.create(${J(`${name}.ipynb`)}, { content: { name: "x", mode: "python", cells: [{ id: "c1", code: "there before" }] } }).then(() => true)`);
+      await typeAt(P, " zqzq"); await away(f, ""); await P.until(`/isn't saved anymore/.test(${BAR})`, 15_000); await until(async () => (await keptNb(ref)).length === 1);
+      const Q = await B.tab(), R = await B.tab();
+      await Promise.all([loaded(P), ...[Q, R].map((X) => go(X, "/agents/?ui=next&home", `!!window.__pageFiles?.w`))]);
+      await until(async () => (await mine(f)).length > 1, 20_000); await sleep(2000);
+      const said = (await Promise.all([P, Q, R].map((X) => X.ev(`document.querySelector("#kept-said")?.innerText ?? ""`)))).filter(Boolean);
+      for (let i = 0; i < 3; i++) { await loaded(P); await sleep(2500); }
+      const all = await mine(f), d = { all, said, kept: await keptNb(ref), first: await cellsOf(`${name}.ipynb`), its: await cellsOf(`${name} (2).ipynb`) };
+      ok(J(all) === J([`${name} (2).ipynb`, `${name}.ipynb`]) && J(d.its) === NOW && d.first[0][1] === "there before" && said.length === 1 && said[0].includes(`${name.slice(1)} (2)"`) && !d.kept.length, "…three pages opened at once, then three reloads, and its name taken before: one notebook, with a number, and that name is said", d);
+      await close(P, Q, R);
+    }
+    // (kept text that doesn't say that it's of these files: nothing is made of it, and it stays kept)
+    {
+      const [f, ref] = await makeNb(), P = await B.tab();
+      await A.ev(`(localStorage.setItem(${J(KEPT)} + JSON.stringify(["browser", ${J(`notebook:${ref}`)}, "before"]), JSON.stringify({ text: ${J(J({ cells: [{ id: "c1", code: "from before" }], was: [{ id: "c1", code: "abc" }] }))}, name: ${J(f)}, base: null, as: "notebook", seen: { n: 0, who: "" }, at: Date.now() - 1000 })), true)`);
+      await away(f, ""); await go(P, "/agents/?ui=next&home", `!!window.__pageFiles?.w`); await sleep(5000);
+      const d = { made: await mine(f), kept: await keptNb(ref), said: await P.ev(`document.querySelector("#kept-said")?.innerText ?? ""`) };
+      ok(!d.made.length && d.kept.length === 1 && !d.said, "…kept before it was said whose files it's of: nothing is made of it, and it stays kept", d);
+      await close(P);
+    }
+    // (two accounts, one after the other: each one's own is made once these are its files, the other's neither made nor named, and still kept)
+    {
+      // (whose the files here are, and who is signed in; every page after it is loaded anew)
+      const owner = async (who) => {
+        await A.ev(`(async () => { const d = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+          await new Promise((ok, no) => { const t = d.transaction("meta", "readwrite"), m = t.objectStore("meta"); ${who ? `m.put({ account: ${J(who)}, vid: "v", at: 1, held: [] }, "myfiles-keys")` : `m.delete("myfiles-keys")`}; t.oncomplete = ok; t.onerror = () => no(t.error); }); d.close();
+          ${who ? `localStorage.setItem("sagebrush-signed-in", ${J(who)})` : `for (const k of ["sagebrush-signed-in", "sagebrush-myfiles-bound"]) localStorage.removeItem(k)`}; return true; })()`);
+        await go(A, "/agents/?ui=next&home", `!!window.__pageFiles?.w`);
+      };
+      const P = await B.tab(), got = [];
+      const its = []; for (const who of ["one", "two"]) {
+        const [f, ref] = await makeNb();
+        await A.ev(`(localStorage.setItem(${J(KEPT)} + JSON.stringify(["browser", ${J(`notebook:${ref}`)}, "gone${who}"]), JSON.stringify({ text: ${J(J({ cells: [{ id: "c1", code: `typed by ${who}` }], was: [{ id: "c1", code: "abc" }], file: f }))}, name: ${J(f)}, base: null, as: "notebook", of: ${J(who)}, at: Date.now() - 1000 })), true)`);
+        await away(f, ""); its.push([f, ref]);
+      }
+      for (const who of ["one", "two"]) {
+        await owner(who);
+        await go(P, "/agents/?ui=next&home", `!!window.__pageFiles?.w`);
+        const k = who === "one" ? 0 : 1, other = its[1 - k];
+        const made = await until(async () => (await mine(its[k][0])).length === 1, 20_000); await sleep(3000);
+        got.push({ who, made, text: made && (await cellsOf((await mine(its[k][0]))[0]))[0][1], others: (await mine(other[0])).length, kept: [(await keptNb(its[0][1])).length, (await keptNb(its[1][1])).length], named: await P.ev(`document.querySelector("#kept-said")?.innerText.includes(${J(other[0].slice(1))}) ?? false`) });
+      }
+      await close(P); await owner(null);
+      const [x, y] = got;
+      ok(x.made && x.text === "typed by one" && !x.others && J(x.kept) === "[0,1]" && !x.named && y.made && y.text === "typed by two" && y.others === 1 && J(y.kept) === "[0,0]" && !y.named, "…typed by two accounts in one browser: each one's own is made where these are its files, the other's neither made nor named, and kept for it", got);
+    }
   }
 
   // ---- on its own page: an earlier text typed on from is said to be that at once
