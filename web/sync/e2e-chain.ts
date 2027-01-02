@@ -196,8 +196,14 @@ export function e2eAccount(hash: string): string {
 export const FRESH_AUTH = "fresh_auth";
 /** The reason a browser that came in with a recovery code replaced since is refused a change (heldBack). */
 export const CODE_REPLACED = "code_replaced";
-/** The audience a deployment's chain is for. */
-export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "https://sagebrush.space");
+/** The name an account's key chain is signed for, one of the two that browsers and computers know (AUDIENCES): a deployment's
+ *  own, or the one it is set to (SYNC_CHAIN_SITE). Every entry has it, and a chain can't change it. */
+export function e2eAud(env: { SHARE_DEV?: string; SYNC_CHAIN_SITE?: string }): string {
+  const set = env.SYNC_CHAIN_SITE;
+  if (set === undefined) return env.SHARE_DEV === "1" ? E.AUDIENCES[1] : E.AUDIENCES[0];
+  if (!E.AUDIENCES.includes(set)) throw new Error("SYNC_CHAIN_SITE isn't a name that a key chain can have");
+  return set;
+}
 
 type Sql = { exec(q: string, ...b: unknown[]): { toArray(): unknown[] } };
 type Row = Record<string, ArrayBuffer | string | number | null>;

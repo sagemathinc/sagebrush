@@ -48,6 +48,9 @@ export interface SyncEnv {
   /** design/e2e-encryption.md PR 2c: "1" turns on the E2E key chain and the enrollment mailbox, and only where
    * SHARE_DEV is "1" (DEV); unset, off */
   SYNC_E2E?: string;
+  /** the name that key chains here are signed for, where it isn't the deployment's own (e2e-chain.ts e2eAud): a self-hosted
+   * site's that began its chains under the other one. Never changed once there is a chain. Unset everywhere else */
+  SYNC_CHAIN_SITE?: string;
   /** "1": an account whose plan stopped including sync has its synced data deleted at its deadline, by the account
    * object's alarm (lapsedDeletes()). Anything else, or unset: its clock runs and is shown, and deletes nothing */
   SYNC_LAPSED_DELETES?: string;
