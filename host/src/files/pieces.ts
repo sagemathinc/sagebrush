@@ -40,7 +40,7 @@ export class Pieces {
   /** The bytes of the save `name`, which is over with this, whether they are what the client meant or not. */
   take(conn: string, name: string, size: number, sha256: string): Uint8Array {
     const s = this.saves.get(conn);
-    if (s?.name !== name) throw refusal("parts", "this host has nothing of that save: send the whole file");
+    if (s?.name !== name) throw refusal("parts", "nothing of that save is here: send the whole file");
     this.drop(conn);
     if (s.have === size) {
       const all = Buffer.concat(s.parts, size);
