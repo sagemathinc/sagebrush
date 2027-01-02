@@ -657,13 +657,22 @@ export function createFiles(hooks: TreeHooks) {
       const names = [...(reveal ? [reveal] : []), ...[...pendingNew.values()].filter((pn) => pn.place === place && pn.dir === path).map((pn) => pn.entry.name),
         ...[...movingAway.keys()].filter((mk) => mk.startsWith(pre) && !mk.slice(pre.length).includes("/")).map((mk) => mk.slice(pre.length))];
       let r: Listing, has: (name: string) => boolean;
-      const first = p.io.listPage ? await p.io.listPage(path, { offset: 0, limit: PAGE, hidden: showHidden, find: names.slice(0, 50) }) : null;
+      const hidden = showHidden, first = p.io.listPage ? await p.io.listPage(path, { offset: 0, limit: PAGE, hidden, find: names.slice(0, 50) }) : null;
       if (late()) return true;
       if (first && !("full" in first) && first.total > first.entries.length) {
         // (a large folder: its first page now, the rest as it's scrolled to; the pages on screen now asked for again)
-        const pg: Pages = { total: first.total, version: first.version, hidden: showHidden, slots: new Array(first.total), asked: new Set([0]) };
+        const pg: Pages = { total: first.total, version: first.version, hidden, slots: new Array(first.total), asked: new Set([0]) };
         first.entries.forEach((e, i) => { pg.slots[first.offset + i] = e; });
-        r = { entries: first.entries.slice(), paged: pg };
+        // (listed before: with it the pages of what's selected, focused or open there, so that those rows stay)
+        const held = pagesHeld(key, first.total);
+        for (let j = 0; j < held.length; j += 4) await Promise.all(held.slice(j, j + 4).map(async (i) => {
+          const x = await p.io.listPage!(path, { offset: i * PAGE, limit: PAGE, hidden }).catch(() => null);
+          if (x && !("full" in x) && x.version === pg.version && x.total === pg.total) { pg.asked.add(i); x.entries.forEach((e, n) => { pg.slots[x.offset + n] = e; }); }
+        }));
+        if (late()) return true;
+        // (hidden files shown or hidden meanwhile: this is the other list)
+        if (hidden !== showHidden) return load(place, path, reveal, again);
+        r = { entries: pg.slots.filter((e): e is Entry => !!e), paged: pg };
         const found = first.found ?? {};
         has = (n) => n in found || r.entries.some((e) => e.name === n);
         const shownNow = pagesShown(key);
@@ -698,16 +707,23 @@ export function createFiles(hooks: TreeHooks) {
       const r = await io.listPage(path, { offset: i * PAGE, limit: PAGE, hidden: pg.hidden });
       const l = lists.get(key);
       if (!l || typeof l !== "object" || !("entries" in l) || l.paged !== pg) return;
-      if ("full" in r || r.version !== pg.version || r.total !== pg.total) { relist(place, path); return; }
+      if ("full" in r || r.version !== pg.version || r.total !== pg.total) { if (reach) reach.changed++; relist(place, path); return; }
       r.entries.forEach((e, j) => { pg.slots[r.offset + j] = e; });
       l.entries = pg.slots.filter((e): e is Entry => !!e);
       // (a row focused before its entry came: the entry focused)
       if (focusKey?.startsWith(key + "\u0001slot")) {
         const at = Number(focusKey.slice(key.length + 5)), e = pg.slots[at];
-        if (e) { const nk = k(place, joinPath(path, e.name)); if (selected.delete(focusKey)) selected.add(nk); if (anchorKey === focusKey) anchorKey = nk; focusKey = nk; }
+        if (e) { const nk = k(place, joinPath(path, e.name)); if (selected.delete(focusKey)) selected.add(nk); if (anchorKey === focusKey) anchorKey = nk; if (offKey === focusKey) offKey = nk; if (reach?.from === focusKey) reach.from = nk; if (reach?.to === focusKey) reach.to = nk; focusKey = nk; }
       }
       drawSoon();
-    } catch { pg.asked.delete(i); }
+    } catch { pg.asked.delete(i); if (reach) { reach.failed = true; drawSoon(); } }
+  }
+  /** The pages, of a folder listed by pages, that what's selected, focused or open in it is on; and, with another number
+   *  of files in it now, where those rows moved to if all that's new or gone comes before them. The first is always there. */
+  function pagesHeld(key: string, total: number): number[] {
+    const by = total - (pagedOf(key)?.total ?? total), at = new Set<number>();
+    for (const r of rows) if (r.at !== undefined && r.kind !== "slot" && k(r.place, parentOf(r.path)) === key && (selected.has(r.key) || r.key === focusKey || r.key === anchorKey || open.has(r.key))) for (const i of [r.at, r.at + by]) at.add(Math.floor(i / PAGE));
+    return [...at].filter((i) => i > 0 && i * PAGE < total);
   }
   // (listings the tree asks for by itself (a host connecting, the page loading): one at a time, once the page has
   //  settled, so they never hold up what the person is doing, and one that
@@ -785,6 +801,8 @@ export function createFiles(hooks: TreeHooks) {
   let renamings = 0;
   /** how often the person has gone to a row, changed what's selected or asked for a rename (`placing`: the tree itself moves the focus) */
   let picks = 0, placing = false;
+  /** rows to be selected once the pages between them are here (selectTo); `changed`: how often the folder did meanwhile */
+  let reach: { from: string; to: string; since: number; changed: number; failed: boolean } | null = null;
   const within = (key: string, of: string) => key === of || key.startsWith(`${of}/`);
   const renamedKey = (r: Renaming, key: string) => { const of = within(key, r.own) ? r.own : within(key, r.was) ? r.was : null; return of === null ? key : r.now + key.slice(of.length); };
   /** Whether the focus is on `key`, or on what is being renamed to it. */
@@ -857,6 +875,11 @@ export function createFiles(hooks: TreeHooks) {
     }
     return true;
   }
+  /** Whether `key` may be on a page of its folder that isn't here. */
+  function unread(key: string): boolean {
+    const at = key.indexOf("\u0000"), l = lists.get(k(key.slice(0, at), parentOf(key.slice(at + 1))));
+    return !!l && typeof l === "object" && "entries" in l && !!l.paged && l.entries.length < l.paged.total;
+  }
   /** The rows changed: the focus and the selection on the same files, under their new names; what's gone from the tree
    *  no longer in them (what's selected is what's shown selected). */
   function followRows() {
@@ -867,9 +890,11 @@ export function createFiles(hooks: TreeHooks) {
     if (f.shut) { selected.clear(); if (some) selected.add(f.key!); else offKey = f.key; anchorKey = f.key; }
     else {
       // (some no longer listed as their place is offline: none of them stays selected, never a part of what was; said)
-      let away = "", at = true;
-      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) { if (another(was.get(key), rowOf(key))) { selected.delete(key); lose(key); if (key === f.key) at = false; } continue; } selected.delete(key); if (to.key && !to.shut) { selected.add(to.key); moveNoted(key, to.key); } else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) lose(key); } }
+      // (or as they may be on pages not read again: none either)
+      let away = "", at = true, part = false;
+      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) { if (another(was.get(key), rowOf(key))) { selected.delete(key); lose(key); if (key === f.key) at = false; } continue; } selected.delete(key); if (to.key && !to.shut) { selected.add(to.key); moveNoted(key, to.key); } else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) { if (unread(key)) part = true; else lose(key); } } }
       if (away && selected.size) { selected.clear(); offKey = f.key; hooks.toast(`Nothing is selected any more: ${away} is offline`, { ms: 4000 }); }
+      if (part) { chooseAnew(); offKey = f.key; hooks.toast("Nothing is selected any more: the folder changed", { ms: 4000 }); }
       // (the focused one isn't what was selected, others are: the focus goes to one of them, as when it's gone)
       if (!at && selected.size) f.key = null;
     }
@@ -1023,6 +1048,7 @@ export function createFiles(hooks: TreeHooks) {
       // (no action means the row that comes instead, but after a delete made here: the next Delete is about the next row)
       if (!others.length && g && !movingAway.has(g.key)) offKey = focusKey;
     }
+    goOn();
     // (a name to type: its row scrolled into view first; a row asked for, once it's there)
     const ed = editing ? rows.findIndex((r) => r.editing) : -1;
     if (ed >= 0) scrollToIndex(ed);
@@ -2071,12 +2097,31 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** the focused row, when it was just taken out of the selection and nothing else is in it: no action means it */
   let offKey: string | null = null;
-  /** The rows from the anchor to `key` selected, and only those. */
+  /** The rows from the anchor to `key` selected, and only those; `key` focused. With pages between that aren't here yet,
+   *  nothing is selected till all of them are (`reach`), and no key acts on a part. */
   function selectTo(key: string) {
-    const b = indexOfKey(key), a = indexOfKey(anchorKey);
-    if (a < 0) anchorKey = key;
+    if (indexOfKey(anchorKey) < 0) anchorKey = key;
     chooseAnew();
-    for (const x of rows.slice(Math.min(a < 0 ? b : a, b), Math.max(a, b) + 1)) if (x.kind !== "note" && x.kind !== "slot") choose(x.key);
+    const rs = between(anchorKey!, key), wait = rs.some((x) => x.kind === "slot");
+    if (!wait) for (const x of rs) if (x.kind !== "note") choose(x.key);
+    focusRow(key, true);
+    if (!wait) return;
+    offKey = key;
+    reach = { from: anchorKey!, to: key, since: picks, changed: 0, failed: false };
+    goOn();
+  }
+  const between = (x: string, y: string) => { const a = indexOfKey(x), b = indexOfKey(y); return a < 0 || b < 0 ? [] : rows.slice(Math.min(a, b), Math.max(a, b) + 1); };
+  /** The pages of `reach` asked for, a few at a time; once they're all here, its rows selected. */
+  function goOn() {
+    if (!reach) return;
+    if (reach.since !== picks) { reach = null; return; }
+    const rs = between(reach.from, reach.to), gaps = new Map<string, Row>();
+    for (const x of rs) if (x.kind === "slot") gaps.set(`${x.place}\u0000${x.path}\u0000${Math.floor(x.at! / PAGE)}`, x);
+    const live = [...gaps.values()].every((x) => placeOf(x.place)?.io.live());
+    if (!rs.length || focusKey !== reach.to || reach.failed || reach.changed > 5 || !live) { reach = null; offKey = focusKey; hooks.toast("Nothing is selected: not all the files in between could be read", { ms: 6000 }); return; }
+    if (gaps.size) { for (const x of [...gaps.values()].slice(0, 4)) void loadPage(x.place, x.path, Math.floor(x.at! / PAGE)); return; }
+    reach = null; offKey = null;
+    for (const x of rs) if (x.kind !== "note") choose(x.key);
   }
   function focusRow(key: string | null, extend = false, scroll = true) {
     if (!root || !key) return;
@@ -2140,7 +2185,7 @@ export function createFiles(hooks: TreeHooks) {
         } else { choose(r.key); anchorKey = r.key; focusRow(r.key, true); }
         return;
       }
-      if (e.shiftKey && anchorKey) { selectTo(r.key); focusRow(r.key, true); return; }
+      if (e.shiftKey && anchorKey) { selectTo(r.key); return; }
       focusRow(r.key);
       // (a file: a single click opens it in the preview tab; the click of a double click, nothing more: its dblclick
       //  keeps it)
@@ -2184,7 +2229,7 @@ export function createFiles(hooks: TreeHooks) {
       if (!r) return;
       const i = rows.indexOf(r);
       const mod = e.ctrlKey || e.metaKey;
-      const go = (j: number) => { const dir = j > i ? 1 : -1; j = Math.max(0, Math.min(rows.length - 1, j)); let n = j; while (rows[n] && rows[n].kind === "note") n += dir; if (!rows[n]) for (n = j; rows[n] && rows[n].kind === "note"; ) n -= dir; if (!rows[n] || n === i) return; if (e.shiftKey) { if (indexOfKey(anchorKey) < 0) anchorKey = r.key; selectTo(rows[n].key); } focusRow(rows[n].key, e.shiftKey); };
+      const go = (j: number) => { const dir = j > i ? 1 : -1; j = Math.max(0, Math.min(rows.length - 1, j)); let n = j; while (rows[n] && rows[n].kind === "note") n += dir; if (!rows[n]) for (n = j; rows[n] && rows[n].kind === "note"; ) n -= dir; if (!rows[n] || n === i) return; if (e.shiftKey) { if (indexOfKey(anchorKey) < 0) anchorKey = r.key; selectTo(rows[n].key); } else focusRow(rows[n].key); };
       // (a page: as many rows as the scroller shows)
       const pageRows = () => Math.max(1, Math.floor(scroller().clientHeight / rowH) - 1);
       if (e.key === "ArrowDown") { e.preventDefault(); go(i + 1); }
