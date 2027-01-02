@@ -77,8 +77,8 @@ await hostPage("agents-whom", { ms: 5 }, async (K) => {
   for (const [w, touch] of [[1280], [600], [390, true], [320, true]]) {
     await size(w, 800, 1, touch); await go(b); const at = `(() => { const r = document.querySelector("#agent-opts .om-line").getBoundingClientRect(); return Math.round(r.right); })()`, before = await ev(at);
     B.chats.send(b, { id: `m-slow-${w}`, text: "slow, please" }); await until(`!document.querySelector("#stop").hidden`, 8000); await sleep(200);
-    const x = await now(), r = await ev(at), word = await ev(`getComputedStyle(document.querySelector("#agent-opts"), "::before").content`), stop = await ev(`(() => { const s = document.querySelector("#stop").getBoundingClientRect(), n = document.querySelector("#send").getBoundingClientRect(); return s.top < n.bottom && s.bottom > n.top && s.width > 20; })()`);
-    ok(`WH-running-${w}`, stop && x.oneRow && x.before && x.inBox && r === before && /Queue|Steer|Send now/.test(word), `${w} px, a turn running: Stop, the way Send goes, the model and Send on one row, and the model hasn't moved`, { stop, before, r, word, x });
+    const x = await now(), r = await ev(at), word = await ev(`getComputedStyle(document.querySelector("#agent-opts"), "::before").content`), apart = await ev(`parseFloat(getComputedStyle(document.querySelector("#agent-opts"), "::before").paddingRight)`), stop = await ev(`(() => { const s = document.querySelector("#stop").getBoundingClientRect(), n = document.querySelector("#send").getBoundingClientRect(); return s.top < n.bottom && s.bottom > n.top && s.width > 20; })()`);
+    ok(`WH-running-${w}`, stop && x.oneRow && x.before && x.inBox && r === before && /Queue|Steer|Send now/.test(word) && apart >= 5, `${w} px, a turn running: Stop, the way Send goes, the model and Send on one row, and the model hasn't moved`, { stop, before, r, word, apart, x });
     await shot(`whom-running-${w}`); await until(`document.querySelector("#stop").hidden`, 15000);
   }
   if (process.env.SHOTS) {
