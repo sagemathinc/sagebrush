@@ -113,7 +113,8 @@ try {
     await P.ev(`(() => { window.bare = []; const look = () => { const s = [...document.querySelectorAll("#artifacts .saved")].find((x) => x.offsetParent)?.textContent ?? ""; if (/^Saved/.test(s) && !s.includes("(copy)")) window.bare.push(s); requestAnimationFrame(look); }; look(); return 1; })()`);
     await write(f, "theirs");
     const copy = f.replace(".py", " (copy).py"), beside = await until(async () => (await read(copy)) === "total = 2");
-    const told = await P.ev(`document.body.innerText.includes(${J(copy.slice(1))})`);
+    // (said as the page hears that the copy is stored, which may be after the other tab has read it; its name in Files doesn't count)
+    const told = await seen(P, `[...document.querySelectorAll("#artifacts .saved")].some((x) => x.offsetParent && x.textContent.startsWith(${J(`Saved in ${copy.slice(1)}: `)}))`);
     await P.ev(`(async () => { const back = window.__pageFiles.moving(${J(f)}); await back.held; await ${W}.rename(${J(f)}, ${J(to)}); back(${J(to)}); return 1; })()`);
     await sleep(500); await type(P, false, " on", true);
     const its = await until(async () => (await read(copy)) === "total = 2 on"), theirs = await read(to), head = await P.ev(`(${PANE})?.querySelector(".place-name")?.textContent ?? ""`), bare = await P.ev("[...new Set(window.bare)]");
