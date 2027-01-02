@@ -30,14 +30,18 @@ export function setHistoryOff(on: boolean) {
 const tell = () => { for (const f of [...onHistory]) f(); };
 /** What was opened and couldn't be kept, in words for the History tab; "": all of it is. (`whose`: counted on as the copy is
  *  let go of: what was said of one account's things isn't the next one's to read) */
-let trouble = "", unkept = "", whose = 0;
-export const historyTrouble = () => trouble || unkept;
+let trouble = "", whose = 0;
+/** …of the last one that isn't listed: its words, which it is, and whether they were given out. They stay until then, whatever
+ *  is listed meanwhile */
+let unkept = { text: "", key: "", said: false };
+const allKept = () => { unkept = { text: "", key: "", said: false }; };
+export const historyTrouble = () => { if (trouble) return trouble; if (unkept.text) unkept.said = true; return unkept.text; };
 const hist = () => globalNow()?.historyOf(browserName()) ?? null;
 export const historyNow = (): Seen[] | null => hist()?.all() ?? null;
 /** One thing taken out of it, on every device; null: all of it. Null, or why it wasn't. */
 export async function forget(to: string | null): Promise<string | null> {
   const h = hist(), why = h ? await (to === null ? h.clear() : h.remove(to)) : "nobody is signed in";
-  if (to === null && !why) unkept = "";
+  if (to === null && !why) allKept();
   return why;
 }
 
@@ -53,7 +57,8 @@ function look(was: Looked, key: string, thing: () => Thing | null): Looked {
   const t = thing(), h = hist();
   if (!t || !h) return was;
   const why = h.saw(t);
-  unkept = why ? `“${t.title ?? "Something you opened"}” isn't listed here: ${why}.` : "";
+  if (why) unkept = { text: `“${t.title ?? "Something you opened"}” isn't listed here: ${why}.`, key, said: false };
+  else if (unkept.said || unkept.key === key) allKept();
   write();
   tell();
   return { ...was, noted: true };
@@ -85,6 +90,6 @@ if (typeof window !== "undefined" && uiNext()) {
   setInterval(tick, EACH_MS);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") write(); });
   addEventListener("pagehide", write);
-  onProjects.add((p) => { if (!p) { whose++; trouble = unkept = ""; noted = 0; chat = { key: "", since: 0, noted: true }; file = { ...chat }; } tell(); });
+  onProjects.add((p) => { if (!p) { whose++; trouble = ""; allKept(); noted = 0; chat = { key: "", since: 0, noted: true }; file = { ...chat }; } tell(); });
   window.addEventListener("storage", (e) => { if (e.key === OFF || e.key === null) tell(); });
 }
