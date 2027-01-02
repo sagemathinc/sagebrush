@@ -255,6 +255,8 @@ try {
   // ---- a result in what's here of a chat opens in the live one
   await openHit("ocelot");
   ok("HP-here", (await seen(`window.__sbFind.state().current?.entry === "t2395"`)) && (await past()) === null && (await find()).y, "a result in a chat that's here is gone to in it");
+  // (the person goes up in it, until what's looked for below has come: find doesn't load a large chat)
+  for (let i = 0; i < 300 && !((await answers())[0] < 1290); i++) { await ev(`((l) => (l.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), l.scrollTop = 0, true))(document.querySelector("#log"))`); await sleep(150); }
 
   // ---- two tool calls of one turn with the same words: each result is its own; one that isn't shown
   const keys = [];
