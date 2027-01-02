@@ -201,16 +201,22 @@ await stage([A, A, A, PLAIN], async ({ ok, sleep, BYTES, h, db, store, browsers,
   await press(c, "Delete the copy", DLG);
   const row1 = async () => (await db.prepare("SELECT asked, goes, press, deleting FROM host_drives WHERE volume = ?1").bind(V1).all()).results[0];
   const asks = await has(c, "The copy is deleted after 7 days, and until then you can keep it.", DLG);
+  // (the dialog is drawn anew when what it shows has changed, and asks from the start then: each press is on the button that is there)
+  const sure = (P) => P.until(`(() => { const it = ${button(DLG, "Delete it")}; if (it) it.click(); else ${button(DLG, "Delete the copy")}?.click(); return !!it; })()`, 30000);
+  // (so here: the site's list has another size for the copy from now on)
+  await c.ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (!r.ok || !String(u?.url ?? u).endsWith("/api/drive/v1/hosts")) return r; const v = await r.json(); for (const x of v.hosts) if (x.host === ${J(H1.id)}) x.bytes = (x.bytes ?? 0) + 1000; return new Response(JSON.stringify(v), { status: 200, headers: r.headers }); }; return true; })()`);
   await press(c, "Delete it", DLG);
   ok((await has(c, "This browser was added", DLG)) && (await row1())?.goes === null, "this browser came in by the recovery code just now: it can't delete the copy for its first seven days", [await row1(), await text(c, DLG)]);
+  const anew = await c.until(`!!${button(DLG, "Delete the copy")}`, 30000).then(() => true, () => false);
+  ok(anew && (await text(c, DLG)).includes("This browser was added") && !(await c.ev(`!!${button(DLG, "Delete it")}`)) && (await row1())?.goes === null, "the dialog was drawn anew as it was pressed: what the site said stands there, and it asks from the start before it deletes", await text(c, DLG));
   const accounts = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync");
   await accounts.get(accounts.idFromName("acct:" + createHash("sha256").update("sagebrush-account\n" + A).digest("hex"))).testChainAge({ ms: 8 * 86400 * 1000 });
-  await press(c, "Delete it", DLG);
+  await sure(c);
   const goes = await has(c, "This copy will be deleted on ", DLG), r1 = await row1();
   ok(asks && goes && r1?.goes - r1?.asked === 7 * 86400 && !!r1.press && r1.deleting === null && /read only copy/.test(shown) && /read only copy/.test(await line(c, H1.id)), "asked, and signed by this browser: it goes in seven days, it's said when, and it can still be read", [r1, await text(c, DLG), await line(c, H1.id)]);
   await press(c, "Keep it", DLG);
   ok((await has(c, "The copy stays.", DLG)) && (await row1())?.goes === null, "Keep it: it stays", [await row1(), await text(c, DLG)]);
-  await press(c, "Delete the copy", DLG); await press(c, "Delete it", DLG); await has(c, "This copy will be deleted on ", DLG);
+  await sure(c); await has(c, "This copy will be deleted on ", DLG);
   await c.ev(`(${DLG}.close(), true)`);
   await load(c, 2);
   await saved(c);
