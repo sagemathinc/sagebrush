@@ -17,10 +17,15 @@ costs only what's new.
   - Codex's thread;
   - the person's model and thinking level;
   - the log's line format.
-- `live.jsonl`: the events since the last closed chunk, appended one per line. A line cut short by a crash is cut
-  off the file when the log is opened, and everything before it stands. An append that fails leaves no part of its
+- `live.jsonl`: the events since the last closed chunk, appended one per line. A last line cut short by a crash is
+  cut off the file when the log is opened, and everything before it stands. Any other line that can't be read costs its
+  own event alone: the whole lines after it stay, with their numbers, and go into closed chunks. An append that fails leaves no part of its
   line behind. The next event's number follows the last whole line, so numbers are never reused.
-- `chunks/<a>-<b>.jsonl`: closed chunks, never changed again. A chunk closes at each turn's end, and every 500 events
+- `live.kept-<sum>.jsonl`: `live.jsonl` as it was, whenever opening the log had to change it. It's on the disk before
+  anything is changed; where it can't be written (a full disk), the chat can be read, and nothing is added to it until it
+  can. Nothing reads or removes these files: they go with their chat.
+- `chunks/<a>-<b>.jsonl`: closed chunks, never changed again, also where a line in one can't be read. The log says which
+  numbers it has no event for (`gaps()`), and a message whose answer may be among those isn't given to its agent again. A chunk closes at each turn's end, and every 500 events
   in a long turn. Once a chunk is in place its events are closed, even if `live.jsonl` couldn't then be emptied:
   opening the log skips the lines a chunk already holds and keeps every whole event after them. An event that fills
   a chunk which can't close still stands (the caller goes on), and the chunk closes later.
@@ -247,7 +252,8 @@ outright. If the move fails, the conversation stays as it was and removing can b
   (`more`).
 - **It's kept as events are logged,** and after a start it catches up from where it was, the latest conversations first,
   in slices of about 10 ms, so the host goes on meanwhile. A search then says how far it is (`reading`).
-- **A conversation whose log is damaged** is left out from the damage on, and named (`unread`); the others are searched.
+- **A line of a log that can't be read** costs its own event alone. A conversation whose log can't be read at all is left out
+  from there on, and named (`unread`); the others are searched.
 - **A removed conversation** is found no more from that moment, and its texts are deleted from the file after.
 - **On a disk with less than 256 MB free** the index doesn't grow: searching says why it can't, and the logs go on.
 
