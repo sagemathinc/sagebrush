@@ -287,6 +287,15 @@ const parts = {
     r = await Promise.all([one.run(go), two.run(go)]);
     const [a, b] = await Promise.all([one, two].map((t) => t.run(`const k = await load(); return [k.device.id, k.boxed, await chain()]`)));
     ok(r.filter((x) => x.ok === "exists").length === 1 && a.ok && J(a.ok) === J(b.ok) && J(a.ok[2]) === J(["genesis"]), "KB-21: set up in two tabs at once: one device, with its box, in both", [r, a, b]);
+    // (the second tab's own set-up is kept, and before it is read back the first tab has begun the chain: the second is told only
+    //  then that its transaction is complete)
+    const Y = await new_(23), first = await open(Y.url, Y.vid, true), second = await first.also();
+    r = await second.run(`const put = IDBObjectStore.prototype.put; window.kept = new Promise((reached) => { IDBObjectStore.prototype.put = function (...a) {
+        if (this.name === "pending" && String(a[1]).startsWith("R:")) { IDBObjectStore.prototype.put = put; const gate = new Promise((f) => { window.goOn = f; }); Object.defineProperty(this.transaction, "oncomplete", { set(f) { this.addEventListener("complete", (e) => { reached(true); void gate.then(() => f.call(this, e)); }); } }); }
+        return put.apply(this, a); }; });
+      window.begun = K.DeviceKeys.create("t", acct).then((m) => m.keys.device.id, (e) => e.code); return Promise.race([window.kept, window.begun])`);
+    const its = await first.run(go), then = await second.run(`window.goOn?.(); return [await window.begun, (await load()).device.id, (await keysOf()).pending]`);
+    ok(r.ok === true && its.ok && J(then.ok) === J(["exists", its.ok, 0]), "KB-29: …and where the other tab was first before this one's own was read back: this one says that the browser has its device", [r, its, then]);
     // (another account's device in the same browser: its box is no use here, and stays)
     r = await one.run(`const mine = await row(); await at("devices", "put", { ...mine }, "acct1." + "a".repeat(20)); const other = await said(await at("devices", "get", "acct1." + "a".repeat(20))); await K.forgetKeys(acct); return [(await keysOf()).devices, other === await said(await at("devices", "get", "acct1." + "a".repeat(20)))]`);
     ok(J(r.ok) === J([1, true]), "KB-22: signed out with its keys forgotten: its box goes, another account's stays", r);

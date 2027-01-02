@@ -530,7 +530,11 @@ export class DeviceKeys implements OpKeys {
       if (await deviceRow(c.account)) throw exists();
       // (kept before the append, and after one that failed or got no answer, as a recovery's: the entry may be stored yet, and
       // the person may try again meanwhile. Whichever is stored first is this browser's device; settleTries)
-      if (!(await keepTry(c.account, { role: "R", seq: 0, prev: "", code: rk.sign.key, rec }))) throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
+      if (!(await keepTry(c.account, { role: "R", seq: 0, prev: "", code: rk.sign.key, rec }))) {
+        // (another tab settled it meanwhile, mostly as it stored the device it had begun the chain with)
+        if (await deviceRow(c.account)) throw exists();
+        throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
+      }
       const text = new TextDecoder().decode(entry);
       // (the append's status, or null when its answer was lost on the way)
       let status: number | null = null, why: unknown = undefined;
