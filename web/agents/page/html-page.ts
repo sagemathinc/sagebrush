@@ -42,16 +42,19 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   cover.style.cssText = "position:absolute;inset:0";
   room.style.position = "relative";
   root.append(bar, room);
+  // (apart: this frame has a process of its own, as it says itself: that depends on what the site's server sends. Else a script
+  // without an end would hold this page. Not known of a new one until it has said so)
+  let apart = false;
   let text: string | null = null, runs = false, frame: HTMLIFrameElement | null = null, timer = 0, given: Window | null = null, ended = false, told = "", note = "", looks = 0, whole = () => {};
   const drop = () => { clearTimeout(timer); clearInterval(looks); free(); cover.remove(); frame?.remove(); frame = null; };
   const instead = (why: string) => { drop(); runs = false; said.textContent = why; act.hidden = true; room.replaceChildren(o.source()); };
   const say = (more = "") => { told = more; const now = !runs && note ? note : !act.hidden && !runs ? OFF : more; said.textContent = now ? `${NOT_OURS}. ${now}` : NOT_OURS; };
-  const buttons = () => { act.textContent = runs ? "Stop its scripts" : RUN; act.hidden = !runs && !(o.asks && text !== null && hasScripts(text) && scriptsTried() && hover.matches); };
+  const buttons = () => { act.textContent = runs ? "Stop its scripts" : RUN; act.hidden = !runs && !(o.asks && text !== null && hasScripts(text) && scriptsTried() && hover.matches && apart); };
   // (after: how long the frame has to answer, and what is said if it doesn't)
   function draw(after = 15_000, why = CANNOT) {
     drop();
     if (text === null || ended) return;
-    const f = document.createElement("iframe"), html = text, scripts = runs;
+    const f = document.createElement("iframe"), html = text;
     // (this frame runs our own few lines; the file is in one of its own inside, which has scripts only if `scripts`)
     f.setAttribute("sandbox", "allow-scripts");
     f.setAttribute("allow", "");
@@ -61,6 +64,7 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
     // (loaded, and still no word from it: not our page, say with no connection)
     f.onload = () => { if (frame === f && given !== f.contentWindow) { clearTimeout(timer); timer = window.setTimeout(late, 4_000); } };
     frame = f;
+    apart = false;
     const late = () => { if (frame === f) instead(why); };
     buttons();
     say();
@@ -72,10 +76,15 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   const heard = (e: MessageEvent) => {
     const w = frame?.contentWindow;
     if (!w || e.source !== w || text === null) return;
-    const d = e.data as { sb?: unknown; is?: unknown; left?: unknown; blank?: unknown } | null;
+    const d = e.data as { sb?: unknown; is?: unknown; left?: unknown; blank?: unknown; apart?: unknown } | null;
     if (typeof d !== "object" || d?.sb !== "page-frame") return;
     // (it has the file from here on: the whole time for that, a large one takes long)
-    if (d.is === "ready" && given !== w) { given = w; whole(); w.postMessage({ sb: "page-frame", html: text, scripts: runs }, "*"); }
+    if (d.is === "ready" && given !== w) {
+      given = w; whole(); apart = d.apart === true;
+      if (!apart && runs) { runs = false; free(); cover.remove(); }
+      buttons(); say(told);
+      w.postMessage({ sb: "page-frame", html: text, scripts: runs }, "*");
+    }
     else if (d.is === "shown") {
       clearTimeout(timer);
       say(d.blank === true && !runs ? (o.asks && !scriptsTried() ? BLANK_BROWSER : BLANK_HERE) : d.left === true ? LEFT_OUT : "");

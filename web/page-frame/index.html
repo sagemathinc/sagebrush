@@ -126,7 +126,8 @@
     f.srcdoc = text;
     document.body.append(f);
   });
-  void holds().then((yes) => say(yes ? "ready" : "open"));
+  // (apart: whether this frame has a process of its own, which its Document-Isolation-Policy brings)
+  void holds().then((yes) => say(yes ? "ready" : "open", { apart: self.crossOriginIsolated === true }));
 })();
 </script>
 </body>
