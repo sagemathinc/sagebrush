@@ -247,7 +247,7 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const paste = () => {
     const f = document.createElement("form"), at = document.createElement("input"), no = p("sb-hosts-msg");
     f.className = "sb-hosts-paste";
-    Object.assign(at, { type: "text", placeholder: "Pairing link", autocomplete: "off", spellcheck: false, autocapitalize: "off", inputMode: "url" });
+    Object.assign(at, { type: "text", placeholder: "Paste a pairing link", autocomplete: "off", spellcheck: false, autocapitalize: "off", inputMode: "url" });
     at.setAttribute("aria-label", "Pairing link"); no.setAttribute("role", "status");
     at.oninput = () => { no.textContent = ""; };
     // (copied from a terminal, it may have spaces where a line ended)
@@ -255,7 +255,7 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
     f.append(at, Object.assign(tag("button", "Continue"), { type: "submit" }), no);
     return f;
   };
-  const already = () => p("sb-hosts-already", tag("b", "Already installed?"), ...(accountHosts() ? [" One that another of your browsers uses comes here by itself once Sagebrush is open there. Else run "] : [" Run "]), tag("code", "~/.sagebrush-host/bin/current pair"), " on that computer and follow the instructions in the terminal. Without a relay, open the link on that same computer unless you forward the port. Or paste the link here:");
+  const already = () => p("sb-hosts-already", tag("b", "Already installed?"), ...(accountHosts() ? [" One that another of your browsers uses comes here by itself once Sagebrush is open there. Else run "] : [" Run "]), tag("code", "~/.sagebrush-host/bin/current pair"), " on that computer and follow the instructions in the terminal. Without a relay, open the link on that same computer unless you forward the port.");
   const parts = (relay: string | undefined, t: { make: HTMLElement; list: HTMLElement } | null) => !RELEASE
     ? [p("", "Computers can't be added from this site yet: it doesn't offer the installer."), already(), paste(), ...(t ? [t.make, t.list] : [])]
     // (before the line: what a host installed by it lets its agents do)
