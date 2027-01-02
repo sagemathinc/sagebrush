@@ -12,6 +12,7 @@ import "../own-home.mjs";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ConversationLog } from "../../host/src/chats/log.ts";
 import { DEFAULTS } from "../../host/src/defaults.ts";
 import { hostPage } from "./host-page-kit.mjs";
 
@@ -25,6 +26,12 @@ function tree(pid) {
   const all = [pid];
   for (let i = 0; i < all.length; i++) all.push(...(of.get(all[i]) ?? []));
   return all;
+}
+/** which events of a chat's log the page was given as it asked for them: when, after which one, the first and the last */
+const given = [];
+for (const how of ["after", "end"]) {
+  const was = ConversationLog.prototype[how], short = how === "after" ? 3 : 4;
+  ConversationLog.prototype[how] = function (...x) { const r = was.apply(this, x); if (x[short]) given.push([Date.now(), how, x[0], r[0]?.seq ?? null, r.at(-1)?.seq ?? null]); return r; };
 }
 const signal = (pids, s) => { for (const p of pids) try { process.kill(p, s); } catch {} };
 
@@ -140,6 +147,21 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
   await K.talk(H, id, "one", 40, 50);
   const one = await K.heard("one", 40);
   ok("HDD-relay-down", one.ok && await K.quiet() && await isDirect(100), "the relay gone: the direct way goes on, and nothing is said", [one.got, await ev(`window.away`)]);
+  /** An answer isn't on the page: whether the host has it, what the page was given, what's drawn there, and for how long it isn't. */
+  const missing = async (word, n, got) => {
+    const t0 = Date.now(), print = (what, x) => console.log(`     ${what}: ${typeof x === "string" ? x : JSON.stringify(x)}`), none = (l) => Array.from({ length: n }, (_, i) => i + 1).filter((i) => !l.includes(i));
+    const drawn = (i) => ev(`(() => { const u = [...document.querySelectorAll("#log .user")].find((x) => x.innerText.includes("${word} ${i}.")), l = []; for (let x = u; x && l.length < 4; x = x.nextElementSibling) l.push(x.className + ": " + x.innerText.slice(0, 120)); return l; })()`);
+    const lost = none(got), there = await Promise.all(lost.slice(0, 3).map(drawn)), events = H.chats.get(id).after(0, 1e6);
+    print("not on the page", lost);
+    print("empty boxes in the chat", await ev(`document.querySelectorAll("#log .not-yet").length`));
+    for (const [k, i] of lost.slice(0, 3).entries()) {
+      print(`drawn from message ${i} on`, there[k]);
+      const its = (e) => e.params.id === `m-${word}-${i}`, turns = new Set(events.filter((e) => e.params.turn_id && (its(e) || e.params.messages?.includes(`m-${word}-${i}`) || e.params.event?.text?.includes(`${word} ${i}.`))).map((e) => e.params.turn_id));
+      for (const e of events) if (its(e) || turns.has(e.params.turn_id)) print("host", JSON.stringify([e.seq, e.t - t0, e.method, e.params.state ?? e.params.event ?? e.params.text]).slice(0, 240));
+    }
+    print("the page was given (ms, how, after, first, last)", given.filter((x) => x[0] > t0 - 40_000).map(([t, ...x]) => [t - t0, ...x]).slice(-40));
+    for (const s of [1, 5]) { await sleep(t0 + s * 1000 - Date.now()); print(`not on the page ${s} s later`, none((await K.heard(word, n, 0)).got)); }
+  };
   const second = K.talk(H, id, "two", 100, 100);
   await sleep(500);
   process.kill(T.direct.pid, "SIGKILL");
@@ -147,6 +169,7 @@ await hostPage("host-direct-dies page", { ms: 100 }, async (K) => {
   await second;
   far.hold(false); await again();
   const two = await K.heard("two", 100);
+  if (!two.ok) await missing("two", 100, two.got);
   ok("HDD-back", two.ok, "the relay is back: all of the chat is there, once", two.got);
 
   // ---- asleep, for longer than a connection lasts
