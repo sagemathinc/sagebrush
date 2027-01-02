@@ -628,7 +628,7 @@ def _clamped_slopes(X, y, s0, s1, dense=None):
     A[n - 1, n - 1] = 1.0
     for k in range(1, n - 1):
         A[k, k - 1], A[k, k], A[k, k + 1] = sub[k], diag[k], sup[k]
-    return np.linalg.solve(A, r)
+    return np.linalg._solve_rounded(A, r)
 
 
 def _pchip_pp(x, y, name="pchip"):

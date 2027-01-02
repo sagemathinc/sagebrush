@@ -108,6 +108,12 @@ def _chirp_phase(t, f0, t1, f1, method="linear", vertex_zero=True):
     return phase
 
 
+def sweep_poly(t, poly, phi=0):
+    """A cosine whose frequency at the time t is the polynomial poly there (coefficients highest power first, or a poly1d), and
+    whose phase at t = 0 is phi degrees."""
+    return cos(2 * pi * np.polyval(np.polyint(poly), t) + phi * (pi / 180))
+
+
 def unit_impulse(shape, idx=None, dtype=float):
     """Unit impulse signal (discrete delta function) or unit basis vector."""
     out = zeros(shape, dtype)

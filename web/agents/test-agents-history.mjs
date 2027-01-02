@@ -127,6 +127,10 @@ await rig("agents-history", async (K) => {
   await P.until(`(document.querySelector("#artifacts .tab.on")?.innerText ?? "").includes("ghp_")`, 20_000); await looked();
   await K.press("#side-marks"); await tab("history");
   ok(await seen(`/ghp_.*isn't listed here/.test(document.querySelector("#marks-page").innerText)`), "a file whose name looks like a key isn't listed, and that's said", await says());
+  // (what is listed after it doesn't take the words away before they were read; once they were, the next that is listed does)
+  const open = async (path) => { await P.until(`!!${row(path)}`, 20_000); await P.ev(`(${row(path)}.click(), true)`); await P.until(`(document.querySelector("#artifacts .tab.on")?.innerText ?? "").includes(${js(path.slice(1, 6))})`, 20_000); await looked(); };
+  const odd2 = odd.replace("ghp_a", "ghp_b"); writeFileSync(join(home, odd2), "x\n"); await open("/" + odd2); await open("/notes.md"); await K.press("#side-marks"); await tab("history");
+  ok(await seen(`/ghp_b.*isn't listed here/.test(document.querySelector("#marks-page").innerText)`), "…also when another was listed before the tab is opened", await says());
   await K.signed(null); await seen(`document.querySelector("#side-marks").hidden`, 20_000); await K.signed("acct-2");
   await seen(`!document.querySelector("#side-marks").hidden`, 20_000); await K.press("#side-marks"); await tab("history"); await sleep(1500);
   ok(/Keep history in this browser/.test(await says()) && !/ghp_|isn't listed/.test(await says()), "signed out, and another account in: it says nothing of that file", await says());

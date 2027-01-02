@@ -811,7 +811,7 @@ def _dense_ritz(op, n, dt, hermitian, b_spd, A, B, sigma):
     if A is not None and hermitian and (B is None or L is not None):
         Ad = A.A if not A.sparse else np.array(_m._mat(_sp.full(A.S)))
         if L is not None:
-            Li = np.linalg.inv(L)
+            Li = np.linalg._inv_rounded(L)
             C = Li @ Ad @ np.conj(Li.T)
             lam, Y = np.linalg.eigh((C + np.conj(C.T)) / 2)
             X = np.conj(Li.T) @ Y

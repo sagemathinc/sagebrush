@@ -802,3 +802,45 @@ NumPy finds the whole array's `__array_interface__` through the iterator before 
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## NumPy: `np.sign` of a complex number whose absolute value is too large for its dtype
+
+| Input | NumPy 2.5.1 | Sagebrush | Why |
+|---|---|---|---|
+| `np.sign(np.complex64(3e38 - 3e38j))` | `-1j` | `0.70710677-0.70710677j` | The direction of the number, as for `3e37 - 3e37j` in NumPy too |
+| `np.sign(np.complex128(-1e308 - 1.5e308j))` | `-1j` | about `-0.5547-0.83205j` | The same |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy and SciPy: a matrix that is singular as stored
+
+| Input | NumPy 2.6.0, SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `np.linalg.solve([[1, 1], [49, 49]], [1, 1])`, a system without a solution | `[-8.8e15, 8.8e15]` | `LinAlgError` |
+| `np.linalg.inv`, `np.linalg.matrix_power(A, -1)`, `scipy.linalg.solve` and `inv` of such an A | numbers near 1e16, from SciPy with a `LinAlgWarning`; for other matrices `LinAlgError` | `LinAlgError` |
+| `np.linalg.det`, `scipy.linalg.det`, `np.linalg.slogdet`, `np.linalg.cond(A, 1)` of such an A | a number near 1e-16, its logarithm, a number near 1e17 | `0.0`, `(0.0, -inf)`, `inf` |
+
+Whether elimination meets a pivot of exactly 0 for a singular matrix depends on how it rounds: NumPy refuses some of them, by the machine's
+library, and answers others. Sagebrush asks in two steps (`src/runtime/exact_singular.ts` has the derivation):
+
+1. Four test vectors, fixed in the program, are solved for with the factors that are there. If what the solutions leave over is small
+   enough for all four, the matrix counts as regular and isn't asked further. That is a test and no proof: for vectors drawn
+   independently of the matrix, a singular one passes it with a chance of at most 2^-40. It would then get the numbers of the elimination,
+   as without the test. As the vectors are fixed, so that a matrix gets the same answer every time and on every computer, a singular matrix
+   made on purpose against them can slip through.
+2. Any other matrix is decided exactly: the stored numbers, which are whole numbers times powers of 2, are eliminated modulo primes. Here
+   both answers, singular and regular, are proved.
+
+A regular matrix keeps its answer to the last bit however ill-conditioned it is, without a new warning. There is no size above which the
+exact question is left out: it takes longer there, and can be interrupted. Neither step is taken for a matrix with an Inf or NaN.
+
+A pivot of exactly 0 in the elimination in doubles is the exception: it counts as singular without a proof, as in NumPy. `solve` and `inv`
+raise `LinAlgError` then, and `det` gives `0.0`, also for a regular matrix that meets one. In Sagebrush that is
+`[[-3, -5, 4], [1, -4, 0], [-1.9999999999999998, -9, 4]]` with the determinant 1/281474976710656, in NumPy
+`[[0, -5, 6], [3, 6, -5], [3.0000000000000004, 1, 1]]`, whose determinant isn't 0 either.
+
+`scipy.linalg.lu_factor` gives its factors as before, and `lu_solve` takes them as they are.
+
+Ruling: December 31, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/numpy-exact-singular.test.ts`.

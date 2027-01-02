@@ -85,6 +85,7 @@ import { hostState, needsUpdate, stateMark, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostsAs } from "../at-menu";
 import { hostPast } from "./host-past";
+import { KEEP_TYPED } from "./keep-typed";
 
 /** The pinned chats. "new": pinned here since the account's list was looked at (hostlink/account-local.ts). */
 type Pinned = Record<string, true | "new">;
@@ -2752,6 +2753,7 @@ if (typeof window !== "undefined" && uiNext()) {
   // (the page goes while a message is on its way: whether the host has it isn't known, so it's in its chat's box after)
   // (what the record of those on their way has room for only now, a new chat's own record gone, isn't its box's any more)
   window.addEventListener("pagehide", () => { keepDrafts(); if (hostsHidden()) { if (begun) keepSent(); return; } keepSent(); flushDrafts(); keepNow(); keepMarks(); });
+  window.addEventListener(KEEP_TYPED, () => { keepDrafts(); if (!hostsHidden()) keepNow(); });
   // (also as it's shown again after a while in the browser's memory, where it heard nothing)
   window.addEventListener("storage", (e) => { if (e.key === HOST_SENT) hearSent(); });
   window.addEventListener("pageshow", (e) => { if (e.persisted) { hearSent(); dropMarks(page); } });

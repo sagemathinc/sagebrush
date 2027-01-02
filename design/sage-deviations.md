@@ -967,13 +967,20 @@ and is changed itself, a sorted `G.edges(sort=True)` that was taken before keeps
 
 `min_spanning_tree` takes the lightest of parallel edges (Sage: the one that was added first, so its tree isn't
 minimal). `edge_connectivity` counts no loops (Sage gives 2 for the path 0, 1, 2 with loops at 0 and 2, where one edge
-is enough). A vertex named `None` is a vertex like another (Sage: a path that has one gets the diameter `+Infinity`).
+is enough). `is_eulerian` counts a loop as an edge, so a graph with a loop apart from its other edges has no Euler tour
+(Sage: it has one if the rest has; `sage-tests/test_graph_methods.deviations.md`). A vertex named `None` is a vertex like another (Sage: a path that has one gets the diameter `+Infinity`).
 The rows are in `sage-tests/test_graph_live_edges_own.sage`,
 `sage-tests/test_graph_live_edges_more_own.sage` and `sage-tests/test_graph_live_edges_loops_own.sage`.
 
 An edge of weight NaN is as if it weren't there, whatever the order of parallel edges and the algorithm. `periphery` and
 `center` with `algorithm='DHV'` compare rational weights as they are (Sage: their sums as doubles, which tell equal
-distances apart). If an undirected edge of negative weight can be reached there are no shortest walks, and distances by
+distances apart). Whole and rational weights are added as they are in all distance functions, so no digit is lost from
+$2^{53}$ on, and `eccentricity` with weights 1/2 and 1/3 is 5/6 (Sage: 1072285625564404/1286742750677285), and beside an edge
+without a label, which counts 1, fractions stay fractions (Sage cuts the distances to whole numbers if that edge comes first, and
+raises a `TypeError` if a whole number does); a fraction first beside $\sqrt{2}$ or a float gives doubles (not compared with Sage);
+`diameter`, `radius` and `algorithm='DHV'` give a double for whole weights where it is the same number, and the whole
+number where it isn't (from $2^{53}$ on not compared with Sage). For rational weights they and `wiener_index` still add doubles, but a Wiener
+index shown as a whole number is the exact one. If an undirected edge of negative weight can be reached there are no shortest walks, and distances by
 weight are a `ValueError` (Sage: in a graph that isn't connected, numbers that aren't distances). `wiener_index` and
 `average_distance` of a graph that isn't connected are `+Infinity`, also with negative weights (Sage: that or a
 `ValueError`, depending on the edges). A loop changes neither a perfect matching nor the connectivity (Sage: it does with

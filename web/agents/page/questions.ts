@@ -29,6 +29,7 @@ import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
 import { offer } from "./notices";
+import { KEEP_TYPED } from "./keep-typed";
 import { editor as composer } from "./state";
 
 /** What the drawer needs of a chat's host. */
@@ -566,5 +567,5 @@ export function mountQuestions(a: Asker) {
   // (another tab wrote for one, sent it or let it go)
   window.addEventListener("storage", (e) => { if (e.key === HOST_ANSWERS || e.key === null) A?.redraw(); });
   // (the page goes a moment after a key: that key's words too)
-  window.addEventListener("pagehide", () => { for (const b of boxes.values()) if (b.timer) keep(b, true); });
+  for (const t of ["pagehide", KEEP_TYPED]) window.addEventListener(t, () => { for (const b of boxes.values()) if (b.timer) keep(b, true); });
 }

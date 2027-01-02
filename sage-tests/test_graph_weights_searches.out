@@ -25,7 +25,7 @@ graphs.PathGraph(3).wiener_index(algorithm='Floyd-Warshall-Cython'), graphs.Path
 Graph([(0,1,2),(1,2,3)]).wiener_index(algorithm='Floyd-Warshall-Cython',by_weight=True) -> ValueError
 Graph().periphery(by_weight=True,algorithm='BFS') -> ValueError
 Graph([(0,1,-1),(2,3,1)]).shortest_path_lengths(9,by_weight=True) -> ValueError
-Graph([(0,1,-1),(2,3,1/2)]).shortest_path_lengths(2,by_weight=True) -> TypeError
+Graph([(0,1,-1),(2,3,1/2)]).shortest_path_lengths(2,by_weight=True) -> {2: 0, 3: 1/2}
 Graph([(0,1,-1),(2,3,1)]).shortest_path_lengths(2,weight_function=lambda e:e[2]) -> {2: 0, 3: 1}
 Graph([(0,1,float('nan')),(0,2,1),(1,2,2)],weighted=True).min_spanning_tree() -> [(1, 2, 2), (2, 0, 1)]
 Graph([(0,1,float('nan')),(0,2,1),(1,2,2)],weighted=True).min_spanning_tree(algorithm='Prim_Boost') -> [(1, 2, 2), (2, 0, 1)]

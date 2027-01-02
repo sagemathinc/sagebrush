@@ -1377,8 +1377,12 @@ class _Sparse:
         return self._reduce_into(values, None, dtype, out)
 
     def _reduce_into(self, values, axis, dtype, out):
-        # NumPy's reduction checks and casts for out. SciPy's legacy matrices fail after it, on their own result.
-        values.sum(axis=axis, dtype=dtype, out=out, keepdims=self._matrix)
+        # NumPy's reduction checks and casts for out. SciPy's legacy matrices go on with it as numpy.matrix's sum does: a matrix is
+        # given back, its element where all is summed, and an array fails.
+        dense = _is_matrix(out)
+        values.sum(axis=axis, dtype=dtype, out=out.A if dense else out, keepdims=self._matrix)
+        if self._matrix and dense:
+            return out[0, 0] if axis is None else out
         if self._matrix:
             raise AttributeError("%r object has no attribute '_collapse'" % "numpy.ndarray")
         return out
@@ -2247,9 +2251,12 @@ class _Numeric(_Data):
             if arg:
                 raise ValueError("Cannot apply arg%s to an empty matrix." % op)
             raise ValueError("zero-size array to reduction operation")
-        self.sum_duplicates()
+        # Duplicates are added up in the matrix that SciPy reduces: along an axis the one compressed for it, for the place among all
+        # elements the COO one. That is this matrix itself only where it has the format already.
+        a = self.asformat("csr" if axis else "csc") if axis is not None else self.tocoo() if arg else self
+        a.sum_duplicates()
         groups = {}
-        for i, j, v in self._entries():
+        for i, j, v in a._entries():
             key, pos = (0, i * width + j) if axis is None else ((i, j) if axis else (j, i))
             groups.setdefault(key, {})[pos] = v
         if axis is None:
