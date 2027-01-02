@@ -1452,8 +1452,8 @@ function execModuleAsMain(name: string): any {
   return execModule(found[0], found[1], "__main__", false, undefined, markRunByDashM, undefined, pkg, main);
 }
 
-// (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine
-// claim per session; the variable is this child's only, not its Worker's)
+// (a native session host, src/local-gateway.ts hostPort: its own process, so one native engine claim per session of
+// the local gateway, the notebook's server and a Jupyter kernel started again; the variable is this child's only, not its Worker's)
 const sessionHostDir = isMainThread && typeof process.send === "function" ? process.env.SAGEBRUSH_SESSION_HOST : undefined;
 if (sessionHostDir) {
   delete process.env.SAGEBRUSH_SESSION_HOST;
