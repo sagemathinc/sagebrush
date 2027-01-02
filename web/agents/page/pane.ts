@@ -7,6 +7,7 @@ import type { NotebookHost, NotebookUi } from "../notebook-artifact";
 import type { DownloadFile } from "../notebook-whole";
 import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
+import { locations } from "../../workspace/locations";
 import { icon as panelIcon } from "../../workspace/files-toggle";
 import { fileMark } from "./bookmark-files";
 import { $, esc, toast } from "./dom";
@@ -615,12 +616,14 @@ export function renderArtifacts(liveOnly = false) {
   trim(); // (after that: the one opened here isn't among those left behind)
   // the head: tabs (a dot on its icon for a running notebook, and for one the agent changed behind another: neither changes
   // the tab's size), copy, full screen, close
-  const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, runsIn(hostKey(thread.id, x.id)), hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id), !!(x as TabArt).preview]), a.id, fullscreen]);
+  const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, x.path, x.location, runsIn(hostKey(thread.id, x.id)), hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id), !!(x as TabArt).preview]), a.id, fullscreen]);
   if (hk !== headKey) {
     setHeadKey(hk);
     // (a tab and its ×, #1792: closed ones aren't shown, the one shown always is)
-    const tabs = thread.artifacts
-      .filter((x) => x.id === a.id || !closed.has(x.id))
+    const visible = thread.artifacts.filter((x) => x.id === a.id || !closed.has(x.id));
+    const seen = new Set<string>(), twice = new Set<string>();
+    for (const x of visible) { if (seen.has(x.title)) twice.add(x.title); seen.add(x.title); }
+    const tabs = visible
       .map((x) => {
         const run = runsIn(hostKey(thread.id, x.id));
         const changed = hosts.get(hostKey(thread.id, x.id))?.changed;
@@ -629,7 +632,12 @@ export function renderArtifacts(liveOnly = false) {
         //  replaces it; every tab dragged into another order)
         const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
         const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
-        return `<span class="tab-wrap${on}${pv}"${drag}${atHost(x) ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}><span class="tab-ic${run ? " runs" : changed ? " new" : ""}"${run || changed ? ` title="${run ? "Running" : "Changed"}"` : ""}>${artifactIcon(x)}</span> ${esc(x.title)}${run ? `<span class="tab-running vh"> · running</span>` : ""}${changed ? `<span class="tab-changed vh"> · changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
+        // (two tabs of one name: where each file lies, on hover and to a screen reader, its close button's too)
+        const at = x.location ?? "browser", where = twice.has(x.title) && x.path ? `${locations().find((l) => l.id === at)?.label ?? at} · ${x.path}` : "";
+        const label = where ? `${x.title} · ${where}` : x.title;
+        const hint = [where, pv && "Preview: the next file you click in Files opens here instead. Double-click to keep it open."].filter(Boolean).join("\n");
+        const name = where ? ` aria-label="${esc(label)}${run ? " · running" : ""}${changed ? " · changed" : ""}"` : "";
+        return `<span class="tab-wrap${on}${pv}"${drag}${atHost(x) ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${name}${hint ? ` title="${esc(hint)}"` : ""}><span class="tab-ic${run ? " runs" : changed ? " new" : ""}"${run || changed ? ` title="${run ? "Running" : "Changed"}"` : ""}>${artifactIcon(x)}</span> ${esc(x.title)}${run ? `<span class="tab-running vh"> · running</span>` : ""}${changed ? `<span class="tab-changed vh"> · changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="${where ? `Close ${esc(where)}` : "Close"}" aria-label="Close ${esc(label)}">×</button></span>`;
       })
       .join("");
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)
