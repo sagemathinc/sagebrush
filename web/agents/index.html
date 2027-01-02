@@ -837,7 +837,18 @@
   .sb-hostart .hc-code { overflow: auto; max-height: 72vh; }
   dialog.arts-dlg .arts-item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dialog.arts-dlg .arts-item small { color: var(--muted); }
-  dialog.arts-dlg menu { display: flex; justify-content: flex-end; padding: 0; margin: 10px 0 0; }
+  .arts-h { display: flex; align-items: start; gap: 8px; } .arts-h h3 { flex: 1; min-width: 0; }
+  .arts-row { display: flex; align-items: center; gap: 2px; } dialog.arts-dlg .arts-row .arts-item { flex: 1; min-width: 0; } dialog.arts-dlg .arts-item[role="checkbox"] { grid-template-columns: auto auto 1fr auto; }
+  .arts-dir { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; } .arts-dir::before, .arts-dir::after { content: "\200e"; }
+  .arts-tick { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--muted); border-radius: 4px; font-size: 12px; line-height: 14px; text-align: center; } [aria-checked="true"] > .arts-tick { background: var(--accent2, #4a6b49); border-color: transparent; color: #fff; }
+  dialog.arts-dlg :is(.arts-pin, .arts-more) { flex: none; display: grid; place-items: center; width: 30px; height: 32px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; cursor: pointer; } dialog.arts-dlg .arts-more[hidden] { display: none; }
+  dialog.arts-dlg :is(.arts-pin, .arts-more):hover { background: var(--side); color: var(--ink); } .arts-pin svg { width: 14px; height: 14px; }
+  @media (hover: hover) { .arts-row:not(:hover, :focus-within) > :is(.arts-pin:not([aria-pressed="true"]), .arts-more) { opacity: 0; } }
+  @media (hover: none) { dialog.arts-dlg .arts-pin:not([aria-pressed="true"]) { display: none; } dialog.arts-dlg :is(.arts-pin, .arts-more) { width: 40px; height: 44px; } }
+  dialog.arts-dlg .arts-away { border: 0; background: none; padding: 7px 10px; text-align: left; font: inherit; color: var(--muted); cursor: pointer; border-radius: 7px; } dialog.arts-dlg .arts-away:hover { background: var(--side); }
+  /* (a narrow one: what a file is, under its name) */
+  @media (max-width: 480px) { dialog.arts-dlg .arts-row .arts-item { grid-template-columns: auto minmax(0, 1fr); row-gap: 0; } dialog.arts-dlg .arts-row .arts-item small { grid-column: 2; } dialog.arts-dlg .arts-row .arts-item[role="checkbox"] { grid-template-columns: auto auto minmax(0, 1fr); } dialog.arts-dlg .arts-row .arts-item[role="checkbox"] small { grid-column: 3; } }
+  dialog.arts-dlg menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 10px 0 0; }
   /* (dictation, #1791: the mic by Send, red while listening, and what is being heard) */
   #mic { cursor: pointer; }
   .composer .row #mic.rec { background: #b3261e; border-color: light-dark(#b3261e, #f08779); color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }

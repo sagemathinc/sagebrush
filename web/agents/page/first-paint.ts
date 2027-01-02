@@ -7,6 +7,7 @@
 //   which first-paint.js builds again from lists of its own. Left out, as grey boxes of their size: what tools were given
 //   and gave back, commands, requests' details, pictures and formulas; and everything of the person's hosts, of which
 //   only the number of rows is kept, and how many files the open chat has. Gone at a sign-out, when a host is forgotten and when a chat in it is deleted.
+import { listedCount } from "./art-marks";
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
@@ -478,7 +479,7 @@ function write() {
     const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: off ? was.listTop : Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
-      Object.assign(rec, { chat: id, pane: is("has-artifact") || (fileBehind() && openArtifact !== null), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
+      Object.assign(rec, { chat: id, pane: is("has-artifact") || (fileBehind() && openArtifact !== null), arts: $("#arts-top").hidden ? 0 : listedCount(current()), full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
       if (!theirs) {
         rec.head = headShape();
         if (rec.head) rec.ph = document.querySelector<HTMLElement>("#editor [data-placeholder]")?.dataset.placeholder || document.querySelector<HTMLTextAreaElement>("#editor textarea")?.placeholder || "";

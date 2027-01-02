@@ -2,7 +2,7 @@
 import { notebookPage } from "../../notebook-page";
 import { goingToTrash, openedPane, paneShut, paneTab, shutPane, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
-import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
+import { artifactIcon } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
 import type { DownloadFile } from "../notebook-whole";
 import { applyPaneClasses, relayout } from "../layout";
@@ -15,13 +15,12 @@ import type { Leaving } from "../../workspace/my-files";
 import { paneHeld } from "./first-paint";
 import { hooks } from "./hooks";
 import { closedHere, mountHost } from "./pane-hosts";
-import { newestFirst } from "./art-times";
-import { when } from "../../workspace/agent-chat/reader";
 import { textWaits } from "./location-file";
 import { FILES, fileBehind, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, shownFile, takeFront, toBack, toFront, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
 import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
-import { atHost, oldForm } from "./location-file";
+import { atHost } from "./location-file";
+import { artList } from "./art-list";
 import { uiNext } from "./ui-flag";
 import { current, save, session } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
@@ -540,41 +539,12 @@ export async function closeTab(threadId: string, id: string) {
 }
 /** #1792: everything this chat has produced, closed tabs included: a click opens it (its tab back). */
 export function artifactBrowser() {
-  const t = current(), closed = closedOf(t), shown = fileBehind() ? null : openArtifact;
-  const dlg = Object.assign(document.createElement("dialog"), { className: "arts-dlg" });
-  dlg.setAttribute("aria-labelledby", "arts-dlg-t");
-  const h = Object.assign(document.createElement("h3"), { id: "arts-dlg-t", textContent: "Artifacts in this chat" });
-  const list = Object.assign(document.createElement("div"), { className: "arts-list" });
-  // (this browser's file, in the form its tab had before: its one tab is the other's)
-  for (const { a: x, at } of newestFirst(t, t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path))))) {
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === shown ? " on" : "") });
-    b.dataset.art = x.id;
-    b.toggleAttribute("data-at-host", atHost(x));
-    const ai = Object.assign(document.createElement("span"), { className: "ai" });
-    ai.append(icon(artifactIconName(x)));
-    b.append(
-      ai,
-      Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
-      Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === shown ? "shown" : "", when(at)].filter(Boolean).join(" · ") }),
-    );
-    b.onclick = () => { dlg.close(); if (current().id !== t.id) return; setOpenArtifact(x.id); fileOpened(t, x.id); renderArtifacts(); };
-    list.append(b);
-  }
-  if (!t.artifacts.length) list.append(Object.assign(document.createElement("p"), { textContent: "Nothing yet: what the agent makes, and the files it opens, show here." }));
-  const close = Object.assign(document.createElement("button"), { type: "button", textContent: "Close" });
-  close.onclick = () => dlg.close();
-  const menu = document.createElement("menu");
-  menu.append(close);
-  dlg.append(h, list, menu);
-  // (the hosts forgotten while it's open: their files with them)
-  const forgotten = () => { for (const b of list.querySelectorAll("[data-at-host]")) b.remove(); };
-  window.addEventListener(HOSTS_FORGOTTEN, forgotten);
-  dlg.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); dlg.remove(); }, { once: true });
-  document.body.append(dlg);
-  dlg.showModal();
-  // (the first: the list opens at its top)
-  list.querySelector<HTMLElement>(".arts-item")?.focus();
-  list.scrollTop = 0;
+  const t = current();
+  artList(t, {
+    shown: fileBehind() ? null : openArtifact, closed: closedOf(t),
+    open: (id) => { if (current().id !== t.id) return; setOpenArtifact(id); fileOpened(t, id); renderArtifacts(); },
+    marked: () => { for (const f of hooks.threadRender) f(t); },
+  });
 }
 
 export function renderArtifacts(liveOnly = false) {
