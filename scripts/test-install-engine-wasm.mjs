@@ -153,5 +153,13 @@ process.exit(75);
     rmSync(d, { recursive: true, force: true });
   }
 }
+{
+  // (the default target's lock stays after a build and isn't source: `git status -- engine`, which wasm-pins.mjs
+  // --from-local asks whether the source is changed, doesn't list it)
+  const root = join(import.meta.dirname, "..");
+  const ignored = (p) => spawnSync("git", ["-C", root, "check-ignore", "-q", "--no-index", p]).status;
+  ok(ignored("engine/target.lock") === 0, "the default target's lock (engine/target.lock) is git-ignored");
+  ok(ignored("engine/src/new-file.rs") === 1 && ignored("engine/target.lock.rs") === 1, "the control: a new source file under engine is not");
+}
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);
