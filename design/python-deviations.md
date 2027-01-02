@@ -844,12 +844,13 @@ NaN reaches everything computed from it. `det`, `slogdet`, `inv` and `solve` the
 | `np.linalg.det([[1, inf, 0], [1, 1, 0], [0, 5, 1]])` | `-inf` | `nan` |
 
 In the second row `-inf` is the better answer: expanding the determinant gives 1 - inf. Ours is nan because the elimination multiplies that
-inf by 0. NumPy also warns "invalid value encountered in det" (or "in slogdet") where the result is nan; Sagebrush gives no warning
-by default, and raises under `np.errstate(invalid="raise")` as NumPy does.
+inf by 0. NumPy also warns "invalid value encountered in det" (or "in slogdet"), for that `-inf` too. Sagebrush gives no warning by default;
+under `np.errstate(invalid="raise")` it raises where the matrix has a NaN and the result is nan.
 
-A NaN is passed over in the search for a pivot. Where a column has only 0 and NaN left, the pivot is 0 and the matrix counts as singular:
-`det` gives `0.0` and `solve` raises `LinAlgError`. NumPy does the same for `[[0, 1], [nan, 1]]`, but not always: for one of 4000 random
-matrices with an Inf or NaN it gave nan where Sagebrush finds such a column.
+The search for a pivot starts from the entry in the pivot's place and passes over a NaN below it; a NaN in that place stays the pivot. Where
+that entry is 0, with only 0 and NaN below it, the matrix counts as singular: `det` gives `0.0` and `solve` raises `LinAlgError`. NumPy does
+the same for `[[0, 1], [nan, 1]]`, but not always: for one of 4000 random matrices with an Inf or NaN it gave nan where Sagebrush finds such a
+column.
 
 This is for `numpy.linalg`'s own functions. Sage mode's matrices over RDF go on skipping a row whose multiplier is 0. MATLAB mode's `\` and
 `inv`, and R mode's `solve` and `det`, refuse an Inf or NaN.
