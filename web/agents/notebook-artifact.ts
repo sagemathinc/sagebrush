@@ -91,6 +91,8 @@ export type NotebookHost = {
   goesAlong(): boolean;
   /** Whether something typed in it is neither in its file nor in a copy saved from here. */
   unsaved(): boolean;
+  /** Whether it stopped saving here: its file moved, went to the Trash or was replaced while it was shown. */
+  letGoOf(): boolean;
   /** It's at `path` now: the notebook goes on as it is there, with its kernel; false: it has none, or can't. */
   moved(path: string): boolean;
   /** Its kernel ended, its variables gone; the notebook stays as it is. */
@@ -396,6 +398,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     along() { moving = along = true; },
     unsaved: () => alive && (touched || unsaved),
     goesAlong() { if (!alive || !attached || !bound || frozen) return false; host.along(); return true; },
+    letGoOf: () => alive && attached && !bound && !releasing,
     moved(to) {
       if (!moving || !(along || host.kernel()) || !attached || !bound || frozen) { moving = along = false; return false; }
       path = to;
