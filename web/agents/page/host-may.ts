@@ -35,7 +35,8 @@ export function showNoAsk(line: HTMLElement, chat: string, never: boolean, use: 
     const choices = use();
     if (choices) hostSheet(chat, choices, () => focusBack(() => (b.isConnected ? b : line), { preventScroll: true }));
   };
-  if (!was) line.after(b);
+  // (before the model, whose line ends at the row's right: that stays where it is when this comes)
+  if (!was) line.before(b);
 }
 /** The same in words. */
 export const modeWords = (m: Modes, mode: string | undefined) => partsOf(m, mode).map((c, i) => (c ? (i ? `${m.parts[i].label.toLowerCase()} ${c.label.toLowerCase()}` : c.label) : "?")).join(", ");

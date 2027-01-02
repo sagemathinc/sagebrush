@@ -57,7 +57,7 @@ try {
   };
   const open = async (id) => { await P.navigate(`${site}/agents/?speed=20&chat=${id}&n=${Math.random()}`); await P.until(`!!document.querySelector("#threads .thost .conn.on")`); };
 
-  const who = text("#who"), D = "dialog.host-chat-dlg ", GONE = `not installed here (${mb} MB)`;
+  const who = `document.querySelector("#who").title`, D = "dialog.host-chat-dlg ", GONE = `not installed here (${mb} MB)`;
   const row = (label, v) => P.ev(`(() => { const s = [...document.querySelectorAll("${D}.hcs-row")].find((r) => r.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select"); if (!s) return null; const v = ${JSON.stringify(v ?? null)}; if (v !== null) { s.value = v; s.onchange(); } return { value: s.value, all: [...s.options].map((o) => o.textContent) }; })()`);
   const button = (t) => P.ev(`([...document.querySelectorAll("${D}button")].find((b) => b.textContent === ${JSON.stringify(t)}).click(), true)`);
   // (a page that has just begun shows the name before a press on it does anything)
