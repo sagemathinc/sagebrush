@@ -71,7 +71,10 @@ try {
   // (pressed as a person does: the message in view, with the mouse. The chat is at its end, and the stand-in's answer, which
   //  repeats all it was given, may have moved the message out above; a line opened out of view moves what's over it, as the
   //  browser holds still what is in view)
-  await P.ev(`(${G}[0].closest(".user").scrollIntoView({ block: "center", behavior: "instant" }), true)`); await sleep(200);
+  // (scrolled there with the wheel, as a person does: till one of theirs moves it, the page holds a chat at its end as it grows,
+  //  and a scroll by a script in the moment in which it grows is undone)
+  await P.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...(await P.ev(`(() => { const r = document.querySelector("#log").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`)), deltaX: 0, deltaY: -5000 });
+  await seen(`document.querySelector("#log").scrollTop === 0`);
   const t0 = await top(), spot = await P.ev(`(() => { const s = ${G}[0].querySelector("summary"), r = s.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, log = document.querySelector("#log").getBoundingClientRect(); return ${t0} >= log.top && r.bottom <= log.bottom && document.elementFromPoint(x, y) === s ? [x, y] : null; })()`);
   ok(!!spot, "HN-sent-in-view: (the message and its line are in view as it's pressed)", t0);
   if (spot) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: spot[0], y: spot[1], button: "left", clickCount: 1 });
