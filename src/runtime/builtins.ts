@@ -1083,6 +1083,8 @@ export const intrinsics: any = {
   aenter: (m: any) => aenterImpl(m),
   aexit: (m: any) => aexitImpl(m),
   type: (x: any) => typeOf(x),
+  // (a frozenset among a tree's constants, src/frontend.ts constantExpr)
+  frozenset: (items: any[]) => O.newSet(items, true),
   get BaseException() {
     return T.BaseException;
   },

@@ -1,0 +1,7 @@
+{
+ "src/ast-tree.ts :: refuse :: const refuse = (what: string): never => raise(T.NotImplementedError, `compile() can't make code of this tree yet: ${what}`); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "a tree that compile() was given and this compiler has no code for: refused in words, whatever its size"
+ }
+}

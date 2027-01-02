@@ -7,7 +7,7 @@ import { createHash } from "crypto";
 import { homedir } from "os";
 import { initParser, parse, PySyntaxError } from "./parse";
 import { rawTree, CO_FUTURE_BARRY_AS_BDFL } from "./frontend";
-import { astValue } from "./ast-tree";
+import { astValue, codeTree } from "./ast-tree";
 import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { PyScanner } from "./py-scan";
@@ -78,6 +78,8 @@ export interface CompileOptions {
   stamped?: boolean;
   /** a module of the library or of a package (src/emit.ts Emitter) */
   library?: boolean;
+  /** the tree compile() was given in place of a source, which is "" then (src/ast-tree.ts codeTree) */
+  tree?: any;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -671,10 +673,10 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
     //  completes, as IPython's added LF does)
     if (mode === "cell" && /\\\r?\n\n$/.test(src)) parse(src.slice(0, -1), filename, "exec", copts);
-    if (mode === "check-single") checkSingle(src, filename, copts);
+    if (mode === "check-single" && copts.tree === undefined) checkSingle(src, filename, copts);
     // (single mode's own grammar says whether the source ends its blocks; the compiler reads it as exec's.
     //  Sage code, whose syntax that grammar doesn't have, is left to checkSingle)
-    if (mode === "check-single" && !copts.sage) rawTree(src, filename, "single", undefined, 0, undefined, ((copts.future ?? 0) & CO_FUTURE_BARRY_AS_BDFL) !== 0, copts.noImpliedDedent);
+    if (mode === "check-single" && !copts.sage && copts.tree === undefined) rawTree(src, filename, "single", undefined, 0, undefined, ((copts.future ?? 0) & CO_FUTURE_BARRY_AS_BDFL) !== 0, copts.noImpliedDedent);
     if (held !== null) release(Infinity, 0);
   } catch (err) {
     let e = err;
@@ -694,12 +696,13 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
       }
     }
     if (e instanceof PySyntaxError && e.type === "NotImplementedError") throw R.raiseExc(R.T.NotImplementedError(e.msg));
+    if (e instanceof PySyntaxError && copts.tree !== undefined) (e as any).text = null; // (a tree has no lines)
     if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && inCellMagicBody(incompleteCell(e, src, copts), copts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return compiled.future ?? 0;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  const info: ScriptInfo = { filename, lines: src.split(/\r\n|\r|\n/), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
+  const info: ScriptInfo = { filename, tree: copts.tree !== undefined, lines: copts.tree !== undefined ? [] : src.split(/\r\n|\r|\n/), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };
@@ -707,6 +710,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
 // (parsed once for a script, and looked up once for a line: only a call of exec or eval by another name asks)
 const scopesOf = new WeakMap<object, { top: Scope | null; names: Map<string, Set<string>> }>();
 R.loader.localNames = (script, line, inClass): Set<string> | null => {
+  if (script.tree) return null;
   let known = scopesOf.get(script);
   if (known === undefined) {
     let top: Scope | null = null;
@@ -762,6 +766,7 @@ R.loader.resourceNames = (dir: string): string[] | null => {
   return names.size ? [...names].sort() : null;
 };
 
+R.loader.codeTree = codeTree;
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
 R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry = false, noImpliedDedent = false) => {
   try {

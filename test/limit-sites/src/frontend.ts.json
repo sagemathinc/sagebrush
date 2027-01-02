@@ -1,4 +1,14 @@
 {
+ "src/frontend.ts :: annot :: if (this.oddStrings) this.unsupported(n, \"an annotation under from __future__ import annotations, in a tree with a FormattedValue outside a JoinedStr's values or a JoinedStr among them,\"); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "a tree that compile() was given and this compiler has no code for: refused in words, whatever its size"
+ },
+ "src/frontend.ts :: joined :: if (/[\\ud800-\\udbff]$/.test(a) && /^[\\udc00-\\udfff]/.test(b)) this.unsupported(n, \"a lone high surrogate followed by a lone low surrogate in an f- or t-string\"); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "a tree that compile() was given and this compiler has no code for: refused in words, whatever its size"
+ },
  "src/frontend.ts :: noAwait :: if (this.topAwait) throw new PySyntaxError(\"compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT is not supported yet for code that awaits at its top level\", this.filename, l, \"\", 1, undefined, undefined, \"NotImplementedError\"); #0": {
   "class": "coverage",
   "owner": "python",

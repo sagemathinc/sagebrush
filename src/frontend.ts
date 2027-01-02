@@ -25,6 +25,12 @@ export class PySyntaxError extends Error {
   }
 }
 
+/** A Constant's value that only a tree given to compile() has, no literal of a source (src/ast-tree.ts codeTree): a
+ *  complex number with a real part, or a tuple or frozenset of constants. */
+export class TreeConstant {
+  constructor(public t: "complex" | "tuple" | "frozenset", public re: number, public imag: number, public items: any[]) {}
+}
+
 const BIN: Record<string, string> = {
   Add: "+", Sub: "-", Mult: "*", MatMult: "@", Div: "/", Mod: "%", Pow: "**", LShift: "<<",
   RShift: ">>", BitOr: "|", BitXor: "^", BitAnd: "&", FloorDiv: "//",
@@ -69,12 +75,15 @@ const FEATURES = new Set(["nested_scopes", "generators", "division", "absolute_i
 
 /** opts.future: the __future__ features that hold from the start (compile()'s flags, or its caller's code's). */
 /** opts.topAwait: compile()'s PyCF_ALLOW_TOP_LEVEL_AWAIT, refused as not supported where the code needs it. */
+/** opts.tree: the tree compile() was given, in place of a source (pyparse's nodes, src/ast-tree.ts codeTree). */
 /** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
-export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; file?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: number; optimize?: number; topAwait?: boolean } = {}): A.Module {
+export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { tree?: any; sage?: boolean; file?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: number; optimize?: number; topAwait?: boolean } = {}): A.Module {
   // (a file's byte order mark is no part of its first line)
   const lines = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split(/\r\n|\r|\n/); // (as the tokenizer counts them)
-  let tree: any;
-  try {
+  let tree: any = opts.tree;
+  // (an expression's code that exec runs: its value dropped)
+  if (tree?._type === "Expression" && mode !== "eval") tree = { _type: "Module", body: [{ ...tree.body, _type: "Expr", value: tree.body }], odd: tree.odd };
+  if (tree === undefined) try {
     // (Sage's own syntax is part of the grammar, so that an error's place is the one typed. The runtime reads a plain int of Sage
     // code as Sage's Integer, so whole numbers stay constants.)
     tree = rawParse(source, mode, { sage: opts.sage, file: opts.file, warn: opts.warn, interactive: opts.interactive, barry: ((opts.future ?? 0) & CO_FUTURE_BARRY_AS_BDFL) !== 0 });
@@ -89,6 +98,7 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" | 
   const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
   c.future = opts.future ?? 0;
   c.topAwait = !!opts.topAwait;
+  c.oddStrings = opts.tree?.odd === true;
   if (opts.sage) ({ inverts: c.inverts, sides: c.sides } = sageIntegers(tree, rawIntegers(source, tree)));
   // (where a future import may stand: first, but for the docstring and other such imports)
   if (mode !== "eval") {
@@ -135,6 +145,7 @@ function foldLiteral(k: any): Lit | undefined {
       if (typeof v === "boolean") return { t: "bool", v };
       if (typeof v === "bigint" || typeof v === "number") return { t: "num", re: v, im: null };
       if (v instanceof PyComplex) return { t: "num", re: 0, im: v.imag };
+      if (v instanceof TreeConstant && v.t === "complex") return { t: "num", re: v.re, im: v.imag };
       if (typeof v === "string") return { t: "str", v };
       if (v instanceof Uint8Array) return { t: "bytes", v: Array.from(v) };
       return undefined;
@@ -254,6 +265,7 @@ class Convert {
   inverts = new Set<any>(); // (Sage mode: the ~ nodes that invert an Integer)
   sides = new Map<any, 1 | 2 | 3>(); // (...and the operators with one beside them, on which side)
   futureImports = new Set<any>();
+  oddStrings = false; // (a tree given to compile() with an f-string's part outside one, or one f-string in another)
   private refuse(n: any, message: string): never {
     throw new PySyntaxError(message, this.filename, n.lineno, this.lines[n.lineno - 1] ?? "", n.col_offset + 1, n.end_lineno, n.end_col_offset + 1);
   }
@@ -271,6 +283,7 @@ class Convert {
         this.topAwait = top;
       }
     }
+    if (this.oddStrings) this.unsupported(n, "an annotation under from __future__ import annotations, in a tree with a FormattedValue outside a JoinedStr's values or a JoinedStr among them,");
     let v: string;
     try {
       v = unparse(n);
@@ -825,11 +838,24 @@ class Convert {
     throw new Error("unknown constant " + String(v));
   }
 
+  constantExpr(v: any, line: number): A.Expr {
+    if (!(v instanceof TreeConstant)) return { k: "Const", line, value: this.constant(v) };
+    if (v.t === "complex") return { k: "Const", line, value: { t: "complex", v: v.imag, re: v.re } };
+    const elts = v.items.map((x) => this.constantExpr(x, line));
+    return v.t === "tuple" ? { k: "Tuple", line, elts } : this.intrinsic("frozenset", [{ k: "List", line, elts }], line);
+  }
+
+  // (two strings side by side, as a tree given to compile() may have them: never two lone surrogates made one character)
+  joined(n: any, a: string, b: string): string {
+    if (/[\ud800-\udbff]$/.test(a) && /^[\udc00-\udfff]/.test(b)) this.unsupported(n, "a lone high surrogate followed by a lone low surrogate in an f- or t-string");
+    return a + b;
+  }
+
   fparts(values: any[]): A.FPart[] {
     const parts: A.FPart[] = [];
     for (const v of values) {
       if (v._type === "Constant") {
-        if (typeof parts[parts.length - 1] === "string") parts[parts.length - 1] += v.value;
+        if (typeof parts[parts.length - 1] === "string") parts[parts.length - 1] = this.joined(v, parts[parts.length - 1] as string, v.value);
         else parts.push(v.value);
       } else if (v._type === "FormattedValue") {
         parts.push({
@@ -838,6 +864,12 @@ class Convert {
           spec: v.format_spec ? this.specParts(v.format_spec) : null,
           text: "",
         });
+      } else if (v._type === "JoinedStr") {
+        // (one f-string in another: only a tree given to compile() has it)
+        for (const p of this.fparts(v.values)) {
+          if (typeof p === "string" && typeof parts[parts.length - 1] === "string") parts[parts.length - 1] = this.joined(v, parts[parts.length - 1] as string, p);
+          else parts.push(p);
+        }
       } else this.unsupported(v, v._type);
     }
     return parts;
@@ -871,7 +903,7 @@ class Convert {
     let text = "";
     // (its values are the parser's Constants and Interpolations)
     for (const v of e.values) {
-      if (v._type === "Constant") text += v.value;
+      if (v._type === "Constant") text = this.joined(v, text, v.value);
       else {
         args.push(str(text), this.expr(v.value), str(v.str),
           v.conversion >= 0 ? str(String.fromCharCode(v.conversion)) : { k: "Const", line, value: { t: "None" } },
@@ -919,7 +951,7 @@ class Convert {
         if (this.optimize > 0 && e.id === "__debug__" && e.ctx._type === "Load") return { k: "Const", line, value: { t: "bool", v: false } };
         return { k: "Name", line, id: this.m(e.id), ...(e.alt === undefined ? {} : { alt: e.alt }), ...(this.sage && SAGE_FORMS.has(e.id) && e.ctx._type === "Load" ? { sage: true as const } : {}) };
       case "Constant":
-        return { k: "Const", line, value: this.constant(e.value) };
+        return this.constantExpr(e.value, line);
       case "JoinedStr":
         return { k: "FString", line, parts: this.fparts(e.values) };
       case "BinOp":

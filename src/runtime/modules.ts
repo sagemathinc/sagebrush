@@ -43,11 +43,13 @@ export const loader: {
   cached?: (module: any, name?: string) => void;
   // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
   admit?: (name: string, file: string, source: string) => void;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: number; topAwait?: boolean; noImpliedDedent?: boolean; expression?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { tree?: any; sage?: boolean; warned?: boolean; optimize?: number; future?: number; topAwait?: boolean; noImpliedDedent?: boolean; expression?: boolean }) => any;
   /** The names a class body that begins on a line of a script binds, or those local to (or free in) the functions,
    * lambdas and comprehensions that begin there; null if the script can't be read. */
-  localNames: (script: { lines: string[]; sage?: boolean; future?: number }, line: number, inClass: boolean) => Set<string> | null;
+  localNames: (script: { tree?: boolean; lines: string[]; sage?: boolean; future?: number }, line: number, inClass: boolean) => Set<string> | null;
   graded: (name: string, m: any) => void;
+  /** An ast.AST that compile() was given, converted and validated by lib/ast.py, as the compiler's parser has a source's. */
+  codeTree: (tree: any, filename: any, nodes: any) => any;
   astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number, barry?: boolean, noImpliedDedent?: boolean) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
@@ -59,6 +61,7 @@ export const loader: {
   exec: () => null,
   localNames: () => new Set(),
   graded: () => {},
+  codeTree: () => undefined,
   astTree: () => null,
   resource: () => null,
   resourceNames: () => null,

@@ -583,8 +583,8 @@ export class Emitter {
         return v < 0 ? `(${String(v)})` : String(v);
       }
       case "complex": {
-        const v = c.v;
-        return this.hoist(`new R.PyComplex(0, ${v !== v ? "NaN" : v === Infinity ? "Infinity" : String(v)})`);
+        const part = (x: number) => (Object.is(x, -0) ? "-0" : String(x));
+        return this.hoist(`new R.PyComplex(${part(c.re ?? 0)}, ${part(c.v)})`);
       }
       case "str":
         return q(c.v);
