@@ -1,2 +1,4 @@
 target/
+# (the build lock beside the target, which stays after a build: scripts/install-engine-wasm.mjs targetLockPath)
+target.lock
 .venv/
