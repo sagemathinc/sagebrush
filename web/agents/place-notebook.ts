@@ -95,6 +95,8 @@ export function mountPlaceNotebook(o: {
   edited?(changed: boolean): void;
   /** …or did just now, each time, also while the bar asks and nothing is saved */
   touched?(): void;
+  /** what the line says of a save under way, and what the person is to know of it beside that */
+  stay?(said: string): string;
   /** unsaved text of this notebook kept from before (its place connected again, the file renamed), put back */
   kept?: { text: string; base: string | null; sent?: Sent | null } | null;
 }): PlaceNotebook {
@@ -312,13 +314,14 @@ export function mountPlaceNotebook(o: {
   // (the file's first text, or why it can't be read; the doc keeps the place's version for every write after)
   let first: ((t: string) => void) | null = null, waiting = false;
   const firstText = new Promise<string>((ok) => { first = ok; });
+  const saving = () => o.stay?.(doc.saving()) ?? doc.saving();
   const said = () => {
     const st = doc.state();
     onItsWay(doc);
     // (not read yet: said, and opened when it can be (Try again, or the place back))
     if (first && (st.kind === "gone" || st.kind === "away")) { waiting = true; chrome.saved(""); chrome.warn(`Couldn't open it: ${st.why}`); o.state(); return; }
     if (st.kind === "conflict") chrome.saved("Not saved");
-    else if (st.kind === "saving") chrome.saved("Saving…");
+    else if (st.kind === "saving") chrome.saved(saving());
     else if (st.kind === "failed") chrome.saved(`Not saved: ${st.why}`);
     else if (st.kind === "clean") chrome.saved(kept());
     else if (comp && st.kind === "away" && away()) chrome.saved(kept());
@@ -334,6 +337,7 @@ export function mountPlaceNotebook(o: {
       theirs(t);
     },
     state: said,
+    moves: () => { if (doc.state().kind === "saving") chrome.saved(saving()); },
     typed,
     // (changed there and here: put together where that is plain, else asked)
     merge: (base, mine, there) => {
@@ -623,7 +627,7 @@ export function mountPlaceNotebook(o: {
       queueMicrotask(() => {
         if (!alive || closing || !comp) return;
         if (!dirty && now() !== shownText) { dirty = true; o.edited?.(true); }
-        if (dirty && ["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved("Saving…");
+        if (dirty && ["clean", "saving", "failed"].includes(doc.state().kind) && !away()) chrome.saved(saving());
       });
       changedSince = false;
       clearTimeout(back);

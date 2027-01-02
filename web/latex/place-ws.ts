@@ -13,6 +13,13 @@
 // a draft names the version it was made on) and its `updated` (the same); a write over a revision that isn't the place's
 // now is a conflict, as a workspace's is.
 
+import type { TextHistoryOptions } from "../timetravel/text-history";
+
+/** The frame and the page are of the same origin. The page supplies just this document's history
+ *  on its frame so it can check ownership synchronously and wait for the editor to close an old history. */
+export type PlaceHistory = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "had" | "saved" | "mine" | "clearCheck">;
+export type PlaceFrame = HTMLIFrameElement & { placeHistory?: PlaceHistory };
+
 /** The place's verbs, asked of the page around the frame. */
 export type PlaceBridge = {
   /** what the page knows of the document: its path in the place, and the File menu's items there */

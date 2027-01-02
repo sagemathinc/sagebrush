@@ -377,7 +377,7 @@ export const GENERATED = {
         "e08133841cc70b3de0f5bf03753e9b9a12f67f920b8eddfe7d10ec22e43b3581",
 
       "scripts/cli-sidecar.mjs":
-        "8a28b6339b292b068ddb2d5f3cd577e6d9f774858bbda44b8a1d3dfd0f90b83f",
+        "aa49448f5685830d092156873009eb61f71358198135c1438faeed5d2e5eb2bd",
 
       "scripts/examples-lib.mjs":
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",

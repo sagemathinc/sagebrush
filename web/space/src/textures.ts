@@ -1,5 +1,6 @@
 // Each space owns its bindings and maps. The encoded cache and one shared set of group tiles survive room changes.
 import * as THREE from "three";
+import { LOOK } from "./look.ts";
 import { EDIT, KEPT, keepEdit } from "./keep.ts";
 import { BUILD_COMMIT, LIMITS } from "./read.ts";
 import { defaultBindings, preset, previewCode } from "./patterns.ts";
@@ -183,7 +184,8 @@ export function textures({ extra, postMat, flat, stored, original, change, space
     try {
       const k = await cacheKey(nd, name);
       if (!valid()) return;
-      const hit = k && (memory.get(k) ?? read(k)?.url);
+      // (a version of the space has the picture it had)
+      const hit = k && !(LOOK && !nd.outputError && picture(nd)) && (memory.get(k) ?? read(k)?.url);
       if (hit) {
         try {
           await paint(nd, hit, valid);
@@ -192,10 +194,10 @@ export function textures({ extra, postMat, flat, stored, original, change, space
         } catch { memory.delete(k); } // A damaged keep entry can be regenerated.
       }
       const p = preset(nd);
-      if (!p || p.text !== nd.text || p.lang !== nd.lang) {
+      if (LOOK || !p || p.text !== nd.text || p.lang !== nd.lang) {
         const url = !nd.outputError && picture(nd);
         if (url) await paint(nd, url, valid);
-        stats.set(nd, url ? "Saved output" : "Press Run");
+        stats.set(nd, url ? "Saved output" : LOOK ? "" : "Press Run");
         return;
       }
       kernel = await newKernel();

@@ -220,6 +220,88 @@ try {
   await sleep(1500);
   ok("TO-asked-theirs", (await text("/late.tex")) === NEWER && (await P.ev(`${SRC}.value`)) === NEWER && /Draft\. /.test(await text("/late (mine).tex")), "…and with Use theirs the file's text stays, the draft beside it", [await text("/late.tex"), await P.ev(`${SRC}.value`), await text("/late (mine).tex"), await kept()]);
 
+  // ---- TimeTravel (page/text-history.ts): what another wrote is a version, whoever's text is kept; and a file's byte-order
+  //      mark and line ends are no change of its text, and stay the file's
+  const TP = (s, doc = D) => `${doc}?.querySelector(".tt-panel:not([hidden])")?.querySelector(${J(s)})`;
+  const info = (doc = D) => P.ev(`${TP(".tt-info", doc)}?.textContent ?? ""`);
+  const travel = async (doc = D) => {
+    await P.until(`!!${doc}?.querySelector(".tex-more")`, 20_000);
+    await P.ev(`(${doc}.querySelector(".tex-more").click(), true)`);
+    await P.until(`!!${doc}.querySelector('[data-f="timetravel"]')`, 10_000);
+    await P.ev(`(${doc}.querySelector('[data-f="timetravel"]').click(), true)`);
+    await P.until(`/^Version/.test(${TP(".tt-info", doc)}?.textContent ?? "") && !!${TP(".tt-body pre", doc)}`, 20_000);
+  };
+  /** The texts and attribution of its versions, newest first. The oldest is then shown. */
+  const versions = async (doc = D) => {
+    const out = [], older = TP('button[title="Older version"]', doc), label = TP(".tt-info", doc);
+    for (;;) {
+      const was = await info(doc);
+      out.push([await P.ev(`${TP(".tt-body pre", doc)}.textContent`), was.match(/ · ((?:before a change by|changed ).*)$/)?.[1] ?? ""]);
+      if (await P.ev(`${older}.disabled`)) return out;
+      await P.ev(`(${older}.click(), true)`);
+      await P.until(`${label}.textContent !== ${J(was)} && /^Version/.test(${label}.textContent)`, 10_000);
+    }
+  };
+
+  // (closed at once after typing, while what keeps the versions is still on its way: it's let through a second and a half after
+  //  it's asked for)
+  await make({ "/quick.tex": ONE });
+  let held = 0;
+  const letLate = (m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") { held++; setTimeout(() => void P.send("Fetch.continueRequest", { requestId: m.params.requestId }).catch(() => {}), 1500); } };
+  B.handlers.add(letLate);
+  await P.send("Network.enable"); await P.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await P.send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-timetravel.js*" }] });
+  await open("/quick.tex");
+  await type("Quick. ", `document.querySelector('#artifacts [data-close="/quick.tex"]').click();`);
+  await P.until(`!document.querySelector('#artifacts [data-close="/quick.tex"]')`, 20_000);
+  await P.send("Fetch.disable"); await P.send("Network.setCacheDisabled", { cacheDisabled: false }); B.handlers.delete(letLate);
+  await open("/quick.tex"); await travel();
+  const quick = await versions();
+  ok("TO-quick", held > 0 && J(quick.map(([t]) => t)) === J([tex("Quick. The first."), ONE]), "typed and closed at once: both versions are there when it's opened again", [held, quick]);
+  await away();
+
+  const THEIRS = tex("Theirs. The first."), YOURS = tex("Mine. The first.");
+  // The saved text after Keep mine is also a version of our own. Check every step, including
+  // its attribution, both immediately and when the history is read anew.
+  for (const pane of [true, false]) {
+    const path = pane ? "/both.tex" : "/page.tex", doc = pane ? D : "document";
+    await make({ [path]: ONE });
+    const fid = await P.ev(`${W}.stat(${J(path)}).then((r) => r.fid)`);
+    const reopen = () => pane ? open(path) : go(P, "/?tex=" + fid, '!!document.querySelector(".tex-src") && !document.querySelector(".tex-src").readOnly');
+    await reopen();
+    await P.ev(`(() => { const d = ${doc}, t = d.querySelector(".tex-src"), i = t.value.indexOf("The first."); t.focus(); t.setSelectionRange(i, i); return d.execCommand("insertText", false, "Mine. "); })()`);
+    await Q.ev(`(async () => { const w = ${W}, r = await w.read(${J(path)}); await w.write(${J(path)}, new TextEncoder().encode(${J(THEIRS)}), { base: r.rev }); return true; })()`);
+    await P.until(`!!${doc}.querySelector(".tex-mine")?.offsetParent`, 20_000);
+    await P.ev(`(${doc}.querySelector(".tex-mine").click(), true)`);
+    const keptSaid = await seen(`/yours kept, theirs is in TimeTravel/.test(${doc}.querySelector(".tex-page").innerText)`);
+    const saved = await Q.ev(`${W}.read(${J(path)}).then((r) => new TextDecoder().decode(r.content))`);
+    const history = async () => { await travel(doc); return versions(doc); };
+    const id = pane ? "TO-keep-mine" : "TO-keep-mine-page";
+    const expected = [[YOURS, ""], [THEIRS, "changed elsewhere"], [YOURS, ""], [ONE, ""]];
+    const now = await history();
+    ok(id, keptSaid && saved === YOURS && J(now) === J(expected), "Keep mine: base, mine, theirs, mine, with only theirs marked changed elsewhere", [keptSaid, saved, now]);
+    await away();
+    await reopen();
+    const again = await history();
+    ok(id + "-again", J(again) === J(expected), "the same four versions and labels on reopening", again);
+    await away();
+  }
+
+  const bytes = (p) => P.ev(`${W}.read(${J(p)}).then((r) => [...r.content].join())`), of = (t) => [...new TextEncoder().encode(t)].join();
+  for (const [name, was, now] of [["bom", "\ufeff" + ONE, "\ufeff" + THEIRS], ["crlf", ONE.replace(/\n/g, "\r\n"), THEIRS.replace(/\n/g, "\r\n")]]) {
+    const p = `/${name}.tex`;
+    await make({ [p]: was });
+    await P.ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), r = await l.read(${J(p)}); await l.writeIfUnchanged(${J(p)}, new TextEncoder().encode(${J(now)}), r.sha256, { author: { kind: "agent", actor: "agent:qwen-test", label: "Qwen Test", place: "this browser", person: null } }); return true; })()`);
+    await open(p); await travel();
+    const l = (await versions()).map(([text]) => text);
+    ok(`TO-${name}`, l.length === 2 && l[0] === now.replace(/\r/g, "") && l[1] === was.replace(/\r/g, ""), "an agent's change before it was opened: two versions, the text before and after", l);
+    await P.ev(`([...${D}.querySelectorAll(".tt-panel button")].find((b) => b.textContent === "Revert to this version").click(), true)`);
+    for (const t = Date.now(); Date.now() - t < 8000 && (await bytes(p)) !== of(was); ) await sleep(200);
+    const back = await bytes(p);
+    await travel();
+    ok(`TO-${name}-back`, back === of(was) && /^Version 3 of 3/.test(await info()) && await P.ev(`[...${D}.querySelectorAll(".tt-panel button")].find((b) => b.textContent === "Revert to this version").disabled`), "…reverted: the file has its very bytes again, as one more version, which there is nothing to revert to", [back === of(was), back.slice(0, 40), await info()]);
+  }
+
   // ---- a document of several files, in a folder of its own
   await make({ "/shared.tex": "ParentContent\n", "/notes/parts/item.tex": "NestedStart\n", "/notes/parts/n.txt": "4711", "/notes/book.tex": tex("\\input{../shared} \\input{parts/item} It is \\sage{int(open('parts/n.txt').read()) + 1}.") });
   await open("/notes/book.tex");

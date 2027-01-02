@@ -21,7 +21,7 @@ import { fileCache } from "../file-cache.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { NotDevice } from "./drive-ask.ts";
 import { LocationDoc } from "../location-doc.ts";
-import { spaceFilesOf } from "../../agents/page/space-view.ts";
+import { spaceFilesOf } from "../../agents/page/space-files.ts";
 import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
 import { placeIOOf } from "../place-io.ts";
 import { fileTools } from "../../agents/om/file-tools.ts";
@@ -267,6 +267,52 @@ try {
   // ---- big files
   const big = new Uint8Array(9 << 20).fill(65);
   ok((await reason(L.writeIfUnchanged("/proj/a.txt", big, "x"))) === "too_large", "a save bigger than one call: refused in words before it's sent");
+  {
+    // (the same location over a connection whose host said that it takes a file in pieces)
+    const said = [], over = {};
+    const inPieces = { ...conn, saves: () => 1, call: (m, p, ms) => { said.push(m); return over[m]?.(p) ?? conn.call(m, p, ms); } };
+    const M = hostLocation(inPieces, { id: H.transport.keys.id, label: "test host", place: "test-host" });
+    const text = (c, n) => enc(`${c}é\r\n`.repeat(n / 5)), onDisk = (p) => readFileSync(join(home, p)), count = (m) => said.filter((x) => x === m).length;
+    const one = text("a", 200_000), moved = [];
+    await M.create("/proj/large.txt", one);
+    const v1 = (await M.read("/proj/large.txt")).sha256;
+    ok(count("fs.part") > 1 && count("fs.write") === 1 && Buffer.compare(onDisk("proj/large.txt"), one) === 0, "a large new file: sent in pieces, and it's what was meant", said);
+    const two = text("b", 300_000), w = await M.writeIfUnchanged("/proj/large.txt", two, v1, undefined, undefined, { moved: (n) => moved.push(n) });
+    ok(w.ok && w.version === (await L.read("/proj/large.txt")).sha256 && Buffer.compare(onDisk("proj/large.txt"), two) === 0 && moved.length > 1 && moved.at(-1) === two.length && moved.every((n, i) => !i || n > moved[i - 1]), "a large save: in pieces, told how much has arrived", [w, moved]);
+    const no = await M.writeIfUnchanged("/proj/large.txt", one, v1);
+    ok(no.conflict && no.current.version === w.version && Buffer.compare(onDisk("proj/large.txt"), two) === 0, "over a version that isn't there any more: a conflict, nothing written", no);
+    ok((await M.writeIfUnchanged("/proj/not-there.txt", one, v1)).missing === true, "a file that's gone: missing");
+    said.length = 0;
+    const waited = [], [x, y] = await Promise.all([M.create("/proj/large-2.txt", one), M.writeIfUnchanged("/proj/large.txt", one, w.version, undefined, undefined, { moved: (n) => waited.push(n) })]);
+    ok(waited[0] === undefined && waited.at(-1) === one.length, "the one that waits is told that the other moves, then of its own bytes", waited);
+    ok(x.version && y.ok && count("fs.write") === 2 && said.lastIndexOf("fs.part") > said.indexOf("fs.write") && Buffer.compare(onDisk("proj/large-2.txt"), one) === 0 && Buffer.compare(onDisk("proj/large.txt"), one) === 0, "two at once: one after the other, both in pieces", said);
+    // (what hasn't been handed to the connection counts as on its way)
+    inPieces.takes = (n) => n; inPieces.left = () => 0; const lefts = [], both = () => lefts.push([M.left(), M.takes(0)]);
+    y.version = (await M.writeIfUnchanged("/proj/large.txt", one, y.version, undefined, undefined, { moved: both })).version;
+    ok(lefts[0][0] > 0 && lefts[0][0] < one.length && Math.abs(lefts[0][1] - lefts[0][0] * 4 / 3) < 1 && lefts.at(-1)[0] === 0 && M.left() === 0 && M.takes(3) === 4, "what is still to be sent is said, and counted for the time", lefts);
+    said.length = 0; let n = 0;
+    over["fs.part"] = (p) => (++n === 3 ? conn.call("fs.drop", { save: p.save }).then(() => conn.call("fs.part", p)) : undefined);
+    const again = await M.writeIfUnchanged("/proj/large.txt", two, y.version);
+    ok(again.ok && count("fs.write") === 1 && Buffer.compare(onDisk("proj/large.txt"), two) === 0, "the host has lost the pieces: the file goes in one call", [again, said]);
+    said.length = 0; const stop = new AbortController();
+    over["fs.part"] = () => { if (count("fs.part") === 2) stop.abort(); };
+    const why = await reason(M.writeIfUnchanged("/proj/large.txt", one, again.version, undefined, undefined, { signal: stop.signal }));
+    ok(why === "offline" && !count("fs.write") && Buffer.compare(onDisk("proj/large.txt"), two) === 0 && (await until(() => H.files.pieces.bytes === 0, 2000)), "given up: nothing written, and the host keeps nothing of it", [why, said]);
+    said.length = 0; const stop2 = new AbortController(), news = [];
+    over["fs.part"] = () => { if (count("fs.part") === 2) stop2.abort(); };
+    ok((await reason(M.create("/proj/large-3.txt", one, undefined, { signal: stop2.signal }))) === "offline" && !count("fs.write") && !existsSync(join(home, "proj/large-3.txt")), "a new file given up: not made", said);
+    delete over["fs.part"];
+    await M.create("/proj/large-3.txt", one, undefined, { moved: (n) => news.push(n) });
+    ok(news.at(-1) === one.length && news.length > 1 && Buffer.compare(onDisk("proj/large-3.txt"), one) === 0, "…and one told how much of it has arrived", news);
+    said.length = 0;
+    over["fs.part"] = () => Promise.resolve({ closed: { code: 1006, reason: "" } });
+    ok((await reason(M.writeIfUnchanged("/proj/large.txt", one, again.version))) === "offline" && !count("fs.write"), "the connection lost among the pieces: said so, nothing written");
+    delete over["fs.part"];
+    said.length = 0;
+    ok((await M.writeIfUnchanged("/proj/large.txt", enc("small"), again.version)).ok && said.join() === "fs.write", "a small file: in one call", said);
+    M.close();
+    for (const f of ["large.txt", "large-2.txt", "large-3.txt"]) unlinkSync(join(home, "proj", f));
+  }
   writeFileSync(join(home, "big.bin"), Buffer.alloc(9 << 20, 66));
   const rb = await L.read("/big.bin");
   ok(rb.bytes.length === 9 << 20 && rb.bytes[0] === 66 && rb.bytes[(9 << 20) - 1] === 66, "a file bigger than one read is read whole, slice by slice");

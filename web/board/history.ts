@@ -48,12 +48,14 @@ interface PatchHistoryLike {
   versions(): Version[];
   metaOf?(time: string): unknown;
   valueAt(time: string): Records;
+  earlier(): number;
+  back(n: number): Promise<void>;
   patches(): unknown[];
   close(): void;
 }
 /** The sagebrush-history.js bundle (web/notebook/history.js). */
 export interface HistoryModule {
-  PatchHistory: new (store: unknown, codec: unknown) => PatchHistoryLike;
+  PatchHistory: new (store: unknown, codec: unknown, opts?: { recent?: boolean }) => PatchHistoryLike;
   createImmerDbCodec(schema: object): unknown;
 }
 export interface Version { time: string; ms: number; index: number; meta?: unknown }
@@ -156,7 +158,7 @@ export function fromRecords(rs: Records, report: (repair: RecordRepair) => void 
       if (e.parent && !parent) report({ type: "item", page: pid, id: e.node.id, field: "parent" });
       (parent?.node.children ?? nodes).push(e.node);
     }
-    return { nodes, edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, ...rest } = plain(e); return rest; }) };
+    return { nodes, edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, $eid, ...rest } = plain(e); return $eid === undefined ? rest : { ...rest, id: $eid }; }) };
   };
   if (pages.size) {
     d.pages = [...pages.values()].map((p) => {
@@ -245,9 +247,9 @@ export class BoardHistory {
   private h: PatchHistoryLike;
   private merge?: RecordMerge;
   /** `merge`: the version's three-way merge (merge.ts boardMerge3, the page's); none: a version only over a head that
-   * is its base */
-  constructor(mod: HistoryModule, store: unknown, merge?: RecordMerge) {
-    this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(SCHEMA));
+   * is its base; `recent`: opened from its end, what is before it read as somebody goes there */
+  constructor(mod: HistoryModule, store: unknown, merge?: RecordMerge, opts: { recent?: boolean } = {}) {
+    this.h = new mod.PatchHistory(store, mod.createImmerDbCodec(SCHEMA), opts);
     this.merge = merge;
   }
   async init() { await this.h.init(); return this; }
@@ -271,9 +273,11 @@ export class BoardHistory {
   }
   /** The head as a board (no versions: `{noVersions: true}`). */
   docOfHead(): BoardBase { return docOfHeadIn(this.h); }
-  /** The versions, oldest first; an agent's change with its `meta` (workspace/author.ts versionLine). */
+  /** The versions that are read, oldest first; how many there are before them; and those too, back to number `n`. */
   versions(): Version[] { return this.h.versions().map((v) => { const meta = this.metaOf(v.time); return meta ? { ...v, meta } : v; }); }
   metaOf(time: string): unknown { return this.h.metaOf?.(time) ?? null; }
+  earlier(): number { return this.h.earlier(); }
+  back(n: number): Promise<void> { return this.h.back(n); }
   /** The board at a version. */
   docAt(time: string): BoardDoc { return fromRecords(this.h.valueAt(time)); }
   /** The patches (for agents and tests). */

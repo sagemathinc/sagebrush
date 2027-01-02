@@ -16,10 +16,10 @@ import { TAB } from "../shell/presence";
 import type { Past } from "./notebook-past";
 import type { pastPanel } from "./past-panel";
 import type { Whole } from "./notebook-whole";
-import { historyOfAccount, openHistoryDb, renameHistories, setAside, settleHistory } from "../notebook/stores.js";
-import { accountHash } from "../sync-protocol/protocol";
+import { historyOfAccount, openBoardHistoryDb, openHistoryDb, renameHistories, setAside } from "../notebook/stores.js";
+import { hashOf, settled } from "../workspace/tt-whose";
 import { ownerNow, tabOwner } from "../workspace/hostlink/sign-out";
-import { turnsSince, whoMade } from "../workspace/signed-in";
+import { turnsSince } from "../workspace/signed-in";
 import { type At, finish, others } from "./moves";
 
 const SITE = new URL("../", import.meta.url);
@@ -53,7 +53,7 @@ export function notebookModule(): Promise<any> {
  *  Those of notebooks that go on as they are are taken along by them (renamed), before this. */
 export function movedHistories(from: At, to: At): Promise<unknown> {
   const at = Date.now(), who = tabOwner(), theirs = taking.splice(0);
-  histories = before(true).then(async () => renamedIn(from, to, at, who, new Set((await Promise.all(theirs.map((t) => t.taken))).flatMap((n) => n ?? [])))).catch((e) => console.warn("history:", e));
+  histories = before(true).then(async () => renamedIn(from, to, at, who, new Set((await Promise.all(theirs.map((t) => t.taken))).flatMap((n) => n ?? [])), true)).catch((e) => console.warn("history:", e));
   return histories;
 }
 /** Once all that was asked for before now is done, in this tab and the others: the histories that move, one move after the other
@@ -63,9 +63,12 @@ function before(also = false): Promise<unknown> {
   const noted = others("histories"), here = [histories, ...(also ? writing : [])];
   return Promise.all(here).then(() => finish("histories", leftOver, noted));
 }
-async function renamedIn(from: At, to: At, at: number, who: string | null | undefined, open: Set<string>) {
-  const db = await openHistoryDb();
-  if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), at, who === undefined ? undefined : await hashOf(who), open, (id) => settled(db, id, who ?? null)); } finally { db.close(); }
+async function renamedIn(from: At, to: At, at: number, who: string | null | undefined, open: Set<string>, first = false) {
+  // (a whiteboard's are in a database of their own)
+  for (const its of [openHistoryDb, openBoardHistoryDb]) {
+    const db = await its();
+    if (db) try { await renameHistories(db, historyOf(from.place, from.path), historyOf(to.place, to.path), at, who === undefined ? undefined : await hashOf(who), open, (id) => settled(db, id, who ?? null), first); } finally { db.close(); }
+  }
 }
 /** Where a place's notebook has its history in this browser: each account its own (stores.js). */
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
@@ -74,14 +77,6 @@ let left: Promise<unknown>;
 const staying = () => { left = new Promise((ok) => addEventListener("pagehide", ok, { once: true })); };
 staying();
 addEventListener("pageshow", (e) => { if (e.persisted) staying(); });
-const hashOf = async (who: string | null) => (who ? accountHash(who) : "");
-/** The name of `who`'s history of a notebook, once what is kept of it with no account named has gone to those it's of. */
-async function settled(db: IDBDatabase, id: string, who: string | null): Promise<string> {
-  const w = await hashOf(who);
-  // (nobody's yet is theirs only while they are in)
-  await settleHistory(db, id, () => (ownerNow() === who ? w : ""), whoMade, async (...a) => (await historyModule()).parted(...a));
-  return historyOfAccount(w, id);
-}
 const historyModule = () => import(/* @vite-ignore */ new URL("sagebrush-history.js", SITE).href);
 const leftOver = (from: At, to: At, at: number, who?: string | null) => renamedIn(from, to, at, who, new Set());
 /** The moves asked for in this tab, each after the one before. (First, those that a page before didn't get to.) */
@@ -91,6 +86,18 @@ let histories: Promise<unknown> = finish("histories", leftOver).catch(() => {});
 const taking: { who: string | null; was: string; taken: Promise<string | null> }[] = [];
 /** those that open, or that were closed (or left open by another account) and still write */
 const writing = new Set<Promise<void>>();
+/** The name of `who`'s history of the file at `key`, before it's read. */
+export async function historyNamed(key: string, who: string | null): Promise<string> {
+  for (const its of [openHistoryDb, openBoardHistoryDb]) { const db = await its(); if (db) try { await settled(db, key, who); } finally { db.close(); } }
+  return historyOfAccount(await hashOf(who), key);
+}
+/** The moves known here and in other tabs when a file is opened. */
+export const historiesMoved = () => before();
+/** A rename waits for the final write of the file that just closed. */
+export function historyLeft(written: Promise<unknown>) {
+  const p = written.then(() => {}, () => {}).finally(() => writing.delete(p));
+  writing.add(p);
+}
 /** Once no history opens here, or moves, or is still to be written by a notebook that was closed. (For tests.) */
 export async function historiesQuiet() { for (let l: unknown = null; l !== histories || writing.size; ) { l = histories; await Promise.all([l, ...writing]); } }
 /** What TimeTravel says on a page left open from before. */
