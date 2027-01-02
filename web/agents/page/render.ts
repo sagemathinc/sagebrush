@@ -19,7 +19,7 @@ import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
 import { atEnd, keepPlace, letGo, watchSize } from "./read-place";
 import { answer } from "./send";
-import { agentName, current, isRunning, queues, session } from "./session";
+import { agentName, current, interrupt, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
 import { mdWanted } from "./md-composer";
 import * as pictures from "./pictures";
@@ -150,9 +150,9 @@ function asDrawnNow(b: Element, draw: () => void): HTMLButtonElement | null {
 /** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
  *  what the last line says, on that. */
 function replaceTurn(was: HTMLElement, node: HTMLElement) {
-  const at = document.activeElement, now = !!at?.matches("[data-now]") && was.contains(at), k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
+  const at = document.activeElement, one = was.contains(at) ? ["[data-now]", "[data-stop-turn]"].find((s) => at!.matches(s)) : undefined, k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
   was.replaceWith(node);
-  if (now) node.querySelector<HTMLElement>("[data-now]")?.focus({ preventScroll: true });
+  if (one) node.querySelector<HTMLElement>(one)?.focus({ preventScroll: true });
   if (k === undefined || !uiNext()) return;
   const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
   (det?.parentElement?.closest("details:not([open])") ?? det)?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
@@ -568,7 +568,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ended: (t: Turn) => endedOf(thread, t),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean, drawn?: unknown) => void retryTurn(thread, t, other, false, drawn as Drawn | undefined) } : {}),
+    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), stop: (t: Turn) => (thread === current() && isRunning(thread) && !session.inOtherTab(thread, t) ? () => interrupt(thread) : null), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean, drawn?: unknown) => void retryTurn(thread, t, other, false, drawn as Drawn | undefined) } : {}),
     ...(linuxClaude && !hostAgents?.has(thread.id) && !session.inOtherTab(thread, turn) ? { linux: { terminal: () => linuxClaude?.openTerminal(), again: (t: Turn) => { if (session.inOtherTab(thread, t)) return; void session.stopThen(thread, () => void retryTurn(thread, t, false, true)); linuxClaude?.giveUp(thread.id); } } } : {}),
     ...(uiNext() && ofItsKey(thread, turn) ? { newKey: (t: Turn) => { if (hostAgents?.has(thread.id)) hostAgents.newKey(thread.id, t)?.(); else if (refusedNow(thread.id, t)) void otherKey(thread); } } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),

@@ -1259,11 +1259,12 @@
   .code-more:hover { background: var(--code); }
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .spent { display: flex; align-items: center; gap: 10px; } .spent p { margin: 0; }
   .back-soon { font-size: 13px; padding: 4px 0; color: var(--muted); }
   .turn-afresh { margin-top: 6px; font-size: 14px; } .turn-afresh p { margin: 0 0 6px; } .turn-afresh label { display: block; margin: 6px 0 0; font-size: 13px; } .turn-afresh small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; } .turn-afresh details { margin-top: 6px; } .turn-afresh summary { color: var(--muted); font-size: 13px; cursor: pointer; width: fit-content; } .turn-afresh details[open] summary { margin-bottom: 6px; }
-  :is(.retry-row, .turn-afresh) button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  :is(.retry-row, .turn-afresh, .spent) button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
   .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
-  :is(.retry-row, .turn-afresh) button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
+  :is(.retry-row, .turn-afresh, .spent) button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
   .status.retried { color: var(--muted); }
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
   .pi-mark { vertical-align: -0.12em; }
