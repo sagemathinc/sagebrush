@@ -926,6 +926,17 @@ try {
   // (full height: the window's height above the notices at its foot, the site's early-alpha notice and a preview's)
   const sheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); const room = Math.min(innerHeight, ...["sb-alpha-banner", "sb-preview-notice"].map((id) => document.getElementById(id)).filter((e) => e && e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect().top)); return { top: r.top, h: r.height, bottom: r.bottom, room, ih: innerHeight }; })()`);
   check(sheet && sheet.top <= 1 && sheet.h >= sheet.room * 0.85, `under 700 px the dock is a full-height sheet above the notices at the foot: ${JSON.stringify(sheet)}`);
+  // (the page's corner Files button isn't over its title there, and is back beside it once there's room, and once it's closed)
+  const corner = `(() => { const b = document.querySelector(".sb-files-toggle"), t = document.querySelector(".sb-term-head .sb-term-set"), r = t.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + 4, r.top + r.height / 2), c = b.getBoundingClientRect(), on = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+    return { title: r.width > 0 && at === t, files: b.checkVisibility({ visibilityProperty: true }) && !!on && b.contains(on) }; })()`;
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+  await pause(300);
+  const onPhone = await evaluate(corner);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+  await pause(300);
+  const beside = await evaluate(corner);
+  check(onPhone.title && !onPhone.files && beside.title && beside.files, `at a phone's width nothing lies on the terminal's title, and on a wider page the Files button is there: ${JSON.stringify({ onPhone, beside })}`);
   await send("Emulation.clearDeviceMetricsOverride");
   // ---- the ⋯ and File menus' last entries, pressable by a real hit test (board's B380-1..3)
   const MENUS = [["#morebtn", "#moremenu"], ["#filebtn", "#filemenu"]];

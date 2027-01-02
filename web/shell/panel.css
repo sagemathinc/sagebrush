@@ -28,3 +28,5 @@ body.sb-term-open { padding-bottom: var(--sb-term-h, 280px); }
 .sb-term-intro { padding: 4px 8px 0; font-size: 12px; opacity: .85; flex: none; }
 .sb-term-intro button { margin-left: 8px; font: inherit; }
 @media (max-width: 700px) { .sb-term { top: 0; height: auto !important; max-height: none; } body.sb-term-open { overflow: hidden; } }
+/* (it covers the page there: the page's corner Files button, whose files would open under it, would only lie on its title) */
+@media (max-width: 700px) { body.sb-term-open .sb-files-toggle { visibility: hidden; } }
