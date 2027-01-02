@@ -1,7 +1,7 @@
 // The one-line installer (host/install.sh) against a local release folder: the release keys (the active key, or the
 // recovery key's statement: a rollover, a revocation), the manifest's signature (OpenSSL 3) and expiry, the executable
 // bound to the manifest's own entry for this platform (sha256 and size), redirects kept to HTTPS, then `sagebrush-host
-// install --update-url B --channel C` (the manifest's channel) with the person's options. The keys are the test's own,
+// install --update-url B --channel C` (the manifest's channel) with the person's options; and what it says in a container. The keys are the test's own,
 // filled in as a release fills them.
 //   bun host/test/test-install-sh.mjs
 // ci: checks.1 order=69 runner=bun
@@ -18,7 +18,22 @@ const K = keyOf(), K2 = keyOf(), R = keyOf(), OTHER = keyOf();
 const src = readFileSync(new URL("../install.sh", import.meta.url), "utf8");
 const home = tempHome("sbinst-");
 const script = join(home, "install.sh"), bare = join(home, "bare.sh");
-writeFileSync(script, installScript({ active: K.raw, recovery: R.raw }, src));
+// (the script as on a computer with these: a container's marks and the folder a running systemd makes are the test's own, so
+//  no row depends on what runs the test, which may be a container)
+const on = (name, { marks = [], booted = false } = {}) => {
+  const d = join(home, name), f = join(home, `${name}.sh`);
+  mkdirSync(d);
+  for (const m of marks) writeFileSync(join(d, m), "");
+  if (booted) mkdirSync(join(d, "system"));
+  let t = installScript({ active: K.raw, recovery: R.raw }, src);
+  for (const [at, to] of [[" /.dockerenv ", "docker"], [" /run/.containerenv ", "podman"], [" /run/systemd/system ", "system"]]) {
+    if (t.split(at).length !== 2) throw new Error(`install.sh doesn't look at${at}once`);
+    t = t.replace(at, () => ` '${join(d, to)}' `);
+  }
+  writeFileSync(f, t);
+  return f;
+};
+writeFileSync(script, readFileSync(on("ordinary", { booted: true }), "utf8"));
 writeFileSync(bare, src);
 const arch = { x64: "x64", arm64: "arm64" }[process.arch], plat = `${process.platform}-${arch}`, E = `sagebrush-host-${plat}`;
 const stub = Buffer.from(`#!/bin/sh\necho "$@" > "$HOME/install-args"\nprintf '%s' "$SB_CALLER_CWD" > "$HOME/install-cwd"\n[ -z "$STUB_SLEEP" ] || { : > running; sleep "$STUB_SLEEP"; }\n[ -z "$STUB_SAYS" ] || echo "$STUB_SAYS"\nexit "\${STUB_EXIT:-0}"\n`);
@@ -155,6 +170,41 @@ ok(r.code !== 0 && /must be https/.test(r.out), "a plain-http release URL that i
 ok(/--proto "\$PROTO" --proto-redir "\$PROTO"/.test(src) && /https:\/\/\*\) PROTO='=https'/.test(src), "an https release URL allows only https, redirects included");
 r = await run([]);
 ok(r.code !== 0 && /usage/.test(r.out), "no release URL: the usage");
+// (in a container: said once, before anything is downloaded, and nothing named to install in there)
+{
+  publish();
+  let asked = 0;
+  const gate = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) { asked++; return fetch(B + new URL(req.url).pathname); } }), G = `http://127.0.0.1:${gate.port}`;
+  const T = join(home, "tmp-c");
+  mkdirSync(T);
+  const go = async (file, args = [], env = {}) => { asked = 0; return { ...(await run([G, ...args], { TMPDIR: T, ...env }, file)), asked, left: readdirSync(T) }; };
+  const said = (r) => r.code === 1 && r.args === null && r.asked === 0 && !r.left.length && r.out.split("this is a container").length === 2 && !/curl|systemd|apt/i.test(r.out);
+  const plain = on("plain", { marks: ["docker"] });
+  r = await go(plain);
+  ok(said(r) && r.out.includes("\n  https://sagebrush.space/agents/\n"), "in a plain container: it says so once, and the page that shows the way, and downloads nothing", r);
+  ok(/root/.test(r.out) === (process.getuid() === 0), "…and only root is told of root", r.out);
+  ok(said(await go(on("podman", { marks: ["podman"] }))), "the same in Podman");
+  ok(said(await go(on("word"), [], { container: "lxc" })), "the same where only the word in the environment says it");
+  for (const site of [["--site", "https://sage.example.edu"], ["--site=https://sage.example.edu/"]]) {
+    r = await go(plain, ["--relay", "wss://r.example", ...site]);
+    ok(said(r) && r.out.includes("\n  https://sage.example.edu/agents/\n"), `a site's own line (${site.length === 1 ? "--site=" : "--site"}): that site's page`, r);
+  }
+  // (what goes on as before)
+  r = await go(plain, ["--no-start"]);
+  ok(r.code === 0 && r.args?.startsWith("install ") && r.asked > 0, "--no-start in a container: as ever", r);
+  r = await go(on("whole", { marks: ["docker"], booted: true }));
+  ok(r.code === 0 && r.args?.startsWith("install "), "a container that systemd runs: as ever", r);
+  r = await go(on("other-init"));
+  ok(r.code === 0 && r.args?.startsWith("install "), "no container, and no systemd: install itself says what it needs, as ever", r);
+  const mac = join(home, "mac-bin");
+  mkdirSync(mac);
+  writeFileSync(join(mac, "uname"), `#!/bin/sh\n[ "$1" = -m ] && echo arm64 || echo Darwin\n`, { mode: 0o755 });
+  r = await go(on("mac"), [], { container: "mine", PATH: `${mac}:${process.env.PATH}` });
+  ok(!/this is a container/.test(r.out) && r.asked > 0, "a Mac whose shell has a variable of that name: no container", r);
+  r = await go(plain, ["--start-from"]);
+  ok(r.code !== 0 && !/this is a container/.test(r.out) && r.asked > 0, "--start-from in a container: as ever (test-start-from.mjs)", r);
+  gate.stop(true);
+}
 // (no OpenSSL that checks Ed25519: a PATH without openssl)
 const bin = join(home, "bin");
 mkdirSync(bin, { recursive: true });

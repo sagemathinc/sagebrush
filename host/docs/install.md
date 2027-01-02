@@ -57,7 +57,8 @@ other things in it. Installs on the same folder at the same time run one after t
 
 | option | what |
 |---|---|
-| `--relay URL` | a relay (`wss://`) this host and your browsers can both reach; its sign-in token goes in the environment, `SB_RELAY_TOKEN` |
+| `--relay URL` | a relay (`wss://`) this host and your browsers can both reach; its sign-in token is asked for with `--relay-token` |
+| `--relay-token` | asks for the relay's sign-in token and shows nothing of it as you paste it; `--relay-token < FILE` reads it from a file. Without this option, `SB_RELAY_TOKEN` in the environment counts, for scripts |
 | `--site URL` | the site whose Agents page the pairing link opens: `https://` and a host, no path (default https://sagebrush.space) |
 | `--origin O` | a page origin (`https://` and a host, no path) that may connect to the host over loopback; repeat it for several (default sagebrush.space's) |
 | `--port N` | the loopback port (default: one the host picks at its first start) |
@@ -102,7 +103,7 @@ it removes nothing and says how to go on (`--force` removes it anyway). `config.
 is.
 
 Both restart the host whenever it exits, set `SB_HOST_SERVICE=1` (so the host knows a restart will happen), and give
-the host a private umask (077). A relay sign-in token (`SB_RELAY_TOKEN` in the installing shell) is kept in
+the host a private umask (077). A relay sign-in token (`install --relay-token`) is kept in
 `~/.sagebrush-host/state/relay-token` (0600), never in the unit or plist, which other processes of the user can read.
 
 **No user session.** In a shell from `su` or `sudo -u` there's no systemd session for the user, and `systemctl --user`
@@ -119,6 +120,11 @@ there's none. Sign in once there, as the same user: `claude auth login --claudea
 ([agents.md](agents.md)).
 
 ## Linux without systemd
+
+**In a container** where systemd isn't running (a plain `docker run -it ubuntu`, say), the ordinary line stops at once, before
+anything is downloaded: nothing there would keep the host running, and installing systemd's package doesn't change that. It says so
+once, and names the page that shows how to add the computer itself. A container that systemd runs is installed in as any
+computer, and `--no-start` and `--start-from` work in every one.
 
 Where nothing keeps a user's services (a CoCalc project, some containers), `--start-from FILE` at the end of the install
 line has FILE start the host. FILE is a shell script that computer runs whenever it starts; in a CoCalc project that's
@@ -190,7 +196,7 @@ browser on that same computer. For a server, or any computer you use over ssh, e
   host's port (it's in the link, and `install` and `pair` print the whole command), then open the link there. The number
   must be the same on both sides, since the page looks for the host at that port of its own computer. The page reaches
   the host while that ssh is open; or
-- **use a relay** both computers can reach: `install --relay wss://RELAY`, with `SB_RELAY_TOKEN` set.
+- **use a relay** both computers can reach: `install --relay wss://RELAY --relay-token`.
   If the relay refuses the host (no token, or one it doesn't take) or can't be reached, `install` and `pair` say so with
   the link.
 
@@ -238,25 +244,8 @@ again with a Bun of your own.
 
 ## Docker
 
-`host/docker/` has a Dockerfile and its entrypoint. Beside this platform's release executable:
-
-```
-cp sagebrush-host-<version>-linux-x64 sagebrush-host && docker build -t sagebrush-host .
-docker run -d --name sagebrush-host --restart unless-stopped --network host -v sagebrush-host-home:/home/agent sagebrush-host
-docker exec sagebrush-host sagebrush-host pair
-```
-
-The last line waits for the host to come up, and prints its pairing link. (`sagebrush-host` in the container is a small script,
-`docker/cli.sh`, that runs the version in the volume.)
-
-`--network host` (Linux) is needed for a browser on the computer, or an ssh forward to it, to reach the host: it listens on
-127.0.0.1 only, and `-p` can't reach a container's own 127.0.0.1. It also lets the agents in the container reach what
-listens on the computer's 127.0.0.1. With a relay it isn't needed: leave it out, add `-e SB_RELAY_TOKEN`, and put `--relay
-wss://RELAY` after the image's name, where every host option goes. For updates, add `--update-url $B` there too, and
-`--channel stable` where `$B` is stable's folder (without it a host follows dev).
-
-The host's folder is in the volume, with its port, chats and paired devices. The entrypoint adopts the image's executable
-only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, and runs it again after exit 75.
+Sagebrush whole in a container, where agents reach the folders you choose: [docker.md](docker.md). To build the image from a published
+release, and check it on the way: `cd host/docker && bun fetch.ts https://get.sagebrush.space/host/stable && docker build -t sagebrush-host .`
 
 ## Upgrades
 

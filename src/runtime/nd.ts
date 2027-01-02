@@ -274,6 +274,16 @@ export function ndCholesky(A: Float64Array, n: number): Float64Array | number | 
   return L;
 }
 
+/** the rows' order after the n exchanges at u32[at..] */
+function rowOrder(u32: Uint32Array, at: number, n: number): number[] {
+  const order = Array.from({ length: n }, (_, i) => i);
+  for (let k = 0; k < n; k++) {
+    const q = u32[at + k];
+    [order[k], order[q]] = [order[q], order[k]];
+  }
+  return order;
+}
+
 /** PA = LU of the n x n real A (row-major float64) by nd_solve's gesv mode
  *  (LAPACK's dgesv, as NumPy calls it), and X = A^-1 B for the n x r B
  *  (row-major; null: the identity, for inv; r may be 0, for det): U's
@@ -281,8 +291,10 @@ export function ndCholesky(A: Float64Array, n: number): Float64Array | number | 
  *  (row-major) and
  *  whether a pivot is exactly zero (X then holds what division by it gives). Null if A or B has an Inf or
  *  NaN: the module computes nothing then (the caller's LU runs instead). Only
- *  when useNd(). A RangeError if the module's memory can't hold the work. */
-export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: number): { diag: Float64Array; sign: number; x: Float64Array; singular: boolean } | null {
+ *  when useNd(). A RangeError if the module's memory can't hold the work. `look` sees the packed
+ *  factors where they are (element (i, j) at at + i + j n) and the row order, if no pivot is 0. */
+export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: number,
+  look?: (f: Float64Array, at: number, order: () => number[]) => void): { diag: Float64Array; sign: number; x: Float64Array; singular: boolean } | null {
   // nd_solve reads column-major operands: A and B go in transposed (the
   // identity is its own transpose), X comes out transposed. The layout: the
   // descriptor at the base (the host's floor, or above the thread pool), then the arena (A, B, the pivots, the
@@ -312,6 +324,7 @@ export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: numb
   // (the pivots are 0-based: row k was interchanged with row ipiv[k])
   let sign = 1;
   for (let k = 0; k < n; k++) if (u32[ipiv / 4 + k] !== k) sign = -sign;
+  if (look && code !== 2) look(f64, a / 8, () => rowOrder(u32, ipiv / 4, n));
   return { diag, sign, x, singular: code === 2 };
 }
 
@@ -416,8 +429,9 @@ export function ndQr(
  *  exactly zero diagonal element or pivot; X holds what division by it gives, rcond 0), 4 nearly singular
  *  (0 < rcond < eps); null where A or B has an Inf or NaN (the module computes nothing then). `structure`:
  *  0 general (LU), 1 diagonal, 2 upper, 3 lower, 4 Cholesky, 5 Cholesky failed then LU. Only when useNd().
- *  A RangeError if the module's memory can't hold the work. */
-export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: number): { x: Float64Array; code: number; col: number; structure: number; rcond: number } | null {
+ *  `look`: ndLu's, for a matrix that went to LU. A RangeError if the module's memory can't hold the work. */
+export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: number,
+  look?: (f: Float64Array, at: number, order: () => number[]) => void): { x: Float64Array; code: number; col: number; structure: number; rcond: number } | null {
   // (the layout as ndLu's; the work as solve_work_len(Matlab, n, r): n^2 for A's copy, then the largest of the
   // pieces', Cholesky's solve the largest: n^2 + 2nr + scratch, or the estimate's 2n)
   live();
@@ -436,6 +450,7 @@ export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: nu
   if (code === 3) return null;
   const x = new Float64Array(n * r);
   for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < r; j++) x[i * r + j] = f64[p + i + j * n];
+  if (look && code !== 2 && (u32[report / 4 + 4] === 0 || u32[report / 4 + 4] === 5)) look(f64, a / 8, () => rowOrder(u32, ipiv / 4, n));
   const rc = new Float64Array(new Uint32Array([u32[report / 4 + 5], u32[report / 4 + 6]]).buffer)[0];
   return { x, code, col: u32[report / 4 + 1], structure: u32[report / 4 + 4], rcond: rc };
 }

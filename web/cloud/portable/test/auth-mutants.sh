@@ -45,7 +45,12 @@ mutant forced-change-live-session auth-machine.ts web/cloud/portable/auth/store.
 # change and its generation moved, so the second commit fails before the consume; kept as a layer, not a test target)
 : mutant forced-change-once auth-machine.ts web/cloud/portable/auth/store.ts '.run(pendingHash, account, generation, t).changes !== 1) throw new Error("consumed");' '.run(pendingHash, account, generation, t).changes < 0) throw new Error("consumed");'
 mutant last-admin auth-machine.ts web/cloud/portable/auth/machine.ts '      if (others === 0) throw new OpRefused("the last active admin can'"'"'t be disabled or demoted");' ''
-mutant actor-check auth-machine.ts web/cloud/portable/auth/machine.ts '    if (!authorized(db, actor, account)) throw new OpRefused("not allowed");' ''
+mutant actor-check auth-machine.ts web/cloud/portable/auth/machine.ts '  if (!authorized(db, a, target)) throw new OpRefused("not allowed");' ''
+mutant admin-password-rule auth-machine.ts web/cloud/portable/auth/machine.ts '  if (a.password !== true) throw new OpRefused(CONFIRM);' ''
+mutant admin-password-wrong auth-machine.ts web/cloud/portable/auth/http.ts '      if (!ok) throw new OpRefused(fail(db, me.email_canon, addr)' '      if (!ok) fail(db, me.email_canon, addr); else if (!me) throw new OpRefused(true'
+mutant admin-password-limit auth-machine.ts web/cloud/portable/auth/http.ts ' || blocked(db, me.email_canon, addr)) throw new OpRefused("Nothing was changed. Too many' ') throw new OpRefused("Nothing was changed. Too many'
+mutant own-password-limit auth-machine.ts web/cloud/portable/auth/http.ts ' || blocked(db, x.email_canon, addr)) return PASSWORD' ') return PASSWORD'
+mutant admin-own-reset auth-machine.ts web/cloud/portable/auth/machine.ts '  if (op === "reset" && a.account === target) throw new OpRefused(OWN_RESET);' ''
 # (change-in-progress: three independent layers refuse a change while another is in progress: this early check, the
 # compare-and-set on pending_op IS NULL, and the status check (a locked account's status is no change's expected
 # status); removing any one or two survives; kept as layers, not a test target)
@@ -77,7 +82,7 @@ mutant pending-cas auth-machine.ts web/cloud/portable/auth/store.ts '    if (!st
 mutant login-generation auth-machine.ts web/cloud/portable/auth/store.ts 'x.credential_generation !== v.credential_generation || ' ''
 mutant live-generation auth-machine.ts web/cloud/portable/auth/store.ts ' AND s.generation = a.generation${CORE_LOCAL}`;' '${CORE_LOCAL}`;'
 mutant live-core-row auth-machine.ts web/cloud/portable/auth/store.ts ' AND s.generation = a.generation${CORE_LOCAL}`;' ' AND s.generation = a.generation AND s.kind = '"'"'local'"'"' AND a.disabled IS NULL`;'
-mutant create-recheck auth-machine.ts web/cloud/portable/auth/http.ts '!sessionLive(db, a.session, a.account) || ' ''
+mutant create-recheck auth-machine.ts web/cloud/portable/auth/http.ts '      mayChange(db, actor, "");' ''
 mutant touch-idle auth-machine.ts web/cloud/portable/auth/store.ts '  if (r.last_used <= t - touchEvery(r.idle_s))' '  if (false)'
 mutant pending-bound auth-machine.ts web/cloud/portable/auth/store.ts 'mine >= PENDING_PER_ACCOUNT || ' ''
 mutant pending-reclaim auth-machine.ts web/cloud/portable/auth/store.ts '    db.query("DELETE FROM selfhost_pending WHERE expires <= ?").run(t);' ''

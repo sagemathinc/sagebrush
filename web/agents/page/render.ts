@@ -2,6 +2,7 @@
 import { render as markdown } from "../../markdown";
 import { keepRemotePictures, loadRemotePicture } from "../../safe-html";
 import { messageLinkHtml } from "../../workspace/message-link";
+import { fileLinkHtml } from "../chips";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { answeredSince, userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
@@ -19,7 +20,7 @@ import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
 import { atEnd, keepPlace, letGo, watchSize } from "./read-place";
 import { answer } from "./send";
-import { agentName, current, isRunning, queues, session } from "./session";
+import { agentName, current, interrupt, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
 import { mdWanted } from "./md-composer";
 import * as pictures from "./pictures";
@@ -89,8 +90,8 @@ export function typesetBox(box: () => Element | null, el: Element | null, draft:
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
-export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; /** a link to a message: one the page goes to */ links?: boolean; picture?: (src: string) => Shown | null } = {}): string {
-  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(uiNext() ? { verbatim: addressEnd } : {}), ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; /** a link to a message, or to a file: one the page goes to, or opens */ links?: boolean; picture?: (src: string) => Shown | null } = {}): string {
+  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(uiNext() ? { verbatim: addressEnd } : {}), ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) ?? fileLinkHtml(href, text) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 /** …and a person's message, its lines as they wrote them. */
 export const mdMine = (src: string) => md(src, { lines: true });
@@ -148,11 +149,12 @@ function asDrawnNow(b: Element, draw: () => void): HTMLButtonElement | null {
   return now.length === was.length ? now[was.indexOf(b as HTMLButtonElement)] ?? null : null;
 }
 /** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
- *  what the last line says, on that. */
+ *  what the last line says, on that; on what opens a long code block, on that block's. */
 function replaceTurn(was: HTMLElement, node: HTMLElement) {
-  const at = document.activeElement, now = !!at?.matches("[data-now]") && was.contains(at), k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
+  const at = document.activeElement, one = was.contains(at) ? ["[data-now]", "[data-stop-turn]"].find((s) => at!.matches(s)) : undefined, k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined, fold = at?.matches(".code-more") && was.contains(at) ? (at as HTMLElement).dataset.fold : undefined;
   was.replaceWith(node);
-  if (now) node.querySelector<HTMLElement>("[data-now]")?.focus({ preventScroll: true });
+  if (fold !== undefined) [...node.querySelectorAll<HTMLElement>(".code-more")].find((b) => b.dataset.fold === fold)?.focus({ preventScroll: true });
+  if (one) node.querySelector<HTMLElement>(one)?.focus({ preventScroll: true });
   if (k === undefined || !uiNext()) return;
   const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
   (det?.parentElement?.closest("details:not([open])") ?? det)?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
@@ -177,37 +179,54 @@ export function renderAll() {
 
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
-const rendered = new Map<string, { node: HTMLElement; key: string }>();
+const rendered = new Map<string, { node: HTMLElement; key: string; /** an empty box in its place: not drawn yet */ empty?: boolean }>();
 let renderedThread = "", renderedPart = false;
 /** The nodes of the chat drawn, by entry (its order is the chat's only by their place in the page), and which chat that is. */
-export const renderedEntries = (): Map<string, HTMLElement> => new Map([...rendered].map(([k, r]) => [k, r.node] as const).sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)));
+export const renderedEntries = (): Map<string, HTMLElement> => new Map([...rendered].filter(([, r]) => !r.empty).map(([k, r]) => [k, r.node] as const).sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)));
 export const drawnChat = () => renderedThread;
 /** Whether what's drawn of it is a part of the chat, far back (page/host-past.ts), in place of its live end. */
 export const drawnPart = () => renderedPart;
 /** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
-export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
+export const renderedNode = (id: string): HTMLElement | null => { const r = renderedThread === current().id ? rendered.get(id) : undefined; return r && !r.empty ? r.node : null; };
 
 // (the next UI: a long chat opens with its last messages only, so it's there at once; those before them are drawn while
-//  the page has nothing else to do, a few at a time, what's being read staying where it is. Never a gap: what's drawn is
-//  always everything from some message on. `left`: the entries before that, in order)
+//  the page has nothing else to do, a few at a time, what's being read staying where it is. Never a gap: what's there is
+//  always everything from some message on. `left`: the entries before that, in order.
+//  Where many would be drawn at once, as in a chat left far up and shown again there, only those near what's read are. The
+//  others hold their place, as an empty box about as high, or as they were before they changed: `due`, drawn in the same
+//  way, the nearest first, and at once as they come near what's in view)
 const TAIL = 40;
+const due = new Set<string>();
+/** as many as this are drawn in one go before its last few: some hundredths of a second, and all of what comes after a short
+ *  while without a connection */
+const AT_ONCE = 150;
 let left: (UserEntry | Turn)[] = [], filling = 0, scrolled = 0, put = -1, off = 0;
 const idOf = (e: UserEntry | Turn) => (e.kind === "user" ? e.id : e.turn_id);
-/** Whether an entry of the chat shown is above what's drawn of it so far. */
-export const isAbove = (id: string): boolean => renderedThread === current().id && left.some((e) => idOf(e) === id);
-/** An entry above what's drawn so far, drawn now, with a few before it; false: it was drawn, or isn't there. */
+const isEmpty = (id: string) => renderedThread === current().id && !!rendered.get(id)?.empty;
+/** Whether an entry of the chat shown isn't drawn yet, and is above what's in view. */
+export const isAbove = (id: string): boolean => renderedThread === current().id && (left.some((e) => idOf(e) === id) || (isEmpty(id) && rendered.get(id)!.node.getBoundingClientRect().bottom <= $("#log").getBoundingClientRect().top));
+/** An entry not drawn yet, drawn now, with a few around it; false: it was drawn, or isn't there. */
 export function drawAbove(id: string): boolean {
-  if (!isAbove(id)) return false;
-  const i = left.findIndex((e) => idOf(e) === id) - 10;
-  drawMore((n) => n > i);
+  if (isEmpty(id)) {
+    const all = current().entries.map(idOf), i = all.indexOf(id);
+    drawDue(all.slice(Math.max(0, i - 10), i + 10));
+    return true;
+  }
+  const k = renderedThread === current().id ? left.findIndex((e) => idOf(e) === id) : -1;
+  if (k < 0) return false;
+  drawFrom(k - 10);
   return true;
 }
-/** Draws entries of `left`, the last first, while `on` (given how many are left) says so. */
-function drawMore(on: (n: number) => boolean) {
+/** What's left from entry `from` of it on: the first of them drawn, the others in their places. */
+function drawFrom(from: number) { drawMore((n) => n > from, (n) => n > Math.max(0, from) + TAIL); }
+/** Draws entries of `left`, the last first, while `on` (given how many are left) says so; those `hold` says only hold
+ *  their place for now. */
+function drawMore(on: (n: number) => boolean, hold: (n: number) => boolean = () => false) {
+  for (const f of hooks.drawsAbove) f();
   const thread = current(), log = $("#log"), first = $("#empty").nextElementSibling, y = first?.getBoundingClientRect().top ?? 0;
   if (renderedThread !== thread.id) { left = []; return; }
   const inline = inlineOf(thread);
-  while (left.length && on(left.length)) drawEntry(thread, left.pop()!, inline, $("#empty"));
+  while (left.length && on(left.length)) { const h = hold(left.length), e = left.pop()!; if (h) emptyEntry(e, $("#empty")); else drawEntry(thread, e, inline, $("#empty")); }
   // (the browser keeps it there by itself, but for one that can't, or at the log's very top; to a part of a pixel, which
   //  many times over would be a few: `off`, made up for as it comes to one)
   const by = () => (first?.isConnected ? first.getBoundingClientRect().top - y + off : 0), d = by();
@@ -215,19 +234,80 @@ function drawMore(on: (n: number) => boolean) {
   off = by();
   put = log.scrollTop;
   for (const f of hooks.drewAbove) f();
-  if (!left.length) for (const f of hooks.threadRender) f(thread);
+  if (!left.length && !due.size) for (const f of hooks.threadRender) f(thread);
+}
+/** An entry's place, kept till it's drawn: about as high as it will be. */
+function emptyEntry(entry: UserEntry | Turn, after: Element): HTMLElement {
+  const eid = idOf(entry), node = document.createElement("div"), n = entry.kind === "user" ? entry.text.length : entry.parts.reduce((s, p) => s + ("text" in p && typeof p.text === "string" ? p.text.length : 40), 0);
+  node.className = "not-yet"; node.style.height = `${60 + 24 * Math.min(100, Math.ceil(n / 90))}px`;
+  rendered.set(eid, { node, key: "", empty: true });
+  due.add(eid);
+  after.after(node);
+  return node;
+}
+/** Those of `ids` that are due, drawn, while `on` says so; what's being read stays where it is. */
+function drawDue(ids: Iterable<string>, on = () => true) {
+  const thread = current(), log = $("#log");
+  if (renderedThread !== thread.id || renderedPart) return;
+  const want = [...ids].filter((id) => due.has(id));
+  if (!want.length) return;
+  for (const f of hooks.drawsAbove) f();
+  const r = log.getBoundingClientRect(), l = entriesDrawn(), f = firstInView(l, r.top);
+  // (the first one in view that's drawn already, and isn't drawn anew here; none: the first in view, once it's drawn too)
+  let i = f;
+  while (i < l.length && l[i].getBoundingClientRect().top < r.bottom && (l[i].classList.contains("not-yet") || want.some((id) => rendered.get(id)?.node === l[i]))) i++;
+  const seen = i < l.length && l[i].getBoundingClientRect().top < r.bottom ? l[i] : l[f], anew = want.find((id) => rendered.get(id)?.node === seen);
+  const at = () => (anew === undefined ? seen : rendered.get(anew)?.node);
+  const y = seen?.getBoundingClientRect().top ?? 0, inline = inlineOf(thread), by = new Map(thread.entries.map((e) => [idOf(e), e]));
+  for (const id of want) {
+    if (!on()) break;
+    due.delete(id);
+    const e = by.get(id), before = rendered.get(id)?.node.previousElementSibling;
+    if (e && before) drawEntry(thread, e, inline, before);
+  }
+  const moved = () => { const x = at(); return x?.isConnected ? x.getBoundingClientRect().top - y + off : 0; }, d = moved();
+  if (Math.abs(d) > 0.5) log.scrollTop += d;
+  off = moved(); // (as in drawMore)
+  put = log.scrollTop;
+  for (const f of hooks.drewAbove) f();
+  if (!left.length && !due.size) for (const f of hooks.threadRender) f(thread);
+}
+const entriesDrawn = () => { const l = [...$("#log").children]; return l.slice(l.indexOf($("#empty")) + 1); };
+/** The first of `l`, in order down the chat, that ends below `top`. */
+function firstInView(l: Element[], top: number): number {
+  let a = 0, b = l.length;
+  while (a < b) { const m = (a + b) >> 1; if (l[m].getBoundingClientRect().bottom > top) b = m; else a = m + 1; }
+  return a;
+}
+/** What's due in view, or within a screen of it, drawn now. */
+function drawNear() {
+  const log = $("#log");
+  // (one drawn may be lower than its box was: more comes into view)
+  for (let k = 0; k < 5 && due.size && log.clientHeight; k++) {
+    const r = log.getBoundingClientRect(), l = entriesDrawn(), ids = new Map([...due].map((id) => [rendered.get(id)?.node as Element | undefined, id])), near: string[] = [];
+    for (let i = firstInView(l, r.top - r.height); i < l.length && l[i].getBoundingClientRect().top < r.bottom + r.height; i++) { const id = ids.get(l[i]); if (id !== undefined) near.push(id); }
+    if (!near.length) return;
+    drawDue(near);
+  }
+}
+/** What's due, the nearest to what's in view first. */
+function dueByNearness(): string[] {
+  const l = entriesDrawn(), at = firstInView(l, $("#log").getBoundingClientRect().top), ids = new Map([...due].map((id) => [rendered.get(id)?.node as Element | undefined, id])), out: string[] = [];
+  for (let i = 0; i < l.length && out.length < 200; i++) for (const x of i ? [l[at + i], l[at - i]] : [l[at]]) { const id = x && ids.get(x); if (id !== undefined) out.push(id); }
+  return out;
 }
 function fillSoon() {
-  if (filling || !left.length) return;
+  if (filling || !(left.length || due.size)) return;
   // (not while something else is in the chat's place, where it can't be kept at what was being read)
   const away = !$("#log").clientHeight, idle = (f: (d?: IdleDeadline) => void) => (!away && typeof requestIdleCallback === "function" ? requestIdleCallback(f, { timeout: 500 }) : window.setTimeout(() => f(), away ? 500 : 30));
   filling = idle((d) => {
     filling = 0;
     // (not under a scroll, unless it's about to reach what isn't drawn)
-    if ($("#log").clientHeight && (performance.now() - scrolled > 150 || nearTop())) { const t0 = performance.now(), ms = Math.max(8, Math.min(24, d?.timeRemaining() ?? 0)); drawMore(() => performance.now() - t0 < ms); }
+    if ($("#log").clientHeight && (performance.now() - scrolled > 150 || nearTop())) { const t0 = performance.now(), ms = Math.max(8, Math.min(24, d?.timeRemaining() ?? 0)); let one = false; /* (one each time, however slow: so it comes to an end) */ const on = () => !one ? (one = true) : performance.now() - t0 < ms; if (due.size && !(left.length && nearTop())) drawDue(dueByNearness(), on); else drawMore(on); }
     fillSoon();
   });
 }
+let homing = false;
 const nearTop = () => { const log = $("#log"); return log.scrollTop < 2 * log.clientHeight; };
 if (typeof window !== "undefined" && uiNext()) {
   hooks.start.push(() => $("#log").addEventListener("scroll", () => {
@@ -235,10 +315,14 @@ if (typeof window !== "undefined" && uiNext()) {
     if (Math.abs($("#log").scrollTop - put) < 1) return;
     off = 0;
     scrolled = performance.now();
+    // (on its way to the very start, by the Home key: a height changed on the way would end it short of that)
+    if (homing) { if ($("#log").scrollTop < 1) homing = false; return; }
     if (left.length && nearTop()) { const t0 = performance.now(); drawMore(() => performance.now() - t0 < 12); }
+    drawNear();
   }, { passive: true }));
   // (to the chat's start: all of it is there first)
   addEventListener("keydown", (e) => {
+    homing = false;
     if (!(e.key === "Home" || (e.metaKey && e.key === "ArrowUp")) || (e.target as Element).closest?.("input, textarea, [contenteditable]")) return;
     // (a chat of which only the end is here: its first messages, without what's between)
     if ($("#log").clientHeight && (e.target === document.body || $("#log").contains(e.target as Node)) && hooks.toStart.some((f) => f())) { e.preventDefault(); return; }
@@ -246,8 +330,13 @@ if (typeof window !== "undefined" && uiNext()) {
   }, true);
 }
 
-/** All of what the log shows is drawn, from its first message on. */
-export const toTop = () => { if (left.length) drawMore(() => true); };
+/** All of what the log shows is there, from its first message on: the first few drawn, the others in their places. */
+export function toTop() {
+  if (!left.length) return;
+  drawFrom(0);
+  homing = !!due.size;
+  setTimeout(() => { if (homing) { homing = false; drawNear(); } }, 1000);
+}
 
 /** The thread the log shows: the chat's, or what an addition draws in its place. */
 export function drawnThread(): Thread {
@@ -273,6 +362,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   //  one never redraws it)
   const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null, hostAgents?.goesTo(thread.id) ?? null]) : ""}` : JSON.stringify([!!entry.above, uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, !!entry.error?.signIn && answeredSince(thread, entry), entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   let r = rendered.get(eid), made = false;
+  due.delete(eid);
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
   if (!r || (r.key !== key && !held)) {
@@ -324,7 +414,7 @@ export function renderThread() {
   if (renderedThread !== thread.id) {
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
-    left = []; off = 0;
+    left = []; off = 0; due.clear();
     renderedThread = thread.id;
   }
   $("#empty").hidden = thread.entries.length > 0;
@@ -359,12 +449,21 @@ export function renderThread() {
     if (from <= TAIL && !left.length) from = 0;
   }
   left = all.slice(0, from);
-  for (const entry of all.slice(from)) {
-    seen.add(idOf(entry));
-    prev = drawEntry(thread, entry, inline, prev ?? $("#empty"));
+  // (its last few are always drawn; of those before them only so many at once, see `due`)
+  let more = uiNext() && !shown && !instead ? AT_ONCE : Infinity;
+  for (let i = from; i < all.length; i++) {
+    const entry = all[i], id = idOf(entry), r = rendered.get(id), after: Element = prev ?? $("#empty");
+    seen.add(id);
+    if (more === Infinity || i >= all.length - TAIL) { prev = drawEntry(thread, entry, inline, after); continue; }
+    if (more > 0 && !due.has(id)) { prev = drawEntry(thread, entry, inline, after); if (prev !== r?.node) more--; continue; }
+    if (!r) { prev = emptyEntry(entry, after); continue; }
+    if (after.nextElementSibling !== r.node) after.after(r.node);
+    // (whether it changed is found as it's drawn)
+    due.add(id);
+    prev = r.node;
   }
   let gone = false;
-  for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k), (gone = true));
+  for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k), due.delete(k), (gone = true));
   // (the next UI: a message that went may have held the chat's definitions)
   if (gone && uiNext()) typeset(log, thread);
   // (nor is one of the chat's not shown now, in the Turns view, drawn: whether its definitions changed is asked anyway)
@@ -384,6 +483,7 @@ export function renderThread() {
     letGo();
     endTop = { chat: "", top: 0, high: 0 };
   } else if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
+  drawNear();
   // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
   const now = furthest(thread);
   toEnd(endOf === thread.id && now !== endAt);
@@ -568,7 +668,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ended: (t: Turn) => endedOf(thread, t),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean, drawn?: unknown) => void retryTurn(thread, t, other, false, drawn as Drawn | undefined) } : {}),
+    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), stop: (t: Turn) => (thread === current() && isRunning(thread) && !session.inOtherTab(thread, t) ? () => interrupt(thread) : null), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean, drawn?: unknown) => void retryTurn(thread, t, other, false, drawn as Drawn | undefined) } : {}),
     ...(linuxClaude && !hostAgents?.has(thread.id) && !session.inOtherTab(thread, turn) ? { linux: { terminal: () => linuxClaude?.openTerminal(), again: (t: Turn) => { if (session.inOtherTab(thread, t)) return; void session.stopThen(thread, () => void retryTurn(thread, t, false, true)); linuxClaude?.giveUp(thread.id); } } } : {}),
     ...(uiNext() && ofItsKey(thread, turn) ? { newKey: (t: Turn) => { if (hostAgents?.has(thread.id)) hostAgents.newKey(thread.id, t)?.(); else if (refusedNow(thread.id, t)) void otherKey(thread); } } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),

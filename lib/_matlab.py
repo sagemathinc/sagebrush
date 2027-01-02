@@ -1510,7 +1510,7 @@ def _solve1(A, B, ka=0, eps=_EPS, near=False):
                 _rcond_warning(A, None, eps)
             return X
         try:
-            X = np.linalg.solve(A, B)
+            X = np.linalg._solve_rounded(A, B)
         except np.linalg.LinAlgError:
             warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
             return _lu_solve_through(A, B)
@@ -9912,10 +9912,10 @@ def _inv1(M, eps=_EPS):
     try:
         if M.dtype.kind == "c" and M.size:
             n = M.shape[0]
-            Mi = np.linalg.inv(_realified(M))
+            Mi = np.linalg._inv_rounded(_realified(M))
             Mi = Mi[:n, :n] + 1j * Mi[n:, :n]
         else:
-            Mi = np.linalg.inv(M)
+            Mi = np.linalg._inv_rounded(M)
     except np.linalg.LinAlgError:
         # (MATLAB's: Inf throughout)
         warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
@@ -14275,7 +14275,7 @@ def _spline_slopes(x, y, dense=None):
     for k in range(1, n - 1):
         A[k, k - 1], A[k, k], A[k, k + 1] = sub[k], diag[k], sup[k]
     A[n - 1, n - 2], A[n - 1, n - 1] = sub[n - 1], diag[n - 1]
-    return list(np.linalg.solve(A, np.array(r)))
+    return list(np.linalg._solve_rounded(A, np.array(r)))
 
 
 @_bs("cond")

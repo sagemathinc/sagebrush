@@ -779,6 +779,10 @@ try {
       out.said = await wait(() => text().includes(Panel.UNFINISHED_LINE) && text().includes("Removed “server”"));
       await section({ chunk }).refresh();
       out.later = await wait(() => text().includes(Panel.UNFINISHED_LINE)); out.tried = sealed;
+      // (a new recovery code waits for it)
+      const rc = { begun: 0 }, c0 = T.confirms.length; dev.recoveryCode = () => ({ status: async () => null, begin: async () => { rc.begun++; return "x"; }, drop: async () => "none" });
+      click("Replace recovery code…"); out.waits = await wait(() => text().includes(Panel.REPLACE_WAITS) && buttons().includes("Finish now")) && rc.begun === 0 && T.confirms.length === c0;
+      seal = { left: 1, why: "sign_in" }; click("Replace recovery code…"); out.waitsSign = await wait(() => text().includes(Panel.REPLACE_WAITS_SIGN_IN) && link()) && rc.begun === 0;
       seal = { left: 1, why: "sign_in" }; click("Finish now");
       out.confirm = await wait(() => text().includes(Panel.UNFINISHED_SIGN_IN) && link());
       seal = { left: 0 }; click("Finish now");
@@ -803,6 +807,8 @@ try {
     ok(o.signIn && o.quiet, "Remove without a recent sign-in: asks to confirm it, with the link", o);
     ok(o.keys, "…and one whose keys can't be brought along: nothing was changed, and where it can be removed all the same", o);
     ok(o.said && o.later && o.tried === 2, "a removal that isn't finished is said, and tried again when the section opens again", o);
+    ok(o.waits, "…and a new recovery code waits for it: none is made, nothing is asked, and the one there is still works", o);
+    ok(o.waitsSign, "…where the sign-in has to be confirmed first: it says that, with the link", o);
     ok(o.confirm && o.done && o.after, "Finish now: the sign-in asked for when it is wanted, then finished, and no longer said", o);
     ok(o.unread && o.read, "what a removal has left to do can't be read: that is said, and Check again finishes it", o);
     ok(o.code, "a new recovery code on an account that syncs nothing yet: its epoch is begun too, and said while it isn't", o);

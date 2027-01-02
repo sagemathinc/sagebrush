@@ -107,7 +107,7 @@ try {
     await step("admin signs in with the one-time password, then the forced change", async () => ({ ok: await signIn(A, ADMIN, secret("admin.otp"), adminPw) }));
     const userOtp = await step("the admin creates a second account on the web admin page", async () => {
       await A.go(`${site}/site-admin/accounts`);
-      await A.submit({ email: USER, action: "create" });
+      await A.submit({ email: USER, action: "create", password: adminPw });
       const otp = await A.ev<string | null>(`document.querySelector(".otp")?.textContent?.trim() ?? null`);
       return { ok: !!otp, value: otp ?? undefined };
     });

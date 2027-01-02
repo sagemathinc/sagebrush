@@ -192,6 +192,10 @@ option display.max_colwidth 50
 ('float64', 'np.float64(0.0)')
 == cancel.min-noskip
 ('float64', 'np.float64(-1e+16)')
+== past-2-53.sum
+('int64', 'np.int64(9007199254740993)')
+== past-2-53.sum-negative
+('int64', 'np.int64(-9007199254740993)')
 == df.sum
 
 i      3

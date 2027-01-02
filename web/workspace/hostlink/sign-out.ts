@@ -406,7 +406,7 @@ export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 export type Whose = "in" | "out" | "none" | "unsure";
 /** The site's answer about who is signed in (../account.ts). */
 export type Answer = { state: "none" | "out" } | { state: "in"; id: string };
-type Links = { open: Set<() => void>; undo: ((over: boolean) => unknown)[]; undoNow: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
+type Links = { /** this module has begun in this page */ begun?: boolean; open: Set<() => void>; undo: ((over: boolean) => unknown)[]; undoNow: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
   /** whose hosts these are, asked or known; still being asked; the last answer, till hosts are forgotten; the account this tab knows itself to be; the storage's owner as the page loaded */
   owner?: Promise<Whose>; asking?: boolean; whose?: Whose; me?: string; loaded?: string;
   /** who the site last said is signed in, also while the hosts here can't be made theirs yet (the old key's deletion) */
@@ -776,9 +776,13 @@ export const isHere = (of: string): boolean => !!of && of === ownerNow() && of =
 const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
 // (a browser that keeps no storage for this page: even asking for sessionStorage throws, so only inside a try)
 if (typeof window !== "undefined") {
-  if (tabOf() && tabOf() !== ownerNow()) { forgetKept(undefined, true); setTabOf(""); }
-  tabNow();
-  othersApart();
+  // (once in a page: each of its files that has this module in it begins it again)
+  if (!links.begun) {
+    links.begun = true;
+    if (tabOf() && tabOf() !== ownerNow()) { forgetKept(undefined, true); setTabOf(""); }
+    tabNow();
+    othersApart();
+  }
   window.addEventListener("storage", (e) => { if (e.key === OWNER_KEY) tabNow(); });
   window.addEventListener("pagehide", tabNow);
 }
@@ -824,7 +828,8 @@ const ownerSeen = (id: string, at: string) => inTurn<boolean | "changed">(async 
     const now = stamp();
     if (!(await deleteAll(true, lost || undefined, takesKeys(p)))) return false;
     if (!mine() || stamp() !== now) return "changed";
-  }
+  // (another tab has taken it already, and its word may still be on its way: this one takes it over as if it had come)
+  } else if (tabOf() && tabOf() !== id) dropLinks(true, "other");
   // (what waits for one account goes as another one is here)
   const of = copyOf();
   if (of !== null && of !== id) {

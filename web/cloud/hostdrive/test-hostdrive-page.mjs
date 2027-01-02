@@ -352,6 +352,7 @@ try {
   await settled();
   await menu(place); await pick("Saved in Cloud…"); await seen(`!!${inDlg("Delete the copy")}`);
   await press(inDlg("Delete the copy"));
+  await seen(`!!${inDlg("Delete it")}`);
   await ev(`(window.items = [...${dlg}.querySelectorAll('button')], true)`);
   checks = await doubt(); closed = !(await ev(`!!${dlg}`));
   await pressKept("Delete it"); await sleep(1500);
@@ -435,6 +436,8 @@ try {
     await press(inDlg(sure)); await until(() => answers.length === 1);
     await press(inDlg("Keep them in Cloud")); await until(() => answers.length === 2);
     ok(JSON.stringify(answers) === JSON.stringify([{ keep: false, n: 77 }, { keep: true, n: 77 }]), "either word reaches the host, with the question's number", answers);
+    tell({ state: "saved", away: { ...away, asks: { ...away.asks, empty: 20 } } });
+    ok(await seen(`${at(".sb-drive-gone")} === "20 files (1.12 GB) in big/ are empty now. Your saved copy still has what was in them."`) && await seen(`/but 20 files are empty now/.test((${place})?.textContent ?? "")`), "files that became empty: the dialog and the host's line say so", [await ev(at(".sb-drive-gone")), await line()]);
     tell({ state: "saved", away: { ...away, answered: true } });
     ok(await seen(`/What you chose is done with the next save\\.$/.test(${at(".sb-drive-gone")})`) && !(await ev(`!!${inDlg("Keep them in Cloud")}`)), "answered: said, and not asked again");
     tell({ state: "saved", away: { kept: away.asks } });

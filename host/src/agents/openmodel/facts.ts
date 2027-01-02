@@ -39,7 +39,12 @@ export function factsIn(m: any, at = Date.now(), itself = true): Facts {
     price: (itself && openPriceIn(m, new Date(at).toISOString().slice(0, 10))) || null,
   })!;
 }
-const get = (base: string, path: string, ms: number) => fetch(base.replace(/\/+$/, "") + path, { redirect: "error", signal: AbortSignal.timeout(ms) });
+// (an answer that names another address isn't followed: it's one that isn't ok. "manual", as the error of "error" has the address in it)
+async function get(base: string, path: string, ms: number): Promise<Response> {
+  const r = await fetch(base.replace(/\/+$/, "") + path, { redirect: "manual", signal: AbortSignal.timeout(ms) });
+  if (!r.ok) void r.body?.cancel().catch(() => {});
+  return r;
+}
 const plainId = (model: string) => model.replace(/:[^:/]*$/, "");
 /** The catalogue, asked now: its word on a model by its id or its dated name (null: not in the list), or null: it couldn't
  *  be asked. A variant it doesn't list (":nitro") is its model. */

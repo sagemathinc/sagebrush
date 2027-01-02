@@ -33,6 +33,7 @@ export const ALLOWANCES = [
 // (rooted at tmpdir() or a variable made from it) or reviewed and listed here; one no longer found fails too)
 export const UNPLACED = {
   "web/agents/test-agents-bookmarks-files.mjs :: mkdirSync(join(home, \"teaching\"))": "home is the folder of $STUB_LOG, which projects-kit.mjs makes under its tempHome()",
+  "web/agents/test-agents-drop-file.mjs :: mkdirSync(join(home, \"notes\"))": "home is the folder of $STUB_LOG, which projects-kit.mjs makes under its tempHome()",
   "web/cocalc/test-conat-wire.mjs :: mkdir(\"d/e\")": "an fs.project-<id> wire call to a fake socket (the request's shape), not on disk",
   "web/atlas/test-atlas.mjs :: mkdirSync(shots)": "$SHOTS, the screenshots' dir the person running it names",
   "web/test-app-agent-bundle.mjs :: mkdirSync(part)": "fetchChecked's fill callback: part is the .part path beside dest, under the test's mkdtempSync(join(tmpdir(), ...)) root",
@@ -52,6 +53,7 @@ export const UNPLACED = {
   "web/test-port-devtools.mjs :: mkdirSync(process.argv[2])": "a fake Chrome's source; its argv[2] is a profile under the suite's mkdtempSync(join(tmpdir(), ...)) dir",
   "web/test-port-devtools.mjs :: mkdirSync(locked)": "a launchChrome driver's source; locked is a dir inside the profile launchChrome made with mkdtempSync(join(tmpdir(), prefix))",
   "web/workspace/test-workspace-pages.mjs :: mkdirSync(${JSON.stringify(profile)})": "a watchdog's source; profile is the suite's Chrome profile under tmpdir()",
+  "web/agents/test-agents-host-notes.mjs :: mkdirSync(dir)": "put's folder: pages and wide, both in its temp home",
   "web/agents/test-agents-host-update.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/test-agents-host-window.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/test-agents-host-install.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
@@ -70,6 +72,27 @@ export const UNPLACED = {
   "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(dirname(join(root, name)))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
   "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(join(dir, \"wasm-expected\"))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
   'web/agents/test-agents-files-places.mjs :: mkdirSync(join(home, "sub"))': "a folder beside the test host's own, in two-hosts-kit.mjs's temporary home under tmpdir()",
+  'web/agents/test-agents-files-places.mjs :: mkdirSync(join(home, "dots"))': "a folder beside the test host's own, in two-hosts-kit.mjs's temporary home under tmpdir()",
+  [`${CLOUD_ROOT}hostdrive/test-away-back.mjs :: mkdirSync(x.at)`]: "tree() makes G, and x.at in it, under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-back.mjs :: mkdirSync(e)`]: "at() is a new path under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-run.mjs :: mkdirSync(t)`]: "the path put back, made as back2 under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-run.mjs :: mkdirSync(join(w.D, "node_modules"))`]: "world() makes D under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-work.mjs :: mkdirSync(join(c.D, "shut"))`]: "computer() makes D under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-work.mjs :: mkdtempSync("/dev/shm/sbwork-")`]: "it has to be another disk than tmpdir()'s; made only where /dev/shm is there, and removed in a finally",
+  [`${CLOUD_ROOT}hostdrive/test-away-work.mjs :: mkdirSync(join(kept, id, "file-abc123/it/shut"))`]: "kept is in computer()'s dir, under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-made.mjs :: mkdirSync(dirname(join(d, f)))`]: "put() writes into a folder that fresh() gave, under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-made.mjs :: mkdirSync(join(d, at))`]: "d is from fresh(), under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-made.mjs :: mkdirSync(join(d, "tmp"))`]: "d is from fresh(), under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-run.mjs :: mkdirSync(side)`]: "beside world()'s D, under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-back.mjs :: mkdirSync(join(x.at, "rebase-merge"))`]: "tree() makes x.at, under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-made.mjs :: mkdirSync(join(d, ".bin"))`]: "d is from fresh(), under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-run.mjs :: mkdtempSync("/dev/shm/sbwork-")`]: "it has to be another disk than tmpdir()'s; made only where /dev/shm is there, and removed in a finally",
+  [`${CLOUD_ROOT}hostdrive/test-away-work.mjs :: mkdirSync(join(kept, id, n))`]: "kept is in computer()'s dir, under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-away-save.mjs :: mkdirSync(join(x.D, "in/deep"))`]: "made() makes D under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-drive-room.mjs :: mkdirSync(dirname(p))`]: "every path given to put and text is under home(), in the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-drive-room.mjs :: mkdirSync(join(s, "links"))`]: "s is home(), under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-drive-room.mjs :: mkdirSync(join(z, ".dropbox"))`]: "z is home(), under the test's mkdtempSync(join(tmpdir(), ...)) root",
+  [`${CLOUD_ROOT}hostdrive/test-drive-room.mjs :: mkdirSync(join(g, ".sb-cloud"))`]: "g is home(), under the test's mkdtempSync(join(tmpdir(), ...)) root",
 };
 
 // (the web/ tests: test-*.mjs/js/ts and *.test.*, helpers named test-* included)

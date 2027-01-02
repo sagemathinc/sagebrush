@@ -18,6 +18,9 @@ import { FolderWatch } from "./folder-watch.ts";
 import type { Creds } from "./s3.ts";
 import { CACHED } from "./cached.ts";
 import type { Restored } from "./restore.ts";
+import type { Half } from "./large.ts";
+import { ShortRoom, type Quiet, type Room, type RoomOptions } from "./short-room.ts";
+import { Speeds, type Speed, type SpeedKind, type SpeedsNow } from "./speed.ts";
 import type { Trimmed, TrimJob } from "./trim.ts";
 import { AWAY_MS, type Away, type AwayAnswer, type Full, type SaveCode, type Saved } from "./save.ts";
 import type { Looked } from "./look.ts";
@@ -25,14 +28,16 @@ import type { Order, Refusal } from "./saver.ts";
 import { nothingIn, settings } from "./settings.ts";
 import { accessLine, CHALLENGE_RE, keyed, type HostKey } from "./signed.ts";
 import { isLocal, siteOrigin } from "./site.ts";
-import { skipRule, SKIP_MAX, type Left, type Rules } from "./walk.ts";
+import { skipRule, SKIP_MAX, type Left, type Made, type Rules } from "./walk.ts";
 import { roomOf } from "../../../web/workspace/cloud-room.ts";
 
 /** Whether the core that goes with this program takes old versions out of a copy (Repo.trim). */
 const OLD_VERSIONS: boolean = false;
 export const VOLUME_RE = /^[A-Za-z0-9_-]{1,64}$/, GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/, READ_GRANT_RE = /^hr_[A-Za-z0-9_-]{43}$/;
+/** The rate that stands for none of the person's own: as fast as the line allows (line.ts). (The number is what a host from
+ *  before that goes by, should it read this one's file.) */
 export const RATE_DEFAULT = 1_000_000, RATE_MIN = 50_000, RATE_MAX = 1_000_000_000;
-/** A copy is put back at most this fast: the person waits for it, and others share the line. */
+/** …and for a copy that's put back: it stands for no brake at all, since the person waits for it. One of their own is slower. */
 export const RESTORE_RATE = 5_000_000;
 const TIMES = { quiet: 60_000, gap: 300_000, longest: 600_000, every: 6 * 3600_000, unwatched: 900_000, retry: 30_000, retryMost: 1800_000, full: 6 * 3600_000, start: 60_000, away: AWAY_MS, goes: 600_000, site: 20_000, reach: 5_000, look: 20_000 };
 export type Times = typeof TIMES;
@@ -47,7 +52,7 @@ type Kept = {
   on: boolean; paused: boolean;
   folder: string; site: string; volume: string; grant: string | null; password: string;
   git: boolean; skip: string[]; rate: number;
-  saved: { time: number; files: number; bytes: number; left: Left; generation?: number; at?: number; /** its name */ snapshot?: string } | null;
+  saved: { time: number; files: number; bytes: number; left: Left; generation?: number; at?: number; /** its name */ snapshot?: string; /** large files that are only partly there yet, so not in the copy */ half?: Half[] } | null;
   /** folders this same copy was being put back into, and isn't whole in yet */
   back?: string[];
   /** nothing is saved till a browser says that what opens the copy is kept for the person's account (sealed()). Its grant is here till
@@ -57,6 +62,8 @@ type Kept = {
   mixed?: true;
   /** what's gone from the folder and still in the copy, by the last look; and the person's word on it, until a save has done it */
   away?: Away; answer?: AwayAnswer;
+  /** the person's word on folders in it that look like something a program makes again: saved too, or left out */
+  made?: MadeSaid[];
 };
 const FORMAT: StateFormat<{ drive: Kept | null }> = {
   name: "drive", version: 1, initial: () => ({ drive: null }),
@@ -66,6 +73,9 @@ const FORMAT: StateFormat<{ drive: Kept | null }> = {
     return { drive: k };
   },
 };
+
+export type MadeSaid = { path: string; keep: boolean };
+export const MADE_SAID = 200;
 
 export type Status = {
   on: boolean;
@@ -86,12 +96,16 @@ export type Status = {
   /** gone from the folder, and still in the copy (`answered`: the person has said what's to be done, and the next save does it) */
   away?: Away & { answered?: true };
   folder?: string; site?: string; volume?: string;
-  saved?: Kept["saved"]; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number };
+  saved?: Kept["saved"]; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number; /** a large file on its way, and how much of it is there */ large?: { path: string; size: number; done: number } };
+  /** folders in it that look like something a program makes again, and the person has said nothing of (walk.ts, Made); and what they have said (drive.made) */
+  made?: Made & { said?: MadeSaid[] };
   git?: boolean; skip?: string[]; rate?: number;
   /** a copy being put back into a folder here, or the last one that was, since the host started */
+  /** only while the disk of the home folder has little room left (short-room.ts) */
+  room?: Room;
   restore?: Restoring;
 };
-export type Restoring = { folder: string; state: "running" | "done" | "stopped"; why?: SaveCode | "ended" | "offline" | "error"; /** ("older": which copy it is that isn't the newest known, by its name and its own time, and whose) */ asks?: { snapshot: string; time?: number; volume: string }; progress?: Status["progress"]; done?: Restored };
+export type Restoring = { folder: string; state: "running" | "done" | "stopped"; why?: SaveCode | "ended" | "offline" | "error"; /** ("older": which copy it is that isn't the newest known, by its name and its own time, and whose) */ asks?: { snapshot: string; time?: number; volume: string }; progress?: Status["progress"]; /** whether it gives way to others on the line, as the person asked; not there: it has a rate of its own */ gentle?: boolean; done?: Restored };
 export type DriveOptions = {
   /** the host's own folder, and its id */
   dir: string; host: string;
@@ -111,14 +125,16 @@ export type DriveOptions = {
   disk?: (dir: string) => void;
   /** whether old versions are taken out of a copy here (OLD_VERSIONS); tests have it on */
   oldVersions?: boolean;
+  /** tests: the disk's room, and when it's looked at */
+  room?: Pick<RoomOptions, "times" | "space" | "now">;
   /** the saving process's command (default: this program's own) */
   saver?: { command: string; args: string[] };
 };
 
-/** This program, started as the saving process: itself when it's the packaged executable, else Bun with the source. */
-function ownSaver() {
+/** This program, started as another process of its own (the saving one, the look at the whole disk): itself when it's the packaged executable, else Bun with the source. */
+export function ownProgram(command: string, source: string) {
   const packaged = Bun.main.startsWith("/$bunfs/") || /^[A-Za-z]:\\~BUN\\/.test(Bun.main);
-  return { command: process.execPath, args: packaged ? ["drive-saver"] : [join(import.meta.dir, "saver.ts")] };
+  return { command: process.execPath, args: packaged ? [command] : [join(import.meta.dir, source)] };
 }
 export { siteOrigin };
 
@@ -131,6 +147,9 @@ export class Drive {
   private file: string;
   private watch: FolderWatch;
   private watching = false;
+  /** the disk's room; and the process that looks for large folders */
+  private short: ShortRoom; private finder: ChildProcess | null = null;
+  private speed: Speeds;
   private child: ChildProcess | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private firstChange = 0; private lastChange = 0; private lastEnd = 0;
@@ -145,8 +164,10 @@ export class Drive {
   /** …and takes out of the copy at once what's gone: when the person said so. It ends with the first look, which notes the files;
    *  and by itself, as one much later (no network) would find other files gone than they meant */
   private goes = 0;
+  /** the person waits for the next save, or this one: it needn't be quiet */
+  private waits = false;
   private closed = false;
-  private putter: ChildProcess | null = null; private putting: Restoring | undefined;
+  private putter: ChildProcess | null = null; /** it goes with no brake, or gently: not at a rate of the person's own */ private freely = false; private putting: Restoring | undefined;
   /** look once more, soon: a folder has been watched only since the last save walked it */
   private lookAgain = false;
   /** what was asked for last (on, off, pause): an answer that comes late turns nothing on over it */
@@ -157,6 +178,8 @@ export class Drive {
   constructor(private o: DriveOptions) {
     this.t = { ...TIMES, ...o.times };
     this.file = join(this.state, "drive.json");
+    this.speed = new Speeds(join(this.state, "speeds.json"));
+    this.short = new ShortRoom({ file: join(this.state, "room.json"), home: this.homes()[0], changed: () => this.tell(), halted: o.halted, find: (before) => this.quiet(before), speeds: () => this.speeds(), ...o.room });
     this.kept = readState(this.file, FORMAT).drive;
     this.watch = new FolderWatch(() => this.heard());
     // (what changed while the host was off isn't known: a save looks, soon after the start and not in the midst of it)
@@ -172,14 +195,18 @@ export class Drive {
   // ---- what the person sees
   status(): Status {
     const k = this.kept;
-    const restore = this.putting ? { restore: this.putting } : {};
+    const room = this.short.status(), restore = { ...(this.putting ? { restore: this.putting } : {}), ...(room ? { room } : {}) };
     if (!k) return { on: false, state: "off", seals: true, ...restore };
     const held = this.held, waits = !!k.waits;
     const state: Status["state"] = !k.on ? "off" : k.paused ? "paused" : waits ? "stopped" : this.child ? "saving" : held || this.stop ? "stopped" : this.offline ? "offline" : this.firstChange || !k.saved ? "changed" : "saved";
     return {
       on: k.on, state, seals: true, ...(state === "stopped" ? { why: waits ? "seal" as const : held ? "restore" as const : this.stop!, ...(!waits && !held && this.stop === "key" && this.address ? { address: this.address } : {}), ...(!waits && !held && this.stop === "many" && this.full.length ? { full: this.full } : {}), ...(!waits && !held && this.stop === "full" && this.whose ? { whose: this.whose } : {}) } : {}), ...(k.mixed ? { mixed: true as const } : {}), ...(k.away ? { away: { ...k.away, ...(k.answer ? { answered: true as const } : {}) } } : {}), folder: k.folder, site: k.site, volume: k.volume, saved: k.saved,
-      ...(state === "saving" && this.progress ? { progress: this.progress } : {}), git: k.git, skip: k.skip, rate: k.rate, ...restore,
+      ...(state === "saving" && this.progress ? { progress: this.progress } : {}), git: k.git, skip: k.skip, rate: k.rate, ...this.madeNow(k), ...restore,
     };
+  }
+  private madeNow(k: Kept): Pick<Status, "made"> {
+    const m = k.saved?.left.made, said = k.made ?? [], list = (m?.list ?? []).filter((x) => !said.some((s) => s.path === x.path));
+    return m || said.length ? { made: { n: m ? m.n - (m.list.length - list.length) : 0, list, ...(said.length ? { said } : {}) } } : {};
   }
   /** Tell the clients, at most twice a second. */
   private tell() {
@@ -210,7 +237,11 @@ export class Drive {
     try { out.push(realpathSafe(userInfo().homedir)); } catch {}
     return [...new Set(out)];
   }
-  private rules(git: boolean, skip: string[]): Rules { return { git, skip, never: this.never(), homes: this.homes() }; }
+  /** (`folder`: the one it's for, as the person's word on what looks made is about the one that's saved) */
+  private rules(git: boolean, skip: string[], folder: string): Rules {
+    const said = (this.kept?.folder === folder && this.kept.made) || [], of = (keep: boolean) => said.filter((s) => s.keep === keep).map((s) => s.path);
+    return { git, skip, never: this.never(), homes: this.homes(), ...(said.length ? { keep: of(true), drop: of(false) } : {}) };
+  }
   static skipList(v: unknown): string[] | null {
     if (!Array.isArray(v) || v.length > SKIP_MAX) return null;
     const r = v.map(skipRule);
@@ -231,7 +262,7 @@ export class Drive {
     this.folderOf(o.folder);
     const mine = ++this.asked, k = this.kept, waits = o.seal || (!!k?.waits && k.volume === o.volume && k.site === o.site);
     const r = waits ? ((await this.reach(o.site)) ? null : "away") : await this.credsFrom(o.site, o.grant, o.volume), no = r === "away" ? r : r && "refused" in r ? r.refused.code : null;
-    if (no) throw new FsError(no === "ended" ? `${o.site} refused: nothing is saved` : no === "reading" ? "your account has no plan now, so nothing new is saved in Cloud" : no === "key" ? keyWords(o.site, (r as { refused: Refusal }).refused.address) : no === "busy" ? `${o.site} was asked too often just now: try again in a minute` : `Sagebrush can't reach ${o.site}, so nothing is saved`);
+    if (no) throw new FsError(no === "ended" ? `${o.site} refused: nothing is saved` : no === "reading" ? "your account has no plan now, so nothing new is saved in Cloud" : no === "key" ? keyWords(o.site, (r as { refused: Refusal }).refused.address) : no === "busy" ? `${o.site} was asked too often just now: try again in a minute` : r !== "away" && r && "refused" in r && r.refused.unset ? `${o.site} doesn't know its own address, and this computer signs for it: whoever runs that site has to set SITE_ORIGIN. Nothing is saved` : `Sagebrush can't reach ${o.site}, so nothing is saved`);
     if (this.asked !== mine) throw new FsError("something else was asked for since, so this wasn't turned on", "conflict");
     return this.on(o);
   }
@@ -244,7 +275,7 @@ export class Drive {
     quit(this.looker);
     let mine: ChildProcess | null = null;
     try {
-      const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look, ...(this.kept?.folder === folder && this.stop === "many" && this.full.length ? { stopped: this.full } : {}) } }, { started: (c) => { mine = this.looker = c; } });
+      const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip, folder), ms: this.t.look, ...(this.kept?.folder === folder ? { state: this.state } : {}), ...(this.kept?.folder === folder && this.stop === "many" && this.full.length ? { stopped: this.full } : {}) } }, { started: (c) => { mine = this.looker = c; } });
       if (this.looker !== mine) throw new FsError("another folder was asked for since", "conflict");
       if ("failed" in r) throw new FsError("that folder can't be read");
       return { ...(r.done as Looked), folder };
@@ -256,9 +287,9 @@ export class Drive {
     const folder = this.folderOf(o.folder), was = this.kept, same = !!was && was.volume === o.volume && was.site === o.site;
     this.endSave();
     if (!same) this.forgetLists();
-    this.write({ on: true, paused: false, folder, site: o.site, volume: o.volume, grant: o.seal || (same && was.waits) ? null : o.grant, password: same ? was.password : randomBytes(32).toString("base64url"), git: o.git, skip: o.skip, rate: o.rate, saved: same ? was.saved : null, ...(o.seal || (same && was.waits) ? { waits: { grant: o.grant } } : {}), ...(same && was.mixed ? { mixed: true as const } : {}), ...(same && was.back ? { back: was.back } : {}), ...(same && was.away ? { away: was.away } : {}), ...(same && was.answer ? { answer: was.answer } : {}) });
+    this.write({ on: true, paused: false, folder, site: o.site, volume: o.volume, grant: o.seal || (same && was.waits) ? null : o.grant, password: same ? was.password : randomBytes(32).toString("base64url"), git: o.git, skip: o.skip, rate: o.rate, saved: same ? was.saved : null, ...(o.seal || (same && was.waits) ? { waits: { grant: o.grant } } : {}), ...(same && was.mixed ? { mixed: true as const } : {}), ...(same && was.back ? { back: was.back } : {}), ...(same && was.folder === folder && was.made ? { made: was.made } : {}), ...(same && was.away ? { away: was.away } : {}), ...(same && was.answer ? { answer: was.answer } : {}) });
     // (another folder may well be empty: that's the person's choice, not a lost disk)
-    this.emptied = !!was && was.folder !== folder; this.goes = 0;
+    this.emptied = !!was && was.folder !== folder; this.goes = 0; this.waits = true;
     this.o.log(`[drive] on: Sagebrush's folder is saved to the person's cloud${this.kept!.waits ? ", once what opens the copy is kept for their account" : ""}`);
     this.now();
     this.tell();
@@ -301,7 +332,8 @@ export class Drive {
       const { back: _b, ...rest } = k;
       this.write(rest);
     }
-    this.emptied ||= emptied; if (emptied) this.goes = Date.now();
+    this.emptied ||= emptied; if (emptied) this.goes = Date.now(); this.waits = true;
+    if (this.child?.stdin?.writable) this.child.stdin.write('{"hurry":true}\n');
     this.now();
     return this.status();
   }
@@ -311,6 +343,20 @@ export class Drive {
     const k = this.need();
     if (a.kept ? a.keep || !k.away?.kept : a.n === undefined || !k.away?.asks || k.away.n !== a.n) throw new FsError("what's gone has changed since: look again", "conflict");
     this.write({ ...k, answer: a.kept ? { keep: false, kept: true } : { keep: a.keep, n: a.n } });
+    if (!k.paused) this.now();
+    this.tell();
+    return this.status();
+  }
+  /** The person's word on a folder that looks like something a program makes again: it's saved like any other, or left out for
+   *  as long as it looks like that;
+   *  null: they take it back. Only on one that the status names. */
+  made(path: string, keep: boolean | null): Status {
+    const k = this.need(), said = (k.made ?? []).filter((s) => s.path !== path);
+    if (said.length === (k.made ?? []).length && (keep === null || !k.saved?.left.made?.list.some((x) => x.path === path))) throw new FsError("that folder isn't among these any more: look again", "conflict");
+    if (keep !== null) { if (said.length >= MADE_SAID) throw new FsError(`at most ${MADE_SAID} of these can be kept: take one back first`); said.push({ path, keep }); }
+    const { made: _m, ...rest } = k;
+    this.write({ ...rest, ...(said.length ? { made: said } : {}) });
+    this.endSave();
     if (!k.paused) this.now();
     this.tell();
     return this.status();
@@ -349,14 +395,15 @@ export class Drive {
     // (written again also when it's known here: the end of the wait before may have got to the disk, and failed after that)
     if (own) this.write({ ...k, back: [...new Set([...(k.back ?? []), abs])] });
     if (this.held) this.endSave();
-    this.putting = { folder: abs, state: "running" };
+    this.freely = o.rate === RESTORE_RATE && (this.o.restoreRate ?? RESTORE_RATE) === RESTORE_RATE;
+    this.putting = { folder: abs, state: "running", ...(this.freely ? { gentle: false } : {}) };
     let mine: ChildProcess | null = null;
     // (…and this host knows itself which version it saved last)
     const last = own ? k.saved : null, at = Math.max(o.at ?? -Infinity, last?.at ?? -Infinity), most = this.o.restoreRate ?? RESTORE_RATE;
     // (a number counts only where its version's time isn't known, and a name for the newest time)
     const bare = Math.max(o.at === undefined ? o.generation : 0, last && last.at === undefined ? last.generation ?? 0 : 0), names = [o.at === at ? o.snapshot : undefined, last?.at === at ? last.snapshot : undefined].filter((x) => x !== undefined);
     const job = { folder: abs, password: o.password, never: this.never(), homes, generation: bare, ...(at === -Infinity ? {} : { at }), ...(names.length ? { names } : {}), ...(o.older === undefined ? {} : { older: o.older }) };
-    void this.run({ restore: job, volume: o.volume, rate: o.rate > 0 ? Math.min(o.rate, most) : most }, {
+    void this.run({ restore: job, volume: o.volume, rate: o.rate > 0 ? Math.min(o.rate, most) : most, ...(this.freely ? { way: "all" as const } : {}) }, {
       started: (c) => { mine = this.putter = c; }, creds: () => this.credsFrom(o.site, o.grant, o.volume),
       progress: (p) => { if (this.putter === mine && this.putting) { this.putting = { ...this.putting, progress: p }; this.tell(); } },
     }).then((r) => {
@@ -380,6 +427,29 @@ export class Drive {
     this.tell();
     return this.status();
   }
+  /** The copy that's being put back gives way to others on the line from now on, till its end. (One with a rate of its own keeps that.) */
+  restoreGently(): Status {
+    if (!this.putter?.stdin?.writable || this.putting?.state !== "running") throw new FsError("no copy is being put back", "conflict");
+    if (!this.freely) return this.status();
+    this.putter.stdin.write('{"gently":true}\n');
+    this.putting = { ...this.putting, gentle: true };
+    this.tell();
+    return this.status();
+  }
+  /** The large folders that nothing changed in since: not the one that's saved, nor one it's in, nor the host's own. */
+  private async quiet(before: number): Promise<Quiet[] | null> {
+    const saved = this.kept?.on ? [this.kept.folder, realpathSafe(this.kept.folder)] : [], [home] = this.homes();
+    try {
+      const r = await this.run({ quiet: { home, homes: this.homes(), never: this.never(), own: [...this.never(), ...saved], before } }, { started: (c) => { this.finder = c; } });
+      return "done" in r ? r.done as Quiet[] : null;
+    } finally { this.finder = null; }
+  }
+  /** The person was asked about the folders in `room`, and said "Not now". */
+  roomAsked(): Status { this.short.asked(); return this.status(); }
+  /** How fast it went the last times, each kind of which something is known (speed.ts). */
+  speeds(): SpeedsNow { return this.speed.now(); }
+  /** …and one more: also for what's put away and brought back, which has a process of its own. */
+  measured(kind: SpeedKind, s: Speed): void { this.speed.add(kind, s); }
   /** Stop putting a copy back; what's written stays, and another time goes on from there. */
   restoreStop(): Status {
     const c = this.putter;
@@ -395,7 +465,7 @@ export class Drive {
     if (waited && !this.held && this.active) this.now();
     this.tell();
   }
-  close() { this.closed = true; this.asked++; quit(this.putter); quit(this.looker); this.endSave(); this.watch.close(); if (this.timer) clearTimeout(this.timer); if (this.toldSoon) clearTimeout(this.toldSoon); }
+  close() { this.closed = true; this.asked++; quit(this.putter); quit(this.looker); quit(this.finder); for (const c of this.asides) quit(c); this.short.close(); this.endSave(); this.watch.close(); if (this.timer) clearTimeout(this.timer); if (this.toldSoon) clearTimeout(this.toldSoon); }
   private need(): Kept { if (!this.kept?.on) throw new FsError("the folder isn't saved: turn it on first", "not_found"); return this.kept; }
   /** What was kept of another volume (its list, its cache): it's of no use for this one. */
   private forgetLists() {
@@ -445,15 +515,17 @@ export class Drive {
     let mine: ChildProcess | null = null;
     // (whatever goes wrong here is said, and tried again: nothing waits for this)
     let r: { done: unknown } | { failed: Refusal };
-    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied, ...(k.saved?.at === undefined ? {} : { last: k.saved.at }), goes, asked, away: this.t.away, ...(answer ? { answer } : {}), about: { name: (this.o.name ?? "").slice(0, 80).toWellFormed(), folder: k.folder, home: this.o.home ?? homedir() } }, volume: k.volume, rate: k.rate, ...(this.needs === undefined ? {} : { needs: this.needs }) }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } }, mixed: () => { if (this.child === mine && this.kept && !this.kept.mixed) { this.write({ ...this.kept, mixed: true }); this.tell(); } }, away: (a) => { if (this.child !== mine || !this.kept) return; heard(); if (JSON.stringify(a ?? undefined) === JSON.stringify(this.kept.away)) return; const { away: _a, ...rest } = this.kept; this.write({ ...rest, ...(a ? { away: a } : {}) }); this.tell(); } }); } catch (e) { r = wrong(e); }
+    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip, k.folder), state: this.state, emptied, ...(k.saved?.at === undefined ? {} : { last: k.saved.at }), goes, asked, away: this.t.away, ...(answer ? { answer } : {}), about: { name: (this.o.name ?? "").slice(0, 80).toWellFormed(), folder: k.folder, home: this.o.home ?? homedir() } }, volume: k.volume, rate: k.rate, ...(k.rate === RATE_DEFAULT ? { way: this.waits ? "wait" as const : "quiet" as const } : {}), ...(this.needs === undefined ? {} : { needs: this.needs }) }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } }, mixed: () => { if (this.child === mine && this.kept && !this.kept.mixed) { this.write({ ...this.kept, mixed: true }); this.tell(); } }, away: (a) => { if (this.child !== mine || !this.kept) return; heard(); if (JSON.stringify(a ?? undefined) === JSON.stringify(this.kept.away)) return; const { away: _a, ...rest } = this.kept; this.write({ ...rest, ...(a ? { away: a } : {}) }); this.tell(); } }); } catch (e) { r = wrong(e); }
     // (it was ended for another: what it says is of no use)
     if (this.child !== mine || this.closed) return;
     this.child = null; this.progress = undefined; this.lastEnd = Date.now();
     const again = this.rerun; this.rerun = false;
+    // (failed: what's tried again goes by itself)
+    this.waits = again;
     if ("done" in r) try {
       const d = r.done as Saved;
-      const { mixed: _m, answer: _w, ...rest } = this.kept!;
-      this.write({ ...rest, ...(this.kept!.answer && this.kept!.answer !== answer ? { answer: this.kept!.answer } : {}), saved: { time: d.time, files: d.files, bytes: d.bytes, left: d.left, generation: d.generation, at: d.at, ...(d.snapshot ? { snapshot: d.snapshot } : {}) } });
+      const { mixed: _m, answer: _w, made: words, ...rest } = this.kept!, made = words?.filter((s) => s.keep || !d.plain?.includes(s.path));
+      this.write({ ...rest, ...(made?.length ? { made } : {}), ...(this.kept!.answer && this.kept!.answer !== answer ? { answer: this.kept!.answer } : {}), saved: { time: d.time, files: d.files, bytes: d.bytes, left: d.left, generation: d.generation, at: d.at, ...(d.snapshot ? { snapshot: d.snapshot } : {}), ...(d.half ? { half: d.half.slice(0, 20) } : {}) } });
       this.stop = null; this.offline = false; this.failures = 0; this.tryAt = 0; this.needs = undefined;
       // (asked for while this one ran: the next one's)
       if (emptied) this.emptied = false;
@@ -463,6 +535,8 @@ export class Drive {
       this.lookAgain = this.watching && this.watch.fresh;
       // (changed while it was read)
       if (d.again && !this.firstChange) this.firstChange = this.lastChange = since;
+      // (more of a large file: at once, after what's small and new by now)
+      if (d.more) this.firstChange = this.lastChange = 1;
     } catch (e) { r = wrong(e); }
     if ("failed" in r) this.failed(r.failed);
     if (again) this.now(); else this.plan();
@@ -495,7 +569,7 @@ export class Drive {
     this.failures++;
     // (still to be saved)
     if (!this.firstChange) this.firstChange = this.lastChange = Date.now() - this.t.quiet;
-    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended", "reading", "key", "room"];
+    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended", "reading", "key", "room", "costly"];
     this.stop = null; this.offline = false;
     let wait = Math.min(this.t.retry * 2 ** Math.min(this.failures - 1, 10), this.t.retryMost);
     this.whose = f.whose; this.needs = f.needs; this.address = f.address;
@@ -511,11 +585,33 @@ export class Drive {
     this.o.log(`[drive] not saved: ${f.message}${this.stop && this.stop !== "error" && !LATER.includes(this.stop) ? "" : `; again in ${Math.max(1, Math.round(wait / 60_000))} min`}`);
   }
 
+  /** A process for a folder that's put away or brought back (away-work.ts), beside the saving of the person's own: its orders, with access by that
+   *  folder's own grant. `signal` ends it at once. It's no part of what status() says */
+  async aside(order: Order, o: { site?: string; volume?: string; grant?: string; signal?: AbortSignal; started?: (c: ChildProcess) => void; progress?: (p: { bytes: number; ofBytes: number }) => void; seen?: (files: number, bytes: number) => void; speed?: SpeedKind }): Promise<{ done: unknown } | { failed: Refusal }> {
+    o.signal?.throwIfAborted();
+    let c: ChildProcess | null = null, hard: ReturnType<typeof setTimeout> | null = null;
+    // (it ends between two files where it can: for a few seconds)
+    const stop = () => { quit(c); hard = setTimeout(() => c?.kill("SIGKILL"), 5_000); };
+    o.signal?.addEventListener("abort", stop, { once: true });
+    try {
+      const r = await this.run(order, { started: (x) => { c = x; this.asides.add(x); o.started?.(x); }, progress: (p) => { if (p) o.progress?.(p); }, seen: o.seen, speed: o.speed,
+        creds: async () => (o.site && o.grant ? this.credsFrom(o.site, o.grant, o.volume) : { refused: { code: "ended", message: "there's no access to it" } }) });
+      o.signal?.throwIfAborted();
+      return r;
+    } finally { if (hard) clearTimeout(hard); if (c) this.asides.delete(c); o.signal?.removeEventListener("abort", stop); }
+  }
+  private asides = new Set<ChildProcess>();
+  /** What a look at such a folder goes by. Never the folder that's saved all the time, one in it, or one that it's in: that one has its copy already */
+  asideRules(): { never: string[]; homes: string[]; /** that folder, if there's one */ own: string | null } {
+    const own = this.kept?.on ? [this.kept.folder, realpathSafe(this.kept.folder)] : [];
+    return { never: [...new Set([...this.never(), ...own])], homes: this.homes(), own: this.kept?.on ? this.kept.folder : null };
+  }
+
   /** Run the saving process to its end. */
-  private run(order: Order, o: { started?: (c: ChildProcess) => void; creds?: () => ReturnType<Drive["creds"]>; lists?: () => Promise<unknown>; progress?: (p: Status["progress"]) => void; mixed?: () => void; away?: (a: Away | null) => void } = {}): Promise<{ done: unknown } | { failed: Refusal }> {
+  private run(order: Order, o: { started?: (c: ChildProcess) => void; creds?: () => ReturnType<Drive["creds"]>; lists?: () => Promise<unknown>; progress?: (p: Status["progress"]) => void; mixed?: () => void; away?: (a: Away | null) => void; seen?: (files: number, bytes: number) => void; speed?: SpeedKind } = {}): Promise<{ done: unknown } | { failed: Refusal }> {
     if (this.o.halted?.()) return Promise.resolve({ failed: { code: "error", message: "everything on this computer is stopped" } });
     return new Promise((resolve) => {
-      const s = this.o.saver ?? ownSaver(), e = process.env;
+      const s = this.o.saver ?? ownProgram("drive-saver", "saver.ts"), e = process.env;
       // (only what a program needs to run: nothing of the host's own environment)
       const env = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"].flatMap((n) => (e[n] ? [[n, e[n]!]] : [])));
       const c = spawn(s.command, s.args, { stdio: ["pipe", "pipe", "ignore"], env, cwd: "/" });
@@ -527,7 +623,7 @@ export class Drive {
       c.stdout!.on("data", (d: string) => {
         buf += d;
         for (let i; (i = buf.indexOf("\n")) >= 0; ) {
-          let m: { want?: string; fresh?: boolean; progress?: Status["progress"]; mixed?: true; away?: Away | null; done?: unknown; failed?: Refusal };
+          let m: { want?: string; fresh?: boolean; progress?: Status["progress"]; mixed?: true; away?: Away | null; seen?: [number, number]; speed?: Speed; done?: unknown; failed?: Refusal };
           try { m = JSON.parse(buf.slice(0, i)); } catch { m = {}; }
           buf = buf.slice(i + 1);
           if (m.want === "creds") void (o.creds ? o.creds() : this.creds()).catch(() => ({ refused: { code: "site", message: "the site can't be reached", status: 0 } })).then(send);
@@ -535,6 +631,8 @@ export class Drive {
           else if (m.progress) o.progress?.(m.progress);
           // (this host's own disk may have no room to note it: the save goes on, and that is said with the next one's end)
           else if (m.away !== undefined) { try { o.away?.(m.away); } catch {} }
+          else if (m.seen) o.seen?.(m.seen[0], m.seen[1]);
+          else if (m.speed) this.measured(o.speed ?? ("restore" in order ? "down" : "up"), m.speed);
           else if (m.mixed) { try { o.mixed?.(); } catch {} }
           else if ("done" in m) last = { done: m.done };
           else if (m.failed) last = { failed: m.failed };
@@ -581,7 +679,11 @@ export class Drive {
         return no("site", "the site answered 403", 403);
       }
       // (the grant stays: once there's a plan again, a later try saves what has changed)
-      if (r.status === 503 && (await readingOnly(r))) return no("reading", "the account has no plan now: its copy is only read", 503);
+      if (r.status === 503) {
+        const a = await said(r);
+        if (readingOnly(a)) return no("reading", "the account has no plan now: its copy is only read", 503);
+        return a?.code === "unset" ? no("site", "the site's own address isn't set", 503, { unset: true }) : no("site", "the site answered 503", 503);
+      }
       if (!r.ok) { await r.body?.cancel().catch(() => {}); return no("site", `the site answered ${r.status}`, r.status); }
       v = ((await r.json()) ?? {}) as Partial<Creds>;
     } catch { return no("site", "the site can't be reached", 0); }
@@ -589,7 +691,7 @@ export class Drive {
     if (![v.accessKeyId, v.secretAccessKey, v.sessionToken ?? "-", v.bucket, v.region].every(text) || !Number.isFinite(v.expires) || !siteOrigin(v.endpoint)) return no("site", "the site's answer isn't one Sagebrush understands", 502);
     // (a site elsewhere never has this host send to its own computer's ports)
     if (isLocal(new URL(v.endpoint!).hostname) && !isLocal(new URL(site).hostname)) return no("site", "the site's answer isn't one Sagebrush understands", 502);
-    return { creds: { accessKeyId: v.accessKeyId!, secretAccessKey: v.secretAccessKey!, ...(v.sessionToken ? { sessionToken: v.sessionToken } : {}), endpoint: v.endpoint!.replace(/\/+$/, ""), bucket: v.bucket!, region: v.region!, expires: v.expires!, ...(Number.isSafeInteger(v.may_add) && v.may_add! >= 0 ? { may_add: v.may_add!, ...(v.full === "account" || v.full === "computer" ? { full: v.full } : {}) } : {}) } };
+    return { creds: { accessKeyId: v.accessKeyId!, secretAccessKey: v.secretAccessKey!, ...(v.sessionToken ? { sessionToken: v.sessionToken } : {}), endpoint: v.endpoint!.replace(/\/+$/, ""), bucket: v.bucket!, region: v.region!, expires: v.expires!, ...(Number.isSafeInteger(v.may_add) && v.may_add! >= 0 ? { may_add: v.may_add!, ...(Number.isSafeInteger(v.left) && v.left! >= 0 ? { left: v.left! } : {}), ...(v.full === "account" || v.full === "computer" ? { full: v.full } : {}) } : {}) } };
   }
 }
 /** What a refusal says, in the site's own form: an object. A page or anything else says nothing. */
@@ -602,9 +704,7 @@ async function noGrant(r: Response): Promise<boolean> {
   try { return ((await r.json()) as { error?: unknown } | null)?.error === "no such grant"; } catch { return false; }
 }
 /** Whether a refusal says, in the site's own form, that the account's copies are only read now. */
-async function readingOnly(r: Response): Promise<boolean> {
-  try { return roomOf(((await r.json()) as { room?: unknown } | null)?.room)?.reading_only === true; } catch { return false; }
-}
+const readingOnly = (a: Record<string, unknown> | null): boolean => { try { return roomOf(a?.room)?.reading_only === true; } catch { return false; } };
 /** The host's own folder couldn't be written, as what a process answers. */
 const wrong = (e: unknown): { failed: Refusal } => { const code = (e as { code?: string })?.code ?? "it failed"; return { failed: { code: ["ENOSPC", "EDQUOT"].includes(code) ? "room" : "error", message: `Sagebrush's own folder: ${code}` } }; };
 const realpathSafe = (p: string) => { try { return realpathSync(p); } catch { return p; } };

@@ -184,6 +184,21 @@ export function agentsFound(typed: string): { id: string; name: string; note: st
   ];
   return filterAgents(all, typed).map((a) => ({ id: a.id, name: a.news ? `@${a.name}` : a.title, note: [a.news ? a.title : "", a.where].filter(Boolean).join(" · ") }));
 }
+/** A file is dragged over the list (page/drop-file.ts): it stays as it is under the pointer meanwhile. */
+let still = false;
+export function stayStill(on: boolean) { still = on; if (!on && sidebarPending) { sidebarPending = false; renderSidebar(); } }
+/** A closed part of it opened during that. */
+export function unfold(key: string) { if (!folded()[key]) return; const was = still; still = false; fold(key); still = was; }
+/** The agents the list has, or would have with every part of it open, each with where it is: the pinned first, then the
+ *  latest. */
+export function listedAgents(): { id: string; title: string; where: string }[] {
+  const called = new Map(projectNames().map((p) => [p.id, p.name])), hosts = hostAgents?.hosts() ?? [];
+  const its = [
+    ...hosts.flatMap((h) => h.chats.map((c) => ({ id: c.id, title: c.title, pinned: c.pinned, last: c.updated, project: listedIn(c.tags), at: h.name }))),
+    ...state.threads.filter((t) => t.id === state.current || !nothingIn(t)).map((t) => ({ id: t.id, title: t.title, pinned: !!t.pinned, last: lastIn(t), project: listedHere(t), at: "this browser" })),
+  ];
+  return its.sort((a, b) => Number(b.pinned) - Number(a.pinned) || (a.last === b.last ? 0 : b.last - a.last)).map(({ id, title, project, at }) => ({ id, title, where: [project && called.get(project), at].filter(Boolean).join(" · ") }));
+}
 /** A new chat in this browser, from its section's + or a project's (page.ts sets it: what ＋ New chat did before there were
  *  hosts). */
 let newHere = async (_project?: string) => false;
@@ -315,7 +330,7 @@ export function renderSidebar() {
     new Set(hosts.filter(told).map((h) => h.id)), fileMode || document.hidden ? "" : state.current, () => current().entries.length > 0 && $("#log").checkVisibility());
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
-  if (sidebarPressed || dragged) { sidebarPending = true; return; }
+  if (sidebarPressed || dragged || still) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id, hosts); return [g.id, c?.here && c.chat]; }));
   // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
@@ -475,10 +490,11 @@ export function renderSidebar() {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") + (h.linked ? "" : " off") });
       b.dataset.asks = c.id;
       const more = Math.max(0, c.questions.length - 1), sub = Object.assign(document.createElement("small"), {});
-      // (who asks, before what may be cut)
-      sub.append(`${c.handle && nameNews(c.title, c.handle, !!c.tags?.length) ? `@${c.handle}` : c.title} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · `, agoNode(q.at), more ? ` · ${more} more` : "");
+      // (who asks, before what may be cut: the chat's title and its agent's name)
+      const at = c.handle && nameNews(c.title, c.handle, !!c.tags?.length) ? ` (@${c.handle})` : "", who = c.title + at;
+      sub.append(Object.assign(document.createElement("span"), { className: "asks-who", textContent: at && c.title.length > 24 ? `${c.title.slice(0, 23).trimEnd()}…${at}` : who }), ` · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · `, agoNode(q.at), more ? ` · ${more} more` : "");
       b.append(Object.assign(document.createElement("span"), { textContent: q.text }), sub);
-      b.title = `${q.text}\n${c.title}, on ${h.name}${h.linked ? "" : `. You can ${c.questions.length ? "answer" : "go on with it"} when ${h.name} is back.`}`;
+      b.title = `${q.text}\n${who}, on ${h.name}${h.linked ? "" : `. You can ${c.questions.length ? "answer" : "go on with it"} when ${h.name} is back.`}`;
       b.onclick = () => (q.id ? hostAgents!.answer(c.id, q.id) : hostAgents!.open(c.id));
       list.append(b);
     }

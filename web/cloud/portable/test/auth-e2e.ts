@@ -121,7 +121,7 @@ ok(!(await login(ADMIN, otp0)).headers.get("location")?.includes("change-passwor
     await post("/auth/logout", {}, cookieOf(rb, "__Host-sb_session")!);
   }
   // (through a forced change: a new account's one-time password, the change, then the page)
-  const made = await post("/site-admin/accounts", { email: "ret@example.org", action: "create" }, adminCookie);
+  const made = await post("/site-admin/accounts", { password: adminPw, email: "ret@example.org", action: "create" }, adminCookie);
   const otpR = await otpIn(made);
   const r2 = await post("/auth/login", { email: "ret@example.org", password: otpR!, return: RET });
   const pendR = cookieOf(r2, "__Host-sb_pending")!;
@@ -143,7 +143,7 @@ ok(!(await login(ADMIN, otp0)).headers.get("location")?.includes("change-passwor
   ok(r3.status === 303 && r3.headers.get("location") === RET && !!cookieOf(r3, "__Host-sb_session")?.split("=")[1], "after the change: signed in, back on that page");
   // (a page navigated to while the change is pending: the change ends on it)
   {
-    const made3 = await post("/site-admin/accounts", { email: "ret3@example.org", action: "create" }, adminCookie);
+    const made3 = await post("/site-admin/accounts", { password: adminPw, email: "ret3@example.org", action: "create" }, adminCookie);
     const r6 = await post("/auth/login", { email: "ret3@example.org", password: (await otpIn(made3))! });
     const p6 = cookieOf(r6, "__Host-sb_pending")!;
     const PAGE = "/board/?doc=local:xyz";
@@ -167,7 +167,7 @@ ok(!(await login(ADMIN, otp0)).headers.get("location")?.includes("change-passwor
     await post("/auth/logout", {}, cookieOf(rmax, "__Host-sb_session")!);
   }
   // (a normalized open redirect is dropped through the forced change too: at the sign-in, and at the change itself)
-  const made2 = await post("/site-admin/accounts", { email: "ret2@example.org", action: "create" }, adminCookie);
+  const made2 = await post("/site-admin/accounts", { password: adminPw, email: "ret2@example.org", action: "create" }, adminCookie);
   const r4 = await post("/auth/login", { email: "ret2@example.org", password: (await otpIn(made2))!, return: "/a/..//evil.example/x" });
   ok(r4.headers.get("location") === "/auth/change-password", `a normalized off-site return isn't carried into the change (${r4.headers.get("location")})`);
   const PW2 = "yet another correct horse battery";
@@ -186,11 +186,11 @@ ok((await login(ADMIN, adminPw)).status === 303, "another address isn't locked b
 
 // ---- cross-site
 ok((await post("/auth/login", { email: ADMIN, password: adminPw }, "", "https://evil.example")).status === 403, "a sign-in from another origin is refused");
-ok((await post("/site-admin/accounts", { email: "x@example.org", action: "create" }, adminCookie, "https://evil.example")).status === 403, "an admin change from another origin is refused");
+ok((await post("/site-admin/accounts", { password: adminPw, email: "x@example.org", action: "create" }, adminCookie, "https://evil.example")).status === 403, "an admin change from another origin is refused");
 
 // ---- the admin creates a user, who signs in and changes the password
 const USER = "user@example.org";
-r = await post("/site-admin/accounts", { email: USER, action: "create" }, adminCookie);
+r = await post("/site-admin/accounts", { password: adminPw, email: USER, action: "create" }, adminCookie);
 const otpU = await otpIn(r);
 ok(r.status === 200 && otpU, "the admin creates an account and sees its one-time password once");
 ok(!(await (await get("/site-admin/accounts", adminCookie)).text()).includes(otpU!), "the list never shows it again");
@@ -203,7 +203,7 @@ const UPW = "the user's own long password";
 r = await post("/auth/change-password", { password: UPW, confirm: UPW }, pendU);
 const userCookie = cookieOf(r, "__Host-sb_session")!;
 ok((await get("/api/share/me", userCookie)).status === 200, "the user is signed in");
-ok((await post("/site-admin/accounts", { email: "x2@example.org", action: "create" }, userCookie)).headers.get("location") === "/auth/login", "a non-admin can't use the admin page");
+ok((await post("/site-admin/accounts", { password: adminPw, email: "x2@example.org", action: "create" }, userCookie)).headers.get("location") === "/auth/login", "a non-admin can't use the admin page");
 
 // ---- a sync socket, then a reset: the socket and the session end first
 r = await post("/api/sync/v1/enable", {}, userCookie);
@@ -213,7 +213,7 @@ const ws = new WebSocket(at("/api/sync/v1/account").replace("http", "ws"), { hea
 const closed = new Promise<number>((res) => ws.addEventListener("close", (e) => res((e as CloseEvent).code)));
 await new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
 ok(ws.readyState === 1, "the user's sync socket is open");
-r = await post("/site-admin/accounts", { email: USER, action: "reset" }, adminCookie);
+r = await post("/site-admin/accounts", { password: adminPw, email: USER, action: "reset" }, adminCookie);
 const otpU2 = await otpIn(r);
 ok(otpU2 && otpU2 !== otpU, "a reset gives a fresh one-time password");
 const code = await Promise.race([closed, new Promise((res) => setTimeout(() => res("timeout"), 5000))]);
@@ -225,20 +225,20 @@ ok((await login(USER, otpU2!)).headers.get("location") === "/auth/change-passwor
 // ---- disable and enable
 r = await login(ADMIN, adminPw);
 const admin2 = cookieOf(r, "__Host-sb_session")!;
-await post("/site-admin/accounts", { email: USER, action: "disable" }, admin2);
+await post("/site-admin/accounts", { password: adminPw, email: USER, action: "disable" }, admin2);
 ok(byEmail(db, USER)?.status === "disabled", "disabled");
 ok((await login(USER, otpU2!)).status === 200, "a disabled account can't sign in (the same refusal)");
-await post("/site-admin/accounts", { email: USER, action: "enable" }, admin2);
+await post("/site-admin/accounts", { password: adminPw, email: USER, action: "enable" }, admin2);
 ok(byEmail(db, USER)?.status === "active", "enabled again");
 
 // ---- the last admin
-r = await post("/site-admin/accounts", { email: ADMIN, action: "disable" }, admin2);
+r = await post("/site-admin/accounts", { password: adminPw, email: ADMIN, action: "disable" }, admin2);
 ok(/last active admin/.test(await r.text()) && byEmail(db, ADMIN)?.status === "active", "the last active admin can't be disabled");
-r = await post("/site-admin/accounts", { email: ADMIN, action: "demote" }, admin2);
+r = await post("/site-admin/accounts", { password: adminPw, email: ADMIN, action: "demote" }, admin2);
 ok(/last active admin/.test(await r.text()) && byEmail(db, ADMIN)?.role === "admin", "nor demoted");
 
 // ---- an expired one-time password
-r = await post("/site-admin/accounts", { email: "late@example.org", action: "create" }, admin2);
+r = await post("/site-admin/accounts", { password: adminPw, email: "late@example.org", action: "create" }, admin2);
 const otpLate = await otpIn(r);
 db.query("UPDATE selfhost_accounts SET otp_expires = ? WHERE email_canon = 'late@example.org'").run(Math.floor(Date.now() / 1000) - 1);
 const lateR = await login("late@example.org", otpLate!);
@@ -253,7 +253,7 @@ ok((await post("/auth/change-password", { password: UPW, confirm: UPW }, pend3))
 
 // ---- a sign-out carrying both a normal and a pending cookie: core's sign-out (sockets revoked first), both cleared
 {
-  r = await post("/site-admin/accounts", { email: "both@example.org", action: "create" }, admin2);
+  r = await post("/site-admin/accounts", { password: adminPw, email: "both@example.org", action: "create" }, admin2);
   const o1 = await otpIn(r);
   r = await login("both@example.org", o1!);
   const p1 = cookieOf(r, "__Host-sb_pending")!;
@@ -265,7 +265,7 @@ ok((await post("/auth/change-password", { password: UPW, confirm: UPW }, pend3))
   const closed2 = new Promise<number>((res) => ws2.addEventListener("close", (e) => res((e as CloseEvent).code)));
   await new Promise((res, rej) => { ws2.addEventListener("open", res); ws2.addEventListener("error", rej); });
   ok(en2.status === 200 && ws2.readyState === 1, "an account with a normal session and an open sync socket");
-  r = await post("/site-admin/accounts", { email: "both2@example.org", action: "create" }, admin2);
+  r = await post("/site-admin/accounts", { password: adminPw, email: "both2@example.org", action: "create" }, admin2);
   const o2 = await otpIn(r);
   const p2 = cookieOf(await login("both2@example.org", o2!), "__Host-sb_pending")!;
   r = await post("/auth/logout", {}, `${n}; ${p2}`);

@@ -8,6 +8,7 @@ import { creditHelp, creditLinks, creditWords } from "./credit-help";
 import { subscriptionHtml, useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 import { modelWords } from "./use-box";
+import { isDollars } from "./turn-cost";
 import { fileIcon, iconHtml, type IconName } from "../icons";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
@@ -38,6 +39,8 @@ export interface TurnHooks {
   next?: boolean;
   /** why no more comes of a turn that hasn't ended (its host isn't connected): said in place of Working… */
   lost?: string;
+  /** Stop, beside the last line of what a running turn has cost (null: it can't be stopped from here) */
+  stop?(turn: Turn): (() => void) | null;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
   retryable?(turn: Turn): { other: boolean; words?: string; goOn?: () => void; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string; /** what the page needs to know of the buttons as they were drawn: a press gives it back */ drawn?: unknown } | null;
@@ -206,6 +209,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (a thinking block's key: the event that began it (`at`); one kept from before has none, so its count among the
   //  turn's thinking blocks; never its place among all the parts, which moves when a steer revises the reply)
   let thinkN = 0;
+  const stop = turn.outcome || turn.away || h.lost ? null : h.stop?.(turn) ?? null, spent = stop ? turn.parts.findLastIndex((p) => p.kind === "message" && isDollars(p.id)) : -1;
   // (each message, tool row and steer says its part's index (data-part): find in the chat (search.ts) finds a hit by it)
   for (let pi = 0; pi < turn.parts.length; pi++) {
     const p = turn.parts[pi];
@@ -220,6 +224,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
       // (a program that couldn't be installed, tried again since: no longer what's wrong)
       if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p.linux && !turn.here ? { ...p, linux: undefined } : p, !!turn.outcome || !!turn.away, turn.started, !!h.linux)); // (Linux is this tab's: a computer's turn has none)
+    } else if (p.kind === "message" && pi === spent) {
+      parts.push(`<div class="msg board-text spent" data-part="${pi}">${h.md(p.text)}<button type="button" class="retry" data-stop-turn>Stop</button></div>`);
     } else if (p.kind === "message") {
       parts.push(`<div class="msg board-text" data-part="${pi}">${p.attached && h.mdWithFiles ? h.mdWithFiles(p.text, p.attached) : h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
@@ -372,6 +378,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-back]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goBack!.go().finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-afresh]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void afresh!.go(giveAgain!.checked).finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) resume!(); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-stop-turn]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; stop!(); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else if (b.dataset.retry === "key") h.newKey?.(turn); else h.retry?.(turn, b.dataset.retry === "other", b.dataset.drawn === undefined ? undefined : JSON.parse(b.dataset.drawn)); };
   return div;

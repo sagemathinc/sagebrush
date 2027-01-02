@@ -127,7 +127,7 @@ def _independent(C, P, j):
     first = Q.T @ a
     rest = a - Q @ first
     rest = rest - Q @ (Q.T @ rest)                  # again: rounding of the first pass
-    c = np.linalg.solve(R, first)
+    c = np.linalg._solve_rounded(R, first)
     noise = size + float(np.abs(c) @ np.linalg.norm(C[:, P], axis=0))
     return float(np.linalg.norm(rest)) > 10 * max(C.shape) * EPS * noise
 
@@ -135,7 +135,7 @@ def _independent(C, P, j):
 def _fit(C, d, P):
     """Unconstrained least squares on the independent columns P (sorted list)."""
     Q, R = np.linalg.qr(C[:, P])
-    return np.linalg.solve(R, Q.T @ d)
+    return np.linalg._solve_rounded(R, Q.T @ d)
 
 
 def nonneg(C, d, tolx=None, maxiter=None):

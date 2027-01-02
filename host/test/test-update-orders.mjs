@@ -72,7 +72,7 @@ async function order(seed, told, wide = false) {
           try { text = handing(prompt) ?? prompt; } catch (e) { emit({ type: "turn_error", code: "x", message: String(e) }); this.end("error"); return false; }
           for (const m of inIt(text)) {
             if (m.host && gone.has(m.host)) wrong.push(`${m.id} given though its host was taken out`);
-            if (m.host && m.run < runs && cameAt(m) < Date.now() - 24 * HOUR - 1000) wrong.push(`${m.id} given though it's days old`);
+            if (m.host && m.run < runs && m.at < Date.now() - HOUR - 1000 && !text.includes("[From this host (Sagebrush): written ")) wrong.push(`${m.id} is old, and its agent isn't told so`);
             if (m.host && m.run < runs && m.until < Date.now() - 1000) wrong.push(`${m.id} given after its deadline`);
           }
           return true;
@@ -105,7 +105,6 @@ async function order(seed, told, wide = false) {
     if (id) { C.resume(); const l = C.get(id), append = l.append.bind(l); l.append = (method, ...x) => { if (mute && method === "chat.notice") throw new Error("the disk is full"); return append(method, ...x); }; }
   };
   // (what waited for an update counts its day from that host's end)
-  const cameAt = (m) => (events().some((e) => e.method === "chat.receipt" && e.params.id === m.id && e.params.state === "queued" && e.params.reason === "update") ? Math.max(m.at, since) : m.at);
   // (while its log can't be written, a message isn't taken, and whoever sends it is told)
   const say = (m, send) => { sent.set(m.id, m); m.at = Date.now(); try { send(); } catch (e) { if (!mute) throw e; sent.delete(m.id); } };
   const runsNow = () => t && !t.ended;
@@ -445,14 +444,14 @@ if (MANY > 1) {
   await row("…and where its host is taken out in that time; what the person wrote is given", "unlinked,given,given",
     async (DO, w) => { DO.gone(); DO.away(); await w.tick(); DO.person(); await DO.fails(); DO.person(); await w.tick(); DO.unlink(true); });
   await row("a deadline that passes between a turn's start and the moment its agent is given it", "late", async (DO) => { DO.gone(); DO.away(1); await DO.update(); DO.hours(); await DO.there(); });
-  await row("another host's message that waits behind a turn whose program is missing: not given once it's a day old", "given,late",
+  await row("another host's message that waits behind a turn whose program is missing: given also when it's over a day old", "given,given",
     async (DO, w) => { DO.gone(); DO.person(); await w.tick(); DO.away(72); await DO.update(); DO.hours(25); await DO.there(); });
   await row("one that an update cut off, and its host is taken out before it's given again: the person is told, also if only the next start can write it", "unsure",
     async (DO, w) => { DO.away(72); await w.now().give(); await DO.update(); DO.mute(); DO.unlink(true); w.now().finish(); await w.tick(); await DO.kill(); });
   await row("…also of two such messages: both are named", "given,unsure,unsure",
     async (DO, w) => { DO.person(); DO.away(72); DO.away(72); w.now().finish(); await w.tick(); w.now().give(); await DO.update(); DO.mute(); DO.unlink(true); w.now().finish(); await w.tick(); await DO.kill(); });
-  await row("one that's tried again after a sign-in counts its day from when it came", "late",
-    async (DO, w) => { DO.away(72); DO.out(); DO.finish(); await w.tick(); DO.hours(14); await DO.in(); await DO.update(); DO.hours(12); await w.tick(); if (w.now()?.give?.() !== undefined && w.sent.get("ap-0").had) throw new Error("given"); });
+  await row("one that's tried again after a sign-in, over a day after it came: given", "given",
+    async (DO, w) => { DO.away(72); DO.out(); DO.finish(); await w.tick(); DO.hours(14); await DO.in(); await DO.update(); DO.hours(12); await w.tick(); w.now()?.give?.(); });
   for (const [words, how] of [["too old", (DO) => DO.hours(2)], ["from a host taken out", (DO) => DO.unlink(true)]]) await row(`an answer waits for its agent's program, and one behind it is dropped, ${words}: the answer is given`, words === "too old" ? "given,late" : "given,unlinked",
     async (DO, w) => { DO.ask(); DO.gone(); DO.answer(); await w.tick(); DO.away(1); await DO.update(() => how(DO)); });
   await row("another host's message is refused, not signed in, and tried again as the host dies: given after that", "given,given",

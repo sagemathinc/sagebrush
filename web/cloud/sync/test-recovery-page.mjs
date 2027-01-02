@@ -71,7 +71,7 @@ window.opened = async (t) => { const o = await new VolumeKeys(await load(t), t).
 // (every request goes through \`f\`: what it returns is the answer, and what it throws is a request that got lost)
 window.via = (f) => async (m, p, b) => (await f(m, p, b)) ?? K.sameOrigin(m, p, b);
 // (as a page does that doesn't send the volumes' keys with the entry, so that a removal can be cut short before they are stored)
-window.apart = (f = () => {}) => via(async (m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { const { volume_keys: _, ...x } = JSON.parse(b); b = JSON.stringify(x); } return (await f(m, p, b)) ?? K.sameOrigin(m, p, b); });
+window.apart = (f = () => {}) => via(async (m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { const x = JSON.parse(b); if (x.volume_keys) x.volume_keys = []; b = JSON.stringify(x); } return (await f(m, p, b)) ?? K.sameOrigin(m, p, b); });
 window.names = async () => (await (await load()).devices()).map((d) => d.device.name).sort();
 // (without its list of the setups it began, which stays a day: "O:" + account)
 window.stores = () => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = async () => { const out = {}; for (const s of r.result.objectStoreNames) out[s] = await new Promise((k) => { const q = r.result.transaction(s).objectStore(s).getAllKeys(); q.onsuccess = () => k(q.result.filter((x) => !String(x).startsWith("O:"))); }); r.result.close(); ok(out); }; });
@@ -522,7 +522,7 @@ try {
     await enroll(one, two, "two");
     ok(J((await two.run(`return opened()`)).ok) === J({ mk: true, current: true }), "it can be approved again");
     // (a try for a place in another chain than the one shown: that chain says nothing of it; in this one, its place is taken)
-    const plant = (prev) => two.run(`const k = await load(), prev = ${prev}; await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction("pending", "readwrite"); tx.objectStore("pending").put({ role: "R", seq: 1, prev, code: "x", rec: { id: "x" } }, "R:" + acct + ":x"); tx.oncomplete = () => { r.result.close(); ok(); }; }; }); await load(); return (await stores()).pending.length`);
+    const plant = (prev) => two.run(`const k = await load(), prev = ${prev}; await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction("pending", "readwrite"); tx.objectStore("pending").put({ role: "R", seq: 1, prev, code: "x", rec: { id: "x", signRaw: new Uint8Array(32), kemRaw: new Uint8Array(32) } }, "R:" + acct + ":x"); tx.oncomplete = () => { r.result.close(); ok(); }; }; }); await load(); return (await stores()).pending.length`);
     r = [await plant(`"x"`), await plant(`k.state.hashes[0]`)];
     ok(r[0].ok === 1 && r[1].ok === 0, "the keys of a try stay while the chain shown isn't the one it was made for, and go when it is and has another entry there", r);
     // (an approval asked for here goes at the person's word only, not with a device that was removed)
@@ -573,7 +573,7 @@ try {
     await a.run(`window.go = 1; return 1`);
     r = await going;
     ok(J(seen.ok) === J([1, 1]) && r.ok === true, "an earlier recovery found: its device is stored together with its place in the chain", { seen, r });
-    await a.run(`window.reads = window.at = window.go = 0; const k = await load(); await sealAgain(k); await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction("pending", "readwrite"); tx.objectStore("pending").put({ role: "R", seq: 1, prev: k.state.hashes[0], code: "x", rec: { id: "x" } }, "R:" + acct + ":x"); tx.oncomplete = () => { r.result.close(); ok(); }; }; }); return 1`);
+    await a.run(`window.reads = window.at = window.go = 0; const k = await load(); await sealAgain(k); await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction("pending", "readwrite"); tx.objectStore("pending").put({ role: "R", seq: 1, prev: k.state.hashes[0], code: "x", rec: { id: "x", signRaw: new Uint8Array(32), kemRaw: new Uint8Array(32) } }, "R:" + acct + ":x"); tx.oncomplete = () => { r.result.close(); ok(); }; }; }); return 1`);
     going = a.run(`await load(${held(1)}); return (await stores()).pending.length`);
     await reached();
     await b.run(`const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => ok(r.result); }), tx = db.transaction("pins", "readwrite"), s = tx.objectStore("pins"), g = s.get(acct); g.onsuccess = () => s.put({ ...g.result, seq: g.result.seq + 1, hash: "later" }, acct); await new Promise((ok) => { tx.oncomplete = ok; }); db.close(); return 1`);

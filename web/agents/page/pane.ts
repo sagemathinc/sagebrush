@@ -682,8 +682,12 @@ export function renderArtifacts(liveOnly = false) {
     // (tabs dragged into another order, kept with the place: the left half of a tab is before it, the right half after
     //  it, so a tab can go last too)
     for (const w of head.querySelectorAll<HTMLElement>("[data-drag]")) {
-      w.addEventListener("dragstart", (e) => { e.dataTransfer?.setData("application/x-sb-tab", w.dataset.drag!); e.dataTransfer!.effectAllowed = "move"; w.classList.add("dragging"); });
-      w.addEventListener("dragend", () => w.classList.remove("dragging"));
+      w.addEventListener("dragstart", (e) => { e.dataTransfer?.setData("application/x-sb-tab", w.dataset.drag!); e.dataTransfer!.effectAllowed = "move"; w.classList.add("dragging");
+        // (…or onto an agent in the chat list: its file open beside that one, page/drop-file.ts)
+        const its = thread.artifacts.find((x) => x.id === w.dataset.drag);
+        hooks.fileDrag?.carry(its?.path ? [{ place: its.location ?? "browser", path: its.path }] : null);
+      });
+      w.addEventListener("dragend", () => { w.classList.remove("dragging"); hooks.fileDrag?.carry(null); });
       const after = (e: DragEvent) => { const r = w.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
       w.addEventListener("dragover", (e) => {
         if (!e.dataTransfer?.types.includes("application/x-sb-tab")) return;

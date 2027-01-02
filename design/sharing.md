@@ -112,11 +112,10 @@ Users can always delete their data.
 
 *This is the plan. Besides it, Cloudflare's own [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can put D1 back to any minute of the last 30 days (7 on the free plan). It doesn't cover R2.*
 
-- **What is to be copied:** R2 (files, manifests, and a nightly D1 export, which is the index) to two places outside Cloudflare.
-- **Credentials:** read-only credentials, and no delete permission at the second copy.
-- **Encryption:** client-side, since private links mean private content.
-- **Retention:** 30 days, so deleted data leaves the backups within 30 days.
-- **One of the two** is a copy outside Cloudflare that takes snapshots of R2 and drops them after about a month. It reads the sagebrush buckets with a read-only R2 token. So deleted data normally leaves it within about 31 days, well under the DPA's four-month bound.
+- **What is to be copied:** R2 (files, manifests) and a nightly export of the databases, to one place outside Cloudflare.
+- **Credentials:** the program that copies can only read the buckets here, and can't delete in the second copy.
+- **Encryption:** what is in the files and the exports is encrypted before it leaves: by the browser or computer it came from, or else by our programs.
+- **Retention:** to be settled.
 
 ## Security
 
