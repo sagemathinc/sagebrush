@@ -155,6 +155,8 @@ addEventListener("pagehide", (e) => {
       localStorage.setItem(STORE, JSON.stringify(state));
       refused = keepsNothing();
     } catch { refused = true; }
+    // (what the box's draft had of a message that is there now)
+    flushDrafts();
   }
   // (one that stayed, below, then left or reloaded by the person: a return too, its grant's age counted as the new page
   //  starts)

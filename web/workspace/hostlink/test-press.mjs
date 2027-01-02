@@ -64,5 +64,38 @@ store.delete("sb-hosts-owner"); ok(!isHere("one") && !isHere(""), "nobody known 
   const same = await answer("one"), other = await answer("two"), nobody = await answer(null);
   ok(same.sent === 1 && same.out.state === "started", "an answer goes, its account still here", same); ok(other.sent === 0 && "failed" in other.out && nobody.sent === 0 && "failed" in nobody.out, "another account here by then, or it isn't known whose: it stays in its card", [other, nobody]);
 }
+// ---- one that waited in a new chat, sent by its press of then: known at once, also while its signature is being made
+{
+  store.set("sb-hosts-owner", "one"); const { HostChats } = await import("./host-chats.ts"), R = await import("./sent-record.ts"), calls = [], chat = "aaaaaaaaaaaaaaaa"; let go;
+  const key = { key: "A", sign: () => new Promise((r) => (go = () => r("sig w"))) }, client = { dated: true, call: async (m, x) => { if (m === "chat.send") calls.push(structuredClone(x)); return { result: m === "chat.events" ? { events: [], last: 0 } : { state: "started" } }; } };
+  const C = new HostChats(client, { sign: (p, at, text) => sign(p, { host: "h", hostKey: "k", ...at }, text, () => key) }), p = { of: "one", pressed: 7, answered: { is: "none", at: 0, writing: false } };
+  R.writeSent([{ of: "one", host: "h", chat, id: "w9", text: "second", at: Date.now(), doubt: 7 }]); p.signed = (s) => R.keepSigned("w9", s);
+  C.unanswered(chat, "second", "w9", Date.now(), undefined, undefined, undefined, 1, "one", undefined, p); const sent = C.sendAgain(chat, "w9");
+  await new Promise((r) => setTimeout(r, 30)); const meanwhile = [C.unansweredAll().map((x) => x.id), calls.length, !!go]; go?.(); await sent;
+  ok(meanwhile[0].join() === "w9" && meanwhile[1] === 0 && meanwhile[2] && calls.length === 1 && calls[0].signed?.sig === "sig w" && calls[0].signed.pressed === 7 && R.readSent().find((x) => x.id === "w9")?.signed?.sig === "sig w", "one that waited in a new chat: this page has it from the first moment, it goes with the signature of its press, and the record has that too", [meanwhile, calls, R.readSent()]);
+}
+// ---- the record of messages on their way
+{
+  store.set("sb-hosts-owner", "one"); const R = await import("./sent-record.ts"), row = (id) => R.readSent().find((x) => x.id === id), m = { host: "h", chat: "c", text: "yes" }, S = { sig: "s" };
+  R.keepGoing({ ...m, id: "g1" }); const before = row("g1")?.signed; R.keepSigned("g1", S); R.keepGoing({ ...m, id: "g1" }); const after = row("g1");
+  R.keepGoing({ ...m, id: "g2" }); R.shareFate({ ...m, id: "g2" }, "there"); R.keepSigned("g2", S); R.keepSigned("g3", S);
+  ok(before === undefined && after?.signed?.sig === "s" && !row("g2")?.signed && !row("g3"), "on its way before it's signed: the record has the signature once it's made, also written again; not one that is settled, or isn't there", [before, after, row("g2")]);
+  // (as another version of this page left it)
+  const old = { of: "one", ...m, id: "w1", at: Date.now(), doubt: 5, held: 5, later: { a: 1 } }; R.writeSent([old]);
+  const mine = (x = {}) => R.asKept([{ of: "one", ...m, id: "w1", at: Date.now(), doubt: 5, ...x }], new Set(["w1"])).its[0], kept = mine(), back = mine({ doubt: undefined, taken: true });
+  ok(kept.held === 5 && kept.later?.a === 1 && kept.doubt === 5 && back.held === undefined && back.later?.a === 1, "kept as the page goes: what only another version of it knows stays in the record; taken back, it waits no more", [kept, back]);
+  // (…as it's written again: sent again with room for it and without, back in the box, left as another account comes, in doubt again)
+  const put = (x = {}) => store.set("sb-host-sent-v1", JSON.stringify([{ ...old, at: Date.now(), ...x }])), long = "x".repeat(5000), set = localStorage.setItem, has = (x) => x?.later?.a === 1;
+  put(); R.keepGoing({ of: "one", ...m, id: "w1" }); const going = row("w1"); ok(has(going) && going.going && going.text === "yes", "…sent again: it stays", going);
+  put(); localStorage.setItem = (k, v) => { if (v.length > 2000) throw new Error("full"); set(k, v); };
+  const room = R.keepGoing({ of: "one", ...m, id: "w1", text: long }), less = row("w1"); ok(!room && has(less) && less.text === "" && less.len === 5000, "…and where the storage has no room for the words", [room, less]);
+  put(); R.shareFate({ of: "one", ...m, id: "w1", text: long }, "taken"); const little = row("w1"); ok(has(little) && little.taken && little.len === 5000, "…taken back, without room", little);
+  localStorage.setItem = set;
+  put(); R.shareFate({ of: "one", ...m, id: "w1" }, "taken"); const taken = row("w1"); ok(has(taken) && taken.taken, "…taken back", taken);
+  put(); R.keepFailed({ of: "one", ...m, id: "w1", sent: 4 }); const failed = row("w1"); ok(has(failed) && failed.sent === 4 && failed.doubt === undefined, "…back in its box, as it didn't go", failed);
+  put({ signed: S }); const left = R.keepLeft([{ of: "one", ...m, id: "w1", at: Date.now(), doubt: 6 }]), gone = row("w1"); ok(left === "" && has(gone) && gone.held === 5 && gone.signed?.sig === "s" && gone.doubt === 6, "…left as another account signs in, with since when it waits and its signature", [left, gone]);
+  put(); R.keepAsked({ of: "one", ...m, id: "w1", at: 5 }); const two = JSON.parse(store.get("sb-host-sent-v1")); store.set("sb-host-sent-v1", JSON.stringify(two.map((x) => (x.id === "w1" ? { of: "one", ...m, id: "w1", text: "", at: Date.now(), done: "back" } : x))));
+  const again = row("w1"); ok(has(again) && again.doubt === 5 && again.text === "yes", "…in doubt again, where an older version had it as back", again);
+}
 ok(signedBefore("one", undefined).press === undefined && signedBefore("one", { pressed: 1, answered: { is: "none" }, sig: "s" }).press.stamp.sig === "s", "a kept one has its signature again; one without goes unsigned");
 console.log(bad ? `press: ${bad} of ${n} FAILED` : `press: all ${n} passed`); process.exit(bad ? 1 : 0);
