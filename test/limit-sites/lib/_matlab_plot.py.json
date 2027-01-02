@@ -1,4 +1,9 @@
 {
+ "lib/_matlab_plot.py ::  :: _BIN_OPTIONS = (\"binedges\", \"numbins\", \"binlimits\", \"binwidth\", \"binmethod\", \"normalization\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names of a histogram's bin options and its bins computed from a given number or width; no limit"
+ },
  "lib/_matlab_plot.py ::  :: _SCENE_MAX_DRAWN = 1000000 #0": {
   "class": "1",
   "owner": "visualization/display",
@@ -58,6 +63,36 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
+ },
+ "lib/_matlab_plot.py :: Histogram.bin :: \"BinLimits\": _colvec([edges[0], edges[-1]]), \"BinMethod\": method, \"BinCounts\": _colvec(c), #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing by size: the census matches 'limit' or 'bin' in the names of histogram's documented properties and options (BinLimits)"
+ },
+ "lib/_matlab_plot.py :: Histogram.defaults :: \"BinWidth\": 0.0, \"BinLimits\": np.zeros((0, 0)), \"BinMethod\": _m.Char(\"manual\"), \"BinCounts\": np.zeros((0, 1)), #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing by size: the census matches 'limit' or 'bin' in the names of histogram's documented properties and options (BinLimits)"
+ },
+ "lib/_matlab_plot.py :: Histogram.set_prop :: edges = _hist_edges([], _num_bins(value, \"histogram\"), limits=(old[0], old[-1]), name=\"histogram\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names of a histogram's bin options and its bins computed from a given number or width; no limit"
+ },
+ "lib/_matlab_plot.py :: Histogram.set_prop :: edges = _hist_edges([], limits=(old[0], old[-1]), width=_bin_width(value, \"histogram\"), name=\"histogram\") #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing by size: the census matches 'limit' or 'bin' in the names of histogram's documented properties and options (BinLimits)"
+ },
+ "lib/_matlab_plot.py :: Histogram.set_prop :: if k in (\"Values\", \"BinLimits\", \"BinMethod\", \"BinCounts\"): #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing by size: the census matches 'limit' or 'bin' in the names of histogram's documented properties and options (BinLimits)"
+ },
+ "lib/_matlab_plot.py :: Histogram.set_prop :: raise _m._err(\"histogram: '%s' needs finite bin limits; set its BinEdges.\" % k) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing by size: the census matches 'limit' or 'bin' in the names of histogram's documented properties and options (BinLimits)"
  },
  "lib/_matlab_plot.py :: _axis_tight :: \"\"\"axis tight: the x and y limits automatic, with the limit method 'tight' (MathWorks' XLimitMethod): the data's #0": {
   "class": "none",
@@ -175,6 +210,11 @@
   "class": "1",
   "owner": "visualization/display",
   "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: histogram_ :: method = \"manual\" if \"binmethod\" not in opts or \"binlimits\" in opts or \"binedges\" in opts else _m._text(opts[\"binmethod\"]).lower() #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing by size: the census matches 'limit' or 'bin' in the names of histogram's documented properties and options (BinLimits)"
  },
  "lib/_matlab_plot.py :: isocaps_ :: \"'ymax', 'zmin' and 'zmax'.\" % t) #0": {
   "class": "none",

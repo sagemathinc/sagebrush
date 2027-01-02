@@ -13396,17 +13396,18 @@ def arg_check(v, dims, cls, pos):
 def _convert_argument_class(value, declared_class, position):
     """Apply the argument declaration's admission rule before general conversion.
 
-    In particular, numeric/logical declarations accept numeric, logical and char
-    sources, not string sources, even where _convert itself could parse strings.
+    A string becomes a double or a single, "123" the number 123 (the arguments page).
+    Another class C takes a value of C or a subclass as it is, else C(value) (the
+    Implicit Class Conversion page).
     A matching class skips conversion. Only MatlabError is replaced with the
     prefixed type error; unrelated exceptions keep propagating.
     """
     source_class = class_(value)
     if source_class != declared_class:
-        convertible = True
+        convertible, lookup = True, False
         try:
             if declared_class in ("double", "single", "logical") or declared_class in _INTS:
-                if not (_numeric_class(source_class) or source_class in ("logical", "char")):
+                if not (_numeric_class(source_class) or source_class in ("logical", "char", "string")):
                     convertible = False
                 else:
                     value = _convert(value, declared_class)
@@ -13424,8 +13425,23 @@ def _convert_argument_class(value, declared_class, position):
                     convertible = False
             elif declared_class in ("cell", "struct", "function_handle"):
                 convertible = False
-            # Other declarations (enumerations/objects) are not checked here.
+            elif not isa_(value, Str(declared_class)):
+                if "." in declared_class:
+                    # (a class in a namespace that Sagebrush doesn't have is not checked)
+                    try:
+                        f = fn(declared_class)
+                    except MatlabError:
+                        return value
+                else:
+                    lookup = True
+                    f = fn(declared_class)
+                    lookup = False
+                value = f.call(1, [value])
+                convertible = isa_(value, Str(declared_class))
         except MatlabError:
+            if lookup:
+                # (the class is missing: its name's own error)
+                raise
             convertible = False
         if not convertible:
             raise _using(_arg_prefix(position) + "Value must be of type %s or be convertible to %s." % (declared_class, declared_class))
