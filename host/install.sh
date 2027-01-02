@@ -20,6 +20,9 @@
 # script, `keep`, in the folder beside the host's (~/.sagebrush-host-start). `keep start`, `stop`, `pair` and `remove` are
 # its commands; `remove` takes the line out again. Everything the host is to have goes on the line each time. A host that
 # runs with other options is only changed with --now, which stops its running turns.
+# In a container where systemd isn't running, and without --start-from (or --no-start), nothing would keep the host running:
+# that's said at once, before anything is downloaded, with the page that shows how to run it on the computer itself. Nothing
+# is named there to install in the container first: with systemd's package in it, systemd still doesn't run.
 # Run again on a computer that has the host: it restarts into the new version, keeping the options it had, once its
 # running turns end (--now stops them). An older version than the one there is refused, unless --allow-downgrade is given.
 # Signatures are checked with OpenSSL 3. Where no OpenSSL here can check Ed25519, it says so and relies on HTTPS for
@@ -336,6 +339,23 @@ esac
 KEEP
 }
 
+# (Docker's mark, Podman's, or the word Podman, LXC and systemd-nspawn give what runs in theirs. On a Mac that word is
+#  somebody's own variable, and launchd keeps what's installed running)
+contained() { [ "$(uname -s)" = Linux ] && { [ -e /.dockerenv ] || [ -e /run/.containerenv ] || [ -n "${container:-}" ]; }; }
+# (running, not only installed: systemd makes this folder as it starts, and sd_booted(3) goes by it)
+systemd_runs() { [ -d /run/systemd/system ]; }
+# In a container like that: all there is to say, once. $@: the options, for the site whose page shows the way.
+not_in_here() {
+  site=https://sagebrush.space
+  while [ $# -gt 0 ]; do case $1 in --site=?*) site=${1#*=} ;; --site) site=${2:-$site} ;; esac; shift; done
+  say "install.sh: this is a container, and Sagebrush can't be installed in it this way. Nothing was downloaded or changed."
+  say "Nothing in here would keep Sagebrush running, and installing more in here doesn't change that."
+  [ "$(id -u)" != 0 ] || say "You're also root in here, and Claude Code doesn't work for root."
+  say "Leave the container, and add the computer itself. This page shows how, under \"Add a computer\":"
+  say "  ${site%/}/agents/"
+  say "(Only if this container is kept, and runs a script of yours whenever it starts: --start-from and that script's name, at the end of the same line, has the script start Sagebrush.)"
+}
+
 main() {
   B=${1:-}; [ -n "$B" ] || die "usage: curl -fsSL \$B/install.sh | sh -s \$B [options]"
   shift
@@ -347,9 +367,10 @@ main() {
   esac
   # (one way to write a folder, so that its last name is the folder's: no empty or dot parts, no query, no letter encoded)
   case ${B#*://}/ in *//*|*/./*|*/../*|*[?\#]*|*%[4-7]*|*%2[EeFf]*) die "write the release URL plainly, without //, /./, /../, ?, # or encoded letters: $B" ;; esac
+  here=$(pwd) FROM='' start=1
+  for a in "$@"; do case $a in --start-from|--start-from=*) FROM=1 ;; --no-start) start= ;; esac; done
+  if [ -n "$start" ] && [ -z "$FROM" ] && contained && ! systemd_runs; then not_in_here "$@" >&2; exit 1; fi
   command -v curl >/dev/null 2>&1 || die "curl isn't installed here"
-  here=$(pwd) FROM=
-  for a in "$@"; do case $a in --start-from|--start-from=*) FROM=1 ;; esac; done
   # (the download goes when this ends, however it ends: some shells run the EXIT trap only on a plain exit)
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
   cd "$tmp"

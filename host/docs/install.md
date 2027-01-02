@@ -121,6 +121,11 @@ there's none. Sign in once there, as the same user: `claude auth login --claudea
 
 ## Linux without systemd
 
+**In a container** where systemd isn't running (a plain `docker run -it ubuntu`, say), the ordinary line stops at once, before
+anything is downloaded: nothing there would keep the host running, and installing systemd's package doesn't change that. It says so
+once, and names the page that shows how to add the computer itself. A container that systemd runs is installed in as any
+computer, and `--no-start` and `--start-from` work in every one.
+
 Where nothing keeps a user's services (a CoCalc project, some containers), `--start-from FILE` at the end of the install
 line has FILE start the host. FILE is a shell script that computer runs whenever it starts; in a CoCalc project that's
 `~/project_init.sh`:
@@ -239,25 +244,8 @@ again with a Bun of your own.
 
 ## Docker
 
-`host/docker/` has a Dockerfile and its entrypoint. Beside this platform's release executable:
-
-```
-cp sagebrush-host-<version>-linux-x64 sagebrush-host && docker build -t sagebrush-host .
-docker run -d --name sagebrush-host --restart unless-stopped --network host -v sagebrush-host-home:/home/agent sagebrush-host
-docker exec sagebrush-host sagebrush-host pair
-```
-
-The last line waits for the host to come up, and prints its pairing link. (`sagebrush-host` in the container is a small script,
-`docker/cli.sh`, that runs the version in the volume.)
-
-`--network host` (Linux) is needed for a browser on the computer, or an ssh forward to it, to reach the host: it listens on
-127.0.0.1 only, and `-p` can't reach a container's own 127.0.0.1. It also lets the agents in the container reach what
-listens on the computer's 127.0.0.1. With a relay it isn't needed: leave it out, add `-e SB_RELAY_TOKEN`, and put `--relay
-wss://RELAY` after the image's name, where every host option goes. For updates, add `--update-url $B` there too, and
-`--channel stable` where `$B` is stable's folder (without it a host follows dev).
-
-The host's folder is in the volume, with its port, chats and paired devices. The entrypoint adopts the image's executable
-only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, and runs it again after exit 75.
+Sagebrush whole in a container, where agents reach the folders you choose: [docker.md](docker.md). To build the image from a published
+release, and check it on the way: `cd host/docker && bun fetch.ts https://get.sagebrush.space/host/stable && docker build -t sagebrush-host .`
 
 ## Upgrades
 
