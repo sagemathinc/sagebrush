@@ -4,7 +4,7 @@
   "owner": "NumPy shim",
   "reason": "The largest concentration selects the Dirichlet sampling algorithm."
  },
- "src/runtime/numpy_random.ts :: at :: if (max < 0.1) { #0": {
+ "src/runtime/numpy_random.ts :: at :: if (max < 0.1 && !(g instanceof Legacy)) { #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "The largest concentration selects the Dirichlet sampling algorithm."

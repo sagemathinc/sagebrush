@@ -531,6 +531,21 @@ ValueError ValueError
 b'\\xef\\xbb\\xbf1\\n2\\n'`);
 });
 
+test("NumPy: RandomState.zipf with a large exponent, RandomState.negative_binomial of NaN", () => {
+  assert.equal(run(`
+import numpy as np
+s = np.random.RandomState(1)
+try:
+    print(s.negative_binomial(np.nan, 0.5))
+except ValueError:
+    print("ValueError")
+print(s.zipf(1025.0), s.zipf([2000.0, 1e300]).tolist())
+for g in (np.random.default_rng(1), s):
+    x, f = g.noncentral_chisquare(0.5, 1e20, 2), g.noncentral_f(0.5, 5, 1e20, 100)
+    print((abs(x / 1e20 - 1) < 1e-8).tolist(), bool(np.all(f > 1e18)))
+`), "ValueError\n1 [1, 1]\n[True, True] True\n[True, True] True");
+});
+
 test("NumPy: the array of a part of an np.lib.Arrayterator", () => {
   assert.equal(run(`
 import numpy as np
