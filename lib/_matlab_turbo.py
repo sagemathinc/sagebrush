@@ -1,5 +1,5 @@
 """Google's Turbo colormap: its published 256-entry table, which turbo(256)
-gives (lib/_matlab_plot.py interpolates it for other sizes).
+gives (lib/_matlab_colormaps.py reads the same table from lib/_cmap_data.py; this copy isn't read any more).
 
 Turbo is by Anton Mikhailov (Google LLC, 2019), published under the Apache
 License 2.0; the table as matplotlib ships it.  Its notice is in Sagebrush's

@@ -19,10 +19,20 @@
   "owner": "MATLAB front end",
   "reason": "axis limit properties and their messages, not resource limits"
  },
+ "lib/_matlab_plot.py :: Axes.auto_limits :: lim = _bar_limits(\"barh\" if axis.lower() == \"y\" else \"bar\", [u for e in edges for u in e[0]], [u for e in edges for u in e[1]], axis.lower() == \"y\") #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
  "lib/_matlab_plot.py :: Axes.auto_limits :: lo, hi = _nice_limits(lo, hi, log, #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "axis limits of a plot, not a resource limit"
+ },
+ "lib/_matlab_plot.py :: Axes.auto_limits :: methods = set(_m._text(a.props[axis.upper() + \"LimitMethod\"]) for a in group) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
  },
  "lib/_matlab_plot.py :: Axes.defaults :: \"XLimitMethod\": _m.Char(\"tickaligned\"), \"YLimitMethod\": _m.Char(\"tickaligned\"), \"ZLimitMethod\": _m.Char(\"tickaligned\"), #0": {
   "class": "none",
@@ -69,6 +79,26 @@
   "owner": "MATLAB graphics (axis limits)",
   "reason": "docstrings and properties about plot axis limits (XLim/YLim, XLimitMethod 'tight'/'tickaligned', axis tight/image/equal/square): no resource limit or refusal"
  },
+ "lib/_matlab_plot.py :: _bar :: _bar_limits(name, g.left, g.right, horizontal) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_plot.py :: _bar_limits :: \"\"\"bar_limits' limits (lib/_matlab_shapes.py) along the locations of bars from left to right\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_plot.py :: _bar_limits :: def _bar_limits(name, left, right, horizontal): #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_plot.py :: _bar_limits :: r = _shape(name, \"bar_limits\", np.asarray(left), np.asarray(right), none, none, 0.0, horizontal) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
  "lib/_matlab_plot.py :: _decades :: \"\"\"the powers of 10 in [lo, hi], at most ten, evenly thinned; none for limits that aren't positive\"\"\" #0": {
   "class": "none",
   "owner": "MATLAB front end",
@@ -93,6 +123,11 @@
   "class": "none",
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
+ },
+ "lib/_matlab_plot.py :: _one_geometry :: \"\"\"f as a drawing or limits query in which the geometry of a group of bars is worked out once and shared by its series #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "refuses nothing: the docstring names a query for an axes' limits; not a limit on a computation"
  },
  "lib/_matlab_plot.py :: _plot_box :: \"\"\"a 2-D axes' PlotBoxAspectRatio set (axis square, pbaspect): its box takes that shape, centred, the limits kept\"\"\" #0": {
   "class": "none",
@@ -200,6 +235,11 @@
   "class": "none",
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
+ },
+ "lib/_matlab_plot.py :: render :: _draw_axes3d(ax, max_, mfig, _MCmap(ax), _vec(ax.get_prop(\"CLim\"))) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "matched text that refuses nothing: 'max_', the name of the matplotlib axes, and the axes' own color limits (CLim)"
  },
  "lib/_matlab_plot.py :: render :: max_ = mfig.add_axes([l + 0.08 * (r - l), 1 - b + 0.1 * (b - t), 0.84 * (r - l), h]) #0": {
   "class": "none",

@@ -1,0 +1,22 @@
+{
+ "lib/_matlab_randnum.py ::  :: FLINTMAX = 2 ** 53 # integers up to here are exact in a double #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "whole numbers up to 2^53, exact in a double: larger ones have no exact answer; and an elementwise maximum"
+ },
+ "lib/_matlab_randnum.py :: _quantile_block :: np.maximum(r, 0.0, out=r) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "whole numbers up to 2^53, exact in a double: larger ones have no exact answer; and an elementwise maximum"
+ },
+ "lib/_matlab_randnum.py :: integers :: if lo < -FLINTMAX or hi > FLINTMAX: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "whole numbers up to 2^53, exact in a double: larger ones have no exact answer; and an elementwise maximum"
+ },
+ "lib/_matlab_randnum.py :: permutation :: if n > FLINTMAX: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "whole numbers up to 2^53, exact in a double: larger ones have no exact answer; and an elementwise maximum"
+ }
+}

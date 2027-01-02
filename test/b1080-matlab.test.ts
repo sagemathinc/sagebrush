@@ -50,8 +50,9 @@ matlab(11, [
 ]);
 
 matlab(18, [
+  // (the identifier is the recorded one, the words are Sagebrush's own)
   ["[xq, fq] = fzero(@(x) NaN, 1)", ["MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite",
-    "Initial function value must be finite and real."]],
+    "fzero: the function's value at the start x = 1 must be real and finite."]],
 ]);
 matlab(19, [["linspace(1,2,'a')", ["OK", ""]]]);
 matlab(20, [

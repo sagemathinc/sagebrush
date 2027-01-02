@@ -1,0 +1,82 @@
+{
+ "lib/_matlab_shapes.py ::  :: \"bar_limits\", \"BarLimits\", \"sphere\", \"cylinder\", #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py ::  :: BarLimits = namedtuple(\"BarLimits\", \"xlim ylim step\") #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py ::  :: BarLimits.__doc__ = \"\"\"xlim, ylim: (low, high) of the horizontal and the vertical axis, low < high. #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py ::  :: limits of an axes with bars, the order of a surface's points, what a negative radius of cylinder means, how far a slice moves and where its label stands. #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py ::  :: step: distance of the ticks the limits along the values were rounded to.\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py :: _percent_format :: raise ShapeError(f\"unsupported label format {fmt!r}: one %f, %e or \" #0": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "elementwise maxima, and the refusal of a label format that isn't one number's; no size limit"
+ },
+ "lib/_matlab_shapes.py :: bar_geometry :: return Bars(left, right, np.minimum(Y, b), np.maximum(Y, b)) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "elementwise maxima, and the refusal of a label format that isn't one number's; no size limit"
+ },
+ "lib/_matlab_shapes.py :: bar_geometry :: return Bars(left, right, np.minimum(Y, b), np.maximum(Y, b)) #1": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "elementwise maxima, and the refusal of a label format that isn't one number's; no size limit"
+ },
+ "lib/_matlab_shapes.py :: bar_geometry :: up = np.cumsum(np.maximum(Y, 0), axis=1) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics",
+  "reason": "elementwise maxima, and the refusal of a label format that isn't one number's; no size limit"
+ },
+ "lib/_matlab_shapes.py :: bar_limits :: \"\"\"Automatic axis limits that hold every bar whole, as a `BarLimits`. #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py :: bar_limits :: chart. bar.html and barh.html say nothing about limits. #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py :: bar_limits :: def bar_limits(left, right, low, high, base=0, horizontal=False): #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py :: bar_limits :: matlab.graphics.axis.axes-properties.html. Automatic limits by default #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py :: bar_limits :: return BarLimits(along, values, step) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py :: bar_limits :: return BarLimits(values, along, step) #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ },
+ "lib/_matlab_shapes.py :: bar_limits :: size with all series of the axes: bar_limits(*bars, base=b). The style #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (axis limits)",
+  "reason": "the automatic axis limits of an axes with bars, not a resource limit"
+ }
+}

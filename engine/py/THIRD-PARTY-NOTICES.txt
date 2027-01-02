@@ -7,6 +7,12 @@ Sagebrush itself (Copyright (c) 2026 SageMath, Inc.) is licensed under the MIT l
 
 ### matplotlib (matplotlib License, PSF-based)
 
+`lib/_cmap_data.py` holds matplotlib 3.11.1's colormap data; MATLAB mode's jet, bone, pink, copper, gray, cool,
+spring, summer, autumn and winter (`lib/_matlab_colormaps.py`) are read from it. The changes made: the segment data are
+stored as text and evaluated by Sagebrush's own code; the values are unchanged. Copyright (c) 2012- Matplotlib Development
+Team; Copyright (c) 2002-2011 John D. Hunter; All Rights Reserved. Its viridis is by Nathaniel J. Smith, Stefan van der Walt
+and Eric Firing (https://bids.github.io/colormap/, CC0 1.0), and its turbo is Google's (see Data, below).
+
 `lib/_graphics.py` follows matplotlib's code (3.11) so that the axes'
 ticks and limits match matplotlib's: `mpl_ticks` is `MaxNLocator`'s tick
 placement as `AutoLocator` uses it (`scale_range`, `_Edge_integer`, the
@@ -206,7 +212,7 @@ label, minimal a-invariants, rank, torsion order, integral x-coordinates and pri
 The Turbo colormap's table (`_cmap_data.py`, and where MATLAB mode is included
 `_matlab_turbo.py`) is the 256-entry table published by Anton Mikhailov,
 Copyright 2019 Google LLC, under the Apache License 2.0 (LICENSE-APACHE),
-unchanged.
+unchanged; MATLAB mode's turbo is read off by linear interpolation for other lengths.
 
 ### ColorBrewer (Apache-2.0)
 

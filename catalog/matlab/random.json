@@ -31,18 +31,19 @@
     "kind": "function",
     "signature": "X = randi(imax)\nX = randi(imax, n)\nX = randi(imax, sz1, ..., szN)\nX = randi([imin imax], ___)\nX = randi(___, typename)\nX = randi(___, 'like', p)",
     "summary": "Uniformly distributed random integers from 1 to imax, or from imin to imax, from the global generator that rng seeds.",
-    "doc": "The values are drawn in double, then converted to `typename`, which saturates: `randi([300 300], 1, 'int8')` is 127. `typename` is double, single, an 8-, 16- or 32-bit integer class, or logical. The stream matches MATLAB's for the same seed.",
+    "doc": "The values are drawn in double, then converted to `typename`, which saturates: `randi([300 300], 1, 'int8')` is 127. `typename` is double, single, an 8-, 16- or 32-bit integer class, or logical.",
     "examples": [
       {
-        "code": "rng(0); randi(10, 1, 5)",
-        "expected": "\nans =\n\n     9    10     2    10     7\n\n"
+        "code": "x = randi([5 10], 1000, 1); [min(x) max(x)]",
+        "expected": "\nans =\n\n     5    10\n\n"
       },
       {
-        "code": "rng(0); randi([5 10], 2)",
-        "expected": "\nans =\n\n     9     5\n    10    10\n\n"
+        "code": "rng(1); a = randi(10, 1, 5); rng(1); isequal(a, randi(10, 1, 5))",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
       }
     ],
     "differs": [
+      "A seed gives the same numbers each time, but not MATLAB's for that seed.",
       "A range past the integers a double holds exactly (2^53; 2^24 for single) is refused.",
       "A complex or sparse 'like' prototype, and the 64-bit integer classes, are refused.",
       "RandStream objects are not supported."
@@ -62,14 +63,19 @@
     "kind": "function",
     "signature": "X = randn\nX = randn(n)\nX = randn(sz1, ..., szN)\nX = randn(sz)\nX = randn(___, typename)\nX = randn(___, 'like', p)",
     "summary": "Normally distributed random numbers, mean 0 and standard deviation 1, from the global generator that rng seeds.",
-    "doc": "The stream matches MATLAB's for the same seed: after `rng(0)`, `randn(1, 3)` is 0.5377, 1.8339, -2.2588, as in MATLAB. `typename` is `'double'` or `'single'`.",
+    "doc": "The same seed and the same calls give the same numbers. Each comes from one uniform number of rand's stream, through the normal distribution's quantile. `typename` is `'double'` or `'single'`.",
     "examples": [
       {
-        "code": "rng(0); randn(1, 3)",
-        "expected": "\nans =\n\n    0.5377    1.8339   -2.2588\n\n"
+        "code": "rng(1); a = randn(1, 3); rng(1); isequal(a, randn(1, 3))",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      },
+      {
+        "code": "rng(0); x = randn(1000, 1); abs(mean(x)) < 0.1 && abs(std(x) - 1) < 0.1",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
       }
     ],
     "differs": [
+      "A seed gives the same numbers each time, but not MATLAB's for that seed.",
       "A complex or sparse 'like' prototype is refused.",
       "Integer and logical classes are refused, as MATLAB refuses them.",
       "RandStream objects are not supported."

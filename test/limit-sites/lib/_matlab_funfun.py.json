@@ -1,9 +1,4 @@
 {
- "lib/_matlab_funfun.py ::  :: _FMAX = 1.7976931348623157e308 #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
- },
  "lib/_matlab_funfun.py :: _check_value :: if name in (\"MaxFunEvals\", \"MaxIter\", \"TolFun\", \"TolX\", \"TolCon\"): #0": {
   "class": "none",
   "owner": "matlab",
@@ -18,11 +13,6 @@
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
- },
- "lib/_matlab_funfun.py :: _fzero_brent :: width = lambda p, q: max(-_FMAX, min(_FMAX, R(p - q))) if not F.single else R(p - q) #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
  },
  "lib/_matlab_funfun.py :: _integrate :: _quality(solver, r, maxcount, _m.warning_) #0": {
   "class": "none",
@@ -100,6 +90,66 @@
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
  "lib/_matlab_funfun.py :: _quality :: warn(\"%s: more than the limit of %g subintervals would be needed. %s Check that the \" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _stopped :: \"\"\"the message for exitflag 0: the limit met, or the solver's words where no value below Inf was found\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _stopped :: def _stopped(solver, r, maxfun, maxit, unmet): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _stopped :: return \"%s stopped: it reached the %s limit of %d before meeting %s.\" % (solver, which, lim, unmet) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _stopped :: which, lim = (\"MaxFunEvals\", maxfun) if r.funccount >= maxfun else (\"MaxIter\", maxit) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _tolerance :: and none what 0 does: here only rounding limits the result then, our rule)\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: fminbnd_ :: The options are Display, FunValCheck, MaxFunEvals and MaxIter (500 #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: fminbnd_ :: msg = _stopped(\"fminbnd\", r, maxfun, maxit, \"TolX\") #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: fminbnd_ :: r = _run(\"minimum_in\", \"fminbnd\", V, a, b, tolx, maxit, maxfun, out if show or outs else None) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: fminsearch_ :: MaxIter (each 200 times the number of variables by default) and #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: fminsearch_ :: TolFun, which must both hold, Display, FunValCheck, MaxFunEvals and #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: fminsearch_ :: msg = _stopped(\"fminsearch\", r, maxfun, maxit, \"TolX and TolFun\") #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: fminsearch_ :: r = _run(\"simplex\", \"fminsearch\", V, start, tolx, tolf, maxit, maxfun, out if show or outs else None) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"

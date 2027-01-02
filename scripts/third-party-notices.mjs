@@ -78,7 +78,7 @@ const PARTS = {
   // permission of its author; it is in every package with the web engine
   psage: () => section("PSAGE"),
   cremona: () => "### John Cremona's ecdata (Artistic License 2.0)\n\nThe elliptic curves of conductor below 1000 (`_cremona_small.py`) are from\nJohn Cremona's ecdata, https://github.com/JohnCremona/ecdata, under the\nArtistic License 2.0 (LICENSE-Artistic-2.0.txt, ecdata's LICENSE file):\nlabel, minimal a-invariants, rank, torsion order, integral x-coordinates and prime-degree isogeny graphs. The same data supplies twist tie choices through conductor 9999.",
-  turbo: () => "### Google's Turbo colormap (Apache-2.0)\n\nThe Turbo colormap's table (`_cmap_data.py`, and where MATLAB mode is included\n`_matlab_turbo.py`) is the 256-entry table published by Anton Mikhailov,\nCopyright 2019 Google LLC, under the Apache License 2.0 (LICENSE-APACHE),\nunchanged.",
+  turbo: () => "### Google's Turbo colormap (Apache-2.0)\n\nThe Turbo colormap's table (`_cmap_data.py`, and where MATLAB mode is included\n`_matlab_turbo.py`) is the 256-entry table published by Anton Mikhailov,\nCopyright 2019 Google LLC, under the Apache License 2.0 (LICENSE-APACHE),\nunchanged; MATLAB mode's turbo is read off by linear interpolation for other lengths.",
   colorbrewer: () => section("ColorBrewer"),
   yorick: () => section("Yorick and Gist"),
 };

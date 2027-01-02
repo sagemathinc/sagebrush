@@ -83,6 +83,14 @@ KNOWN = {
     "test_display_formats.m": [
         (1974, "   3fd3333333333333", "   3fd3333333333334",
          "element 4 of 0:0.1:0.5 is 0.3 in MATLAB's output and 0 + 3*0.1 here (lib/_matlab_colon.py: Sagebrush's own rule)")],
+    "test_funfun.m": [
+        (21, "char 1x6 ['single']", "char 1x6 ['double']",
+         "fzero from double starting points with a function that returns single: Octave gives a single zero, and here the zero has the class of x0")],
+    "test_plot_limits.m": [
+        (6, "double 1x4 [0.5 3.5 0 10]", "double 1x4 [0.45999999999999996 3.54 0 10]",
+         "bar's limits along the locations: the pages give none, and Sagebrush's own rule is 1/20 of the bars' extent on each side (bar_limits, lib/_matlab_shapes.py)"),
+        (33, "double 1x3 [0.47960000000000003 0.01583 0.01055]", "double 1x3 [0.18995000000000001 0.071760000000000004 0.23216999999999999]",
+         "turbo(1): Octave gives the table's last color, and Sagebrush's own rule is the first (_turbo, lib/_matlab_colormaps.py)")],
 }
 
 

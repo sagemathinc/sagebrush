@@ -16,10 +16,11 @@
       }
     ],
     "differs": [
+      "From one starting point it searches at places of Sagebrush's own, so the iterations and counts differ from MATLAB's.",
+      "Where the function has only run out of the range of doubles, as exp does far to the left, the 0 isn't given as a zero.",
+      "An end of the interval where the function is infinite is refused, unless the other end is a zero.",
       "The 'PlotFcns' option is refused.",
-      "Its last iterate can differ from MATLAB's in the final digits.",
-      "On some inputs its answer differs from Octave's: fzero('all', 1) gives printed 'fzero found no sign change: the search interval around 1 g... where Octave gives double 1x1 0.",
-      "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
+      "Its last iterate can differ from MATLAB's in the final digits."
     ],
     "status": "partial",
     "see_also": [

@@ -6898,9 +6898,9 @@ def eye_(*args):
 
 
 # MATLAB's default generator: the Mersenne twister seeded with 5489, its
-# doubles made of 53 random bits as numpy's legacy generator makes them, so
-# rand gives MATLAB's numbers, and so do randi and randperm(n), which are
-# made of them.  randn (_randn) is MATLAB's ziggurat on the same stream.
+# doubles made of 53 random bits (mt19937ar.c's genrand_res53, as numpy's
+# legacy generator has it).  randn, randi and randperm draw from the same
+# stream by published methods (lib/_matlab_randnum.py), not MATLAB's.
 _rng = [np.random.RandomState(5489)]
 
 
@@ -6918,28 +6918,6 @@ def _rand_class(args, fname, classes):
     if cls is not None and cls not in classes:
         raise _err("%s: the class '%s' is not supported; it makes %s values." % (fname, cls, ", ".join(classes)))
     return d, cls
-
-
-@_bs("randi")
-def randi_(r, *args):
-    ra = _farr(r).reshape(-1)
-    if ra.size not in (1, 2) or not np.all(np.isfinite(ra)) or not np.all(ra == np.floor(ra)):
-        raise _err("randi: the range must be an integer imax, or [imin imax] with integers.")
-    lo, hi = (1, int(ra[0])) if ra.size == 1 else (int(ra[0]), int(ra[1]))
-    if hi < lo:
-        raise _err("randi: the range must have imin <= imax (imax >= 1 for randi(imax)).")
-    d, cls = _rand_class(args, "randi", ("double", "single", "int8", "uint8", "int16", "uint16", "int32", "uint32", "logical")) if args else ((1, 1), None)
-    # (the range's integers sampled exactly, in double, then converted to the class, which
-    # saturates as the page says: past 2^53, or single's 2^24, they aren't exact)
-    top = 2.0 ** 24 if cls == "single" else 2.0 ** 53
-    if abs(lo) > top or abs(hi) > top:
-        raise _err("randi: the range [%d %d] is past the integers %s holds exactly: not supported in Sagebrush." % (lo, hi, "single" if cls == "single" else "a double"))
-    # (the uniform samples, their scaled floor, the integers in double and the class's copy)
-    with _made(d, _cls_bytes(cls), native=8, copies=4):
-        n = _prod(d)
-        u = _rng[0].random_sample(n) if n else np.zeros(0)
-        v = lo + np.floor(u * (hi - lo + 1))
-        return _finish(np.asarray(v, dtype=np.float64).reshape(_stored(d)), cls or "double")
 
 
 @_bs("sagebrush_figures")
@@ -15088,7 +15066,7 @@ _PLOT_FNS = ("figure gcf gca groot clf cla close hold ishold subplot plot plot3 
              "contour contourf surf mesh title subtitle sgtitle xlabel ylabel zlabel legend grid box axis xlim ylim zlim "
              "xticks yticks xticklabels yticklabels text set get drawnow print saveas exportgraphics xline yline view "
              "isgraphics ishandle ishghandle shg refresh rotate3d zoom pan linkaxes daspect pbaspect "
-             "parula jet hot gray cool spring summer autumn winter bone copper pink hsv turbo lines tiledlayout nexttile peaks "
+             "viridis parula jet hot gray cool spring summer autumn winter bone copper pink hsv turbo lines tiledlayout nexttile peaks "
              "sphere cylinder contourc clabel scatter3 stem3 pcolor shading axes colororder findobj fplot quiver "
              "histcounts discretize zticks zticklabels camlight lighting material light slice isosurface isonormals isocaps contourslice").split()
 for _n in _PLOT_FNS:
@@ -15346,7 +15324,7 @@ _lazy_family("_matlab_validate", ("mustBeNumeric", "mustBeNumericOrLogical", "mu
 # (lib/_matlab_sets.py, the set functions, lib/_matlab_random.py, the random numbers, and lib/_matlab_str2num.py: in the
 # chunks matlab-arrays and matlab-text; declared before the sparse matrices, whose file wraps some of them)
 _lazy_family("_matlab_sets", ("union", "intersect", "setdiff", "unique", "ismember"))
-_lazy_family("_matlab_random", ("rand", "randn", "randperm", "rng"))
+_lazy_family("_matlab_random", ("rand", "randn", "randi", "randperm", "rng"))
 _lazy_family("_matlab_str2num", ("str2num",))
 # (lib/_matlab_linalg.py and lib/_matlab_poly.py: the factorizations, and the polynomial, interpolation and counting
 # functions, in the chunk matlab-numeric)

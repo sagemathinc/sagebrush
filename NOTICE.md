@@ -361,6 +361,44 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### mt19937ar.c (BSD 3-Clause)
+
+The Mersenne Twister and its 53-bit uniform numbers (genrand_res53), which `lib/_matlab_random.py`'s `rand`, and through it
+`randn`, `randi` and `randperm`, draw from, are those of mt19937ar.c
+(https://www.math.sci.hiroshima-u.ac.jp/m-mat/MT/MT2002/CODES/mt19937ar.c):
+
+```
+Copyright (C) 1997 - 2002, Makoto Matsumoto and Takuji Nishimura,
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+  3. The names of its contributors may not be used to endorse or promote
+     products derived from this software without specific prior written
+     permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### pocketfft (BSD 3-Clause)
 
 `src/runtime/pocketfft.ts` is a port of pocketfft's C++ header (`numpy/fft/pocketfft/pocketfft_hdronly.h`,
@@ -1566,6 +1604,12 @@ DEALINGS IN THE SOFTWARE.
 ```
 
 ### matplotlib (matplotlib License, PSF-based)
+
+`lib/_cmap_data.py` holds matplotlib 3.11.1's colormap data; MATLAB mode's jet, bone, pink, copper, gray, cool,
+spring, summer, autumn and winter (`lib/_matlab_colormaps.py`) are read from it. The changes made: the segment data are
+stored as text and evaluated by Sagebrush's own code; the values are unchanged. Copyright (c) 2012- Matplotlib Development
+Team; Copyright (c) 2002-2011 John D. Hunter; All Rights Reserved. Its viridis is by Nathaniel J. Smith, Stefan van der Walt
+and Eric Firing (https://bids.github.io/colormap/, CC0 1.0), and its turbo is Google's (see Data, below).
 
 `lib/_graphics.py` follows matplotlib's code (3.11) so that the axes'
 ticks and limits match matplotlib's: `mpl_ticks` is `MaxNLocator`'s tick
@@ -2797,10 +2841,12 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   LICENSE file). It is in the Python package and the `sagebrush` npm
   package, whose license metadata say so.
 
-- `lib/_matlab_turbo.py` and the `turbo` table of `lib/_cmap_data.py`:
+- `lib/_matlab_turbo.py`, and the `turbo` table of `lib/_cmap_data.py` (stored
+  as integer differences, the values unchanged):
   Google's Turbo colormap table (Anton Mikhailov, Google LLC, 2019), Apache
   License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), the table as published
-  and as matplotlib ships it.
+  and as matplotlib ships it, read off by linear interpolation for other
+  lengths (`lib/_matlab_colormaps.py`).
 
 ### ColorBrewer (Apache-2.0)
 

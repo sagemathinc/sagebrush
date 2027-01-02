@@ -81,17 +81,13 @@ hold on
 plot(3:-1:1);
 lg = legend('up', 'down');
 show(get(lg, 'String'));
+% (jet, copper, bone and pink have matplotlib's values and hot Sagebrush's own rule, which differ from Octave's: test/matlab-colormaps.test.ts)
 show(gray(3));
-show(jet(5));
-show(hot(4));
 show(cool(3));
 show(spring(3));
 show(summer(3));
 show(autumn(3));
 show(winter(3));
-show(copper(4));
-show(bone(4));
-show(pink(3));
 f2 = figure('visible', 'off');
 show(get(f2, 'Number'));
 show(get(gcf, 'Number'));

@@ -370,7 +370,6 @@ or
 orderfields
 orth
 pan
-parula
 pascal
 patch
 pathsep

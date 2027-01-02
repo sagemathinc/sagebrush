@@ -60,21 +60,20 @@ and runs on a runtime library with MATLAB's semantics:
     NaN from an event function;
   - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
     import it on the first call; the methods of quadrature, lib/_matlab_quadrature.py,
-    and of lsqnonneg, lib/_matlab_nnls.py, are the chunks matlab-quadrature and
-    matlab-nnls, which only the functions that need them fetch): function functions: the optimization options
+    of lsqnonneg, lib/_matlab_nnls.py, and of fzero, fminbnd and fminsearch,
+    lib/_matlab_minimize.py, are the chunks matlab-quadrature, matlab-nnls and
+    matlab-minimize, which only the functions that need them fetch): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
     depends on the problem left empty for the solver to apply; and
     Algorithm, GradObj, Jacobian and TolCon, which fsolve, fminunc,
     lsqcurvefit and linprog read, a field only when they are set) and the
-    solvers: fzero is Brent's method (Brent 1973, chapter 4; Forsythe,
-    Malcolm and Moler 1976, section 7.2), which its page cites, after an
-    outward search for a sign change whose steps the published iterative
-    displays fix; fminbnd is Brent's localmin (Brent 1973, chapter 5;
-    Forsythe, Malcolm and Moler 1976, section 8.2), with the tolerance
-    whose bound its page gives; fminsearch is the Nelder-Mead method of
-    Lagarias, Reeds, Wright and Wright (1998) in the steps MATLAB's
-    "fminsearch Algorithm" page spells out; lsqnonneg is
+    solvers. fzero, fminbnd and fminsearch are the glue around
+    **lib/_matlab_minimize.py**, written from public sources: Brent's
+    procedures zero and localmin (Algorithms for Minimization Without
+    Derivatives, 1973, chapters 4 and 5) and the Nelder-Mead method of
+    Lagarias, Reeds, Wright and Wright (1998), in the steps of the
+    documentation's "fminsearch Algorithm"; lsqnonneg is
     **lib/_matlab_nnls.py**'s, Lawson and Hanson's active-set method (1974)
     as a later paper restates it; quad, integral and quadgk are the glue
     around **lib/_matlab_quadrature.py**, written from public sources: quad's
@@ -405,19 +404,19 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   infinite or NaN end (our rule) the inner points are the limit of
   (1 - t) x1 + t x2 (lib/_matlab_linspace.py).
   **`rand`** gives MATLAB's numbers: the Mersenne twister seeded
-  with 5489, as `rng default` does, and so do `randi` and `randperm(n)`.
+  with 5489, as `rng default` does. `randn`, `randi` and `randperm` draw from
+  the same stream by published methods (lib/_matlab_randnum.py): a seed gives
+  repeatable numbers, with the documented distributions, but not MATLAB's.
   (`sprand` and `sprandn` draw their places with replacement and keep each
   place once, so a matrix has somewhat fewer nonzeros than the density
   asks, as MATLAB documents; Octave's sample without replacement. Their
-  exact places and values are not claimed to be MATLAB's.) **`randn`** is MATLAB's
-  ziggurat on the same stream:
-  - 256 layers (Marsaglia and Tsang's), each draw two 32-bit words a and b;
-  - the layer is 255 - (b >> 24);
-  - u = 2w/2^53 - 1, with w the 53 bits of a >> 3 and b's low 24 bits;
-  - mostly u x[layer]; else the wedge test with one more uniform, or the
-    tail beyond r;
-  - the layers' edges are a table of 15-digit constants.
-  So `rand`, `randn` and `randi` interleave on one stream as MATLAB's do.
+  exact places and values are not claimed to be MATLAB's.) The methods:
+  - `randn`: the normal quantile of one uniform number each (Wichura's
+    Algorithm AS 241, 1988); a uniform 0 is taken as 2^-54;
+  - `randi`: Lemire's rejection method (2019), a 32-bit word for each attempt,
+    two where the range has more than 2^32 values; no value is favored;
+  - `randperm`: Durstenfeld's shuffle, stopped after k steps, in Ting's forms
+    (2021), so `randperm(n, k)` needs memory for k numbers only.
 
 - **Solving** `A\b` follows MATLAB's choices:
   - a square A by LU with partial pivoting. A nearly singular one gives
@@ -678,12 +677,31 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
     properties, as the documented example's Color;
   - `plot(Y)` draws a line per column, and `imagesc(C)` shows C's first row
     at the top, with `YDir` reversed;
-  - colormaps: `jet`, `hot`, `gray`, `bone`, `pink`, `copper`, `hsv`,
-    `cool`, `spring`, `summer`, `autumn` and `winter` give the same values
-    as Octave's (checked for every size up to 40, and 63 to 65, 100, 255
-    and 256); `turbo` is Google's published Turbo table, interpolated
-    linearly for other sizes, as Octave's is;
-    `parula` is approximated by interpolating eight colors.
+  - colormaps (lib/_matlab_colormaps.py): the default is `viridis`, a choice of
+    Sagebrush's. MathWorks doesn't publish `parula`'s colors: the name, given to
+    `colormap`, draws with viridis and gives a warning,
+    so a script doesn't stop over colors, but the function `parula`, which returns
+    numbers, is refused, and so is `colormap(parula)`, which calls it. `hot(8)`,
+    `turbo(5)` and `autumn(5)` agree with the values printed in MathWorks'
+    documentation. `hot`, `hsv` and `turbo` follow Sagebrush's own rules at other
+    lengths; `jet`, `bone`, `pink`, `copper`, `gray`, `cool`, `spring`, `summer`,
+    `autumn`, `winter` and `viridis` give matplotlib's values. Where MathWorks
+    prints no values, the colors can differ from MATLAB's. matplotlib's
+    documentation says that its maps "are derived from those of the same name
+    provided with Matlab".
+    The rules: `hot(m)` is the printed table's three ramps, red, then green, then
+    blue, read at k/m for k = 1 to m; at lengths other than 8 this is our own
+    rule, and nothing is claimed about MATLAB's values there. `hsv(m)` gives m
+    hues evenly spaced round the color wheel, starting at red, so that no color
+    comes twice. `turbo` is Google's published Turbo table, interpolated linearly
+    for other sizes, and `turbo(1)` is its first color.
+    A known difference: MathWorks' colormap page says that `bone` "starts at dark
+    gray", and ours starts at black. `bone`, `pink` and `copper` have
+    matplotlib's values, which may differ from MATLAB's most at small lengths; no
+    page prints theirs (backlog #25698).
+    A number of colors that isn't one real nonnegative whole number is refused,
+    and 0 gives a 0-by-3 matrix. `colormap(M)` wants a row [r g b] for each
+    color, of values from 0 to 1.
 - **Automatic limits** are computed by the axes, and every axes is drawn
   with its own limits (not the shim's padded ones), so the picture agrees
   with `get(gca, 'XLim')`:
@@ -810,15 +828,36 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   - `histcounts` and `discretize` share this binning (test_hist,
     `.matlab.out`, from the documentation's outputs).
 - **Bars:**
-  - grouped bars sit side by side, a group of n taking 0.8 of the spacing
-    in n equal slots, each bar `BarWidth` of its slot (so at width 1 they
-    touch, as documented). This is Sagebrush's rule: MATLAB documents
-    `GroupWidth`, but not how its default auto mode chooses the value;
-    Sagebrush always uses 0.8, and MATLAB's groups are narrower (three
-    series at ±0.222 of the spacing, not ±0.267);
+  - grouped bars sit side by side (lib/_matlab_shapes.py), each bar
+    `BarWidth` of its slot, so at width 1 they touch, as documented. How much
+    of the spacing a group takes is Sagebrush's rule, since the documentation
+    gives none: at the default width, n series leave 0.1 + 0.1/n of it blank
+    (0.2 for one series, as the page says), so the width of a group depends
+    on the number of series. `hist` and `histc` groups are as wide, without
+    gaps inside;
   - stacked bars sit on the series before them;
-  - `XEndPoints`/`YEndPoints` give the bar tips;
-  - a string array of names places the bars in that order.
+  - `XEndPoints` are the tips' places along the locations and `YEndPoints`
+    their values, for `barh` too, whose page switches the two for `text`;
+  - a string array of names places the bars in that order; names that repeat
+    are refused. A matrix x of Y's size whose columns are equal is that vector;
+    columns that differ are refused, since the page doesn't say where the bars go;
+  - the face and the outline are drawn as `FaceColor`, `FaceAlpha`, `EdgeColor`,
+    `EdgeAlpha`, `LineWidth` (in points) and `LineStyle` say, and `'flat'` with
+    `CData`'s RGB rows. `CData` as places in the colormap is refused. A property
+    that Sagebrush doesn't draw (`GroupWidth`, `LabelLocation`, `LabelColor`, the
+    fonts, `ShowBaseLine`, `SeriesIndex`) is kept with a warning; an unknown one
+    is refused. All of a call's values are checked before anything changes, for
+    `set` with cell arrays too;
+  - `XData` that wasn't given follows `YData`'s length (`XDataMode` is `'auto'`).
+    Given `XData` stays, and a `YData` of another length is refused, unless the
+    same call sets both or `XData` was set first; in between, the series isn't
+    drawn, with a warning. In a stack, a place that a shorter series doesn't
+    have counts as 0;
+  - the automatic limits along the locations are Sagebrush's rule, as the pages
+    give none (bar_limits, lib/_matlab_shapes.py): from the first bar's side to
+    the last's and 1/20 of that on each side, and out to any other object that
+    reaches further. Along the values, on a log axis, and with `axis tight` or
+    `axis padded`, the limits are those of every axes, for the bars' extent.
 - **quiver** scales its arrows by Sagebrush's rule: the longest arrow as
   long as the grid's spacing (the data's range over the square root of the
   number of arrows), times the scale given to `quiver` (0.9 by default;
@@ -851,9 +890,16 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   - a colorbar is the shim's contourf colorbar, given the colormap as
     bands;
   - a reversed y axis is drawn by negating y and relabeling the ticks.
-- `sphere`'s columns run from θ = 0 to 2π, as Octave's do (MATLAB documents
-  only the size), and `pie` labels each slice with its rounded percentage at
-  1.2 times the radius, as Octave does ("0%" for a sliver).
+- `sphere`'s and `cylinder`'s points: the pages give the sizes, not the order. Here (lib/_matlab_shapes.py) the rows go
+  from the south pole, or z = 0, upwards, and the columns counterclockwise from the positive x axis, the last repeating
+  the first. A negative radius of `cylinder` is the circle of radius |r| begun half a turn further on (x = r cos t,
+  y = r sin t), so a profile that changes sign runs straight through the axis: Sagebrush's own rule, as the page says
+  nothing of negative radii. NaN and infinite radii are refused.
+- `pie`: an exploded slice moves by 1/8 of the radius, a label stands at 17/16 of it, and percentages round an exact half
+  to even; these are Sagebrush's. Negative, NaN and infinite values are refused.
+- `bar` and `barh`: a NaN is a gap (no bar there; in a stack the others stand as if it were 0). Infinite values and stacked bars with a base value other
+  than 0 are refused: the page doesn't say what they mean. So are a width outside [0, 1] and equal x, which the pages exclude. The room of each bar follows the smallest distance between
+  neighboring x.
 - **Not yet:**
   - lighting (`camlight`, `lighting` and `material` do nothing);
   - polar axes, `annotation`, `uifigure` and apps, `animatedline`;
@@ -1004,8 +1050,7 @@ fdlibm's erf and lgamma, musl's tgamma). `gamma` is exact at the integers,
 as MATLAB's is, and Inf at the poles. They agree with Octave to 12 or more
 digits (test_builtins).
 
-Still to match: `randn` (MATLAB's ziggurat on the twister is not numpy's),
-eigenvector signs (LAPACK's), and `uint64` beyond $2^{53}$.
+Still to match: eigenvector signs (LAPACK's), and `uint64` beyond $2^{53}$.
 
 ## Testing
 
@@ -1084,8 +1129,8 @@ since it compares against the committed outputs.
   Octave needs them before they are called.
 - **Display:** Octave prints `x = 5` on one line, and its matrix columns are
   narrower.
-- **Random numbers:** Octave's `randn` is not MATLAB's ziggurat; Sagebrush's
-  `rand`, `randn` and `randi` give MATLAB's numbers.
+- **Random numbers:** `rand` gives MATLAB's numbers for a seed; `randn`,
+  `randi` and `randperm` give Sagebrush's own (see above).
 - **`[caz, cel] = view(v)`** sets the view and returns its angles in
   MATLAB. Octave refuses to set and get it in one call.
 - **Sparse matrices:**
@@ -1210,8 +1255,6 @@ The rest:
 - nested functions in `classdef` methods, and `classdef` beyond value classes (see Classes);
 - string arrays beyond the basics;
 - `containers.Map`, file I/O beyond `fprintf`, `input`;
-- `randperm(n, k)` with k < n giving MATLAB's numbers (`randperm(n)`
-  does);
 - `int64` and `uint64` beyond 2^53: Sagebrush's numpy stores them in
   doubles, so `intmax('int64')` shows 9223372036854775808 and
   `intmax('uint64')` 18446744073709551616;
@@ -1272,27 +1315,77 @@ The rest:
   it picks "nice" edges, so Sagebrush's rules are its own (Scott's width
   rounded to Heckbert's nice numbers, 1, 2, 5 or 10 times a power of 10)
   and its edges can differ from MATLAB's;
-- fzero's search from x0 = 0, where the published displays' step (x0/50)
-  is none, is on Octave's scale for a zero start, 0.1 (step 0.1/50):
-  Octave's fzero tries the same multiples of x0 from any start (0.99 x0,
-  1.025 x0, 0.95 x0, ...) and from 0 exactly those of 0.1 (0.099, 0.1025,
-  0.095, ...), as observed with Octave 11.1;
-- fzero's details that neither its page nor a published display fixes are
-  Sagebrush's own: the end of
-  a search that would overflow (exitflag -6), never giving exitflag -5
-  (its page says what it means, a possible singular point, but not how it
-  is detected; a sign change at a pole ends like any other), an error for
-  a NaN or complex value inside the interval, when output functions are called, and the messages
-  other than "Zero found in the interval [a, b]". PlotFcns is refused;
-- fminbnd's likewise: x1 > x2 returns NaN (exitflag -2) without calling
-  fun, a complex value is an error even with FunValCheck off, MaxFunEvals
-  and MaxIter are checked after the convergence test, and the messages
-  other than the converged one are Sagebrush's own. PlotFcns is refused;
-- fminsearch's likewise: the page says it stops when both TolX and TolFun
-  hold, and the measures are Sagebrush's (every vertex within TolX of the
-  best in each component, every value within TolFun of the best), as are
-  a complex value being an error and the messages other than the
-  converged one. PlotFcns is refused;
+- fzero's details that its page doesn't fix are Sagebrush's own:
+  - the search from one start tries x0(1 + r) on one side and x0/(1 + r), then
+    -r x0, on the other, r = 1/16, 1/8, ..., 1024 and then ever faster up to
+    the largest double (r and -r from x0 = 0), so its steps and counts differ
+    from the page's table; the interval is the last pair of neighbors; after
+    the first step up to two points are tried where a parabola through the
+    values foresees a change of sign, so that two close zeros are parted;
+    what lies between two neighboring points without a change of sign in their
+    values isn't seen: 1/(x - 3) + 2 from 0 answers NaN (-6), not the zero 2.5,
+    which an interval such as [0 2.9] finds;
+  - both sides advance to about the same distance, r |x0|, so the side of 0
+    takes several points in the steps r = 1 and 2.  A NaN, infinite or complex
+    value ends the search on its side only; without a change of sign the first
+    one gives exitflag -3 or -4 and is named in the message;
+  - after a pole the search goes on, and only without a zero is the first pole
+    the answer (-5).  A zero found after a pole is looked at with up to 8
+    evaluations more; where the numbers are too far apart to show the function,
+    the answer is the pole.  With Display 'iter' the search's heading is printed
+    again, and iterations keep their count;
+  - an error the function raises comes out at once, but from a point across 0
+    from x0 only after up to 8 more steps on the other side, and not when they
+    find a zero or a pole was found; FunValCheck's error always comes at once;
+  - a point of x0 where the function is 0 is a zero.  A 0 the search meets is
+    one if the function isn't 0 just beside it, or if it is 0 on a stretch, as
+    max(x - 1, 0) is: then x is the stretch's edge.  A function that has only
+    died out to 0, as exp does far to the left, has no zero there;
+  - the final interval is no longer than TolX + 2 eps |x|, or than a few
+    neighboring numbers where TolX is below their distance;
+  - exitflag -5 is given when abs(f(x)) keeps growing toward the change of
+    sign, as at a pole; telling this can take up to 4 more evaluations, which
+    funcCount counts and iterations doesn't;
+  - where f clearly jumps over 0, x is no zero and exitflag is -5: the step
+    there is at least a quarter of f's whole change in the neighborhood, and
+    stays so down to neighboring numbers.  From one start the search goes on
+    past such a jump for a zero; without one the first pole or jump is
+    returned with its function value.  A step below 1/64 of that change counts
+    as f's own rounding, as in a balance rounded to cents, and its place is a
+    zero, exitflag 1.  In doubt an interval given answers 1; one start answers
+    -5 at the x found, and the message says only that f may jump there.  The
+    page says nothing of functions that aren't continuous: it calls x the
+    "location of root or sign change", and -5 ("might have converged to a
+    singular point") is its one flag for a doubtful x.  What can't be told:
+    round(x*10)/10 - 0.25 in [0 0.5] looks like floor(x) + 0.5 in [-3 2] and
+    gets -5 too; floor(x) + 0.5 in [-100 100], with many steps, gets 1; and a
+    continuous f that rises within a few neighboring numbers gets -5.  In an
+    interval that is short beside its numbers, as an hour around a date, each
+    side is judged by its own length instead; where f shows only one constant
+    on each side, or the interval holds hardly any numbers, the answer is 1.
+    Telling them takes a few evaluations more, up to about a hundred at a jump
+    where TolX is coarse, and may go beyond MaxFunEvals so that a small limit
+    doesn't cost a zero;
+  - where x0 or the function's value there is single, the points are rounded to
+    single precision and stay finite in it; x has the class of x0;
+  - a NaN or complex value inside the interval is an error, and so is a NaN,
+    complex or infinite one at an end of the interval given, unless the other
+    end is a zero;
+- fminbnd's likewise: its tolerance is sqrt(eps) |x| + TolX/3, whose bound is
+  the page's; x1 > x2 returns NaN (exitflag -2) without calling fun;
+- fminsearch's likewise: TolX is compared with the simplex's diameter and
+  TolFun with the spread of its values, and a tolerance below their rounding
+  means that rounding;
+- for both, a complex value is an error even with FunValCheck off; Inf is worse
+  than every finite value and NaN worse than Inf, and fval is what the function
+  returned at x.  Until fminbnd meets a finite value it cuts the longest gap
+  between its points, until MaxIter or MaxFunEvals.  Where no finite value is found the
+  exitflag is 0 and the message says so; -Inf counts as a value, the lowest;
+- for all three, a tolerance of 0 is accepted and means that no tolerance of the
+  person's own applies, only rounding: Sagebrush's own rule, since the solvers'
+  pages say positive scalar, optimset's nonnegative scalar, and none what 0 does.  Negative, NaN and complex ones are refused.
+  The messages other than the converged ones are Sagebrush's own;
+- PlotFcns is refused by all three;
 - lsqnonneg's likewise: a variable enters when its multiplier exceeds TolX,
   which must be positive; without TolX the bound for column j is the page's
   default with that column in place of C, times norm(d) if that is below 1, so a
