@@ -10217,7 +10217,7 @@ class _AffinePlane(_CoordinateSpace):
 
 class _ProjectiveSpace(_CoordinateSpace):
     def __repr__(self):
-        return "Projective Space of dimension 1 over %r" % self.base_ring()
+        return "Projective Space of dimension %d over %r" % (self.dimension(), self.base_ring())
 
     def dimension(self):
         return self._ring.ngens() - 1
@@ -10261,7 +10261,15 @@ class _ProjectiveLine:
 
 
 def Curve(F, A=None):
-    """A plane curve over QQ, or the projective line for zero homogeneous equations."""
+    """A plane curve over QQ, a conic for a homogeneous equation of degree 2 in 3
+    variables, or the projective line for zero homogeneous equations.
+
+    EXAMPLES::
+
+        sage: R.<x,y,z> = QQ[]
+        sage: Curve(7*x^2 + 2*y*z + z^2)
+        Projective Conic Curve over Rational Field defined by 7*x^2 + 2*y*z + z^2
+    """
     equations = F if isinstance(F, (tuple, list)) else [F]
     # Check every input before building an ideal or updating a named space.
     if ((isinstance(A, _CoordinateSpace) and not A.coordinate_ring().term_order().is_global())
@@ -10293,6 +10301,9 @@ def Curve(F, A=None):
     if not isinstance(f, MPolynomial):
         raise TypeError("F (=%s) must be a multivariate polynomial" % (f,))
     R = f.parent() if A is None else A.coordinate_ring()
+    if A is None and R.ngens() == 3 and f and f.degree() == 2 and f.is_homogeneous() and R.base_ring().is_field():
+        from _sage_conic import Conic
+        return Conic(R.base_ring(), f)
     if R.ngens() != 2 or R.base_ring() is not _sa().QQ:
         raise NotImplementedError("Curve is available only for affine plane curves over QQ")
     if A is None:
