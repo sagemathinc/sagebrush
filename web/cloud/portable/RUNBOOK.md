@@ -200,6 +200,8 @@ Caddy gets the certificates itself. It also passes each visitor's address to Sag
 Then open `https://math.example.edu/site-admin/accounts` to create accounts.
 - Each new account gets its own one-time password, shown to you once.
 - Give it to its owner, who chooses a password at their first sign-in.
+- Each change there asks for your own password. Your own account isn't reset there: change its password at `https://math.example.edu/auth/password`, or, if you've forgotten it, run `admin reset` (section 8).
+- Anyone signed in can change their own password at `/auth/password`. It signs them out in every browser. A browser that was paired with a computer can still reach it, by a direct connection for example: if a device was lost, remove its browser on the Agents page too, in each computer's window, under Details, and revoke its relay token (section 14).
 - Nobody can sign up on their own, unless you turn that on.
 
 Only admins see that page, and nothing in the site links to it yet: keep the address. Anyone else who opens it is asked to sign in.
