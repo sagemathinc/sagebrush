@@ -658,7 +658,7 @@ export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere =
       if (old) {
         const o = shut ? undefined : hosts.get(hostKey(t.id, id));
         // (something of the person's is in it: both stay as they are)
-        if (o && (o.unsaved?.() || goesOn(o))) { if (h) { still(h, false); h.stay?.(); } continue; }
+        if (o && (o.unsaved?.() || o.nb?.unsaved?.() || goesOn(o))) { if (h) { still(h, false); h.stay?.(); } continue; }
         // (one tab for the file: the moved one, unless it's closed and the other isn't)
         const out = shutTab(was) && !shutTab(id) && !h ? art : old;
         t.artifacts = t.artifacts.filter((x) => x !== out);
