@@ -308,7 +308,7 @@ export function blindLine(m: OpenModel, names: string[]): string {
   const told = `it was told only that ${one ? "a picture is" : "pictures are"} there (${n})`;
   if (seesOf(m)) return `_${m.name} was asked before it was said to see pictures, so ${told}. Ask again once this turn is over._`;
   if (seesOf(m) === null) return `_It isn't known whether ${m.name} sees pictures, so ${told}._`;
-  if (m.provider === "endpoint") return `_${m.name} isn't set to see pictures, so ${told}. If it sees them, tick "It sees pictures" in its settings (the line under the composer) and ask again._`;
+  if (m.provider === "endpoint") return `_${m.name} isn't set to see pictures, so ${told}. If it sees them, tick "It sees pictures" in its settings (the line in the message box) and ask again._`;
   return `_${m.name} can't see pictures: ${told}. To have ${one ? "it" : "them"} looked at, change to a model that sees pictures and ask again._`;
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
@@ -947,7 +947,7 @@ export function openModels(d: OMDeps) {
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
-        if (!answered) say(r.cut === "thinking" ? "_The model used the longest reply it may give for thinking alone. Ask again with less thinking (the line under the composer), or for a smaller step._" : r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer${why ? ` (${why.replace(/\.$/, "")})` : ""}. Ask again, or raise Max steps in the model's settings (the line under the composer)._` : worst ? `_Stopped: ${why}_` : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
+        if (!answered) say(r.cut === "thinking" ? "_The model used the longest reply it may give for thinking alone. Ask again with less thinking (the line in the message box), or for a smaller step._" : r.stop === "cap" && r.turns >= stepCap(m) ? `_I stopped after ${stepCap(m)} steps without an answer${why ? ` (${why.replace(/\.$/, "")})` : ""}. Ask again, or raise Max steps in the model's settings (the line in the message box)._` : worst ? `_Stopped: ${why}_` : "_The model ended its turn without an answer (an empty reply). Ask again, or try another model._");
         else if (r.cut === "text") say("_The reply ended here: it's the longest one reply may be, or your credit pays for. Ask it to go on._");
         finish("completed");
       } catch (e) {
@@ -1028,7 +1028,7 @@ export function openModels(d: OMDeps) {
     if (or) {
       const kw = Object.assign(document.createElement("p"), { className: "om-set-val om-keyinfo", textContent: "Asking OpenRouter…" });
       const paintKey = (i: KeyInfo | null) => { const w = keyInfoWords(i); const lw = lineWarnings({ keyInfo: i }); kw.textContent = `${w.text || "OpenRouter didn't say."}${lw.length ? ` · ${lw.map((x) => x.replace(/^key /, "")).join(", ")}` : ""}`; kw.classList.toggle("om-warn", w.warn || lw.length > 0); };
-      // (and whenever it's asked again, while they're open: the line under the composer says the same)
+      // (and whenever it's asked again, while they're open: the line in the message box says the same)
       const again = () => { if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey); };
       again(); creditOpen = () => { if (kw.isConnected) again(); else creditOpen = null; };
       sections.push({ title: "Key", cls: "om-set-key", body: [kw, note("Your OpenRouter key is kept in this browser only. To use another, choose Change… above.")] });
@@ -1105,7 +1105,7 @@ export function askCredit(key: string, show: (i: KeyInfo | null) => void): void 
   }
   void q.then((i) => { if (whoseNow() === now) show(i); });
 }
-/** The line under the composer, which says what's left too: whenever that is asked again, wherever, it says the same. */
+/** The line in the message box, which says what's left too: whenever that is asked again, wherever, it says the same. */
 let creditLine: (() => void) | null = null, /** …and the settings, while they're open */ creditOpen: (() => void) | null = null;
 const creditAgain = () => { creditLine?.(); creditOpen?.(); };
 /** What was heard of a key is past: asked anew, for that line, or the next time. */

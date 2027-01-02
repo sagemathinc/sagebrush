@@ -202,7 +202,7 @@ try {
   ok("O-key-let-go", await ev(`window.keyBox.value === "" && !window.keyBox.isConnected`), "the picker closed: no key left in its field");
   await shot("models-settings"); await wide();
   await button("Save");
-  ok("O-set", await seen(`!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "open" && H.chats.get(chat).meta.model === om && await has("#who", /Open model[^]*(Tiny|Agent 1B)/), "the chat is on it", [H.chats.get(chat).meta, await text("#who")]);
+  ok("O-set", await seen(`!document.querySelector("dialog.host-chat-dlg")`) && H.chats.get(chat).meta.agent === "open" && H.chats.get(chat).meta.model === om && await seen(`/Open model[^]*(Tiny|Agent 1B)/.test(document.querySelector("#who").title)`), "the chat is on it", [H.chats.get(chat).meta, await text("#who")]);
   await c1.call("chat.send", { conversation: chat, id: "m-open-0001", text: "What is 6 times 7?" });
   ok("O-answers", await has("#log", /Forty-two, says the model\./, 15000) && asked.at(-1)?.auth === `Bearer ${KEY}`, "it answers there, asked with that key", await text("#log"));
   const kept = await ev(`(async () => { const all = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.documentElement.outerHTML]; for (const d of await indexedDB.databases()) { const db = await new Promise((r) => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db) continue; for (const st of db.objectStoreNames) all.push(JSON.stringify(await new Promise((r) => { const q = db.transaction(st).objectStore(st).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); }))); db.close(); } return all.join().includes(${JSON.stringify(KEY)}); })()`);
@@ -463,13 +463,13 @@ try {
   };
   await newThere(); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open"); await row("Model", local); await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
   await at0(far.id);
-  ok("O-next-new", await newThere() && await has("#who", /Open model[^]*local-7b/, 3000), "New chat: on the open model last chosen there", [await text("#who"), exceptions]);
-  ok("O-next-deleted", await deleted(far.id) && await has("#who", /Open model[^]*local-7b/, 3000), "the last chat there deleted: the new one in its place is on it too", [await text("#who"), exceptions]);
+  ok("O-next-new", await newThere() && await seen(`/Open model[^]*local-7b/.test(document.querySelector("#who").title)`, 3000), "New chat: on the open model last chosen there", [await text("#who"), exceptions]);
+  ok("O-next-deleted", await deleted(far.id) && await seen(`/Open model[^]*local-7b/.test(document.querySelector("#who").title)`, 3000), "the last chat there deleted: the new one in its place is on it too", [await text("#who"), exceptions]);
   H2.models.remove(local); await settings(); const goneThere = await has(S, /workshop doesn't have this model any more/); await button("Cancel");
   await at0(helper.id);
-  ok("O-next-new-gone", goneThere && await newThere() && await has("#who", /Claude/, 3000) && !/Open model/.test(await text("#who")), "that model removed there: New chat is Claude Code's", [await text("#who"), exceptions]);
+  ok("O-next-new-gone", goneThere && await newThere() && await seen(`/Claude/.test(document.querySelector("#who").title)`, 3000) && !/Open model/.test(await ev(`document.querySelector("#who").title`)), "that model removed there: New chat is Claude Code's", [await text("#who"), exceptions]);
   await at0(helper.id); const last2 = (await c2.call("chat.create", { agent: "claude", title: "the last one" })).result.conversation.id; await until(`!!document.querySelector('#threads [data-thread="${last2}"]')`);
-  ok("O-next-deleted-gone", await deleted(last2) && await has("#who", /Claude/, 3000) && !/Open model/.test(await text("#who")), "and so is the one in the place of the last chat deleted", [await text("#who"), exceptions]);
+  ok("O-next-deleted-gone", await deleted(last2) && await seen(`/Claude/.test(document.querySelector("#who").title)`, 3000) && !/Open model/.test(await ev(`document.querySelector("#who").title`)), "and so is the one in the place of the last chat deleted", [await text("#who"), exceptions]);
 
   before["models.list"] = () => ({ error: { code: -32601, message: "no method" } });
   await go(`${origin}/agents/?speed=20&n=older`); await until(`!!document.querySelector('#threads [data-thread="${helper.id}"]')`, 15000); await at0(helper.id); await settings(); await sleep(500);

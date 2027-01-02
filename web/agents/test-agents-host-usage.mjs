@@ -94,13 +94,13 @@ try {
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000); await click("dialog[open] .sb-yes");
   await until(`!!document.querySelector("#threads .thost .conn.on") && /on lab box/.test(${who})`, 15000);
   const shot = async (name) => { if (process.env.PICS) writeFileSync(join(process.env.PICS, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
-  const header = async () => (await ev(who)).replace(/\s+/g, " ").trim();
+  const header = async () => (await ev(`document.querySelector("#who").title`)).replace(/\s+/g, " ").trim();
   const dlg = `document.querySelector("dialog.host-chat-dlg[open]")`;
   const row = (label) => ev(`(() => { const s = [...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select"); return s && { on: s.selectedOptions[0].textContent, all: [...s.options].map((o) => o.textContent) }; })()`);
   const set = (label, v) => ev(`(() => { const s = [...${dlg}.querySelectorAll("label.hcs-row")].find((l) => l.firstChild.textContent === ${JSON.stringify(label)}).querySelector("select"); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Save").click(), true)`);
   const open = async () => { await click("#who"); await until(`!!${dlg}`, 5000); };
-  ok("HU-claude", await seen(`/Claude Code · Opus 5\\.6 · medium/.test(${who})`), "a new chat with nothing chosen: the header says the model and thinking level it will run on", await header());
+  ok("HU-claude", await seen(`/Claude Code · Opus 5\\.6 · medium/.test(document.querySelector("#who").title)`), "a new chat with nothing chosen: the name's tooltip says the model and thinking level it will run on", await header());
   await open();
   ok("HU-claude-menu", (await row("Thinking"))?.on === "medium (default)" && (await row("Thinking")).all.join() === "low,medium (default),high,xhigh,max", "…and so does the menu: the default level by name, in its place", await row("Thinking"));
   await set("Agent", "codex");
@@ -112,7 +112,7 @@ try {
   ok("HU-codex-other", (await row("Thinking"))?.on === "low (default)", "another model: that one's own level", await row("Thinking"));
   await set("Model", "");
   await done();
-  ok("HU-codex", await seen(`/Codex · Stub · medium/.test(${who})`), "…and the header after it", await header());
+  ok("HU-codex", await seen(`/Codex · Stub · medium/.test(document.querySelector("#who").title)`), "…and the tooltip after it", await header());
 
   // ---- its turn, and what it used
   await say("hello there");
@@ -142,7 +142,7 @@ try {
   ok("HU-time-when", lines.length === 2 && lines.every((x) => x[1]) && lines[0][0].startsWith("Started") && lines[0][2] < lines[1][2], "a click on the time says when the turn ran, and below it the subscription, both to be read", lines);
   // (another model from here on)
   await open(); await set("Agent", "claude"); await done();
-  await until(`/Claude Code/.test(${who})`, 8000);
+  await until(`/Claude Code/.test(document.querySelector("#who").title)`, 8000);
   // (the header follows the host's word, the window the answer to Save: a click while it's still open isn't one in the box)
   await until(`!${dlg}`, 5000);
   await say("sub agents please");
@@ -163,7 +163,7 @@ try {
   const url = await ev("location.href");
   await H.stop();
   await go(url);
-  ok("HU-kept", await seen(`/Claude Code · Opus 5\\.6 · medium/.test(${who})`), "opened again while its host is away: the names all the same", await header());
+  ok("HU-kept", await seen(`/Claude Code · Opus 5\\.6 · medium/.test(document.querySelector("#who").title)`), "opened again while its host is away: the names all the same", await header());
   ok("HU-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

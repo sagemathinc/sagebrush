@@ -288,7 +288,7 @@ try {
     const T3 = await another();
     const back = await T3.until(`[${JSON.stringify(T1.id)}, ${JSON.stringify(T2.id)}].every((x) => ${onPage}.filter((y) => y === x).length === 1)`, 8000).catch(() => false), l3 = await T3.ev(onPage);
     ok("HT-tabs-back", back && !l3.includes(D) && l3.includes(old), "both tabs gone, the page opened in a new one: each half-written new chat is in the list again, once, one of long ago too; one open elsewhere isn't", { l3, ids: [T1.id, T2.id], D });
-    const shown = async (T, id) => { await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]')?.click(), true)`); await sleep(500); return T.ev(`[document.querySelector("#who")?.innerText, [...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ")].join(" | ")`); };
+    const shown = async (T, id) => { await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]')?.click(), true)`); await sleep(500); return T.ev(`[document.querySelector("#who")?.title, [...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ")].join(" | ")`); };
     const one = await shown(T3, T1.id), two = await shown(T3, T2.id);
     ok("HT-tabs-words", /Codex/.test(one) && /half written in one tab/.test(one) && /half written in another/.test(two), "…with its words, and the agent chosen for it", { one, two });
     const older = l3.includes(old) && await shown(T3, old);

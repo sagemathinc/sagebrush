@@ -169,7 +169,7 @@ try {
     await A.ev(`(document.querySelector("#who").click(), true)`); await A.until(`!!document.querySelector("dialog.host-chat-dlg select")`);
     await A.ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "codex"; s.onchange(); [...document.querySelectorAll("dialog.host-chat-dlg button.primary")].at(-1).click(); return true; })()`); await sleep(500);
     await A.close(); await C.reload(); await C.has(a); await sleep(500); await C.pick(a);
-    const now = [await C.ev(`document.querySelector("#threads .thread.on").textContent`), await C.ev(`document.querySelector("#who").innerText`), await C.box()];
+    const now = [await C.ev(`document.querySelector("#threads .thread.on").textContent`), await C.ev(`document.querySelector("#who").title`), await C.box()];
     ok("HN-copy-changed", /^Edited/.test(now[0]) && /Codex/.test(now[1]) && now[2] === "changed words", "copied, then renamed and given another agent in the first: closed, the copy has it as it was last", now);
   });
   // (with HN-copy-sent before it, whose chats are on the host: else deleting the only one begins a new one, and the copy
