@@ -3,14 +3,14 @@
 //   bun host/test/test-record-add.mjs
 // ci: checks.1 order=66 runner=bun
 import "../../web/own-home.mjs";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, fstatSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { addTo, settled } from "../src/agents/record-add.ts";
 import { recordCopy } from "../src/agents/record-packed.ts";
 import { copyRecord, keepRecord } from "../src/agents/turn.ts";
 import { findTranscript, placeTranscript } from "../src/agents/claude.ts";
-import { check, tempHome, until } from "./kit.mjs";
+import { check, tempHome } from "./kit.mjs";
 
 const { ok, done, part } = check("record-add");
 const d = join(tempHome(), "r"); mkdirSync(d);
@@ -45,18 +45,24 @@ await part("cut short", async () => {
   cut(); appendFileSync(a, lines(3000, 3010)); keepRecord(a, b, 0o600); ok(same(a, b) && !existsSync(`${b}.adding`), "…and the next turn adds all of it");
   writeFileSync(b, was); writeFileSync(`${b}.adding`, '{"size":12'); ok(settled(b) && readFileSync(b).equals(was), "a note that isn't whole: nothing was added yet");
   writeFileSync(b, was); writeFileSync(`${b}.adding`, JSON.stringify({ size: was.length + 5, mtime: 1 })); ok(!settled(b) && recordCopy(b) === null, "a copy shorter than its note says: it isn't used"); keepRecord(a, b, 0o600); ok(same(a, b) && existsSync(`${b}.adding`) === false && recordCopy(b) === b, "…and the next turn copies it whole, and that one is");
-  // (a program really killed while it adds, again and again: the copy is always the record's beginning, at the end of a line)
-  const big = at("h.jsonl"), copy = at("i.jsonl"); writeFileSync(big, lines(0, 400)); keepRecord(big, copy, 0o600);
-  let mid = 0;
-  for (let k = 0; k < 12; k++) {
-    const had = statSync(copy).size; appendFileSync(big, lines(400 + k * 100_000, 400 + (k + 1) * 100_000, 60));
-    const p = spawn(process.execPath, ["-e", `import(${JSON.stringify(new URL("../src/agents/turn.ts", import.meta.url).href)}).then((m) => { m.keepRecord(${JSON.stringify(big)}, ${JSON.stringify(copy)}, 0o600); });`], { stdio: "ignore" }), over = new Promise((r) => p.once("exit", r));
-    await until(() => existsSync(`${copy}.adding`) || p.exitCode !== null, 10_000); for (let n = 0; n < k * 40; n++) statSync(copy); p.kill("SIGKILL"); await over;
-    if (existsSync(`${copy}.adding`)) mid++;
+  // (a program really killed while it adds: at each thing it does to a file, in turn, a write half done. So the middle is met on a
+  //  fast machine and on a slow one. The copy is always the record's beginning, at the end of a line)
+  const big = at("h.jsonl"), copy = at("i.jsonl"), url = (x) => JSON.stringify(new URL(x, import.meta.url).href); writeFileSync(big, lines(0, 400)); keepRecord(big, copy, 0o600);
+  writeFileSync(at("k.mjs"), `import { mock } from "bun:test"; import * as fs from "node:fs"; const real = { ...fs }, nth = Number(process.argv[2]); let n = 0, on = false;
+    const die = () => { process.kill(process.pid, "SIGKILL"); for (;;); };
+    const step = (name) => (...a) => { if (on && ++n === nth) { if (name === "writeSync" && typeof a[1] !== "string") real.writeSync(a[0], a[1], a[2], a[3] >> 1, a[4]); die(); } return real[name](...a); };
+    mock.module("node:fs", () => ({ ...real, ...Object.fromEntries(["openSync", "writeSync", "fsyncSync", "fdatasyncSync", "utimesSync", "rmSync"].map((x) => [x, step(x)])) }));
+    const { keepRecord } = await import(${url("../src/agents/turn.ts")}); on = true; keepRecord(${JSON.stringify(big)}, ${JSON.stringify(copy)}, 0o600);`);
+  let mid = 0, part = 0, k = 1, last = 400, whole = false;
+  for (; k < 60 && !whole; k++) {
+    const had = statSync(copy).size; if (had === statSync(big).size) { appendFileSync(big, lines(last, last + 40_000, 60)); last += 40_000; }
+    const r = spawnSync(process.execPath, [at("k.mjs"), String(k)], { encoding: "utf8", timeout: 30_000 }); whole = r.status === 0;
+    if (!whole && r.signal !== "SIGKILL") { ok(false, "killed while it adds", [k, r.status, r.signal, r.stderr.slice(0, 400)]); return; }
+    if (existsSync(`${copy}.adding`)) { mid++; if (statSync(copy).size > had) part++; }
     const f = recordCopy(copy), n = statSync(f).size;
-    if (!(n === had || n === statSync(big).size) || !readFileSync(big).subarray(0, n).equals(readFileSync(f))) { ok(false, "killed while it adds", [k, had, n]); return; }
+    if (!(n === had || n === statSync(big).size) || (whole && n === had) || !readFileSync(big).subarray(0, n).equals(readFileSync(f))) { ok(false, "killed while it adds", [k, had, n]); return; }
   }
-  ok(mid > 0, `killed while it adds, ${mid} times of 12 in the middle: the copy is as it was before, or whole`, mid);
+  ok(whole && mid > part && part > 1, `killed at each of the ${k - 2} things it does to a file, ${mid} times while it adds, ${part} with some of it written: the copy is as it was before, or whole`, [k, mid, part, whole]);
 });
 await part("a sign-in's folder", () => {
   // (a chat's transcript put there, and then more of it; the person goes on with it in a terminal; the host looks again)
