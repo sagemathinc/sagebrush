@@ -62,7 +62,7 @@ export function relayOffText(p: LinkInfo, dir: string): string {
     `The relay at ${at} ${why}.${down ? (p.port ? ` Until it can be, the link works only in ${here}.` : " The link works once it can be.") : p.port ? ` The link works only in ${here}.` : ""}`,
     ...(!token ? [] : inContainer()
       ? ["For a link that works anywhere, run the container again, on the same volume, with your relay token in SB_RELAY_TOKEN (-e SB_RELAY_TOKEN)."]
-      : [`For a link that works anywhere, set SB_RELAY_TOKEN to your relay token in this terminal (export SB_RELAY_TOKEN=...), and then run:${lines(command(dir, "install"))}`]),
+      : [`For a link that works anywhere, give this computer your relay token. This asks for it, and shows nothing of it:${lines(command(dir, "install", "--relay-token"))}`]),
   ].join("\n");
 }
 /** A pairing link, and where it works. */

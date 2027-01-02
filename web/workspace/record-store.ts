@@ -6,10 +6,14 @@
 // it is written (`kept`). Two tabs: each transaction checks that nobody else wrote since this one read; if somebody did,
 // nothing of it is written, and the sync starts again from what is there (`Moved`).
 //
-// The record a browser has from before, in localStorage, isn't read: it is dropped, and the sync begins as in a browser that
-// never synced. It compares contents then: a file that is the same here and in Cloud is agreed on, of one that differs both are
-// kept, and one that is only here, or only there, goes to the other.
-import { copyOf, Moved, RECORD_TEXTS as TEXTS, type Base, type BaseRecord, type BaseStore, type Ident, type RecordText } from "./cloud-volume";
+// The record a browser has from before, in localStorage, is read once, where there is none here yet: so a file that differs is
+// known to be changed here or there, and isn't kept twice. It never says by itself that a file was deleted here: one it names
+// that is missing is listed in Cloud again, and comes back (`UNSURE`). It stays there for a day, for an older page that is
+// still open beside this one; where that one has synced further since, it is read again. (Not once a
+// file has gone from this record, or this browser's copies were deleted or are only listed here: an older page would take
+// those for files the person deleted, one that was put back elsewhere since too.) A note beside it says that it
+// was read, and when: after that day it is dropped, and never read again.
+import { copyOf, Moved, readBase, RECORD_TEXTS as TEXTS, UNSURE, type Base, type BaseRecord, type BaseStore, type Ident, type RecordText } from "./cloud-volume";
 
 /** Rows asked for at once. */
 const AT_ONCE = 1000;
@@ -28,6 +32,8 @@ const asked = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess 
 /** The identities are rows of `files` too, under a key of their own: a page from before them reads none of those, and what it
  *  writes beside them leaves them of other bytes, which says nothing (Base.idents). */
 const IDENTS = ":idents";
+/** How long an older page may go on beside this one with the record of before (ms), and where it's noted when that was read. */
+const BESIDE = 24 * 3600_000, READ = ":read";
 const rows = (key: string) => IDBKeyRange.bound([key], [key, []]);
 
 export class RecordStore implements BaseRecord {
@@ -44,7 +50,7 @@ export class RecordStore implements BaseRecord {
   private db: Promise<IDBDatabase> | null = null;
   private loading: Promise<void> | null = null;
 
-  /** `old`: where the record of before was kept, to be dropped there */
+  /** `old`: where the record of before is kept */
   constructor(readonly key: string, private readonly old: BaseStore | null = null, private readonly idb: IDBFactory = indexedDB) {}
 
   private open(): Promise<IDBDatabase> {
@@ -103,6 +109,9 @@ export class RecordStore implements BaseRecord {
     // (what couldn't be written stands here all the same, unless another tab wrote)
     if (this.todo || this.writing) await this.kept().catch(() => {});
     if (this.todo) return;
+    do await this.look(); while (!(await this.before()));
+  }
+  private async look(): Promise<void> {
     if (this.loaded && (await this.tx("readonly", (s) => asked(s("meta").get(this.key) as IDBRequest<Meta | undefined>)))?.rev === this.meta.rev) return;
     const got = await this.tx("readonly", (s) => this.read(s));
     this.meta = got.meta ?? { rev: 0, base: null, n: 0 };
@@ -111,7 +120,33 @@ export class RecordStore implements BaseRecord {
     this.texts = got.texts;
     this.loaded = true;
     this.lost = false;
-    this.drop();
+  }
+  /** the record of before as it was last looked at here */
+  private seen: string | null = null;
+  /** The record of before taken over, where it says more than this one. False: another tab wrote meanwhile, look again. */
+  private async before(): Promise<boolean> {
+    const from = this.old, none = this.meta.base === null;
+    if (!from) return true;
+    let read: string | null, t: string | null;
+    try { read = from.get(this.key + READ); t = from.get(this.key); } catch { return true; }
+    const young = !!read && Math.abs(Date.now() - Number(read)) < BESIDE;
+    // (seen here, and read by another tab, whose note is still to come: it stays)
+    if (read ? !young : !none) { if (read || t !== this.seen) this.drop(); return true; }
+    if (!t || t === this.seen) return true;
+    const b = readBase(t), { base } = this.meta;
+    if (!b && !read) this.drop();
+    // (read before: only where an older page has synced further since than any page with this record)
+    if (!b || (read && !(base && b.generation > base.generation))) { this.seen = t; return true; }
+    this.take({ ...b, cloud: UNSURE });
+    for (const w of TEXTS) if (w !== ":copies" || !this.texts[w]) this.write(w, from.get(this.key + w) ?? "");
+    try { await this.kept(); } catch (e) {
+      if (e instanceof Moved) { this.seen = t; return false; }
+      this.unsaid(); // (nothing of it: read again the next time)
+      throw e;
+    }
+    this.seen = t;
+    try { from.set(this.key + READ, String(Date.now())); } catch {}
+    return true;
   }
   /** the record of before, dropped: a write there that is refused changes nothing here */
   private drop() { try { for (const w of ["", ...TEXTS]) if (this.old?.get(this.key + w)) this.old.set(this.key + w, ""); } catch {} }
@@ -125,13 +160,21 @@ export class RecordStore implements BaseRecord {
     return copyOf({ ...base, files, ...(this.idents.size ? { idents: Object.assign(Object.create(null), Object.fromEntries(this.idents)) } : {}) });
   }
   keep(b: Base | null) {
+    const fewer = this.take(b);
+    // (an older page would take what isn't here any more, or is only listed, for deleted by the person just now)
+    if (fewer || !b || (b.cloud && b.cloud !== UNSURE)) this.drop();
+  }
+  /** …and whether a file has gone from the record by it */
+  private take(b: Base | null): boolean {
     const t = this.next(), files = b?.files ?? {};
-    for (const p of this.files.keys()) if (!Object.hasOwn(files, p)) { this.files.delete(p); t.files.set(p, null); }
+    let fewer = false;
+    for (const p of this.files.keys()) if (!Object.hasOwn(files, p)) { this.files.delete(p); t.files.set(p, null); fewer = true; }
     for (const p of Object.keys(files)) if (this.files.get(p) !== files[p]) { this.files.set(p, files[p]); t.files.set(p, files[p]); }
     const idents = b?.idents ?? {};
     for (const p of this.idents.keys()) if (!Object.hasOwn(idents, p)) { this.idents.delete(p); t.idents.set(p, null); }
     for (const p of Object.keys(idents)) { const x = this.idents.get(p), now = idents[p]; if (x?.[0] !== now[0] || x[1] !== now[1]) { this.idents.set(p, now); t.idents.set(p, now); } }
     t.base = this.meta.base = b && rest(b);
+    return fewer;
   }
   text(w: What) { return this.texts[w]; }
   write(w: What, text: string) {

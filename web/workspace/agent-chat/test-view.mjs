@@ -529,6 +529,12 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(liveWords(tp) === " · 6.1 tok/s · 54 tokens" && /Working…\s·\s6\.1 tok\/s/.test(turnNode(th, tp, next).innerHTML), "the Working line: a streaming model's speed and tokens so far", liveWords(tp));
   e3({ type: "turn_speed", phase: "generating", ms: 12000 });
   check(liveWords(tp) === " · generating · 12 s", "…a model that answers all at once: generating and for how long", liveWords(tp));
+  // (a line at each full dollar: Stop beside the last one while it runs, where the page can stop it)
+  { const was = tp.parts, d = (n) => ({ kind: "message", id: `cost-${n}`, revision: 1, text: `_This turn has cost $${n} so far._` }), draw = (t, h) => turnNode(th, t, { ...next, ...h }).innerHTML, stops = (x) => x.split("data-stop-turn").length - 1, can = { stop: () => () => {} };
+    tp.parts = [d(1), d(2), { kind: "message", id: "m9", revision: 1, text: "Going on." }]; const on = draw(tp, can);
+    check(stops(on) === 1 && on.indexOf("data-stop-turn") > on.indexOf("cost $2") && on.indexOf("data-stop-turn") < on.indexOf("Going on"), "a line at each dollar: Stop beside the last one", on.slice(0, 600));
+    check([draw(tp, {}), draw(tp, { stop: () => null }), draw({ ...tp, outcome: "completed" }, can), draw({ ...tp, parts: [{ ...d(1), id: "m10" }] }, can)].every((x) => !stops(x) && x.includes("cost $1")), "…none once the turn is over, where it can't be stopped, or beside a model's own words that say the same");
+    tp.parts = was; }
   e3({ type: "turn_speed", phase: "nonsense", ms: 1 });
   check(tp.live.phase === "generating", "an unknown phase is ignored");
   // (the turn's speeds and cost; its time without the model's preparation)

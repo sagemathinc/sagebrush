@@ -30,7 +30,7 @@ These are encrypted on your device, and the server only ever has ciphertext:
 - **Repeats:** when the same file content is stored twice in your account, the server can tell the two copies are equal, without reading them.
 - **Publishing:** which links you've published, and when. What you publish is public: anyone with the link can read it, the server included.
 
-An attacker who got a copy of the server's stored sync records would learn the stored parts of the above, though none of your contents, and no names or paths, with one exception. If you gave an agent access to your files through Sagebrush's server, which isn't offered any more, that access is no longer used, but its record keeps the agent's name and the folders you chose, readable, until you delete your synced data. The paths of that agent's calls were logged too: each one is deleted after 7 days.
+An attacker who got a copy of the server's stored sync records would learn the stored parts of the above, though none of your contents, and no names or paths, with one exception. If you gave an agent access to your files through Sagebrush's server, which isn't offered any more, that access is no longer used, but its record keeps the agent's name and the folders you chose, readable, until you delete your synced data. The paths of that agent's calls were logged too.
 
 ## What isn't end-to-end encrypted {#not-yet}
 

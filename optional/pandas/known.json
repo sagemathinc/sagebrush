@@ -162,11 +162,6 @@
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"
     },
     {
-      "case": "value.sum-beyond-2-53",
-      "message": "int64 values beyond 2**53 are not supported yet",
-      "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"
-    },
-    {
       "case": "frame.ragged-rows",
       "message": "pandas.DataFrame of rows of different lengths (deprecated in pandas 3) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas pads rows of different lengths with NaN (deprecated in pandas 3); outside M1's frozen support table (plan r7 C4); it raises before any work"

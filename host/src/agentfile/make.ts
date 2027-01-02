@@ -6,12 +6,14 @@
 //   holds what the chat doesn't show: then without thinking and without what only the model's maker can read.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { recordText } from "../agents/record-packed.ts";
 import { NOT_SIGNED_IN } from "../agents/turn.ts";
 import { readMeta } from "../chats/log.ts";
 import { scrubCredentials } from "../secrets.ts";
 import { attachmentName } from "./attachment.ts";
 import { contextForFile, contextOf, linesOf, maskAll } from "./context.ts";
 import { withoutTime } from "../../../web/workspace/person-time.ts";
+import { privateOut } from "../memory/taken-out.ts";
 import { asSeen, type Event, eventOf, line, LIMITS, type Program, refOf } from "./format.ts";
 import { AgentFile } from "./write.ts";
 
@@ -82,7 +84,9 @@ function forFile(chat: string) {
 export function make(j: Make): Made {
   let keys = j.keys ?? 0, others = 0, tools = 0, never = 0, bytes = 0;
   const relative = (s: string) => j.other ? s.replaceAll(j.attachments + "/", "Attachments/") : s;
-  const mask = (s: string) => { const t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
+  // (a note marked private is never in a file for someone else, whoever wrote it down there)
+  const notes = j.other ? privateOut() : null;
+  const mask = (had: string) => { const s = notes ? notes.text(had) : had, t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   const unplaced = (s: string) => mask(withoutTime(s));
   // ---- its events, as the person sees the chat; for someone else, of the two of them only (and the pictures it drew)
   const drawn = new Set<string>(), step = (p: Record<string, any>) => `${p.turn_id}\n${p.event.call}`;
@@ -186,20 +190,24 @@ export function make(j: Make): Made {
     const { program } = j.agent, at = join(j.chat, "agent", program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl");
     // (the program can have written down a message before it refused it)
     const withheld = j.other && j.context && refused.size > 0;
-    const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, upTo(readFileSync(at, "utf8"), program === "claude" ? readMeta(join(j.chat, "meta.json"))?.from?.id : undefined), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
+    const wanted = !j.other || j.context && !withheld, had = wanted ? recordText(at) : null, raw = had !== null ? contextOf(program, upTo(had, program === "claude" ? readMeta(join(j.chat, "meta.json"))?.from?.id : undefined), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
     const c = raw && contextForFile(program, raw, j.other, j.other ? unplaced : mask, (s) => refs(s, false));
     if (c) f.add(`context/${program}.jsonl`, c.text);
     if (withheld) left.push("The agent's context may contain a message that was waiting for sign-in, even one taken back since. A new agent gets the end of the chat instead");
     else if (!wanted) left.push("What the agent has in its context: a new agent gets the end of the chat, quoted");
     else if (!c) left.push("What the agent had in its context: there's none kept. A new agent gets the end of the chat instead");
     else if (c.compacted) left.push("What the agent did before its last summary, but for the chat's own messages: it doesn't have that here either");
-    if (j.other && c) left.push("Its thinking. The context can still include tool calls and results, messages from other agents and what woke it, even though the chat leaves them out");
+    if (j.other && c) left.push("Its thinking. The context can still include tool calls and results, messages from other agents and what woke it, even though the chat leaves them out", "Your notes and shared pages that were sent with messages, and what it asked your memory and was told. The context can still include what it read in your notes or pages itself, or repeated");
     else if (j.other) left.push(tools || others ? "Its tool calls and thinking, messages from other agents, what woke it, and its sensors' own runs" : "Its thinking");
     if (never) left.push(`${never} ${never === 1 ? "message" : "messages"} of yours that never reached the agent`);
     const lost = missing.size;
     if (lost) left.push(`${lost} attached ${lost === 1 ? "file" : "files"}: not there any more, too large, or not readable`);
     if (keys) left.push(`What looks like a key, in ${keys} ${keys === 1 ? "place" : "places"}: it says [key] there now unless the whole signed block was left out. A password in ordinary words can't be recognised: look for those yourself`);
-    left.push("What it may do, its project, notes, sensors, watches and schedules, and the files it worked on", "Sign-ins and keys");
+    // (whether one was found or not: one that wasn't is what this is about)
+    if (notes) left.push(`Notes marked "Not for other people" are taken out where Sagebrush can find them. They can still be in it: in the agent's own words, shown by a command in another form, read from a file, or from an older brief. Look through the file before you give it away; it's an ordinary zip file`);
+    // (a file for the person themselves has tool calls and the context, and notes in both)
+    const some = !j.other || !!c;
+    left.push(`What it may do, its project, ${some ? "" : "notes, "}sensors, watches and schedules, and the files it worked on`, ...(some && !j.other ? ["Your memory and shared pages themselves. Notes and pages that the agent was sent, or looked up, are in the file, those marked \"Not for other people\" too"] : []), "Sign-ins and keys");
     const messages = events.filter((e) => e.method === "chat.message").length;
     f.finish({ made: Date.now(), by: j.by, from: { kind: "sagebrush", ...(j.other ? { id: j.from.id } : j.from) }, agent: { ...j.agent, title }, counts: { messages, events: events.length }, left_out: left });
     return { title, size: statSync(j.out).size, messages, files: [...given.values()].filter(Boolean).length, context: c?.messages ?? null, keys, left_out: left };

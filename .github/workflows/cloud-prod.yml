@@ -239,6 +239,9 @@ jobs:
             LOG="$RUNNER_TEMP/deploy-${w%%:*}.log"
             rc=0; (cd "$dir" && npx cf deploy --prebuilt --message "$PROD_MESSAGE") > "$LOG" 2>&1 || rc=$?
             node web/cloud/deploy/scan-log.mjs "$LOG"
+            # (which version is live by this run now, read from Cloudflare and written down whether cf succeeded or not: for the
+            # record, and for whoever has to put one back by hand.  A commit from before the file: not known)
+            [ ! -f web/cloud/deploy/prod-versions.mjs ] || node web/cloud/deploy/prod-versions.mjs "${w%%:*}" "$LOG" || true
             # (past its refusal cf prints its whole comparison, values too: then its log stays unseen)
             if [ "$rc" = 0 ]; then deployed="$deployed ${w%%:*}"; if [ "$once" ]; then echo "${w%%:*}: deployed"; else tail -20 "$LOG"; fi; continue; fi
             # a refused deploy (settings changed in Cloudflare's dashboard since the last one): what differs.  No line of cf's is

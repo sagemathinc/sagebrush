@@ -40,6 +40,24 @@ process.env.TZ = "UTC";
   const x = "x".repeat(1e6), odd = modelsFrom({ claude: { models: [{ slug: "a", name: "A", x, efforts: x }], efforts: Array(1e5).fill("low"), x }, codex: { models: [{ slug: "b", name: "B", efforts: [x, 7, ...Array(1e5).fill("low")] }], default: { model: "b", name: x, effort: x, x } }, x });
   ok(JSON.stringify(odd).length < 2000 && !odd.claude.models[0].efforts && odd.codex.default.name === "b", "…nothing else that's in it", JSON.stringify(odd).slice(0, 300));
 }
+// ---- what went to the agent with a message (chat.given) stays with the chat, whichever way it's read
+{
+  const G = "gggggggggggggggg";
+  const log = (words, turns) => turns.flatMap((n) => [["chat.message", { id: `m${n}`, text: "hi", author: "person", turn_id: `T${n}` }], ["chat.given", { turn_id: `T${n}`, added: { notes: { n: 1 }, pages: {}, text: `${words} ${n}` } }], ["turn.event", { turn_id: `T${n}`, event: { type: "turn_started" } }], ["turn.event", { turn_id: `T${n}`, event: { type: "turn_finished", outcome: "completed" } }]]).map(([method, params], i) => ({ seq: i + 1, t: 1e12 + i, method, params: { conversation: G, ...params } }));
+  const says = (C) => Object.entries(C.thread(G)?.given ?? {}).map(([t, x]) => `${t}: ${x.text}`).join();
+  let events = log("old", [1, 2]), from = 0;
+  const host = () => new HostChats({ call: async (m, p) => (m !== "chat.events" ? {} : { result: { brief: true, last: events.length, events: events.filter((e) => e.seq > Math.max(from, p.after) && e.seq < (p.before ?? 1e9)) } }) });
+  const A = host(); await A.open(G);
+  ok(says(A) === "T1: old 1,T2: old 2", "what went with each message is known as a chat is read", says(A));
+  const far = new HostChats({ call: async () => ({ closed: { code: 1006, reason: "" } }) }); await far.open(G); far.adopt(G, structuredClone(A.kept(G)));
+  ok(says(far) === says(A) && far.lastOf(G) === 8, "…from this browser's copy, put into a chat shown already", says(far));
+  from = 4; const E = host(); await E.open(G);
+  ok(E.isPart(G) && says(E) === "T2: old 2", "…where only the chat's end is read", [E.part(G)?.from, says(E)]);
+  from = 0; const no = await E.earlier(G);
+  ok(no === null && !E.isPart(G) && says(E).split(",").sort().join() === "T1: old 1,T2: old 2", "…and with what's before that, once it's read", [no, says(E)]);
+  events = log("new", [3]); await A.catchUp(G);
+  ok(says(A) === "T3: new 3", "…and nothing of a record that the host no longer has", says(A));
+}
 // ---- a list asked for before a chat was made here, whose answer comes after: it says nothing about that chat
 {
   const row = (id) => ({ id, title: id, agent: "claude", created: 1, updated: 1 }), old = { result: { chats: [row("old")] } }, all = { result: { chats: [row("new"), row("old")] } }, none = { timeout: true };
@@ -751,13 +769,16 @@ try {
     ...["Compare $(x+1)**2$ with $2**x$?", "Is (x+1)**2 larger than 2**x?", "Is (x+1)**n larger than n**x?", "Is a[0]**2 or (b)**(n-1) or 2.5**x?", "Is **x**2 + 2**y large?", "Is 2**-n more than n**(1/2)?"].map((x) => [x, x]),
     ["Is **the 2**x table** the one?", "Is the 2**x table the one?"], ["Pick **2** or **a**?", "Pick 2 or a?"], ["Use **f(x)** or **a[0]**, **Option A**?", "Use f(x) or a[0], Option A?"],
     // (a formula whole; dollars that aren't one)
-    ...["Use $\\text{train\\_loss}$?", "Is $a**b$ or $$c**d$$ meant?", "Keep __变量__ and __init__?", "Use [__old](a) or [new__](b)?", "Is \\$5 or \\[a\\] fine?"].map((x) => [x, x]),
-    ["Pay $5 for **this** or $10?", "Pay $5 for this or $10?"], ["Set $HOME or `$PATH` to **a**?", "Set $HOME or $PATH to a?"], ["See **[the __old__ file](a)** and [**b**](c)?", "See [the __old__ file](a) and [b](c)?"], ["Is **a [b** c] it?", "Is a [b c] it?"]];
+    ...["Use $\\text{train\\_loss}$?", "Is $a**b$ or $$c**d$$ meant?", "Keep __变量__ and __init__?", "Is \\$5 or \\[a\\] fine?"].map((x) => [x, x]),
+    ["Pay $5 for **this** or $10?", "Pay $5 for this or $10?"], ["Set $HOME or `$PATH` to **a**?", "Set $HOME or $PATH to a?"], ["See **[the __old__ file](a)** and [**b**](c)?", "See the __old__ file and b?"], ["Is **a [b** c] it?", "Is a [b c] it?"],
+    // (a link is its words, and what is open in it stays in it; one cut off too; code that looks like one is code)
+    ["Use [__old](a) or [new__](b)?", "Use __old or new__?"], ["Edit [__init__.py](/src/__init__.py) or [my_old_file.py](a__b)?", "Edit __init__.py or my_old_file.py?"], ["Read [the **new** plan](/w/plan.md) and [`a_b`](x) now", "Read the new plan and a_b now"],
+    ["Is [plan.md](/work/a very long na", "Is plan.md"], ["Is `[a](b)` or \\[a](b) or [](b) or [a] (b) one?", "Is [a](b) or \\[a](b) or [](b) or [a] (b) one?"], ["Is [a [b](c) right?", "Is [a b right?"], ["Is **[a](b** c) or** it?", "Is a or it?"]];
   for (const [text, want] of short) ok(inShort({ text }) === want, `in short: ${want}`, inShort({ text }));
   ok(inShort({ text: "which?", title: "The **name**" }) === "The name: which?", "…its title too", inShort({ text: "which?", title: "The **name**" }));
   ok(inShort({ text: "once**?", title: "**Retry" }) === "**Retry: once**?", "…a sign in the title and one in the question aren't a pair", inShort({ text: "once**?", title: "**Retry" }));
   ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
-  const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
+  const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a ", "[a](", "[a]( ", "[a](b) ", "[ ](", "](", "[a [", "[**a](b"]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
   ok(took < 4000, "…a very long one without a wait that grows with its square", took);
 
   // ---- the agents' names, and what they're in: said by the list, or (a host whose list doesn't) asked for beside it

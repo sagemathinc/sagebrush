@@ -1405,7 +1405,7 @@ def _chol_partial_rows(R11, S, q, lower):
     R = np.zeros((q, n), dtype=dt)
     if q:
         R[:, :q] = T
-        R[:, q:] = np.linalg.solve(np.conj(T.T).astype(dt), A12.astype(dt))
+        R[:, q:] = np.linalg._solve_rounded(np.conj(T.T).astype(dt), A12.astype(dt))
     out = np.conj(R.T) if lower else R
     # (single kept; _finish takes the stored orientation, the transpose of MATLAB's)
     return _m._finish(_m._contig(out.T), "single") if _m.class_(R11) == "single" else _m._unmat(out)

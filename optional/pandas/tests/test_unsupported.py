@@ -69,7 +69,6 @@ case("dtype.Int64", lambda: pd.Series([1], dtype="Int64"))
 case("value.int-beyond-int64", lambda: pd.Series([2 ** 63]))
 case("value.int-beyond-int64-complex", lambda: pd.Series([2 ** 63 + 1, 1 + 2j]))
 case("value.int64-beyond-2-53", lambda: pd.Series([2 ** 53 + 1]))
-case("value.sum-beyond-2-53", lambda: pd.Series([2 ** 52, 2 ** 52, 1]).sum())
 case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
 # (complex values with only numbers and missing values: pandas infers complex128, or complex64 from numpy's
 # complex64 with float32; with a str, bool, time or other value it gives object, as Sagebrush does)

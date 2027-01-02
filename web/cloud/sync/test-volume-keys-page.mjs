@@ -146,7 +146,7 @@ try {
     window.spare = [];
     // (as from a page that doesn't look at the volumes' keys for it, nor send them: each stays sealed for the epoch before, and is as
     //  known here as it was)
-    window.apart = async (m, p, b) => { if (m === "GET" && p.endsWith("/e2e/volume-key")) return { status: 200, json: { volumes: [] } }; if (m === "POST" && p.endsWith("/e2e/chain")) { const { volume_keys: _, ...x } = JSON.parse(b); b = JSON.stringify(x); } return K.sameOrigin(m, p, b); };
+    window.apart = async (m, p, b) => { if (m === "GET" && p.endsWith("/e2e/volume-key")) return { status: 200, json: { volumes: [] } }; if (m === "POST" && p.endsWith("/e2e/chain")) { const x = JSON.parse(b); if (x.volume_keys) x.volume_keys = []; b = JSON.stringify(x); } return K.sameOrigin(m, p, b); };
     window.newEpoch = async () => (await load(apart)).removeDevice(spare.pop());
     // (a browser that has opened no volume yet)
     window.forgetSeen = () => new Promise((ok, no) => { const r = indexedDB.deleteDatabase("sagebrush-volume-seen-v1"); r.onsuccess = () => ok(); r.onerror = () => no(r.error); });
@@ -170,9 +170,9 @@ try {
   const HEX = (n) => n.toString(16).padStart(2, "0").repeat(64), K1 = HEX(7), K2 = HEX(9);
   await setup();
   const made = await run(`const m = await K.DeviceKeys.create("laptop", acct); await m.confirm(); window.typed = m.recoveryCode;
-    for (let i = 0; i < 37; i++) spare.push(await addMachine(acct, "m" + i, { reservation: "r" + i, instance: null, retire_on: null, approved: "card" }));
+    for (let i = 0; i < 38; i++) spare.push(await addMachine(acct, "m" + i, { reservation: "r" + i, instance: null, retire_on: null, approved: "card" }));
     return spare;`);
-  ok(made.ok?.length === 37, "setup: this browser's device and thirty-seven machines", made);
+  ok(made.ok?.length === 38, "setup: this browser's device and thirty-eight machines", made);
   const typed = (await run(`return typed`)).ok;
   let r;
 
@@ -264,7 +264,7 @@ try {
   await run(`await (await vk()).store(vol("l"), K1); window.held = new Promise((go) => { window.goOn = go; }); window.waiting = false;
     window.answer = vk(before("GET", "/volume-key/", async () => { waiting = true; await held; })).then((v) => v.open(vol("l"))).then((o) => ({ mk: hex(o.mk), current: o.current }));`);
   await P.until(`window.waiting === true`, 15000);
-  const other = await Q.ev(`code(async () => { const apart = async (m, p, b) => { if (m === "GET" && p.endsWith("/e2e/volume-key")) return { status: 200, json: { volumes: [] } }; if (m === "POST" && p.endsWith("/e2e/chain")) { const { volume_keys: _, ...x } = JSON.parse(b); b = JSON.stringify(x); } return K.sameOrigin(m, p, b); }, keys = await K.DeviceKeys.load(e2eAccountOf(await accountHash(${J(A)})), apart); await keys.removeDevice(${J(left.at(-1))}); return (await new VolumeKeys(keys).open("l".repeat(26))).current; })`);
+  const other = await Q.ev(`code(async () => { const apart = async (m, p, b) => { if (m === "GET" && p.endsWith("/e2e/volume-key")) return { status: 200, json: { volumes: [] } }; if (m === "POST" && p.endsWith("/e2e/chain")) { const x = JSON.parse(b); if (x.volume_keys) x.volume_keys = []; b = JSON.stringify(x); } return K.sameOrigin(m, p, b); }, keys = await K.DeviceKeys.load(e2eAccountOf(await accountHash(${J(A)})), apart); await keys.removeDevice(${J(left.at(-1))}); return (await new VolumeKeys(keys).open("l".repeat(26))).current; })`);
   r = await run(`spare.pop(); goOn(); return { a: await answer, again: await opened("l"), rows: (await rowsOf("l")).split(",").length }`);
   ok(other.ok === false && J(r.ok) === J({ a: { mk: K1, current: false }, again: { mk: K1, current: false }, rows: 1 }), "an epoch another tab ended while the rows were read: not current, as that tab says", { other, r });
   // (an epoch that ends during a first open: its key is refused, and not kept, as if it had ended before)
@@ -390,6 +390,14 @@ try {
     await (await load(alone)).removeDevice(id);
     return { asked: asked > 0, no, was, no2, was2, sent, then: [await epoch() - e0, await newest() - e0] }`);
   ok(J(r.ok) === J({ asked: true, no: ["keys_left", false, 10], was: [0, 0], no2: ["keys_left", true], was2: 0, sent: [true], then: [1, 1] }), "ten folders of computers whose keys don't come, and then a site that refuses the keys: nothing is changed, and it says how many; the next try removes, with every key", r);
+  // (a page that says nothing of the keys, as one left open from before does: refused, nothing is changed, and it isn't said to be done.
+  //  A server that knows nothing of them: refuses the word, and the removal goes without)
+  r = await long(P, `const epoch = async () => (await (await load()).chain(true)).currentEpoch, id = spare.pop(), e0 = await epoch(), at = [];
+    const silent = async (m, p, b) => { if (m === "GET" && p.endsWith("/e2e/volume-key")) return { status: 200, json: { volumes: [] } }; if (m === "POST" && p.endsWith("/e2e/chain")) { const { volume_keys: _, ...x } = JSON.parse(b); const a = await K.sameOrigin(m, p, JSON.stringify(x)); at.push([a.status, a.json.reason]); return a; } return K.sameOrigin(m, p, b); };
+    const no = await (await load(silent)).removeDevice(id).then(() => "removed", (e) => e.code), there = (await (await load()).devices()).some((x) => x.device.id === id), e1 = await epoch() - e0, said = [];
+    const older = async (m, p, b) => { if (m === "GET" && p.endsWith("/e2e/volume-key")) return { status: 200, json: { volumes: [] } }; if (m === "POST" && p.endsWith("/e2e/chain")) { const x = JSON.parse(b); said.push("volume_keys" in x); return x.volume_keys ? { status: 400, json: { error: "invalid" } } : K.sameOrigin(m, p, JSON.stringify({ ...x, volume_keys: [] })); } return K.sameOrigin(m, p, b); };
+    await (await load(older)).removeDevice(id); return { no, at, there, e1, said, e2: await epoch() - e0 }`);
+  ok(J(r.ok) === J({ no: "server", at: [[409, "volume_keys"], [409, "volume_keys"]], there: true, e1: 0, said: [true, false], e2: 1 }), "a removal that doesn't say which keys it brings: refused, nothing is changed; a server that doesn't know the word is sent it without", r);
   // ---- a removal that can't bring every key along: My files' own and a computer's folder, by why; tried again, or done anyway and this
   //      browser lost right after: then a browser that has only the recovery code, and this one back
   for (const c of "ov2") await db.prepare("INSERT INTO host_drives (account_id, host, volume, created) VALUES (?1, ?2, ?3, 1)").bind(A, c.repeat(26), "v_" + c.repeat(22)).run();

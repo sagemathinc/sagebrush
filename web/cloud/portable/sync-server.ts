@@ -32,6 +32,8 @@ import { DiskGate, gate, setGate, type GateTestHooks } from "./disk-gate";
 import { listenFiles } from "./files-listener";
 import { hadHostDrives, startHostDrives, STORE_PATH, type HostDrives } from "./host-drives";
 import { endReading, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
+import { e2eAud } from "../../sync/e2e-chain.ts";
+import { chainsAre } from "./chain-site.ts";
 
 export interface SyncServerOptions {
   dataDir: string;
@@ -164,6 +166,9 @@ export async function startSyncServer(opts: SyncServerOptions) {
   registerWorkersShim();
   installFetchGate();
   if (opts.testMode) (globalThis as { __SAGEBRUSH_SYNC_TEST__?: boolean }).__SAGEBRUSH_SYNC_TEST__ = true;
+  // (a key chain under another name than this site's stops the start, before the database's steps: nothing is changed.
+  // SHARE_DEV counts for nothing with built-in sign-in, below)
+  if (opts.vars.CLOUD_VOLUMES === "1" || opts.vars.SYNC_E2E === "1") chainsAre(opts.dataDir, e2eAud(opts.auth ? { SYNC_CHAIN_SITE: opts.vars.SYNC_CHAIN_SITE } : opts.vars));
   const d1 = new PortableD1(join(opts.dataDir, "share.sqlite"));
   {
     // (every migration once, by name: the share database's, then built-in sign-in's own when it is on)

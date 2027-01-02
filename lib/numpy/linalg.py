@@ -106,14 +106,35 @@ def _square(a):
         raise LinAlgError("Last 2 dimensions of the array must be square")
 
 
+# solve, inv, det, slogdet, cond and matrix_power ask whether a matrix is singular as stored, where rounding leaves the
+# question open (src/runtime/exact_singular.ts). The functions named _rounded don't: today's MATLAB and Sage modes, whose
+# answers for such a matrix are their own (MATLAB's inv gives numbers and a warning), call these.
+def _solve_rounded(a, b):
+    return _single_out(_solve(a, b, False), a, b)
+
+
+def _inv_rounded(a):
+    return _single_out(_inv(a, False), a)
+
+
+def _det_rounded(a):
+    return _single_out(_det(a, False), a)
+
+
 def det(a):
+    """The determinant of the square matrix a (an array of them for a stack), by elimination in float64.
+
+    0.0 for a matrix found singular as stored, also where elimination leaves a last pivot near 1e-16 instead of 0. Four fixed
+    test vectors tell which matrices count as regular (a singular one passes with a chance of at most 2^-40, unless it was made
+    to pass them); the others are decided exactly. 0.0 also where elimination meets a pivot of exactly 0, which a regular
+    matrix can do. A matrix with an Inf or NaN isn't asked: its elimination decides. A complex matrix is refused (NotImplementedError)."""
     return _single_out(_det(a), a)
 
 
-def _det(a):
+def _det(a, exact=True):
     a = _float(a)
     _square(a)
-    r = _np._fp_folded("det", _stacked(lambda m: _L.det(m), a, empty=lambda m, n, dt: ((), dt)), a)
+    r = _np._fp_folded("det", _stacked(lambda m: _L.det(m, exact), a, empty=lambda m, n, dt: ((), dt)), a)
     if _np._fp_watch and a.size:
         _fp_nan("det", r, a)
         # (NumPy's determinant is the exponential of its logarithm: too small, it underflows)
@@ -132,6 +153,8 @@ def _fp_nan(name, r, a):
 
 
 def slogdet(a):
+    """(sign, log|det|) of the square matrix a, or of each one of a stack; (0.0, -inf) for a matrix that is singular as
+    stored (see det, also for Inf, NaN and complex numbers)."""
     r = _slogdet(a)
     if _np._fp_watch:
         _fp_nan("slogdet", r[1], _float(a))
@@ -142,9 +165,9 @@ def _slogdet(a):
     a = _float(a)
     _square(a)
     if a.ndim == 2:
-        s, l = _L.slogdet(a)
+        s, l = _L.slogdet(a, True)
         return _SlogdetResult(_np.float64(s), _np.float64(l))
-    s, l = _stacked(lambda m: tuple(_L.slogdet(m)), a, empty=lambda m, n, dt: [((), dt), ((), _np.float64)])
+    s, l = _stacked(lambda m: tuple(_L.slogdet(m, True)), a, empty=lambda m, n, dt: [((), dt), ((), _np.float64)])
     return _SlogdetResult(_np.asarray(s, _np.float64), _np.asarray(l, _np.float64))
 
 
@@ -167,11 +190,21 @@ class _SlogdetResult(tuple):
 
 def solve(a, b):
     """NumPy 2: b of shape (M,) is one vector for every matrix of the stack;
-    otherwise b is (..., M, K), its stack dimensions broadcast with a's."""
+    otherwise b is (..., M, K), its stack dimensions broadcast with a's.
+
+    LinAlgError if a matrix is found singular as stored. It counts as regular
+    if four fixed test vectors say so, which a singular one passes with a
+    chance of at most 2^-40, unless it was made to pass them; otherwise whole
+    numbers decide it exactly. LinAlgError also when elimination in doubles
+    meets a pivot of exactly 0, which a regular matrix can do. Any other
+    regular matrix is solved however ill-conditioned it is, without a
+    warning, as in NumPy. An a with an Inf or NaN isn't asked, and the
+    elimination's numbers are the answer. A complex a or b is refused
+    (NotImplementedError)."""
     return _single_out(_solve(a, b), a, b)
 
 
-def _solve(a, b):
+def _solve(a, b, exact=True):
     a, b = _float(a), _float(b)
     _square(a)
     if b.ndim == 0:
@@ -179,7 +212,7 @@ def _solve(a, b):
                          "(m,m),(m,n)->(m,n) requires 2)")
     # (a stack of right-hand sides, an empty one too, broadcasts a single matrix as the gufunc does)
     if a.ndim == 2 and b.ndim <= 2:
-        return _L.solve(a, b)
+        return _L.solve(a, b, exact)
     m = a.shape[-1]
     # (b's core dimension checked even for an empty stack, as NumPy's gufunc checks it; the stack's count given,
     # not -1, which a zero beside it leaves undetermined, so an empty result takes its broadcast shape)
@@ -196,7 +229,7 @@ def _solve(a, b):
         lead, tail = _np.broadcast_shapes(a.shape[:-2], b.shape[:-2]), b.shape[-2:]
         A = _np.broadcast_to(a, lead + a.shape[-2:]).reshape((_count(lead),) + a.shape[-2:])
         B = _np.broadcast_to(b, lead + tail).reshape((_count(lead),) + tail)
-    return _np.array([_L.solve(A[i], b if B is None else B[i]) for i in range(A.shape[0])]).reshape(lead + tail)
+    return _np.array([_L.solve(A[i], b if B is None else B[i], exact) for i in range(A.shape[0])]).reshape(lead + tail)
 
 
 def _count(shape):
@@ -207,13 +240,15 @@ def _count(shape):
 
 
 def inv(a):
+    """The inverse of the square matrix a, or of each one of a stack. LinAlgError if one is singular as stored, or if its
+    elimination meets a pivot of exactly 0 (see solve, also for Inf, NaN and complex numbers)."""
     return _single_out(_inv(a), a)
 
 
-def _inv(a):
+def _inv(a, exact=True):
     a = _float(a)
     _square(a)
-    return _stacked(_L.inv, a, empty=lambda m, n, dt: ((n, n), dt))
+    return _stacked(lambda m: _L.inv(m, exact), a, empty=lambda m, n, dt: ((n, n), dt))
 
 
 _scalar_types = None
@@ -899,7 +934,7 @@ def matrix_norm(x, /, *, keepdims=False, ord="fro"):
 def _inv_or_nan(m):
     """The inverse of one matrix, all NaN when it is singular (NumPy's cond reads the inverse with errors ignored)."""
     try:
-        return _L.inv(m)
+        return _L.inv(m, True)
     except LinAlgError:
         return _np.full(m.shape, _np.nan)
 

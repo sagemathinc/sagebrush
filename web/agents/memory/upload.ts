@@ -101,7 +101,7 @@ export function openUpload(o: { memory: Memory; draw: () => void; say: (words: s
       line(`${plural(n, "note")} to upload from `, ...name, "."),
       u.past ? line(`${many(u.past)} replaced or hidden ${u.past === 1 ? "one is" : "ones are"} left out.`) : "",
       el("label", "mem-field", {}, el("span", "", {}, "For"), pick),
-      stay ? line(`${many(stay)} marked to stay on ${stay === 1 ? "its" : "their"} computer ${stay === 1 ? "is" : "are"} left out: choose one computer to take ${stay === 1 ? "it" : "them"} along.`) : "",
+      stay ? line(`${many(stay)} marked “Not for other people” ${stay === 1 ? "is" : "are"} left out: choose one computer to take ${stay === 1 ? "it" : "them"} along.`) : "",
       groups && u.to === "global" ? line(`${many(groups)} of them ${groups === 1 ? "was" : "were"} for one group of agents only: here every agent gets ${groups === 1 ? "it" : "them"}.`) : "",
       marks ? el("label", "mem-keep", {}, keep, el("span", "", {}, `Keep the confirmed marks (${many(marks)})`)) : "",
       marks ? el("p", "mem-none", {}, u.keep ? "Agents take those as your word at once." : "Without it agents have them as notes, not as your word. One press makes them that.") : "",

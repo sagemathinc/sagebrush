@@ -38,7 +38,8 @@ import { canonEmail } from "./auth/email.ts";
 import { makeOtp, makeVerifier, normalizeOtp } from "./auth/password.ts";
 import { bootstrap, byEmail } from "./auth/store.ts";
 import { runCommand, type ControlRequest } from "./auth/control.ts";
-import { migrate, migrationsOf } from "./migrate.ts";
+import { takeLock } from "./lock.ts";
+import { knownMigrations, migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
@@ -160,30 +161,7 @@ function dataDir(raw: string | undefined): string {
   return dir;
 }
 
-/**
- * An exclusive lock held as long as the returned handle is open: SQLite's reserved lock on its own file (BEGIN
- * IMMEDIATE, nothing written), which the operating system drops if the process dies.  Null if another process holds it.
- * (Not BEGIN EXCLUSIVE: that also waits out every shared lock, and each contender holds one for a moment on its way
- * in, so two at once could both be refused, e.g. two inits, neither making the admin.  Only one can hold the reserved
- * lock, and a shared one never blocks it.  Nothing is written, so a crash leaves no journal to roll back.)
- * A held lock is tried again for up to `waitMs`: check's probe of the server lock holds it for a moment, and a serve
- * starting then, or another check's probe, must wait that out rather than take it for a running server.  A server
- * holds it for its life, so it is still refused `waitMs` later.
- */
-export function takeLock(file: string, waitMs = 250): Database | null {
-  const db = new Database(file, { create: true });
-  db.exec("PRAGMA busy_timeout = 0");
-  const until = Date.now() + waitMs;
-  for (;;) {
-    try {
-      db.exec("BEGIN IMMEDIATE");
-      return db;
-    } catch {
-      if (Date.now() >= until) { db.close(); return null; }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
-    }
-  }
-}
+export { takeLock } from "./lock.ts";
 
 /** check's disk-state sample: `read()` and whether a server runs, taken together, without holding the server lock
  * across the read (a slow read under it would refuse a serve starting then, and a second check would take it for a
@@ -608,9 +586,7 @@ async function restore(argv: string[]) {
       if (code === "EACCES" || code === "EPERM") die(`the key at ${keyAt} can't be read by this user (${code}): pass it on standard input instead, with --key -`);
       throw e;
     });
-    const known = new Set<string>();
-    for (const l of ["share", "selfhost", "site"] as const) for (const m of await migrationsOf(l)) known.add(`${l}/${m.name}`);
-    const r = await runRestore({ store, id: id ?? null, into: into!, key, knownMigrations: known });
+    const r = await runRestore({ store, id: id ?? null, into: into!, key, knownMigrations: await knownMigrations() });
     console.log(`${r.record.drill ? "DRILL backup: " : ""}Restored ${r.record.id} (made ${r.record.created}) into ${resolve(into!)}: ${r.files} files.\nEvery session and pending sign-in was ended (${r.sessionsEnded}), every account's generation advanced, and the site's session, control and file-link signing keys replaced: everyone, ${r.accounts} account(s), signs in again, and signed file links from before no longer work.\nStart it with: sagebrush-server serve --data ${resolve(into!)}`);
   } catch (e) {
     if (e instanceof BackupError || (e as Error).name === "S3Error" || /^E[A-Z0-9]+$/.test((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
@@ -835,7 +811,7 @@ async function check(argv: string[]) {
     const missing = want.filter((n) => !names.has(n));
     // (after an upgrade, the new release's migrations aren't applied yet: serve applies them, so that is INFO; a recorded
     // migration this release doesn't know (a newer release's database, or a corrupt one) fails)
-    const known = new Set(want);
+    const known = await knownMigrations();
     const unknown = [...names].filter((n) => !known.has(n));
     say(unknown.length === 0, unknown.length ? `the database records migrations this release doesn't know (a newer release's, or a corrupt record): ${unknown.join(", ")}` : `every recorded migration is one this release knows`);
     if (missing.length) console.log(`INFO ${missing.length} migration(s) will be applied by serve: ${missing.join(", ")}`);

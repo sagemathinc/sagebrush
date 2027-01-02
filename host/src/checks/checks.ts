@@ -136,7 +136,7 @@ export function renderCheck(c: Check, r: CheckResult | undefined, indent = "  ",
   const command = c.kind === "file-exists" && show ? `file-exists ${show(c.path)}` : commandOf(c);
   if (!r) return `${indent}check \`${command}\`: not run yet`;
   const head = `${indent}check \`${r.command === commandOf(c) ? command : r.command}\` at ${utc(r.at)}: `;
-  if (r.status === "unavailable") return head + `unavailable: ${r.error}`;
+  if (r.status === "unavailable") return head + `unavailable: ${quote(r.error, 200)}`;
   if (r.status === "failed") return head + `FAILED: ${quote(r.error, 200)}`;
   const src = c.kind === "file-exists" ? "this computer's files" : "GitHub";
   const f = Object.entries(r.fields ?? {}).map(([k, v]) => `${k}=${quote(v, k === "title" ? 160 : 80)}`).join(" ");
@@ -167,7 +167,7 @@ export class Checker {
   private running = new Map<string, Promise<CheckResult>>();
   private active = 0;
   private waiting: (() => void)[] = [];
-  private auth: { gh: string; at: number; ok: boolean; why?: string } | null = null;
+  private auth: { gh: string; at: number; ok: boolean; why?: string; /** gh says it itself: nobody is signed in */ out?: true } | null = null;
   private authing: Promise<void> | null = null;
   private timeout: number;
   private maxBuffer: number;
@@ -265,13 +265,13 @@ export class Checker {
             const r = await this.exec(g, ["auth", "status"]), had = this.auth?.gh === g && this.auth.ok;
             // (no answer in time, or one that's no answer, says nothing about its sign-in: what was known stands, and
             //  it's asked again soon)
-            this.auth = r.why ? { gh: g, at: had ? this.now() - 10 * 60_000 + 15_000 : this.now(), ok: had, why: r.why } : { gh: g, at: this.now(), ok: r.code === 0 };
+            this.auth = r.why ? { gh: g, at: had ? this.now() - 10 * 60_000 + 15_000 : this.now(), ok: had, why: r.why } : { gh: g, at: this.now(), ok: r.code === 0, ...(r.code !== 0 && /not logged in/i.test(r.err + r.out) ? { out: true as const } : {}) };
           } finally { this.free(); this.authing = null; }
         })();
       }
       await this.authing;
     }
-    return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: this.auth.why ? `gh couldn't say if it's signed in: ${this.auth.why}` : "gh isn't signed in, or can't reach GitHub now" };
+    return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: this.auth.why ? `gh couldn't say if it's signed in: ${this.auth.why}` : this.auth.out ? "gh, GitHub's own program, isn't signed in on this computer: the person can sign it in with `gh auth login`" : "gh isn't signed in, or can't reach GitHub now" };
   }
   // (a freed slot is handed straight to the next waiter, so no new caller slips in between: never more than CONCURRENT)
   private async slot() { if (this.active >= CONCURRENT) { await new Promise<void>((r) => this.waiting.push(r)); return; } this.active++; }

@@ -194,7 +194,7 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
   const mute = said({ state: "silent", why: "the site can't be reached", since: t + 5, heard: t }), never = said({ state: "silent", why: "x", since: t });
   ok(!/FAULT/.test(mute) && /can't be reached/.test(mute) && day.test(mute) && /never heard/.test(never), "…no answer: since when", [mute, never]);
   const faults = [{ state: "silent", why: "x", fault: "token", heard: t }, { state: "silent", why: "x", fault: "answer", heard: t }, { state: "other" }, { state: "shut", why: "bad", since: t }, { state: "shut", why: "anew", since: t }].map(said);
-  ok(faults.every((f) => /^FAULT: /.test(f)) && faults.slice(0, 3).every((f) => /Remove a browser here too/.test(f)) && faults.slice(0, 2).every((f) => day.test(f)) && /refuses this computer's relay token.*\n.*browsers.* remove CODE\n.*SB_RELAY_TOKEN.*\n.*install/.test(faults[0]), "…and what's wrong is called a fault, with what to do", faults);
+  ok(faults.every((f) => /^FAULT: /.test(f)) && faults.slice(0, 3).every((f) => /Remove a browser here too/.test(f)) && faults.slice(0, 2).every((f) => day.test(f)) && /refuses this computer's relay token.*\n.*browsers.* remove CODE\n.*shows nothing of it.*\n.*install --relay-token/.test(faults[0]), "…and what's wrong is called a fault, with what to do", faults);
   ok(/^ {2}AAAA-BBBB-CCCC-EEEE {2}Edge.*\n {2}AAAA-BBBB-CCCC-DDDD {2}a browser without a name/.test(listText(l)), "the one used last comes first", listText(l));
 }
 done();

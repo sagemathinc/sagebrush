@@ -11,6 +11,7 @@ import * as age from "age-encryption";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { closeSync, fsyncSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { EARLIER } from "../migrate.ts";
 import { writeAll } from "../write-all.ts";
 
 export class BackupError extends Error {}
@@ -151,7 +152,7 @@ function sourceProblem(s: BackupSource): string | null {
   if (s.assets_n !== null && !(Number.isSafeInteger(s.assets_n) && s.assets_n >= 0)) return "assets_n";
   if (s.cloud !== null && !HEX40.test(s.cloud)) return "cloud";
   if (s.core !== null && !HEX40.test(s.core)) return "core";
-  if (!Array.isArray(s.migrations) || !s.migrations.every((m) => typeof m === "string" && MIGRATION.test(m))) return "migrations";
+  if (!Array.isArray(s.migrations) || !s.migrations.every((m) => typeof m === "string" && (MIGRATION.test(m) || EARLIER.includes(m)))) return "migrations";
   if (s.migrations.some((m, i) => i > 0 && s.migrations[i - 1] >= m)) return "migrations (unsorted or repeated)";
   return null;
 }

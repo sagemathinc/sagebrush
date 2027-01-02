@@ -319,8 +319,8 @@ try {
     const p = await pack(state, await E.sealEntry(lap.signer, E.nextBody(state, ctx, "remove", { remove: phone.id, epoch: ep.epoch }), lap.sign), lap, [{ kind: "device", id: lap.id }, { kind: "recovery", id: ctx.account }], ep.S, ep.n, ep.ring);
     // (the volumes' keys it brings, sealed for that epoch: all of it is stored, or nothing)
     const e = vol("e"), of = async (by, vid, n, o) => ({ vid, ...(await rowOf(by, vid, n, SEALED(12), o)) }), good = await of(lap, e, 1);
-    // (all but the count of entries checked, which goes up)
-    const now = async () => JSON.stringify([{ ...(await seam(A)), transitions: 0 }, await keys(e)]), was = await now(), chainOf = async () => (await call(s, A, "GET", "/api/sync/v1/e2e/chain?from=0")).entries.length, len = await chainOf();
+    // (all but the counts of entries checked and read again, which go up)
+    const now = async () => JSON.stringify([{ ...(await seam(A)), transitions: 0, replays: 0 }, await keys(e)]), was = await now(), chainOf = async () => (await call(s, A, "GET", "/api/sync/v1/e2e/chain?from=0")).entries.length, len = await chainOf();
     const bad = [
       ["for the epoch before", [await of(lap, e, 0)], 400],
       ["one key of a volume twice", [good, good], 400],
@@ -336,6 +336,8 @@ try {
       const r = await call(s, A, "POST", "/api/sync/v1/e2e/chain", { ...p.body, volume_keys });
       ok(r.status === want && await chainOf() === len && await now() === was, `a removal with volumes' keys, ${what}: refused, nothing is stored and nobody is removed (${r.status} ${r.error})`);
     }
+    const silent = await call(s, A, "POST", "/api/sync/v1/e2e/chain", p.body);
+    ok(silent.status === 409 && silent.error === "conflict" && silent.reason === "volume_keys" && await chainOf() === len && await now() === was, `a removal that doesn't say which volumes' keys it brings: refused, nothing is stored and nobody is removed (${silent.status} ${silent.error} ${silent.reason})`);
     state = await append({ ...p, body: { ...p.body, volume_keys: [good, await of(lap, vol("r"), 1)] } });
     const k = (await keys(e)).keys;
     ok(await chainOf() === len + 1 && k.length === 2 && k[1].recipient_id === "1" && k[1].sealed === good.sealed && k[1].sig === good.sig && k[1].signer === lap.id && k[1].seq === state.seq && k[1].generation === state.generation, "a removal brings a volume's key for the epoch it begins: stored with it, as a PUT's is");

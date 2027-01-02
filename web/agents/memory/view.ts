@@ -291,7 +291,7 @@ export function mountMemory(o: ViewOptions): View {
       return el("div", "mem-open", {}, head, box);
     }
     const before = wait === "confirm" ? ending(h, n) : null, checks = checksOf(n), hidden = [...written(n.description), ...written(n.body), ...written((n.triggers ?? []).join(" ")), ...checks.flatMap((c) => (c.kind === "file-exists" ? written(c.path) : []))].filter((x) => x.hidden).length;
-    const about = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${(wait && n.source?.conversation && o.agent(h.id, n.source.conversation)) || who(n)}${wait && h.id === EVERY && n.author.host ? ` on ${n.author.host}` : ""}`, when(n.updated), n.private ? "stays on that computer" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
+    const about = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${(wait && n.source?.conversation && o.agent(h.id, n.source.conversation)) || who(n)}${wait && h.id === EVERY && n.author.host ? ` on ${n.author.host}` : ""}`, when(n.updated), n.private ? "Not for other people" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
     const change = (label: string, what: { [k: string]: boolean | Ends["ends"] }, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note; warn?: string }) => { await memory.took(h.id, r.note); return done + also(r.warn); }, n); }, cls, { disabled: !h.on || busy.has(k) }); };
     const now = current(h, n), page = inPage(h, n);
     box.append(
@@ -417,7 +417,7 @@ export function mountMemory(o: ViewOptions): View {
     const url = URL.createObjectURL(new Blob([JSON.stringify({ format: "sagebrush-memory", version: 1, made: day.toISOString(), notes }, null, 1)], { type: "application/json" })), a = el("a", "", { href: url, download: name });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    said = `${notes.length.toLocaleString("en")} ${notes.length === 1 ? "note" : "notes"} in ${name}.${stay ? ` ${stay === 1 ? "One is" : `${stay} are`} marked to stay on ${stay === 1 ? "its" : "their"} computer: keep the file to yourself.` : ""}${missing}`;
+    said = `${notes.length.toLocaleString("en")} ${notes.length === 1 ? "note" : "notes"} in ${name}.${stay ? ` ${stay === 1 ? "One is" : `${stay} are`} marked “Not for other people”: keep the file to yourself.` : ""}${missing}`;
     draw();
   }
   /** Whether its notes are being read for the first time. */

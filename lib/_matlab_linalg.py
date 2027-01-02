@@ -261,7 +261,7 @@ def eig_(nargout, x, *args):
             raise _err("eig: the \"chol\" algorithm needs a symmetric A and a symmetric positive definite B; "
                        "Sagebrush does not fall back to another algorithm when it is asked for.")
         if L is not None:
-            Li = np.linalg.inv(L)
+            Li = np.linalg._inv_rounded(L)
             C = Li @ A @ Li.T
             w, Y = np.linalg.eigh((C + C.T) / 2)
             V = _m._scale2(Li.T @ Y, kb // 2)
@@ -274,7 +274,7 @@ def eig_(nargout, x, *args):
             if n and c * _EPS_D > 1e-8:
                 raise _err("eig: B is badly conditioned (cond(B)*eps > 1e-8, Sagebrush's limit for solving through "
                            "B \\ A), and the QZ algorithm it needs is not supported in Sagebrush.")
-            w, V = np.linalg._eig(np.linalg.solve(B, A) if n else A)
+            w, V = np.linalg._eig(np.linalg._solve_rounded(B, A) if n else A)
     if np.iscomplexobj(w) and not np.any(np.imag(w)):
         w = np.real(w)
         V = np.real(V)
@@ -304,7 +304,7 @@ def _left_vectors(A, B, w, balance=True):
     u' A = w(k) u' B (B the identity when None), from the eigenvectors of
     the transposed problem A.' z = mu B.' z (u = conj(z)), each matched to
     the nearest unused mu, of 2-norm 1"""
-    At = A.T if B is None else np.linalg.solve(B.T, A.T)
+    At = A.T if B is None else np.linalg._solve_rounded(B.T, A.T)
     mu, Z = np.linalg._eig(At, balance)
     mu, Z = np.asarray(mu), np.asarray(Z)
     used = [False] * len(mu)

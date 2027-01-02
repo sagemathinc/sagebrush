@@ -449,6 +449,9 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     // (going back to before a refusal chooses the subscription too: what the next turn runs on)
     const K = start({ dir: await of("nearly-back", true) }), x = K.chats.create("claude", "back"); await K.accounts.list();
     const turn = async (text) => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `b${n}`, text }); await until(() => finished(K.chats.get(x.id)) > n && !K.chats.isRunning(x.id)); };
+    // (helpers live in the program's own process: with one at work it isn't ended for a better subscription)
+    { const D = K.chats.claude, h = []; for (const t of ["hello", "helpers 2", "hello again", "helpers 0"]) { await turn(t); h.push(D.holds(x.id)); }
+      ok(D.running(x.id) && JSON.stringify(h) === "[false,true,true,false]", "helpers that still work in the background are work of its own, also after another turn; none left, or only what the program runs for itself: not", h); }
     const said = () => K.chats.get(x.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
     await turn("remember pear"); await turn("poison one"); used(K.accounts, "default", "five_hour", 0.91, 3); used(K.accounts, "b", "five_hour", 0.1, 3);
     const back = await K.chats.backTo(x.id, K.chats.list().find((c) => c.id === x.id).stopped.turn); await turn("hello");

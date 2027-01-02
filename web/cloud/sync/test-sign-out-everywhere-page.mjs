@@ -68,7 +68,7 @@ const server = createServer(async (req, res) => {
   if (!/^\/(api|auth)\//.test(u.pathname)) return res.writeHead(200, { "content-type": "text/html" }).end(html);
   const chunks = [];
   for await (const c of req) chunks.push(c);
-  if (lie.seal && u.pathname === "/api/sync/v1/e2e/chain" && req.method === "POST") { const { volume_keys: _, ...x } = JSON.parse(Buffer.concat(chunks)); chunks.splice(0, chunks.length, Buffer.from(J(x))); } // (a removal that doesn't bring them)
+  if (lie.seal && u.pathname === "/api/sync/v1/e2e/chain" && req.method === "POST") { const x = JSON.parse(Buffer.concat(chunks)); if (x.volume_keys) x.volume_keys = []; chunks.splice(0, chunks.length, Buffer.from(J(x))); } // (a removal that doesn't bring them)
   const isChain = u.pathname === "/api/sync/v1/e2e/chain", post = req.method === "POST";
   if (post && (isChain || u.pathname.startsWith("/auth/"))) log.push(u.pathname);
   // (no volumes with keys are listed, till this many changes of the chain were asked for)

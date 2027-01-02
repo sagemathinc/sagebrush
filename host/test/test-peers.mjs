@@ -214,6 +214,14 @@ let C = start("gamma");
   ok(new Set([A, B, C].map((H) => H.global.digest())).size === 1, "…and the three copies are the same");
 }
 
+// ---- their speeds, for the agents of each
+{
+  const one = { at: Date.now() - 1000, bytes: 1e9, ms: 1e5, limit: "line", usual: 10 << 20 };
+  B.drive.speeds = () => ({ down: one });
+  const t = (await A.tools.call("a".repeat(16), "computers", {})).text, of = (n) => t.split("\n- ").find((x) => x.startsWith(JSON.stringify(n))) ?? "";
+  ok(/this one\n {4}folder saved to the cloud: none\n {4}saving to the cloud: not measured yet/.test(of("alpha")) && /connected\n.*not measured yet\n {4}bringing back from it: usually 10 MB/.test(of("beta")) && /connected\n.*not measured yet/.test(of("gamma")), "an agent hears of all three computers, and of the speed that one of them measured", t);
+}
+
 // ================= what one may ask
 const asHost = (H, keys) => connectClient({ ...viaRelay(H), device: keys });
 const hello = (c) => c.hello({ kind: "host" });
@@ -227,7 +235,7 @@ const hello = (c) => c.hello({ kind: "host" });
   ok(h.result?.host.id === A.transport.keys.id && h.result.calls === 600 && ["deployment", "loopback", "direct"].every((k) => !(k in h.result)) && names.has("link.offer"), "a linked one's: let in, and told of no other way in", h);
   const open = [], asked = [...names].filter((n) => n !== "hello");
   for (const n of asked) { const a = await c.call(n, {}); if (!(a.error?.code === -32003 && /isn't for a host/.test(a.error.message))) open.push(n); }
-  const may = ["global.have", "global.hello", "global.take", "peer.agents", "peer.became", "peer.can", "peer.ended", "peer.message", "ping"];
+  const may = ["global.have", "global.hello", "global.take", "peer.agents", "peer.became", "peer.can", "peer.ended", "peer.message", "peer.speeds", "ping"];
   ok(asked.length > 60 && open.sort().join() === may.join(), `of ${asked.length} verbs it may call ${may.length}`, open);
   ok((await c.call("global.hello", { key: P.key })).error?.code === -32003, "…and may not say that a signing key is its");
   ok((await c.call("global.give", { records: [] })).error, "…nor give records");
@@ -472,6 +480,20 @@ for (const kind of ["note", "thread"]) {
   Y.stop();
 }
 
+// ---- a host that was away long has much to catch up on: what the person says meanwhile comes before the rest of it
+{
+  const old = (i) => ({ v: 2, kind: "note", of: `behindaa-${i.toString(16).padStart(8, "0")}`, after: [], n: 1, by: { host: "hostG", name: "G", conversation: "x" }, data: { kind: "fact", description: `o${i}`, body: "" } });
+  const all = new Map(Array.from({ length: 900 }, (_, i) => old(i)).map((r) => [idOf(r), r])), ids = [...all.keys()].sort(), word = await P.sign("host", "b".repeat(43), { id: "b".repeat(26), name: "back", linked: true });
+  const G = openGlobal({ dir: join(home, "behind"), macKey: new Uint8Array(32).fill(7), signers: () => [P.key] }), takes = [];
+  const Y = openCarry({ digest: G.digest, get: G.get, gone: G.gone, add: (l, from, ages) => G.addAll(l, from, ages), onChange: () => () => {} }, 60_000, () => {});
+  const met = Y.met({ id: "hostG", call: async (m, p) => {
+    if (m === "global.take") { takes.push(p.ids); if (takes.length === 2) { all.set(idOf(word), word); Y.news("hostG", [idOf(word)]); } }
+    return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids, more: false } : { records: p.ids.map((x) => all.get(x)).filter(Boolean), left: 0 } };
+  } });
+  await met; await Y.settled();
+  ok(takes[2]?.[0] === idOf(word) && takes.length === 5 && G.count() === 901, "behind by 900: the person's word of that moment is asked for next, once, and then the rest", [takes.map((l) => [l.length, l.indexOf(idOf(word))]), G.count()]);
+  Y.stop();
+}
 // ---- a limit keeps out some of what a host has: the rest comes all the same
 for (const last of [false, true]) {
   const at = (i, place) => ({ v: 2, kind: "note", of: `mixedaaa-${i.toString(16).padStart(8, "0")}`, after: [], n: 1, by: { host: place, name: place, conversation: "x" }, data: { kind: "fact", description: `m${i}`, body: "" } });

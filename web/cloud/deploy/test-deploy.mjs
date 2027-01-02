@@ -1,4 +1,4 @@
-// ci: web-sync.11 order=43
+// ci: web-sync.15 order=260
 // The automatic DEV deploy's offline parts: the S3 signer (AWS's published example), the engine publisher against
 // a fake bucket, the artifact's manifest, the DEV Worker-config check, the deploy gates and the log scan.
 //   node --test web/cloud/deploy/test-deploy.mjs
@@ -617,6 +617,14 @@ test("gates: a halt (rollback, failed restore, unknown) newer than the newest su
   assert.equal(go({ records: [{ ...seed, cloud: "f".repeat(40) }, halt, seed] }).action, "deploy");
   // (a halt record that is also for main itself: resume redeploys it)
   assert.equal(go({ records: [{ ...halt, cloud: M }, seed], event: "workflow_dispatch", resume: true }).action, "deploy");
+});
+test("gates: a revert that keeps every migration file is deployed with no file named; one without a file stops, whatever a person acknowledges", () => {
+  const TWO = { name: "0002_more.sql", sha256: "2".repeat(64) }, records = [{ ...seed, migrations_applied: [...MIG, TWO] }];
+  for (const event of ["schedule", "workflow_dispatch"]) assert.equal(go({ records, migrations: [...MIG, TWO], event }).action, "deploy");
+  for (const ack of [undefined, [], MIG, [...MIG, TWO], [TWO]]) { const r = go({ records, migrations: MIG, event: "workflow_dispatch", ack }); assert.equal(r.action, "stop"); assert.match(r.reason, /gone: 0002_more\.sql/); }
+  // (and with no file named the step never asks the database)
+  const yml = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8"), at = (x) => { const k = yml.indexOf(x); assert.ok(k > 0, x); return k; };
+  assert.ok(at('echo "no migrations named: D1 untouched"; exit 0; fi') < at('d1-migrate.mjs plan --mode dev'));
 });
 test("gates: migrations: a person's dispatch acknowledges exactly the new files; never a changed or removed one", () => {
   const NEW = { name: "web/cloud/share/migrations/0017_x.sql", sha256: "2".repeat(64) };

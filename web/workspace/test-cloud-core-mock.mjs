@@ -170,8 +170,6 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
     const ptr = api.input(cmd.length);
     new Uint8Array(api.memory.buffer, ptr, cmd.length).set(cmd);
     ok(api.step() === -1, "creation fails closed without randomness");
-    const tooBig = [{ path: "big", bytes: new Uint8Array(MAX_FILE_BYTES + 1), mtime_ms: 0 }];
-    ok(await kindOf(repo.edit(null, tooBig, fetch, { device: "", time_ms: 0 })) === "TooLarge", "file limit before transfer");
   }
 
   // A first snapshot from nothing

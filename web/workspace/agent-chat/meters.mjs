@@ -49,7 +49,8 @@ export class UseSum {
   list() { return [...this.all.values()].filter((x) => COUNTS.some((k) => x[k] > 0) || x.cost_usd > 0); }
 }
 
-/** The turn's record so far, as its event; null when nothing is known of it. `more`: duration_ms, and paid (usage.ts Paid). */
+/** The turn's record so far, as its event; null when nothing is known of it. `more`: duration_ms, paid (usage.ts Paid), and context:
+ *  how many tokens the conversation itself had after its last request ({tokens, model}), which its next turn reads again. */
 export function usageEvent(models, more = {}) {
   if (!models.length) return null;
   const usage = { input_tokens: 0, output_tokens: 0 };
@@ -79,6 +80,7 @@ export class ClaudeMeter {
     this.seen = new Map(); // a request's message id -> what it used, as last said; none of them in a result yet
     this.now = new Map(); // the message being streamed, by the subagent's call it's in ("": its own)
     this.done = false; // a request ended since the process started
+    this.context = null; // the conversation's size after its own last request (usageEvent)
     this.sum = new UseSum();
   }
   /** Its answer to get_usage: the session's totals at that moment. Too late once a request of ours has ended: those are in it. */
@@ -89,17 +91,18 @@ export class ClaudeMeter {
     const by = m.parent_tool_use_id ?? "";
     if (m.type === "stream_event") {
       const ev = m.event;
-      if (ev?.type === "message_start" && ev.message?.id) { this.now.set(by, String(ev.message.id)); this.saw(String(ev.message.id), ev.message.model, ev.message.usage); }
-      else if (ev?.type === "message_delta" && ev.usage) { this.saw(String(m.api_message_id ?? this.now.get(by) ?? ""), undefined, ev.usage); this.done = true; }
-    } else if (m.type === "assistant" && m.message?.usage) { this.saw(String(m.message.id ?? ""), m.message.model, m.message.usage); if (by) this.done = true; }
+      if (ev?.type === "message_start" && ev.message?.id) { this.now.set(by, String(ev.message.id)); this.saw(String(ev.message.id), ev.message.model, ev.message.usage, !by); }
+      else if (ev?.type === "message_delta" && ev.usage) { this.saw(String(m.api_message_id ?? this.now.get(by) ?? ""), undefined, ev.usage, !by); this.done = true; }
+    } else if (m.type === "assistant" && m.message?.usage) { this.saw(String(m.message.id ?? ""), m.message.model, m.message.usage, !by); if (by) this.done = true; }
   }
-  saw(id, model, usage) {
+  saw(id, model, usage, own = false) {
     if (!id || model === "<synthetic>" || !usage) return;
     const s = this.seen.get(id) ?? {};
     if (typeof model === "string" && model) s.model = model;
     // (a message's counts only grow as it's written, and one of its lines may say fewer of them than another)
     for (const [k, v] of Object.entries(tidy(fromApi(usage)))) s[k] = Math.max(s[k] ?? 0, v);
     this.seen.set(id, s);
+    if (own && promptOf(s)) this.context = { tokens: promptOf(s) + (s.output_tokens ?? 0), ...(s.model ? { model: s.model } : {}) };
   }
   /** A result: what the session used since the last one. `effort`: the thinking level of `model`, the one it runs on. */
   result(m, model, effort) {
@@ -154,7 +157,7 @@ const CODEX = { inputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0, 
  *  last request did (last); the same numbers come again, for a turn that was stopped, a compaction, a resumed thread, so
  *  only what the total grew by counts. A subagent's thread says its own, and is counted under its own model. */
 export class CodexMeter {
-  constructor() { this.sum = new UseSum(); this.threads = new Map(); this.models = new Map(); this.turns = new Set(); }
+  constructor() { this.sum = new UseSum(); this.threads = new Map(); this.models = new Map(); this.turns = new Set(); this.context = null; }
   /** Each note it sends. `main`: the conversation's thread; `model`, `effort`: what that runs on now. */
   note(m, main, model, effort) {
     const p = m.params ?? {}, th = String(p.threadId ?? main ?? "");
@@ -168,7 +171,9 @@ export class CodexMeter {
     if (m.method !== "thread/tokenUsage/updated" || !p.tokenUsage) return false;
     const read = (x) => Object.fromEntries(Object.keys(CODEX).map((k) => [k, num(x?.[k]) ?? 0]));
     // (a Codex that says no total: each request by itself)
-    const last = read(p.tokenUsage.last), was = this.threads.get(th), total = p.tokenUsage.total ? read(p.tokenUsage.total) : null;
+    const last = read(p.tokenUsage.last);
+    if (th === main && last.inputTokens) this.context = { tokens: last.inputTokens + last.outputTokens, ...(model ? { model } : {}) };
+    const was = this.threads.get(th), total = p.tokenUsage.total ? read(p.tokenUsage.total) : null;
     let d = last;
     if (total) {
       // (a thread's first word: its last request is this process's if a turn started here made it; what a resumed thread

@@ -17,8 +17,9 @@ import type { Gate } from "./limits.ts";
 import { deletionBegun } from "./deletion-begun.ts";
 
 export type OpKind = "reset" | "disable" | "password" | "demote" | "relink";
-/** Who asks: the host's control socket, or a signed-in admin's session (checked inside the lock's transaction) */
-export type Actor = { kind: "host" } | { kind: "web"; account: string; session: string } | { kind: "self"; account: string; session: string };
+/** Who asks: the host's control socket, or a signed-in admin's session (checked inside the lock's transaction).
+ * `password`: the admin typed their own with this request, and it was right */
+export type Actor = { kind: "host" } | { kind: "web"; account: string; session: string; password?: boolean } | { kind: "self"; account: string; session: string };
 interface PendingOp {
   op: OpKind;
   phase: "revoking";
@@ -46,6 +47,17 @@ function authorized(db: Database, a: Actor, target: string): boolean {
   if (a.kind === "self") return a.account === target;
   return !!db.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ? AND role = 'admin' AND status = 'active'").get(a.account);
 }
+export const CONFIRM = "Nothing was changed. Type your own password too.";
+export const OWN_RESET = "Your own password isn't reset here. Change it at /auth/password; if you've forgotten it, run `admin reset` on the server.";
+/** Throws OpRefused unless this actor may do this now, inside the acting transaction: the authority above, and a web admin
+ * only with their own password typed with the request.  An open browser alone changes no account, and no web admin resets
+ * their own.  The host's commands need neither. */
+export function mayChange(db: Database, a: Actor, target: string, op?: OpKind) {
+  if (!authorized(db, a, target)) throw new OpRefused("not allowed");
+  if (a.kind !== "web") return;
+  if (op === "reset" && a.account === target) throw new OpRefused(OWN_RESET);
+  if (a.password !== true) throw new OpRefused(CONFIRM);
+}
 
 /**
  * Step 1.  Throws OpRefused (nothing changed) if the actor isn't allowed, the account isn't in the expected status,
@@ -54,7 +66,7 @@ function authorized(db: Database, a: Actor, target: string): boolean {
  */
 export function lock(db: Database, account: string, op: OpKind, actor: Actor, verifier?: Verifier) {
   db.transaction(() => {
-    if (!authorized(db, actor, account)) throw new OpRefused("not allowed");
+    mayChange(db, actor, account, op);
     const x = byId(db, account);
     if (!x) throw new OpRefused("no such account");
     if (x.pending_op !== null) throw new OpRefused("another change to this account is in progress");
@@ -143,7 +155,7 @@ export async function change(db: Database, account: string, op: OpKind, actor: A
     const p = JSON.parse(x.pending_op) as PendingOp;
     if (p.op !== op) throw new OpRefused(`an unfinished ${p.op} of this account is pending: ask for the ${p.op} again to finish it first`);
     db.transaction(() => {
-      if (!authorized(db, actor, account)) throw new OpRefused("not allowed");
+      mayChange(db, actor, account, op);
     })();
   } else lock(db, account, op, actor);
   return await finish(db, account, revoke, gate);
@@ -192,7 +204,7 @@ export function reconcile(db: Database): { repaired: number; drift: string[] } {
 /** Plain changes (no session to end): enable a disabled account, promote to admin, set an account's limits */
 export function enable(db: Database, account: string, actor: Actor) {
   db.transaction(() => {
-    if (!authorized(db, actor, "")) throw new OpRefused("not allowed");
+    mayChange(db, actor, "");
     const x = byId(db, account);
     if (!x || x.status !== "disabled" || x.pending_op !== null) throw new OpRefused("this account isn't disabled");
     if (deletionBegun(db, account)) throw new OpRefused("this account is being deleted: it can't be enabled again");
@@ -203,7 +215,7 @@ export function enable(db: Database, account: string, actor: Actor) {
 }
 export function promote(db: Database, account: string, actor: Actor) {
   db.transaction(() => {
-    if (!authorized(db, actor, "")) throw new OpRefused("not allowed");
+    mayChange(db, actor, "");
     const x = byId(db, account);
     if (!x || x.status !== "active" || x.role === "admin") throw new OpRefused("this account can't be promoted");
     db.query("UPDATE selfhost_accounts SET role = 'admin', updated = ? WHERE account_id = ?").run(nowS(), account);
@@ -213,7 +225,7 @@ export function promote(db: Database, account: string, actor: Actor) {
 export function setLimit(db: Database, account: string, storage: number, maxFile: number, actor: Actor) {
   if (!Number.isSafeInteger(storage) || !Number.isSafeInteger(maxFile) || storage < 0 || maxFile < 0 || maxFile > storage) throw new OpRefused("limits: whole numbers of bytes, a file no larger than the storage");
   db.transaction(() => {
-    if (!authorized(db, actor, "")) throw new OpRefused("not allowed");
+    mayChange(db, actor, "");
     const x = byId(db, account);
     if (!x) throw new OpRefused("no such account");
     db.query("INSERT INTO account_limits (account_id, storage_bytes, max_file_bytes) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET storage_bytes = excluded.storage_bytes, max_file_bytes = excluded.max_file_bytes").run(account, storage, maxFile);

@@ -10,6 +10,9 @@
 //     marker, and counted: "3 unread, 1 high"; "N unread" and u go to unread high ones first), low (muted). A turn that
 //     waits for the person (an open permission prompt) is always high. No archive (William, Dec 20: "I basically use
 //     read/unread as my signal for what I need to read, and also star things I need to come back to");
+//     On a phone a row is its subject over the whole width, on up to two lines (a shorter one: what started it, or the
+//     reply, on the second), and a small line: who started it if it wasn't the agent, when, how long; the head is one
+//     row, with "⋯" for all but the unread ones;
 //   - an item opened: that turn in full, drawn by the page's own log (the same nodes as the continuous chat: tool rows,
 //     steers, artifacts, approval cards), with a bar above it: back to the list (Esc), the previous and next item
 //     (↑/↓ or k/j), Star, Mark unread. Opening marks it read; it stays read while it is shown (a tab in front);
@@ -52,6 +55,8 @@ export interface ReaderDeps {
 }
 
 const ROW = 56;
+/** A phone: a row there is the turn's subject over the whole width, on up to two lines, and under it when it was */
+const PHONE = "(max-width: 480px)";
 /** This browser's default view for a chat not set either way (localStorage; off unless the person turned it on). */
 export const TURNS_DEFAULT_KEY = "sagebrush-agents-turns-default";
 const turnsDefault = () => { try { return localStorage.getItem(TURNS_DEFAULT_KEY) === "1"; } catch { return false; } };
@@ -97,18 +102,18 @@ const CSS = `
   #reader-list[hidden], #reader-bar[hidden] { display: none !important; }
   body.task-shown #reader-list, body.task-shown #reader-bar { display: none !important; }
   #reader-list { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0 16px 8px; outline: none; }
-  #reader-list .rl-before { max-width: 860px; margin: 0 auto; padding: 8px 2px; font-size: 13px; color: var(--muted); }
+  #reader-list .rl-before { max-width: 1120px; margin: 0 auto; padding: 8px 2px; font-size: 13px; color: var(--muted); }
   #reader-list .rl-before[hidden] { display: none; }
   #reader-list .rl-before button { font: inherit; font-size: 12.5px; padding: 2px 10px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
   #reader-list .rl-before button:disabled { color: var(--muted); cursor: progress; }
-  #reader-list .rl-head { position: sticky; top: 0; z-index: 2; background: var(--bg); display: flex; align-items: center; gap: 8px; max-width: 860px; margin: 0 auto; padding: 10px 2px 8px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  #reader-list .rl-head { position: sticky; top: 0; z-index: 2; background: var(--bg); display: flex; align-items: center; gap: 8px; max-width: 1120px; margin: 0 auto; padding: 10px 2px 8px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
   #reader-list .rl-head .grow { flex: 1; }
   #reader-list .rl-head button { font: inherit; font-size: 12.5px; padding: 2px 10px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
   #reader-list .rl-head button:disabled { color: var(--muted); cursor: default; opacity: .7; }
   #reader-list .rl-head button.rl-unread:not(:disabled) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #reader-list .rl-head label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
-  #reader-list .rl-body { position: relative; max-width: 860px; margin: 0 auto; }
-  #reader-list .rl-row { position: absolute; left: 0; right: 0; height: ${ROW}px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-left: 3px solid transparent; }
+  #reader-list .rl-body { position: relative; max-width: 1120px; margin: 0 auto; }
+  #reader-list .rl-row { position: absolute; left: 0; right: 0; height: var(--rl-row, ${ROW}px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-left: 3px solid transparent; }
   #reader-list .rl-row:hover { background: light-dark(#f3f1ea, #262926); }
   #reader-list .rl-row.sel { background: light-dark(#ece9e0, #2a2d2b); }
   #reader-list:focus-visible .rl-row.sel { outline: 2px solid var(--accent2); outline-offset: -2px; }
@@ -141,7 +146,27 @@ const CSS = `
   #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: light-dark(#c9c5b8, #7d817e); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
   #reader-list .rl-star.on { color: light-dark(#d19a00, #a47800); }
   #reader-list .rl-star:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); }
-  #reader-list .rl-none { max-width: 860px; margin: 40px auto; text-align: center; color: var(--muted); font-size: 14px; }
+  #reader-list .rl-none { max-width: 1120px; margin: 40px auto; text-align: center; color: var(--muted); font-size: 14px; }
+  #reader-list .rl-rest { display: contents; } #reader-list .rl-menu { display: none; }
+  @media ${PHONE} {
+    #reader-list { padding: 0 0 8px; }
+    #reader-list .rl-head { flex-wrap: nowrap; padding: 2px 4px 2px 12px; }
+    #reader-list .rl-head .rl-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    #reader-list .rl-head button { flex: none; min-height: 36px; font-size: 13px; } #reader-list .rl-head .rl-unread { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #reader-list .rl-head .rl-menu { display: block; min-width: 44px; min-height: 44px; border-color: transparent; background: none; font-weight: 600; }
+    #reader-list .rl-head .rl-rest { display: none; position: absolute; top: 100%; right: 4px; max-width: calc(100% - 8px); box-sizing: border-box; flex-direction: column; align-items: stretch; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 4px 18px #0003; }
+    #reader-list .rl-head.open .rl-rest { display: flex; }
+    #reader-list .rl-head .rl-rest > * { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 0; background: none; font-size: 15px; color: var(--ink); text-align: left; white-space: normal; }
+    #reader-list .rl-before { padding-inline: 12px; }
+    #reader-list .rl-row { display: block; padding: 7px 12px 0 9px; }
+    #reader-list .rl-text { height: calc(100% - var(--rl-foot)); overflow: hidden; }
+    #reader-list .rl-row .rl-start { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--rl-lines, 2); overflow-wrap: anywhere; font-size: 15px; line-height: 1.34; }
+    #reader-list .rl-row .rl-reply { display: block; font-size: 13.5px; line-height: 1.34; white-space: nowrap; }
+    #reader-list .rl-row .rl-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+    #reader-list .rl-foot { display: flex; align-items: center; gap: 6px; height: var(--rl-foot); box-sizing: border-box; padding-right: 40px; overflow: hidden; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+    #reader-list .rl-row .rl-time { overflow: hidden; text-overflow: ellipsis; }
+    #reader-list .rl-row .rl-star { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; padding: 10px 0 0; font-size: 18px; }
+  }
   #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: nowrap; container: sb-rbar / inline-size; font-variant-numeric: tabular-nums; }
   /* (one line, whatever is in it: the words of its buttons go first, then "low", then the buttons the list has too) */
   #reader-bar > * { flex: none; } #reader-bar .rb-pos { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } #reader-bar .rb-state { flex: 0 1000 auto; min-width: 0; overflow: hidden; }
@@ -195,12 +220,17 @@ export function mountReader(d: ReaderDeps) {
   const list = el("div", { id: "reader-list", hidden: true, tabIndex: 0 });
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Turns");
-  list.innerHTML = `<div class="rl-head"><span class="rl-count"></span><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></div><div class="rl-before" hidden><span role="status"></span> <button type="button" class="rl-more">Load more</button> <button type="button" class="rl-all">Load all</button></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
+  list.innerHTML = `<div class="rl-head"><span class="rl-count"></span><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><span class="rl-rest"><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></span><button type="button" class="rl-menu" aria-label="More" aria-expanded="false">⋯</button></div><div class="rl-before" hidden><span role="status"></span> <button type="button" class="rl-more">Load more</button> <button type="button" class="rl-all">Load all</button></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
   log.after(list);
   // (over the composer, where the button to the chat's end is, which goes to the same turn: one of the two)
   const go = el("button", { type: "button", id: "turn-go", hidden: true });
   document.getElementById("to-end")?.before(go);
-  const body = list.querySelector<HTMLElement>(".rl-body")!;
+  const body = list.querySelector<HTMLElement>(".rl-body")!, head = list.querySelector<HTMLElement>(".rl-head")!, menuB = list.querySelector<HTMLButtonElement>(".rl-menu")!;
+  const phone = matchMedia(PHONE);
+  /** how high a row is: on a phone as its text makes it, which the person may have set larger */
+  let rowH = ROW;
+  /** the list stands at its newest row: it stays there as the keyboard comes and goes */
+  let ends = false;
 
   // (this tab's: the item open in each chat, the row selected in each list, whether only high ones are shown)
   const opened = new Map<string, string>();
@@ -390,7 +420,7 @@ export function mountReader(d: ReaderDeps) {
 
   function drawList(t: Thread, vis: ReaderItem[], st: ReaderState, unread: ReaderItem[], high: number) {
     const first = listOf !== t.id;
-    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < ROW;
+    const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < rowH;
     if (first) { listOf = t.id; rowsSig = ""; listScroll = selected.has(t.id) ? "sel" : "end"; }
     const more = d.before?.(t) ?? null, bf = list.querySelector<HTMLElement>(".rl-before")!;
     bf.hidden = !more;
@@ -407,12 +437,41 @@ export function mountReader(d: ReaderDeps) {
     (list.querySelector(".rl-allread") as HTMLButtonElement).disabled = !unread.length;
     (list.querySelector(".rl-hi") as HTMLInputElement).checked = highOnly;
     (list.querySelector(".rl-dflt") as HTMLInputElement).checked = turnsDefault();
+    menuB.textContent = highOnly ? "High ⋯" : "⋯";
+    menuB.setAttribute("aria-label", highOnly ? "More (High only is on)" : "More");
     (list.querySelector(".rl-none") as HTMLElement).hidden = vis.length > 0;
-    const h = vis.length * ROW;
+    const was = rowH, at = (list.scrollTop - rowsTop()) / was;
+    rowH = measured();
+    list.style.setProperty("--rl-row", `${rowH}px`);
+    const h = vis.length * rowH;
     if (body.style.height !== `${h}px`) body.style.height = `${h}px`;
-    if (listScroll === "end" || (!first && atEnd && !listScroll)) { list.scrollTop = list.scrollHeight; listScroll = null; }
+    // (the window turned, or made narrow: the row that was at the top stays there)
+    if (rowH !== was && !first && at > 0) list.scrollTop = rowsTop() + at * rowH;
+    const toEnd = listScroll === "end" || (!first && atEnd && !listScroll);
+    if (toEnd) { list.scrollTop = list.scrollHeight; listScroll = null; }
     else if (listScroll === "sel") { const k = vis.findIndex((it) => it.id === selected.get(t.id)); listScroll = null; if (k >= 0) scrollRow(k); else list.scrollTop = list.scrollHeight; }
+    if (list.clientHeight || toEnd) ends = toEnd || nearEnd();
     rows(t, vis, st);
+  }
+  const nearEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < rowH / 2;
+  /** A phone's row: nothing stands before the subject, and the star's room is beside the small line alone. */
+  const phoneRow = (o: { title: string; second: string; unread: boolean; foot: string; star: string }) =>
+    `<div class="rl-text"><div class="rl-start">${o.unread ? `<span class="rl-dot" role="img" aria-label="unread"></span>` : ""}${o.title}</div><div class="rl-reply">${o.second}</div></div><div class="rl-foot">${o.foot}</div>${o.star}`;
+  function measured(): number {
+    if (!phone.matches) return ROW;
+    const row = el("div", { className: "rl-row unread" });
+    row.style.cssText = "height: auto; visibility: hidden; --rl-foot: auto";
+    row.innerHTML = phoneRow({ title: "x<br>x", second: "", unread: true, foot: `<span class="rl-chip high">high</span><span class="rl-time">x</span>`, star: "" });
+    list.append(row);
+    const foot = Math.max(30, (row.querySelector(".rl-foot") as HTMLElement).offsetHeight + 4), two = (row.querySelector(".rl-start") as HTMLElement).getBoundingClientRect().height;
+    row.remove();
+    // (not drawn just now, behind something else: as it was)
+    if (!two) return rowH;
+    // (large type: a third line, for about as many words)
+    const lines = two > 48 ? 3 : 2;
+    list.style.setProperty("--rl-lines", String(lines));
+    list.style.setProperty("--rl-foot", `${foot}px`);
+    return Math.ceil(7 + (two / 2) * lines + foot + 1);
   }
   /** the chats whose earlier turns are on their way */
   const loading = new Set<string>();
@@ -428,7 +487,7 @@ export function mountReader(d: ReaderDeps) {
   const rowsTop = () => body.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop;
   function scrollRow(k: number) {
     const head = (list.querySelector(".rl-head") as HTMLElement).offsetHeight;
-    const top = rowsTop() + k * ROW, bot = top + ROW;
+    const top = rowsTop() + k * rowH, bot = top + rowH;
     if (top - head < list.scrollTop) list.scrollTop = top - head - 4;
     else if (bot > list.scrollTop + list.clientHeight) list.scrollTop = bot - list.clientHeight + 4;
   }
@@ -436,7 +495,7 @@ export function mountReader(d: ReaderDeps) {
    *  escaped; the classes are from fixed sets. */
   function rows(t: Thread, vis: ReaderItem[], st: ReaderState) {
     const top = Math.max(0, list.scrollTop - rowsTop());
-    const a = Math.max(0, Math.floor(top / ROW) - OVERSCAN), b = Math.min(vis.length, Math.ceil((top + (list.clientHeight || 800)) / ROW) + OVERSCAN);
+    const a = Math.max(0, Math.floor(top / rowH) - OVERSCAN), b = Math.min(vis.length, Math.ceil((top + (list.clientHeight || 800)) / rowH) + OVERSCAN);
     const sel = selected.get(t.id);
     const now = Date.now();
     const html: string[] = [];
@@ -450,13 +509,22 @@ export function mountReader(d: ReaderDeps) {
       // (the agent's subject: the row's title, what started it under it, or the error it ended with, having said nothing;
       //  without one, what started it, and the reply)
       const title = subject || startT, second = subject && (itemState(it) !== "error" || replyLine(it)) ? startT : reply;
-      html.push(`<div class="rl-row${read ? "" : " unread"}${it.id === sel ? " sel" : ""}${needs ? " needs" : ""} ${pri}" role="option" aria-selected="${it.id === sel}" data-k="${k}" data-id="${esc(it.id)}" style="top:${k * ROW}px">` +
+      const row = `<div class="rl-row${read ? "" : " unread"}${it.id === sel ? " sel" : ""}${needs ? " needs" : ""} ${pri}" role="option" aria-selected="${it.id === sel}" data-k="${k}" data-id="${esc(it.id)}" style="top:${k * rowH}px">`;
+      const starB = `<button type="button" class="rl-star${star ? " on" : ""}" tabindex="-1" aria-pressed="${star}" title="${star ? "Unstar" : "Star"} (s)">${star ? "★" : "☆"}</button>`;
+      if (phone.matches) {
+        // (who started it only where it wasn't the agent; the tokens are in the turn itself)
+        const asked = startLine(it), name = subject || asked || reply, under = subject ? (itemState(it) !== "error" || replyLine(it) ? asked : "") || reply : reply;
+        const at = [o === "agent" ? "" : originLabel(it), when(it.time), it.turns.length ? dur(ms) : ""].filter(Boolean).join(" · ");
+        html.push(row + phoneRow({ title: esc(name), second: under === name ? "" : esc(under), unread: !read, foot: `${chip(it)}<span class="rl-time" title="${esc(it.time ? new Date(it.time).toLocaleString() : "")}">${esc(at)}</span>`, star: starB }) + `</div>`);
+        continue;
+      }
+      html.push(row +
         `<span class="rl-num" style="min-width:${String(vis.length).length}ch">${k + 1}</span>` +
         `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
         `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +
         `<div class="rl-l2">${chip(it)}<span class="rl-reply">${esc(second)}</span></div></div>` +
         `<div class="rl-meta"><span class="rl-time" title="${esc(it.time ? new Date(it.time).toLocaleString() : "")}">${esc(when(it.time))}</span><span class="rl-stats">${esc(stats)}</span></div>` +
-        `<button type="button" class="rl-star${star ? " on" : ""}" tabindex="-1" aria-pressed="${star}" title="${star ? "Unstar" : "Star"} (s)">${star ? "★" : "☆"}</button></div>`);
+        starB + `</div>`);
     }
     const sig = `${a}:${b}:${html.join("")}`;
     if (sig === rowsSig) return;
@@ -469,6 +537,7 @@ export function mountReader(d: ReaderDeps) {
   /** An item opened, its log scrolled to its top or end (`how` null: left where it is, for the caller to scroll). */
   function openItem(it: ReaderItem | undefined, how: "top" | "end" | number | null = "top", focus = true) {
     if (!it || !cur) return;
+    menu(false);
     camefrom.delete(cur.t.id);
     opened.set(cur.t.id, it.id);
     selected.set(cur.t.id, it.id);
@@ -580,8 +649,19 @@ export function mountReader(d: ReaderDeps) {
   list.querySelector<HTMLInputElement>(".rl-dflt")!.onchange = (e) => {
     try { if ((e.target as HTMLInputElement).checked) localStorage.setItem(TURNS_DEFAULT_KEY, "1"); else localStorage.removeItem(TURNS_DEFAULT_KEY); } catch {}
   };
+  // (a phone's menu in the list's head, with what stands beside the unread ones on a computer)
+  const menu = (on: boolean) => { head.classList.toggle("open", on); menuB.setAttribute("aria-expanded", String(on)); };
+  menuB.onclick = () => menu(!head.classList.contains("open"));
+  // (a press beside it shuts it, and opens no turn)
+  let shuts = false;
+  document.addEventListener("pointerdown", (e) => { shuts = head.classList.contains("open") && !(e.target as Element).closest?.(".rl-rest, .rl-menu"); if (shuts) menu(false); }, true);
+  head.addEventListener("click", (e) => { if ((e.target as Element).closest(".rl-allread")) menu(false); });
+  head.addEventListener("change", () => menu(false));
+  head.addEventListener("keydown", (e) => { if (e.key === "Escape" && head.classList.contains("open")) { e.preventDefault(); e.stopPropagation(); menu(false); menuB.focus(); } });
+  phone.addEventListener("change", () => { menu(false); if (cur && !cur.open) redraw(); });
   list.querySelector<HTMLButtonElement>(".rl-showall")!.onclick = () => { highOnly = false; listOf = ""; redraw(); };
   body.addEventListener("click", (e) => {
+    if (shuts) { shuts = false; return; }
     const row = (e.target as Element).closest<HTMLElement>(".rl-row");
     if (!row || !cur) return;
     const it = cur.vis[Number(row.dataset.k)];
@@ -590,7 +670,15 @@ export function mountReader(d: ReaderDeps) {
     openItem(it);
   });
   let scrollFrame = 0;
+  // (on a phone: the keyboard, or the list come into sight after it was drawn behind something else)
+  new ResizeObserver(() => {
+    if (!cur || cur.open || !phone.matches || !list.clientHeight) return;
+    const end = ends;
+    if (measured() !== rowH) redraw();
+    if (end) list.scrollTop = list.scrollHeight;
+  }).observe(list);
   list.addEventListener("scroll", () => {
+    ends = nearEnd();
     if (scrollFrame) return;
     scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (cur && !cur.open) rows(cur.t, cur.vis, stateOf(cur.t)); });
   }, { passive: true });

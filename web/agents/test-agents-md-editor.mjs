@@ -32,10 +32,12 @@ const CTRL = 2, SHIFT = 8;
 const fetched = (P) => P.ev(`performance.getEntriesByType("resource").some((r) => r.name.includes("md-editor.js"))`);
 const shown = (P) => P.ev(`!!document.querySelector("#editor .me")`);
 const store = (P, what) => P.ev(`(async () => { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return (${what})(r); })()`);
-const chat = (P) => store(P, "(r) => r.current");
+// (the chat this tab shows: the stored list names the one of whichever tab wrote it last)
+const OWN = `sessionStorage.getItem("sagebrush-agents-current-v1")`;
+const chat = (P) => store(P, `() => ${OWN}`);
 const draft = async (P, id) => { await sleep(450); return P.ev(`JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")[${JS(id)}] ?? ""`); };
 const fresh = async (P) => { await until(P, `!!document.querySelector("#editor .mb-block, #editor textarea, #editor .me-c")`); await P.ev(`(document.querySelector("#new").click(), true)`); await sleep(400); await until(P, `(document.querySelector("#editor textarea, #editor .me-c")?.focus(), document.querySelector("#editor").contains(document.activeElement))`, 3000); return chat(P); };
-const sent = (P) => store(P, `(r) => (r.threads.find((t) => t.id === r.current)?.entries ?? []).filter((e) => e.kind === "user").map((e) => e.text)`);
+const sent = (P) => store(P, `(r) => (r.threads.find((t) => t.id === ${OWN})?.entries ?? []).filter((e) => e.kind === "user").map((e) => e.text)`);
 /** A picture of w × h pixels, as a PNG file's bytes. */
 const png = (w, h) => {
   const crc = (u) => { let c = ~0; for (const b of u) { c ^= b; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; };
