@@ -175,7 +175,7 @@ ok(seen.every((q) => new URL(q.url).origin === filesOrigin), "…and sees its ow
     ["sign-in (POST /auth/login)", () => post("/auth/login", { email: ADMIN, password: APW }, "", filesOrigin)],
     ["a password change (POST /auth/password)", () => post("/auth/password", { current: APW, password: "x".repeat(20), confirm: "x".repeat(20) }, admin, filesOrigin)],
     ["a forced change (POST /auth/change-password)", () => post("/auth/change-password", { password: "x".repeat(20), confirm: "x".repeat(20) }, admin, filesOrigin)],
-    ["the admin page (POST /site-admin/accounts)", () => post("/site-admin/accounts", { email: "made@example.org", action: "create" }, admin, filesOrigin)],
+    ["the admin page (POST /site-admin/accounts)", () => post("/site-admin/accounts", { password: APW, email: "made@example.org", action: "create" }, admin, filesOrigin)],
     ["sign-out (POST /auth/logout)", () => post("/auth/logout", {}, admin, filesOrigin)],
     ["sharing (POST /api/share/v1/collections)", () => json("/api/share/v1/collections", { title: "x" })],
     ["sharing (DELETE /api/share/v1/collections/x)", () => fetch(at("/api/share/v1/collections/x"), { method: "DELETE", headers: { origin: filesOrigin, cookie: admin } })],
@@ -202,7 +202,7 @@ ok(seen.every((q) => new URL(q.url).origin === filesOrigin), "…and sees its ow
 
 // ---- a sign-out with both cookies: through the site's entry exactly once; socket revoked; both cookies cleared
 {
-  r = await post("/site-admin/accounts", { email: "both@example.org", action: "create" }, admin);
+  r = await post("/site-admin/accounts", { password: APW, email: "both@example.org", action: "create" }, admin);
   const o1 = await otpIn(r);
   r = await post("/auth/login", { email: "both@example.org", password: o1! });
   const p1 = cookieOf(r, "__Host-sb_pending")!;
@@ -214,7 +214,7 @@ ok(seen.every((q) => new URL(q.url).origin === filesOrigin), "…and sees its ow
   const closed = new Promise<number>((res) => ws.addEventListener("close", (e) => res((e as CloseEvent).code)));
   await new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
   ok(en.status === 200 && ws.readyState === 1, "an account with a session and an open sync socket");
-  r = await post("/site-admin/accounts", { email: "both2@example.org", action: "create" }, admin);
+  r = await post("/site-admin/accounts", { password: APW, email: "both2@example.org", action: "create" }, admin);
   const o2 = await otpIn(r);
   const p2 = cookieOf(await post("/auth/login", { email: "both2@example.org", password: o2! }), "__Host-sb_pending")!;
   const calls = s.counters.siteEntry;
