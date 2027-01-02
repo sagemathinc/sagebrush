@@ -149,10 +149,11 @@ function asDrawnNow(b: Element, draw: () => void): HTMLButtonElement | null {
   return now.length === was.length ? now[was.indexOf(b as HTMLButtonElement)] ?? null : null;
 }
 /** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
- *  what the last line says, on that. */
+ *  what the last line says, on that; on what opens a long code block, on that block's. */
 function replaceTurn(was: HTMLElement, node: HTMLElement) {
-  const at = document.activeElement, one = was.contains(at) ? ["[data-now]", "[data-stop-turn]"].find((s) => at!.matches(s)) : undefined, k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
+  const at = document.activeElement, one = was.contains(at) ? ["[data-now]", "[data-stop-turn]"].find((s) => at!.matches(s)) : undefined, k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined, fold = at?.matches(".code-more") && was.contains(at) ? (at as HTMLElement).dataset.fold : undefined;
   was.replaceWith(node);
+  if (fold !== undefined) [...node.querySelectorAll<HTMLElement>(".code-more")].find((b) => b.dataset.fold === fold)?.focus({ preventScroll: true });
   if (one) node.querySelector<HTMLElement>(one)?.focus({ preventScroll: true });
   if (k === undefined || !uiNext()) return;
   const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
