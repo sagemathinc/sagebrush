@@ -441,6 +441,10 @@
    "class": "NOT-SOURCE",
    "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
   },
+  "workspace/e2e/device-keys.ts|1|const tx = (await open()).transaction(store, \"readwrite\"), s = tx.objectStore(store), still = is((await req(s.get(key))) as Row);": {
+   "class": "NOT-SOURCE",
+   "why": "this browser's own keys for the account, in a database of their own: no source store"
+  },
   "workspace/contents.ts|1|const done = await inTx(ws.ws, withSync(\"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "place: files of My files listed without their contents: none here to have a version of (install notes the token when they come)"
