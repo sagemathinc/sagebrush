@@ -1,0 +1,270 @@
+[
+  {
+    "name": "RemoveRowColumn",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "Delete row i and column j, counting from one.",
+    "examples": [
+      {
+        "code": "RemoveRowColumn(Matrix(2,2,[2,7,4,8]),1,2);",
+        "expected": "[4]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty matrices over the integers, rationals or finite fields only.",
+      "The result must also be nonempty."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "DiagonalJoin",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "Place A and B on the block diagonal and fill both other blocks with zeros.",
+    "examples": [
+      {
+        "code": "DiagonalJoin(Matrix(1,1,[3]),Matrix(1,1,[8]));",
+        "expected": "[3 0]\n[0 8]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty matrices over the integers, rationals or finite fields only.",
+      "Both blocks must have the same base ring."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Rows",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "Return the rows of A as vectors.",
+    "examples": [
+      {
+        "code": "v := Rows(Matrix(2,2,[2,7,4,8])); v[2];",
+        "expected": "(4 8)\n"
+      }
+    ],
+    "differs": [
+      "Nonempty matrices over the integers, rationals or finite fields only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Diagonal",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "List the diagonal entries of a square matrix.",
+    "examples": [
+      {
+        "code": "Diagonal(Matrix(2,2,[2,7,4,8]));",
+        "expected": "[ 2, 8 ]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty matrices over the integers, rationals or finite fields only.",
+      "Only square matrices."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ElementToSequence",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "List the entries of A in row order.",
+    "examples": [
+      {
+        "code": "ElementToSequence(Matrix(2,2,[2,7,4,8]));",
+        "expected": "[ 2, 7, 4, 8 ]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty matrices over the integers, rationals or finite fields only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ReverseRows",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "Reverse the order of the rows of A.",
+    "examples": [
+      {
+        "code": "ReverseRows(Matrix(2,2,[2,7,4,8]));",
+        "expected": "[4 8]\n[2 7]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty matrices over the integers, rationals or finite fields only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RowSequence",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "Return a sequence of entry sequences, one per row.",
+    "examples": [
+      {
+        "code": "s := RowSequence(Matrix(2,2,[2,7,4,8])); s[1];",
+        "expected": "[ 2, 7 ]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty matrices over the integers, rationals or finite fields only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Row",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i)",
+    "summary": "Row(A,i) rejects a matrix and an integer. Use A[i] for a row vector.",
+    "examples": [
+      {
+        "code": "A := Matrix(2,2,[2,7,4,8]); try Row(A,1); catch e print A[1]; end try;",
+        "expected": "(2 7)\n"
+      }
+    ],
+    "differs": [
+      "Only the matrix and integer type error is covered."
+    ],
+    "status": "stub-error",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RowSubmatrix",
+    "kind": "function",
+    "signature": "(<Mtrx> A, i [, n]) -> Mtrx",
+    "summary": "Take the first i rows, n rows starting at i, or the rows in a list of indices.",
+    "examples": [
+      {
+        "code": "RowSubmatrix(Matrix(3,2,[6,4,7,5,3,8]),[2,1]);",
+        "expected": "[7 5]\n[6 4]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty input matrices over the integers, rationals or finite fields only.",
+      "Use a nonempty list of distinct valid row numbers."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ColumnSubmatrix",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> j [, n]) -> Mtrx",
+    "summary": "Take the first j columns, or take n columns beginning at j.",
+    "examples": [
+      {
+        "code": "ColumnSubmatrix(Matrix(3,2,[6,4,7,5,3,8]),2,1);",
+        "expected": "[4]\n[5]\n[8]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty input matrices over the integers, rationals or finite fields only.",
+      "Only contiguous columns."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ExtractBlock",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j, <RngIntElt> m, <RngIntElt> n) -> Mtrx",
+    "summary": "Take m rows and n columns beginning at entry (i,j), counting from one.",
+    "examples": [
+      {
+        "code": "ExtractBlock(Matrix(3,2,[6,4,7,5,3,8]),2,2,2,1);",
+        "expected": "[5]\n[8]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty input matrices over the integers, rationals or finite fields only.",
+      "Only an explicit starting position and dimensions."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "KroneckerProduct",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "Replace each entry of A by that entry times the matrix B.",
+    "examples": [
+      {
+        "code": "KroneckerProduct(Matrix(1,2,[2,3]),Matrix(2,1,[4,5]));",
+        "expected": "[ 8 12]\n[10 15]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty input matrices over the integers, rationals or finite fields only.",
+      "Two matrices with the same base ring only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "TensorProduct",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "Replace each entry of A by that entry times the matrix B.",
+    "examples": [
+      {
+        "code": "TensorProduct(Matrix(1,2,[2,3]),Matrix(2,1,[4,5]));",
+        "expected": "[ 8 12]\n[10 15]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty input matrices over the integers, rationals or finite fields only.",
+      "Two matrices with the same base ring only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  }
+]

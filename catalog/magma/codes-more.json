@@ -1,0 +1,162 @@
+[
+  {
+    "name": "LinearCode",
+    "kind": "function",
+    "signature": "(<Mtrx> G) -> Code",
+    "summary": "The code spanned by the rows of a finite field matrix. Sagebrush displays its own description.",
+    "examples": [
+      {
+        "code": "Dimension(LinearCode(Matrix(GF(5),2,3,[1,0,2,3,0,1])));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Use a nonempty matrix over a finite field. The display is Sagebrush’s own. Comparisons with Hamming codes that depend on coordinate choices are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  },
+  {
+    "name": "Dual",
+    "kind": "function",
+    "signature": "(<Code> C) -> Code",
+    "summary": "The orthogonal complement of a linear code. Sagebrush displays its own description.",
+    "examples": [
+      {
+        "code": "Dimension(Dual(HammingCode(GF(2),3)));",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "Only linear codes over finite fields. The display is Sagebrush’s own."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  },
+  {
+    "name": "Length",
+    "kind": "function",
+    "signature": "(<Code> C) -> RngIntElt",
+    "summary": "The number of coordinates in each word of a linear code.",
+    "examples": [
+      {
+        "code": "Length(HammingCode(GF(3),2));",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Only linear codes over finite fields."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  },
+  {
+    "name": "MinimumDistance",
+    "kind": "function",
+    "signature": "(<Code> C) -> RngIntElt",
+    "summary": "The least Hamming distance between distinct words of a nonzero linear code.",
+    "examples": [
+      {
+        "code": "MinimumDistance(HammingCode(GF(2),3));",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "Only nonzero linear codes over finite fields. General codes may require enumeration of all words."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  },
+  {
+    "name": "MinimumWeight",
+    "kind": "function",
+    "signature": "(<Code> C) -> RngIntElt",
+    "summary": "The least weight of a nonzero word of a linear code.",
+    "examples": [
+      {
+        "code": "MinimumWeight(LinearCode(Matrix(GF(3),1,4,[1,2,0,1])));",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "Only nonzero linear codes over finite fields. General codes may require enumeration of all words."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  },
+  {
+    "name": "IsSelfDual",
+    "kind": "function",
+    "signature": "(<Code> C) -> BoolElt",
+    "summary": "Whether the code equals its orthogonal complement.",
+    "examples": [
+      {
+        "code": "IsSelfDual(LinearCode(Matrix(GF(2),1,2,[1,1])));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only linear codes over finite fields."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  },
+  {
+    "name": "IsSelfOrthogonal",
+    "kind": "function",
+    "signature": "(<Code> C) -> BoolElt",
+    "summary": "Whether every pair of codewords has zero dot product.",
+    "examples": [
+      {
+        "code": "IsSelfOrthogonal(LinearCode(Matrix(GF(3),1,4,[1,1,1,0])));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "For Hamming codes and their duals over fields larger than GF(3), cases that may depend on coordinate scaling are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  },
+  {
+    "name": "IsMDS",
+    "kind": "function",
+    "signature": "(<Code> C) -> BoolElt",
+    "summary": "Whether a nonzero linear code attains the Singleton bound.",
+    "examples": [
+      {
+        "code": "IsMDS(HammingCode(GF(2),3));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only nonzero linear codes over finite fields. General codes may require enumeration of all words."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  }
+]

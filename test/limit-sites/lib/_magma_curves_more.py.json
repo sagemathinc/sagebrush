@@ -1,0 +1,10 @@
+{
+ "lib/_magma_curves_more.py :: AnalyticRank :: except (ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ },
+ "lib/_magma_curves_more.py :: RootNumber :: except (ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility"
+ }
+}

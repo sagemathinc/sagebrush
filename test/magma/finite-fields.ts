@@ -725,3 +725,13 @@ r, L := RootsInSplittingField(s^2 + s + z); #r; IsSubfield(K, L);
   ]);
   assert.equal(values, "0\nx + 2\nt + 1\nw\nb\n[ <1, 1>, <w, 2> ]\ntrue\nfalse\n2\ntrue\n");
 });
+
+test("an element of Integers(m) goes into a finite field of characteristic p where p divides m (Magma 2.18-5)", () => {
+  const src = `a := Integers(105)!27; GF(5)!a, GF(7)!a, GF(25)!a; Parent(GF(25)!a);
+GF(5)!(Integers(5)!2), GF(2)!(Integers(6)!5);
+GF(11)!a;
+`;
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.match(r.stdout, /^2 6 2\nFinite field of size 5\^2\n2 1\n/);
+  assert.match(r.stdout, /GF\(11\)!a;\n +\^\nRuntime error in '!': Illegal coercion\n/);
+});

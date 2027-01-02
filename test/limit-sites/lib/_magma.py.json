@@ -1087,6 +1087,16 @@
   "owner": "Magma compatibility",
   "reason": "Graph validation propagates existing conversion refusals without imposing a limit."
  },
+ "lib/_magma.py :: _vector_ring :: budget = [_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "All entries of a finite-field vector share one budget under the existing ff.work limit."
+ },
+ "lib/_magma.py :: _vector_ring :: entries.append(R._magma_coerce(x, budget)) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the vector's shared ff.work budget to each entry's field coercion."
+ },
  "lib/_magma.py :: _writable_in :: budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write #0": {
   "class": "none",
   "owner": "Magma compatibility",

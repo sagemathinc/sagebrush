@@ -78,7 +78,8 @@ def error_object(args):
     return MErr(args[0], "ErrUser")
 
 
-# (what Sagebrush says in its own words; Magma's errors begin with a capital and are none of these)
+# (the kind of an error decides: _m._Fault is taken, _m._Refusal isn't.  Of a plain MagmaError, the older form, its words
+# do: what Sagebrush says in its own; Magma's errors begin with a capital and are none of these)
 _OWN_WORDS = _re.compile(
     r"not (?:yet )?(?:supported|implemented)|Sagebrush|waits for|unknown structure|too (?:large|many|deep|big|long)"
     r"|more than \d|limit of|not (?:yet|made|known|computed|decided) |can't|bytes|budget|^[a-z]|^\w+: |of a boolean")
@@ -86,8 +87,8 @@ _OWN_WORDS = _re.compile(
 
 # (Magma's own errors that hold such words: numbers past its bounds, and a program's string said back)
 _MAGMAS = _re.compile(r"(?:Integer is|Limits are|Argument \d+ \(-?\d+\) is) too large|String \".*\" does not represent an? .*|Unknown verbose flag \".*\"", _re.S)
-# (and the one of Magma's that begins with a small letter)
-_GRAPH = _re.compile(r"argument \d+ does not yield a pair or a set or sequence of pairs in the map's graph")
+# (and the two of Magma's that begin with a small letter)
+_GRAPH = _re.compile(r"argument \d+ does not yield a pair or a set or sequence of pairs in the map's graph|x cannot be coerced into coefficient ring")
 # (what a message quotes is the program's: a name, a string)
 _QUOTED = _re.compile(r"\"[^\"]*\"|(?<![A-Za-z])'[^'\n]*'")
 
@@ -109,7 +110,7 @@ def _words(e):
             return "Runtime error: Variable '%s' has not been initialized\n" % _m._spelled(m.group(1))
         m = _re.match(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined", str(e))
         return "Runtime error: Variable '%s' has not been initialized\n" % _m._spelled(m.group(1)) if m and m.group(1) in _m._LOST else None
-    if type(e) is not _m.MagmaError or getattr(e, "_memory_refusal", False) or _own(str(e)):
+    if type(e) is not _m._Fault and (type(e) is not _m.MagmaError or getattr(e, "_memory_refusal", False) or _own(str(e))):
         return None
     return "Runtime error%s: %s%s" % (" in " + e.where if e.where else "", e, "\n" if e.blank else "")
 

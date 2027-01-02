@@ -1,0 +1,262 @@
+[
+  {
+    "name": "IsDiagonal",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Test whether the entries off the diagonal vanish.",
+    "examples": [
+      {
+        "code": "IsDiagonal(DiagonalMatrix(Rationals(),[2,3]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only nonempty square matrices over the integers, rationals or a finite field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsUpperTriangular",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Test whether all entries below the diagonal vanish.",
+    "examples": [
+      {
+        "code": "IsUpperTriangular(Matrix(GF(5),2,2,[1,2,0,1]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only nonempty square matrices over the integers, rationals or a finite field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsLowerTriangular",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Test whether all entries above the diagonal vanish.",
+    "examples": [
+      {
+        "code": "IsLowerTriangular(Matrix(GF(5),2,2,[1,2,0,1]));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only nonempty square matrices over the integers, rationals or a finite field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsScalar",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Test whether the matrix is a scalar multiple of the identity.",
+    "examples": [
+      {
+        "code": "IsScalar(DiagonalMatrix(Rationals(),[2,3]));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only nonempty square matrices over the integers, rationals or a finite field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsSingular",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Test whether the determinant is zero.",
+    "examples": [
+      {
+        "code": "IsSingular(Matrix(GF(7),2,2,[2,1,4,2]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only nonempty square matrices over the integers, rationals or a finite field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsInvertible",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt, Mtrx",
+    "summary": "Test invertibility and give the inverse on success over finite fields.",
+    "examples": [
+      {
+        "code": "IsInvertible(ZeroMatrix(GF(7),2,2));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Nonempty square matrices over finite fields and singular rational matrices."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsUnipotent",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt, RngIntElt",
+    "summary": "Test whether all roots of the characteristic polynomial are one. A 1 by 1 identity over a finite field also gives 1.",
+    "examples": [
+      {
+        "code": "IsUnipotent(ScalarMatrix(GF(7),3,2));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Negative cases over the rationals and finite fields, and 1 by 1 identity matrices over finite fields. Other positive cases are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "HasFiniteOrder",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Test for finite multiplicative order in the supported cases.",
+    "examples": [
+      {
+        "code": "HasFiniteOrder(Matrix(GF(5),2,2,[1,2,0,1]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Invertible finite field matrices and rational matrices with nonzero determinant other than 1 or -1."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsPositiveDefinite",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Detect failure of positive definiteness for symmetric rational matrices.",
+    "examples": [
+      {
+        "code": "IsPositiveDefinite(Matrix(Rationals(),2,2,[1,3,3,4]));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Positive cases are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Density",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> FldReElt",
+    "summary": "Return the fraction of nonzero entries as a real number.",
+    "examples": [
+      {
+        "code": "Density(Matrix(GF(5),1,4,[0,5,0,3]));",
+        "expected": "0.250000000000000000000000000000\n"
+      }
+    ],
+    "differs": [
+      "Nonempty matrices over the rationals or a finite field at the default precision of 30 digits."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Weight",
+    "kind": "function",
+    "signature": "(<ModTupRngElt> v) -> RngIntElt",
+    "summary": "Count the nonzero coordinates of an integer or finite field vector.",
+    "examples": [
+      {
+        "code": "Weight(Matrix(GF(5),1,3,[5,1,4])[1]);",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Integer and finite field vectors only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "DotProduct",
+    "kind": "function",
+    "signature": "(<ModTupFldElt> v, <ModTupFldElt> w) -> FldElt",
+    "summary": "Sum the products of corresponding coordinates.",
+    "examples": [
+      {
+        "code": "A := Matrix(GF(7),2,2,[2,3,4,1]); DotProduct(A[1],A[2]);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Two nonempty vectors of the same length over the same prime field or the rationals."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "InnerProduct",
+    "kind": "function",
+    "signature": "(<ModTupFldElt> v, <ModTupFldElt> w) -> FldElt",
+    "summary": "The bilinear inner product of two vectors over the same finite field or the rationals.",
+    "examples": [
+      {
+        "code": "A := Matrix(GF(5),2,2,[3,1,2,2]); InnerProduct(A[1],A[2]);",
+        "expected": "3\n"
+      }
+    ],
+    "differs": [
+      "Two nonempty vectors of equal length over the same finite field or the rationals."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  }
+]

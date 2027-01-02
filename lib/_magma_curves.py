@@ -1,4 +1,4 @@
-"""Magma mode's elliptic curves over finite fields and their points, loaded at the first use of one.
+"""Magma mode's elliptic curves over finite and quadratic fields and their points, loaded at the first use of one.
 
 The curve is y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6.  From Silverman's The Arithmetic of Elliptic Curves (III.1 to
 III.3, V.1, appendix A) and Hasse's bound; the values, orders and errors were compared with Magma 2.18-5's.  Points are
@@ -11,6 +11,27 @@ from itertools import chain as _chain
 
 import _magma as _m
 from _magma import MRange, MSeq, MSet, MagmaError, _arg_error, _bad_types, _gf_name, _int, _is_ff
+
+
+# Rational curves share the model and local data used in Sage mode.
+def _require_rational(E, name):
+    if not isinstance(E, _m._ECurveQ):
+        raise _m._Refusal("%s of this is not supported yet: it takes an elliptic curve over the rationals, "
+                          "from EllipticCurve with integer coefficients" % name, "'%s'" % name)
+
+
+def minimal_model(E):
+    _require_rational(E, "MinimalModel")
+    # Preserve the return slots so that explicitly discarded maps work.
+    missing = _m._ValueNotModelled("MinimalModel maps are unavailable. Use M := MinimalModel(E) "
+                                   "for the curve alone.", "'MinimalModel'")
+    missing.at_assign = True
+    return _m._multi([E.minimal_model(), missing, missing], show=1)
+
+
+def bad_primes(E):
+    _require_rational(E, "BadPrimes")
+    return MSeq([int(p) for p in E.bad_primes()], _m._ZZ)
 
 
 def _term(c, mono):
@@ -317,21 +338,14 @@ class MPointSet:
         return MPointFF(E, xy)
 
 
-class MPointFF:
-    """A point of a curve over GF(q) (PtEll): xy its affine coordinates, None for the point at infinity."""
+class _Point:
+    """A point over a finite or quadratic field (PtEll): xy its affine coordinates, None for the point at infinity."""
 
     _lazy_magma_type = "PtEll"
-    _own_intrinsics = {}
     __slots__ = ("E", "xy")
 
     def __init__(self, E, xy):
         self.E, self.xy = E, xy
-
-    def __getitem__(self, i):
-        K = self.E.F.K
-        if not 0 <= i <= 2:
-            raise IndexError(i)
-        return (K(0), K(1), K(0))[i] if self.xy is None else K(1) if i == 2 else K(self.xy[i])
 
     def _magma_index(self, i):
         if not _m._int_index(i):
@@ -345,7 +359,7 @@ class MPointFF:
 
     def __eq__(self, other):
         # (by the coordinates, also of points of two curves over one field, as Magma's)
-        return isinstance(other, MPointFF) and self.xy == other.xy and self.E.F is other.E.F
+        return type(other) is type(self) and self.E.F is other.E.F and self.xy == other.xy
 
     def __hash__(self):
         return hash(("PtEll", self.xy))
@@ -354,36 +368,161 @@ class MPointFF:
         return self.xy is not None
 
     def __add__(self, other):
-        if not isinstance(other, MPointFF):
+        if type(other) is not type(self):
             return NotImplemented
         if other.E is not self.E and other.E != self.E:
             # (P + Q is refused before this: only the sum of a sequence gets here)
             raise MagmaError("Operation not defined on elements of type Pt", "'&+'", True)
-        return MPointFF(self.E, self.E.law().add(self.xy, other.xy))
+        return type(self)(self.E, self.E.law().add(self.xy, other.xy))
 
     def __neg__(self):
-        return MPointFF(self.E, self.E.law().neg(self.xy))
+        return type(self)(self.E, self.E.law().neg(self.xy))
 
     def __sub__(self, other):
-        if not isinstance(other, MPointFF):
+        if type(other) is not type(self):
             return NotImplemented
         return self + -other
 
     def __mul__(self, n):
         if type(n) is not int:
             return NotImplemented
-        return MPointFF(self.E, self.E.law().mul(n, self.xy))
+        return type(self)(self.E, self.E.law().mul(n, self.xy))
 
     __rmul__ = __mul__
 
     def _magma_parent(self):
-        return MPointSet(self.E, self.E.F)
+        return self.E._point_set()
+
+
+class MPointFF(_Point):
+    __slots__ = ()
+    _own_intrinsics = {}
+
+    def __getitem__(self, i):
+        K = self.E.F.K
+        if not 0 <= i <= 2:
+            raise IndexError(i)
+        return (K(0), K(1), K(0))[i] if self.xy is None else K(1) if i == 2 else K(self.xy[i])
 
     def order(self):
         return _order_from(self.E.law(), self.xy, self.E._magma_card())
 
 
-_m._POINTS = (MPointFF,)
+class MCurveQuad:
+    """A quadratic-field equation with Sagebrush's existing number-field group law."""
+
+    _lazy_magma_type = "CrvEll"
+    _lazy_ext_type = "CrvEll[FldQuad]"
+    _applies = _collects = True
+    _own_intrinsics = {}
+
+    def __init__(self, F, coefficients):
+        from _sage_ec_nf import EllipticCurve_number_field
+        if len(coefficients) not in (2, 5):
+            raise _m._Refusal("EllipticCurve over a quadratic field is not supported yet for %d coefficients: give 2 or 5" % len(coefficients), "'EllipticCurve'")
+        self.F = F
+        a = list(coefficients)
+        if len(a) == 2:
+            a = [0, 0, 0] + a
+        try:
+            self.model = EllipticCurve_number_field(F, a)
+        except ArithmeticError as e:
+            raise _m._Refusal("EllipticCurve of these coefficients is not supported yet: %s" % e, "'EllipticCurve'") from None
+
+    def __repr__(self):
+        return repr(self.model)
+
+    def __eq__(self, other):
+        return isinstance(other, MCurveQuad) and self.F is other.F and self.model == other.model
+
+    def __hash__(self):
+        return hash(self.model)
+
+    def law(self):
+        return self.model._law
+
+    def _point_set(self):
+        return MPointSetQuad(self)
+
+    def __call__(self, F):
+        if F is not self.F:
+            raise _m._Refusal("the points over another field than the quadratic field of the curve are not supported yet", "'@'")
+        return self._point_set()
+
+    def _magma_card(self):
+        raise _m._Refusal("counting all points over a quadratic field is not supported yet. Use point arithmetic instead.")
+
+    def _magma_coerce(self, x):
+        if isinstance(x, MPointQuad) and x.E == self:
+            return x
+        if _int(x) and not x:
+            return MPointQuad(self, None)
+        if isinstance(x, (MSeq, MRange)):
+            v = _coordinates(x)
+            if all(_m._num(c) or isinstance(c, _m._MNFElt) and c.parent() is self.F for c in v):
+                try:
+                    return MPointQuad(self, self.model(v)._P)
+                except (TypeError, ValueError, ZeroDivisionError):
+                    pass
+        raise _m._Refusal("making a point of this is not supported yet: give coordinates on this curve over its quadratic field, or 0 for the identity", "'!'")
+
+    def _map_element(self, x):
+        try:
+            return self._magma_coerce(x)
+        except MagmaError as e:
+            if getattr(e, "_memory_refusal", False):
+                raise
+            return None
+
+    def _magma_contains(self, x):
+        return self._map_element(x) is not None
+
+
+class MPointSetQuad:
+    _lazy_magma_type = "SetPtEll"
+    _lazy_ext_type = "SetPtEll[FldQuad]"
+    _points = _collects = True
+    _own_intrinsics = {}
+
+    def __init__(self, E):
+        self.E, self.F = E, E.F
+
+    def __repr__(self):
+        return "Set of points of %s over %s" % (_m._global_name(self.E) or repr(self.E), _m._global_name(self.F) or repr(self.F))
+
+    def __eq__(self, other):
+        return isinstance(other, MPointSetQuad) and self.E == other.E
+
+    def __hash__(self):
+        return hash(self.E)
+
+    def _magma_card(self):
+        return self.E._magma_card()
+
+    def _magma_coerce(self, x):
+        return self.E._magma_coerce(x)
+
+    def _map_element(self, x):
+        return self.E._map_element(x)
+
+    def _magma_contains(self, x):
+        return self.E._magma_contains(x)
+
+
+class MPointQuad(_Point):
+    _lazy_ext_type = "PtEll[FldQuad]"
+    __slots__ = ()
+    _own_intrinsics = {}
+
+    def __getitem__(self, i):
+        if not 0 <= i <= 2:
+            raise IndexError(i)
+        if self.xy is None:
+            return self.E.F(1 if i == 1 else 0)
+        return self.E.F(1) if i == 2 else self.xy[i]
+
+
+_m._POINTS = (MPointFF, MPointQuad)
 
 
 # ---- the field
@@ -392,11 +531,11 @@ def member(x, s, P, op, pos):
     """x in s, a sequence or set of points in the set of points P: x is made a point of the curve first (0, and coordinates
     that are on it), and what doesn't go in is Magma's error.  A point of another curve over the same field is compared by
     its coordinates, unless the universe is the curve itself, {E | R}."""
-    E = x.E if isinstance(x, MPointFF) else x.curve() if isinstance(x, _m._ECPointQ) else None
-    F = E and (E.F if isinstance(x, MPointFF) else _m._QQ)
-    if E is None or F is not P.F or E != P.E and isinstance(s.universe, (MCurveFF, _m._ECurveQ)):
+    E = x.E if isinstance(x, _Point) else x.curve() if isinstance(x, _m._ECPointQ) else None
+    F = E and (E.F if isinstance(x, _Point) else _m._QQ)
+    if E is None or F is not P.F or E != P.E and isinstance(s.universe, (MCurveFF, MCurveQuad, _m._ECurveQ)):
         # (the point at infinity of any curve is E's; so is a zero of the field, or a rational one)
-        zero = not x[2] if E is not None else isinstance(x, _m._Fraction) and not x or _m._is_ff(x) and P.F is not _m._QQ and x.parent() is P.F.K and not x
+        zero = not x[2] if E is not None else isinstance(x, _m._Fraction) and not x or _m._is_ff(x) and isinstance(P.F, _m._MFinField) and x.parent() is P.F.K and not x
         try:
             x = P._magma_coerce(0 if zero else x)
         except MagmaError as e:
@@ -424,7 +563,7 @@ def together(a, b, op, pos):
         text = "Arguments 1 and 2 have incompatible universal sets" if compares else "No valid universe containing all elements"
     P, Q = _m._points_space(a), _m._points_space(b)
     whole = [getattr(s, "universe", None) for s in (a, b)]  # (E itself, or None)
-    whole = [u if isinstance(u, (MCurveFF, _m._ECurveQ)) else None for u in whole]
+    whole = [u if isinstance(u, (MCurveFF, MCurveQuad, _m._ECurveQ)) else None for u in whole]
     fields = [p and (p.E.F if isinstance(p, MPointSet) else p.F) for p in (P, Q)]
     if P is None or Q is None:
         s, u = (b, whole[0] or P) if Q is None else (a, whole[1] or Q)
@@ -794,6 +933,102 @@ def _room(name, n):
         raise MagmaError("a collection of more than %d elements is not supported yet" % _m._COLLECT_MAX, "'%s'" % name)
 
 
+class MHyperelliptic:
+    """The Magma parent for a smooth odd-degree model over a finite field."""
+
+    _lazy_magma_type = "CrvHyp"
+
+    def __init__(self, f):
+        from _sage_hyperelliptic import HyperellipticCurve
+        self.F = f.R.F
+        try:
+            self.model = HyperellipticCurve(f.p)
+        except (ValueError, NotImplementedError) as e:
+            raise _m._Refusal("HyperellipticCurve of this polynomial is not supported yet: %s" % e, "'HyperellipticCurve'") from None
+
+    def __repr__(self):
+        return "Hyperelliptic Curve defined by y^2 = %s over %s" % (
+            _m._ff_poly_terms(self.model._f._c, "x"), _gf_name(self.F))
+
+    def __eq__(self, other):
+        return isinstance(other, MHyperelliptic) and self.F is other.F and self.model._f == other.model._f
+
+    def __hash__(self):
+        return hash(("CrvHyp", self.F.q, tuple(self.model._f._c)))
+
+    def _magma_card(self):
+        return self.model.cardinality()
+
+
+class MHyperellipticPointSet:
+    """Universe of the indexed set of points over the curve's own field."""
+
+    _lazy_magma_type = "SetPtHyp"
+    _collects = True
+
+    def __init__(self, C):
+        self.C = C
+
+    def __repr__(self):
+        return "Set of points of %s over %s" % (_m._global_name(self.C) or self.C, _gf_name(self.C.F))
+
+    def __eq__(self, other):
+        return isinstance(other, MHyperellipticPointSet) and self.C == other.C
+
+    def __hash__(self):
+        return hash(("SetPtHyp", self.C))
+
+    def __iter__(self):
+        for coordinates in self.C.model._points():
+            yield MHyperellipticPoint(self, coordinates)
+
+    def _magma_card(self):
+        return self.C._magma_card()
+
+    def _magma_contains(self, P):
+        return isinstance(P, MHyperellipticPoint) and P.parent == self
+
+    def _magma_coerce(self, P):
+        if self._magma_contains(P):
+            return P
+        raise _m._Refusal("making a point of this is not supported yet: take one from Points(C) of this same curve", "'!'")
+
+
+class MHyperellipticPoint:
+    """A canonical representative with Z=1, or (1 : 0 : 0) at infinity."""
+
+    _lazy_magma_type = "PtHyp"
+    __slots__ = ("parent", "coordinates")
+
+    def __init__(self, parent, coordinates):
+        self.parent, self.coordinates = parent, coordinates
+
+    def __repr__(self):
+        return "(%s : %s : %s)" % tuple(map(_m._str, self.coordinates))
+
+    def __eq__(self, other):
+        return (isinstance(other, MHyperellipticPoint) and self.parent == other.parent
+                and self.coordinates == other.coordinates)
+
+    def __hash__(self):
+        return hash(("PtHyp", self.parent, self.coordinates))
+
+    def _magma_parent(self):
+        return self.parent
+
+    def _magma_index(self, i):
+        if not _m._int_index(i) or not 1 <= i <= 3:
+            raise _m._Refusal("an index of a point that isn't an integer from 1 to 3 is not supported yet", "'[]'")
+        return self.coordinates[i - 1]
+
+
+def hyperelliptic_genus(C):
+    if not isinstance(C, MHyperelliptic):
+        raise _m._Refusal("Genus is not supported yet for this curve: only for a smooth hyperelliptic model of odd degree "
+                         "over a finite field of odd characteristic", "'Genus'")
+    return int(C.model.genus())
+
+
 # ---- making curves
 
 def make(F, a, where="'EllipticCurve'"):
@@ -890,9 +1125,88 @@ def _curve(name, args, n=1):
     return args[0]
 
 
+def _integral(name, E):
+    a = [_m._Fraction(c) for c in E.a_invariants()]
+    if any(c.denominator != 1 for c in a):
+        raise MagmaError("%s of a curve with a coefficient that isn't integral is not supported yet" % name, "'%s'" % name)
+    return [int(c) for c in a]
+
+
+def _above(E, a, n, e):
+    """The points of E over the rationals with first coordinate n/e^2, the larger second one first."""
+    a1, a2, a3, a4, a6 = a
+    b = a1 * n * e + a3 * e ** 3
+    D = b * b + 4 * (n ** 3 + a2 * n * n * e ** 2 + a4 * n * e ** 4 + a6 * e ** 6)
+    if D < 0 or D & 15 not in (0, 1, 4, 9):
+        return []
+    r = _math.isqrt(D)
+    if r * r != D:
+        return []
+    F = _m._Fraction
+    return [E((F(n, e * e), F(s - b, 2 * e ** 3))) for s in ((r, -r) if r else (0,))]
+
+
+def _candidates(a, e, bound):
+    """The n from -bound to bound, for a large bound only those for which b^2 + 4*(n^3 + ...), as in _above, is a square modulo 16,
+    9, 5, 7 and 11, which depends on n modulo 55440."""
+    if bound < 1000:
+        return range(-bound, bound + 1)
+    a1, a2, a3, a4, a6 = a
+    keep, step = [0], 1
+    for q in (16, 9, 5, 7, 11):
+        squares, good = {x * x % q for x in range(q)}, []
+        for n in range(q):
+            b = a1 * n * e + a3 * e ** 3
+            if (b * b + 4 * (n ** 3 + a2 * n * n * e ** 2 + a4 * n * e ** 4 + a6 * e ** 6)) % q in squares:
+                good.append(n)
+        inverse = pow(step, -1, q)
+        keep = [k + step * ((n - k) * inverse % q) for k in keep for n in good]
+        step *= q
+    keep.sort()
+    return (n for start in range(-bound - (-bound) % step, bound + 1, step) for k in keep for n in (start + k,) if -bound <= n <= bound)
+
+
+def points_up_to(E, bound, name):
+    """Points(E : Bound := b) over the rationals: those whose first coordinate n/d has |n| and d at most b, in the order
+    of Magma 2.18-5 (12 curves with b = 60): by the larger of |n| and d, then d, then n.  About 2 b sqrt(b) first coordinates
+    are tried, for as long as it takes."""
+    if not _int(bound):
+        raise _m._Fault("The parameter Bound takes an integer", "'%s'" % name)
+    if bound < 1:
+        raise MagmaError("Bound must be given and positive", "'%s'" % name)
+    a, found = _integral(name, E), []
+    for e in range(1, _math.isqrt(bound) + 1):
+        d = e * e
+        for n in _candidates(a, e, bound):
+            if _math.gcd(n, d) == 1:
+                P = _above(E, a, n, e)
+                if P:
+                    found.append((max(abs(n), d), d, n, P))
+    found.sort(key=lambda t: t[:3])
+    return MSet([E(0)] + [P for t in found for P in t[3]], "indexed", MPointSetQ(E))
+
+
+def _points_at(E, x, name, args):
+    """Points(E, x) over the rationals."""
+    if not (_int(x) or isinstance(x, (_m._Fraction, _m.MReal)) or _is_ff(x)):
+        raise _bad_types(name, args)
+    if not _int(x) and not isinstance(x, _m._Fraction):
+        raise _m._Fault("The first coordinate isn't in the curve's field", "'%s'" % name)
+    a, x = _integral(name, E), _m._Fraction(x)
+    e = _math.isqrt(x.denominator)
+    return MSeq(_above(E, a, x.numerator, e) if e * e == x.denominator else [], MPointSetQ(E))
+
+
 def Points(*args, name="Points"):
+    if args and isinstance(args[0], MHyperelliptic):
+        if len(args) != 1:
+            raise _m._Refusal("%s of a hyperelliptic curve with more arguments is not supported yet. Use %s(C) to list all points over the base field." % (name, name), "'%s'" % name)
+        universe = MHyperellipticPointSet(args[0])
+        return MSet(universe, "indexed", universe)
     if len(args) == 1 and isinstance(args[0], _m._ECurveQ):
         raise MagmaError("Bound must be given and positive", "'%s'" % name)
+    if len(args) == 2 and isinstance(args[0], _m._ECurveQ) and name != "RationalPoints":
+        return _points_at(*args, name, args)
     if len(args) == 1 and isinstance(args[0], MPointSet):
         args = (args[0]._over("points"),)
     if len(args) == 2 and isinstance(args[0], MCurveFF):
@@ -913,8 +1227,11 @@ def RationalPoints(*args):
 
 
 def IsPoint(*args):
-    E = _curve("IsPoint", args, 2)
+    over_q = len(args) == 2 and isinstance(args[0], _m._ECurveQ)
+    E = MPointSetQ(args[0]) if over_q else _curve("IsPoint", args, 2)
     x = args[1]
+    if over_q and isinstance(x, (MSeq, MRange)) and not 2 <= (x.size() if isinstance(x, MRange) else len(x)) <= 3:
+        raise _m._Fault("A point is given by 2 or 3 coordinates", "'IsPoint'")
     if isinstance(x, (MSeq, MRange)):
         try:
             return _m._multi([True, E._magma_coerce(x)])
@@ -922,7 +1239,7 @@ def IsPoint(*args):
             if "supported" in str(e):
                 raise
             return _m._multi([False, _m._NOVAL])
-    p = Points(E, x, name="IsPoint")
+    p = Points(args[0], x, name="IsPoint")
     return _m._multi([True, p[0]] if p else [False, _m._NOVAL])
 
 
@@ -992,7 +1309,7 @@ def QuadraticTwist(*args):
         raise MagmaError("QuadraticTwist of a curve over the rationals is not supported yet", "'QuadraticTwist'")
     E = _curve("QuadraticTwist", args, 2 if len(args) == 2 else 1)
     if len(args) == 1:
-        return _twisted(E, None)
+        return _m._multi([_twisted(E, None), True])  # (Magma 2.18-5 returns this true too)
     if not (_int(args[1]) or _is_ff(args[1])):
         raise _bad_types("QuadraticTwist", args)
     d = E.F._magma_coerce(args[1])
@@ -1040,7 +1357,7 @@ def EllipticCurveWithjInvariant(*args):
 
 def _invariants(name, args, of_q, own):
     if len(args) == 1 and isinstance(args[0], _m._ECurveQ):
-        return MSeq([_m._m_num(c) for c in getattr(args[0], of_q)()])
+        return MSeq([_m._qelt(c) for c in getattr(args[0], of_q)()], _m._QQ)
     E = _curve(name, args)
     return MSeq(own(E), E.F)
 
@@ -1058,7 +1375,7 @@ def _of_point(name, args):
         raise MagmaError("No appropriate curve found", "'%s'" % name)
     if len(args) == 1 and isinstance(args[0], _m._ECPointQ):
         return args[0].curve()
-    if len(args) != 1 or not isinstance(args[0], (MPointFF, MPointSet)):
+    if len(args) != 1 or not isinstance(args[0], (_Point, MPointSet, MPointSetQuad)):
         raise _bad_types(name, args)
     return args[0].E
 
@@ -1373,6 +1690,11 @@ def _one(name, f):
     return intrinsic
 
 
+def _quad_unavailable(name, *args):
+    hint = "Use IsZero(n*P) to check whether n kills P." if name == "Order" else "Use E![x,y] to construct points over the defining field."
+    raise _m._Refusal("%s is not supported yet here over a quadratic field. %s" % (name, hint), "'%s'" % name)
+
+
 def _named(name, f):
     return lambda *args: f(name, *args)
 
@@ -1401,4 +1723,17 @@ for _n in ("Eltseq", "ElementToSequence"):
 for _n in ("Order", "IsZero"):
     MPlanePoint._own_intrinsics[_n] = lambda *args, _n=_n: _no_law(_n, args)
 MPointFF._own_intrinsics.update({"Order": _one("Order", MPointFF.order), "Log": _log})
+for _n in ("BaseRing", "BaseField", "CoefficientRing"):
+    MCurveQuad._own_intrinsics[_n] = _one(_n, lambda E: E.F)
+for _n in ("Id", "Identity", "Zero"):
+    MCurveQuad._own_intrinsics[_n] = MPointSetQuad._own_intrinsics[_n] = _one(_n, lambda E: E._magma_coerce(0))
+for _n in ("IsZero", "IsId", "IsIdentity", "Eltseq", "ElementToSequence"):
+    MPointQuad._own_intrinsics[_n] = MPointFF._own_intrinsics[_n]
+for _n in ("TraceOfFrobenius", "ChangeRing", "Points", "RationalPoints", "IsPoint"):
+    MCurveQuad._own_intrinsics[_n] = _named(_n, _quad_unavailable)
+MPointQuad._own_intrinsics["Order"] = _named("Order", _quad_unavailable)
+MCurveQuad._own_intrinsics.update({
+    "aInvariants": _one("aInvariants", lambda E: MSeq(list(E.model.a_invariants()), E.F)),
+    "jInvariant": _one("jInvariant", lambda E: E.model.j_invariant()),
+    "Discriminant": _one("Discriminant", lambda E: E.model.discriminant())})
 del _n

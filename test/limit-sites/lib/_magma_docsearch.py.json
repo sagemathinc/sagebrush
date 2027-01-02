@@ -4,6 +4,10 @@
   "owner": "Magma compatibility",
   "reason": "This example constructs a maximal order to decompose a prime."
  },
+ "lib/_magma_docsearch.py ::  :: \"FrattiniSubgroup\": ([\"structures\"], \"The intersection of the maximal subgroups of a permutation group.\"), #0": {
+  "class": "none",
+  "owner": "permutation groups"
+ },
  "lib/_magma_docsearch.py ::  :: > O := MaximalOrder(QuadraticField(-5)); #0": {
   "class": "none",
   "owner": "Magma compatibility",

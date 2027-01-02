@@ -1,0 +1,420 @@
+[
+  {
+    "name": "Sin",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the sine of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Sin(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Cos",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the cosine of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Cos(R!0);",
+        "expected": "1.00000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Tan",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the tangent of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Tan(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Sec",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the reciprocal of the cosine of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Sec(R!0);",
+        "expected": "1.00000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Cosec",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the reciprocal of the sine of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Cosec(Pi(R)/2);",
+        "expected": "1.00000000000\n"
+      }
+    ],
+    "differs": [
+      "Nonzero real arguments only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Cot",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the cotangent of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Cot(R!(3/8));",
+        "expected": "2.54047887302\n"
+      }
+    ],
+    "differs": [
+      "Nonzero real arguments only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Arcsin",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the inverse sine of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Arcsin(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments from -1 to 1 inclusive."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Arccos",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the inverse cosine of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Arccos(R!1);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments from -1 to 1 inclusive."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Arctan",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the inverse tangent of x in radians.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Arctan(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Sinh",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the hyperbolic sine of x.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Sinh(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Cosh",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the hyperbolic cosine of x.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Cosh(R!0);",
+        "expected": "1.00000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Tanh",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the hyperbolic tangent of x.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Tanh(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Argsinh",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the inverse hyperbolic sine of x.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Argsinh(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Argcosh",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the nonnegative inverse hyperbolic cosine of x.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Argcosh(R!1);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments at least one."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Argtanh",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the inverse hyperbolic tangent of x.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Argtanh(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments strictly between -1 and 1."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Erf",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the error function at x.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Erf(R!0);",
+        "expected": "0.000000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Erfc",
+    "kind": "function",
+    "signature": "(<FldReElt> x) -> FldReElt",
+    "summary": "Return the complementary error function at x.",
+    "examples": [
+      {
+        "code": "R := RealField(12); Erfc(R!0);",
+        "expected": "1.00000000000\n"
+      }
+    ],
+    "differs": [
+      "Real arguments only. Integers and rationals use the default real field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "AGM",
+    "kind": "function",
+    "signature": "(<FldReElt> x, <FldReElt> y) -> FldReElt",
+    "summary": "Return the arithmetic-geometric mean of x and y.",
+    "examples": [
+      {
+        "code": "R := RealField(12); AGM(R!1,R!1);",
+        "expected": "1.00000000000\n"
+      }
+    ],
+    "differs": [
+      "Positive real arguments of equal precision only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Re",
+    "kind": "function",
+    "signature": "(<FldComElt> z) -> FldReElt",
+    "summary": "Return the real component of z at its field precision.",
+    "examples": [
+      {
+        "code": "C<i> := ComplexField(12); Re(1+2*i);",
+        "expected": "1.00000000000\n"
+      }
+    ],
+    "differs": [
+      "Complex field elements only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "Im",
+    "kind": "function",
+    "signature": "(<FldComElt> z) -> FldReElt",
+    "summary": "Return the imaginary component of z at its field precision.",
+    "examples": [
+      {
+        "code": "C<i> := ComplexField(12); Im(1+2*i);",
+        "expected": "2.00000000000\n"
+      }
+    ],
+    "differs": [
+      "Complex field elements only."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  },
+  {
+    "name": "GetDefaultRealField",
+    "kind": "function",
+    "signature": "() -> FldRe",
+    "summary": "Return the current default real field.",
+    "examples": [
+      {
+        "code": "GetDefaultRealField();",
+        "expected": "Real field of precision 30\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "rationals and reals"
+    ]
+  }
+]

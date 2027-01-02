@@ -1,0 +1,42 @@
+[
+  {
+    "name": "HammingCode",
+    "kind": "function",
+    "signature": "(<FldFin> F, <RngIntElt> r) -> Code",
+    "summary": "The Hamming code of order r over the finite field F.",
+    "examples": [
+      {
+        "code": "Dimension(HammingCode(GF(2),3));",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "The displayed description is Sagebrush’s own. No generator matrix is displayed."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  },
+  {
+    "name": "WeightDistribution",
+    "kind": "function",
+    "signature": "(<Code> C) -> SeqEnum",
+    "summary": "The weights occurring in a linear code paired with their multiplicities.",
+    "examples": [
+      {
+        "code": "WeightDistribution(HammingCode(GF(2),2));",
+        "expected": "[ <0, 1>, <3, 1> ]\n"
+      }
+    ],
+    "differs": [
+      "Only linear codes over finite fields. General codes may require enumeration of all words."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "codes"
+    ]
+  }
+]

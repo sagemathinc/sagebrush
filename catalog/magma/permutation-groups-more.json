@@ -1,0 +1,82 @@
+[
+  {
+    "name": "Centralizer",
+    "kind": "function",
+    "signature": "(G, x) -> GrpPerm",
+    "summary": "The elements of G commuting with x, or with every element of x when x is a subgroup.",
+    "examples": [
+      {
+        "code": "G := Sym(5); #Centralizer(G,G!(1,2,3));",
+        "expected": "6\n"
+      }
+    ],
+    "differs": [
+      "Takes an element or subgroup of a permutation group. Generators chosen by the engine remain private."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsSpecial",
+    "kind": "function",
+    "signature": "(G) -> BoolElt",
+    "summary": "Whether a nonabelian p-group has equal elementary abelian centre, derived subgroup and Frattini subgroup.",
+    "examples": [
+      {
+        "code": "IsSpecial(DihedralGroup(4));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Takes nonabelian permutation groups of prime power order."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsExtraSpecial",
+    "kind": "function",
+    "signature": "(G) -> BoolElt",
+    "summary": "Whether a p-group is special with centre of order p.",
+    "examples": [
+      {
+        "code": "IsExtraSpecial(DihedralGroup(8));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Takes nonabelian permutation groups of prime power order."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  },
+  {
+    "name": "IsSharplyTransitive",
+    "kind": "function",
+    "signature": "(G, k) -> BoolElt",
+    "summary": "Whether exactly one element sends any ordered k-tuple of distinct points to any other.",
+    "examples": [
+      {
+        "code": "IsSharplyTransitive(Sym(5),4);",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Takes a permutation group and an integer k from 1 through the degree."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "permutation groups"
+    ]
+  }
+]

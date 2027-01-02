@@ -104,3 +104,12 @@ A subgroup that is computed has many sets of generators, and a coset many repres
 |---|---|---|
 | `[g : g in Alt(4)][1..5];` | `[ Id($), (1, 2)(3, 4), (1, 3, 2), (1, 4, 3), (2, 3, 4) ]` | the same, then `(2, 4, 3)` |
 | `#[g : g in Alt(4) \| Order(g) eq 3];` | `8` | `8` |
+
+## Square roots modulo a prime that is 1 modulo 8
+
+An element of `GF(p)` has two square roots. For `p` = 3 modulo 4 and 5 modulo 8 `Sqrt`, and the second value of `IsSquare`, are the root that Magma 2.18-5 gives. For `p` = 1 modulo 8 its choice changes from one session to the next: two runs of `GF(17)` gave different roots. Sagebrush returns the root with the smaller integer there, the same every time.
+
+| Input | Magma 2.18-5 | Sagebrush |
+|---|---|---|
+| `Sqrt(GF(13)!-1);` | `8` | `8` |
+| `Sqrt(GF(1009)!9);` | `3` or `1006` | `3` |

@@ -1286,6 +1286,21 @@ name = "sagebrush-algos-graphcore-graph-core"
 version = "0.1.0"
 
 [[package]]
+name = "sagebrush-algos-groups"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-groups-permutations",
+]
+
+[[package]]
+name = "sagebrush-algos-groups-permutations"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-group",
+]
+
+[[package]]
 name = "sagebrush-algos-hazards"
 version = "0.1.0"
 dependencies = [

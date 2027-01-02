@@ -27,7 +27,7 @@
     "name": "Vector",
     "kind": "function",
     "signature": "(<Rng> R, <SeqEnum> Q) -> ModTupRngElt",
-    "summary": "A row vector over R (the integers or the rationals) of the elements of Q; v * A multiplies it by a matrix.",
+    "summary": "A row vector over the integers, rationals or a finite field, with entries coerced from Q. Multiply by a matrix on the right.",
     "examples": [
       {
         "code": "v := Vector(Rationals(), [1, 1]); A := Matrix(Rationals(), 2, 2, [1, 2, 3, 4]); v * A; v * A^2;",
@@ -35,7 +35,7 @@
       }
     ],
     "differs": [
-      "Vectors over rings other than the integers and the rationals are refused.",
+      "For a finite field, supply the field explicitly and a nonempty sequence of entries that coerce into it.",
       "Dividing a vector over the integers, and assigning an entry (v[i] := x), are refused."
     ],
     "status": "partial",
@@ -66,6 +66,42 @@
     "upstream_version": "Magma 2.18",
     "tags": [
       "matrices"
+    ]
+  },
+  {
+    "name": "Solution",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> b, <RngIntElt> m) -> RngIntElt, RngIntElt",
+    "summary": "The least x >= 0 with a*x = b modulo m, and the modulus of all solutions; -1 where there is none.",
+    "examples": [
+      {
+        "code": "Solution(6, 10, 14);",
+        "expected": "4 7\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Solution",
+    "kind": "function",
+    "signature": "(<SeqEnum> A, <SeqEnum> B, <SeqEnum> M) -> RngIntElt",
+    "summary": "The least x >= 0 with A[i]*x = B[i] modulo M[i] for every i, or -1 where there is none.",
+    "examples": [
+      {
+        "code": "Solution([3, 5], [2, 1], [7, 9]);",
+        "expected": "38\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
     ]
   },
   {
@@ -1143,26 +1179,6 @@
     ],
     "differs": [
       "Only positive orders up to the smaller matrix dimension are supported."
-    ],
-    "status": "partial",
-    "upstream_version": "Magma 2.18",
-    "tags": [
-      "matrices"
-    ]
-  },
-  {
-    "name": "NullspaceMatrix",
-    "kind": "function",
-    "signature": "(<Mtrx> A) -> Mtrx",
-    "summary": "A matrix whose rows form a basis of the solutions of v * A = 0.",
-    "examples": [
-      {
-        "code": "NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));",
-        "expected": "[ 2 -1]\n"
-      }
-    ],
-    "differs": [
-      "Rational basis rows have their denominators cleared individually."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",

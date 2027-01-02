@@ -1,0 +1,102 @@
+[
+  {
+    "name": "RootNumber",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> RngIntElt",
+    "summary": "Global sign of the functional equation over the rationals, checked with enclosures independently of the rank.",
+    "examples": [
+      {
+        "code": "RootNumber(EllipticCurve([0,-1,1,-10,-20]));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Only the global sign. Local signs and a sign left undecided by the enclosures are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "AnalyticRank",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> RngIntElt",
+    "summary": "Order of vanishing at 1 over the rationals. Uses enclosures or certified algebraic rank and the BSD rank equality. Only the rank is available.",
+    "examples": [
+      {
+        "code": "AnalyticRank(EllipticCurve([0,0,1,-1,0]));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Requires a certificate from the rank engine. No second value or optional parameters."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "HasComplexMultiplication",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> BoolElt",
+    "summary": "Whether a rational elliptic curve has complex multiplication, by the classification of rational CM invariants. Boolean only.",
+    "examples": [
+      {
+        "code": "HasComplexMultiplication(EllipticCurve([-3,0]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only the boolean for an elliptic curve over the rationals. No second value."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "IsPartition",
+    "kind": "function",
+    "signature": "(<SeqEnum> parts) -> BoolElt",
+    "summary": "Whether a nonempty sequence of positive integers is weakly decreasing.",
+    "examples": [
+      {
+        "code": "IsPartition([4,4,2]);",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only one nonempty sequence of positive integers."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "partitions"
+    ]
+  },
+  {
+    "name": "NumberOfStandardTableaux",
+    "kind": "function",
+    "signature": "(<SeqEnum> parts) -> RngIntElt",
+    "summary": "Number of standard Young tableaux of the given partition shape.",
+    "examples": [
+      {
+        "code": "NumberOfStandardTableaux([4,1]);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Only one nonempty partition shape with positive integer parts. No size-only form."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "partitions"
+    ]
+  }
+]

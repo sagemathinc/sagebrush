@@ -33,6 +33,10 @@
   "class": "coverage",
   "owner": "Sage groups"
  },
+ "lib/sage_permgroup.py :: PermutationGroup.frattini_subgroup :: \"\"\"The intersection of all maximal subgroups. #0": {
+  "class": "none",
+  "owner": "permutation groups"
+ },
  "lib/sage_permgroup.py :: PermutationGroup.group_id :: raise NotImplementedError(\"group_id for this permutation group\") #0": {
   "class": "coverage",
   "owner": "Sage groups"

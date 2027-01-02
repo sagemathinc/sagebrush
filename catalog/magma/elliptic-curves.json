@@ -1,12 +1,52 @@
 [
   {
+    "name": "MinimalModel",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> CrvEll, Map, Map",
+    "summary": "The reduced global minimal model of an elliptic curve over the rationals. Only the curve is available.",
+    "examples": [
+      {
+        "code": "Discriminant(MinimalModel(EllipticCurve([0,0,8,-16,0])));",
+        "expected": "37\n"
+      }
+    ],
+    "differs": [
+      "Only the global model over the rationals is supported. Discard the two change-of-variable maps."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "BadPrimes",
+    "kind": "function",
+    "signature": "(<CrvEll> E) -> SeqEnum",
+    "summary": "The primes dividing the minimal discriminant of an elliptic curve over the rationals.",
+    "examples": [
+      {
+        "code": "BadPrimes(EllipticCurve([0,0,8,-16,0]));",
+        "expected": "[ 37 ]\n"
+      }
+    ],
+    "differs": [
+      "Only elliptic curves over the rationals are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
     "name": "Points",
     "aliases": [
       "RationalPoints"
     ],
     "kind": "function",
     "signature": "(<CrvEll> E) -> SetIndx",
-    "summary": "The points of an elliptic curve over a finite field, the point at infinity first.",
+    "summary": "The points of an elliptic curve over a finite field, the point at infinity first; over the rationals those up to a given Bound.",
     "examples": [
       {
         "code": "E := EllipticCurve([GF(7) | 1, 3]); Points(E);",
@@ -24,7 +64,7 @@
     "name": "IsPoint",
     "kind": "function",
     "signature": "(<CrvEll> E, <RngElt> x) -> BoolElt, PtEll",
-    "summary": "Whether an elliptic curve over a finite field has a point with first coordinate x, and such a point.",
+    "summary": "Whether an elliptic curve has a point with first coordinate x, and such a point.",
     "examples": [
       {
         "code": "E := EllipticCurve([GF(7) | 1, 3]); IsPoint(E, 4); IsPoint(E, 0);",
@@ -146,6 +186,26 @@
     ],
     "differs": [],
     "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "elliptic curves"
+    ]
+  },
+  {
+    "name": "EllipticCurve",
+    "kind": "function",
+    "signature": "(<SeqEnum> a) -> CrvEll",
+    "summary": "Construct an elliptic curve from two or five Weierstrass coefficients.",
+    "examples": [
+      {
+        "code": "K<i> := QuadraticField(-1); E := EllipticCurve([K!(-1),K!0]); P := E![i,1-i]; 2*P; 4*P;",
+        "expected": "(0 : 0 : 1)\n(0 : 1 : 0)\n"
+      }
+    ],
+    "differs": [
+      "The coefficient sequence may use integers, a finite field or a QuadraticField. Over a quadratic field use point arithmetic and IsZero(n*P). Point orders and reduction are unavailable."
+    ],
+    "status": "partial",
     "upstream_version": "Magma 2.18",
     "tags": [
       "elliptic curves"

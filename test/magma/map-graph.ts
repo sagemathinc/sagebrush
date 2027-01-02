@@ -27,7 +27,7 @@ test("a map's graph: twice the elements take twice the comparisons, not four tim
     "    return calls[0]",
     "K = m.GF(289)",
     "k = [x for x in m._iter(K)]",
-    "R = m.Integers(200)",
+    "R = m._first(m.Integers(200))",
     "r = [x for x in m._iter(R)]",
     "for name, e in (('integers', list(range(200))), ('tuples', [m.MTuple((i, i + 1)) for i in range(200)]),",
     "                ('strings', [str(i) for i in range(200)]), ('field', k[:200]), ('residues', r)):",

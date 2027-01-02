@@ -82,9 +82,9 @@ impl Group {
         // the other levels' growth is the computation's own
         const WHAT: &str = "a permutation group's stabilizer chain";
         let levels = chain_levels_bytes(n, &gens, prefix);
-        let _known = sagebrush_ledger::reserve(WHAT, levels + n as u64).map_err(|e| e.to_string())?;
+        let _known = crate::memory::reserve(WHAT, levels + n as u64)?;
         let rest = first_base(&gens, prefix).map_or(0, |b| (orbit_len(n, &gens, b) - 1) * 8 * n as u64);
-        let _orbit = sagebrush_ledger::reserve(WHAT, rest).map_err(|e| e.to_string())?;
+        let _orbit = crate::memory::reserve(WHAT, rest)?;
         let chain = Chain::new(n, &gens, prefix);
         Ok(Group { n, gens, chain })
     }

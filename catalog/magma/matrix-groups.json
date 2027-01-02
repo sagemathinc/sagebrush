@@ -1,0 +1,86 @@
+[
+  {
+    "name": "GL",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> q) -> GrpMat",
+    "summary": "The general linear group: all invertible n by n matrices over GF(q), or over a finite field given.",
+    "examples": [
+      {
+        "code": "GL(2, GF(3));",
+        "expected": "GL(2, GF(3))\n"
+      }
+    ],
+    "differs": [
+      "Only over finite fields.",
+      "Printing the group after a question other than #G, and the list of its elements in order, are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrix groups"
+    ]
+  },
+  {
+    "name": "GeneralLinearGroup",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> q) -> GrpMat",
+    "summary": "The general linear group of n by n matrices over GF(q), or over a finite field given; the same as GL.",
+    "examples": [
+      {
+        "code": "G := GL(2, 3); GeneralLinearGroup(2, GF(3)) eq G;",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only over finite fields.",
+      "Printing the group after a question other than #G, and the list of its elements in order, are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrix groups"
+    ]
+  },
+  {
+    "name": "SL",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> q) -> GrpMat",
+    "summary": "The special linear group: the n by n matrices of determinant 1 over GF(q), or over a finite field given.",
+    "examples": [
+      {
+        "code": "S := SL(2, 5); #S;",
+        "expected": "120\n"
+      }
+    ],
+    "differs": [
+      "Only over finite fields.",
+      "Printing the group after a question other than #G, and the list of its elements in order, are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrix groups"
+    ]
+  },
+  {
+    "name": "SpecialLinearGroup",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> q) -> GrpMat",
+    "summary": "The special linear group of n by n matrices over GF(q), or over a finite field given; the same as SL.",
+    "examples": [
+      {
+        "code": "#SpecialLinearGroup(2, 3);",
+        "expected": "24\n"
+      }
+    ],
+    "differs": [
+      "Only over finite fields.",
+      "Printing the group after a question other than #G, and the list of its elements in order, are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrix groups"
+    ]
+  }
+]

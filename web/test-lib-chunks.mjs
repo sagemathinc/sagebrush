@@ -247,16 +247,16 @@ ok(rl.manifest.chunks.rill?.pre && ["rill-more", "rill-stats", "rill-ggplot2", "
 const { itemOfGroup } = await import("./offline-inventory.mts");
 ok(["rill", "rill-more", "rill-stats", "rill-ggplot2", "rill-dplyr", "rill-data"].every((g) => itemOfGroup(g) === "rill"), "the offline inventory's Rill item owns every Rill group");
 // (Magma's rational functions with the parts and families of polynomials, magma-polys, and Sort with the row and column
-// operations, magma-inplace: sources only, fetched by no start; a name that only starts alike stays in magma-more)
-const mgp = libChunks({ "core.py": "", "_magma.py": "", "_magma_ratfun.py": "R = 1\n", "_magma_polyparts.py": "P = 1\n", "_magma_polyfamilies.py": "F = 1\n", "_magma_inplace.py": "I = 1\n", "_magma_inplace_extra.py": "", "_magma_ratfun_extra.py": "" },
+// operations, magma-inplace, and the modules of matrices, magma-mat, and of integers and sequences, magma-num: sources only, fetched by no start; a name that only starts alike stays in magma-more)
+const mgp = libChunks({ "core.py": "", "_magma.py": "", "_magma_ratfun.py": "R = 1\n", "_magma_polyparts.py": "P = 1\n", "_magma_polyfamilies.py": "F = 1\n", "_magma_inplace.py": "I = 1\n", "_magma_mat_make.py": "M = 1\n", "_magma_mat_solve.py": "S = 1\n", "_magma_num_rings.py": "N = 1\n", "_magma_seq_sets.py": "Q = 1\n", "_magma_matalg.py": "", "_magma_inplace_extra.py": "", "_magma_ratfun_extra.py": "" },
   { py: rec({ "py|core": mod("core.py") }), magma: rec({ "py|core": mod("core.py"), "py|_magma": mod("_magma.py") }) }, "b");
-for (const [group, files] of [["magma-polys", ["_magma_polyfamilies.py", "_magma_polyparts.py", "_magma_ratfun.py"]], ["magma-inplace", ["_magma_inplace.py"]]]) {
+for (const [group, files] of [["magma-polys", ["_magma_polyfamilies.py", "_magma_polyparts.py", "_magma_ratfun.py"]], ["magma-inplace", ["_magma_inplace.py"]], ["magma-mat", ["_magma_mat_make.py", "_magma_mat_solve.py"]], ["magma-num", ["_magma_num_rings.py", "_magma_seq_sets.py"]]]) {
   const c = mgp.manifest.chunks[group];
   ok(c?.src && !c.pre && Object.values(mgp.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
   ok(JSON.stringify(Object.keys(JSON.parse(mgp.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));
   ok(itemOfGroup(group) === itemOfGroup("magma-more"), group + " goes with Magma's offline item");
 }
-ok(["_magma_inplace_extra.py", "_magma_ratfun_extra.py"].every((f) => mgp.manifest.files[f] === "magma-more"), "a name that only starts alike stays in magma-more");
+ok(["_magma_inplace_extra.py", "_magma_ratfun_extra.py", "_magma_matalg.py"].every((f) => mgp.manifest.files[f] === "magma-more"), "a name that only starts alike stays in magma-more");
 // (Rill's parts: a folder of _rill/parts/ is a group of its own, and the CLI's family of the same name; the names they
 // give R's start stay in the start's; a folder whose group would be another's, and a part the start imports, are refused)
 {

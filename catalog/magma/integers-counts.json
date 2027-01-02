@@ -1,0 +1,222 @@
+[
+  {
+    "name": "Partitions",
+    "kind": "function",
+    "signature": "(<RngIntElt> n [, <RngIntElt> k]) -> SeqEnum",
+    "summary": "The partitions of n in descending lexicographic order. Supply k for exactly k parts.",
+    "examples": [
+      {
+        "code": "Partitions(3);",
+        "expected": "[\n    [ 3 ],\n    [ 2, 1 ],\n    [ 1, 1, 1 ]\n]\n"
+      }
+    ],
+    "differs": [
+      "Use nonnegative integers for n and the optional part count k."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "NumberOfPartitions",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The number of integer partitions of a nonnegative n.",
+    "examples": [
+      {
+        "code": "NumberOfPartitions(5);",
+        "expected": "7\n"
+      }
+    ],
+    "differs": [
+      "Use a nonnegative integer."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Bernoulli",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> FldRatElt",
+    "summary": "The Bernoulli number of index n, with B(1) = -1/2.",
+    "examples": [
+      {
+        "code": "Bernoulli(2);",
+        "expected": "1/6\n"
+      }
+    ],
+    "differs": [
+      "Negative even indices and -1 are unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "BernoulliNumber",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> FldRatElt",
+    "summary": "The Bernoulli number of index n, with B(1) = -1/2.",
+    "examples": [
+      {
+        "code": "BernoulliNumber(4);",
+        "expected": "-1/30\n"
+      }
+    ],
+    "differs": [
+      "Only integer indices are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Multinomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <SeqEnum> parts) -> RngIntElt",
+    "summary": "The number of arrangements of n objects with the given multiplicities.",
+    "examples": [
+      {
+        "code": "Multinomial(6,[2,4]);",
+        "expected": "15\n"
+      }
+    ],
+    "differs": [
+      "Use positive n and at least two nonnegative integer counts summing to n."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "StirlingFirst",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> RngIntElt",
+    "summary": "The coefficient of x^k in the falling factorial of x of length n. Both arguments are required.",
+    "examples": [
+      {
+        "code": "StirlingFirst(4,2);",
+        "expected": "11\n"
+      }
+    ],
+    "differs": [
+      "Use nonnegative integers for both indices."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "StirlingSecond",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> RngIntElt",
+    "summary": "The number of partitions of a set of size n into k nonempty blocks.",
+    "examples": [
+      {
+        "code": "StirlingSecond(6,2);",
+        "expected": "31\n"
+      }
+    ],
+    "differs": [
+      "Use nonnegative integers for both indices."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "EulerianNumber",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> RngIntElt",
+    "summary": "The number of permutations of n letters with exactly k descents. Both arguments are required.",
+    "examples": [
+      {
+        "code": "EulerianNumber(3,1);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Use nonnegative n and integer k."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Catalan",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The Catalan number of nonnegative index n.",
+    "examples": [
+      {
+        "code": "Catalan(5);",
+        "expected": "42\n"
+      }
+    ],
+    "differs": [
+      "Use a nonnegative integer."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Bell",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The number of partitions of a set of size n, including the empty set.",
+    "examples": [
+      {
+        "code": "Bell(4);",
+        "expected": "15\n"
+      }
+    ],
+    "differs": [
+      "Use a nonnegative integer."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "HarmonicNumber",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> FldRatElt",
+    "summary": "The sum of the reciprocals of the integers from 1 through n.",
+    "examples": [
+      {
+        "code": "HarmonicNumber(4);",
+        "expected": "25/12\n"
+      }
+    ],
+    "differs": [
+      "Use a positive integer."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  }
+]

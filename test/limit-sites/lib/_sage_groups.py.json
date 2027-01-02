@@ -39,6 +39,11 @@
   "owner": "Sage groups",
   "reason": "Without a known embedding of the fields, GL, SL and Sp decide by the determinant or the form; other groups pass the refusal on."
  },
+ "lib/_sage_groups.py :: _MatrixParent.as_permutation_group :: raise NotImplementedError(f\"as_permutation_group: algorithm must be None, not {algorithm!r}: a smaller number of points is not looked for\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Sage's algorithm='smaller' is refused in words; the action itself has no size limit but memory."
+ },
  "lib/_sage_groups.py :: _MatrixParent.is_simple :: except NotImplementedError: #0": {
   "class": "coverage",
   "owner": "Sage groups",

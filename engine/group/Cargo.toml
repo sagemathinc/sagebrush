@@ -8,9 +8,13 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 sagebrush-bigint = { path = "../bigint" }
 sagebrush-interrupt = { path = "../interrupt" }
-sagebrush-ledger = { path = "../ledger" }
+sagebrush-ledger = { path = "../ledger", optional = true }
 num-integer = "0.1"
 num-traits = "0.2"
+
+[features]
+# the engine's memory ledger; without it (a pack's module, engine/algo-groups-permutations) the module's host is asked
+ledger = ["dep:sagebrush-ledger"]
 
 [dev-dependencies]
 sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }

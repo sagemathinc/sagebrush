@@ -55,6 +55,7 @@ __all__ = [
     "DirichletGroup",
     "EllipticCurve",
     "EllipticCurve_from_j",
+    "HyperellipticCurve",
     "Newforms",
     "newform_orbits",
     "EtaGroup",

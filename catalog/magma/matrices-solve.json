@@ -1,0 +1,22 @@
+[
+  {
+    "name": "NullspaceMatrix",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "A matrix whose rows form a basis of the solutions of v * A = 0.",
+    "examples": [
+      {
+        "code": "NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));",
+        "expected": "[ 2 -1]\n"
+      }
+    ],
+    "differs": [
+      "Rational basis rows have their denominators cleared individually."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  }
+]

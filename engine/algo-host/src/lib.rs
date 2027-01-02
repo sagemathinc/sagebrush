@@ -15,7 +15,7 @@
 //! The heap is engine/wasmheap's: `alg_begin` bounds its growth for a call, `alg_last_refusal` reads what it refused.
 #![cfg(target_arch = "wasm32")]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 /// The most arrays a call takes.
 pub const INPUTS: usize = 24;
@@ -193,7 +193,9 @@ pub fn entry(table: &[Kernel], op: u32, kernel: u32) -> i32 {
         (said >= 0.0).then_some(said as u32)
     });
     let mut call = Call { numbers, results: 0, shapes: Vec::new() };
-    match (k.run)(&mut call) {
+    let said = (k.run)(&mut call);
+    sagebrush_wasmheap::when_full(None);
+    match said {
         Ok(()) => {
             put(SHAPES, Array::U32(call.shapes));
             call.results as i32
@@ -321,6 +323,39 @@ pub fn callback(i: u32, input: &[f64], rows: usize, output: &mut [f64]) -> Optio
 /// kernel returns `STOPPED`, and the host explains a refusal.
 pub fn room(need: &Need) -> bool {
     host(ROOM, &[need.work, need.largest], 1, &mut [], 0.0) == 0.0
+}
+
+thread_local! {
+    /// What a call may take by what it has asked for, in bytes (`grows`).
+    static MAY: Cell<f64> = const { Cell::new(0.0) };
+}
+
+/// For a computation whose memory can't be told in advance: until the call ends, the module asks for `room` whenever its heap comes to
+/// the bound, for half as much again as it had, and 32 MB.  `work`: what the kernel's row said.  Where there is no room the
+/// allocation fails, and the host says why.
+pub fn grows(work: f64) {
+    MAY.set(work);
+    sagebrush_wasmheap::when_full(Some(|bytes| {
+        more(bytes as f64);
+    }));
+}
+
+/// The least a growing call asks for at once.
+const STEP: f64 = 33554432.0;
+
+fn more(bytes: f64) -> bool {
+    let may = MAY.get();
+    let work = may + bytes + may / 2.0 + STEP;
+    let had = room(&Need { work, largest: 0.0, results: 0.0 });
+    if had {
+        MAY.set(work);
+    }
+    had
+}
+
+/// In a call that `grows`: whether there is room for `bytes` in all, asked before they are taken.
+pub fn holds(bytes: f64) -> bool {
+    bytes <= MAY.get() || more(bytes - MAY.get())
 }
 
 /// The caller's NumPy generator: `random()`.

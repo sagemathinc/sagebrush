@@ -1,4 +1,19 @@
 {
+ "lib/_magma_classes.py :: _Character._order :: if degree <= _m._CYCLO_DEGREE_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "chooses the field a character's values are given in; the limit itself is CyclotomicField's (lib/_magma.py, inv-25)"
+ },
+ "lib/_magma_classes.py :: _alternating_classes :: allow = _m._COLLECT_MAX * _m._COLLECT_COST #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "one collection's memory allowance, raised with the heap; the refusal says how"
+ },
  "lib/_magma_classes.py :: _classes_refusal :: fixed=_m._COLLECT_MAX == 10 ** 6)) #0": {
   "class": "2",
   "disposition": {
@@ -18,6 +33,16 @@
   },
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma_classes.py :: _own_classes :: allow, each = _m._COLLECT_MAX * _m._COLLECT_COST, 2 * _CLASS_BYTES + 24 * G.n #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "one collection's memory allowance, raised with the heap; the refusal says how much is needed and the number of classes stays known"
  },
  "lib/_magma_classes.py :: conjugacy_classes :: allow = _m._COLLECT_MAX * _m._COLLECT_COST #0": {
   "class": "2",

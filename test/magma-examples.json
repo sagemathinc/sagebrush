@@ -207,6 +207,18 @@
   "LeastCommonMultiple": "> LeastCommonMultiple(6, 15);\n30",
   "Log": "> Log(RealField(15) ! 10);\n2.30258509299405",
   "Log(PtEll, PtEll)": "> E := EllipticCurve([GF(101) | 2, 3]); P := E![3, 6]; 5*P; Log(P, 5*P);\n(76 : 65 : 1)\n5",
+  "ChiefSeries": "> [ #H : H in ChiefSeries(Sym(4)) ];\n[ 24, 12, 4, 1 ]",
+  "CompositionSeries": "> [ #H : H in CompositionSeries(Sym(4)) ];\n[ 24, 12, 4, 2, 1 ]",
+  "FittingSubgroup": "> #FittingSubgroup(Sym(4));\n4",
+  "FrattiniSubgroup": "> #FrattiniSubgroup(DihedralGroup(8));\n4",
+  "MinimalNormalSubgroups": "> [ #H : H in MinimalNormalSubgroups(Sym(4)) ];\n[ 4 ]",
+  "pCore": "> #pCore(Sym(4), 2);\n4",
+  "Radical": "> #Radical(Sym(5));\n1",
+  "Socle": "> #Socle(PermutationGroup<10 | (1,2,3,4,5), (1,2,3), (6,7,8,9,10), (6,7,8)>);\n3600",
+  "SolubleRadical": "> #SolubleRadical(Sym(4));\n24",
+  "SolvableRadical": "> #SolvableRadical(Sym(4));\n24",
+  "Sylow": "> #Sylow(Sym(9), 2);\n128",
+  "UpperCentralSeries": "> [ #H : H in UpperCentralSeries(DihedralGroup(8)) ];\n[ 1, 2, 4, 16 ]",
   "LowerCentralSeries": "> [ #H : H in LowerCentralSeries(DihedralGroup(8)) ];\n[ 16, 4, 2, 1 ]",
   "Matrix": "> A := Matrix(Integers(), 2, 3, [1, 2, 3, 4, 5, 6]);\n> A;\n[1 2 3]\n[4 5 6]\n> Transpose(A);\n[1 4]\n[2 5]\n[3 6]\n> B := Matrix(Rationals(), [[1, 2], [3, 4]]);\n> Determinant(B);\n-2\n> B^-1;\n[  -2    1]\n[ 3/2 -1/2]",
   "Max": "> Max(3, 11);\n11\n> Max([4, 9, 2]);\n9 2",
@@ -318,7 +330,6 @@
   "MatrixAlgebra": "> MatrixAlgebra(GF(5), 2);\nFull Matrix Algebra of degree 2 over GF(5)",
   "MatrixRing": "> MatrixRing(Rationals(), 2);\nFull Matrix Algebra of degree 2 over Rational Field",
   "Minors": "> Minors(Matrix(Integers(),2,3,[1,2,3,4,5,6]), 2);\n[ -3, -6, -3 ]",
-  "NullspaceMatrix": "> NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));\n[ 2 -1]",
   "ScalarMatrix": "> ScalarMatrix(2, 7);\n[7 0]\n[0 7]",
   "VerticalJoin": "> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);\n> VerticalJoin(A, B);\n[1 2]\n[3 4]\n[1 0]\n[0 1]",
   "ZeroMatrix": "> ZeroMatrix(Integers(), 2, 3);\n[0 0 0]\n[0 0 0]",
@@ -443,6 +454,9 @@
   "ChangeRing(Mtrx, Rng)": "> A := Matrix(2, 2, [1, 2, 3, 9]);\n> ChangeRing(A, GF(7));\n[1 2]\n[3 2]",
   "SetVerbose": "> SetVerbose(\"User1\", 1); vprint User1: \"working\"; SetVerbose(\"User1\", 0); vprint User1: \"silent\";\nworking",
   "GetVerbose": "> GetVerbose(\"User1\"); SetVerbose(\"User1\", 1); GetVerbose(\"User1\");\n0\n1",
-  "IsVerbose": "> SetVerbose(\"LLL\", 2); IsVerbose(\"LLL\"); IsVerbose(\"LLL\", 3);\ntrue\nfalse"
+  "IsVerbose": "> SetVerbose(\"LLL\", 2); IsVerbose(\"LLL\"); IsVerbose(\"LLL\", 3);\ntrue\nfalse",
+  "GL": "> GL(2, GF(3));\nGL(2, GF(3))",
+  "GeneralLinearGroup": "> G := GL(2, 3);\n> GeneralLinearGroup(2, GF(3)) eq G;\ntrue",
+  "SL": "> S := SL(2, 5);\n> #S;\n120"
  }
 }

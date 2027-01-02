@@ -5,6 +5,8 @@ Permutations are tuples of 0-based images here, and x*y applies x first:
 (x*y)[i] = y[x[i]].
 """
 
+from operator import index
+
 
 def admission(what):
     """admit(need) for one operation: it raises the memory guard's error when
@@ -127,6 +129,127 @@ def cosets(G, S, side):
     if side == "left":
         out.sort(key=lambda c: c[0])
     return [[G._elt(x) for x in c] for c in out]
+
+
+# --------------------------------------------------------------- quotients
+#
+# G acts on the orbits of a normal subgroup N, and N does nothing there. When
+# that action has |G|/|N| elements, it is G/N. Otherwise G/N acts on itself:
+# on the cosets N r, by N r -> N r g. A coset is known by one of its elements.
+# With b the first base point of N's stabilizer chain, the elements h r take b
+# to r[h[b]], and h[b] is any point of b's orbit: the element for the least of
+# these values is found, up to the stabilizer of b, for which the same is done
+# at the next base point. Every choice is a least one among values that depend
+# on the coset alone, and at the end only the identity of N is left, so the
+# element is the same whichever r one starts from. N's elements are never
+# listed.
+
+def _cycles_away(gens):
+    """The generators on the points that one of them moves, from 1."""
+    moved = [i for i in range(len(gens[0])) if any(g[i] != i for g in gens)] if gens else []
+    place = {x: k for k, x in enumerate(moved, 1)}
+    return [[place[g[x]] for x in moved] for g in gens if moved]
+
+
+def quotient(G, N):
+    from sage_permgroup import PermutationGroup
+    _need_group(N)
+    n = G._n
+    big, small = _gens(G), _on_points(G, N)
+    if small is None or not _contains(n, big, small):
+        raise ValueError("%s is not a subgroup of %s" % (N, G))
+    if not _engine(n, big, "is_normal", sub=[list(g) for g in small] or [list(range(n))]):
+        raise ValueError("%s is not a normal subgroup of %s" % (N, G))
+    index = _group_order(G) // _group_order(N)
+
+    def made(gens):
+        Q = PermutationGroup(_cycles_away(gens))
+        Q._cache["order"] = str(index)
+        return Q
+
+    if index == 1:
+        return made([])
+    ids = _orbit_ids(n, small)
+    names = {x: k for k, x in enumerate(dict.fromkeys(ids))}
+    first = {}
+    for i, x in enumerate(ids):
+        first.setdefault(x, i)
+    blocks = [tuple([names[ids[g[first[x]]]] for x in names]) for g in big]
+    if len(names) > 1 and _order(len(names), blocks) == index:
+        return made(blocks)
+    admit = admission("The cosets of a normal subgroup")
+    admit(index * (200 + 8 * n + 16 * len(big)))
+    base, transversals = _chains(n, [small], tuple(range(n)))[:2]  # (a cell for each point: down to the identity)
+
+    def least(r):
+        for level in transversals:
+            t = level[0]
+            y = min(t.orbit, key=r.__getitem__)
+            r = _mul(t.to(y), r)
+        return r
+
+    reps = [least(tuple(range(n)))]
+    place, images = {reps[0]: 0}, [[] for _ in big]
+    for r in reps:
+        for g, out in zip(big, images):
+            c = least(_mul(r, g))
+            if c not in place:
+                place[c] = len(reps)
+                reps.append(c)
+            out.append(place[c])
+    if len(reps) != index:
+        raise ArithmeticError("the cosets don't agree with the orders: %d and %d" % (len(reps), index))
+    return made([tuple(g) for g in images])
+
+
+# ------------------------------------------------------ the abelian quotient
+#
+# Q = G/G' is a product of cyclic groups of prime power orders. For a prime
+# power q = p^j, the subgroup H of G that G' and the q-th powers of G's
+# generators generate is the preimage of Q^q, so |G|/|H| = |Q/Q^q|, and that is
+# the product of gcd(q, d) over the factors' orders d. Going from p^(j-1) to
+# p^j it grows by a factor p for each factor of order p^j or more: their
+# number, for every j, gives the orders. Only orders of subgroups are asked
+# for; no elements are listed.
+
+def abelian_invariants(G):
+    from math import factorial
+    from sage_all import factor
+    n, gens, order = G._n, _gens(G), _group_order(G)
+    # all permutations of n points, or the only subgroup of index 2 there: the sign, and for 3 and 4 points A4/V4 = C3
+    full = factorial(n)
+    if order == full:
+        return (2,) if n > 1 else ()
+    if 2 * order == full:
+        return (3,) if n in (3, 4) else ()
+    got = _engine(n, gens, "derived_subgroup")
+    derived = [tuple(g) for g in got["gens"]]
+    index = order // int(got["order"])
+
+    def power(g, k):
+        out = tuple(range(n))
+        while k:
+            if k & 1:
+                out = _mul(out, g)
+            g, k = _mul(g, g), k >> 1
+        return out
+
+    out = []
+    for p, e in factor(index):
+        p, left, before, last = int(p), int(e), 1, None
+        q, powers = 1, gens
+        while left:
+            q, powers = q * p, [power(g, p) for g in powers]
+            now = order // _order(n, derived + powers)
+            count, grown = 0, now // before
+            while grown > 1:
+                grown, count = grown // p, count + 1
+            # (last factors had p^(j-1) or more, count of them p^j or more)
+            if last is not None:
+                out += [q // p] * (last - count)
+            before, last, left = now, count, left - count
+        out += [q] * last
+    return tuple(sorted(out))
 
 
 # ----------------------------------------------- tuples and sets of points
@@ -743,10 +866,97 @@ def _from_table(G, table, gens, order):
     return _made(G, [table.elements[g] for g in gens], order)
 
 
+# ------------------------------------- Sylow subgroups, series (engine/group)
+
+def found(G, what, **args):
+    """The engine's subgroups of G for one of its operations, as a list."""
+    return [_made(G, [tuple(g) for g in r["gens"]], int(r["order"])) for r in G._q(what, **args)]
+
+
+def sylow(G, p):
+    from sage_all import is_prime
+    try:
+        q = index(p)
+    except TypeError:
+        q = 0
+    if q < 2 or not is_prime(q):
+        raise ValueError("p (=%s) must be a prime number" % (p,))
+    # (a prime past the degree divides no element's order)
+    return found(G, "sylow", p=q)[0] if q <= G._n else G.subgroup([])
+
+
+def _join(G, groups):
+    """The subgroup generated by normal subgroups of coprime orders."""
+    from math import prod
+    return _made(G, _reduced(G._n, [g for H in groups for g in _gens(H, G._n)]), prod(int(H.order()) for H in groups))
+
+
+def core(G, p):
+    """The largest normal p-subgroup: the largest subgroup of a Sylow
+    p-subgroup P that conjugation by every generator of G keeps. Each step
+    intersects a group with a conjugate; what lies in the group and is kept
+    stays in it, and when nothing changes the group itself is kept."""
+    n, P = G._n, sylow(G, p)
+    gens, order, again = _gens(P, n), int(P.order()), True
+    while again and order > 1:
+        again = False
+        for x in _gens(G):
+            other = [_mul(_mul(_inv(x), g), x) for g in gens]
+            if not _contains(n, gens, other):
+                gens, order = _search(n, [gens, other])
+                again = True
+    return _made(G, gens, order)
+
+
+def _primes(G):
+    from sage_all import prime_divisors
+    return [int(p) for p in prime_divisors(G.order())]
+
+
+def fitting(G):
+    """The largest nilpotent normal subgroup: it is the product of its Sylow
+    subgroups, each the largest normal p-subgroup of G."""
+    return _join(G, [core(G, p) for p in _primes(G)])
+
+
+def frattini(G):
+    """The intersection of the maximal subgroups. For a p-group P it is
+    generated by P's p-th powers and commutators; for a nilpotent group, the
+    product of its Sylow subgroups, it is the product of theirs. For the others
+    the maximal subgroups are found among all subgroups, unless there is no
+    nilpotent normal subgroup but 1, as the intersection is one."""
+    n = G._n
+    if G.is_nilpotent():
+        parts = []
+        for p in _primes(G):
+            P = sylow(G, p)
+            powers = []
+            for g in _gens(P, n):
+                x = g
+                for _ in range(p - 1):
+                    x = _mul(x, g)
+                powers.append(x)
+            gens = [tuple(g) for g in P.derived_subgroup()._gens] + powers
+            parts.append(_made(G, gens, _order(n, gens)))
+        return _join(G, parts)
+    if fitting(G).order() == 1:
+        return G.subgroup([])
+    whole, maximal = int(G.order()), []
+    for H in reversed(G.subgroups()):
+        if int(H.order()) < whole and not any(_contains(n, _gens(K, n), _gens(H, n)) for K in maximal
+                                               if int(K.order()) > int(H.order()) and not int(K.order()) % int(H.order())):
+            maximal.append(H)
+    gens, order = _gens(G), whole
+    for H in maximal:
+        if order > 1 and not _contains(n, _gens(H, n), gens):
+            gens, order = _search(n, [gens, _gens(H, n)])
+    return _made(G, gens, order)
+
+
 def normal_subgroups(G):
     """The normal closures of the conjugacy classes and their joins (Handbook
     of Computational Group Theory, section 3.3)."""
-    from math import factorial
+    from math import factorial, gcd
     order = int(G.order())
     whole, trivial = _made(G, _gens(G), order), G.subgroup([])
     if order == 1:
@@ -760,29 +970,49 @@ def normal_subgroups(G):
         # (the symmetric group on the points moved: A_m is simple)
         return [whole, _made(G, *_shape_group(G._n, ids, True)), trivial]
     table = _Table(G, "The normal subgroups of a permutation group")
-    representatives, covered = [], {0}
-    for i in range(len(table.elements)):
-        if i not in covered:
-            covered.update(table.orbit(i, table.conjugation))
-            representatives.append(i)
+    # A normal subgroup is the join of the normal closures of its elements, and those of prime power order are enough, as
+    # each element is a product of powers of itself of such orders.  Conjugate elements have the same closure, and so have
+    # those that generate the same cyclic group.  So each different closure is made once, and only these are joined.
+    closures, covered = {}, {0}
+    for z in range(len(table.elements)):
+        if z in covered:
+            continue
+        order = _prime_power_order(table.elements[z])
+        if not order:
+            covered.add(z)
+            continue
+        x = y = table.elements[z]
+        for k in range(1, order):
+            if gcd(k, order) == 1 and table.number[y] not in covered:
+                covered.update(table.orbit(table.number[y], table.conjugation))
+            y = _mul(y, x)
+        gens, H = (z,), table.closure((z,))
+        queue = [z]
+        for g in queue:
+            for t in table.conjugation:
+                if t[g] not in H:
+                    queue.append(t[g])
+                    gens += (t[g],)
+                    H = table.closure(gens)
+        closures.setdefault(H, gens)
     found = {frozenset((0,)): ()}
     todo = [frozenset((0,))]
+    sizes = {}
     for N in todo:
-        for z in representatives:
-            if z in N:
+        for M, more in closures.items():
+            if M <= N:
                 continue
-            gens = found[N] + (z,)
-            H = table.closure(gens)
-            queue = list(gens)
-            for g in queue:
-                for t in table.conjugation:
-                    if t[g] not in H:
-                        queue.append(t[g])
-                        gens += (t[g],)
-                        H = table.closure(gens)
+            # (the join is NM: a subgroup of that size that holds both is it.  Looked for while they are fewer than its elements)
+            size = len(N) * len(M) // len(N & M)
+            known = sizes.setdefault(size, [])
+            if len(known) <= size and any(N <= H and M <= H for H in known):
+                continue
+            gens = found[N] + tuple(g for g in more if g not in N)
+            H = M if N <= M else table.closure(gens)
             if H not in found:
                 table.charge(512 + 80 * len(H))
-                found[H] = gens
+                found[H] = more if H is M else gens
+                known.append(H)
                 todo.append(H)
     return [_from_table(G, table, found[H], len(H)) for H in sorted(todo, key=len, reverse=True)]
 
@@ -1023,3 +1253,38 @@ def _solvable_chain(gens, one, base_points):
             for y in _prime_powers(g, one):
                 chain = closure(chain, y)
     return chain
+
+
+# ------------------------------------------------------------ missing names
+
+class _Nearest:
+    """What an AttributeError says, worked out when it is shown: hasattr and getattr with a default never ask."""
+
+    def __init__(self, G, name):
+        self.G, self.name = G, name
+
+    def __str__(self):
+        G, name = self.G, self.name
+        text = "'%s' object has no attribute '%s'" % (type(G).__name__, name)
+        words = set(name.lower().split("_"))
+        if words & {"gens", "generators"}:
+            orders = False
+        else:
+            orders = "orders" in words or "order" in words and words & {"count", "distribution", "element", "elements", "number", "statistics"}
+        if orders:
+            return (text + ". The elements by their orders are in conjugacy_classes(): for each class c, c.representative().order()"
+                    " and c.cardinality(), the number of its elements")
+        from difflib import get_close_matches
+        near = get_close_matches(name, [x for x in dir(G) if not x.startswith("_")], 3, 0.75)
+        return text + ". The nearest here: " + ", ".join(near) if near else text
+
+    def __repr__(self):
+        return repr(str(self))
+
+    def __reduce__(self):
+        return str, (str(self),)
+
+
+def missing_name(G, name):
+    """The AttributeError for a public name that a group doesn't have, with the nearest ones that it has."""
+    return AttributeError(_Nearest(G, name), name=name, obj=G)

@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-groups-permutations"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Permutation groups: conjugacy classes, characters, centralizers, normalizers, Sylow subgroups and series"
+
+[lib]
+name = "permgroups"
+
+[dependencies]
+sagebrush-group = { path = "../group" }
+
+[lints]
+workspace = true

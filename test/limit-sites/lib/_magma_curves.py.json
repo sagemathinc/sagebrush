@@ -1,4 +1,9 @@
 {
+ "lib/_magma_curves.py :: MHyperelliptic.__init__ :: except (ValueError, NotImplementedError) as e: #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "hyperelliptic curves other than y^2 = f(x), f squarefree of odd degree, over a finite field of odd characteristic: refused in words, not available yet"
+ },
  "lib/_magma_curves.py :: _ordered :: return F.n == 1 or F.q == 4 or F.q > _m._FF_POWERS_MAX or not F.free and _m._ffsub.conway_ok(F.K) #0": {
   "class": "none",
   "owner": "Magma compatibility",

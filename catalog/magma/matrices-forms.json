@@ -1,0 +1,82 @@
+[
+  {
+    "name": "Eigenvalues",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SetEnum",
+    "summary": "The set of eigenvalues in the field with their algebraic multiplicities.",
+    "examples": [
+      {
+        "code": "#Eigenvalues(Matrix(GF(9),2,2,[1,2,0,1]));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Only finite field matrices with one distinct eigenvalue in the field."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "FactoredCharacteristicPolynomial",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "The monic irreducible factors of the characteristic polynomial with multiplicities.",
+    "examples": [
+      {
+        "code": "#FactoredCharacteristicPolynomial(ScalarMatrix(GF(9),3,2));",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Nonempty square finite field matrices."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Eigenspace",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c) -> ModTupFld",
+    "summary": "The space of eigenvectors for c, including the zero vector.",
+    "examples": [
+      {
+        "code": "Dimension(Eigenspace(ScalarMatrix(GF(7),2,4),3));",
+        "expected": "0\n"
+      }
+    ],
+    "differs": [
+      "Symmetric finite field matrices and empty eigenspaces over finite fields."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "JordanForm",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "The Jordan matrix of a scalar matrix.",
+    "examples": [
+      {
+        "code": "JordanForm(ScalarMatrix(GF(5),2,3));",
+        "expected": "[3 0]\n[0 3]\n"
+      }
+    ],
+    "differs": [
+      "Nonempty scalar matrices over finite fields or the rationals. The transformation is unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  }
+]

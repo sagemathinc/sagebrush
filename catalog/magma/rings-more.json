@@ -1,0 +1,402 @@
+[
+  {
+    "name": "Modorder",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> m) -> RngIntElt",
+    "summary": "The multiplicative order of a modulo m, or zero for a nonunit. Use m >= 2.",
+    "examples": [
+      {
+        "code": "Modorder(3, 10);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Only integer arguments are accepted."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Modsqrt",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> m) -> RngIntElt",
+    "summary": "For prime m, return a unique square root modulo m. Multiple roots are not supported yet.",
+    "examples": [
+      {
+        "code": "Modsqrt(15, 2);",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [
+      "Composite moduli and choices between different roots are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsCoercible",
+    "kind": "function",
+    "signature": "(<RngInt> R, <Any> x) -> BoolElt, RngIntElt",
+    "summary": "Whether an integer or rational belongs to Integers(), followed on success by its integer value.",
+    "examples": [
+      {
+        "code": "IsCoercible(Integers(), 45/9);",
+        "expected": "true 5\n"
+      }
+    ],
+    "differs": [
+      "Only the integer ring as target and integer or rational inputs are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "RationalReconstruction",
+    "kind": "function",
+    "signature": "(<RngIntResElt> x) -> BoolElt, FldRatElt",
+    "summary": "Return a success flag and, on success, a fraction for x with both parts below the square root of half the modulus in absolute value.",
+    "examples": [
+      {
+        "code": "RationalReconstruction(Integers(43)!15);",
+        "expected": "true 2/3\n"
+      }
+    ],
+    "differs": [
+      "Only residue elements are supported. Equality at the bound and integer representatives immediately bracketing it are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "PrimitiveRoot",
+    "kind": "function",
+    "signature": "(<RngIntElt> m) -> RngIntElt",
+    "summary": "A generator modulo 2 or 4, or 2 when it generates the unit group. Return zero if the group is not cyclic.",
+    "examples": [
+      {
+        "code": "PrimitiveRoot(5);",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "For cyclic unit groups modulo m > 4 the generator choice is supported only when 2 generates."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "LegendreSymbol",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> p) -> RngIntElt",
+    "summary": "The Legendre symbol of a at an odd prime p.",
+    "examples": [
+      {
+        "code": "LegendreSymbol(3, 7);",
+        "expected": "-1\n"
+      }
+    ],
+    "differs": [
+      "Only integer arguments are accepted."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "JacobiSymbol",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> n) -> RngIntElt",
+    "summary": "The Jacobi symbol of a with odd denominator n at least three.",
+    "examples": [
+      {
+        "code": "JacobiSymbol(2, 21);",
+        "expected": "-1\n"
+      }
+    ],
+    "differs": [
+      "Only integer arguments are accepted."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "KroneckerSymbol",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> n) -> RngIntElt",
+    "summary": "The Kronecker symbol of a with integer denominator n.",
+    "examples": [
+      {
+        "code": "KroneckerSymbol(5, 8);",
+        "expected": "-1\n"
+      }
+    ],
+    "differs": [
+      "Only integer arguments are accepted."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "CarmichaelLambda",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The exponent of the unit group modulo n for n >= 2.",
+    "examples": [
+      {
+        "code": "CarmichaelLambda(15);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [
+      "Only integer arguments are accepted."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Modulus",
+    "kind": "function",
+    "signature": "(<RngIntRes> R) -> RngIntElt",
+    "summary": "The positive modulus of an integer residue ring.",
+    "examples": [
+      {
+        "code": "Modulus(Integers(39));",
+        "expected": "39\n"
+      }
+    ],
+    "differs": [
+      "Only integer residue rings with modulus at least two are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Category",
+    "kind": "function",
+    "signature": "(<Any> x) -> Cat",
+    "summary": "The type category of an integer, rational, string, sequence, ordinary set or tuple.",
+    "examples": [
+      {
+        "code": "Category([12, 19]);",
+        "expected": "SeqEnum\n"
+      }
+    ],
+    "differs": [
+      "Other categories are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsCommutative",
+    "kind": "function",
+    "signature": "(<RngIntRes> R) -> BoolElt",
+    "summary": "Whether multiplication in an integer residue ring commutes.",
+    "examples": [
+      {
+        "code": "IsCommutative(Integers(18));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only integer residue rings with modulus at least two are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsField",
+    "kind": "function",
+    "signature": "(<RngIntRes> R) -> BoolElt",
+    "summary": "Whether an integer residue ring is a field.",
+    "examples": [
+      {
+        "code": "IsField(Integers(11));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only integer residue rings with modulus at least two are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsEuclideanDomain",
+    "kind": "function",
+    "signature": "(<RngIntRes> R) -> BoolElt",
+    "summary": "Whether an integer residue ring is a Euclidean domain.",
+    "examples": [
+      {
+        "code": "IsEuclideanDomain(Integers(21));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only integer residue rings with modulus at least two are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsDomain",
+    "kind": "function",
+    "signature": "(<RngIntRes> R) -> BoolElt",
+    "summary": "Whether an integer residue ring is an integral domain.",
+    "examples": [
+      {
+        "code": "IsDomain(Integers(35));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only integer residue rings with modulus at least two are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsPID",
+    "kind": "function",
+    "signature": "(<RngIntRes> R) -> BoolElt",
+    "summary": "Whether an integer residue ring is a principal ideal domain.",
+    "examples": [
+      {
+        "code": "IsPID(Integers(13));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Only integer residue rings with modulus at least two are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsUFD",
+    "kind": "function",
+    "signature": "(<RngIntRes> R) -> BoolElt",
+    "summary": "Whether an integer residue ring is a unique factorization domain.",
+    "examples": [
+      {
+        "code": "IsUFD(Integers(25));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [
+      "Only integer residue rings with modulus at least two are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsZeroDivisor",
+    "kind": "function",
+    "signature": "(<RngIntResElt> x) -> BoolElt",
+    "summary": "Whether a nonzero integer residue annihilates some nonzero residue.",
+    "examples": [
+      {
+        "code": "IsZeroDivisor(Integers(14)!4);",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [
+      "Zero itself and inputs outside integer residue rings are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "IsFinite",
+    "kind": "function",
+    "signature": "(<RngIntRes> R) -> BoolElt, RngIntElt",
+    "summary": "Whether an integer residue ring is finite, followed by its cardinality.",
+    "examples": [
+      {
+        "code": "IsFinite(Integers(27));",
+        "expected": "true 27\n"
+      }
+    ],
+    "differs": [
+      "Only integer residue rings with modulus at least two are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "ModByPowerOf2",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> k) -> RngIntElt",
+    "summary": "The nonnegative remainder of a modulo 2^k for positive k.",
+    "examples": [
+      {
+        "code": "ModByPowerOf2(-13, 5);",
+        "expected": "19\n"
+      }
+    ],
+    "differs": [
+      "Only positive integer exponents are supported."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  }
+]
