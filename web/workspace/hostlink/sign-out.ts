@@ -285,7 +285,7 @@ function fileAside(s: Storage, k: string, who: string, t: ReturnType<typeof type
   // (in its file since, or let go of)
   if (Number(localStorage.getItem(DRAFT_SETTLED + draftTag(id, name)) ?? 0) >= when) return;
   const { page: _, only: _o, ...v } = JSON.parse(s.getItem(k)!);
-  setAside(s, k, who, "file", name, { at: when, v: { ...v, at: when, on: 1 } });
+  setAside(s, k, who, "file", name, { at: when, v: { ...v, at: when, on: 1, ...(t.only ? { shared: Date.now() } : {}) } });
 }
 /** Of what was set aside, what has been out of sight for its 30 days goes: asked before whoever is back counts as signed in. */
 function wordsOver(): void { try { for (const x of asideHere()) if (wordsHiddenLong(x.at, x.of)) x.s.removeItem(x.k); } catch {} }
@@ -805,7 +805,7 @@ function forgetNow(id?: string, how?: "heard") {
   if (out) {
     if (removedHere()?.of === who) notRemoved();
     try { localStorage.removeItem(OWNER_KEY); } catch {}
-    try { for (const x of asideHere()) if (x.of === who && !(by.until !== undefined && x.at > by.until)) x.s.removeItem(x.k); } catch {}
+    try { for (const x of asideHere()) if (x.of === who && !(by.until !== undefined && (x.at > by.until || x.v.shared >= by.until))) x.s.removeItem(x.k); } catch {}
     // (another account's stay, for it alone; a record that can't be read, too)
     editor(false)(HOST_SENT, (v) => (Array.isArray(v) ? v.filter((x) => (others(x) || since(x)) && !x.done) : v));
     copySettled(); links.unmarked = undefined;
@@ -825,18 +825,20 @@ function forgetNow(id?: string, how?: "heard") {
   tell(other ? `other ${when} ${id}` : `forget ${when}-${outSaid({ of: who ?? "", hash: by.hash, until })} ${who ?? ""} ${by.hash}`);
 }
 /** The last sign-outs, numbered: a page that loads while another tab signs out may hear no word of it, and does its tab's part of it
- *  as it starts. By their number and the tab's, whatever the clock says: each reaches what the tab had before it, once. */
+ *  as it starts. By their number and the tab's, whatever the clock says: each reaches what the tab had before it, once.
+ *  Nothing in it says whose it was: a tab that has the account's id, and texts with its hash, knows them again by `id` and `hash`. */
 const OUTS_KEY = "sb-hosts-outs", TAB_OUTS = "sb-tab-outs", OUTS = 8;
-type Out = { n: number; of: string; hash: string; until: number };
-const outsSaid = (): Out[] => { try { const v = JSON.parse(localStorage.getItem(OUTS_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x?.n === "number" && typeof x.of === "string" && typeof x.hash === "string" && typeof x.until === "number") : []; } catch { return []; } };
+type Out = { n: number; until: number; salt: string; id: number; hash: number };
+const again = (salt: string, s: string): number => { let n = 0x811c9dc5; for (const c of salt + s) n = Math.imul(n ^ c.codePointAt(0)!, 0x01000193); return n >>> 0; };
+const outsSaid = (): Out[] => { try { const v = JSON.parse(localStorage.getItem(OUTS_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => ["n", "until", "id", "hash"].every((k) => typeof x?.[k] === "number") && typeof x.salt === "string") : []; } catch { return []; } };
 const lastOut = (): number => outsSaid().reduce((n, x) => Math.max(n, x.n), 0);
 /** The last one this tab has done its part of; null: that isn't known. */
 const tabOuts = (): number | null => { try { const v = sessionStorage.getItem(TAB_OUTS); return v !== null && /^\d+$/.test(v) ? Number(v) : null; } catch { return null; } };
 const setTabOuts = (n: number): boolean => { try { sessionStorage.setItem(TAB_OUTS, String(n)); return true; } catch { return false; } };
 /** This tab's own sign-out (it has done its part), kept for the others: its number. */
-function outSaid(x: Omit<Out, "n">): number {
-  const n = Math.max(lastOut(), tabOuts() ?? 0) + 1;
-  try { localStorage.setItem(OUTS_KEY, JSON.stringify([...outsSaid(), { n, ...x }].slice(-OUTS))); } catch {}
+function outSaid(x: { of: string; hash: string; until: number }): number {
+  const n = Math.max(lastOut(), tabOuts() ?? 0) + 1, salt = Math.random().toString(36).slice(2);
+  try { localStorage.setItem(OUTS_KEY, JSON.stringify([...outsSaid(), { n, until: x.until, salt, id: again(salt, x.of), hash: again(salt, x.hash) }].slice(-OUTS))); } catch {}
   setTabOuts(n);
   return n;
 }
@@ -846,7 +848,9 @@ function missedOuts(till = Infinity): void {
   const had = tabOuts(), its = outsSaid().filter((x) => had !== null && x.n > had && x.n < till), id = tabOf();
   if (had !== null && !its.length) return;
   if (!setTabOuts(its.length ? Math.max(...its.map((x) => x.n)) : lastOut())) return;
-  for (const x of its) if (id && x.of === id) { forgetKept(undefined, true, undefined, true, { of: id, hash: x.hash, until: x.until }, "heard"); if (till === Infinity) setTabOf(""); }
+  const whose = new Set<string>();
+  try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { const { of } = typedIn(k, UNSAVED_PREFIX, sessionStorage); if (typeof of === "string") whose.add(of); } } catch {}
+  for (const x of its) if (id && x.id === again(x.salt, id)) { forgetKept(undefined, true, undefined, true, { of: id, hash: [...whose].find((h) => x.hash === again(x.salt, h)) ?? "", until: x.until }, "heard"); if (till === Infinity) setTabOf(""); }
 }
 /** Tell the other tabs (on this tab's own channel, which doesn't hear its own message: this tab has done its part). */
 function tell(word: string) {

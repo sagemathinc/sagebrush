@@ -14,14 +14,14 @@ const ok = (yes, what, more) => { n++; if (!yes) bad++; console.log(`${yes ? "ok
 const b = await Bun.build({ entrypoints: [join(here, "test-sign-out-words-entry.ts")], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
 if (!b.success) throw new Error(b.logs.join("\n"));
 const js = await b.outputs[0].text(), sessions = new Map(), log = [];
-let serial = 0;
+let serial = 0, slowOut = 0;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 0, fetch: (r) => {
   const p = new URL(r.url).pathname, s = /\bs=(\w+)/.exec(r.headers.get("cookie") ?? "")?.[1], who = sessions.get(s);
   if (p === "/entry.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
   if (p.startsWith("/as/")) { const id = `s${++serial}`; sessions.set(id, p.slice(4)); return new Response("in", { headers: { "set-cookie": `s=${id}; Path=/; HttpOnly` } }); }
   if (p === "/") return new Response(`<!doctype html><title>page</title><body><div id="acct"></div><script type="module" src="/entry.js"></script>`, { headers: { "content-type": "text/html" } });
   if (p === "/sagebrush-e2e.js") return new Response(`export const openSignOutEverywhere = (o) => { const d = document.createElement("dialog"); document.body.append(d); d.showModal(); o.leave(async () => { await o.forget(); window.forgot = true; return true; }); return d; };`, { headers: { "content-type": "text/javascript" } });
-  if (p === "/auth/logout") { log.push(p); sessions.delete(s); return Response.json({ ok: true }); }
+  if (p === "/auth/logout") { log.push(p); const end = () => { sessions.delete(s); return Response.json({ ok: true }); }; return slowOut ? new Promise((r) => setTimeout(() => r(end()), slowOut)) : end(); }
   if (p === "/api/share/me") return who ? Response.json({ account_id: who, name: `Name ${who}`, email: `${who}@example.org`, usage: 0, limits: null, sign_out_everywhere: true, delete_account: true }) : new Response("{}", { status: 401 });
   return new Response("{}", { status: 404 });
 } });
@@ -550,11 +550,12 @@ try {
     await Q.ev(`(window.misses = true, window.first = true, ${k === "W16"} && sessionStorage.setItem("zz-misses", "all"), true)`);
     const says = await leaves(P); await Q.until(`!window.first && window.state === "out"`, 15000);
     const words = await Q.ev(`JSON.parse(sessionStorage.getItem("zz-words") ?? "[]")`), one = words.find((w) => w.startsWith("forget "));
-    if (k === "W15") await Q.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: ${J(one)} })), true)`);
+    // (where its first page was gone before the word came, the next one has heard it by itself)
+    if (k === "W15" && one) await Q.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: ${J(one)} })), true)`);
     // (a page may start with the storage as it was a moment before: the next one does the part)
     if (k === "W16") await load(Q);
     await sleep(300); const left = await keeps(Q), aside = await Q.ev(`aside()`);
-    ok(!!long[0] && was === "long.py,room0.py,room1.py" && !!one && left === "long.py" && /room0/.test(says) && !/long/.test(says), `${k}: another tab is loaded again first, and ${what}: a text only it has stays, what was named goes`, { long, was, words, left, says });
+    ok(!!long[0] && was === "long.py,room0.py,room1.py" && left === "long.py" && /room0/.test(says) && !/long/.test(says), `${k}: another tab is loaded again first, and ${what}: a text only it has stays, what was named goes`, { long, was, words, left, says });
     ok(J(aside) === J([["ada", "post"]]), `${k}: …a post typed in it waits for its account`, aside);
     await Q.ev(`(sessionStorage.removeItem("zz-misses"), true)`); await as(Q, "bob"); await Q.until(`window.whose === "in"`, 6000); await put(Q, [], bob); const theirs = await gives(Q);
     await as(Q, "ada"); await Q.until(`window.whose === "in"`, 6000); await put(Q, [], ada); await load(Q); await sleep(300); const back = await gives(Q);
@@ -583,6 +584,25 @@ try {
     await Q.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "ada", saw: Date.now(), hash: ${J(ada)} })), true)`);
     await load(Q); await Q.until(`window.state === "out" && localStorage.getItem("sb-hosts-leaving") === null`, 8000); await sleep(300); const left = await keeps(Q);
     ok(left === "long.py", "W21: another tab's sign-out is ended by this one: what only this tab has stays, the rest goes", left); await blank(Q);
+  });
+  const ID = "abcdefghijklmnopqrstuvwxyz", M = "machine:" + ID, lab = (o) => [["localStorage", "sb-hosts-v1", [{ id: ID, name: "lab", key: "B".repeat(43), port: 9, paired: 1 }]], ["localStorage", "sb-hosts-owner", o]];
+  /** how long the text is that a page of this tab shows, or has */
+  const offer = (T, place, path) => T.ev(`(async () => { const k = "sb-location-unsaved:" + ${J(J([place, path]))}, v = sessionStorage.getItem(k); return (await takeLeft(k, "text"))?.text?.length ?? (v === null ? null : JSON.parse(v).text.length); })()`);
+  for (const [k, place, kb] of [["W22", M, 300], ["W23", M, 600], ["W24", "browser", 300], ["W25", "browser", 600]]) await row(k, async (P) => {
+    // (the site takes six seconds to sign out; the other tab is loaded again in that time, and is told that ada is still signed in)
+    const Q = await second(P); await put(P, lab("ada")); for (const i of [0, 1]) await typeIn(Q, `/room${i}.py`, 450, place); const long = await typeIn(Q, "/long.py", kb, place);
+    slowOut = 6000; let says;
+    try { await signOut(P); says = (await asked(P))?.says; await press(P, "Sign out anyway"); await sleep(700); await load(Q); await out(P); await sleep(1500); } finally { slowOut = 0; }
+    await as(Q, "bob"); await put(Q, lab("bob"), bob); const theirs = await gives(Q);
+    await as(Q, "ada"); await put(Q, lab("ada"), ada); await load(Q); await sleep(1000); const back = await offer(Q, place, "/long.py"), room = await offer(Q, place, "/room0.py");
+    ok(!!long[0] && /room0/.test(says) && !/long/.test(says) && back === kb * 1024 && room === null && theirs === "", `${k}: the site is slow to sign out, and the other tab is loaded again meanwhile: what only it has of a file of ${place === M ? "a computer" : "this browser"} (${kb} KB) is there again, for its account alone`, { says, back, room, theirs }); await blank(Q);
+  });
+  await row("W26", async (P) => {
+    const Q = await second(P); await put(P, lab("ada")); await typeIn(Q, "/named.py", 1, M); await typeIn(Q, "/long.py", 600, M); await blank(P); sessions.clear();
+    await Q.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "ada", saw: Date.now(), hash: ${J(ada)} })), true)`);
+    await load(Q); await Q.until(`window.state === "out" && localStorage.getItem("sb-hosts-leaving") === null`, 8000); await sleep(300);
+    await as(Q, "ada"); await put(Q, lab("ada"), ada); await load(Q); await sleep(700); const back = await offer(Q, M, "/long.py"), named = await offer(Q, M, "/named.py");
+    ok(back === 600 * 1024 && named === null, "W26: another tab's sign-out is ended by this one: what only this tab has of a computer's file is there again, the rest isn't", { back, named }); await blank(Q);
   });
   await row("W11", async (P) => {
     await put(P, [HOSTS, ["localStorage", "sb-hosts-owner", "ada"], ["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "a post" }]]); await P.ev(`(window.__sbAccountHooks = { ...window.__sbAccountHooks, words: () => ({ messages: 1, answers: 1, posts: 1, notes: 1 }) }, true)`);
