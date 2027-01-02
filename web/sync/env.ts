@@ -57,6 +57,9 @@ export interface SyncEnv {
   /** "on": a document's history can be cleared (the message "clear"). Only in the Worker built from web/sync/test-entry.ts
    * (clearsHistory()): no deployed one takes it, whatever is set. Never set in a deployment's config */
   SYNC_TEST_CLEAR_HISTORY?: string;
+  /** "on": a browser that gives every key back from its storage but the X25519 one may keep that sealed there
+   * (web/workspace/e2e/account-box.ts), as a new device; anything else, off. A key kept so already is used either way. */
+  SYNC_KEY_BOX?: string;
   COCALC_ORIGIN?: string;
   COCALC_CLIENT_SECRET?: string;
   SHARE_DEV?: string;
@@ -128,6 +131,9 @@ export function closed(env: SyncEnv): boolean {
 /** …as said to whoever asks to begin, and to whoever writes */
 export const CLOSED_BEGIN = "This sync can't be turned on any more. Your files stay in this browser.";
 export const CLOSED_WRITE = "this sync takes no changes any more; what it has can be read and deleted";
+
+/** What a key chain's answer says of SYNC_KEY_BOX: nothing while it's off. */
+export const keyBox = (env: SyncEnv): { key_box?: "on" } => (env.SYNC_KEY_BOX === "on" ? { key_box: "on" } : {});
 
 /** Whether `account` may sync here (§11): every signed-in account when SYNC_ADMIT is exactly "all" (its plan governs
  * the rest: sync on or off, storage, files, reads); else only those listed, in SYNC_ACCOUNTS or, on DEV only (SHARE_DEV
