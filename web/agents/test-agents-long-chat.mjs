@@ -36,10 +36,13 @@ const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 
-const LONG = chatId(1), BIG = chatId(2), MID = chatId(3), chatsDir = join(hostOpts.dir, "chats"), TURNS = 900, STEP = 12_000;
+const LONG = chatId(1), BIG = chatId(2), MID = chatId(3), FRESH = chatId(4), chatsDir = join(hostOpts.dir, "chats"), TURNS = 900, STEP = 12_000;
 synthChat(chatsDir, { id: LONG, title: "Long one", turns: TURNS, step: STEP, at: Date.now() - TURNS * STEP, events: (i) => workTurn(i, { calls: 20, body: 1500 }) });
 // (a little more than what's loaded for a find)
 synthChat(chatsDir, { id: MID, title: "Middle one", turns: 320, step: STEP, at: Date.now() - 2 * 86_400_000, events: (i) => workTurn(i, { calls: 20, body: 1500 }) });
+// (as many events, its tools' output short; opened by the last row alone: of a chat that was gone up in, this browser keeps
+//  that much, and the little that's left is loaded for a find, without asking its host)
+synthChat(chatsDir, { id: FRESH, title: "Fresh one", turns: 320, step: STEP, at: Date.now() - 3 * 86_400_000, events: (i) => workTurn(i, { calls: 20, body: 100 }) });
 // (its last turn is longer than what's read of a chat's end, all of it in a few closed rows)
 synthChat(chatsDir, { id: BIG, title: "Big turn", turns: 40, step: STEP, at: Date.now() - 86_400_000, events: (i) => workTurn(i, { calls: i === 40 ? 1500 : 20, body: 300 }).filter(([, p]) => !/_/.test(p.event?.message ?? "")) });
 // (the host's calls; `noSearch`: it answers that it can't search one chat now)
@@ -162,7 +165,7 @@ try {
   for (let i = 0; i < 14 && to !== "t31"; i++) { await ev(`(document.querySelector(".sb-find input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })), true)`); await sleep(400); to = await ev(`window.__sbFind.state().current?.entry ?? ""`); }
   ok("LC-find-open", all && from0 > 260 && from1 > 31 && from1 <= 150 && to === "t31", "find stays open while the person goes up: Next still goes to a match that isn't here", { all, from0, from1, to, count: await counted() });
   // ---- a host that answers that it can't search: the chat is loaded and searched here
-  noSearch = true; await finds(MID, 320, "Answer 31");
+  noSearch = true; await finds(FRESH, 320, "Answer 31");
   const here2 = await seen(`/11/.test(document.querySelector(".sb-find-count").textContent)`, 30_000); ok("LC-find-refused", here2 && refused > 0, "a host that can't search its chats now: the chat is loaded and searched in the browser", { here2, refused, count: await counted() }); noSearch = false;
   ok("LC-errors", !exceptions.length, "no error on the page", exceptions.slice(0, 3));
   code = fails ? 1 : 0;
