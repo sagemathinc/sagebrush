@@ -92,6 +92,19 @@ def correlate(in1, in2, mode="full", method="auto"):
         raise ValueError("Acceptable method flags are 'auto', 'direct', or 'fft'.")
 
 
+def correlation_lags(in1_len, in2_len, mode="full"):
+    """The lag of each value of correlate(in1, in2, mode), from the two lengths: how far in2 is shifted to the right."""
+    if mode == "full":
+        return np.arange(1 - in2_len, in1_len)
+    if mode == "same":
+        # (as correlate centres it, whichever lengths are even)
+        return np.arange(-(in2_len // 2), in1_len - in2_len // 2)
+    if mode == "valid":
+        most = in1_len - in2_len
+        return np.arange(most + 1) if most >= 0 else np.arange(most, 1)
+    raise ValueError(f"Mode {mode} is invalid")
+
+
 def _centered(arr, newshape):
     newshape = np.asarray(newshape)
     currshape = np.array(arr.shape)
@@ -465,7 +478,9 @@ def convolve(in1, in2, mode="full", method="auto"):
     if method == "fft":
         out = fftconvolve(volume, kernel, mode=mode)
         result_type = np.result_type(volume, kernel)
-        if _isdtype(result_type, "integral"):
+        if _isdtype(result_type, ("bool", "integral")):
+            # (booleans too: SciPy 1.18.1 rounds integers only, and the
+            # rounding error of a transform that should be 0 casts to True)
             out = np.round(out)
         if not np.isfinite(np.reshape(out, (-1,))[0]):
             warnings.warn(
@@ -529,6 +544,45 @@ def medfilt(volume, kernel_size=None):
         else:
             out[i] = np.median(region)
     return out
+
+
+def _native(a):
+    """a in this machine's byte order, as SciPy's compiled filters give their results."""
+    return a if a.dtype.isnative else a.astype(a.dtype.newbyteorder("="))
+
+
+def medfilt2d(input, kernel_size=3):
+    """The median of the kernel_size (one odd number, or rows and columns) values around each one of a 2-D array, with zeros
+    outside it."""
+    image = _native(np.asarray(input))
+    if image.dtype.type not in (np.uint8, np.float32, np.float64):
+        return medfilt(image, kernel_size)
+    sizes = np.asarray(3 if kernel_size is None else kernel_size)
+    if sizes.shape == ():
+        sizes = np.repeat(sizes, 2)
+    if any(size % 2 != 1 for size in sizes):
+        raise ValueError("Each element of kernel_size should be odd.")
+    if image.ndim != 2:
+        raise ValueError(f"object {'of too small depth' if image.ndim < 2 else 'too deep'} for desired array")
+    from scipy.ndimage import rank_filter
+    rows, columns = map(operator.index, sizes)
+    return rank_filter(image, rows * columns // 2, size=(rows, columns), mode="constant")
+
+
+def order_filter(a, domain, rank):
+    """The value of the given rank, 0 for the least, among those around each one of a that lie where domain isn't 0.  The
+    domain has an odd number of places in each direction, and outside a there are zeros."""
+    domain = np.asarray(domain)
+    if any(size % 2 != 1 for size in domain.shape):
+        raise ValueError("Each dimension of domain argument should have an odd number of elements.")
+    a = np.asarray(a)
+    if not (_isdtype(a.dtype, "integral") or a.dtype in (np.float32, np.float64)):
+        raise ValueError(f"dtype={a.dtype} is not supported by order_filter")
+    a = _native(a)
+    if not a.size and domain.ndim == a.ndim and -np.count_nonzero(domain) <= rank < np.count_nonzero(domain):
+        return a.copy()
+    from scipy.ndimage import rank_filter
+    return rank_filter(a, rank, footprint=domain, mode="constant")
 
 
 def wiener(im, mysize=None, noise=None):
@@ -668,6 +722,38 @@ def lfilter(b, a, x, axis=-1, zi=None):
         return y if zi is None else (y, np.moveaxis(state, -1, axis))
     y = np.ascontiguousarray(y)
     return y if zi is None else (y, np.ascontiguousarray(np.moveaxis(state, -1, axis)))
+
+
+def deconvolve(signal, divisor):
+    """The quotient and the remainder of the division of polynomials, highest power first: signal is
+    convolve(divisor, quotient) + remainder."""
+    num, den = np.atleast_1d(signal), np.atleast_1d(divisor)
+    for name, given in ("signal", num), ("divisor", den):
+        if given.ndim != 1 or not given.size:
+            raise ValueError(f"Parameter {name} must be non-empty 1d array, but its shape is {given.shape}!")
+    more = len(num) - len(den)
+    if more < 0:
+        return [], num  # (SciPy's empty quotient is a list)
+    impulse = np.zeros(more + 1)
+    impulse[0] = 1
+    quotient = lfilter(num, den, impulse)
+    return quotient, num - convolve(den, quotient, mode="full")
+
+
+def vectorstrength(events, period):
+    """How well the times `events` keep to a period, from 0 (not at all) to 1, and the phase in radians at which they come.  For
+    an array of periods each result is an array."""
+    events, period = np.asarray(events), np.asarray(period)
+    if events.ndim > 1:
+        raise ValueError("events cannot have dimensions more than 1")
+    if period.ndim > 1:
+        raise ValueError("period cannot have dimensions more than 1")
+    if np.any(period <= 0):
+        raise ValueError("periods must be positive")
+    turns = np.atleast_1d(events).astype(np.float64) / np.atleast_1d(period).astype(np.float64)[:, None]
+    mean = np.mean(np.exp(2j * np.pi * turns), axis=1)
+    strength, phase = np.abs(mean), np.angle(mean)
+    return (strength, phase) if period.ndim else (strength[0], phase[0])
 
 
 def lfiltic(b, a, y, x=None):
@@ -1143,12 +1229,10 @@ def savgol_coeffs(window_length, polyorder, deriv=0, delta=1.0, pos=None, use="c
     """Compute the coefficients for a 1-D Savitzky-Golay FIR filter."""
     _check_backend(xp, device)
     coeffs = _savgol_coeffs(window_length, polyorder, deriv, delta, pos, use)
-    # Least-squares backends differ at numerical zeros. Near cancellation,
-    # a last-bit residual can change the displayed precision of every tap.
-    if deriv and np.any(
-        (abs(coeffs) > 0) & (abs(coeffs) <= np.finfo(float).eps * window_length * np.max(abs(coeffs)))
-    ):
-        _unsupported("savgol_coeffs with a cancellation-sensitive derivative")
+    # The centre of a symmetric window has no weight in an odd derivative
+    # (SciPy 1.18.1 returns the fit's rounding error, such as 2.1e-16)
+    if deriv % 2 and window_length % 2 == 1 and pos in (None, window_length // 2):
+        coeffs[len(coeffs) // 2] = 0.0  # (window_length may be 15.0)
     return coeffs
 
 
@@ -1213,11 +1297,6 @@ def _fit_edge(x, window_start, window_stop, interp_start, interp_stop, axis, pol
         poly_coeffs = _polyder(poly_coeffs, deriv)
     i = np.arange(interp_start - window_start, interp_stop - window_start, dtype=poly_coeffs.dtype)
     values = np.polyval(poly_coeffs, np.reshape(i, (-1, 1))) / delta**deriv
-    # At an interpolated numerical zero, rounding in the least-squares
-    # factorization can determine even the exponent shown by array repr.
-    scale = np.max(abs(xx_edge), axis=0)
-    if np.any((scale > 0) & (abs(values) <= np.finfo(float).eps * len(xx_edge) * scale)):
-        _unsupported("savgol_filter with cancellation at an interpolated edge")
     shp = list(y.shape)
     shp[0], shp[axis] = (shp[axis], shp[0])
     values = np.reshape(values, (interp_stop - interp_start, *shp[1:]))

@@ -105,8 +105,6 @@ for call in (lambda: s.choose_conv_method([1], [1], measure=True),
              lambda: s.filtfilt([1.], [1.], [1.,2.], method="gust"),
              lambda: s.bessel(4,.2,output="zpk"),
              lambda: s.remez(31,[.05,.45],[1],type="hilbert"),
-             lambda: s.savgol_filter([[0.,1.,2.],[3.,4.,5.]],3,1,axis=1),
-             lambda: s.savgol_coeffs(5,2,deriv=1,use="dot"),
              # (SciPy 1.18.1's answer here depends on the BLAS build: 0.0218... or 0.0546...)
              lambda: s.savgol_filter(np.ones(31),31,14,mode="nearest"),
              lambda: s.savgol_coeffs(31,14)):
@@ -119,8 +117,6 @@ for call in (lambda: s.choose_conv_method([1], [1], measure=True),
     "filtfilt(method=gust) is not in Sagebrush's scipy yet",
     "digital Bessel zpk gain from polynomial roots is not in Sagebrush's scipy yet",
     "remez with cancellation-sensitive taps is not in Sagebrush's scipy yet",
-    "savgol_filter with cancellation at an interpolated edge is not in Sagebrush's scipy yet",
-    "savgol_coeffs with a cancellation-sensitive derivative is not in Sagebrush's scipy yet",
     "Savitzky-Golay with an ill-conditioned polynomial fit is not in Sagebrush's scipy yet",
     "Savitzky-Golay with an ill-conditioned polynomial fit is not in Sagebrush's scipy yet",
   ].join("\n") + "\n");
@@ -170,7 +166,6 @@ np.abs = unfused`);
       [[10], "_systems", "_block_diag(self.A, other.A)", "_block_diag(self.A, -other.A)"],
       [[12], "_filter", "volume.ndim == 1 and volume.size and sizes[0] > 1", "False"],
       [[13], "_filter", "map(operator.index, kernel_size)", "map(int, kernel_size)"],
-      [[15], "_filter", "if deriv <= polyorder:", "if True:"],
       [[16], "_filter", 'if dtype.kind == "b":', "if False:"],
       [[17], "_filter", "return _real(cval)", "return complex(cval).real"],
       [[18], "_filter", "        if not -x.ndim <= axis < x.ndim:", "        if False:"],
@@ -250,4 +245,98 @@ for n, taps, up, down in calls:
                 call = lambda: F.upfirdn(h, (x / 2 * scale).astype(dtype), up, down, mode=mode)
                 assert bits(call()) == bits(by_arrays(call)), (n, taps, up, down, dtype, mode, scale)
 `);
+});
+
+// SciPy 1.18.1 casts the transform's rounding error to True with method="fft": True where every product is False.
+test("convolve and correlate of booleans by FFT are the products' any, not the transform's rounding error", () => {
+  assert.equal(py("-c", `
+import numpy as np
+from scipy import signal as s
+a, b = np.array([0, 1, 0, 0, 0, 0, 1], bool), np.array([1, 0, 1], bool)
+for f in s.convolve, s.correlate:
+    r = f(a, b, method="fft")
+    print(r.dtype, r.astype(int).tolist())
+def count(a, b):  # the numbers of products that are True, in integers
+    out = np.zeros([m + n - 1 for m, n in zip(a.shape, b.shape)], int)
+    for at in np.argwhere(b).tolist():
+        out[tuple(slice(i, i + n) for i, n in zip(at, a.shape))] += a
+    return out
+a = np.arange(300) % 109 == 5
+b = np.arange(250) % 71 == 3
+c = np.arange(4096).reshape(64, 64) % 501 == 7
+d = np.arange(1600).reshape(40, 40) % 397 == 2
+for x, y in ((a, b), (b, a), (c, d)):
+    want = count(x, y) > 0
+    back = tuple(slice(None, None, -1) for _ in y.shape)
+    print(0 < want.sum() < want.size, [bool((r == want).all()) for r in (s.convolve(x, y, method="fft"), s.correlate(x, y[back], method="fft"))])
+`), [
+    "bool [0, 1, 0, 1, 0, 0, 1, 0, 1]",
+    "bool [0, 1, 0, 1, 0, 0, 1, 0, 1]",
+    ...Array(3).fill("True [True, True]"),
+  ].join("\n") + "\n");
+});
+
+// The values are reckoned here in fractions: the least-squares polynomial through each window by its normal equations.
+test("Savitzky-Golay coefficients and filters, derivatives included, are the exact fit's", () => {
+  assert.equal(py("-c", `
+from fractions import Fraction as Q
+from math import factorial
+import numpy as np
+from scipy import signal as s
+
+def solve(A, B):
+    A = [row + rhs for row, rhs in zip(A, B)]
+    for i in range(len(A)):
+        p = next(r for r in range(i, len(A)) if A[r][i])
+        A[i], A[p] = A[p], A[i]
+        A[i] = [v / A[i][i] for v in A[i]]
+        for r in range(len(A)):
+            if r != i and A[r][i]:
+                A[r] = [v - A[r][i] * w for v, w in zip(A[r], A[i])]
+    return [row[len(A):] for row in A]
+
+def taps(w, p, d, pos, delta=1):
+    """The weights of the window's samples in the d-th derivative of the fit at pos."""
+    t = [Q(i) - pos for i in range(w)]
+    G = [[sum(x ** (i + j) for x in t) for j in range(p + 1)] for i in range(p + 1)]
+    row = solve(G, [[x ** i for x in t] for i in range(p + 1)])[d]
+    return [v * factorial(d) / Q(delta) ** d for v in row]
+
+worst = zeros = calls = 0
+for w in range(3, 14):
+    for p in range(min(w, 5)):
+        for d in range(p + 1):
+            for pos in (None, 0, w - 1):
+                want = taps(w, p, d, Q(w - 1, 2) if pos is None else Q(pos), Q(1, 2))
+                got = s.savgol_coeffs(w, p, deriv=d, delta=0.5, pos=pos, use="dot").tolist()
+                top = max(map(abs, want))
+                worst = max(worst, max(abs(Q(g) - v) for g, v in zip(got, want)) / top)
+                if pos is None and w % 2 and d % 2:
+                    assert want[w // 2] == got[w // 2] == 0
+                    zeros += 1
+                calls += 1
+print(calls, zeros, worst < 1e-11)
+
+signals = [[1] * 12, list(range(12)), [i * i for i in range(12)], [0] * 6 + [1] * 6, [1, -1] * 6, [0, 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 0]]
+worst = calls = 0
+for x in signals:
+    for w, p in ((5, 2), (7, 3), (4, 2), (5, 1), (3, 1)):
+        for d in range(p + 1):
+            h = w // 2
+            want = []
+            for i in range(12):
+                # (an even window's fit is taken half a sample after i, except at the edges)
+                if i < h: at, pos = 0, Q(i)
+                elif i >= 12 - h: at, pos = 12 - w, Q(i - 12 + w)
+                else: at, pos = i - (w - 1) // 2, Q(w - 1, 2)
+                want.append(sum(a * b for a, b in zip(taps(w, p, d, pos, 2), x[at:at + w])))
+            got = s.savgol_filter(np.array(x, float), w, p, deriv=d, delta=2.)
+            two = s.savgol_filter(np.array([x, x[::-1]], float).T, w, p, deriv=d, delta=2., axis=0)
+            assert abs(two[:, 0] - got).max() < 1e-12
+            worst = max(worst, max(abs(Q(g) - v) for g, v in zip(got.tolist(), want)))
+            calls += 1
+print(calls, worst < 1e-11)
+print(s.savgol_filter([[0.,1.,2.],[3.,4.,5.]],3,1,axis=1).round(12).tolist(), s.savgol_coeffs(5,2,deriv=1,use="dot").round(12).tolist())
+print(s.savgol_coeffs(5.0,2,deriv=1,use="dot").round(12).tolist())
+`), "453 32 True\n84 True\n[[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]] [-0.2, -0.1, 0.0, 0.1, 0.2]\n[-0.2, -0.1, 0.0, 0.1, 0.2]\n");
 });
