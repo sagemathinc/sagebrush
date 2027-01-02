@@ -206,8 +206,11 @@ cases["Use theirs, a copy from before edited there"] = async (x) => {
 };
 cases["a file of this browser's own"] = async (x) => {
   const { P } = x, W = "window.__pageFiles.w", enc = (t) => `new TextEncoder().encode(${J(t)})`, row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.path === "/own.tex")`;
-  await x.go("&home"); await x.seen(`!!${W}`); await P.ev(`${W}.create("/own.tex", { content: ${enc(TEX)} }).then(() => true)`); await x.press(row); await x.seen(`${SRC}?.value.includes("The start.") && !${SRC}.readOnly`); await sleep(800);
-  await P.ev(`(async () => { const t = ${SRC}, i = t.value.lastIndexOf("\\n\\\\end{document}"); t.focus(); t.setSelectionRange(i, i); ${D}.execCommand("insertText", false, " Mine."); await ${W}.write("/own.tex", ${enc(THEIRS)}); return true; })()`);
+  await x.go("&home"); await x.seen(`!!${W}`); await P.ev(`${W}.create("/own.tex", { content: ${enc(TEX)} }).then(() => true)`); await x.press(row); await x.seen(`${SRC}?.value.includes("The start.") && !${SRC}.readOnly`);
+  // (a .tex opens as the document alone: its source shown by its button, and what is typed seen in it, before it is changed elsewhere)
+  await x.press(`${D}.querySelector("[data-view=source]")`); await x.seen(`!!${SRC}?.offsetParent`); await sleep(800);
+  const typed = await P.ev(`(async () => { const t = ${SRC}, i = t.value.lastIndexOf("\\n\\\\end{document}"); t.focus(); t.setSelectionRange(i, i); ${D}.execCommand("insertText", false, " Mine."); const there = t.value === ${J(MINE)}; await ${W}.write("/own.tex", ${enc(THEIRS)}); return there; })()`);
+  x.say(typed, "(it is typed in)");
   x.say(await x.seen(`${button("tex-mine")}?.textContent === "Keep mine (theirs stays in TimeTravel)"`), "the button speaks of TimeTravel", await x.page()); await sleep(500);
   await x.keep(); x.say(await x.said("/Saved: yours kept, theirs is in TimeTravel/"), "and so does the line after it", await x.page());
   const had = JSON.parse(await P.ev(`(async () => { const w = ${W}, h = await w.history("/own.tex"), t = (b) => new TextDecoder().decode(b), out = []; for (let i = 0; i < h.length; i++) out.push(t(await w.version("/own.tex", i))); return JSON.stringify([out, t((await w.read("/own.tex")).content), (await w.list("/")).map((e) => e.path)]); })()`));
