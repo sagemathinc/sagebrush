@@ -22,6 +22,17 @@ const CASES = [
   ["3", P + "\\newtheorem{sub}{Sub}[thm]", "\\section{A}\\setcounter{sub}{5}\\stepcounter{thm}\\begin{sub}Y\\end{sub}", "Sub 1.1"],
   ["3r", P + "\\newtheorem{sub}{Sub}[thm]", "\\section{A}\\setcounter{sub}{5}\\refstepcounter{thm}\\begin{sub}Y\\end{sub}", "Sub 1.1"],
   ["4", A, "\\section{A}\\begin{gather}x\\notag\\label{s}\\\\y\\end{gather}\\autoref{s}", "Equation 1"],
+  // (no row numbered or tagged: the type too is the last thing numbered before it)
+  ["4-1", A, "\\section{A}\\begin{gather*}x\\label{s}\\end{gather*}\\autoref{s}", "section 1"],
+  ["4-2", A, "\\section{A}\\begin{gather*}z\\tag{Q}\\\\x\\label{s}\\end{gather*}\\autoref{s}", "Equation 1"],
+  // (its \tag or \notag in braces)
+  ["4-2g", A, "\\section{A}\\begin{gather*}x\\label{s}\\\\{y\\tag{Q}}\\end{gather*}\\autoref{s}", "Equation 1"],
+  ["4-2n", A, "\\section{A}\\begin{gather}x\\label{s}{\\notag}\\end{gather}\\autoref{s}", "section 1"],
+  ["4-3", A, "\\section{A}\\begin{equation}y\\end{equation}\\begin{gather*}x\\label{s}\\end{gather*}\\autoref{s}", "Equation 1"],
+  ["4-4", A, "\\section{A}\\begin{equation}y\\end{equation}\\subsection{B}\\begin{gather}x\\notag\\label{s}\\end{gather}\\autoref{s}", "subsection 1.1"],
+  ["4-5", A, "\\begin{enumerate}\\item E \\begin{gather*}x\\label{s}\\end{gather*}\\end{enumerate}\\autoref{s}", "item 1"],
+  ["4-6", A, "\\begin{equation}y\\end{equation}\\begin{gather}x\\nonumber\\\\z\\nonumber\\end{gather}\\begin{equation}w\\label{s}\\end{equation}\\ref{s}", "2"],
+  ["4-7", A, "\\begin{equation}y\\end{equation}\\begin{gather}x\\notag\\end{gather}\\begin{equation}w\\label{s}\\end{equation}\\ref{s}", "2"],
   ["5b", "\\setbeamertemplate{enumerate item}{\\number\\value{enumi}.}", "\\begin{enumerate}\\item A\\end{enumerate}", "1. A"],
   ["5c", "\\setbeamertemplate{enumerate item}{\\the\\value{enumi}.}", "\\begin{enumerate}\\item A\\end{enumerate}", "1. A"],
   ["6", P, "\\setcounter{thm}{4}\\refstepcounter{thm}\\label{s}See [\\ref{s}]", "See [5]"],

@@ -469,13 +469,29 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
       this.pushList([OPEN, ...named(this, text), CLOSE, ...mirrors(this, text), ...(late ? [this.csTok("sb@late")] : [])]);
     };
   }
+  // (what \linewidth and \textwidth are to each other: the columns, by \twocolumn and \onecolumn too, and whether the text sets one)
+  const put = M.put, SP = mkChar(CAT.SPACE, 32); M.put = function (t) {
+    const n = isCs(t) && this.inBody ? this.intern.name(t) : "", name = (e) => (typeof e === "number" && isCs(e) ? this.intern.name(e) : "");
+    if (/^(one|two)column$/.test(n)) this.setS("sb:cols", n, true);
+    else if (/^((line|text|column)width|hsize)$/.test(n)) {
+      let i = this.ev.length; const back = () => { do i--; while (this.ev[i] === SP || /pos$/.test(this.ev[i]?.k)); return this.ev[i]; }, e = back();
+      if (e?.k === "o" ? /^(setlength|addtolength|setto(width|height|depth))$/.test(name(back())) : typeof e !== "number" || !/^[^A-Za-z\s]$/.test(this.toks2str([e]))) this.setS("sb:wset", 1, true);
+    }
+    return put.call(this, t);
+  };
   // ---- the calc package's integer expressions, \setcounter{n}{(\value{m}+1)*2}, read from the next argument: + - * /,
   //  parentheses, \maxof and \minof, and * or / by \real{x} or \ratio{len}{len}, whose factor TeX keeps in 65536ths;
   //  each division and factor cut to a whole number, as pdflatex does; what is left over, a mistake, is dropped
   M.calcInt = function (d = 0) {
     const end = this.csTok("sb@calcend"), NAME = (t) => (t !== null && isCs(t) ? this.intern.name(t) : ""), cut = (v) => Math.max(-2147483647, Math.min(2147483647, Math.trunc(v) || 0));
     const is = (t, ch) => t === mkChar(CAT.OTHER, ch.charCodeAt(0));
-    const len = () => { const m = /^\s*([+-]?\d*\.?\d+)\s*([a-z]{2})\s*$/.exec(this.toks2str(this.readArgRaw())), u = m && { pt: 1, bp: 1.00375, in: 72.27, cm: 28.45274, mm: 2.845274, pc: 12, sp: 1 / 65536 }[m[2]]; return u ? m[1] * u : 0; };
+    // (a length: [its number, its unit], \linewidth and its like one unit where they are the same: in one column, outside every environment)
+    const wide = () => !this.groups.some((g) => g.env && g.env !== "document" || /^(arg|cell|brace)$/.test(g.kind)) && !this.getS("sb:wset") && (this.getS("sb:cols") ?? (/^(article|report|book|ams(art|book|proc)|memoir|scr(artcl|reprt|book)|letter|exam)$/.test(this.getS("sb:cls")) && !this.getS("opt:cls")?.data.some((o) => /^twocolumn/.test(this.toks2str(o).trim())) ? "onecolumn" : "")) === "onecolumn";
+// (in TeX's sp: the number to the nearest 65536th, then the unit, cut; em, ex and \linewidth as article's)
+    const len = () => { const m = /^\s*([+-]?)((?:\d+\.?\d*|\.\d+)?)\s*([a-z]{2}|\\[A-Za-z]+)\s*$/.exec(this.toks2str(this.readArgRaw())); if (!m || (!m[2] && m[3][0] !== "\\")) return null; const v = Math.round((m[2] || 1) * 65536), s = m[1] === "-" ? -1 : 1, u = { pt: [1, 1], bp: [7227, 7200], in: [7227, 100], cm: [7227, 254], mm: [7227, 2540], pc: [12, 1], sp: [1, 65536] }[m[3]]; return u ? [s * Math.floor((v * u[0]) / u[1]), ""] : [s * Math.floor((v * ({ em: 655361, ex: 282168 }[m[3]] ?? 22609920)) / 65536), /^\\(line|text|column)width$|^\\hsize$/.test(m[3]) && wide() ? "w" : m[3]]; };
+    // (a factor in 65536ths, to the nearest one; to divide by a ratio is to multiply by the other way round, and by \real by its inverse,
+    //  so rounded too. A ratio of lengths of two kinds, 2em to 1cm, isn't known here: said, and left out)
+    const ratio = (by) => { let a = len(), b = len(); if (by) [a, b] = [b, a]; if (!a || !b || !b[0] || (a[0] && a[1] !== b[1])) { this.mark({ k: "own", kind: "command", name: "ratio" }); return 65536; } return Math.round((a[0] / b[0]) * 65536); };
     const one = (k) => {
       const t = this.skipSpacesX(), n = NAME(t);
       if (is(t, "(") && k < 100) { const v = sum(k + 1), c = this.skipSpacesX(); if (c !== null && !is(c, ")")) this.back(c); return v; }
@@ -489,9 +505,11 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
         if (!by && !is(op, "*")) { if (op !== null) this.back(op); return v; }
         const t = this.skipSpacesX(), n = NAME(t);
         let q;
-        if (n === "real") q = Math.round(parseFloat(this.readArgString()) * 65536) / 65536;
-        else if (n === "ratio") { const a = len(); q = Math.trunc((a / len()) * 65536 + 1e-6) / 65536; }
-        else { if (t !== null) this.back(t); q = one(k); }
+        if (n === "real" || n === "ratio") {
+          if (n === "ratio") q = ratio(by); else { q = Math.round(parseFloat(this.readArgString()) * 65536); if (by && q) q = Math.round(2 ** 32 / q); }
+          v = cut((v * q) / 65536); continue;
+        }
+        if (t !== null) this.back(t); q = one(k);
         if (q || !by) v = cut(by ? v / q : v * q);
       }
     };

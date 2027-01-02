@@ -689,7 +689,7 @@ export class Machine {
       this.d("E-UNDEF-CS"); this.undef.set(name, (this.undef.get(name) || 0) + 1); return;   // TeX-like recovery: drop it
     }
     switch (m.type) {
-      case "prim": m.fn.call(this, t); return;
+      case "prim": this.inCell?.(); m.fn.call(this, t); return;
       case "char": this.stepChar(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "toksdef": this.skipEquals(); this.setS("t:" + m.n, meaning("data", { data: this.readToks() }), this.prefix & 1); this.finishAssignment(); return;
@@ -933,7 +933,7 @@ export class Machine {
     //  as an active character; a macro or conditional is expanded first, as the package does. A \verb (or \lstinline)
     //  after it is left unread, its line as it was, for its own reader. Installed as \sb@xspace; \usepackage{xspace}
     //  makes it \xspace (demo-machine.mjs), never over a document's own
-    P.xprim("sb@xspace", function () {
+    P.xprim("sb@xspace", function () { this.inCell?.();
       for (let k = 0; k < 32; k++) {
         // (the file the next token comes from, past any finished token lists (\sam's own body): its place, to put back)
         let f = null; for (let j = this.stack.length - 1; j >= 0; j--) { const g = this.stack[j]; if (g.kind === "file") { f = g; break; } if (g.i < g.toks.length) break; }

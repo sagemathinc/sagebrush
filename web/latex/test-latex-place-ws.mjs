@@ -71,9 +71,13 @@ for (const etags of [true, false]) {
   const seen = [];
   ws.watch((ch) => seen.push(...ch.ops.map((o) => o.path)));
   await ws.stat("/home/u/paper/parts/item.tex");
+  await ws.stat("/home/u/paper/parts/one/a.tex");
   P.tell("/home/u/paper/intro.tex");
   P.tell("/home/u/paper");
   ok(seen[0] === "/home/u/paper/intro.tex" && seen.includes(DOC) && seen.filter((p) => p === "/home/u/paper/intro.tex").length === 2 && seen.includes("/home/u/paper/parts/item.tex") && !seen.includes("/home/u/secret.txt"), `${what}: a change of a file: its op; of its folder: one for each file looked at there and below`, seen);
+  ok(seen.filter((p) => p === "/home/u/paper/parts/one/a.tex").length === 1, `${what}: a folder's change reaches a file looked at in a folder inside it`, seen);
+  seen.length = 0; P.tell("/home/u/paper/parts"); P.tell("/home/u/paper/part");
+  ok(seen.join() === "/home/u/paper/parts/item.tex,/home/u/paper/parts/one/a.tex", `${what}: only the files in that folder, not one whose name begins the same`, seen);
 }
 // ---- a file of this browser's own
 {

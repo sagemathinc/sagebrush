@@ -70,10 +70,10 @@ export function placeWorkspace(bridge: PlaceBridge, fid: string, info: PlaceInfo
   // (every path this page asked about, there or not: a file made where the document looked for one is noticed too)
   const looked = new Set<string>([docPath]);
   const watchers = new Set<(c: { ops: { path: string; fid?: string; by?: string; origin?: string }[] }) => void>();
-  // (a change told of a file, or of its folder (a host tells a folder's): an op for it, or for each file of that folder,
-  //  and of those in it, this page has read, so what reads them (the document, its inputs, its pictures) looks again)
+  // (a change told of a file, or of a folder (a host tells a folder's): an op for it, and for each file this page has looked
+  //  at in that folder, at any depth, so what reads them (the document, its inputs, its pictures) looks again)
   bridge.onChange((p) => {
-    const paths = looked.has(p) ? [p] : [...looked].filter((x) => x.startsWith(p === "/" ? p : p + "/"));
+    const paths = [...looked].filter((x) => x === p || x.startsWith(p === "/" ? p : p + "/"));
     if (!paths.length) return;
     const ops = paths.map((x) => ({ path: x, fid: fids.get(x), by: "agent:elsewhere" })); // (it doesn't say who)
     for (const f of watchers) f({ ops });

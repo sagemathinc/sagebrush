@@ -182,6 +182,8 @@ for (const [k, pre, body, want, cls] of [
   ["f18c", "\\usepackage[ngerman]{babel}\\title{T}\\author{A}", "\\maketitle", "TA" + DAY_DE.replace(/ /g, "")],
   // (\today: the language's where it stands, or where the title is printed, over the preamble's own)
   ["today-a", "\\usepackage[ngerman]{babel}\\year=2001 \\month=7 \\day=9 \\title{Stand \\today, \\figurename}\\author{A}\\date{}", "\\maketitle X", "Stand9.Juli2001,AbbildungAX"],
+  ["today-norwegian", "\\usepackage[norwegian]{babel}\\year=2026 \\month=12 \\day=22 ", "\\today; \\figurename; \\contentsname", "22.desember2026;Figur;Innhold"],
+  ["today-germanb", "\\usepackage[germanb]{babel}\\year=2026 \\month=12 \\day=22 ", "\\today; \\figurename; \\contentsname", "22.Dezember2026;Abbildung;Inhaltsverzeichnis"],
   ["today-b", "\\usepackage[ngerman,english]{babel}\\year=2001 \\month=7 \\day=9 ", "\\today; \\selectlanguage{ngerman}\\today; {\\selectlanguage{english}\\today}; \\today", "July9,2001;9.Juli2001;July9,2001;9.Juli2001"],
   ["today-c", "\\usepackage[ngerman,english]{babel}\\year=2001 \\month=7 \\day=9 \\title{T}\\author{A}", "\\selectlanguage{ngerman}\\maketitle X", "TA9.Juli2001X"],
   ["today-d", "\\usepackage[ngerman,english]{babel}\\year=2001 \\month=7 \\day=9 ", "a \\foreignlanguage{ngerman}{\\today} b \\today", "aJuly9,2001bJuly9,2001"],

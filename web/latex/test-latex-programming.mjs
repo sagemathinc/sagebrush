@@ -155,6 +155,10 @@ export const CASES = [
   ["\\usepackage{etoolbox,ifthen}\\newcounter{k}", "\\setcounter{k}{26}\\ifthenelse{\\equal{\\alph{k}}{z}}{Y}{N}\\ifthenelse{\\equal{\\Alph{k}}{Z}}{Y}{N}", "YY"],
   ["\\usepackage{etoolbox,ifthen}\\newcounter{k}", "\\ifthenelse{\\equal{\\arabic{section}}{0}}{Y}{N}\\section{S}\\edef\\x{\\arabic{section}}\\section{T}\\x, \\arabic{section}, \\ifthenelse{\\equal{\\x}{1}}{Y}{N}", "Y 1 S 2 T 1, 2, Y"],
   ["\\usepackage{ifthen}", "\\ifthenelse{1=1}{}{}\\ifthenelse{\\equal{a}{a}}{}{}\\newcounter{k}\\setcounter{k}{28}a\\ifcase\\value{k}\\or\\else b\\fi \\roman{k}", "abxxviii"],
+  // (the class's own flags, from its options, and the names it has: pdflatex's answers)
+  [I, "\\ifthenelse{\\boolean{@twocolumn}}{Y}{N}\\ifthenelse{\\boolean{@twoside}}{Y}{N}\\ifthenelse{\\boolean{@titlepage}}{Y}{N}", "NNN"],
+  [O, "\\ifcsdef{thechapter}{Y}{N}\\ifcsdef{c@chapter}{Y}{N}\\ifcsdef{thesection}{Y}{N}\\ifdef{\\thechapter}{Y}{N}", "NNYN"],
+  [O, "\\let\\x\\empty\\ifdefempty{\\x}{Y}{N}\\ifcsempty{x}{Y}{N}\\ifdefvoid{\\x}{Y}{N}\\ifdef{\\x}{Y}{N}\\let\\x\\alpha\\ifdefempty{\\x}{Y}{N}", "YYYYN"],
   // (the document's own names stay its own; without the package they are unknown, as in LaTeX)
   ["\\newcommand{\\iftoggle}[1]{mine #1}", "\\iftoggle{x}", "mine x"],
 ];
@@ -175,6 +179,20 @@ const e = new Engine({}), D = doc("", "\\MakeUppercase{a}"), failed = await with
 check("a failed fetch is said", /TeX programming .* could not be loaded \(offline\)/.test(failed.chunks.join("")), failed.chunks);
 const again = await withChunks(new Engine({}).update(D, {}), { programming: async () => installProgramming(programmingCode) }, () => e.update(D, {}));
 check("then the same text with it", text(again) === "A" && !again.needProgramming, again.chunks);
+for (const [cls, body, want] of [
+  ["[twocolumn,twoside]{article}", "@twocolumn @twoside @titlepage", "110"], ["{book}", "@twocolumn @twoside @titlepage @openright", "0111"], ["[oneside,openany]{book}", "@twoside @openright", "00"],
+  ["{report}", "@twoside @titlepage @openright", "010"], ["{amsart}", "@twocolumn @twoside", "01"], ["{IEEEtran}", "@twocolumn", "1"], ["[onecolumn]{IEEEtran}", "@twocolumn", "0"],
+  ["[twocolumn,onecolumn]{article}", "@twocolumn", "1"], ["[twocolumn,onecolumn]{scrartcl}", "@twocolumn", "0"],
+  // (LaTeX's classes run their options in the class's order, KOMA's and memoir in the document's, KOMA's with values)
+  ["[titlepage,notitlepage]{article}", "@titlepage", "0"], ["[notitlepage,titlepage]{report}", "@titlepage", "0"], ["[openany,openright]{book}", "@openright", "0"], ["[oneside,twoside]{letter}", "@twoside", "0"],
+  ["[notitlepage,titlepage]{scrartcl}", "@titlepage", "1"], ["[openany,openright]{memoir}", "@openright", "1"], ["[twoside=false,titlepage=false,open=any]{scrbook}", "@twoside @titlepage @openright", "000"],
+  ["[twoside=semi,titlepage=firstiscover,open=left,twocolumn=on]{scrreprt}", "@twocolumn @twoside @titlepage @openright", "1111"], ["[twoside,twoside=no]{scrartcl}", "@twoside", "0"],
+]) { const got = bare(text(new Engine({}).update(doc(O, body.split(" ").map((f) => "\\ifbool{" + f + "}{1}{0}").join("")).replace("{article}", cls), {}))); check("flags of " + cls, got === want, got); }
+for (const [opt, body, want] of [
+  ["twocolumn", "\\onecolumn\\ifbool{@twocolumn}{Y}{N}", "N"], ["", "\\twocolumn\\ifbool{@twocolumn}{Y}{N}", "Y"], ["twocolumn", "\\providebool{@twocolumn}\\ifbool{@twocolumn}{Y}{N}", "Y"],
+  ["", "\\providebool{@twoside}\\ifbool{@twoside}{Y}{N}", "N"], ["", "\\newcounter{chapter}\\ifcsdef{thechapter}{Y}{N}\\ifcsdef{c@chapter}{Y}{N}", "YY"], ["", "\\let\\thechapter\\relax\\ifcsdef{thechapter}{Y}{N}\\ifdef{\\thechapter}{Y}{N}", "YY"],
+]) { const got = bare(text(new Engine({}).update(doc(O, body).replace("{article}", "[" + opt + "]{article}"), {}))); check("[" + opt + "] " + body, got === want, got); }
+{ const r = new Engine({}).update(doc(O, "\\ifbool{nosuch}{1}{0}"), {}); check("an unknown flag is said", r.problems.some((p) => p.name === "ifnosuch"), r.problems); }
 // (a fresh worker has this chunk before the lists', which knows what the renderer counts: asked for, then the text is right)
 for (const [pre, body, want] of [[I, "\\begin{enumerate}\\item \\ifthenelse{\\isodd{\\arabic{enumi}}}{Odd}{Even}\\end{enumerate}", "1. Odd"], [I, "\\setcounter{page}{3}\\ifthenelse{\\isodd{\\value{page}}}{Odd}{Even}", "Odd"], [I, "\\begin{figure}[h]\\caption{c}\\end{figure}\\ifthenelse{\\equal{\\thefigure}{1}}{Y}{N}", "Figure 1: c Y"], [O, "\\begin{equation}x\\end{equation}\\ifnumodd{\\value{equation}}{Y}{N}", "x (1) Y"]]) {
   const f = new Engine({}), D = doc(pre, body), first = f.update(D, {});

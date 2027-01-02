@@ -118,7 +118,7 @@ export const LATEX_LAZY_CAPS = {
   PRESENT: kib("the LaTeX presenter's chunk", 7, 3),
   // (TeX programming, engine/programming.mjs: fetched when a document has \newcount, \loop, \ifmmode or \MakeUppercase,
   //  or loads ifthen or etoolbox)
-  PROGRAMMING: kib("the LaTeX programming chunk", 37, 15),
+  PROGRAMMING: kib("the LaTeX programming chunk", 40, 16),
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for
   //  one that only has PythonTeX items)
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),

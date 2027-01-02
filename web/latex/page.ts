@@ -744,8 +744,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (a file the document read, or looked for, changed: forgotten, so the next render asks for it and it is read again)
   const unwatchInputs = host.ws.watch((c) => {
     let again = false;
-    for (const op of c.ops ?? []) for (const q of [op.path, op.to]) if (q && inputs.known.has(q)) {
-      const k = inputs.known.get(q)!; if ("text" in k) inputBytes -= new TextEncoder().encode(k.text).length;
+    // (a folder moved, removed or put back tells only of itself: every file known in it, at any depth)
+    for (const op of c.ops ?? []) for (const at of [op.path, op.to]) if (at) for (const [q, k] of inputs.known) if ((q + "/").startsWith(at + "/")) {
+      if ("text" in k) inputBytes -= new TextEncoder().encode(k.text).length;
       inputs.known.delete(q); again = true;
     }
     if (again) { inputs.version++; request(); }

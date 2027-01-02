@@ -45,7 +45,7 @@ const ROWS = {
   greek: ["el", "Περιεχόμενα|Αναφορές|Βιβλιογραφία|Σχήμα|Πίνακας|Μέρος|Κεφάλαιο|Παράρτημα|Περίληψη|Απόδειξη|Κατάλογος Σχημάτων|Κατάλογος Πινάκων|Ευρετήριο", "Μέρος|κεφάλαιο|ενότητα|υποενότητα|υπο-υποενότητα|παράγραφος|υποπαράγραφος|Εξίσωση|Σχήμα|Πίνακα|υποσημείωση|αντικείμενο|Παράρτημα|Θεώρημα|σελίδα"],
 };
 const ALIAS = { german: "ngerman", austrian: "ngerman", naustrian: "ngerman", swissgerman: "ngerman", nswissgerman: "ngerman", acadian: "french", canadien: "french",
-  francais: "french", portuges: "portuguese", brazil: "brazilian", UKenglish: "british", newzealand: "australian" };
+  francais: "french", portuges: "portuguese", brazil: "brazilian", UKenglish: "british", newzealand: "australian", norwegian: "norsk", slovenian: "slovene", germanb: "ngerman", ngermanb: "ngerman" };
 // (a date a locale writes otherwise than babel: British 22nd December 2026, Catalan, Galician and Estonian)
 const nth = (d) => d + (d > 3 && d < 21 ? "th" : ["th", "st", "nd", "rd"][d % 10] ?? "th");
 const DATE = { british: (s) => s.replace(/^\d+/, (d) => nth(+d)), catalan: (s) => s.replace(" del ", " de "), galician: (s) => s.replace(/ de (?=\d)/, " do "), estonian: (s) => s + ". a." };
