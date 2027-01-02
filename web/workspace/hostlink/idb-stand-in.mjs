@@ -1,5 +1,5 @@
 // IndexedDB as copy-access.ts uses it, for suites that run without a browser: databases by name, each a Map of its
-// stores. `hold.opened` is told of each open before it's answered; `log.puts` counts the writes.
+// stores. `hold.opened` is told of each open, and of which one, before it's answered; `log.puts` counts the writes.
 export const dbs = new Map(), log = { puts: 0 };
 /** (what writes waits for the one before, as in a real one) */
 let writing = Promise.resolve();
@@ -7,7 +7,7 @@ export const hold = { opened: null };
 const later = (run) => { const r = {}; setTimeout(async () => { try { await run(r); } catch (e) { r.error = e; r.onerror?.(); } }); return r; };
 globalThis.indexedDB = {
   open: (name) => later(async (r) => {
-    await hold.opened?.();
+    await hold.opened?.(name);
     const fresh = !dbs.has(name);
     if (fresh) dbs.set(name, new Map());
     const stores = dbs.get(name);
@@ -27,7 +27,10 @@ globalThis.indexedDB = {
         return t;
       },
     };
-    if (fresh) r.onupgradeneeded?.();
+    // (one that gives up making it has none after that, and is told so)
+    let no = false;
+    if (fresh) { r.transaction = { abort: () => { no = true; } }; r.onupgradeneeded?.(); r.transaction = null; }
+    if (no) { dbs.delete(name); r.error = new Error("aborted"); r.onerror?.({ preventDefault() {} }); return; }
     r.onsuccess?.();
   }),
   databases: async () => [...dbs.keys()].map((name) => ({ name })),

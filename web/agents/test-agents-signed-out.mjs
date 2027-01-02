@@ -717,7 +717,9 @@ try {
   ok(late8.had && late8.first === "acct-2" && late8.saw === 0 && late8.gone && late8.at === "acct-2", "a tab takes over the account that another tab has taken, also where that one's word comes late", late8);
   ok(late8.aparts === "acct-1,note,acct-1,post", "…and what was typed in it is set aside for the account that typed it", late8.aparts);
   // (then back to the first account, and a file of the page begins while the last one's databases are being deleted, and once more after)
-  who = "acct-1";
+  // (they come back in the tab that has the account first: the others are answered once this one has it)
+  let goB; const heldB = new Promise((r) => { goB = r; });
+  next.push({ all: true, but: "N", who: "acct-1", held: heldB }); who = "acct-1";
   const mid8 = await inN(`(() => { const del = IDBFactory.prototype.deleteDatabase, set = Storage.prototype.setItem; window.__mid = [];
     IDBFactory.prototype.deleteDatabase = function (n) { const f = {}; setTimeout(() => { const q = del.call(this, n); for (const k of ["onsuccess", "onerror", "onblocked"]) q[k] = (e) => f[k]?.(e); }, 800); return f; };
     const begin = (at) => void import("/agents/global.js?" + at).then(() => window.__mid.push(at + " " + localStorage.getItem("sb-hosts-owner")));
@@ -725,6 +727,7 @@ try {
     await N.go("&home"); await isOf("acct-1"); await seen(N, "window.__mid.length === 2", 8000); await sleep(300);
     return { mid: await N.ev("window.__mid.join()"), kept: await N.ev(KEPT2), aparts: await N.ev(APARTS) };
   });
+  next.length = 0; goB();
   ok(mid8.mid === "amid acct-2,after acct-1" && mid8.kept && mid8.aparts === "", "…and back as that account signs in again, also where a file of the page begins while the account changes: nothing of it waits for another", mid8);
   who = "acct-2"; await N.go("&home"); await N.ev(WATCH); await isOf("acct-2"); await memory(N, 10_000); await board(N); await sleep(700);
   const then8 = { saw: await N.ev("window.__saw"), aparts: await N.ev(APARTS) };

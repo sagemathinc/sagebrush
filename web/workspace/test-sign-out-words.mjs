@@ -539,7 +539,7 @@ try {
     // (a post and a note written in another tab, which the question here can't know)
     const Q = await B.tab(); await load(Q); await Q.until(`window.whose === "in"`, 6000); await put(Q, [["sessionStorage", "sb-host-board-drafts-v1", { "h1/t1/text": "written over there" }], ["sessionStorage", "sb-host-note-drafts-v1", { "h1/n1": { description: "", body: "noted over there" } }]]);
     await put(P, [file("browser", "/a.py", "d-aaaaaaaaaaaa", { of: ada })]); await signOut(P); const q = await asked(P); ok(!!q && !/post|note/.test(q.says), "W9: a post and a note in another tab aren't known to the question", q);
-    await press(P, "Sign out anyway"); await out(P); await sleep(500);
+    await press(P, "Sign out anyway"); await out(P); await seen(P, `aside().filter(([, what]) => /^(post|note)$/.test(what)).length === 2`); // (what another tab stores is seen here a moment later)
     await as(P, "ada"); await P.until(`window.whose === "in"`, 6000); await sleep(300); const g = await P.ev(`goingHere()`);
     ok(g?.posts === 1 && g.notes === 1 && !g.files.length, "W9: …so they aren't deleted: both are there again for their account, and what was named isn't", g); await Q.send("Page.navigate", { url: "about:blank" });
   });
@@ -551,7 +551,9 @@ try {
     await Q.ev(`(() => { for (let n = 1 << 20; n > 2000; n >>= 1) for (let i = 0; i < 20; i++) try { localStorage.setItem("fill" + n + "-" + i, "x".repeat(n)); } catch { break; } return true; })()`);
     await keep("browser", "/full.py"); await keep("machine:" + ID, "/full.sh");
     const tab = () => Q.ev(`Object.keys(sessionStorage).filter((k) => k.startsWith(${J(OPEN)})).map((k) => JSON.parse(k.slice(${OPEN.length}))[1]).sort()`), shared = async () => (await kept(P)).map((k) => JSON.parse(k.slice(k.indexOf("[")))[1]).sort();
-    const was = [await tab(), await shared()]; ok(J(was) === J([["/full.py", "/full.sh", "/room.py", "/room.sh"], ["/room.py", "/room.sh"]]), "(W10: all four in that tab, two in the storage all tabs share)", was);
+    // (what one tab stores the other sees a moment later)
+    const sees = (...names) => seen(P, `${J(names)}.every((n) => Object.keys(localStorage).some((k) => k.startsWith("sb-host-file-kept:") && k.includes(n)))`), all = (T) => T.ev(`[Object.keys(localStorage).filter((k) => !k.startsWith("fill")), Object.keys(sessionStorage), aside()]`);
+    await sees("/room.py", "/room.sh"); const was = [await tab(), await shared()]; ok(J(was) === J([["/full.py", "/full.sh", "/room.py", "/room.sh"], ["/room.py", "/room.sh"]]), "(W10: all four in that tab, two in the storage all tabs share)", was);
     await signOut(P); const q = await asked(P); ok(/room\.py/.test(q?.says) && /room\.sh/.test(q.says) && !/full/.test(q.says), "W10: text that only another tab has isn't known to the question", q);
     await press(P, "Sign out anyway"); await out(P); await sleep(700);
     const left = [await tab(), (await Q.ev("aside()")).filter(([, what]) => what === "file")];
@@ -560,8 +562,8 @@ try {
     await as(Q, "bob"); await Q.until(`window.whose === "in"`, 6000); await sleep(300);
     await put(Q, [], bob); const other = await Q.ev(`(async () => { const g = await goingHere(), seen = async (k) => (await takeLeft(k, "text"))?.text.slice(0, 20) ?? null; return { files: g?.files.length, others: g?.others, open: [await seen(${J(at("browser", "/full.py"))}), await seen(${J(at("machine:" + ID, "/full.sh"))})], shared: Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:")).length, aside: aside() }; })()`);
     ok(J(other) === J({ files: 0, others: true, open: [null, null], shared: 0, aside: [["ada", "file"]] }), "W10: …another account signed in there: neither is offered or named to it", other);
-    await as(Q, "ada"); await Q.until(`window.whose === "in"`, 6000); await sleep(300); await put(Q, [], ada); const back = [await tab(), await shared()];
-    ok(back[0].includes("/full.py") && back[1].includes("/full.sh") && !/room/.test(J(back)), "W10: …signed in again: both are there, and nothing of what was named", back); await Q.send("Page.navigate", { url: "about:blank" });
+    await as(Q, "ada"); await Q.until(`window.whose === "in"`, 6000); await sleep(300); await put(Q, [], ada); const late = !(await sees("/full.sh")), back = [await tab(), await shared()];
+    ok(back[0].includes("/full.py") && back[1].includes("/full.sh") && !/room/.test(J(back)), "W10: …signed in again: both are there, and nothing of what was named", { back, late, P: await all(P), Q: await all(Q) }); await Q.send("Page.navigate", { url: "about:blank" });
   });
   for (const [k, what, before, size] of [["W12", "over 512 KB", [], 600], ["W13", "one more than the 1 MB kept in all", [450, 450], 300]]) await row(k, async (P) => {
     // (typed in another tab, kept as the file's view does: in the tab, and beside it where there's room)
