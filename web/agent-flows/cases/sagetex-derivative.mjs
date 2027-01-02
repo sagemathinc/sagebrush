@@ -4,7 +4,7 @@
 // there. (Decided Nov 19 2026: a .tex the agent created or built runs once by itself in the editor when it is shown,
 // under Everything and May run code, as a notebook the agent created does; the agent's own results never become the
 // person's file: latex_build on the main branch saves none, and the editor's run is the person's.)
-// (On chat the pane frames the LaTeX editor's page, the source and the PDF; on mcp the person opens the document from the
+// (On chat the pane frames the LaTeX editor's page, the document alone; on mcp the person opens the document from the
 // notebook page, in a tab of its own, as from Files. The editor's page needs a build whose hosts include this one:
 // SAGEBRUSH_LATEX_PREVIEW=test on loopback.)
 const PATH = "/sin x squared.tex";
@@ -53,7 +53,7 @@ export default {
       const img = [...p.querySelectorAll("img.sageplot")].find((i) => i.complete && i.naturalWidth > 100);
       return { view: d.querySelector(".tex-page")?.dataset.view ?? null, text: p.textContent.replace(/\\s+/g, ""), plot: !!img, run: !!d.querySelector(".tex-head .tex-run:not([hidden])") }; })()`;
     h.ok(await page.until(`!!${pdf}?.run && /derivative/.test(${pdf}.text)`, 60000), "the document is shown, with its Run", await page.ev(pdf).catch((e) => String(e)));
-    if (h.surface === "chat") h.ok((await page.ev(pdf))?.view === "both", "the pane shows the source and the PDF side by side");
+    if (h.surface === "chat") h.ok((await page.ev(pdf))?.view === "pdf", "the pane shows the document alone, its source a press away");
     // (nothing pressed: it runs once by itself; then the derivative, as Sage gave it, 2 x cos(x^2), typeset, and the plot,
     //  drawn)
     const seen = await page.until(`(() => { const s = ${pdf}; return !!s && /2xcos\\(x2\\)/.test(s.text) && s.plot; })()`, 180000);
