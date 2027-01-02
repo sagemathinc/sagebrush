@@ -14,12 +14,12 @@ const WHO = process.env.WHO, OUT_TS = await Bun.file(new URL("../workspace/hostl
 const MARKS = new Bun.Transpiler({ loader: "ts" }).transformSync(OUT_TS.slice(OUT_TS.indexOf("export const DRAFT_OF"), OUT_TS.indexOf("/** Whose what a page keeps of the hosts")));
 const stub = (names) => `const T = globalThis.__tab; ${names}`;
 const STUBS = {
-  "./session": `export const chatStore = T.chatStore, state = T.state, current = () => ({ id: T.state.current });`,
+  "./session": `export const chatStore = T.chatStore, storeFailed = false, storeWaiting = false, writeWaiting = () => {}, state = T.state, current = () => ({ id: T.state.current });`,
   "./left": `export const over = false;`,
   "./composer-size": `export const fitComposer = () => {};`,
-  "./state": `export const STORE = "s", dictation = { finish() {} }, editor = T.editor, hostAgents = ${WHO ? "{ has: () => true, opening: () => false }" : "null"}; export let draftOf = ""; export const setDraftOf = (v) => { draftOf = v; T.draftOf = v; };`,
+  "./state": `export const STORE = "s", dictation = { finish() {} }, editor = T.editor, hostAgents = ${WHO ? "{ has: () => true, opening: () => false, heard: () => true }" : "null"}; export let draftOf = ""; export const setDraftOf = (v) => { draftOf = v; T.draftOf = v; };`,
   "../../workspace/agent-chat/thread-store": `export const INDEX_KEY = "i";`,
-  "../../workspace/hostlink/sign-out": `export const wordsHiddenLong = (at) => at <= Date.now() - 30 * 86_400_000, DRAFTS_KEY = "drafts", DRAFTS_AT_KEY = "drafts-at", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", isHostChat = (id) => ${!!WHO} && !id.startsWith("of:"), isNewHostChat = () => false, ownerNow = () => ${JSON.stringify(WHO || null)}, tabOwner = ownerNow, othersApart = () => {}; ${MARKS}`,
+  "../../workspace/hostlink/sign-out": `export const wordsHiddenLong = (at) => at <= Date.now() - 30 * 86_400_000, DRAFTS_KEY = "drafts", DRAFTS_AT_KEY = "drafts-at", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", HOSTS_KEY = "hosts", isHostChat = (id) => ${!!WHO} && !id.startsWith("of:"), isNewHostChat = () => false, ownerNow = () => ${JSON.stringify(WHO || null)}, tabOwner = ownerNow, othersApart = () => {}; ${MARKS}`,
 };
 const out = await Bun.build({
   entrypoints: [DRAFTS_TS], format: "cjs", target: "browser",
