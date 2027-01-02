@@ -372,6 +372,19 @@ pub fn terms_needed(n: u64, s0_re: f64, t: f64, wp: u64) -> u64 {
     ((x / b).ceil() as u64).max(a.ceil() as u64 + 1)
 }
 
+/// About log2 |1/Gamma(s0)| for a large |Im s0| (e^(pi |Im s0| / 2): under
+/// 2.3 |Im s0| bits), which L(E, s) loses from Lambda(s).
+fn gamma_loss(s0: &CBall) -> u64 {
+    (2.3 * s0.im.to_f64_approx().abs()) as u64
+}
+
+/// terms_needed for L(E, s0) at working precision wp: the tail left out is
+/// multiplied by 1/Gamma(s0) in the end, so it has to be smaller by that much
+/// (terms_needed's own 8 bits to spare cover the first of them).
+fn terms_at(n: u64, s0: &CBall, t: f64, wp: u64) -> u64 {
+    terms_needed(n, s0.re.to_f64_approx(), t, wp.saturating_add(gamma_loss(s0).saturating_sub(8)))
+}
+
 /// Lambda(s0 + e) as a jet of length k+1, for the curve with coefficients
 /// an = [_, a_1, ..., a_M], conductor n and root number eps, splitting at
 /// t (an exact positive ball; s0 exact too: None otherwise).  Err(M) if
@@ -812,6 +825,30 @@ pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64)
     lambda_parts_m(an, n, s0, k, t, wp, 0)
 }
 
+/// The arithmetic for the sums at s0 with this t and target precision wp:
+/// 0 two limbs (i128), 1 three limbs, 2 BigInt balls (many times slower), and
+/// the working precision there: m terms each add an error of its size, the
+/// first series cancel from e^(4b), and Gamma(s) shrinks like
+/// e^(-pi |Im s| / 2).  m is the number of terms above 2^-wp: the ones summed
+/// besides, for gamma_loss or for the check, are smaller, and so are their
+/// rounding errors.
+fn arithmetic(n: u64, s0: &CBall, t: f64, wp: u64) -> (u32, u64) {
+    let af = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
+    let b4 = 4.0 * t.max(1.0 / t) / af;
+    let extra = (b4 * std::f64::consts::LOG2_E) as u64 + gamma_loss(s0);
+    let mbits = 64 - terms_needed(n, s0.re.to_f64_approx(), t, wp).leading_zeros() as u64;
+    // the fixed-width path: its arithmetic is 120 bits whatever wp is, and
+    // needs the target, the terms' rounding and the cancellation
+    let arith = wp + mbits + extra + 16;
+    if arith <= FBall::MAX_WP {
+        (0, arith)
+    } else if arith <= FBall3::MAX_WP {
+        (1, arith)
+    } else {
+        (2, wp + 2 * mbits + extra + 32)
+    }
+}
+
 /// lambda_parts summing at least m_min terms (the check uses as many a_n as
 /// the evaluation it certifies).
 pub fn lambda_parts_m(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64, m_min: u64) -> Result<Option<(Jet, Jet)>, u64> {
@@ -820,22 +857,11 @@ pub fn lambda_parts_m(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u6
         return Ok(None);
     }
     let tf = t.to_f64_approx();
-    let m = terms_needed(n, s0.re.to_f64_approx(), tf, wp).max(m_min);
+    let m = terms_at(n, s0, tf, wp).max(m_min);
     if (an.len() as u64) <= m {
         return Err(m);
     }
-    // working precision: M terms each add an error of the working
-    // precision's size, the first series cancel from e^(4b), and Gamma(s)
-    // shrinks like e^(-pi |Im s| / 2)
-    let af = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
-    let b4 = 4.0 * tf.max(1.0 / tf) / af;
-    let extra = (b4 * std::f64::consts::LOG2_E) as u64 + (2.3 * s0.im.to_f64_approx().abs()) as u64;
-    // the fixed-width path: its arithmetic is 120 bits whatever wp is, and
-    // needs the target, the M terms' rounding and the cancellation
-    let arith = wp + (64 - m.leading_zeros() as u64) + extra + 16;
-    // 0: two limbs (i128), 1: three limbs, 2: BigInt balls
-    let width = if arith <= FBall::MAX_WP { 0 } else if arith <= FBall3::MAX_WP { 1 } else { 2 };
-    let wp = if width < 2 { arith } else { wp + 2 * (64 - m.leading_zeros() as u64) + extra + 32 };
+    let (width, wp) = arithmetic(n, s0, tf, wp);
     Ok((|| {
         let a_ = Ball::from_i64(n as i64).sqrt(wp)?.div(&pi(wp).mul_2exp(1), wp)?;
         let la = a_.log(wp)?;
@@ -982,7 +1008,7 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         // evaluation uses.  A passed check is recorded only when the whole
         // evaluation succeeds; a later evaluation needing no more a_n and no
         // more precision, with the same a_n, reuses it.
-        let m1 = (terms_needed(n, s0.re.to_f64_approx(), 1.0, wp).max(terms_needed(n, s0.re.to_f64_approx(), 1.125, wp)) as usize).min(an.len() - 1);
+        let m1 = (terms_at(n, s0, 1.0, wp).max(terms_at(n, s0, 1.125, wp)) as usize).min(an.len() - 1);
         let known = VERIFIED.with(|v| v.borrow().iter().find(|x| x.0 == n && x.1 >= m1 && x.4 >= wp && an.len() > x.1 && fingerprint(an, n, x.1) == x.2).map(|x| x.3));
         let check = check && (always || !(known.is_some() && (eps.is_none() || eps == known)));
         let eps = eps.or(known);
@@ -1018,11 +1044,16 @@ pub fn l_values_checked(an: &[i64], n: u64, eps: Option<i32>, s0: &CBall, k: usi
         let gap = if check { lam(&cp1, &cq1, e)[0].sub(&lam(&cp2, &cq2, e)[0], wp).upper_abs() } else { Mag::ZERO };
         let lam = lam(&p1, &q1, e);
         let len = k + 1;
-        let a_ = Ball::from_i64(n as i64).sqrt(wp).and_then(|r| r.div(&pi(wp).mul_2exp(1), wp)).ok_or(LfunError::Unsupported)?;
-        let la = a_.log(wp).ok_or(LfunError::Unsupported)?;
-        let ainv = jscale(&exp_lin(&la.neg(), len, wp), &s0.scale(&la.neg(), wp).exp(wp).ok_or(LfunError::Unsupported)?, wp);
-        let g = gamma_jet(s0, len, wp).ok_or(LfunError::Unsupported)?;
-        let l = jmul(&jmul(&lam, &ainv, wp), &g.rgamma, wp);
+        // The closing factor A^(-s) / Gamma(s) is made once, so it gets more bits
+        // than the sums: at the sums' precision 1/Gamma(s) alone lost about 20
+        // bits (its shift and exponential, and gamma_loss), more than the 16 to
+        // spare, and the sums were done again at twice the precision.
+        let cp = wp + 64 + gamma_loss(s0);
+        let a_ = Ball::from_i64(n as i64).sqrt(cp).and_then(|r| r.div(&pi(cp).mul_2exp(1), cp)).ok_or(LfunError::Unsupported)?;
+        let la = a_.log(cp).ok_or(LfunError::Unsupported)?;
+        let ainv = jscale(&exp_lin(&la.neg(), len, cp), &s0.scale(&la.neg(), cp).exp(cp).ok_or(LfunError::Unsupported)?, cp);
+        let g = gamma_jet(s0, len, cp).ok_or(LfunError::Unsupported)?;
+        let l = jmul(&jmul(&lam, &ainv, cp), &g.rgamma, cp);
         // L^(j) = j! [e^j] L
         let mut f = Ball::one();
         let derivs: Vec<CBall> = l
@@ -1350,6 +1381,45 @@ mod tests {
                 let d = diff.upper_abs();
                 assert!(d > Mag::pow2(-60), "the test needs a visible tail: {}", diff);
                 assert!(tail >= d, "s {} t {}: tail bound {:?} below the actual tail {}", s, t, tail, diff);
+            }
+        }
+    }
+
+    /// The first working precision is enough (twice as much took up to 27 times
+    /// as long: at 120 bits the sums leave the fixed-width arithmetic).
+    #[test]
+    fn the_first_precision_reaches_the_target() {
+        let an = anlist([0, 1, 1, -2, 0], 4000, &[(389, 1)]);
+        for prec in [53u64, 120] {
+            for re in [0.5, 1.0, 2.25] {
+                for i in 0..=12 {
+                    let y = 2.0 * i as f64 + 0.125 * (i % 3) as f64;
+                    let r = l_values(&an, 389, Some(1), &cb(re, y), 0, prec).unwrap();
+                    assert_eq!(r.wp, prec + 16, "s = {re} + {y}i at {prec} bits");
+                }
+            }
+        }
+    }
+
+    /// The terms added for gamma_loss don't push the sums into the slow BigInt
+    /// arithmetic: here 527 are summed, 508 of them above 2^-wp (9 bits).
+    #[test]
+    fn the_added_terms_do_not_change_the_arithmetic() {
+        let (n, s, wp) = (735, cb(0.5, 6.25), 136);
+        assert_eq!((terms_needed(n, 0.5, 1.0, wp), terms_at(n, &s, 1.0, wp)), (508, 527));
+        assert_eq!(arithmetic(n, &s, 1.0, wp), (1, FBall3::MAX_WP));
+    }
+
+    /// At an absurd height the number of terms asked for is huge, not wrapped.
+    #[test]
+    fn the_terms_at_a_huge_height_do_not_wrap() {
+        for e in [40, 62, 63, 80] {
+            let s = CBall::new(Ball::one(), Ball::exact(BigInt::one(), e));
+            for prec in [53, 4096] {
+                match l_values(&[0, 1], 11, None, &s, 0, prec) {
+                    Err(LfunError::NeedTerms(m)) => assert!(m > 1 << 39, "2^{e}: {m}"),
+                    r => panic!("2^{e}: {r:?}"),
+                }
             }
         }
     }
