@@ -107,7 +107,7 @@ export async function deviceOrigin({ target, cookie, pages = {}, files = null, i
     // (where the volumes' keys can't be stored, none come with an entry either)
     if (req.method === "POST" && pathname === "/api/sync/v1/e2e/chain" && refuse?.("PUT", "/api/sync/v1/e2e/volume-key/")) {
       const chunks = [];
-      req.on("data", (c) => chunks.push(c)).on("end", () => { const { volume_keys: _, ...x } = JSON.parse(Buffer.concat(chunks)), body = Buffer.from(JSON.stringify(x)); up.setHeader("content-length", body.length); up.removeHeader("transfer-encoding"); up.end(body); });
+      req.on("data", (c) => chunks.push(c)).on("end", () => { const x = JSON.parse(Buffer.concat(chunks)); if (x.volume_keys) x.volume_keys = []; const body = Buffer.from(JSON.stringify(x)); up.setHeader("content-length", body.length); up.removeHeader("transfer-encoding"); up.end(body); });
       return;
     }
     req.pipe(up);

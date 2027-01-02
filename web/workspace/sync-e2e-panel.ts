@@ -178,6 +178,9 @@ export const removedKnows = (name: string) => `“${name}” came in with your r
 export const removedMade = (name: string) => `“${name}” made the recovery code that is in use, so it may still be there. If somebody else may have it, make a new code now: with it they can come in again.`;
 /** …and after any other: only the person knows. */
 export const removedMay = (name: string) => `Was your recovery code saved on “${name}”, or typed there? If so, or if you don't know, make a new one: the one you have still works.`;
+/** a removal that isn't finished comes first: the code there is opens what it left behind, a new one wouldn't */
+export const REPLACE_WAITS = "Removing a device isn't finished yet, so there is no new recovery code for now: the one you have still works. Click \"Finish now\" first.";
+export const REPLACE_WAITS_SIGN_IN = "Removing a device isn't finished yet, so there is no new recovery code for now: the one you have still works. First confirm that it's you by signing in again, then click \"Finish now\".";
 export const REPLACE_LEFT = "Your recovery code wasn't replaced: the one you have still works.";
 export const REPLACE_HALF = "Your new recovery code isn't in use yet, so the old one still works. To finish, enter the new one.";
 export const REPLACE_SIGN_IN = "Your new recovery code isn't in use yet: first confirm that it's you by signing in again (this opens a new tab). Then choose Finish replacing recovery code and enter the new code.";
@@ -676,9 +679,12 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     try {
       const hash = await deps.hash();
       if (!hash) throw new Error("the signed-in account isn't known yet");
-      const k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
+      const m = await deps.chunk(), k = await m.DeviceKeys.load(e2eAccountOf(hash));
       if (!k) throw Object.assign(new Error("no device here"), { code: "no_device" });
       const rc = (replacing = k.recoveryCode()), half = await rc.status();
+      if (disposed) return;
+      // (one that waits for another browser doesn't hold it up)
+      const rest = half ? null : await m.sealAgain(k), waits = !!rest?.left && rest.why !== "unseen" && !k.ofCode;
       // (the panel closed while that was read: nothing more is asked)
       if (disposed) return;
       const same = async () => !disposed && (await deps.hash()) === hash;
@@ -703,7 +709,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
           outcome = { text: REPLACE_DONE, cls: "note" };
           break;
         }
-      } else if (deps.confirm(REPLACE_CONFIRM)) {
+      } else if (waits) outcome = { text: rest?.why === "sign_in" ? REPLACE_WAITS_SIGN_IN : REPLACE_WAITS, cls: "note warn" };
+      else if (deps.confirm(REPLACE_CONFIRM)) {
         const code = await rc.begin();
         if ((await same()) && (await showRecoveryCode(modal(), code)) && (await same())) {
           begun = true;
