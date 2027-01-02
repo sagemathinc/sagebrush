@@ -27,9 +27,12 @@ class _Signature:
       are left out): f(2) is ((2, 1), ()) for def f(n, k=1);
     - with keyword arguments: every named parameter in order (positional,
       then keyword-only) takes the next positional argument, else its
-      keyword argument, else it is a KeyError (defaults are not used); the
+      keyword argument, else the default of a positional parameter, else it
+      is a KeyError (also where a keyword-only one has a default, and for
+      every default where *args stands beside a keyword-only parameter); the
       positional arguments beyond them follow, and the keyword arguments
-      left over are the second part, sorted: f(2, k=1) is ((2, 1), ())."""
+      left over are the second part, sorted: f(2, k=1) and f(n=2) are
+      ((2, 1), ())."""
 
     def __init__(self, f, skip_self=False):
         code = getattr(f, "__code__", None)
@@ -61,16 +64,39 @@ class _Signature:
             return (tuple(vals), ())
         kw = dict(kwds)
         vals = []
+        # (*args beside a keyword-only parameter: with a default filled in, h(1, y=3) would have the key of h(1, 2, 3))
+        mixed = self.varargs and len(self.names) > len(self.pos)
         for i, name in enumerate(self.names):
             if i < len(args):
                 vals.append(args[i])
             elif name in kw:
                 vals.append(kw.pop(name))
+            elif i < len(self.pos) and self.defaults[i] is not _NODEFAULT and not mixed:
+                vals.append(self.defaults[i])
             else:
                 # (as Sage: the first parameter given neither way, by name)
                 raise KeyError(name)
         vals.extend(args[len(self.names):])
         return (tuple(vals), tuple(sorted(kw.items())))
+
+    def positional(self, key, args, kwds, bound=0):
+        """The arguments for the function key: a keyword argument is a positional one where nothing before it is missing
+        and key has a positional parameter for it, so f(x=1) and f(1) have one key.  (bound: 1 where the instance comes
+        before args.)"""
+        code = getattr(key, "__code__", None)
+        if code is None or not kwds:
+            return args, kwds
+        skip = bound + (getattr(key, "__self__", None) is not None)
+        names = code.co_varnames[skip:code.co_argcount]
+        room = len(self.pos) if code.co_flags & 4 else len(names)
+        out, rest = list(args), dict(kwds)
+        for name in self.pos[len(args):room]:
+            if name not in rest:
+                break
+            out.append(rest.pop(name))
+        if any(name in rest for name in names[:len(out)]):
+            return args, kwds  # (key has the names in another order, and takes the rest by name)
+        return out, rest
 
 
 def _check_arity(f, sig, args, skip):
@@ -92,6 +118,8 @@ class CachedFunction:
         (2, 2, [(((2, 1), ()), 2)])
         sage: f.is_in_cache(3), f.get_key(3, k=2)
         (False, ((3, 2), ()))
+        sage: f(n=2), f.get_key(n=2)
+        (2, ((2, 1), ()))
     """
 
     def __init__(self, f, key=None):
@@ -108,6 +136,7 @@ class CachedFunction:
     def get_key(self, *args, **kwds):
         """The key of the cache entry for these arguments."""
         if self._key is not None:
+            args, kwds = self._sig.positional(self._key, args, kwds)
             return self._key(*args, **kwds)
         return self._sig.key(args, kwds)
 
@@ -193,6 +222,7 @@ class CachedMethodCaller(CachedFunction):
         """The key of the cache entry for these arguments (a key function
         receives the instance first, as Sage)."""
         if self._key is not None:
+            args, kwds = self._sig.positional(self._key, args, kwds, 1)
             return self._key(self._inst, *args, **kwds)
         return self._sig.key(args, kwds)
 

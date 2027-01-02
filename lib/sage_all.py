@@ -725,18 +725,19 @@ def random_prime(n, proof=None, lbound=2):
 
 
 def hue(h, s=1, v=1):
-    """The RGB color (floats in [0, 1]) of hue h (taken modulo 1),
-    saturation s and value v.
+    """The RGB color (floats in [0, 1]) of hue h, saturation s and value v.
+    Each of the three is taken modulo 1, a saturation or value of 1 as it is.
 
     EXAMPLES::
 
         sage: hue(0.3), hue(0), hue(0.5, 0.5, 0.8)
         ((0.20000000000000018, 1.0, 0.0), (1.0, 0.0, 0.0), (0.4, 0.8, 0.8))
+        sage: hue(0, 1.5), hue(0, 2), hue(0, 1, -0.25)
+        ((1.0, 0.5, 0.5), (1.0, 1.0, 1.0), (0.75, 0.0, 0.0))
     """
     import colorsys
-    h = float(h)
-    h -= _math.floor(h)
-    return tuple(float(c) for c in colorsys.hsv_to_rgb(h, float(s), float(v)))
+    h, s, v = (c if c == 1 else c - _math.floor(c) for c in (float(h), float(s), float(v)))
+    return tuple(float(c) for c in colorsys.hsv_to_rgb(h, s, v))
 
 
 def norm(x):
@@ -3045,6 +3046,8 @@ def n(x, prec=None, digits=None, algorithm=None):
         3.1415926535897932384626433832795028841971693993751
         sage: N(exp(I), 100)
         0.54030230586813971740093660744 + 0.84147098480789650665250232163*I
+        sage: N(complex(1, 2)), N(complex(1, 2), digits=3)
+        (1.00000000000000 + 2.00000000000000*I, 1.00 + 2.00*I)
     """
     if prec is not None or digits is not None:
         import _sage_real
@@ -3063,7 +3066,7 @@ def n(x, prec=None, digits=None, algorithm=None):
             return _sage_real.N(x, q)
     if hasattr(x, "n") and not isinstance(x, (int, float)):
         return x.n()
-    return RR(x)
+    return CC(x) if isinstance(x, complex) else RR(x)
 
 
 numerical_approx = n
@@ -6468,18 +6471,38 @@ def _choose_rational(x, k):
 def random_vector(ring, degree=None, *args, **kwds):
     """A random vector of the given length over a ring.
 
+    What follows the length goes to the ring's random_element(): over ZZ the
+    entries are from 0 to x - 1, or from x to y - 1 with both; over QQ
+    num_bound and den_bound bound the numerators and denominators.
+    sparse=True gives a dense vector with the same entries.
+
     EXAMPLES::
 
         sage: v = random_vector(GF(13), 5); v.parent()
         Vector space of dimension 5 over Finite Field of size 13
+        sage: set(random_vector(ZZ, 100, x=2, y=5)) == {2, 3, 4}, set(random_vector(ZZ, 100, 3)) == {0, 1, 2}
+        (True, True)
+        sage: all(abs(a.numerator()) <= 9 and a.denominator() == 1 for a in random_vector(QQ, 50, num_bound=9, den_bound=1))
+        True
     """
     if degree is None:
         ring, degree = ZZ, ring
+    kwds.pop("sparse", None)
+    if args or kwds:
+        if ring is QQ:
+            return _random_rationals(int(degree), *args, **kwds)
+        if ring is ZZ and not args and kwds.get("x") is None and kwds.get("y") is not None:
+            raise TypeError("random_vector(..., y=...) needs x too: the entries are from x to y - 1")
+        return vector(ring, int(degree), [ring.random_element(*args, **kwds) for _ in range(int(degree))])
     if repr(ring) == "Integer Ring":
         import random as _r
         return vector(ZZ, [_r.randint(-2, 2) for _ in range(int(degree))])
     from _sage_free_module import VectorSpace
     return VectorSpace(ring, int(degree)).random_element()
+
+
+def _random_rationals(degree, num_bound=None, den_bound=None):
+    return random_matrix(QQ, 1, degree, num_bound=num_bound, den_bound=den_bound).row(0)
 
 
 def tmp_filename(name="tmp_", ext=""):

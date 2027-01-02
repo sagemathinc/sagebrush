@@ -590,6 +590,12 @@ for _n in ('exit', 'quit'):
 del _n
 `;
 
+/** A prompt's input in Sage mode: `exit` or `quit` alone is a call, as in IPython, unless the name has another value. */
+export function sageQuit(src: string): string {
+  const q = /^\s*(exit|quit)\s*$/.exec(src)?.[1];
+  return q ? `${q}() if ${q}.__class__.__name__ == 'Quitter' else ${q}` : src;
+}
+
 /** MATLAB's exit and quit typed at a prompt (a status and a comment may follow): the status, else null. */
 export function matlabQuit(src: string): number | null {
   const q = /^\s*(?:exit|quit)\s*(?:\(\s*(\d*)\s*\))?\s*;?\s*(?:%.*)?$/.exec(src);

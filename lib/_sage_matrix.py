@@ -3334,6 +3334,20 @@ class Matrix(_ToNumPy):
 
     T = property(transpose)
 
+    def conjugate_transpose(self):
+        """The transpose with every entry conjugated (also .H).
+
+        EXAMPLES::
+
+            sage: matrix(QQ, [[1, 2], [3, 4]]).conjugate_transpose()
+            [1 3]
+            [2 4]
+        """
+        import _sage_entries
+        return _sage_entries.conjugate_transpose(self)
+
+    H = property(conjugate_transpose)
+
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
         return _entries().base_extend(self, R)

@@ -3164,9 +3164,24 @@ class Gamma0Methods:
 
             sage: Gamma0(11).sturm_bound(2), Gamma0(36).sturm_bound(4), Gamma0(37).sturm_bound()
             (2, 24, 7)
+
+        The weight is an integer or another real number, a half-integral one
+        for instance::
+
+            sage: Gamma0(4).sturm_bound(9/2), Gamma0(36).sturm_bound(1/2), Gamma0(29).sturm_bound(4.1)
+            (3, 3, 11)
         """
-        from sage_all import Integer
-        return Integer(-(-int(weight) * _gamma0_index(self._N) // 12))
+        from sage_all import RR, Integer, ceil
+        m = _gamma0_index(self._N)
+        if isinstance(weight, int):
+            return Integer(-(-int(weight) * m // 12))
+        if isinstance(weight, str):
+            raise TypeError("the weight is a number, not the string %r" % weight)
+        if type(weight) is float:
+            weight = RR(weight)
+        b = weight * Integer(m) / Integer(12)
+        # (of an interval, the bound for every weight in it)
+        return Integer(b.upper().ceil() if hasattr(b, "upper") else b.ceil() if hasattr(b, "ceil") else ceil(b))
 
     projective_index = index
 

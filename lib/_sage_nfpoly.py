@@ -169,6 +169,17 @@ class PolynomialRing_nf_:
         """
         return _sa().PolynomialRing(R, self._name)
 
+    def base_extend(self, R):
+        """The ring over R, where the base ring coerces into R.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a')['x'].base_extend(QQbar)
+            Univariate Polynomial Ring in x over Algebraic Field
+        """
+        import _sage_entries
+        return _sage_entries.ring_base_extend(self, R)
+
     base = base_ring
 
     def lagrange_polynomial(self, points, algorithm="divided_difference", previous_row=None):

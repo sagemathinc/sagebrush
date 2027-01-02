@@ -4088,6 +4088,11 @@ class Expression:
             (3, 2, 1)
             sage: (x*sin(x) + 3*x).coefficient(x), (1/x + x).coefficient(x, -1), (3*sin(x)^2).coefficient(sin(x)^2)
             (sin(x) + 3, 1, 3)
+
+        An exponent is a number, in any ring::
+
+            sage: (3*x^2 + 1).coefficient(x, 2.0), (3*x^2.5 + 1).coefficient(x, 5/2), (3*x^2 + 1).coefficient(x, 2.5)
+            (3, 3, 0)
         """
         terms = self._algebraic_terms(x)
         if terms is not None:
@@ -4348,7 +4353,9 @@ def _cofactor(e, x, k):
                 power = power + Expression(op[2])
             else:
                 rest.append(f)
-        if (power - k).is_trivial_zero():
+        d = power - k
+        # (the difference of 2 and 2.0 is the real number 0.0, which isn't the trivial zero)
+        if d.is_trivial_zero() or d.is_numeric() and d.pyobject() == 0:
             out = out + _product_of(rest)
     return out
 

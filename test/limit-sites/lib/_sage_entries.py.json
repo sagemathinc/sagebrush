@@ -59,6 +59,16 @@
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "two rings that meet only in one we do not have: an unsupported feature, not a cap"
  },
+ "lib/_sage_entries.py :: conjugate_transpose :: NotImplementedError: the conjugates of elements of Finite Field of size 7 are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line; not a cap"
+ },
+ "lib/_sage_entries.py :: conjugate_transpose :: raise NotImplementedError(\"the conjugates of elements of %r are not available in sagebrush yet\" % (R,)) from None #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a ring whose elements have no conjugate here: an unsupported feature, not a cap"
+ },
  "lib/_sage_entries.py :: empty_product_ring :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (A.parent(), B.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (entries and their ring)",
@@ -88,6 +98,11 @@
   "class": "none",
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_entries.py :: ring_base_extend :: raise NotImplementedError(\"the base extension from %r to %r is not available in sagebrush yet\" % (B, R)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a ring that doesn't say here what coerces into it: an unsupported feature, not a cap"
  },
  "lib/_sage_entries.py :: without_entries :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Full MatrixSpace of 1 by 0 dense matrices over Rational Field' #0": {
   "class": "none",

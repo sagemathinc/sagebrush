@@ -5532,6 +5532,17 @@ class PolynomialRing_ff_(_ParentMethods):
         """
         return _sa().PolynomialRing(R, self._name, sparse=self._sparse, _internal=True)
 
+    def base_extend(self, R):
+        """The ring over R, where the base ring coerces into R.
+
+        EXAMPLES::
+
+            sage: GF(7)['x'].base_extend(GF(49, 'a'))
+            Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+        """
+        import _sage_entries
+        return _sage_entries.ring_base_extend(self, R)
+
     @property
     def lagrange_polynomial(self):
         """The polynomial of degree less than n through n points (over a

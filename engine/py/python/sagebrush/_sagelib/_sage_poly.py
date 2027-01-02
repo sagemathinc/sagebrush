@@ -1090,6 +1090,17 @@ class PolynomialRing_(_ParentMethods):
         """
         return _sa().PolynomialRing(R, self._name, sparse=self._sparse, _internal=True)
 
+    def base_extend(self, R):
+        """The ring over R, where the base ring coerces into R.
+
+        EXAMPLES::
+
+            sage: ZZ['x'].base_extend(QQ)
+            Univariate Polynomial Ring in x over Rational Field
+        """
+        import _sage_entries
+        return _sage_entries.ring_base_extend(self, R)
+
     def variable_name(self):
         """The name of the variable.
 

@@ -5,7 +5,7 @@
 // neither src/exit-status.ts nor src/cli.ts into the other's bundle.
 import { R } from "./compile";
 import { needsMore, ipythonSyntax } from "./interactive";
-import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit } from "./magic-syntax";
+import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, sageQuit } from "./magic-syntax";
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, MagmaSession } from "./magma";
 import { magmaSessionRan } from "./magma-session";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabIsIncomplete } from "./matlab";
@@ -88,6 +88,7 @@ export class PromptSession {
     // (a SystemExit at a Python or Sage prompt leaves it, whatever its status, as CPython's: exit(1), sys.exit("bye")
     // (its text written by guarded, status 1), not only a status other than an error's)
     let left = false;
+    if (this.sage && this.mode === "python") src = sageQuit(src);
     if (this.mode === "r") code = this.io.guarded(() => R.loader.exec(rillCellSource(src), this.main, "exec", "<stdin>", this.opts()));
     else if (this.mode !== "python") code = this.runTranslated(src);
     else {

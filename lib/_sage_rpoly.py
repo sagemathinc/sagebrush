@@ -487,6 +487,17 @@ class PolynomialRingInexact:
         """
         return _sa().PolynomialRing(R, self._name, sparse=self._sparse)
 
+    def base_extend(self, R):
+        """The ring over R, where the base ring coerces into R.
+
+        EXAMPLES::
+
+            sage: RR['x'].base_extend(CC)
+            Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+        """
+        import _sage_entries
+        return _sage_entries.ring_base_extend(self, R)
+
     def variable_name(self):
         """The name of the variable.
 
