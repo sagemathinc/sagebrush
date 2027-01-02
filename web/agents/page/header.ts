@@ -28,6 +28,8 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string) {
 function whoNamed(who: HTMLElement, dot: string, name: string, where: string) {
   const b = document.createElement("b"), s = document.createElement("small");
   b.textContent = name; s.textContent = where;
+  // (its "on" is a word of its own: a phone leaves it out, for the computer's name to have the room)
+  if (where.startsWith("on ")) s.replaceChildren(Object.assign(document.createElement("span"), { className: "on-word", textContent: "on " }), where.slice(3));
   drawWho(who, dot, b, " ", s);
 }
 /** (the same words stay as they are: a press under way on them is a click still) */

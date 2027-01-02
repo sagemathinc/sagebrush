@@ -437,8 +437,11 @@ try {
   await shot("phone");
   const wide = await ev(`document.documentElement.scrollWidth <= innerWidth && document.querySelector("#log").scrollWidth <= document.querySelector("#log").clientWidth`);
   ok("ML-phone", wide, "on a phone: nothing wider than the screen");
+  await place("part"); await sleep(120);
+  const under = await place("part"), top = await ev(`(() => { const l = ${link("part")}, e = document.elementFromPoint(${under.x}, ${under.y}); return e === l || l.contains(e) ? "" : e?.className || e?.tagName; })()`);
   await press("part");
-  ok("ML-phone-goes", !(await marked("the second of its messages")).never, "…and a tap goes there");
+  const went = await marked("the second of its messages");
+  ok("ML-phone-goes", !top && !went.never, "…nothing lies over the link, and a tap goes there", { over: top, went });
   await shot("phone-there");
   // (a file lies over the whole chat there: going to a message puts it away, from a result of Search chats and from a link
   //  in another chat; it stays among the chat's files)
