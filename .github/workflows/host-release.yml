@@ -22,16 +22,20 @@
 #      The key goes into a 0600 file in RUNNER_TEMP, written from the secret in the same step that signs, and removed by
 #      a trap.
 #   3. publish (environment wasm-publish: the credential of the bucket sagebrush-releases, never the signing key):
-#      installs nothing and runs only host/release/publish.mjs on the signed artifact. The signature and every sha256 are
-#      checked again before the first write, and for stable, that dev's folder has these same files; the manifest goes
-#      last; an earlier version's executables, and a key statement published there, stay. A run that failed here is
-#      finished by re-running this job alone; for dev it's refused if another release was published since, for the commit
-#      was checked against the one before.
+#      only in a run started with the input `publish`, which is off unless it's chosen.
+#      With `publish` on, publishing follows the signature without another question, so who approves the
+#      signing approves both. With it off, the run ends green after sign, this job is skipped, and the signed release is
+#      the run's artifact host-release-signed, for 30 days; re-running such a run publishes nothing either.
+#      It installs nothing and runs only host/release/publish.mjs on the signed artifact. The signature and every sha256
+#      are checked again before the first write, and for stable, that dev's folder has these same files; the manifest
+#      goes last; an earlier version's executables, and a key statement published there, stay. A run started with
+#      `publish` on that failed here is finished by re-running this job alone; for dev it's refused if another release was
+#      published since, for the commit was checked against the one before.
 # The recovery key never comes near CI: key statements (keys.json) are signed offline with sign.sh keys.
 # host/test/test-release-tools.mjs holds these properties.
 name: host-release
-# (the person who approves the signing sees which commit it is)
-run-name: "host-release: ${{ inputs.channel }} ${{ inputs.version }}${{ inputs.commit && format(' from {0}', inputs.commit) || '' }}"
+# (the person who approves the signing sees whether the run publishes too, and which commit it is)
+run-name: "host-release ${{ inputs.publish == true && 'signs AND publishes' || 'signs only' }}: ${{ inputs.channel }} ${{ inputs.version }}${{ inputs.commit && format(' from {0}', inputs.commit) || '' }}"
 on:
   workflow_dispatch:
     inputs:
@@ -39,6 +43,7 @@ on:
       channel: { description: "dev: build a release; stable: the release dev has now, the same files", required: true, default: dev, type: choice, options: [dev, stable] }
       commit: { description: "dev: the commit of master to build, in full (40 characters), its ci run green; stable: leave it empty", required: false, default: "" }
       older: { description: "dev: build it even if it's older than the commit of the release dev has (what was repaired since comes back)", required: false, default: false, type: boolean }
+      publish: { description: "publish it too, right after the signature and without another question; off: sign only, and the signed release is kept as the run's artifact", required: false, default: false, type: boolean }
       valid_days: { description: "how long this signing is valid (days, at most 400)", required: true, default: "45" }
 permissions: {}
 concurrency:
@@ -181,9 +186,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: host-release-signed, path: release/, retention-days: 30 }
   publish:
-    # (said in full: a job that didn't run anywhere before this one would otherwise skip it)
+    # (said in full: a job that didn't run anywhere before this one would otherwise skip it; only with the input `publish`)
     needs: [commit, sign]
-    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    if: ${{ !cancelled() && needs.sign.result == 'success' && inputs.publish == true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: wasm-publish
