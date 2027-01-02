@@ -70,9 +70,11 @@ def refused(*args):
     return False
 
 
-assert refused(1, 2, 3, 0.5j) and refused(1, 2, 3, np.array([0.5 + 0j]))
+# (a complex x: test/packs/hypergeo_hyp2f1.py)
+assert abs(f(1, 1, 2, 0.5j) - np.log(1 - 0.5j) / -0.5j) < 1e-15 and abs(f(1, 2, 3, np.array([0.5 + 0j]))[0] / f(1, 2, 3, 0.5) - 1) < 1e-15
 assert f([3, -3], [-3, 3], -1.5, [[inf], [-inf]]).tolist() == [[-inf, -inf], [inf, inf]]  # (SciPy: nan)
-assert refused(1e200, 2.5, 3.5, 0.5) and refused(24.4, 26.3, -1500.3, [0.5, 0.9])
+assert refused(1e200, 2.5, 3.5, 0.5)
+assert f(24.4, 26.3, -1500.3, [0.5, 0.9]).tolist() == [-1.2816622624381517e+125, -inf]  # (more work than src/runtime/hyp2f1.ts does; mpmath's)
 
 
 def close(y, ref, scale, ulps, what):

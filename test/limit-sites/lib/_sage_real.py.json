@@ -245,6 +245,11 @@
   "owner": "Sage kernel",
   "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
  },
+ "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"lambert_w at more than 53 bits is not available without Sagebrush's packs: %s\" % e) from None #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_sage_real.py :: _real_complex_pow :: raise NotImplementedError(\"a complex power of an infinite number is not available in sagebrush yet\") #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",

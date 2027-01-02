@@ -1,0 +1,287 @@
+elliprc ndarray float64 (6,) 1.1107207345 0.7853981634 0.55536036727 0.41981297709 0.29685260293 0.024836470664
+elliprc complex ndarray complex128 (3,) 0.4467851186,-0.27612838896 0.6318495742,0.39050451263 0.32063745754,-0.32063745754
+elliprc numbers float64 float64 () 0.7853981634
+elliprc lists ndarray float64 (6,) 1.1107207345 0.7853981634 0.55536036727 0.41981297709 0.29685260293 0.024836470664
+elliprc integers ndarray float64 (3,) 1 0.70710678119 0.57735026919
+elliprc int16 ndarray float32 (2,) 1 0.70710676908
+elliprc float32 ndarray float32 (6,) 1.1107207537 0.78539818525 0.55536037683 0.41981297731 0.29685258865 0.024836471304
+elliprc complex64 complex64 complex64 () 1.3308367729,-0.2492582351
+elliprc booleans ndarray float32 (1,) 1
+elliprc read-only ndarray float64 (6,) 1.1107207345 0.7853981634 0.55536036727 0.41981297709 0.29685260293 0.024836470664
+elliprc steps ndarray float64 (3,) 0.024836470664 0.41981297709 0.7853981634
+elliprc broadcast ndarray float64 (3, 2) 1.1107207345 0.85503322011 1 0.7853981634 0.88137358702 0.70710678119
+elliprc empty ndarray float64 (0,)
+elliprc one row ndarray float64 (1,) 0.81649658093
+elliprc zero float64 float64 () 1.1107207345
+elliprc two zeros float64 float64 () nan
+elliprc last zero float64 float64 () nan
+elliprc negative float64 float64 () nan
+elliprc last negative float64 float64 () 0.66176802076
+elliprc nan float64 float64 () nan
+elliprc infinite float64 float64 () 0
+elliprc last infinite float64 float64 () 0
+elliprc complex infinite complex128 complex128 () 0,0
+elliprc complex on the cut complex128 complex128 () nan,nan
+elliprc complex two zeros complex128 complex128 () nan,nan
+elliprc complex last zero complex128 complex128 () nan,nan
+elliprc out ndarray float32 (6,) 1.1107207537 0.78539818525 0.55536037683 0.41981297731 0.29685258865 0.024836471304
+elliprc out itself ndarray int64 (2,) 1 1
+elliprc where ndarray float64 (6,) 9 9 9 0.41981297709 0.29685260293 0.024836470664
+elliprc dtype ndarray float32 (6,) 1.1107207537 0.78539818525 0.55536037683 0.41981297731 0.29685258865 0.024836471304
+elliprc out of integers UFuncTypeError Cannot cast ufunc 'elliprc' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+elliprc out of another shape ValueError operands could not be broadcast together with shapes (6,) (6,) (3,)
+elliprc shapes ValueError operands could not be broadcast together with shapes (6,) (4,)
+elliprc text TypeError ufunc 'elliprc' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+elliprc too few TypeError elliprc() takes from 2 to 3 positional arguments but 1 was given
+elliprc no such option TypeError elliprc() got an unexpected keyword argument 'foo'
+elliprd ndarray float64 (6,) 0.82154573752 0.29046028103 0.10269321719 0.044359300248 0.015683381007 9.1851605786e-06
+elliprd complex ndarray complex128 (3,) -0.0078012221663,-0.086516879593 -0.022065188381,0.24470668899 -0.039526637726,-0.039526637726
+elliprd numbers float64 float64 () 0.29046028103
+elliprd lists ndarray float64 (6,) 0.82154573752 0.29046028103 0.10269321719 0.044359300248 0.015683381007 9.1851605786e-06
+elliprd integers ndarray float64 (3,) 1 0.35355339059 0.19245008973
+elliprd int16 ndarray float32 (2,) 1 0.35355338454
+elliprd float32 ndarray float32 (6,) 0.8215457201 0.29046028852 0.10269321501 0.044359300286 0.015683380887 9.1851607067e-06
+elliprd complex64 complex64 complex64 () 3.4210417271,-1.1024359465
+elliprd booleans ndarray float32 (1,) 1
+elliprd read-only ndarray float64 (6,) 0.82154573752 0.29046028103 0.10269321719 0.044359300248 0.015683381007 9.1851605786e-06
+elliprd steps ndarray float64 (3,) 9.1851605786e-06 0.044359300248 0.29046028103
+elliprd broadcast ndarray float64 (3, 2) 1.2108418601 0.50147982951 1 0.4280972451 0.79925996303 0.35355339059
+elliprd empty ndarray float64 (0,)
+elliprd one row ndarray float64 (1,) 0.54433105395
+elliprd zero float64 float64 () 0.8330405509
+elliprd two zeros float64 float64 () inf
+elliprd last zero float64 float64 () inf
+elliprd negative float64 float64 () nan
+elliprd last negative float64 float64 () nan
+elliprd nan float64 float64 () nan
+elliprd infinite float64 float64 () 0
+elliprd last infinite float64 float64 () 0
+elliprd complex infinite complex128 complex128 () 0,0
+elliprd complex on the cut complex128 complex128 () nan,nan
+elliprd complex two zeros complex128 complex128 () inf,0
+elliprd complex last zero complex128 complex128 () inf,0
+elliprd out ndarray float32 (6,) 0.8215457201 0.29046028852 0.10269321501 0.044359300286 0.015683380887 9.1851607067e-06
+elliprd out itself ndarray int64 (2,) 1 1
+elliprd where ndarray float64 (6,) 9 9 9 0.044359300248 0.015683381007 9.1851605786e-06
+elliprd dtype ndarray float32 (6,) 0.8215457201 0.29046028852 0.10269321501 0.044359300286 0.015683380887 9.1851607067e-06
+elliprd out of integers UFuncTypeError Cannot cast ufunc 'elliprd' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+elliprd out of another shape ValueError operands could not be broadcast together with shapes (6,) (6,) (6,) (3,)
+elliprd shapes ValueError operands could not be broadcast together with shapes (6,) (4,) (4,)
+elliprd text TypeError ufunc 'elliprd' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+elliprd too few TypeError elliprd() takes from 3 to 4 positional arguments but 1 was given
+elliprd no such option TypeError elliprd() got an unexpected keyword argument 'foo'
+elliprf ndarray float64 (6,) 1.0280568011 0.72694593547 0.51402840053 0.38856894703 0.27475973741 0.022988048919
+elliprf complex ndarray complex128 (3,) 0.4135337223,-0.25557789588 0.58482499857,0.36144172659 0.29677443541,-0.29677443541
+elliprf numbers float64 float64 () 0.72694593547
+elliprf lists ndarray float64 (6,) 1.0280568011 0.72694593547 0.51402840053 0.38856894703 0.27475973741 0.022988048919
+elliprf integers ndarray float64 (3,) 1 0.70710678119 0.57735026919
+elliprf int16 ndarray float32 (2,) 1 0.70710676908
+elliprf float32 ndarray float32 (6,) 1.02805686 0.72694593668 0.51402842999 0.38856893778 0.27475973964 0.022988049313
+elliprf complex64 complex64 complex64 () 1.3308367729,-0.2492582351
+elliprf booleans ndarray float32 (1,) 1
+elliprf read-only ndarray float64 (6,) 1.0280568011 0.72694593547 0.51402840053 0.38856894703 0.27475973741 0.022988048919
+elliprf steps ndarray float64 (3,) 0.022988048919 0.38856894703 0.72694593547
+elliprf broadcast ndarray float64 (3, 2) 1.1107207345 0.85503322011 1 0.7853981634 0.88137358702 0.70710678119
+elliprf empty ndarray float64 (0,)
+elliprf one row ndarray float64 (1,) 0.81649658093
+elliprf zero float64 float64 () 1.1107207345
+elliprf two zeros float64 float64 () inf
+elliprf last zero float64 float64 () 1.1107207345
+elliprf negative float64 float64 () nan
+elliprf last negative float64 float64 () nan
+elliprf nan float64 float64 () nan
+elliprf infinite float64 float64 () 0
+elliprf last infinite float64 float64 () 0
+elliprf complex infinite complex128 complex128 () 0,0
+elliprf complex on the cut complex128 complex128 () nan,nan
+elliprf complex two zeros complex128 complex128 () inf,0
+elliprf complex last zero complex128 complex128 () 0.7853981634,-0.7853981634
+elliprf out ndarray float32 (6,) 1.02805686 0.72694593668 0.51402842999 0.38856893778 0.27475973964 0.022988049313
+elliprf out itself ndarray int64 (2,) 1 1
+elliprf where ndarray float64 (6,) 9 9 9 0.38856894703 0.27475973741 0.022988048919
+elliprf dtype ndarray float32 (6,) 1.02805686 0.72694593668 0.51402842999 0.38856893778 0.27475973964 0.022988049313
+elliprf out of integers UFuncTypeError Cannot cast ufunc 'elliprf' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+elliprf out of another shape ValueError operands could not be broadcast together with shapes (6,) (6,) (6,) (3,)
+elliprf shapes ValueError operands could not be broadcast together with shapes (6,) (4,) (4,)
+elliprf text TypeError ufunc 'elliprf' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+elliprf too few TypeError elliprf() takes from 3 to 4 positional arguments but 1 was given
+elliprf no such option TypeError elliprf() got an unexpected keyword argument 'foo'
+elliprg ndarray float64 (6,) 0.99125559059 1.4018471 1.9825111812 2.6226157784 3.7089388027 44.330297673
+elliprg complex ndarray complex128 (3,) 1.7831770568,1.1020640291 1.2608965889,-0.77927694825 1.7169050462,1.7169050462
+elliprg numbers float64 float64 () 1.4018471
+elliprg lists ndarray float64 (6,) 0.99125559059 1.4018471 1.9825111812 2.6226157784 3.7089388027 44.330297673
+elliprg integers ndarray float64 (3,) 1 1.4142135624 1.7320508076
+elliprg int16 ndarray float32 (2,) 1 1.4142135382
+elliprg float32 ndarray float32 (6,) 0.99125558138 1.4018471241 1.9825111628 2.6226158142 3.7089388371 44.330299377
+elliprg complex64 complex64 complex64 () 0.74896758795,0.19015619159
+elliprg booleans ndarray float32 (1,) 1
+elliprg read-only ndarray float64 (6,) 0.99125559059 1.4018471 1.9825111812 2.6226157784 3.7089388027 44.330297673
+elliprg steps ndarray float64 (3,) 44.330297673 2.6226157784 1.4018471
+elliprg broadcast ndarray float64 (3, 2) 0.90891375786 1.2085866107 1 1.2853981634 1.1477935747 1.4142135624
+elliprg empty ndarray float64 (0,)
+elliprg one row ndarray float64 (1,) 1.2247448714
+elliprg zero float64 float64 () 1.1107207345
+elliprg two zeros float64 float64 () 0.70710678119
+elliprg last zero float64 float64 () 1.1107207345
+elliprg negative float64 float64 () nan
+elliprg last negative float64 float64 () nan
+elliprg nan float64 float64 () nan
+elliprg infinite float64 float64 () inf
+elliprg last infinite float64 float64 () inf
+elliprg complex infinite complex128 complex128 () inf,0
+elliprg complex on the cut complex128 complex128 () nan,nan
+elliprg complex two zeros complex128 complex128 () 0.70710678119,0
+elliprg complex last zero complex128 complex128 () 0.7853981634,0.7853981634
+elliprg out ndarray float32 (6,) 0.99125558138 1.4018471241 1.9825111628 2.6226158142 3.7089388371 44.330299377
+elliprg out itself ndarray int64 (2,) 1 1
+elliprg where ndarray float64 (6,) 9 9 9 2.6226157784 3.7089388027 44.330297673
+elliprg dtype ndarray float32 (6,) 0.99125558138 1.4018471241 1.9825111628 2.6226158142 3.7089388371 44.330299377
+elliprg out of integers UFuncTypeError Cannot cast ufunc 'elliprg' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+elliprg out of another shape ValueError operands could not be broadcast together with shapes (6,) (6,) (6,) (3,)
+elliprg shapes ValueError operands could not be broadcast together with shapes (6,) (4,) (4,)
+elliprg text TypeError ufunc 'elliprg' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+elliprg too few TypeError elliprg() takes from 3 to 4 positional arguments but 1 was given
+elliprg no such option TypeError elliprg() got an unexpected keyword argument 'foo'
+elliprj ndarray float64 (6,) 0.67839287115 0.23984809975 0.084799108894 0.036629772005 0.012950580089 7.5846628767e-06
+elliprj complex ndarray complex128 (3,) -0.0064418732423,-0.071441469013 -0.018220369013,0.20206698879 nan,nan
+elliprj numbers float64 float64 () 0.23984809975
+elliprj lists ndarray float64 (6,) 0.67839287115 0.23984809975 0.084799108894 0.036629772005 0.012950580089 7.5846628767e-06
+elliprj integers ndarray float64 (3,) 1 0.35355339059 0.19245008973
+elliprj int16 ndarray float32 (2,) 1 0.35355338454
+elliprj float32 ndarray float32 (6,) 0.67839288712 0.2398481071 0.084799110889 0.036629773676 0.012950579636 7.5846628533e-06
+elliprj complex64 complex64 complex64 () 3.4210417271,-1.1024359465
+elliprj booleans ndarray float32 (1,) 1
+elliprj read-only ndarray float64 (6,) 0.67839287115 0.23984809975 0.084799108894 0.036629772005 0.012950580089 7.5846628767e-06
+elliprj steps ndarray float64 (3,) 7.5846628767e-06 0.036629772005 0.23984809975
+elliprj broadcast ndarray float64 (3, 2) 1.2108418601 0.50147982951 1 0.4280972451 0.79925996303 0.35355339059
+elliprj empty ndarray float64 (0,)
+elliprj one row ndarray float64 (1,) 0.54433105395
+elliprj zero float64 float64 () 0.8330405509
+elliprj two zeros float64 float64 () inf
+elliprj last zero float64 float64 () nan
+elliprj negative float64 float64 () nan
+elliprj last negative float64 float64 () -0.045338760427
+elliprj nan float64 float64 () nan
+elliprj infinite float64 float64 () 0
+elliprj last infinite float64 float64 () 0
+elliprj complex infinite complex128 complex128 () 0,0
+elliprj complex on the cut complex128 complex128 () nan,nan
+elliprj complex two zeros complex128 complex128 () inf,0
+elliprj complex last zero complex128 complex128 () nan,nan
+elliprj out ndarray float32 (6,) 0.67839288712 0.2398481071 0.084799110889 0.036629773676 0.012950579636 7.5846628533e-06
+elliprj out itself ndarray int64 (2,) 1 1
+elliprj where ndarray float64 (6,) 9 9 9 0.036629772005 0.012950580089 7.5846628767e-06
+elliprj dtype ndarray float32 (6,) 0.67839288712 0.2398481071 0.084799110889 0.036629773676 0.012950579636 7.5846628533e-06
+elliprj out of integers UFuncTypeError Cannot cast ufunc 'elliprj' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
+elliprj out of another shape ValueError operands could not be broadcast together with shapes (6,) (6,) (6,) (6,) (3,)
+elliprj shapes ValueError operands could not be broadcast together with shapes (6,) (4,) (4,) (4,)
+elliprj text TypeError ufunc 'elliprj' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+elliprj too few TypeError elliprj() takes from 4 to 5 positional arguments but 1 was given
+elliprj no such option TypeError elliprj() got an unexpected keyword argument 'foo'
+on the cut, two zeros ndarray complex128 (2,) 0,1 0,-1
+elliprd infinite, last zero complex128 complex128 () inf,0
+elliprj two zeros, infinite complex128 complex128 () inf,0
+elliprj outside its domain complex128 complex128 () nan,nan
+ellipkinc ndarray float64 (5,) 0.50614021196 0.97777065461 -45.882932703 inf nan
+ellipeinc ndarray float64 (5,) 0.49399114473 2.4769839326 -13.10801126 inf nan
+--
+elliprc where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprd where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprf where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprg where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprj where int TypeError Cannot cast array data from dtype('int64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprc where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprd where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprf where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprg where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprj where float TypeError Cannot cast array data from dtype('float64') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprc where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprd where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprf where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprg where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprj where int8 TypeError Cannot cast array data from dtype('int8') to dtype('bool') according to the rule 'safe'
+left ndarray float64 (2,) 88 99
+elliprc where bool ndarray float64 (2,) 0.7853981634 99
+left ndarray float64 (2,) 0.7853981634 99
+elliprd where bool ndarray float64 (2,) 0.29046028103 99
+left ndarray float64 (2,) 0.29046028103 99
+elliprf where bool ndarray float64 (2,) 0.72694593547 99
+left ndarray float64 (2,) 0.72694593547 99
+elliprg where bool ndarray float64 (2,) 1.4018471 99
+left ndarray float64 (2,) 1.4018471 99
+elliprj where bool ndarray float64 (2,) 0.23984809975 99
+left ndarray float64 (2,) 0.23984809975 99
+elliprc where list ndarray float64 (2,) 0.7853981634 99
+left ndarray float64 (2,) 0.7853981634 99
+elliprd where list ndarray float64 (2,) 0.29046028103 99
+left ndarray float64 (2,) 0.29046028103 99
+elliprf where list ndarray float64 (2,) 0.72694593547 99
+left ndarray float64 (2,) 0.72694593547 99
+elliprg where list ndarray float64 (2,) 1.4018471 99
+left ndarray float64 (2,) 1.4018471 99
+elliprj where list ndarray float64 (2,) 0.23984809975 99
+left ndarray float64 (2,) 0.23984809975 99
+elliprc where 3 ValueError operands could not be broadcast together with shapes () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprd where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprf where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprg where 3 ValueError operands could not be broadcast together with shapes () () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprj where 3 ValueError operands could not be broadcast together with shapes () () () () (2,) (3,)
+left ndarray float64 (2,) 88 99
+elliprc out=... ndarray float64 () 0.7853981634
+elliprc ... in its place TypeError out=... is only allowed as a keyword argument.
+elliprd out=... ndarray float64 () 0.29046028103
+elliprd ... in its place TypeError out=... is only allowed as a keyword argument.
+elliprf out=... ndarray float64 () 0.72694593547
+elliprf ... in its place TypeError out=... is only allowed as a keyword argument.
+elliprg out=... ndarray float64 () 1.4018471
+elliprg ... in its place TypeError out=... is only allowed as a keyword argument.
+elliprj out=... ndarray float64 () 0.23984809975
+elliprj ... in its place TypeError out=... is only allowed as a keyword argument.
+--
+elliprc [0.0, 5e-324] 0x1.921fb54442d18p+537
+elliprc [5e-324, -2.0] 0x1.0000000000000p-538
+elliprc [0.3, 0.7] 0x1.5aeb17d94308ap+0
+elliprc [1.7, -0.3] 0x1.21f9b038cebecp+0
+elliprd [0.0, 1e+300, 5e-324] 0x1.3a3ed8fafaf58p+577
+elliprd [1.5, 2.25, 7.0] 0x1.c0cde7229bc9ap-4
+elliprd [0.1, 30.0, 0.007] 0x1.0572fd392e9bdp+4
+elliprf [0.0, 1.0, 5e-324] 0x1.759b3876c6bfdp+8
+elliprf [0.0, 1e-300, 1e-300] 0x1.eb62974385ea8p+498
+elliprf [1.5, 2.25, 7.0] 0x1.21afac971c296p-1
+elliprf [1.0, 1e+200, 1e-200] 0x1.95550bd470150p-325
+elliprg [1.0, 1e+300, 1e+300] 0x1.eb62974385ea9p+497
+elliprg [0.0, 5e-324, 5e-324] 0x1.921fb54442d18p-538
+elliprg [1.5, 2.25, 7.0] 0x1.d9b1af38a1223p+0
+elliprj [0.0, 1.0, 5e-324, 1.0] 0x1.17746a59150fep+10
+elliprj [1.0, 1e-300, 1e-300, 1.0] 0x1.02cf88f19fd9ep+10
+elliprj [1.5, 2.25, 7.0, 3.5] 0x1.61bfa8ccedd4ap-3
+elliprj [0j, (1+0j), (1+0j), 1j] 0x1.f3b20a463ca10p-1 -0x1.2d97c7f3321d2p+1
+elliprj [(0.5+0j), (2+0j), (3+0j), (-2+1j)] -0x1.b307c6acf05c5p-4 -0x1.293f0b0d85f62p-1
+elliprf [(-3+1j), (-1+2j), (-0.5+0.25j)] 0x1.ee5b94da3693ap-3 -0x1.726132e8f2e6dp-1
+elliprg [(-3+1j), (2.5+0j), (-1+1e-09j)] 0x1.e7da963a81e5ep-2 0x1.89fd36efc6ec0p-1
+ellipkinc [1e+300, 0.5] 0x1.c333e00843414p+996
+ellipkinc [1.5707963267948966, 0.9999999999999999] 0x1.3c133aafde5f8p+4
+ellipkinc [4.71238898038469, 0.9999999999990905] 0x1.6dfb516f1a732p+5
+ellipeinc [-1e+20, -3.0] -0x1.0b7cf9f01ac58p+67
+ellipeinc [1e+20, 1.0] 0x1.b9be638027fc8p+65
+NotImplementedError scipy.special.elliprg((-1+0j), 0j, (1+0j)): Sagebrush has no value there
+NotImplementedError scipy.special.elliprf: casting= is not supported in Sagebrush
+refused after the start: 0

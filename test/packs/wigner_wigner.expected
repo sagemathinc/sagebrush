@@ -1,0 +1,63 @@
+wigner_3j (2, 6, 4, 0, 0, 0)  sqrt(715)/143
+wigner_3j (2, 6, 4, 0, 0, 1)  0
+clebsch_gordan (3/2, 1/2, 2, 3/2, 1/2, 2)  1
+clebsch_gordan (3/2, 1/2, 1, 3/2, -1/2, 1)  sqrt(3)/2
+clebsch_gordan (3/2, 1/2, 1, -1/2, 1/2, 0)  -sqrt(2)/2
+wigner_6j (3, 3, 3, 3, 3, 3)  -1/14
+wigner_6j (5, 5, 5, 5, 5, 5)  1/52
+racah (3, 3, 3, 3, 3, 3)  -1/14
+wigner_9j (1, 1, 1, 1, 1, 1, 1, 1, 0)  1/18
+gaunt (1, 0, 1, 1, 0, -1)  -1/(2*sqrt(pi))
+0.006895004219221134484332976156744208248842039317638217822322799675
+wigner_3j (2.5, 3.5, 1, 0.5, -0.5, 0)  -sqrt(14)/14
+wigner_3j ('1/2', 0.5, 1, Fraction(1, 2), -1/2, 0)  sqrt(6)/6
+racah (1.5, 2, 1.5, 1, 2.5, 2)  sqrt(42)/60
+wigner_3j (1, 1, 5, 0, 0, 0)  0
+wigner_3j (1, 1, 1, 2, -2, 0)  0
+wigner_3j (1/2, 1, 1, 0, 0, 0)  0
+wigner_3j (-1, -1, -1, 0, 0, 0)  0
+wigner_3j (1, 1, 1, 1/2, -1/2, 0)  0
+wigner_3j (1, 1, 1, 0, 0, 0)  0
+wigner_3j (3, 3, 2, 2, -2, 0)  0
+clebsch_gordan (1, 1, 1, 1, 1, 1)  0
+wigner_6j (1, 1, 5, 1, 1, 1)  0
+wigner_9j (1, 1, 1, 1, 1, 1, 1, 1, 1)  0
+gaunt (1, 1, 1, 0, 0, 0)  0
+gaunt (1, 1, 2, 2, -2, 0)  0
+wigner_3j (2.1, 6, 4, 0, 0, 0)  ValueError expecting integer or half-integer, got 2.1
+wigner_3j (2, 6, 4, 1, 0, -1.1)  ValueError expecting integer or half-integer, got -1.1
+wigner_3j (True, 1, 2, 0, 0, 0)  ValueError expecting integer or half-integer, got True
+wigner_3j (inf, 1, 1, 0, 0, 0)  ValueError expecting integer or half-integer, got oo
+clebsch_gordan (None, 1, 1, 0, 0, 0)  ValueError expecting integer or half-integer, got None
+wigner_6j (1, 1, 1/2, 1, 1, 1)  ValueError j values must be integer or half integer and fulfill the triangle relation
+wigner_6j (nan, 1, 1, 1, 1, 1)  TypeError
+wigner_6j (None, 1, 1, 1, 1, 1)  TypeError
+racah (1.1, 1, 1, 1, 1, 1)  ValueError j values must be integer or half integer and fulfill the triangle relation
+wigner_9j (1, 1, 5, 1, 1, 1, 1, 1, 1/2)  ValueError j values must be integer or half integer and fulfill the triangle relation
+gaunt (1.0, 0, 1, 0, 0, 0)  ValueError 1.0 is not an integer
+gaunt (1, 0, 1, 1/2, 0, -1/2)  ValueError 1/2 is not an integer
+wigner_6j (3, 2, 2, 1, 2, 3, 64)  0.1309307341415954287596584912493716711138416164790849115030640607
+wigner_6j (3, 3, 3, 3, 3, 3) {'prec': 20} -0.071428571428571428571
+racah (9, 8, 7, 6, 5, 4) {'prec': 30} -0.0136936704504766035163033336665
+gaunt (1, 1, 2, 0, 0, 0) {'prec': 20} 0.25231325220201600482
+wigner_3j 6 40 33 -sqrt(21)/42 9f5337883a9f8ce7
+clebsch_gordan 6 40 33 sqrt(210)/42 10f9dcc130f590ee
+gaunt 6 40 33 -24*sqrt(5005)/(12155*sqrt(pi)) ee4f96e1c502fbf4
+wigner_6j 6 40 40 sqrt(105)/70 df57bce644b87055
+racah 6 40 40 -sqrt(105)/70 8dd8d71f888608f4
+wigner_9j 6 39 39 sqrt(10)/36 bbfbb4d9d4adf72f
+wigner_3j 40 15 11 -5491*sqrt(1964509189890)/1571607351912 30091f475834ae54
+clebsch_gordan 40 15 11 25292*sqrt(3080949716845)/181232336285 f4ff1ca250bd5446
+gaunt 40 15 11 -4869161508112020*sqrt(54189414395763738)/(8583682730367166593449251*sqrt(pi)) 97678946dfbfb5dc
+wigner_6j 40 15 15 7841*sqrt(132490795645010)/13249079564501 b12bc758ed479b31
+racah 40 15 15 7841*sqrt(132490795645010)/13249079564501 2e6f9ae993889dea
+wigner_9j 40 15 15 -47*sqrt(95095)/1109644536 e593a40b471ad05b
+wigner_3j 160 4 4 4081*sqrt(398778970773711707913776568490102903066482946973150385)/115048138954479402610107305837090 ed251ed20122c4dd
+clebsch_gordan 160 4 4 4081*sqrt(18343832655590738564033722150544733541058215560764917710)/57524069477239701305053652918545 56ba91fc66aa17cb
+gaunt 160 4 3 629121893400*sqrt(30415285689539814928024595239240846641010)/(3155666860507938394722160840290889*sqr 303c546dfe72dfb6
+wigner_6j 160 4 4 -47027*sqrt(13978659370765811400043551953954287352587757895)/2334411056920084789484309355265 f8a28d887eae33b3
+racah 160 4 4 47027*sqrt(13978659370765811400043551953954287352587757895)/2334411056920084789484309355265 fce54fc08f31965a
+wigner_9j 160 4 4 -479009*sqrt(2586399555754)/10958147403053760 833c085071ef1b35
+35d8d27d800c2ef6
+40e1de456b1731bf
+refused after the start, wrong in families: (0, 0)

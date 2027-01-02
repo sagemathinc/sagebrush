@@ -218,9 +218,103 @@ assert held()[1] == failed + 1, (failed, held())
   assert.deepEqual(Array.from({ length: 64 }, (_, i) => x.alg_len(i)), Array(64).fill(0));
 });
 
+test("the command line's file of modules: each reads back as it was built, those of one stream too, in any order", async () => {
+  const { algosParts, algosSide, TOGETHER } = await import(join(root, "scripts/algos-archive.mjs")), { areaBytes } = require(DIST + "/src/runtime/algos-modules.js");
+  const { areas: known, madeAreas } = await import(join(root, "scripts/packs-areas.mjs"));
+  // (a name misspelt in the lists would only be stored less well, and nobody would see it)
+  const listed: string[] = TOGETHER.flat();
+  // (subjects whose packs are on their way: listed before they are here, so that each finds its place as it comes)
+  const coming = ("combinatorial delays denoise elliptic evolution expint implicit choosek knapsack kummer legendre linkage medoids minimax " +
+    "numerals polynomials spheroidal tours wigner words").split(" ");
+  assert.deepEqual(listed.filter((area, i) => !(Object.hasOwn(known(), area) || coming.includes(area)) || listed.indexOf(area) !== i), []);
+  const whole = readFileSync(join(root, "wasm/sagebrush-algos.wasm")), built: Record<string, Uint8Array> = algosParts(whole);
+  const { file, areas, blob } = await algosSide(whole), g = globalThis as any, zlib = require("node:zlib"), unpack = zlib.brotliDecompressSync;
+  const names = Object.keys(built), streams = new Map<number, string[]>();
+  for (const area of names) streams.set(areas[area][0], [...(streams.get(areas[area][0]) ?? []), area]);
+  const together = [...streams.values()].find((s) => s.includes("certify"))!;
+  assert.deepEqual(Object.keys(areas).sort(), names.sort());
+  assert.deepEqual(names, madeAreas().sort());
+  assert.ok(together.length > 1);
+  // (a stream is a line of the lists, or a module by itself)
+  for (const s of streams.values()) {
+    const line: string[] = TOGETHER.find((line: string[]) => line.includes(s[0])) ?? [s[0]];
+    assert.deepEqual(s, names.filter((area) => line.includes(area)));
+  }
+  let unpacked = 0;
+  zlib.brotliDecompressSync = (...a: any[]) => (unpacked++, unpack(...a));
+  try {
+    g.__SAGEBRUSH_ALGOS_BIN__ = blob.toString("base64");
+    for (const order of [names, [...names].reverse()]) {
+      g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+      unpacked = 0;
+      for (const area of order) assert.ok(Buffer.from(built[area]).equals(areaBytes(area)), area);
+      // (each stream is unpacked once, whatever is read between two of its modules)
+      assert.equal(unpacked, streams.size);
+    }
+    // each area as the first one asked for, and two of a stream one after the other: neither's bytes are the other's
+    for (const area of names) {
+      g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+      assert.ok(Buffer.from(built[area]).equals(areaBytes(area)), area);
+    }
+    for (const s of streams.values()) if (s.length > 1) {
+      g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+      const first = areaBytes(s[0]), second = areaBytes(s[1]);
+      second.fill(0);
+      assert.ok(Buffer.from(built[s[0]]).equals(first) && Buffer.from(built[s[1]]).equals(areaBytes(s[1])), s[0]);
+      first.fill(0);
+      assert.ok(Buffer.from(built[s[2] ?? s[0]]).equals(areaBytes(s[2] ?? s[0])), s[0]);
+    }
+    // two at the same moment, in two threads that read one file
+    const { Worker } = require("node:worker_threads"), dir = mkdtempSync(join(tmpdir(), "algos-side-"));
+    try {
+      writeFileSync(join(dir, file), blob);
+      writeFileSync(join(dir, "cli.js"), "");
+      const gate = new Int32Array(new SharedArrayBuffer(8)), [a, b] = together;
+      const got = await Promise.all([a, b].map((area) => new Promise((done, fail) => {
+        const w = new Worker(`const { parentPort, workerData: d } = require("node:worker_threads");
+          const { areaBytes } = require(d.reader);
+          globalThis.__SAGEBRUSH_ALGOS_SIDE__ = d.side;
+          Atomics.add(d.gate, 0, 1);
+          Atomics.notify(d.gate, 0);
+          while (Atomics.load(d.gate, 0) < 2) Atomics.wait(d.gate, 0, 1, 10000);
+          parentPort.postMessage(areaBytes(d.area));`,
+          { eval: true, workerData: { reader: DIST + "/src/runtime/algos-modules.js", side: { file, areas }, gate, area, sagebrushCli: { entry: join(dir, "cli.js") } } });
+        w.on("message", done);
+        w.on("error", fail);
+      })));
+      assert.ok(Buffer.from(built[a]).equals(got[0] as Uint8Array) && Buffer.from(built[b]).equals(got[1] as Uint8Array));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // a stream that is damaged as it is stored: each of its areas is refused in words, and the other streams are read
+    for (const s of streams.values()) {
+      const bad = Buffer.from(blob), at = areas[s[0]][0];
+      bad.fill(0xff, at + 40, at + 104);
+      g.__SAGEBRUSH_ALGOS_BIN__ = bad.toString("base64");
+      g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+      for (const area of s.slice(0, 2)) assert.throws(() => areaBytes(area), /^Error: sagebrush-algos\.bin isn't this build's: install Sagebrush again$/);
+      const other = names.find((area) => !s.includes(area))!;
+      assert.ok(Buffer.from(built[other]).equals(areaBytes(other)));
+    }
+    // damaged in one module: that one is refused, after another of the stream was read too
+    const [a, b] = together, bytes = Buffer.from(unpack(blob.subarray(areas[a][0], areas[a][0] + areas[a][1])));
+    bytes[areas[b][3] + 40] ^= 1;
+    const z = zlib.brotliCompressSync(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } });
+    g.__SAGEBRUSH_ALGOS_BIN__ = z.toString("base64");
+    g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas: Object.fromEntries(together.map((area) => [area, [0, z.length, ...areas[area].slice(2)]])) };
+    assert.ok(Buffer.from(built[a]).equals(areaBytes(a)));
+    assert.throws(() => areaBytes(b), /isn't this build's/);
+  } finally {
+    zlib.brotliDecompressSync = unpack;
+    delete g.__SAGEBRUSH_ALGOS_SIDE__;
+    delete g.__SAGEBRUSH_ALGOS_BIN__;
+  }
+});
+
 test("the command line's file of modules: another build's, a damaged or a missing one is said, never run", async () => {
   const { algosSide } = await import(join(root, "scripts/algos-archive.mjs")), { areaBytes } = require(DIST + "/src/runtime/algos-modules.js");
-  const { file, areas, blob } = await algosSide(readFileSync(join(root, "wasm/sagebrush-algos.wasm"))), g = globalThis as any;
+  // (each by itself: those of one stream are in the test above)
+  const { file, areas, blob } = await algosSide(readFileSync(join(root, "wasm/sagebrush-algos.wasm")), []), g = globalThis as any;
   const [a, b] = Object.keys(areas);
   const use = (areas: any, bin?: Buffer) => {
     g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
@@ -265,9 +359,11 @@ from scipy import optimize, differentiate, interpolate, special as sc
 import numpy as np
 from scipy.interpolate import *
 from scipy import stats
+from sympy.physics.wigner import wigner_3j
 import _matlab as M
 print(interp1d([0, 1], [0, 2])(0.5), hasattr(__import__("scipy.interpolate").interpolate, "KroghInterpolator"))
 print(round(float(CubicSpline([0, 1, 2, 3], [0, 1, 8, 27])(1.5)), 6))
+print([round(float(v), 12) for v in (sc.eval_legendre(3, 0.5), *sc.eval_chebyt([2, 3], 0.5), sc.eval_laguerre(2, 1.0), sc.eval_hermite(3, 1.0), sc.eval_jacobi(1, 0.5, 0.5, 0.5))])
 print(pdist([[0, 0], [3, 4]]).tolist(), cdist([[0]], [[3]], "sqeuclidean").tolist())
 Z = [[0.0, 1.0, 3.0, 2.0], [2.0, 3.0, 4.0, 3.0]]
 x = [float(i) for i in range(2100)]
@@ -296,13 +392,16 @@ for f in (lambda: hierarchy.linkage([[0.0], [3.0]]), lambda: differential_evolut
           lambda: optimize.milp([1.0]), lambda: optimize.minimize(lambda x: x[0] ** 2, [1.0], method="SLSQP"), lambda: optimize.isotonic_regression([1.0, 2.0]),
           lambda: optimize.minimize(lambda x: x[0] ** 2, [1.0], method="trust-constr"), lambda: optimize.nnls([[1.0]], [1.0]),
           lambda: stats.wasserstein_distance([0, 1, 3], [5, 6, 8]), lambda: M._B["quadprog"].call(1, [1.0, -1.0]),
-          lambda: M._B["coneprog"].call(1, [1.0, M._B["secondordercone"].call(1, [1.0, 0.0, 0.0, -1.0])]), lambda: M._B["lsqlin"].call(1, [1.0, 1.0])):
+          lambda: M._B["coneprog"].call(1, [1.0, M._B["secondordercone"].call(1, [1.0, 0.0, 0.0, -1.0])]), lambda: M._B["lsqlin"].call(1, [1.0, 1.0]),
+          lambda: sc.eval_chebyu(3, 0.5), lambda: sc.legendre(3), lambda: sc.hyp0f1(1.5, 2.0), lambda: sc.hyp1f1(1, 2, 1j), lambda: sc.hyp2f1(1, 2, 3, 1j),
+          lambda: sc.sici(1.0), lambda: sc.stirling2(3, 2), lambda: sc.pro_cv(0, 1, 1.0), lambda: sc.lqn(2, 0.5), lambda: sc.wofz(1.0),
+          lambda: sc.elliprf(1.0, 2.0, 3.0), lambda: wigner_3j(1, 1, 2, 0, 0, 0)):
     try:
         f()
     except ImportError:
         print("ImportError")
 `], { encoding: "utf8" });
-  assert.equal(got, "1.0 True\n3.375\n[5.0] [[9.0]]\n[1.5, 45000.0, 45000.0] [0.0, 1.0]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n[0.071749, 0.646764, 0.41271, 0.119938, 0.765198, 0.937608, 0.697505, 0.435398, 7.015587, 0.693147, 0.63662, 0.693147, 3.103043]\n" + "ImportError\n".repeat(54));
+  assert.equal(got, "1.0 True\n3.375\n[-0.4375, -0.5, -1.0, -0.5, -4.0, 0.75]\n[5.0] [[9.0]]\n[1.5, 45000.0, 45000.0] [0.0, 1.0]\nMatch(a=1, b=0, size=14999)\nTrue True 3 (2, 3) 3\n[0.071749, 0.646764, 0.41271, 0.119938, 0.765198, 0.937608, 0.697505, 0.435398, 7.015587, 0.693147, 0.63662, 0.693147, 3.103043]\n" + "ImportError\n".repeat(66));
 });
 
 // (from 100 points on their kernels are asked, but what the loops in Python can do needs none)
@@ -476,6 +575,7 @@ test("Stop answers within a second on inputs above the kernels' former size caps
   try {
     run(`
 import sys
+from scipy import special
 def stops(name, f):
     for ms in (1, 300, 1500):
         sys.after(ms)
@@ -496,6 +596,8 @@ while len(level) > 1:
     level = up + level[len(level) // 2 * 2:]
 Y = rng.random(n * (n - 1) // 2)
 stops("leaf order", lambda: hierarchy.optimal_leaf_ordering(Z, Y))
+# a series of large parameters, which has no limit but Stop
+stops("hyp2f1", lambda: special.hyp2f1(1e5, 2.28, 30, 0.5))
 # a round of k-means of 1.2 * 10**11 multiplications (the cap was 10**11)
 X = rng.random((60000, 100))
 stops("k-means", lambda: kmeans.fit(X, X[:20000]))

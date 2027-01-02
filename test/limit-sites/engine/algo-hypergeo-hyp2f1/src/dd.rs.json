@@ -1,0 +1,7 @@
+{
+ "engine/algo-hypergeo-hyp2f1/src/dd.rs :: products_and_quotients_next_to_overflow :: let top = f64::MAX * if i % 4 == 0 { 0.0625 * (1.0 + r.u()) } else { 1.0 - 1e-15 * r.u() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
