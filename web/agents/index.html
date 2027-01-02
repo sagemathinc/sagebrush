@@ -1749,7 +1749,9 @@
     body.ui-next #log .user:has(> .copy-msg) { grid-template-columns: minmax(44px, 1fr) fit-content(85%); grid-auto-flow: dense; margin-bottom: 10px; }
     body.ui-next #log .user:has(> .copy-msg) > .bubble { grid-column: 2; max-width: 100%; } body.ui-next #log .user > .msg-more { grid-column: 1; align-self: end; margin: -3px 0; }
     body.ui-next #log .user > .mark-msg { grid-column: 2; }
-    body.ui-next #log .turn { margin-bottom: 18px; } body.ui-next #log .turn.going { margin-bottom: 26px; } body.ui-next #log .turn.step-last:is(.going, :last-child) { margin-bottom: 0; } body.ui-next #log .turn > .msg-more { position: absolute; right: -8px; bottom: -11px; }
+    /* (the last answer's room is the same while it's made, once it's done and in the page's first picture, where an element
+       has the space under what's shown) */
+    body.ui-next #log .turn { margin-bottom: 18px; } body.ui-next #log .turn:is(.going, :last-child, :has(+ .first-was:last-child)) { margin-bottom: 26px; } body.ui-next #log .turn.step-last:is(.going, :last-child) { margin-bottom: 0; } body.ui-next #log .turn > .msg-more { position: absolute; right: -8px; bottom: -11px; }
     body.ui-next #log .turn:not(:has(> .status)) { padding-bottom: 24px; } body.ui-next #log .turn > .status { padding-right: 40px; }
     /* (who answers, and with what: one line, and only where it isn't as in the answer before) */
     body.ui-next #log .turn > .who { flex-wrap: nowrap; white-space: nowrap; min-height: 0; padding-right: 0; } body.ui-next #log .turn > .who > .who-info { overflow: hidden; text-overflow: ellipsis; }
