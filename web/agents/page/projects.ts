@@ -5,7 +5,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { PROJECTS_KEY } from "../../workspace/hostlink/sign-out";
 import { cacheProjectNames, calledTag, listedIn, projectNames, PROJECT_TAG } from "../project-names";
-import { nameBeside, nameFrom, nameNews } from "../../workspace/agent-name";
+import { nameBeside, nameFrom } from "../../workspace/agent-name";
 import { headFor } from "../dialog-head";
 import { aboutChat } from "./chat-about";
 import { $, toast } from "./dom";
@@ -383,12 +383,12 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener("storage", (e) => { if (e.key === PROJECTS_KEY || e.key === null) redraw(); });
   hooks.headerRender.push((t) => drawPlace(t));
 }
-/** In the chat's header: the project it's in, and its name for messages. (In no project, only a name its title doesn't say.) */
+/** In the chat's header, after the agent's name and its computer (header.ts): the project it's in. */
 function drawPlace(t: Thread) {
   const on = hostAgents?.agentIn(t.id), id = listedIn(on ? on.tags : t.project ? [t.project] : []);
   let b = document.getElementById("in-project") as HTMLButtonElement | null;
-  if (!b) { b = el("button", { id: "in-project", type: "button", title: "Its project, and its name for messages" }); $("#who-info").after(b); b.onclick = () => projectWindow(state.current); }
-  const name = on?.handle && (id || nameNews(on.title, on.handle, on.tags.length > 0)) ? `@${on.handle}` : "", text = [id && calledTag(id), name].filter(Boolean).join(" · ");
+  if (!b) { b = el("button", { id: "in-project", type: "button", title: "Its project" }); $("#who-info").after(b); b.onclick = () => projectWindow(state.current); }
+  const text = id ? calledTag(id) : "";
   b.hidden = !text;
-  if (b.textContent !== text) b.replaceChildren(...(id ? [el("span", { textContent: calledTag(id) })] : []), ...(id && name ? [el("span", { textContent: " · " })] : []), ...(name ? [el("span", { className: "ip-as", textContent: name })] : []));
+  if (b.textContent !== text) b.textContent = text;
 }
