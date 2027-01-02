@@ -130,6 +130,9 @@ export const FIRST_PAINT_KEY = "sb-first-paint-v1";
 /** What the person's projects are called (agents/project-names.ts), as the page's copy of the global records last said:
  *  goes at a sign-out, with that copy. */
 export const PROJECTS_KEY = "sb-projects-v1";
+/** The page with the coordinator in front (agents/page/lead.ts): the project last shown, and the new agents that are to
+ *  coordinate one, by project: go at a sign-out. */
+export const LEAD_PROJECT = "sb-lead-project", LEAD_WANTED = "sb-lead-wanted";
 /** The order the person gave the agents in each part of the chat list (agents/page/agent-order.ts): of projects and hosts as
  *  that copy last said, which goes at a sign-out as it does; of this browser's own chats only here. */
 export const AGENT_ORDER_KEY = "sb-agent-order-v1";
@@ -649,7 +652,7 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept(undefined, false, undefined, out, by);
-  for (const k of [HOSTS_ACCOUNT, HOSTS_ALONE, HOSTS_LET_IN, HOSTS_TOLD, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, HOST_READER, HOST_MODELS, NOTICES_KEY, NOTICES_TOLD, NOTICES_OFFERED]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOSTS_ACCOUNT, HOSTS_ALONE, HOSTS_LET_IN, HOSTS_TOLD, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, LEAD_PROJECT, LEAD_WANTED, HOST_READER, HOST_MODELS, NOTICES_KEY, NOTICES_TOLD, NOTICES_OFFERED]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}

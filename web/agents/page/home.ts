@@ -194,7 +194,9 @@ export async function openInHome(a: Artifact) {
 export type OverPlace = { readonly key: string; readonly title: string; on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void; begun: () => void; hide: (say?: boolean) => void };
 const place = (key: string, title: string, on: boolean): OverPlace => ({ key, title, on: on && uiNext(), pop: () => false, moved: () => {}, begun: () => {}, hide: () => {} });
 export const boardPlace = place("board", "Board", startQ.has("board")), marksPlace = place("bookmarks", "Bookmarks", startQ.has("bookmarks") && !startQ.has("board"));
-const PLACES = [boardPlace, marksPlace];
+/** (a project's agents, where the coordinator is in front: page/lead.ts) */
+export const leadPlace = place("agents", "Agents", false);
+const PLACES = [boardPlace, marksPlace, leadPlace];
 /** The one that's shown. */
 export const overPlace = () => PLACES.find((p) => p.on);
 /** Any other than this one goes, as this one is shown in its place. */
@@ -318,7 +320,7 @@ export function syncPlaceUrl(settled = false) {
   const over1 = overPlace();
   if (over1) { if (!isOver(placePushed)) behind = placeKey(); placePushed = over1.key; return; }
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "msg", "file", "task", "new", "board", "bookmarks"]) q.delete(k);
+  for (const k of ["home", "chat", "msg", "file", "task", "new", "board", "bookmarks", "agents"]) q.delete(k);
   const extra = q.toString();
   const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : fileOver() !== null ? "&file=" + encodeURIComponent(fileOver()!) : "");
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
