@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the header's agent status, and its popover.
+import { nameNews } from "../../workspace/agent-name";
 import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
 import { linuxAsked } from "./linux-may";
@@ -15,45 +16,28 @@ import { agentName, current, live, session } from "./session";
 import { LINUX_PROTO, linuxMoves, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
-/** The header's agent line from text only (an agent's and a computer's names are text, never markup). `rest`: words still
- *  to come after the name, whose room is kept, so nothing moves as they do (`late`: hardly to come now, so no gap for
- *  them: holdWidth keeps their room behind it all). */
-function whoText(who: HTMLElement, dot: string, name: string, small: string, rest = "", late = false) {
-  const d = document.createElement("span");
-  d.className = `conn ${dot}`;
+/** The header's agent line from text only (an agent's and a computer's names are text, never markup). */
+function whoText(who: HTMLElement, dot: string, name: string, small: string) {
   const s = document.createElement("small");
   s.textContent = small;
   who.toggleAttribute("data-choose", name === "Choose an agent"); // (that much of it stays beside a long name of the chat)
-  // (the same words stay as they are: a press under way on them is a click still)
-  const to = (...parts: (Node | string)[]) => { const now = document.createElement("span"); now.append(...parts); if (now.innerHTML !== who.innerHTML) who.replaceChildren(...now.childNodes); };
-  if (!rest || late) { to(d, ...(name ? [name + " "] : []), s); return; }
-  const all = document.createElement("span"), room = document.createElement("span");
-  room.className = "who-rest";
-  room.textContent = rest;
-  all.append(name, room, " ");
-  to(d, all, s);
+  drawWho(who, dot, ...(name ? [name + " "] : []), s);
 }
-/** The header's line is as wide once its host has said the thinking level as while it hadn't, whichever it is, so the
- *  buttons beside it stay: as wide as with the longest. `whose`: the host and agent; `rest`: as above. */
-const LONGEST = "medium";
-let held: { whose: string; model: string; width: number } | null = null, heldFor = "";
-function holdWidth(who: HTMLElement, whose: string, model: string, rest: string) {
-  if (innerWidth <= 900) whose += `\n${who.dataset.chat ?? ""}`; // (a narrow one names the chat too)
-  const now = JSON.stringify([whose, rest, who.textContent, innerWidth]);
-  if (now === heldFor) return;
-  if (held && (held.whose !== whose || (held.model && model && held.model !== model))) held = null;
-  who.style.width = "";
-  if (!held && !rest) { heldFor = now; return; }
-  if (rest) {
-    const room = who.querySelector(".who-rest") ?? who.appendChild(Object.assign(document.createElement("span"), { className: "who-rest" })), was = room.textContent;
-    room.textContent = rest.replace(/[^ ]*$/, LONGEST);
-    const width = Math.max(who.getBoundingClientRect().width, held?.width ?? 0);
-    if (was) room.textContent = was; else room.remove();
-    if (!width) return; // (not shown yet)
-    held = { whose, model: model || held?.model || "", width };
-  }
-  if (held && who.scrollWidth < held.width) who.style.width = `${held.width}px`;
-  heldFor = now;
+/** …for a chat on a computer: whom a message goes to: the agent's name (one without, or with only what its computer made
+ *  of the title: its chat's title), then the computer. What it runs on is in the message box, and in what this opens. */
+function whoNamed(who: HTMLElement, dot: string, name: string, where: string) {
+  const b = document.createElement("b"), s = document.createElement("small");
+  b.textContent = name; s.textContent = where;
+  // (its "on" is a word of its own: a phone leaves it out, for the computer's name to have the room)
+  if (where.startsWith("on ")) s.replaceChildren(Object.assign(document.createElement("span"), { className: "on-word", textContent: "on " }), where.slice(3));
+  drawWho(who, dot, b, " ", s);
+}
+/** (the same words stay as they are: a press under way on them is a click still) */
+function drawWho(who: HTMLElement, dot: string, ...parts: (Node | string)[]) {
+  const now = document.createElement("span"), d = document.createElement("span");
+  d.className = `conn ${dot}`;
+  now.append(d, ...parts);
+  if (now.innerHTML !== who.innerHTML) who.replaceChildren(...now.childNodes);
 }
 
 /** Where the chats are kept, for the status's popover. */
@@ -93,18 +77,20 @@ export function renderHeader() {
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
-  if (on) who.title = `${on.agent}${on.lacks ? ` · ${on.lacks}` : on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
+  //  (and whom a message goes to there: an agent without a name, by its chat's title)
+  const its = on && hostAgents!.agentIn(current().id), called = its && its.handle && (its.tags.length || nameNews(its.title, its.handle, false)) ? `@${its.handle}` : "", title = (its ? its.title : on && current().title) || "New chat";
+  if (!who.toggleAttribute("data-named", !!on)) who.title = "";
+  if (on) who.title = `${called && title !== "New chat" ? `${title}\n` : ""}${(on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · ")} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || otherTabLive || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
   if (!waits) who.removeAttribute("data-choose"); // (whoText's: not every line is written by it)
-  if (!waits && !on) { who.title = ""; who.style.width = ""; held = null; heldFor = ""; }
   if (waits) {
     // (as it is)
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
     // (one that can't answer yet has no green dot, though its host is there)
-    whoText(who, on.lacks && on.state === "on" ? "" : on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.lacks ? "" : on.rest, on.late);
-    holdWidth(who, `${on.host}\n${on.agent}`, on.lacks || on.model, on.lacks ? "" : on.rest);
+    const says = on.state !== "on" && on.words !== "connecting…" ? on.words : on.lacks;
+    whoNamed(who, on.lacks && on.state === "on" ? "" : on.state, called || title, `on ${on.host}${says ? `: ${says}` : ""}`);
   } else if (live()) {
     who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
   } else if (pairing && pairing.state === "paired") {
@@ -128,7 +114,9 @@ export function renderHeader() {
   const empty = noAgent(current());
   const keys = !waits && !empty && uiNext() && !navigator.maxTouchPoints && !matchMedia("(any-pointer: coarse)").matches
     && session.canSend(current()) && !goneHere(current()) && (!on || on.state === "on");
-  const message = waits ? firstPlaceholder() : empty ? "Write a message…" : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…`;
+  //  (an agent without a name: its chat's title there too, once it has one; a long one's beginning, so the box stays as tall)
+  const whom = !on ? agentName() : called || (title === "New chat" ? agentName() : `“${title.length > 44 ? `${title.slice(0, 42).trimEnd()}…` : title}”`);
+  const message = waits ? firstPlaceholder() : empty ? "Write a message…" : `Message ${whom}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…`;
   messageHint(message, keys);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
   $("#attach-add").title = uiNext() ? "Attach files, and what the agent may use" : $("#attach-hint").textContent!;

@@ -1,7 +1,7 @@
 // The Agents page (web/agents/page.ts): open models as a chat's agent, in this browser (the next UI, ?ui=next; in the
 // classic UI nothing here runs). A chat may be answered by a model on OpenRouter or the person's own OpenAI-compatible
 // endpoint (om/open-model.ts, Pi's loop in this tab); the person chooses it in the header's popover ("Use an open model
-// in this browser…") and changes its settings from the quiet line under the composer (om/settings.ts). Such a chat's
+// in this browser…") and changes its settings from the quiet line in the message box (om/settings.ts). Such a chat's
 // messages go to its model whatever else is connected (page/state.ts pageAgent, read by the chat session).
 //
 // The loop, the picker and the OpenAI SDK are a chunk of their own (om/chunk.ts, dist/agents/open-models.js), fetched
@@ -204,7 +204,7 @@ export function stopOpenModel(t = current()) {
 }
 
 /** The header for a chat whose agent is an open model: its name, "in your browser"; the popover's buttons to choose
- *  one or change it; and the line under the composer (its settings). */
+ *  one or change it; and the line in the message box (its settings). */
 function drawForChat(t: { id: string }) {
   const m = modelOf(t.id);
   const opts = $("#agent-opts");
@@ -248,7 +248,7 @@ function blindTyped() {
   clearTimeout(blindSoon);
   blindSoon = setTimeout(drawBlind, 200);
 }
-/** Above the model's settings line, while the message being written shows a picture its model can't see: said before it's sent. */
+/** Under the message box, while the message being written shows a picture its model can't see: said before it's sent. */
 function drawBlind() {
   clearTimeout(blindSoon);
   const m = modelOf(current().id), sees = m && seesOf(m), text = m && sees !== true ? editor?.value ?? "" : "";
@@ -264,7 +264,7 @@ function drawBlind() {
   if (!p) {
     p = document.createElement("p"); p.id = "om-blind"; p.setAttribute("role", "status");
     p.style.cssText = "max-width:760px;margin:6px auto 0;font-size:13px;color:var(--muted)";
-    $("#agent-opts").before(p);
+    $(".composer").after(p);
   }
   // (an endpoint's: as the person said, in its settings)
   const own = m!.provider === "endpoint", words = `${m!.name} ${own ? "isn't set to see" : "can't see"} pictures: it will be told only that one is there. `;
