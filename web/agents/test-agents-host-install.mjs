@@ -73,6 +73,8 @@ try {
   // ---- the first message
   await say("hi");
   ok(await seen(`${card} === "Claude Code isn't installed here. Installing it downloads ${mb} MB." && document.querySelector("#log .retry")?.textContent === "Install it (${mb} MB)"`) && R.asked.length === 0 && times("hi") === 0, "HI-asks: sent: nothing is installed by that; what it takes is said, with its size", [await P.ev(log), R.asked]);
+  // (the line that says how the turn ended comes over the button, which it moves down)
+  await P.until(`/Stopped: its program ended/.test(${log})`);
   await shot(P, "install-wide-0-asks"); await press("#log .retry");
   ok(await seen(`${card} === "Downloading Claude Code 0% · 0 of ${mb} MB"`), "HI-size: pressed: what's installed, and its size, before any of it came", await P.ev(log));
   ok(await noError() && await P.ev(`document.querySelector("#log .model-prep progress").value === 0`), "HI-no-error: nothing says error, and one line moves", await P.ev(log));
