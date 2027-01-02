@@ -502,6 +502,9 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
   };
   const trashed = new Set(); for (const b of browsers) for (const e of await b.ws.all()) if (e.trashed || e.path.startsWith("/Trash/")) if (e.kind === "file") trashed.add(await textOf(e));
   for (const t of told) if (!live.has(t) && !dropped.has(t) && !(crossed.has(t) && (trashed.has(t) || emptied.has(t)))) return fail(`"${t}" is gone, and nobody replaced or deleted it${await foundAgain(t) ? "" : FOR_GOOD}`);
+  // (stricter than the sync is, where a file is moved to and fro as it runs: after a sync that started anew, a text that was
+  //  replaced may be kept beside the new one, as a copy (100022487, back and forth), and where the list and the record don't
+  //  agree, a deleted file is listed once more, to be deleted again (861869074, the same). Nothing is lost by either)
   if (!lost && !faults && !closes && !lates) for (const t of live) if (dropped.has(t) && !unsure.has(t)) return fail(`"${t}" is back, though it was replaced or deleted`);
   return null;
 }
@@ -1469,6 +1472,33 @@ const CASES = {
     for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)).sort().join(); if (has !== "one,two") return `a browser has ${has}`; }
     return null;
   }])),
+  "a file is renamed from x to w in two browsers, in one of them to and fro as each sync looks, and what is at x can't be looked at for some of them: both stay": async ({ a, b }) => {
+    await a.make("x", "one"), await a.sync(), await b.sync();
+    await a.ws.rename("/x", "/w"), await a.make("x", "two"), await a.sync();
+    const { list, sha } = b.files, listed = (from, to) => { b.files.list = async (...args) => { b.files.list = list; const l = await list(...args); await b.ws.rename("/" + from, "/" + to); return l; }; };
+    let n = 0;
+    b.files.list = async (...args) => { if (++n === 2) b.files.list = list, await b.ws.rename("/w", "/x"); const l = await list(...args); if (n === 1) await b.ws.rename("/x", "/w"); return l; };
+    b.files.sha = async (p) => { if (p === "x") throw new Error("boom"); return sha(p); };
+    await b.sync();
+    if (n < 2) return "not moved back";
+    await b.ws.rename("/x", "/w"), listed("w", "x"), await b.sync();
+    b.files.sha = sha;
+    await b.ws.rename("/x", "/w"), listed("w", "x"), await b.sync();
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)).sort().join(); if (has !== "one,two") return `a browser has ${has}`; }
+    return null;
+  },
+  "a file is deleted elsewhere, and as that comes here another with the same text takes its name, and this sync lists what is here once more: it stays": async ({ a, b }) => {
+    await a.make("y", "one"), await a.sync(), await b.sync();
+    await a.ws.remove("/y"), await a.make("w", "two"), await a.sync(), await b.make("z", "one");
+    const { write } = b.files;
+    b.files.write = async (...args) => { b.files.write = write; await b.ws.remove("/y"), await b.ws.rename("/z", "/y"), await b.make("w", "three"); return write(...args); };
+    await b.sync();
+    if (b.files.write !== write) return "nothing was written";
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)).sort().join(); if (has !== "one,three,two") return `a browser has ${has}`; }
+    return null;
+  },
   // (the new name before the old one in the list, and after it; the file alone, and with its folder)
   ...Object.fromEntries([["d/x", "a/x"], ["d/x", "z/x"], ["x", "w"], ["x", "z"]].flatMap(([x, w]) => [false, true].filter((f) => !f || x === "d/x").map((folder) => [`a file is renamed from ${x} to ${w} in two browsers${folder ? ", with its folder" : ""}, in one of them back again while it syncs, and the other makes a new ${x}: both stay`, async ({ browser, client }) => {
     const top = (p) => "/" + (folder ? p.split("/")[0] : p);

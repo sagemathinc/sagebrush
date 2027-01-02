@@ -6,6 +6,9 @@
 //   node web/cloud/sync/test-cloud-marks.mjs [--plant]     (then, or with --plant only: each fault planted in the code must
 //                                                           be found)
 //   SEED=<n> ROUNDS=1 LOG=1 node web/cloud/sync/test-cloud-marks.mjs
+//
+// Each run starts from the same seed, which it prints. To look where nobody has: SEED=$(date +%s), after each change of the
+// sync (cloud-volume.ts, my-files*). What is found there becomes a row of its own here.
 import { createHash } from "node:crypto";
 import { buildEntry } from "./test-harness.mjs";
 import { cases, KINDS, moments, round } from "./marks-model.mjs";
@@ -14,7 +17,7 @@ const source = buildEntry("test-cloud-volume-entry.ts");
 const shaOf = (b) => createHash("sha256").update(b).digest("hex");
 const load = async (code) => ({ ...(await import("data:text/javascript," + encodeURIComponent(code))), shaOf });
 const names = "VolumeSync CloudError CoreError mockCore myFilesFiles volumeFetch tokenOf mergeBoth".split(" ");
-const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEED ?? Date.now() % 1e9);
+const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEED ?? 1);
 /** rounds in which a file is moved to a name it had, just as another comes there */
 const MOVED = [438540085, 1612003390];
 /** …and one in which a file is moved away as it is listed, and its old name is let go of, then asked for */
@@ -31,7 +34,7 @@ const STUCK = 950000060;
 // (a conflict copy renamed to the file's own name, deleted, and put back as a sync runs that brings another there)
 const PUT_BACK = 855573965;
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
-const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509, 857188693];
+const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509, 857188693, 120040913];
 const run = async (M, seed, rounds, count, back) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
   for (let i = 0; i < rounds; i++) {
@@ -62,8 +65,8 @@ const PLANTS = [
   ["one file's own error stops the sync", "if (this.leaveOut(e))", "if (false)", 1],
   ["…or it is left out again and again without a pause", "this.trouble].filter(([, t]) => t.at > performance.now())", "this.trouble].filter(() => false)", 1],
   ["…or many files are, one after another", "if (++this.met > FEW)", "if (false)", 1],
-  ["…or the old name of one moved goes, though the new one isn't sent", "if (p in agreed && !backNow.has(p) && (instead.size || mayBe(p, still)))", "if (false)", 1],
-  ["…or one that went to such a name, and waits with it, goes", "instead.size || mayBe(p, still)", "mayBe(p, still)", 1],
+  ["…or the old name of one moved goes, though the new one isn't sent", "if (p in agreed && !backNow.has(p) && (instead.size || mayBe(p, still, outNow)))", "if (false)", 1],
+  ["…or one that went to such a name, and waits with it, goes", "instead.size || mayBe(p, still, outNow)", "mayBe(p, still, outNow)", 1],
   ["…or is written over there by another file at it", "if (await swaps(p, is, bytes))", "if (false)", 1],
   ["…or goes here, though the new one hasn't come", 'kind !== "removed" || ours.has(p) || !coming.size || !((p in agreed) || local.has(p))', "true", 1],
   ["…or only one of an unfinished pull goes", "!((p in agreed) || local.has(p))", "!(p in agreed)", 1],
@@ -150,7 +153,7 @@ const PLANTS = [
   ["…or one put there since it was listed", "return !!x && x[0] === local.get(p) && !!this.files.which &&", "return false &&", 1],
   ["one that the volume has and no file here stands for is taken for deleted here", "if (agree && headSnap && this.moves.get(p)?.sent && !by.has(p))", "if (false)", 328405103, "together"],
   ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
-  ["…or for that name's own, though its removal at the other is still to be sent", "return at.some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
+  ["…or for that name's own, though its removal at the other is still to be sent", "return [...at, ...beganAt(id)].some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
   ["…or stays though each of its two names was deleted there", "&& !offThere.has(q)", "", 1],
   ["a file that a sync took off as it was fetched, and was cut off, counts as deleted by the person", "await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), () => true);", "await this.files.remove(path, sha, is);", 930002369],
   ["…or one of them that the person put back goes once more", "this.taking([[path, is]]);", "", 1],
@@ -161,6 +164,10 @@ const PLANTS = [
   ["…or goes where another file is put at its old name", "(ours.has(q) || whose.get(q)?.[1] === id) && (q in baseFiles)", "(ours.get(q) === null || whose.get(q)?.[1] === id) && (q in baseFiles)", 1],
   ["…or for that name's own, though it was listed at the other and came back since", "(ours.has(q) || whose.get(q)?.[1] === id)", "ours.has(q)", 1],
   ["a file at a name that is left out isn't known for the one that is gone from another", "id && l.length ? l.includes(id) : asListed.get(q) !== agreed[q]", "asListed.get(q) !== agreed[q] && (!id || !l.length || l.includes(id))", 1],
+  ["…or where the record has the same contents for both, and not which file", "|| !l.length && agreed[q] === agreed[p]", "", 120040913, true],
+  ["…or where it came to that name since this sync began", "[...leftOut].filter((q) => skipped.has(q) || pending.has(q))", "out", 120040913, true],
+  ["a file that was listed at another name as this began counts for the one the volume had where it is now", "[...at, ...beganAt(id)]", "at", 1],
+  ["another file with the same text, put where one was listed, counts for that one once the names are listed again", "for (const q of local.keys()) {\n          const x = had.get(q);", "for (const q of []) {\n          const x = had.get(q);", 1],
   ["of the names a file was moved and copied to only the last is known", "[...moved.get(from) ?? [], c.path]", "[c.path]", 1],
   ["what a page that was closed had read for an earlier version stays", "past = true;\n  looks()", "past = false;\n  looks()", 1],
   ["…or for one listed here without its contents", "if (id && await isFrom(p, id))", "if (false)", 1, /^then b deleted w, and a had let go of it$/],
