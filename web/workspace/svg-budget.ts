@@ -59,23 +59,25 @@ const tagRe = /<([^\s/>]+)((?:[^>"']|"[^"]*"|'[^']*')*)>/y;
 const attrRe = /([^\s=/>"']+)\s*=\s*("[^"]*"|'[^']*')/g;
 const urlRe = /url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/gi;
 // An attribute's value as the XML parser hands it to the browser: character references and the five predefined
-// entities decoded, tab and line ends as spaces; null for anything else (another entity, a bare "&"), which isn't
-// counted.  References are then read from that value only: a fragment with a "%" (it may be decoded), a CSS escape
-// or comment, a url( spelled otherwise than url(#id), or one naming no element isn't counted either, so a reference
-// the browser would resolve is never one the count misses.
+// entities decoded, tab and line ends as spaces (but one written as a character reference as itself); null for
+// anything else (another entity, a bare "&"), which isn't counted.  References are then read from that value only: a
+// fragment with a "%" (it may be decoded), a CSS escape or comment, a url( spelled otherwise than url(#id), or one
+// naming no element isn't counted either, so a reference the browser would resolve is never one the count misses.
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-function xmlValue(raw: string): string | null {
+// (character data, as a <style>'s, keeps its tab and line ends)
+function xmlValue(raw: string, text = false): string | null {
+  const ws = (s: string) => (text ? s : s.replace(/[\t\n\r]/g, " "));
   let out = "", i = 0;
   for (;;) {
     const a = raw.indexOf("&", i);
-    if (a < 0) return (out + raw.slice(i)).replace(/[\t\n\r]/g, " ");
+    if (a < 0) return out + ws(raw.slice(i));
     const b = raw.indexOf(";", a), e = b < 0 ? "" : raw.slice(a + 1, b);
     const code = /^#x[0-9a-f]{1,6}$/i.test(e) ? parseInt(e.slice(2), 16) : /^#[0-9]{1,7}$/.test(e) ? Number(e.slice(1)) : -1;
     let c: string;
     if (code >= 0) { if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) || code === 0) return null; c = String.fromCodePoint(code); }
     else if (Object.hasOwn(ENT, e)) c = ENT[e];
     else return null;
-    out += raw.slice(i, a) + c;
+    out += ws(raw.slice(i, a)) + c;
     i = b + 1;
   }
 }
@@ -88,6 +90,11 @@ function urlRefs(v: string): string[] | null {
 // (a CSS filter that isn't none or one url(#...): a filter function such as blur(), uncounted)
 const cssFilterRe = /(?:^|[\s;{])(?:-webkit-)?(?:backdrop-)?filter\s*:\s*([^;}]*)/gi;
 const filterValueOk = (v: string) => /^\s*(none|url\(\s*['"]?#[^)'"\s]+['"]?\s*\))?\s*(!important)?\s*$/i.test(v);
+// (CSS strings, as CSS reads them: to the same quote, or up to a line end (a bad string) or the end; a <style> with an
+// escape or a comment isn't previewed, so nothing else holds a quote)
+const cssStringRe = /"[^"\n\r\f]*"?|'[^'\n\r\f]*'?/g;
+// (attributes that never take a CSS value, so hold no var() or url(#...) drawn: text and names, not in a namespace)
+const notCss = (k: string) => !k.includes(":") && /^(?:aria-|data-)|^(?:id|class|role|lang|tabindex)$/.test(k);
 
 /** Why this SVG file isn't previewed, or null if it may be: its bytes, then its work as counted above. */
 export function svgPreviewWhy(bytes: Uint8Array): string | null {
@@ -99,12 +106,12 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
   // are, all of it together, checked when it closes; a comment, an instruction or an element inside one isn't read so,
   // and refused)
   let i = 0, root = -1, styleDepth = -1, styleText = "";
-  const styleOk = (css: string) => !/url\(|var\s*\(|[{;]\s*--[^:;{}]*:|@import|\\|\/\*/i.test(css) && [...css.matchAll(cssFilterRe)].every((m) => filterValueOk(m[1]));
+  const styleOk = (css: string) => !/var\s*\(/i.test(css.replace(cssStringRe, '""')) && !/url\(|[{;]\s*--[^:;{}]*:|@import|\\|\/\*/i.test(css) && [...css.matchAll(cssFilterRe)].every((m) => filterValueOk(m[1]));
   const tooComplex = "it is too complex to preview", uncounted = "it uses a reference that can't be counted", styleRefused = "its style rules aren't previewed";
   while (i < text.length) {
     const lt = text.indexOf("<", i);
     const chunk = lt < 0 ? text.slice(i) : text.slice(i, lt);
-    if (styleDepth >= 0) { const v = xmlValue(chunk); if (v === null) return styleRefused; styleText += v; }
+    if (styleDepth >= 0) { const v = xmlValue(chunk, true); if (v === null) return styleRefused; styleText += v; }
     // (a text's characters, counted as work, a line of 64 an element)
     if (stack.length && chunk.trim()) els[stack[stack.length - 1]].text += chunk.length;
     if (lt < 0) break;
@@ -149,13 +156,25 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
     if (els.length >= SVG_PREVIEW.work || stack.length >= SVG_PREVIEW.depth) return tooComplex;
     if (root >= 0 && !stack.length) return "it isn't well-formed";
     const el: El = { name, kids: [], refs: [], paintRefs: [], filterRefs: [], text: 0 };
+    // (a <use>'s href without a namespace wins over xlink:href, SVG 2 section 5.6.3; "href" exactly, as XML names are)
+    let plainHref = false, prefixedTwice = false, prefixedUncounted = false;
     for (const [, k0, q] of attrs.matchAll(attrRe)) {
       const k = k0.toLowerCase(), v = xmlValue(q.slice(1, -1));
       if (v === null) return uncounted;
       if (k === "id") el.id = v;
       else if ((k === "href" || k.endsWith(":href")) && name === "use") {
-        const t = v.trim();
-        if (t.startsWith("#")) { if (/[%\\]/.test(t)) return uncounted; el.href = t.slice(1); }
+        // (as a URL is parsed: C0 controls and spaces around it dropped, then every tab and line end)
+        const t = v.replace(/^[\0- ]+|[\0- ]+$/g, "").replace(/[\t\n\r]/g, "");
+        if (t.startsWith("#") && !plainHref) {
+          // (a prefixed one this can't follow, or two naming different elements (which is XLink's isn't known here):
+          // not counted, unless an href without a namespace, written before or after, wins over them)
+          if (/[%\\]/.test(t)) { if (k0 === "href") return uncounted; prefixedUncounted = true; }
+          else {
+            if (k0 === "href") plainHref = true;
+            else if (el.href !== undefined && el.href !== t.slice(1)) prefixedTwice = true;
+            el.href = t.slice(1);
+          }
+        }
       }
       else if ((k === "href" || k.endsWith(":href")) && (name === "image" || name === "feimage")) {
         // (a picture inside, in the file: within the same pixel bounds as a document's, all of them; an SVG inside, or
@@ -167,7 +186,7 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
         if (why) return `it holds a picture that ${why === "its size can't be read" ? "can't be counted" : "is too large"}`;
       }
       if (k === "filter") { if (!filterValueOk(v)) return "it uses a filter that isn't previewed"; }
-      if (k.startsWith("on")) continue;
+      if (k.startsWith("on") || notCss(k)) continue;
       // (a CSS custom property's value is used where var() names it, maybe on every element beneath: a url(#...) carried
       // that way isn't counted where it is drawn, so var(), or any escape that could spell it, isn't previewed)
       if (/var\s*\(/i.test(v) || (/\\/.test(v) && /\(/.test(v))) return uncounted;
@@ -193,6 +212,7 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
         (k === "filter" ? el.filterRefs : INHERITED.has(k) ? el.paintRefs : el.refs).push(...refs);
       }
     }
+    if ((prefixedTwice || prefixedUncounted) && !plainHref) return uncounted;
     const at = els.length;
     els.push(el);
     if (el.id !== undefined && !byId.has(el.id)) byId.set(el.id, at);

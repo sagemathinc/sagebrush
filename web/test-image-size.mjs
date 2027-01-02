@@ -24,6 +24,17 @@ const sizes = { png: imageSize("image/png", png(8192, 8192)), jpeg: imageSize("i
 check(JSON.stringify(sizes) === '{"png":{"w":8192,"h":8192},"jpeg":{"w":300,"h":200},"webp":{"w":5000,"h":9000},"gif":{"w":640,"h":480}}', "sizes from each header: " + JSON.stringify(sizes));
 // a GIF whose frame is larger than its screen: the frame's size (SEC-89C-1); a GIF with no frame: none
 check(JSON.stringify(imageSize("image/gif", gif(1, 1, 9000, 5000))) === '{"w":9000,"h":5000}' && imageSize("image/gif", b64([...Buffer.from("GIF89a"), 1, 0, 1, 0, 0, 0, 0, 0x3b])) === null, "a GIF's frames count, not only its screen");
+// a lossless (VP8L) WebP's header is 25 bytes, so a 1 x 1 file may be 28 (#3625); the other kinds read 30
+{
+  const vp8l = (w, h, n) => b64([...Buffer.from("RIFF"), 20, 0, 0, 0, ...Buffer.from("WEBPVP8L"), 8, 0, 0, 0, 0x2f, (w - 1) & 255, ((w - 1) >> 8) | (((h - 1) & 3) << 6), ((h - 1) >> 2) & 255, 0x10 | ((h - 1) >> 10), 0x88, 0x88, 0x08].slice(0, n));
+  check(JSON.stringify([imageSize("image/webp", vp8l(1, 1, 28)), imageSize("image/webp", vp8l(300, 200, 25)), imageSize("image/webp", vp8l(1, 1, 24))]) === '[{"w":1,"h":1},{"w":300,"h":200},null]', "a 28-byte lossless WebP, and its 25-byte header: sized; 24 bytes: none");
+  // (a valid 28-byte file, as libwebp decodes it; with version 1 in its header, or its chunk declared 4 bytes, which
+  // decoders reject: none, so Download, not a broken picture)
+  check(JSON.stringify(imageSize("image/webp", "UklGRhQAAABXRUJQVlA4TAgAAAAvAAAAEIiICA==")) === '{"w":1,"h":1}' && vp8l(1, 1, 28) === "UklGRhQAAABXRUJQVlA4TAgAAAAvAAAAEIiICA==", "a valid 28-byte lossless WebP: 1 x 1");
+  check(imageSize("image/webp", "UklGRhQAAABXRUJQVlA4TAgAAAAvAAAAMIiICA==") === null && imageSize("image/webp", "UklGRhQAAABXRUJQVlA4TAQAAAAvAAAAEIiICA==") === null, "a lossless WebP of version 1, or a chunk too short for its header: none");
+  const x = Buffer.from(webp(5000, 9000), "base64");
+  check(imageSize("image/webp", b64(x.subarray(0, 29))) === null && imageSize("image/webp", b64(x.subarray(0, 30))) !== null, "an extended (VP8X) WebP's header: 30 bytes, 29 not enough");
+}
 check(imageSize("image/png", "AAAA") === null && imageSize("image/gif", "R0lG") === null && imageSize("image/bmp", png(1, 1)) === null && imageSize("image/png", "!!") === null, "unreadable, or another type: no size");
 
 // the bounds
