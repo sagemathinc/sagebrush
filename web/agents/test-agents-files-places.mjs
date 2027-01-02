@@ -2,7 +2,7 @@
 // The top rows of Files, the hosts and this browser's files (workspace/files-tree.ts, page/files.ts, page/side-order.ts), in
 // headless Chrome with two hosts: dragged into any order with the mouse, the hosts' order the same one as in Agents, moved
 // in either; a line shows where; Escape puts it back; near the edges the list scrolls; a place isn't taken for a file, nor a
-// file for a place. And a click: on a host's name its window, as in Agents; on the triangle, the picture or left of them it
+// file for a place; a folder of 5,200 files is shown to its last. And a click: on a host's name its window, as in Agents; on the triangle, the picture or left of them it
 // opens and closes.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-files-places.mjs
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -142,4 +142,79 @@ await rig("agents-files-places", async (K) => {
     return row?.height > 0 && row.top >= list.top - 1 && row.bottom <= list.bottom + 1;
   })()`;
   ok(end.away.length === 1 && end.away[0] === 0 && Math.abs(end.tall - tall) < 3 && endLine === "below This browser" && await seen(`${FILES} === "big-server,This browser,lite" && ${dropped}`, 5000), "FP-far: a host with 360 files shown, dragged to the end of the list: it's put there", [tall, end, endLine, await files(), await P.ev(Y)]);
+
+  // ---- a folder of more files than a host lists at once
+  for (let i = 0; i < 5200; i++) writeFileSync(join(home, "sub", `n${String(i).padStart(4, "0")}`), "");
+  const SUB = `document.querySelector(${js(at("/sub"))})`;
+  if (!(await P.ev(OPEN(L)))) await click(await box(L, ".ft-caret"));
+  // (the list drawn from a place in it, till the row is there: only the rows in view are drawn)
+  const shown = async (row, top) => { for (let i = 0; i < 100; i++) { await P.ev(`(${SC}.scrollTop = ${top}, true)`); await sleep(150); if (await P.ev(`!!(${row})`)) return true; } return false; };
+  const PLACE = `document.querySelector(${js(place(L))})`;
+  const there = await shown(PLACE, 0) || await shown(PLACE, `${SC}.scrollHeight`);
+  const from = there ? await P.ev(`${PLACE}.getBoundingClientRect().top - ${SC}.getBoundingClientRect().top + ${SC}.scrollTop`) : 0;
+  const open = there && await shown(SUB, from);
+  if (open && !(await P.ev(`${SUB}.getAttribute("aria-expanded") === "true"`))) await P.ev(`(${SUB}.click(), true)`);
+  const long = open && await seen(`${SC}.scrollHeight > 5200 * 20`, 20_000);
+  const tallRow = open ? await P.ev(`${SUB}.getBoundingClientRect().height`) : 0;
+  const last = long && await shown(`document.querySelector(${js(at("/sub/n5199"))})`, from + tallRow * 5195);
+  ok(last && !(await P.ev(`document.querySelector("#side-files-body").textContent.includes("more not shown")`)), "FP-lots: a host's folder of 5,200 files: its last file is there too", { there, open, long, last, from, tallRow });
+  // (from the first file to the last with Shift: the pages between aren't here. Held up, then refused, they show what's selected meanwhile)
+  const row = (name) => `document.querySelector(${js(at("/sub/" + name))})`, atRow = (n) => from + tallRow * Math.max(0, n - 4);
+  const LOC = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${js(L.replace("host:", "machine:"))})`;
+  // (a real click at the middle of the row, so that Shift is held as a person holds it)
+  const clickRow = async (name, shift) => {
+    // (in view first: a row is drawn a little before and after what the list shows)
+    await P.ev(`(${row(name)}.scrollIntoView({ block: "nearest" }), true)`); await sleep(200);
+    await seen(`!!${row(name)}`, 5000);
+    const p = await P.ev(`(() => { const r = ${row(name)}.getBoundingClientRect(); return { x: r.left + 60, y: r.top + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1, modifiers: shift ? 8 : 0 });
+    await sleep(150);
+  };
+  const press = async (key, vk) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk }); await sleep(300); };
+  const SEL = `document.querySelectorAll("#side-files-body .ft-row.sel").length`;
+  // (this listing's pages between the first and the last forgotten: the folder listed anew, from its top)
+  const anew = async () => {
+    await shown(row("n0000"), from);
+    await P.ev(`(() => { const l = ${LOC}, was = window.pageWas ??= l.listPage; window.listed = 0; l.listPage = async function (...a) { const r = await was.apply(this, a); if (!a[1].offset) window.listed++; return r; }; return true; })()`);
+    writeFileSync(join(home, "sub", "n5199"), String(Math.random()));
+    await seen("window.listed > 0", 20_000); await sleep(400);
+  };
+  const hold = (how) => P.ev(`(() => { const l = ${LOC}; window.go = null; const wait = new Promise((ok) => { window.go = ok; }); l.listPage = async function (...a) { if (a[1].offset === 2500) { await wait; if (${js(how)} === "refuse") throw new Error("no"); } return window.pageWas.apply(this, a); }; return true; })()`);
+  const range = async () => { await shown(row("n0000"), from); await clickRow("n0000"); await shown(row("n5199"), atRow(5199)); await clickRow("n5199", true); };
+  await anew(); await hold("late"); await range(); await sleep(500);
+  const meanwhile = await P.ev(SEL);
+  await press("Delete", 46);
+  const asked = await P.ev(`!!document.querySelector("dialog[open]")`);
+  await P.ev("(window.go(), true)");
+  const all = await seen(`${row("n5199")}?.classList.contains("sel")`, 20_000), middle = [];
+  for (const n of [0, 499, 500, 2499, 2500, 2750, 2999, 3000, 5198]) { const name = `n${String(n).padStart(4, "0")}`; middle.push(await shown(row(name), atRow(n)) && await P.ev(`${row(name)}.classList.contains("sel")`)); }
+  ok(meanwhile === 0 && !asked && existsSync(join(home, "sub", "n0000")) && existsSync(join(home, "sub", "n5199")) && all && middle.every(Boolean), "FP-range: Shift-click over pages not here yet: nothing is selected, and Delete does nothing, till all of them are; then every file between", { meanwhile, asked, all, middle });
+  // (one of the folder's files written: listed anew, and all of them selected still)
+  const n0 = await P.ev(`(window.listed = 0, ${LOC}.listPage = async function (...a) { const r = await window.pageWas.apply(this, a); if (!a[1].offset) window.listed++; return r; }, 1)`);
+  writeFileSync(join(home, "sub", "n5000"), "changed");
+  const again = n0 && await seen("window.listed > 0", 20_000); await sleep(800);
+  const still = []; for (const n of [0, 1700, 2750, 5199]) { const name = `n${String(n).padStart(4, "0")}`; still.push(await shown(row(name), atRow(n)) && await P.ev(`${row(name)}.classList.contains("sel")`)); }
+  ok(again && still.every(Boolean), "FP-range-kept: a file in it written since: the same files are selected", { again, still });
+  await shown(row("n0000"), from); await clickRow("n0000");
+  await anew(); await hold("refuse"); await range(); await P.ev("(window.go(), true)");
+  const said = await seen(`/not all the files in between could be read/.test(document.querySelector("#toast:not([hidden])")?.textContent ?? "")`, 10_000);
+  ok(said && await P.ev(SEL) === 0, "FP-range-refused: a page between that can't be read: said, and nothing is selected", [said, await P.ev(SEL)]);
+  await P.ev(`(${LOC}.listPage = window.pageWas, true)`);
+
+  // ---- hidden files asked for while such a folder's first page is on its way
+  mkdirSync(join(home, "dots"));
+  for (let i = 0; i < 5100; i++) writeFileSync(join(home, "dots", `d${String(i).padStart(4, "0")}`), "");
+  writeFileSync(join(home, "dots", ".first"), "");
+  const DOTS = `document.querySelector(${js(at("/dots"))})`;
+  const dots = await shown(DOTS, from - tallRow * 3);
+  await P.ev(`(() => { const l = ${LOC}, wait = new Promise((ok) => { window.go = ok; }); let one = true; l.listPage = async function (...a) { const r = await window.pageWas.apply(this, a); if (one && "total" in r) { one = false; window.firstHere = true; await wait; } return r; }; return true; })()`);
+  await P.ev(`(${DOTS}.click(), true)`);
+  const held = await seen("window.firstHere", 20_000);
+  await shown(PLACE, 0) || await shown(PLACE, `${SC}.scrollHeight`);
+  await P.ev(`(() => { const r = ${PLACE}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
+  await P.ev(`([...document.querySelectorAll(".ft-menu button")].find((x) => x.firstElementChild.textContent === "Show hidden files").click(), true)`);
+  await P.ev("(window.go(), true)");
+  const dot = await shown(`document.querySelector(${js(at("/dots/.first"))})`, from - tallRow * 3);
+  ok(dots && held && dot, "FP-hidden: hidden files shown while a long folder is being listed: they're there", { dots, held, dot });
+  await K.shot("lots");
 });
