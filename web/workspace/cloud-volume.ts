@@ -1899,8 +1899,9 @@ export class VolumeSync {
       const at = [...((stood ??= standsAt(marks)).get(id) ?? []), ...((of && standsAt(of).get(id)) ?? [])];
       // (by the record it is p's own by now. But where it is another's too, which this sync removes, or puts another file at,
       //  it was moved to and fro while syncs ran: with the one name taken off here and the other there, it would be at
-      //  neither. Not where the volume itself has it at the other name no more: what became of each was done there)
-      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && ours.has(q) && q in baseFiles && !offThere.has(q));
+      //  neither. Nor where it was listed at the other name, and came to this one since: it is gone from there too, though
+      //  that isn't known yet. Not where the volume itself has it at the other name no more: what became of each was done there)
+      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && q in baseFiles && !offThere.has(q));
       return other(at);
     };
     // (by the record, and by what each listed without its contents says: identity -> paths. Made once it is asked for)
@@ -1924,13 +1925,13 @@ export class VolumeSync {
         for (const sha of states) if (sha !== null && strays.has(sha)) isHome(q, sha, strays.get(sha)!);
       }
     }
-    let placed = false; // (something was listed without its contents by this pull)
     // (the file at `p` with these contents, seen there just now: gone again as it is asked which it is, any of those listed)
     const which = async (p: string, now: string) => { const id = await this.files.which?.(p); return id ? [id] : [...whose.values()].filter(([sha]) => sha === now).map(([, x]) => x); };
     const movedHere = async (p: string, now: string, fresh = false) => {
       if (this.files.which) {
-        // (`fresh`: one listed by this pull, and moved here since, only its mark knows. One that was here as this began is none)
-        for (const id of await which(p, now)) if (await isFrom(p, id, fresh && placed && first.get(p) !== id ? await this.marks() : undefined)) return true;
+        // (`fresh`: of one listed by this pull and moved here since, or that was in Trash then and is put back, only its mark knows
+        //  as it is now. One that was here as this began is none)
+        for (const id of await which(p, now)) if (await isFrom(p, id, fresh && first.get(p) !== id ? await this.marks() : undefined)) return true;
         return false;
       }
       // (by the contents, at a name the record hasn't got, where the other is gone)
@@ -2546,7 +2547,6 @@ export class VolumeSync {
           const { path: p, mark } = some[j];
           if (!is) continue;
           quick.add(p);
-          placed = true;
           if (is !== true) { pass(p, is); continue; }
           agreed[p] = tokenOf(mark);
           away.delete(p);
@@ -2722,7 +2722,6 @@ export class VolumeSync {
             const [is] = await this.files.place!([{ path: p, mark, now }]);
             if (!is) { if (now === null) await again(); continue; }
             if (is !== true) { pass(p, is); break; }
-            placed = true;
             by.set(p, { id: "", path: p, trashed: false, mark: { vid: this.vid, ...mark } });
             break;
           }
@@ -2918,7 +2917,9 @@ export class VolumeSync {
       const m = marks.find((x) => !x.trashed && x.path === q);
       if (m || isToken(agreed[p])) return m?.mark.at === p;
       const id = whose.get(q)?.[1], l = was(p);
-      return !(q in agreed) || (asListed.get(q) !== agreed[q] && (!id || !l.length || l.includes(id)));
+      // (by the record both names may be of that one file, moved to and fro as a sync ran: with the contents the record has for q
+      //  it is p all the same)
+      return !(q in agreed) || (id && l.length ? l.includes(id) : asListed.get(q) !== agreed[q]);
     });
     // (…neither deleted there, nor written over: not by another file at its name, nor, where that isn't known, by another text.
     //  An edit goes)
