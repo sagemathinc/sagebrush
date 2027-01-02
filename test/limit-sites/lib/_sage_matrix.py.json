@@ -4,6 +4,11 @@
   "owner": "Sage kernel",
   "reason": "the help text's example of a refusal, or the names of random_matrix()'s options; not a cap"
  },
+ "lib/_sage_matrix.py :: ComplexField_.__call__ :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a handler of a refusal: the answer stays as it was before the attempt; refuses nothing"
+ },
  "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",

@@ -156,7 +156,23 @@ def _fraction_parts(e, top=True):
         # (a, b) without the common factor of their numbers
         p, q = (abs(int(_Fraction(_leading(t)))) for t in (a, b))
         g = _m.gcd(p, q)
-        return (a, b) if g in (0, 1) else (product([a, _expr(_Fraction(1, g))]), product([b, _expr(_Fraction(1, g))]))
+        return (a, b) if g in (0, 1) else (divided(a, g), divided(b, g))
+
+    def divided(a, g):
+        # a/g for a g that divides the numbers of a, which are taken out of its factors: -3*(4*x + 3)*(2*x - 1)
+        number, out = _expr(_Fraction(1, g)), []
+        for t in a.operands() if a._s[:1] == "M" else [a]:
+            op = t._op()
+            u, k = (Expression(op[1]), int(_py_number(op[2]))) if op[0] == "pow" and _re.match(r"n\d+/1;$", op[2]) else (t, 1)
+            h = int(_leading(u)) if u._s[:1] == "A" else 1
+            if t._s[:1] in "nz":
+                number = number * t
+            elif h > 1:
+                number = number * _expr(h ** k)
+                out.append((u * _expr(_Fraction(1, h))).expand() ** k)
+            else:
+                out.append(t)
+        return product(out + [number])
 
     def primitive(f):
         # (g, h) with f = g*h for an integer g: no common factor in the numbers of h, and the first of them positive
@@ -309,7 +325,10 @@ def _fraction_parts(e, top=True):
                         m = min(k, t[1])
                         t[1], k = t[1] - m, k - m
                         break
-                    r = cancelled(t[0], f) if images.share(f._s, lambda v: images.of(t[0]._s, v)) else None
+                    if _FLOAT_TOKEN.search(f._s) and (t[0] + f)._s in ("n0/1;", "f0;"):
+                        r = _expr(-1), one  # ((x - 0.5)/(0.5 - x))
+                    else:
+                        r = cancelled(t[0], f) if images.share(f._s, lambda v: images.of(t[0]._s, v)) else None
                     if r is None:
                         break
                     p, q = r
@@ -363,10 +382,17 @@ def _fraction_parts(e, top=True):
 
 def _leading(e):
     """The greatest integer that divides the coefficients of e, as a rational number, 1 if they aren't all integers."""
-    for t in e.operands() if e._s[:1] == "M" else [e]:
-        if t._s[:1] in "nz":
-            qs = [_Fraction(q) for q in _re.findall(r"-?\d+/\d+", t._s)]
-            return _m.gcd(*[q.numerator for q in qs]) if all(q.denominator == 1 for q in qs) else 1
+    if e._s[:1] == "M":
+        r = 1
+        for t in e.operands():
+            r *= _leading(t)
+        return r
+    if e._s[:1] in "nz":
+        qs = [_Fraction(q) for q in _re.findall(r"-?\d+/\d+", e._s)]
+        return _m.gcd(*[q.numerator for q in qs]) if all(q.denominator == 1 for q in qs) else 1
     if e._s[:1] == "A":
         return _m.gcd(*[int(_leading(t)) for t in e.operands()])
+    if e._s[:1] == "P":
+        op = e._op()
+        return _leading(Expression(op[1])) ** int(_py_number(op[2])) if _re.match(r"n\d+/1;$", op[2]) else 1
     return 1

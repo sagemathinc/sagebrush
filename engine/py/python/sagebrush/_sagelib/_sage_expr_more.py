@@ -163,6 +163,7 @@ def _equal_algebraic(a, b):
 # lazily, so this code is outside Sage mode's start)
 
 import re as _re
+import math
 from fractions import Fraction as _Fraction
 import _sage_expr as _E
 from _sage_expr import (_ARBITRARY, _assume_on, _assumed_real, _ASSUMPTIONS, _call, _decide, _expr, _FAMILY,
@@ -705,7 +706,7 @@ def _has_value_at(eq, x, s):
     """Whether both sides of the equation eq have a value at the solution s, as far as that can be told."""
     try:
         v = s[_expr(x)] if isinstance(s, dict) else s.rhs() if str(s.lhs()) == str(x) else None
-        if v is None or v._names():
+        if v is None:
             return True
         w = (eq.lhs() - eq.rhs()).subs({x: v})
         return not any(t in w._s for t in ("c?", "cu", "c+", "c-"))
@@ -798,14 +799,19 @@ def _checked_roots(new, eq, x, mine):
             if not c.is_relational():
                 continue
             t = _tri(c)
-            if t is False and not v.variables() and len(r.variables()) > 1 and _nonreal_proved(c.lhs() - c.rhs()):
+            # (x + y > y says something of x alone)
+            many = len(r.variables()) > 1 and len((r.lhs() - r.rhs()).expand().variables()) > 1
+            if t is None and not many and not v.variables() and c._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") \
+                    and _nonreal_proved((c.lhs() - c.rhs()).expand()):
+                t = False
+            if t is False and not v.variables() and many and _nonreal_proved(c.lhs() - c.rhs()):
                 # (a root that isn't real, under an inequality with another variable too, 1/x >= abs(y) at x == I:
                 # kept with its condition, where Sage gives the root)
                 t = None
             elif t and not v.variables() and c._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and _nonreal_proved(c.lhs() - c.rhs()):
                 # (I >= 0 is true in the order of the complex numbers, by the imaginary part; an x that was
                 # assumed to be at least 0 is real, though, and I is no root)
-                t = False if len(r.variables()) == 1 else None
+                t = None if many else False
             if t is False:
                 gone = True
             elif t is None and str(c) not in {str(k) for k in keep}:
@@ -980,6 +986,8 @@ def _root_mult(eq, x, s):
     sampled), a proved nonzero
     one ends the count, and an undecided one (or past 1000) refuses with
     NotImplementedError, rather than report a lower multiplicity.
+    A root where eq is like (x - a)^(1/n) is a simple one: sqrt(x) at 0, as in Sage.  Another with an infinite
+    derivative isn't counted: x^(2/3) == 0 has 2 in Sage, which isn't a multiplicity.
     (Examples: engine/py/test_audit.py.)
     """
     if str(s.lhs()) != str(x):
@@ -990,11 +998,73 @@ def _root_mult(eq, x, s):
     while True:
         d = d.diff(v)
         m += 1
-        t = _zero_at(d.subs({v: s.rhs()}), s._conds if isinstance(s, Solution) else ())
+        conds = s._conds if isinstance(s, Solution) else ()
+        try:
+            t = _zero_at(d.subs({v: s.rhs()}), conds)
+        except (ValueError, ArithmeticError):
+            # (no value there: infinite, or 0/0 as for sqrt(x)*sin(x))
+            t = False if m == 1 and _like_a_root(z, v, s.rhs(), conds) else None
         if t is False:
             return m
         if t is None or m > 1000:
             raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
+
+
+def _with_multiplicities(eq, x, sols):
+    """[(s, its multiplicity)] for the principal solutions sols of eq at which eq has a value: abs(x)/sqrt(x) has none at
+    0.  Where that leaves one out, or the derivative has no value at one, the equation may have solutions that aren't
+    among them, as sin(x)/x == 0 has: refused, unless those left are proved to be all."""
+    kept = [s for s in sols if _has_value_at(eq, x, s)]
+    d = (eq.lhs() - eq.rhs()).diff(_expr(x)) == 0
+    if len(kept) < len(sols) or not all(_has_value_at(d, x, s) for s in kept):
+        whole = solve(eq, x)
+        if {str(s) for s in whole} != {str(s) for s in kept} or any(
+                str(s.lhs()) != str(x) or set(s.rhs()._names()) & _E._FAMILY_INTEGERS for s in whole):
+            raise NotImplementedError("solve: the multiplicities of the solutions of %s are not determined" % eq)
+    return [(s, _root_mult(eq, x, s)) for s in kept]
+
+
+def _root_degree(z, v):
+    """A number that the denominator of each fractional power of v in z divides, those of a power in a power multiplied:
+    6 for sqrt(x)*x^(1/3), 4 for sqrt(sqrt(x) + 1).  None where an exponent isn't a rational number."""
+    if str(v) not in z._names() or z.is_symbol():
+        return 1
+    parts, d = z.operands(), 1
+    if z._op()[0] == "pow" and str(v) in parts[0]._names():
+        if not _E._is_rational_number(parts[1]):
+            return None
+        d = _Fraction(_E._py_number(parts[1]._s)).denominator
+    ns = [_root_degree(p, v) for p in parts]
+    return None if None in ns else d * math.lcm(*ns)
+
+
+def _like_a_root(z, v, a, conds):
+    """Whether z is proved to be like c*(v - a)^(1/n) at v = a, for a whole number n > 1: z^n has a simple root there,
+    and the powers before it an infinite derivative."""
+    k = _root_degree(z, v)
+    if not k:
+        return False
+    for n in range(2, k + 1):
+        if k % n:
+            continue
+        try:
+            d = (z**n).expand().diff(v)
+            if _infinite_at(d, v, a, conds):
+                continue
+            return _zero_at(d.subs({v: a}), conds) is False
+        except (ValueError, ArithmeticError):
+            return False
+    return False
+
+
+def _infinite_at(d, v, a, conds):
+    """Whether 1/d is proved to be 0 at v = a."""
+    try:
+        q = (1 / d).simplify_rational()
+        return (_zero_at(q.numerator(normalize=False).subs({v: a}), conds) is True
+                and _zero_at(q.denominator(normalize=False).subs({v: a}), conds) is False)
+    except (ValueError, ArithmeticError):
+        return False
 
 
 def _biquadratic(eq, name):
@@ -1260,21 +1330,7 @@ def _solve_full(f, *args, **kw):
         if counted is not None:
             return out, counted
         for s in out:
-            if s.lhs()._op()[0] != "symbol" or identity:
-                mults.append(1)
-                continue
-            m, d = 0, z
-            while True:
-                d = d.diff(v)
-                m += 1
-                # (three-valued: an undecided derivative refuses rather than
-                # end the count, which reported a lower multiplicity)
-                t = _zero_at(d.subs({v: s.rhs()}), s._conds if isinstance(s, Solution) else ())
-                if t is False:
-                    break
-                if t is None or m > 1000:
-                    raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
-            mults.append(m)
+            mults.append(1 if s.lhs()._op()[0] != "symbol" or identity else _root_mult(eqs[0], v, s))
         return out, mults
     if kw.get("solution_dict"):
         return _solution_dicts(sols, 1 if one else len(names))
@@ -1287,6 +1343,9 @@ def _explicit_solutions(f, args, kw):
     """solve(..., explicit_solutions=True): the solutions of solve that give
     their variable's value (its left side, not on the right one)."""
     from _sage_expr import Solution, _SolutionDict, solve
+    if isinstance(f, (list, tuple)) and len(f) == 1 and isinstance(f[0], Expression) \
+            and sum(len(a) if isinstance(a, (list, tuple)) else 1 for a in args) <= 1:
+        f = f[0]   # (one equation in a list: as one equation, as solve takes it)
     sd, mu = kw.pop("solution_dict", False), kw.get("multiplicities", False)
     r = solve(f, *args, _members=True, **kw)
     sols, mults = r if mu else (r, None)
@@ -1305,17 +1364,22 @@ def _explicit_solutions(f, args, kw):
                 return inner and not names & set(s._names())
             return v not in (s.rhs()._names() if s.lhs().is_symbol() else str(s.rhs()))
         keep = [i for i, s in enumerate(sols) if explicit(s)]
-        if len(keep) < len(sols) and not mu and isinstance(f, Expression) and kw.get("algorithm") != "maxima":
+        if len(keep) < len(sols) and isinstance(f, Expression) and kw.get("algorithm") != "maxima":
             # (an equation stays unsolved in the complete answer: at least its principal solutions, cosh(x) == 1 has
             # x == 0, as solve(..., algorithm='maxima') finds and checks them)
-            more = [s for s in solve(f, *args, **dict(kw, algorithm="maxima")) if explicit(s)]
-            have = {str(sols[i]) for i in keep}
-            keep += range(len(sols), len(sols) + len(more))
-            sols = sols + more
-            keep = [i for i in keep if i < len(sols) - len(more) or str(sols[i]) not in have]
+            more = solve(f, *args, **dict(kw, algorithm="maxima"))
+            more, ms = more if mu else (more, [1] * len(more))
+            have = {str(t) for i in keep for t in (sols[i], _principal_member(sols[i]))}
+            new = [(s, m) for s, m in zip(more, ms) if explicit(s) and str(s) not in have]
+            keep += range(len(sols), len(sols) + len(new))
+            sols = sols + [s for s, _ in new]
+            mults = mults + [m for _, m in new] if mu else None
         sols = [sols[i] for i in keep]
         if mu:
             mults = [mults[i] for i in keep]
+            if not sols and r[0] and isinstance(f, Expression) and solve(f, *args, **dict(kw, multiplicities=False, explicit_solutions=True)):
+                # (no solutions would be wrong: sin(x)/x == 0 has x == pi*z)
+                raise NotImplementedError("solve: the multiplicities of the solutions of %s are not determined" % f)
         if sd:
             def as_dict(s):
                 if isinstance(s, Solution) and s._conds:
@@ -1326,6 +1390,95 @@ def _explicit_solutions(f, args, kw):
                 return _SolutionDict(d, conds, []) if conds else d
             sols = [as_dict(s) for s in sols]
     return (sols, mults) if mu else sols
+
+
+def _principal_member(s):
+    """The member of a family of solutions where its integers are 0: x == log(2) of x == 2*I*pi*z1 + log(2)."""
+    if not isinstance(s, Expression) or getattr(s, "_conds", None):
+        return s
+    zs = [v for v in s.variables() if str(v) in _E._FAMILY_INTEGERS]
+    return s.subs({v: 0 for v in zs}) if zs else s
+
+
+def _roots_apart(f, t):
+    """(g, k): f, for t > 0, with t^-m taken out of each root, (1/t^2 + 1)^(1/2) as (1 + t^2)^(1/2)/t, and the common
+    denominator k of the exponents that t then has."""
+    k, rules = 1, {}
+    for p in _E._subexpressions(f, "pow"):
+        b, e = p.operands()
+        q = _E._py_number(e._s)
+        if not isinstance(q, _Fraction) or q.denominator == 1 or str(t) not in b._names():
+            continue
+        r = b.simplify_rational()
+        n, d = r.numerator(normalize=False).expand(), r.denominator(normalize=False).expand()
+        if not (n.is_polynomial(t) and d.is_polynomial(t)):
+            continue
+        low = [min(int(j) for _, j in c.coefficients(t)) for c in (n, d)]
+        if low[0] == low[1]:
+            continue
+        m = (low[0] - low[1]) * q
+        k = math.lcm(k, m.denominator)
+        rules[p] = ((n / t**low[0]).expand() / (d / t**low[1]).expand())**e * t**_expr(m)
+    return (_E._outer_first(f, rules).expand() if rules else f), k
+
+
+def _limit_exponentials(f, v, a):
+    """The limit of f at v = a = +-oo from what the assumptions say of the exponentials in it, a^v and exp(-a*v): a term
+    with one that decreases, times a rational function of v, goes to 0; a single one that grows is infinite.  None where
+    that doesn't decide."""
+    x, up = Expression(_sym_s(v)), 1 if repr(a) == "+Infinity" else -1
+    rest, grow, terms = _expr(0), [], f.expand()
+    for t in terms.operands() if terms._op()[0] == "add" else [terms]:
+        signs, others = set(), _expr(1)
+        for p in t.operands() if t._op()[0] == "mul" else [t]:
+            if p._op()[0] == "pow" and v in Expression(p._op()[2])._names() and v not in Expression(p._op()[1])._names():
+                b, e = Expression(p._op()[1]), Expression(p._op()[2]).expand()
+                rate = e.diff(x)
+                if v in rate._names():
+                    return None
+                signs.add(_rate_sign(b, rate, up))
+                e = e.subs({x: 0})
+                p = b**e
+            others = others * p
+        if v in others._names() and not (others.numerator(normalize=False).is_polynomial(x)
+                                         and others.denominator(normalize=False).is_polynomial(x)):
+            return None
+        signs.discard(0)
+        if not signs:
+            rest = rest + t
+        elif None in signs or len(signs) > 1:
+            return None
+        elif signs == {up}:
+            grow.append(others)
+    if not grow:
+        return _E._limit_of(rest, v, a._s, "") if v in rest._names() else rest
+    if len(grow) > 1 or v in grow[0]._names() or v in rest._names():
+        return None
+    if grow[0].variables():
+        c = 1 if bool(grow[0] > 0) else -1 if bool(grow[0] < 0) else None
+    else:
+        c = _E._const_sign(grow[0])
+    return Expression("c+" if c > 0 else "c-") if c else None
+
+
+def _rate_sign(b, rate, up):
+    """The sign of rate*log(b), so that b^(rate*v) grows with v (1) or decreases (-1), 0 for a constant, or None if the
+    assumptions don't tell.  A b that can be negative or 0 counts only where the power goes to 0 (abs(b) < 1, or > 1)."""
+    r = _E._const_sign(rate) if not rate.variables() else 1 if bool(rate > 0) else -1 if bool(rate < 0) else None
+    if r == 0:
+        return 0
+    if r is None:
+        return None
+    if b._s == "ce":
+        return r
+    if not b.variables():
+        s = _E._const_sign(b - 1) if _E._const_sign(b) == 1 else None
+        return None if s is None else s * r
+    if bool(b > 1) or r == -up and bool(abs(b) > 1):
+        return r
+    if bool(b < 1) and (bool(b > 0) or r == up and bool(b > -1)):
+        return -r
+    return None
 
 
 def _taylor_beyond(f, points, n):
@@ -1348,7 +1501,12 @@ def _taylor_beyond(f, points, n):
             raise NotImplementedError("taylor at an unsigned infinity is not available in sagebrush yet")
         # (t = 1/x or -1/x goes to 0 from the right)
         x = Expression(_sym_s(points[0][0]))
-        return f.subs({x: sign / t}).taylor(t, 0, n).subs({t: sign / x})
+        g, k = _roots_apart(f.subs({x: sign / t}), t)
+        if k > 1 and sign > 0:
+            # (t = u^k for a u > 0: sqrt(x + 1) in powers of 1/sqrt(x))
+            g, _ = _roots_apart(f.subs({x: 1 / t**k}), t)
+            return g.taylor(t, 0, n * k).subs({t: x**(-_expr(1) / k)})
+        return g.taylor(t, 0, n).subs({t: sign / x})
     if any(i is not None for i in infinite):
         raise NotImplementedError("taylor in several variables at infinity is not available in sagebrush yet")
     xs = [(Expression(_sym_s(v)), a) for v, a in points]

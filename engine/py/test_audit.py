@@ -241,7 +241,7 @@ assert str(limit(abs(y) + x, x=0)) == "abs(y)" and str(integrate(abs(y), x, 0, 1
 for e, a, d in [((abs(1 + I * x) - 1) / x, 0, None), (sexp(-x) * sin(I * x), oo, None), (log(-1 + I * x), 0, "-"), (sqrt(-1 + I * x), 0, "-"), (abs(x + sin(10**20 + 1)), 0, None)]:
     try:
         r = limit(e, x=a, dir=d) if d else limit(e, x=a)
-        assert str(r) in ("0", "-I*pi", "-I", "abs(sin(100000000000000000001))"), (e, r)
+        assert str(r) in ("0", "1/2*I", "-I*pi", "-I", "abs(sin(100000000000000000001))"), (e, r)
     except ValueError:
         pass
 try:
@@ -454,6 +454,32 @@ forget()
 assume(_x > 0); assert str(solve(cos(_x)**2 == 1, _x, algorithm="maxima")) == "[x == pi]"; forget()  # Sage: [x == pi]
 assert str(solve((_a * _x - 1)**2 == 0, _x, multiplicities=True)) == "([x == (1/a)], [2])"  # as Sage
 assert str(solve(sin(_x)**2 == 0, _x, algorithm="maxima", multiplicities=True)) == "([x == 0], [2])"  # Sage: ([x == 0], [2])
+# (no value at the root, so no root and no multiplicity: it was a ValueError, division by zero)
+for _f in (abs(_x - _a)/sqrt(_x - _a), abs(_x)/sqrt(_x), abs(_x - _a)/(_x - _a)):
+    assert solve(_f == 0, _x, explicit_solutions=True, multiplicities=True) == ([], []), _f
+    assert solve(_f == 0, _x, algorithm="maxima", multiplicities=True) == ([], []), _f
+# (an infinite derivative: a simple root, as in Sage; it was the same error)
+for _f, _m in ((sqrt(_x), "([x == 0], [1])"), (sqrt(_x - _a), "([x == a], [1])"), (sqrt(_x)*(_x - 1), "([x == 0, x == 1], [1, 1])")):
+    assert str(solve(_f == 0, _x, multiplicities=True)) == _m == str(solve(_f == 0, _x, explicit_solutions=True, multiplicities=True)), _f
+# (only where it is like the n-th root of x - a: Sage's 2, 3, [2, 2] and 5 for these aren't multiplicities, nor is 1)
+for _f in (_x**(QQ(2)/3), _x**(QQ(3)/4), (_x**2 - 1)**(QQ(2)/3), sqrt(_x)*_x**(QQ(1)/3)):
+    for _kw in ({}, {"explicit_solutions": True}):
+        raises(NotImplementedError, solve, _f == 0, _x, multiplicities=True, **_kw)
+for _f, _m in ((_x**(QQ(1)/3), "([x == 0], [1])"), ((_x**2 - 1)**(QQ(1)/3), "([x == -1, x == 1], [1, 1])")):
+    assert str(solve(_f == 0, _x, multiplicities=True)) == _m, _f
+# (solutions there are, and their multiplicities aren't known: never "no solutions")
+for _f in (sin(_x)/_x, sqrt(_x)*(exp(_x) - _y), sqrt(_x)*sin(_x), sqrt(_x)*(exp(_x) - 1)**2, abs(_x)):
+    assert solve(_f == 0, _x, explicit_solutions=True), _f
+    for _g in (_f == 0, [_f == 0], (_f == 0,)):
+        raises(NotImplementedError, solve, _g, _x, explicit_solutions=True, multiplicities=True)
+# (nor a part of them: x == 1 alone, without the multiples of pi)
+for _f in ((_x - 1)*sin(_x)/_x, sin(_x)/_x, (_x - 1)*sin(_x)/sqrt(_x), (exp(_x) - 1)/_x, sqrt(_x)*(_x**5 - _x + 1)):
+    for _g in (_f == 0, [_f == 0]):
+        for _kw in ({}, {"algorithm": "maxima"}):
+            raises(NotImplementedError, solve, _g, _x, explicit_solutions=True, multiplicities=True, **_kw)
+    raises(NotImplementedError, solve, _f == 0, _x, algorithm="maxima", multiplicities=True)
+# (all of them known)
+assert str(solve([(_x - 1)**2*(_x + 2)/_x == 0], _x, explicit_solutions=True, multiplicities=True)) == "([x == -2, x == 1], [1, 2])"
 assert str(solve(sexp(2 * _x) - sexp(_x) == 0, _x, algorithm="maxima")) == "[x == 0]"  # Sage: [x == 0]
 assert str(solve(sin(sexp(_x)) == QQ(1) / 2, _x, algorithm="maxima")) == "[x == log(1/6*pi)]"  # Sage: [x == log(1/6*pi)]
 assert str(solve(sin(cos(_x)) == 0, _x, algorithm="maxima")) == "[x == 1/2*pi]"  # Sage: [x == 1/2*pi]
@@ -820,7 +846,8 @@ assume(_xs, "real"); assert str(solve(abs(_xs) == 2, _xs)) == "[x == 2, x == -2]
 # with a free); a branch's unresolved equation keeps its sign condition
 # (ABS-F2: the leftover held at x = 1, no solution)
 assume(_xs, "real")
-for _f in (abs(_xs + I) == 1, abs(I*_xs) == 1, abs(sqrt(_xs)) == 1, abs(var("a")*_xs) == 1):
+assert str(solve(abs(I*_xs) == 1, _xs)) == "[x == 1, x == -1]"  # abs(I*x) is abs(x), as in Sage
+for _f in (abs(_xs + I) == 1, abs(sqrt(_xs)) == 1, abs(var("a")*_xs) == 1):
     assert str(solve(_f, _xs)) == "[0 == %s]" % (_f.lhs() - _f.rhs()), _f
 _ss = solve(abs(_xs) == _xs + exp(_xs) - exp(1) - 2, _xs)
 assert str(_ss[-1]) == "0 == -2*x + e - e^x + 2 if x < 0", _ss
@@ -828,8 +855,13 @@ assert str(solve(abs(_xs**2 - 2) == _xs, _xs)) == "[x == 2, x == 1]"
 forget()
 # an inequality mentioning x makes x real only through a side c*x + d
 # (assume(x*x < 0) left [] for abs(x) == 1, with x = I a solution: ABS-F1)
-for _a in (_xs*_xs < 0, I*_xs > 0, (_xs - 1)**2 < 0):
-    assume(_a); assert str(solve(abs(_xs) == 1, _xs)) == "[0 == abs(x) - 1]", _a; forget()
+assume(I*_xs > 0); assert str(solve(abs(_xs) == 1, _xs)) == "[0 == abs(x) - 1]"; forget()
+for _a in (_xs*_xs < 0, (_xs - 1)**2 < 0):  # (refused, as in Sage: no real number has a negative square)
+    try:
+        assume(_a)
+        raise AssertionError(_a)
+    except ValueError as _e:
+        assert "inconsistent" in str(_e)
 assume(-_xs >= 1); assert str(solve(abs(_xs) == 1, _xs)) == "[x == -1]"; forget()
 # ... with c proved nonzero (log(2) + log(3) - log(6) is 0)
 assume((log(2) + log(3) - log(6))*_xs > -1); assert str(solve(abs(_xs) == 1, _xs)) == "[0 == abs(x) - 1]"; forget()
@@ -1287,3 +1319,23 @@ for _k in (_RR(2)**-2097152, _RF(80)(2)**-2097152):
     assert type(_r) is bool and _r is True, (_k, _r, type(_r))
 del RealNumber
 print("binomial of a bool, the result's type by k's: ok")
+
+# a substitution that makes many calls reads through its result a few times, not once for each call
+import _sage_identities as _ids
+_n = var("n")
+_f, _braces, _reads = sum(k*sin(k*_n) for k in range(1, 61)), _ids._BRACES, []
+
+
+class _Counted:
+    def finditer(self, *args):
+        _reads.append(len(args[0]))
+        return _braces.finditer(*args)
+
+
+_ids._BRACES = _Counted()
+try:
+    _r = _f.subs({_n: _x + pi})
+finally:
+    _ids._BRACES = _braces
+assert 0 < len(_reads) <= 20, len(_reads)
+print("a substitution that makes many calls: ok")

@@ -48,6 +48,11 @@
   "class": "none",
   "owner": "Sage kernel"
  },
+ "lib/_sage_parts.py :: constant_part :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a handler of a refusal: a part that nothing tells from 0 is the double 0.0, as before; refuses nothing"
+ },
  "lib/_sage_parts.py :: constant_part :: raise NotImplementedError(\"a part of a constant with so large an angle is not available in sagebrush yet\") from None #0": {
   "class": "coverage",
   "owner": "sage",

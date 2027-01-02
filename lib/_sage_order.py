@@ -87,6 +87,9 @@ def expression_order(x, y, symbol, left):
         if (x._s in ("c+", "c-") and not getattr(x, "_sr_infinity", False)
                 and (isinstance(y, (int, model._Fraction)) or model._is_real(y) and model._finite(y))):
             return compare(1 if x._s == "c+" else -1, 0)
+        if x._s in ("c+", "c-") and not getattr(x, "_sr_infinity", False) and model._is_real(y):
+            # (RR(oo) == oo is True, and NaN is on neither side)
+            return compare(float("inf") if x._s == "c+" else float("-inf"), float(y))
         if x._s in ("c+", "c-") and not getattr(x, "_sr_infinity", False) and model._is_a(y, model._INTERVAL):
             # (an interval with an infinite end is that infinity, the upper end first)
             inf = float("inf")

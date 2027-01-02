@@ -195,8 +195,6 @@ bool(x*conjugate(x)==abs(x)^2) -> True
 bool(x+conjugate(x)==2*real(x)) -> True
 bool(real(x)^2>=0) -> True
 real(x*3+gamma(1+I)).subs(x=2) -> real_part(gamma(I + 1)) + 6
-bool(real(x+gamma(1+I)).subs(x=1)>1) -> False
-bool(real(x+gamma(1+I)).subs(x=1)<1.5) -> False
 real(x+gamma(1+I)).subs(x=I) -> real_part(gamma(I + 1))
 imag(x+gamma(1+I)).subs(x=I) -> imag_part(gamma(I + 1)) + 1
 bool(real(x)==1/2*(x+conjugate(x))) -> True

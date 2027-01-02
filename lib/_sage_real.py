@@ -1616,7 +1616,9 @@ def _to_real(R, x, base=10):
         if "F9:integrate4{" in s and not x._names():
             # (an integral is a double: no guard bits are to be had)
             return _to_real(R, x.n(prec))
-        v = evaluate(x, prec + 20)
+        v = _proved(x, prec)
+        if v is None:
+            v = evaluate(x, prec + 20)
         if isinstance(v, ComplexNumberMP):
             if not v._im.is_zero():
                 raise TypeError("unable to convert %r to a real number" % (x,))
@@ -4409,10 +4411,13 @@ def _gamma(q, prec):
         shift += 1
     # log Gamma(x) = (x - 1/2) log x - x + log(2 pi)/2 + sum B_2k / (2k (2k-1) x^(2k-1))
     lg = (x - R(_F(1, 2))) * x.log() - x + (2 * R.pi()).log() / 2
-    B = _bernoulli_list(2 * N + 2)
+    # (about prec/10 terms count for an x of 0.35*prec; the list of all N took 11 times as long)
+    B = _bernoulli_list(2 * min(N, prec // 8 + 10))
     xp = x
     x2 = x * x
     for k in range(1, N):
+        if 2 * k >= len(B):
+            B = _bernoulli_list(2 * min(N, 2 * k))
         t = R(B[2 * k]) / (R(2 * k * (2 * k - 1)) * xp)
         lg = lg + t
         xp = xp * x2
@@ -6072,6 +6077,13 @@ def _embedded_value(x):
     return _sage_nf._more()._algebraic(x)
 
 
+def _proved(x, prec):
+    """The value of x to prec bits, proved, where gamma and zeta are the only functions without an enclosure, else None."""
+    if ":gamma1{" in x._s or ":zeta1{" in x._s:
+        from _sage_expr_const import proved
+        return proved(x, prec)
+
+
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
 
@@ -6104,11 +6116,19 @@ def N(x, prec=None, digits=None):
     if s is not None:
         if "F9:integrate4{" in s:
             return x.n(prec)
-        v = _certified_n(x, prec)
-        if v is not None:
-            return v
+        refusal = None
+        try:
+            v = _certified_n(x, prec)
+            if v is not None:
+                return v
+        except NotImplementedError as e:
+            refusal = e   # (zeta(AA(2).sqrt()))
+        v = _proved(x, prec)
+        if v is None:
+            if refusal is not None:
+                raise refusal
+            v = evaluate(x if prec > 53 else x._base_conjugates(), prec + 20)
         # (past 53 bits a conjugate is one of the value at that precision: its parts as doubles gave 16 right digits)
-        v = evaluate(x if prec > 53 else x._base_conjugates(), prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)
@@ -6539,6 +6559,10 @@ class RealIntervalField_:
                 raise too_large
             if x.variables() or _not_real(x):
                 raise TypeError("unable to simplify to a real interval approximation")
+            if s.startswith(("F9:real_part", "F9:imag_part", "F4:zeta")):
+                from _sage_expr_const import part
+                v, err = part(x)
+                return self._mk(v - err, v + err)
             raise NotImplementedError("no certified enclosure of %r" % (x,))
         q = _F(x)
         return self._mk(q, q)

@@ -417,6 +417,54 @@ def _held(name, args):
     return _combine("fun", name, *[_function_argument(t) for t in args])
 
 
+def _function_value(e, prec, digits):
+    """n() of an expression with arcsec or arccsc, by arccos and arcsin; at 53 bits also one with a function that has no
+    enclosure (erf(r)), from its algebraic numbers in 73 bits, or in 53 where one isn't real or for erf.  None where n()
+    has its own way."""
+    if ":arcsec1{" in e._s or ":arccsc1{" in e._s:
+        from _sage_identities import secants_out
+        return secants_out(e).n(prec, digits)
+    from _sage_real import N, _asked_prec
+    if not _re.search(r"F\d+:(?:erf|zeta|gamma|arc)", e._s) or _asked_prec(prec, digits) not in (None, 53):
+        return None
+    try:
+        return N(e, 53)
+    except NotImplementedError:
+        pass
+    todo = [e]
+    while todo:
+        t = todo.pop()
+        if hasattr(t._s, "atoms"):
+            args = [Expression(u) for u in t._op()[1:]]
+            if t._op()[0] == "add":
+                vs = [complex(a.n()) for a in args]
+                if 4 * abs(sum(vs)) < max(map(abs, vs)):
+                    # (the terms cancel: arccot(AA(3).sqrt()) - pi/6)
+                    return None
+            todo += args
+    real = ":erf1{" not in e._s and all(a._is_real() for a in e._s.atoms.values())
+    rules = [v for t, a in e._s.atoms.items() for v in (t, SR(a.n(73 if real else 53))._s)]
+    try:
+        return Expression(_engine("subs", str(e._s), *rules)[0]).n(53)
+    except NotImplementedError:
+        return None
+
+
+def _released(e):
+    """e with the calls that hold=True left evaluated, an inner one before the one around it."""
+    from _sage_expr import _functions
+    tag, *args = e._op()
+    if not args or "F" not in e._s and "{ce}" not in e._s:
+        return e
+    done = [_released(Expression(t)) for t in args]
+    if tag.startswith("fun:") and tag[4:] in _functions:
+        return SR(_functions[tag[4:]](*done))
+    if tag == "fun:factorial" or tag == "pow" and args[0] == "ce":
+        return Expression(_combine(*tag.split(":"), *[t._s for t in done]))
+    rules = [v for t, u in zip(args, done) if t != u._s for v in (t, u._s)]
+    return Expression(_reduce_atoms(_combine("subs", e._s, *rules))) if rules else e
+
+
 def _algebraic_call(op, args):
     if op in ("degree", "coefficients", "coefficient", "expand", "diff"):
         args = (_rational_powers(args[0]), *args[1:])
