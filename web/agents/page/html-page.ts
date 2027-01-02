@@ -14,7 +14,7 @@ export const LEFT_OUT = "Some files weren't loaded.";
 export const BLANK = "This page needs its scripts.";
 const CANNOT = "It couldn't be shown as a page here. This is its source.";
 /** …of one that was stopped as the person went to write elsewhere (below) */
-export const ELSEWHERE = "Its scripts were stopped as you went to type elsewhere.";
+export const ELSEWHERE = "Stopped as you went to type elsewhere.", /** …and the keyboard had been in it */ GONE = "What you typed in the page is gone.";
 export const BESIDE = "Its scripts can't run while a whiteboard, a LaTeX file or the terminal of Linux is open beside it.";
 export const STILL = "Its scripts may still be running. Close the browser to end them.";
 /** …of one with scripts, in a browser where they don't run (below) */
@@ -41,7 +41,7 @@ function security(can: boolean, apart: boolean, here: boolean) {
     el("h3", "", "What it could do once you run its scripts"),
     list("Send out what's in this file, what you type into the page, and your internet address. We block the usual ways, but not every way a browser has."),
     el("p", "", "Any page can look like something else, such as a sign-in page. Don't type a password into it."),
-    el("p", "", can ? `Scripts stay off until you press ${RUN}. They stop when you press ${STOP}, when you go to type elsewhere, when the file changes, or when you close it. ${apart ? "If one keeps running, close the browser." : "One that never ends can make Sagebrush stop answering, also in its other tabs. Closing those tabs or the browser ends it. What you've typed in this tab and not sent is stored before they start."}` : here ? "Scripts don't run here." : NOT_IN_THIS),
+    el("p", "", can ? `Scripts stay off until you press ${RUN}. They stop when you press ${STOP}, when you go to type elsewhere, when the file changes, or when you close it, and what you typed in the page is gone then. ${apart ? "If one keeps running, close the browser." : "One that never ends can make Sagebrush stop answering, also in its other tabs. Closing those tabs or the browser ends it. What you've typed in this tab and not sent is stored before they start."}` : here ? "Scripts don't run here." : NOT_IN_THIS),
     el("p", "", "Downloading the file and opening it in your browser isn't safer. There its scripts normally run right away and can use the internet."), foot);
   dlg.append(box);
   document.body.append(dlg);
@@ -114,10 +114,10 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   // stop as they go to write elsewhere, before the first letter. Another frame of ours (a plot, a whiteboard) tells nothing of a
   // press in it: while they run it gets none, this page does, and they stop.
   const focused = () => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a as HTMLElement | null; };
-  const writes = (e: HTMLElement | null) => !!e && e !== frame && (e.isContentEditable || /^(INPUT|TEXTAREA|IFRAME)$/.test(e.tagName));
+  const writes = (e: HTMLElement | null) => !!e && e !== frame && (e.isContentEditable || /^(TEXTAREA|IFRAME)$/.test(e.tagName) || (e instanceof HTMLInputElement && !/^(checkbox|radio|button|submit|reset|image|file|range|color)$/.test(e.type)));
   const WRITTEN = '.board-frame, .tex-frame, iframe[title="Linux in this tab"]';
   // (written in a frame of its own: no scripts beside it at all)
-  let pressed: { x: number; y: number } | null = null;
+  let pressed: { x: number; y: number } | null = null, inIt = false;
   const others = () => [...document.getElementsByTagName("iframe")].filter((f) => f !== frame);
   const shut = new Set<HTMLIFrameElement>();
   const close = () => { for (const f of others()) if (!f.inert) { f.inert = true; shut.add(f); } };
@@ -125,7 +125,7 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
   /** its scripts stop, for what is said; what the person writes in keeps the keyboard */
   const halt = (why: string, give = true) => {
     let back = give ? was : null;
-    runs = false; note = why;
+    runs = false; note = inIt ? `${why} ${GONE}` : why;
     // (not taken away with the keyboard in it: the browser would give that to this page a moment later, whatever they pressed by then)
     if (document.activeElement === frame) { frame!.blur(); window.focus(); }
     draw(5_000, STILL);
@@ -153,6 +153,7 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
     if (open().length) return halt(ELSEWHERE, false);
     const a = focused();
     if (writes(a)) { was = a; return halt(ELSEWHERE); }
+    if (a === frame) inIt = true;
     close();
   };
   const pointed = (e: PointerEvent) => {
@@ -188,7 +189,7 @@ export function htmlPage(o: { asks: boolean; source: () => HTMLElement }) {
     if (open().length) { note = BESIDE; return say(); }
     window.dispatchEvent(new Event(KEEP_TYPED));
     if (writes(focused())) focused()!.blur();
-    runs = true; note = "";
+    runs = true; inIt = false; note = "";
     draw();
     // (between two other frames no event tells of it)
     looks = window.setInterval(covering, 25);
