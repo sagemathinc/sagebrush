@@ -16,7 +16,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check as checkEngine } from "./engine-cache.mjs";
 
@@ -88,19 +88,74 @@ export function nearestBase() {
   return best.ref;
 }
 
+// The tests of engine/py that load the package's files by path, so python3 runs them without the built package.
+const NO_PACKAGE = new Set(["engine/py/test_chat.py", "engine/py/test_latex_comments.py", "engine/py/test_workspace_tools.py"]);
+// One that uses the package when there is one, and the source tree when there is none.
+const OPTIONAL_PACKAGE = new Set(["engine/py/test_sage_plot.py"]);
+
+// How a touched engine/py/test_*.py runs: with python3, as CI's engine-cpython job runs it (its line's arguments
+// too), which needs the package with its compiled engine; and with the CLI where a workflow or the test's own text
+// says so.  (The CLI has no sagebrush.sage: test_audit.py was red there on every branch that touched it.)
+export function enginePyTests(f, text, lines) {
+  const out = [];
+  const cli = `node dist/src/cli.js ${f}`;
+  if ((lines.has(cli) || text.includes(cli)) && !STEPS.some((s) => s.run === cli)) out.push({ tier: "build", name: `touched: ${f} (CLI)`, run: cli });
+  const line = [...lines].find((l) => l === `python3 ${f}` || l.startsWith(`python3 ${f} `));
+  out.push({ tier: "build", name: `touched: ${f} (python3)`, run: line ?? `python3 ${f}`, needs: "python3", package: OPTIONAL_PACKAGE.has(f) ? "optional" : !NO_PACKAGE.has(f), inCI: !!line });
+  return out;
+}
+
+const NO_SAGEBRUSH = "python3 has no sagebrush package";
+
+// Why python3 can't run the tests of this tree's package, or null: the sagebrush it would import must have a compiled
+// engine and exactly this tree's Python files.  Nothing of it is imported here: a package that is this tree's and
+// breaks on import is for the test to fail on, never a reason to skip it.  So is a look that fails itself.  (What
+// Rust source the engine was built from isn't known here.)
+export function packageMissing(root = ROOT, env = process.env) {
+  const program = `
+import importlib.machinery as m, importlib.util, pathlib, sys
+def no(why):
+    print(why)
+    sys.exit(3)
+spec = importlib.util.find_spec("sagebrush")
+if spec is None or not spec.submodule_search_locations:
+    no("${NO_SAGEBRUSH}")
+here, there = pathlib.Path(sys.argv[1]), pathlib.Path(list(spec.submodule_search_locations)[0])
+ours, theirs = ({f.relative_to(d).as_posix(): f for f in d.rglob("*.py")} for d in (here, there))
+for f in sorted({*ours, *theirs}):
+    if f not in ours or f not in theirs or ours[f].read_bytes() != theirs[f].read_bytes():
+        no("python3's sagebrush package is not this tree's: %s differs" % f)
+if not any((there / ("_native" + x)).is_file() for x in m.EXTENSION_SUFFIXES):
+    no("python3's sagebrush package has no compiled engine")
+`;
+  const r = spawnSync("python3", ["-c", program, join(root, "engine/py/python/sagebrush")], { cwd: root, env, encoding: "utf8" });
+  return r.status === 3 ? r.stdout.trim() : null;
+}
+
+// Where a python3 step of the package's tests runs: { env } with the package python3 has, or with the source tree's
+// when an engine was built in place there; else { why } it doesn't run.
+export function packageFor(s, root = ROOT, env = process.env) {
+  if (!s.package) return { env };
+  const why = packageMissing(root, env);
+  if (!why) return { env };
+  const inPlace = { ...env, PYTHONPATH: [join(root, "engine/py/python"), env.PYTHONPATH].filter(Boolean).join(delimiter) };
+  if (!packageMissing(root, inPlace)) return { env: inPlace };
+  return s.package === "optional" && why === NO_SAGEBRUSH ? { env } : { why };
+}
+
 // The test files the branch (and the working tree) touches, as the commands CI's suites run them with.
 export function touchedTests(base) {
   const files = new Set([
     ...git(["diff", "--name-only", "--diff-filter=AM", `${base}...HEAD`]).split("\n"),
     ...git(["diff", "--name-only", "--diff-filter=AM", "HEAD"]).split("\n"),
   ]);
-  const out = [];
+  const out = [], lines = workflowLines();
   for (const f of [...files].filter(Boolean).sort()) {
     let m;
     if ((m = /^test\/([^/]+)\.test\.ts$/.exec(f)) && !STEPS.some((s) => s.suite === f))
       out.push({ tier: "build", name: `touched: ${f}`, run: `node --test --test-timeout=300000 dist/test/${m[1]}.test.js` });
     else if (/^scripts\/test-[^/]+\.mjs$/.test(f)) out.push({ tier: "quick", name: `touched: ${f}`, run: `node ${f}` });
-    else if (/^engine\/py\/test_[^/]+\.py$/.test(f)) out.push({ tier: "build", name: `touched: ${f}`, run: `node dist/src/cli.js ${f}` });
+    else if (/^engine\/py\/test_[^/]+\.py$/.test(f)) out.push(...enginePyTests(f, readFileSync(join(ROOT, f), "utf8"), lines));
   }
   return out;
 }
@@ -145,10 +200,17 @@ function main(argv) {
       console.log(`SKIP         ${s.name} (${s.needs} not found: CI runs it)`);
       return;
     }
+    const at = packageFor(s, ROOT, env);
+    if (at.why) {
+      const why = `not run here: ${at.why}${s.inCI ? "; CI runs it" : "; no workflow has a python3 line for it"}`;
+      results.push({ s, status: "SKIP", why });
+      console.log(`SKIP         ${s.name} (${why})`);
+      return;
+    }
     const log = join(logs, `${results.length}.log`);
     const left = s.leaves && !existsSync(join(ROOT, s.leaves)) ? join(ROOT, s.leaves) : null;
     const t0 = Date.now();
-    const r = spawnSync("bash", ["-o", "pipefail", "-c", `(${s.run}) > '${log}' 2>&1`], { cwd: ROOT, env, stdio: "inherit" });
+    const r = spawnSync("bash", ["-o", "pipefail", "-c", `(${s.run}) > '${log}' 2>&1`], { cwd: ROOT, env: at.env, stdio: "inherit" });
     if (left) rmSync(left, { force: true }); // (CI's command writes it; a checkout here shouldn't keep it)
     const secs = ((Date.now() - t0) / 1000).toFixed(1);
     const status = r.status === 0 ? "ok" : "FAIL";
