@@ -1546,6 +1546,184 @@ for (const [what, there] of [["the same there", "abc\n\nd\n"], ["a line more the
   ok((await until(() => e.state().kind === "conflict", 5000)) && e.text() === MINE && M.now("/h.txt") === "[theirs\n\nb\n\nc]", "…and the same words changed by both, once it's whole: asked, as ever", e.state());
   e.dispose();
 }
+// a slow line: a write is waited for as long as its bytes may take (`takes`); one that never answered is looked for before
+// anything is sent again, and what failed so is tried again by itself
+{
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; L.takes = () => -29_900; const { d } = open(L, "/w.txt"); await d.ready();
+  const write = L.writeIfUnchanged; let land;
+  L.writeIfUnchanged = (...x) => new Promise((ok) => { land = async () => ok(await write(...x)); });
+  d.edit("ab"); await d.save();
+  ok(d.state().kind === "failed" && /no answer/.test(d.state().why), "a write is given what the place says its bytes may take, beside its own time", d.state());
+  await land(); L.takes = () => 0;
+  let sent = 0; L.writeIfUnchanged = (...x) => { sent++; return write(...x); };
+  await d.retry();
+  ok((await until(() => d.state().kind === "clean")) && L.now("/w.txt") === "ab" && sent === 0, "one that landed after that isn't sent a second time", { st: d.state(), sent });
+  L.writeIfUnchanged = async () => { throw Object.assign(new Error("the line is gone"), { code: "offline" }); };
+  d.edit("abc"); await d.save(); const said = d.state().kind;
+  L.writeIfUnchanged = write;
+  ok(said === "failed" && (await until(() => d.state().kind === "clean", 8000)) && L.now("/w.txt") === "abc", "a save without an answer is tried again by itself", { said, st: d.state() });
+  // (…and somebody else's change meanwhile: asked, never written over)
+  L.writeIfUnchanged = async () => { throw Object.assign(new Error("the line is gone"), { code: "offline" }); };
+  d.edit("abcx"); await d.save(); await L.theirs("/w.txt", "theirs");
+  L.writeIfUnchanged = write;
+  await d.retry();
+  ok(d.state().kind === "conflict" && L.now("/w.txt") === "theirs" && d.text() === "abcx", "after a save without an answer, a file somebody else changed meanwhile: asked, nothing written over it", { st: d.state(), file: L.now("/w.txt") });
+  await d.keepMine();
+  L.writeIfUnchanged = async () => { sent++; throw Object.assign(new Error("not allowed"), { code: "denied" }); };
+  sent = 0; d.edit("abcd"); await d.save(); await sleep(5500);
+  ok(d.state().kind === "failed" && sent === 1, "one that was refused isn't", { st: d.state(), sent });
+  d.dispose();
+}
+{
+  // (typed on while it's on its way, and closed: the newest text goes after it, once, and no copy is made)
+  const L = stand({ "/w.txt": "a" }); L.takes = () => 4000; const { d } = open(L, "/w.txt"); await d.ready();
+  L.writeDelay = 700; d.edit("ab"); void d.save(); await sleep(50); d.edit("abc"); void d.save(); d.edit("abcd");
+  const kept = await d.close(300);
+  ok(kept === null && L.now("/w.txt") === "abcd" && L.writes.join() === "ab,abcd" && !L.creates.length, "closed while a slow save is on its way: waited for, then the newest text, and no copy", { kept, writes: L.writes, creates: L.creates });
+}
+{
+  // (one that landed unheard, then typed on: the text since goes over it once, also where that is refused)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const write = L.writeIfUnchanged, off = () => Object.assign(new Error("the line is gone"), { code: "offline" });
+  L.writeIfUnchanged = async (...x) => { await write(...x); throw off(); };
+  d.edit("ab"); await d.save(); d.edit("abc");
+  let sent = 0; L.writeIfUnchanged = async () => { sent++; throw Object.assign(new Error("not allowed"), { code: "denied" }); };
+  await d.save(); await sleep(100);
+  ok(sent === 1 && d.state().kind === "failed" && L.now("/w.txt") === "ab" && d.text() === "abc", "typed on after a save that landed unheard: the text since is sent once, and once only where it's refused", { sent, st: d.state() });
+  d.dispose();
+}
+{
+  // (…and the file couldn't be read as it was looked for: again by itself)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const write = L.writeIfUnchanged, off = () => Object.assign(new Error("the line is gone"), { code: "offline" });
+  L.writeIfUnchanged = async (...x) => { await write(...x); throw off(); };
+  d.edit("abc"); await d.save(); d.edit("abcd");
+  L.writeIfUnchanged = write;
+  const read = L.read; let no = 1; L.read = async (...x) => { if (no) { no = 0; throw off(); } return read(...x); };
+  await d.save(); const said = d.state().kind;
+  ok(said === "away" && (await until(() => d.state().kind === "clean", 14_000)) && L.now("/w.txt") === "abcd", "a file not to be read just as it was looked for after such a save: asked again by itself, and saved", { said, st: d.state(), file: L.now("/w.txt") });
+  d.dispose();
+}
+{
+  // (…and one that may not be read isn't asked again)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const write = L.writeIfUnchanged;
+  L.writeIfUnchanged = async (...x) => { await write(...x); throw Object.assign(new Error("the line is gone"), { code: "offline" }); };
+  d.edit("abc"); await d.save(); d.edit("abcd");
+  let sent = 0, reads = 0; L.writeIfUnchanged = (...x) => { sent++; return write(...x); };
+  L.read = async () => { reads++; throw Object.assign(new Error("not allowed"), { code: "denied" }); };
+  await d.save(); const first = reads; await sleep(11_000);
+  ok(d.state().kind === "away" && first > 0 && reads === first && sent === 0 && d.text() === "abcd", "a file that may not be read as it was looked for after such a save: not asked again by itself, the text stays", { st: d.state(), first, reads, sent });
+  d.dispose();
+}
+{
+  // (…also where it's read because a change was told; Retry reads it)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const write = L.writeIfUnchanged, read = L.read;
+  L.writeIfUnchanged = async (...x) => { await write(...x); throw Object.assign(new Error("the line is gone"), { code: "offline" }); };
+  d.edit("abc"); await d.save(); d.edit("abcd"); L.writeIfUnchanged = write;
+  let reads = 0; L.read = async () => { reads++; throw Object.assign(new Error("not allowed"), { code: "denied" }); };
+  L.quiet = false; L.poke(); await until(() => d.state().kind === "away"); L.quiet = true;
+  const first = reads; await sleep(5500); const st = d.state(), then = reads, there = L.now("/w.txt");
+  L.read = read; await d.retry();
+  ok(st.kind === "away" && first === 1 && then === 1 && there === "abc" && (await until(() => d.state().kind === "clean")) && L.now("/w.txt") === "abcd", "a read refused after a save that got no answer, as a change was told: no further read by itself, and Retry saves it", { st, first, then, there, now: d.state(), file: L.now("/w.txt") });
+  d.dispose();
+}
+{
+  // (a large one: how much of it has left this browser)
+  const L = stand({ "/w.txt": "a" }); let left = 0; L.left = () => left; const said = []; const o = open(L, "/w.txt"), { d } = o; await d.ready();
+  d.ev.moves = () => said.push(d.saving());
+  L.writeDelay = 1800; left = 2_000_000; d.edit("x".repeat(3_000_000)); const p = d.save();
+  const first = d.saving(); await sleep(700); left = 500_000; await sleep(500); left = 0; await p;
+  ok(first === "Saving…" && said[0] === "Saving, 1.0 of 3.0 MB" && said.includes("Saving, 2.5 of 3.0 MB") && said.at(-1) === "Saving…" && d.saving() === "Saving…" && d.state().kind === "clean", "a large save says how far it is, and Saving… once all of it has left", { first, said });
+  // (two at once: what is left is of both, so no number is said while they overlap, and none is less than one said before)
+  said.length = 0; await L.theirs("/v.txt", "b"); const o2 = open(L, "/v.txt"); await o2.d.ready();
+  left = 1_000_000; d.edit("y".repeat(3_000_000)); const p1 = d.save(); await sleep(600); const one = said.at(-1);
+  L.writeDelay = 700; left = 4_000_000; o2.d.edit("z".repeat(3_000_000)); const p2 = o2.d.save(); await sleep(50); const both = [d.saving(), o2.d.saving()];
+  await p2; const less = d.saving(); left = 500_000; const more = d.saving(); left = 0; await p1;
+  ok(one === "Saving, 2.0 of 3.0 MB" && both.join() === "Saving…,Saving…" && less === "Saving…" && more === "Saving, 2.5 of 3.0 MB" && d.state().kind === "clean" && o2.d.state().kind === "clean", "two large saves at once: Saving… with no number while they overlap, and never a smaller one after it", { one, both, less, more });
+  o2.d.dispose(); L.writeDelay = 0;
+  said.length = 0; left = 1000; d.edit("small"); await d.save();
+  ok(!said.length, "…a small one doesn't", said);
+  d.dispose();
+}
+
+{
+  // (one that goes in pieces: waited for while they arrive, however long; given up, no more of it is sent)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const write = L.writeIfUnchanged; let way, land;
+  L.writeIfUnchanged = (p, b, sha, by, file, w) => { way = w; return new Promise((ok, no) => { land = async () => ok(await write(p, b, sha)); w.signal.addEventListener("abort", () => no(new Error("it took too long"))); }); };
+  // (its own time is over after 0.3 s; that of a piece, after 30 s)
+  L.takes = () => -29_700;
+  d.edit("ab"); const p = d.save(); await until(() => way); way.moved(); await sleep(700);
+  const st = d.state().kind; await land(); await p;
+  ok(st === "saving" && !way.signal.aborted && d.state().kind === "clean" && L.now("/w.txt") === "ab", "a save whose pieces still arrive isn't given up", { st, now: d.state() });
+  way = null; d.movedAt = 0;
+  d.edit("abc"); await d.save();
+  ok(d.state().kind === "failed" && way.signal.aborted, "one that has stopped moving is, and no more of it is sent", d.state());
+  L.takes = () => 0; L.writeIfUnchanged = write; await d.retry(); await until(() => d.state().kind === "clean");
+  // (closed: as long as it moves it's waited for; else it's stopped before a copy is made)
+  way = null; L.writeIfUnchanged = (p, b, sha, by, file, w) => { way = w; return new Promise((ok, no) => { land = async () => ok(await write(p, b, sha)); w.signal.addEventListener("abort", () => no(new Error("it took too long"))); }); };
+  d.edit("abcd"); void d.save(); await until(() => way); way.moved();
+  let over = false; const c = d.close(200).then((x) => { over = true; return x; }); await sleep(600); const early = over; await land();
+  ok(!early && (await c) === null && L.now("/w.txt") === "abcd" && !L.creates.length, "closed while its pieces arrive: waited for, and no copy", { early, creates: L.creates });
+  const M = stand({ "/w.txt": "a" }); M.quiet = true; const { d: e } = open(M, "/w.txt"); await e.ready();
+  let w2 = null, atCopy = null; const create = M.create;
+  M.writeIfUnchanged = (p, b, sha, by, file, w) => { w2 = w; return new Promise(() => {}); };
+  M.create = (...x) => { atCopy = w2.signal.aborted; return create(...x); };
+  e.edit("ab"); void e.save(); await until(() => w2);
+  const kept = await e.close(200);
+  ok(kept === null && atCopy === true && M.now("/w (copy).txt") === "ab", "closed while nothing of it moves: no more of it is sent, then a copy", { kept, atCopy, creates: M.creates });
+}
+
+{
+  // (two large ones at once, in pieces: each says how much of its own has arrived)
+  const L = stand({ "/w.txt": "a", "/v.txt": "a" }); L.left = () => 9e6; const ways = new Map(), write = L.writeIfUnchanged;
+  L.writeIfUnchanged = (p, b, sha, by, file, w) => new Promise((ok) => ways.set(p, { w, land: async () => ok(await write(p, b, sha)) }));
+  const docs = []; for (const p of ["/w.txt", "/v.txt"]) { const { d } = open(L, p); await d.ready(); d.ev.moves = () => {}; d.edit("x".repeat(3_000_000)); docs.push([d, d.save()]); }
+  await until(() => ways.size === 2); await sleep(700);
+  const [a, b] = docs.map((x) => x[0]), w = ways.get("/w.txt").w, says = () => [a.saving(), b.saving()].join(" | ");
+  const said = [says()]; w.moved(1_000_000); ways.get("/v.txt").w.moved(); said.push(says()); ways.get("/v.txt").w.moved(500_000); w.moved(2_500_000); said.push(says()); w.moved(3_000_000); said.push(says());
+  for (const x of ways.values()) await x.land(); for (const [, p] of docs) await p;
+  ok(said.join("; ") === "Saving… | Saving…; Saving, 1.0 of 3.0 MB | Saving…; Saving, 2.5 of 3.0 MB | Saving, 0.5 of 3.0 MB; Saving… | Saving, 0.5 of 3.0 MB", "two large saves in pieces at once: each says how much of it has arrived", said);
+  a.dispose(); b.dispose();
+}
+
+{
+  // (closed, and what's typed goes into a copy that takes long: nothing goes into the file any more, by a retry or a save in line)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const create = L.create, off = () => Object.assign(new Error("the save took too long"), { code: "offline" }); let tries = 0;
+  L.writeIfUnchanged = (p, b, sha, by, file, w) => { tries++; return new Promise((ok, no) => { if (w.signal.aborted) no(off()); w.signal.addEventListener("abort", () => no(off())); }); };
+  L.create = async (...x) => { await sleep(1000); return create(...x); };
+  d.wait = 200; d.edit("ab"); void d.save(); await until(() => tries === 1);
+  const closed = d.close(200); await sleep(500); void d.save(); const kept = await closed; await sleep(700);
+  ok(kept === null && tries === 1 && L.now("/w.txt") === "a" && L.now("/w (copy).txt") === "ab", "closed into a copy: the file isn't written after that", { kept, tries, file: L.now("/w.txt"), creates: L.creates });
+}
+{
+  // (the copy can't be made either: still open, and tried again by itself)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const write = L.writeIfUnchanged, create = L.create, off = () => Object.assign(new Error("the save took too long"), { code: "offline" }); let tries = 0;
+  L.writeIfUnchanged = (p, b, sha, by, file, w) => { tries++; return new Promise((ok, no) => w.signal.addEventListener("abort", () => no(off()))); };
+  L.create = async () => { await sleep(500); throw off(); };
+  d.wait = 200; d.edit("ab"); void d.save(); await until(() => tries === 1);
+  const kept = await d.close(200), during = tries; L.writeIfUnchanged = write; L.create = create;
+  ok(kept?.text === "ab" && during === 1 && (await until(() => d.state().kind === "clean", 3000)) && L.now("/w.txt") === "ab", "no copy could be made: the text is handed back, and the save tried again", { kept, during, st: d.state() });
+  d.dispose();
+}
+for (const how of ["Save as new", "a close"]) for (const moves of [true, false]) {
+  // (the file is gone; what is typed goes into a new one, in pieces: as long as they arrive it's waited for; else no more is sent)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const create = L.create; let way = null, aborted = 0;
+  L.create = (p, b, by, w) => { way = w; return new Promise((ok, no) => { const t = setTimeout(() => ok(create(p, b)), 900); w.signal.addEventListener("abort", () => { aborted++; clearTimeout(t); no(Object.assign(new Error("the save took too long"), { code: "offline" })); }); }); };
+  d.edit("ab"); await L.theirs("/w.txt", null); await d.changedElsewhere(); await until(() => d.state().kind === "conflict");
+  L.takes = () => (how === "a close" ? -9_700 : -29_700);
+  const done = how === "a close" ? d.close(100) : d.saveAsNew(); await until(() => way); if (moves) way.moved(1);
+  const kept = await done; await sleep(moves ? 0 : 900);
+  const at = how === "a close" ? "/w (copy).txt" : "/w.txt";
+  if (moves) ok(!aborted && L.now(at) === "ab" && !d.failedChoice && (how === "a close" ? kept === null : d.state().kind === "clean"), `${how}, in pieces that arrive: made, however long it takes`, { kept, st: d.state(), why: d.failedChoice, creates: L.creates });
+  else ok(aborted === 1 && !L.creates.length && (how === "a close" ? kept?.text === "ab" : d.state().kind === "conflict" && !!d.failedChoice), `${how} that stops moving: said, and nothing is made after that`, { kept, st: d.state(), aborted, creates: L.creates });
+  d.dispose();
+}
 
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);
 process.exit(fails ? 1 : 0);

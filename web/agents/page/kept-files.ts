@@ -351,6 +351,13 @@ export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Ke
   }
   return null;
 }
+/** Once the page that has text of file `k` is over, or that text is done with: a tab may be closed for seconds before the
+ *  browser says so. False: not till `stop`. */
+export async function leftFree(k: string, view: "text" | "notebook", stop: AbortSignal): Promise<boolean> {
+  const [place, path] = fileOf(k), its = usable().filter((r) => r.place === place && r.path === path && !isMine(r) && (r.row.as ?? "text") === view);
+  if (!locks || !its.length) return false;
+  return Promise.any(its.map((r) => locks.request(LOCK + tag(r.id, r.key), { signal: stop }, () => true))).catch(() => false);
+}
 /** Whether an earlier page of this tab left a copy of file `k`'s text in the tab, for a view that keeps none there itself… */
 export const inTab = (k: string, view: "text" | "notebook" = "text"): boolean => tabCopy(k, view) !== null;
 /** …and that text: this page's from here on (once `settling` is over, it's the last one). The copy stays till it's kept

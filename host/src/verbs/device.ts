@@ -22,6 +22,7 @@
 //       {reason: "unanswered"}. Then
 //       device.answered comes to it, and to the others. `ends`: till when it asks (ms), or `over`: why it doesn't any more,
 //       "tries", "time", or "asked" (as often as it may in a day: only the host's own command lets it in then), which comes as device.over {fingerprint, why} to it and to the others too. A host that doesn't know of this says no `answered` at all.
+//       `saves: 1`: a file's new bytes may come in pieces (verbs/fs.ts: fs.part).
 //   device.identify {identity}                 -> {}: the same `identity`, said later on a connection that has said hello
 //                                                without it (the page's keys were slower than its connection)
 //   ping {}                                    -> {beat}: the connection is alive, and the host's time
@@ -138,7 +139,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { /** the account's own wor
       if (!r.ok) throw new VerbError(ERR.NOT_ALLOWED, r.message, { identities: 1, reason: r.reason, ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}) });
       conn.pair(r.device.kind, v);
       const port = d.loopback?.(), stop = r.device.unanswered ? null : d.stop?.(conn.key);
-      return { ...(stop ? { stop } : {}), ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, answered: !r.device.unanswered, ...(r.device.unanswered ? { others: d.sessions.answers(), ...d.sessions.asking(r.device) } : {}), identities: 1, beat: d.beats.now() };
+      return { ...(stop ? { stop } : {}), ...(port ? { loopback: { port: port.port, ...(p.page === undefined ? {} : { page: port.takes(p.page) }) } } : {}), ...(d.direct && conn.via === "relay" ? { direct: d.direct } : {}), protocol: v, host: d.host, deployment: DEPLOYMENT, client: { kind: r.device.kind }, device: { fingerprint: fingerprint(conn.key), via: r.device.via }, paired: r.paired, answered: !r.device.unanswered, ...(r.device.unanswered ? { others: d.sessions.answers(), ...d.sessions.asking(r.device) } : {}), identities: 1, saves: 1, beat: d.beats.now() };
     },
   });
   t.register({
