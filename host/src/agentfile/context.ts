@@ -4,6 +4,7 @@
 // those of where it goes on count; under a new id, so that the two never write to one session.
 // Used where a file is made and again where one is read (it's whatever its maker wrote).
 // (Checked with Claude Code 2.1.354 and Codex 0.177.3.)
+import { withoutNotes } from "../memory/taken-out.ts";
 import type { Program } from "./format.ts";
 
 type Obj = Record<string, any>;
@@ -100,13 +101,59 @@ function sessionLine(l: Obj, change: (s: string) => string): Obj {
   out.message.content = blocks.map((b) => signed(b) ? b : maskAll(b, change));
   return out;
 }
-/** For someone else, omit thinking and sealed parts. For a personal copy, omit a signed block only if
- *  masking it would change it. Keep each surviving message attached to its nearest surviving parent. */
+/** A message to the agent without the person's notes and shared pages that were sent with it. */
+function notesOut(m: Obj, shortened = false) {
+  if (m?.role !== "user") return;
+  if (typeof m.content === "string") { m.content = withoutNotes([m.content], shortened)[0]; return; }
+  if (!Array.isArray(m.content)) return;
+  const words = m.content.filter((b: any) => typeof b?.text === "string"), out = withoutNotes(words.map((b: Obj) => b.text), shortened);
+  words.forEach((b: Obj, i: number) => { b.text = out[i]; });
+  // (an empty text is none that a program takes)
+  const left = m.content.filter((b: any) => b?.text !== "");
+  m.content = left.length ? left : [{ ...words[0], text: "(left out)" }];
+}
+/** Calls of the host's memory tools (tools/memory-tools.ts) without what was asked and answered: both can have a note's
+ *  words. Codex mostly calls them in a script (`exec`), and a script that takes long answers a later `wait` for its cell;
+ *  one can keep an answer for a later script (`store`, `load`). Each call is given before its answer. */
+function memoryOut(compacted: boolean) {
+  const NAME = /memory_(?:search|index|read|write|archive|brief)/, SAYS = "(left out: a note from the person's memory can be in it)";
+  // (cells: of the scripts seen that don't name these tools. A wait for any other, one begun before a compaction too, goes)
+  const calls = new Set<string>(), scripts = new Set<string>(), cells = new Set<string>();
+  // (one before a compaction may have: it isn't in the file)
+  let kept = compacted;
+  const argsOf = (x: Obj): Obj => { try { const a = JSON.parse(x.arguments); return obj(a) ? a : {}; } catch { return {}; } };
+  return {
+    claude(b: Obj) {
+      if (b?.type === "tool_use" && NAME.test(b.name)) { calls.add(b.id); b.input = {}; }
+      else if (b?.type === "tool_result" && calls.has(b.tool_use_id)) b.content = SAYS;
+    },
+    codex(x: Obj) {
+      if (x?.type === "function_call" || x?.type === "custom_tool_call") {
+        const words = `${x.input ?? ""}${x.arguments ?? ""}`, script = x.name === "exec" && (NAME.test(words) || kept && /\bload\b/.test(words));
+        if (x.name === "exec" && NAME.test(words) && /\bstore\b/.test(words)) kept = true;
+        const known = x.name === "wait" && cells.has(String(argsOf(x).cell_id));
+        if (!NAME.test(x.name) && !script && (x.name !== "wait" || known)) { if (x.name === "exec" || known) scripts.add(x.call_id); return; }
+        calls.add(x.call_id);
+        if (x.name === "wait") return;
+        if (x.input !== undefined) x.input = script ? `// ${SAYS}` : "";
+        if (x.arguments !== undefined) x.arguments = "{}";
+      } else if (/^(?:function|custom_tool)_call_output$/.test(x?.type)) {
+        const cell = /^Script running with cell ID (\w+)/.exec(typeof x.output === "string" ? x.output : x.output?.[0]?.text ?? "")?.[1];
+        if (calls.has(x.call_id)) { if (cell) cells.delete(cell); x.output = cell ? `Script running with cell ID ${cell}\n${SAYS}` : SAYS; }
+        else if (cell && scripts.has(x.call_id)) cells.add(cell);
+      }
+    },
+  };
+}
+/** For someone else, omit thinking, sealed parts, the notes and shared pages sent with messages, and what the memory
+ *  tools were asked and answered. For a personal copy, omit a signed block only if masking it would change it. Keep each surviving message attached to its nearest surviving parent. */
 export function contextForFile(program: Program, c: Context, other: boolean, mask: (s: string) => string, refs: (s: string) => string): Context | null {
   const open = (x: Obj) => !/^(?:reasoning|compaction|compaction_summary|thinking|redacted_thinking)$/.test(x?.type) && x?.encrypted_content === undefined;
   const keep = (x: Obj) => other ? open(x) : !signed(x) || JSON.stringify(maskAll(x, mask)) === JSON.stringify(x);
-  let gone = 0; const lines: Obj[] = [];
+  let gone = 0; const lines: Obj[] = [], memory = memoryOut(c.compacted);
   for (const l of linesOf(c.text)) {
+    if (other && program === "claude") { notesOut(l.message); if (Array.isArray(l.message?.content)) l.message.content.forEach(memory.claude); }
+    else if (other) { notesOut(l.payload); memory.codex(l.payload); for (const x of l.payload?.replacement_history ?? []) { notesOut(x, true); memory.codex(x); } }
     if (program === "claude") {
       if (Array.isArray(l.message?.content)) { l.message.content = l.message.content.filter(keep); if (!l.message.content.length) { gone++; continue; } }
     } else if (other && l.type === "response_item" && !open(l.payload)) { gone++; continue; }

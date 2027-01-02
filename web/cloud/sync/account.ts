@@ -4181,7 +4181,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    */
   async cloudKey(a: { owner: string; device: string | null; vid: string; number: number; since: number | null }): Promise<{ is: "session" | "current" | "none"; epoch: number | null; has: boolean; late: boolean }> {
     if (!this.encrypted()) return { is: "session", epoch: null, has: false, late: false };
-    const store = this.e2eStore ?? (this.keyStore ??= new E2EStore(this.sql, (f) => this.ctx.storage.transactionSync(f), { aud: e2eAud(this.env.SHARE_DEV === "1"), account: e2eAccount(a.owner) }));
+    const store = this.e2eStore ?? (this.keyStore ??= new E2EStore(this.sql, (f) => this.ctx.storage.transactionSync(f), { aud: e2eAud(this.env), account: e2eAccount(a.owner) }));
     const epoch = () => Number(this.one("SELECT epoch FROM e2e_head WHERE id = 1")!.epoch);
     let late = false;
     for (let rounds = 1; a.since !== null && a.number < epoch() + 1; rounds++) {
@@ -4240,7 +4240,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   async folderPress(a: { owner: string; volume: string; press: { at: number; signer: string; sig: string } | null }): Promise<"ok" | "no" | "session" | { until: number; other: boolean }> {
     if (!this.encrypted()) return "session";
     if (!a.press) return "no";
-    const account = e2eAccount(a.owner), store = this.e2eStore ?? new E2EStore(this.sql, (f) => this.ctx.storage.transactionSync(f), { aud: e2eAud(this.env.SHARE_DEV === "1"), account });
+    const account = e2eAccount(a.owner), store = this.e2eStore ?? new E2EStore(this.sql, (f) => this.ctx.storage.transactionSync(f), { aud: e2eAud(this.env), account });
     if (!(await store.signedBy(a.press.signer, ["sagebrush-folder-delete-v1", account, a.volume, a.press.at, a.press.signer].join("\n"), a.press.sig))) return "no";
     return (await store.tooNew(a.press.signer, 7 * 86_400_000)) ?? "ok";
   }
@@ -4367,7 +4367,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         throw new Error("the commit failed (test seam)");
       }
       return r;
-    }), { aud: e2eAud(this.env.SHARE_DEV === "1"), account: e2eAccount((this.hasMeta() ? this.get("account_hash") : undefined) ?? this.e2eOwner!.hash) },
+    }), { aud: e2eAud(this.env), account: e2eAccount((this.hasMeta() ? this.get("account_hash") : undefined) ?? this.e2eOwner!.hash) },
     // (tests only: an append held between its checks and its transaction)
     () => (testMode(this.env) && this.e2eHold > 0 ? new Promise((r) => setTimeout(r, this.e2eHold)) : Promise.resolve())));
   }

@@ -323,6 +323,15 @@ try {
     ok(says === "in" && before.length === 1 && left.length === 1 && J(aside.sort()) === J([["ada", "note"], ["ada", "post"]]), "V6: a tab told by the site that another account is in takes only what is its own", { says, before, left, aside, tabs });
     await Q.send("Page.navigate", { url: "about:blank" });
   });
+  await row("V21", async (P) => {
+    // (the storage that all tabs share is full as the account is first seen here, so who it is can't be written; then the page loads again)
+    await put(P, [HOSTS]); await P.ev(`(localStorage.removeItem("sb-hosts-owner"), sessionStorage.removeItem("sb-tab-of"), true)`);
+    const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const set = Storage.prototype.setItem; window.refused = 0; Storage.prototype.setItem = function (k, v) { if (this === localStorage && String(v).length > (this.getItem(k)?.length ?? -1)) { window.refused++; throw new DOMException("full", "QuotaExceededError"); } return set.call(this, k, v); }; }` });
+    await load(P); const [no, says, of] = await P.ev(`[window.refused, window.whose, localStorage.getItem("sb-hosts-owner")]`); await put(P, [...SESSION, file("machine:h1", "/w/only.sh", "d-dddddddddddd", {}, "sessionStorage")], null);
+    const there = () => P.ev(`Object.entries(sessionStorage).filter(([k, v]) => k !== "sb-tab-of" && /my post|my note|only\\.sh/.test(k + v)).map(([k]) => k).sort()`), was = await there(); await load(P); const is = await there();
+    ok(no > 0 && says === "in" && of === null && was.length >= 3 && J(is) === J(was), "V21: a full storage: who is here couldn't be written, and what is typed in the tab is there after the page loads again", { no, says, of, was, is });
+    await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  });
   await row("V7", async (P) => {
     // (the account has removed this browser, as it has read itself: what was typed for its computers goes, in another tab too;
     //  what is the person's in this browser stays, and so does what was typed for a computer of this browser alone)

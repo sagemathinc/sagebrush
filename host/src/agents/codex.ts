@@ -14,7 +14,9 @@ import { delimiter, dirname, join, relative } from "node:path";
 import { codexInfos } from "./ask-limits.ts";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
+import { BadRecord } from "./record-packed.ts";
 import { type Line, linesAfter, type Mark, markOf, settled, short } from "./given.ts";
+import { asOne, inPieces, type Own } from "./parts.ts";
 import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
@@ -131,7 +133,7 @@ export function lineOf(l: any): Line | Line[] | null {
   if (l?.type === "compacted") return { anew: true };
   if (l?.type !== "response_item") return null;
   if (p?.type !== "message" || p.role === "assistant") return did;
-  const texts: string[] = (Array.isArray(p.content) ? p.content : []).flatMap((c: any) => (p.role === "user" && typeof c?.text === "string" ? c.text : [])), said = texts.filter((t) => !CODEX_OWN.test(t)).join("\n");
+  const texts: string[] = (Array.isArray(p.content) ? p.content : []).flatMap((c: any) => (p.role === "user" && typeof c?.text === "string" ? c.text : [])), said = asOne(texts.filter((t) => !CODEX_OWN.test(t)));
   return [...texts.flatMap((t) => { const own = CODEX_OWN.exec(t)?.[0]; return own ? [{ said: t, own: OWN_WHOLE.test(t) ? "" : own.trim() }] : []; }), ...(said.trim() ? [{ said }] : [])];
 }
 
@@ -182,6 +184,9 @@ export type CodexOptions = {
   /** what it asks before doing it, in a mode that asks (without this, all of it is refused), and -c overrides of any mode
    *  but the default: the host's own tools it needn't ask about */
   approve?: Approve;
+  /** where the person's own words stand in a text that a conversation is given (`begins`: as its turn begins; else put into it): a
+   *  skill is theirs to call (parts.ts inPieces) */
+  own?: (chat: string, text: string, begins: boolean) => Own;
   quiet?: string[];
 };
 
@@ -290,7 +295,7 @@ export class CodexDriver {
     const k = this.o.kept?.(chat);
     if (k && existsSync(k.file) && !k.rel.split(/[\\/]/).includes("..")) {
       const to = join(home, k.rel);
-      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); copyRecord(k.file, to); }
+      if (!existsSync(to) || statSync(k.file).mtimeMs > statSync(to).mtimeMs) { mkdirSync(dirname(to), { recursive: true }); try { copyRecord(k.file, to); } catch (e) { if (!(e instanceof BadRecord)) throw e; this.o.log?.(`[codex] ${chat}: ${e.message}: Sagebrush's copy isn't used`); } }
     }
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
@@ -498,7 +503,7 @@ export class CodexDriver {
     const used = (over = false) => {
       if (!mine) return;
       usedAt = Date.now();
-      const e = usageEvent(over ? mine.meter.sum.take() : mine.meter.sum.list(), { duration_ms: usedAt - at, paid: mine.paid });
+      const e = usageEvent(over ? mine.meter.sum.take() : mine.meter.sum.list(), { duration_ms: usedAt - at, paid: mine.paid, context: mine.meter.context });
       if (e) emit(e);
     };
 
@@ -587,6 +592,7 @@ export class CodexDriver {
         end("error", words, by, kind === "unknown" && st.limited ? "limit" : kind);
       }
     };
+    const ownIn = (t: string, begins: boolean): Own => this.o.own?.(chat, t, begins) ?? [];
     const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
     // (Codex keeps the sign-in it has in memory, also when it's refused and the person has signed in with another account
     //  since: its process ends with this turn, and the next one reads the sign-in there is)
@@ -620,7 +626,7 @@ export class CodexDriver {
           else if (it.type === "userMessage") {
             // Confirmation is enough for another agent's message. The person's own words,
             // including answers to questions, still need work in response.
-            const said = textOf(it.content);
+            const said = Array.isArray(it.content) ? asOne(it.content.map((y: any) => (typeof y === "string" ? y : y?.text ?? ""))) : textOf(it.content);
             if (!prompted && said === asked) { prompted = true; reads.prompt(); }
             else if (!said) { reads.step(); reads.request(); }
             else if (!reads.took(said)) reads.step();
@@ -655,12 +661,15 @@ export class CodexDriver {
         ended = null;
         const next = followUps.splice(0).sort((a, b) => a.n - b.n);
         for (const f of next) reads.inPrompt(f.read, f.peer);
-        void start(next.map((f) => f.text).join("\n\n")).then(() => reads.step());
+        let all = ""; const own: [number, number][] = [];
+        for (const f of next) { if (all) all += "\n\n"; for (const [a, b] of ownIn(f.text, false)) own.push([all.length + a, all.length + b]); all += f.text; }
+        void start(all, own).then(() => reads.step());
         return;
       }
       finish(ended.status, ended.err, ended.limit || st.limited);
     };
-    const start = async (t: string) => {
+    const start = async (t: string, own?: Own) => {
+      const came = t;
       codexTurn = null; early = []; prompted = false;
       const o = { ...this.o.opts?.(chat) };
       // (Codex keeps what a turn chose for the thread's next ones, a thinking level for another model too: with nothing
@@ -678,7 +687,7 @@ export class CodexDriver {
       if (o.model) me.model = o.model;
       if (o.effort) me.effort = o.effort;
       hooks.runsOn();
-      const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
+      const r = await mine!.req("turn/start", { threadId: mine!.thread, input: inPieces(t, own ? (t === came ? own : []) : ownIn(t, true)), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
       if (st.ended) return;
       if (r.error) { fault = r.error; return finish("failed", String(r.error.message), isLimitError(r.error)); }
       codexTurn = r.result?.turn?.id ?? null;
@@ -748,7 +757,7 @@ export class CodexDriver {
         const n = ++steerN, peer = person === false;
         const received = read ? reads.sending(t, read, peer) : undefined;
         steering++;
-        void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => {
+        void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: inPieces(t, ownIn(t, false)) }).then((r) => {
           steering--;
           const accepted = received ? received(!r.error) : !r.error;
           if (!accepted) followUps.push({ n, text: t, read, peer });

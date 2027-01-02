@@ -79,7 +79,7 @@ export function registerMemoryTools(t: Pick<ToolTable, "register">, mem: Memory,
         checks: { type: "array", items: { type: "object" }, description: "up to 3 checks: {kind: gh-pr, repo, number}, {kind: gh-run, repo, id}, {kind: file-exists, path: a file's address, or ~/x}; each may have expect" },
         pr: { type: "object", description: "a task's PR: {repo, number}" },
         to: { type: "string", description: "a handoff's agent: its name (list_agents)" },
-        private: { type: "boolean", description: "never leaves this computer" },
+        private: { type: "boolean", description: "marks it \"Not for other people\": only for what would do harm if a stranger read it, not by habit. Sagebrush doesn't copy such a note to the person's other computers by itself, and doesn't give it to an open model. An agent that is given one sends it to the service of its model. Never quote it in anything other people may see, such as a PR, a commit, an issue, an email or a web search" },
       },
       required: ["kind", "description"],
       additionalProperties: false,
@@ -101,7 +101,7 @@ export function registerMemoryTools(t: Pick<ToolTable, "register">, mem: Memory,
       }
       const r = mem.write(a, { by: "agent", conversation: chat, handle: handleOf(chat) });
       if (!r.ok) return err(`memory_write: ${r.why}`);
-      const kept = r.note.kind === "handoff" && r.note.private ? " It's private: an agent on an open model isn't given it." : "";
+      const kept = r.note.kind === "handoff" && r.note.private ? " It's marked \"Not for other people\": an agent on an open model isn't given it." : "";
       return `Kept as ${r.note.id} (${r.note.kind}, ${called(mem.shown(r.note).scope)}${r.note.provenance === "relayed" ? ", relayed: the person confirms it" : ""}).${r.warn ? ` Note: ${r.warn}.` : ""}${kept}${absent.length ? ` There's no file now at ${absent.join(", ")}.` : ""}`;
     },
   });
@@ -122,7 +122,7 @@ export function registerMemoryTools(t: Pick<ToolTable, "register">, mem: Memory,
     inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false },
     handler: (chat, a) => {
       const r = mem.brief(String(a.name), scopesOf(chat));
-      if (r.ok && !mem.mayView(r.note, seer(chat))) return err("memory_brief: that brief is private: an open model isn't given the person's private notes");
+      if (r.ok && !mem.mayView(r.note, seer(chat))) return err("memory_brief: that brief is marked \"Not for other people\": an open model isn't given those");
       return r.ok ? r.text : err(`memory_brief: ${r.why}`);
     },
   });

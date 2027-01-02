@@ -547,7 +547,8 @@ test("ci.yml: the long tier's jobs and steps run only where the changes job says
   const plain = step("the agents chat's artifacts");
   assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW|\bif:/);
   assert.match(plain, /web-tests\.mjs run web-artifacts\.1 --shard \$\{\{ matrix\.part \}\}\/2$/);
-  assert.match(step("the documents' sync"), /web-tests\.mjs run web-runner-sync\.1(?![0-9])/);
+  // (the documents' sync: one half in each of parts 1 and 2, never the whole target)
+  assert.match(step("the documents' sync"), /\n\s+if: matrix\.part != 3\n[^]*web-tests\.mjs run web-runner-sync\.1 --shard \$\{\{ matrix\.part \}\}\/2$/);
   assert.doesNotMatch(step("the documents' sync"), /web-runner-sync\.2|web-tests\.mjs run web-runner-sync(?![.])/);
   // (the controls: long-only jobs the final gate waits for; nightly.yml is gone, so they never run twice)
   for (const job of ["export-controls", "lookalike-controls"]) {

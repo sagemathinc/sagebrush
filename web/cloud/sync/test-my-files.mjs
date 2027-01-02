@@ -2591,7 +2591,7 @@ try {
     ok(a.every((v, i) => v.first === 1 && v.view === 1 && v.code === "welcome" && v.there.length === 0 && v.ref === refs["xy"[i]]), `${what}: not counted (the file from before is), and never sent`, a);
     await x.ev(`ws.read("/Welcome.ipynb").then((r) => ws.write("/Welcome.ipynb", { ...r.content, cells: [{ id: "w0", code: "welcome, x" }] }, { base: r.rev })).then(() => true)`);
     await trySend(x); await trySend(x); await trySend(y);
-    await quiet(y.until(`${is}.then((v) => v.there.length === 1 && v.view === 1)`, 10000));
+    for (const P of [x, y]) await quiet(P.until(`${is}.then((v) => v.there.length === 1 && v.view === 1)`, 10000));
     const b = [await x.ev(is), await y.ev(is)], trash = await y.ev(`ws.list("/Trash").then((l) => l.map((e) => e.path))`);
     ok(b[0].first === 0 && b[0].view === 1 && b[0].code === "welcome, x" && J(b[0].there) === J(["Welcome.ipynb"]), `${what}: changed, it is a file like others, and goes up without a word`, b[0]);
     ok(J(b[1].names) === J(["/Welcome.ipynb"]) && b[1].view === 1 && (J(b[1].there) === J(["Welcome.ipynb"]) && b[1].code === "welcome, x" && b[1].first === 0 && b[1].ref === refs.y && !trash.length), `${what}: the other browser's own gives way to it: one notebook, the same one still if its text came`, { b: b[1], trash, refs });

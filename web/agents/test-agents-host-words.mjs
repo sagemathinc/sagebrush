@@ -54,6 +54,22 @@ try {
   ok(already.includes("Already installed?") && already.includes("current pair") && already.includes("follow the instructions in the terminal") && /Without a relay.*same computer.*forward the port/.test(already), "an existing installation says how to get a link and where it works", already);
   const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent)`);
   ok(/Linux computer or Mac/.test(how) && names.length === 2 && names.every(n => n === "Connect a computer"), "Home and Files name the same action as the dialog", { how, names });
+  // (an app on a phone's Home Screen can't be opened by a link: it's pasted there)
+  const PASTE = `${DLG}?.querySelector(".sb-hosts-add > .sb-hosts-paste")`, paste = async (t) => { await P.ev(`(${PASTE}.querySelector("input").select(), true)`); await P.send("Input.insertText", { text: t }); await P.key("Enter"); };
+  await P.until(`!!${PASTE}`);
+  await paste("https://example.com/#nothing");
+  ok(await seen(`/isn't a pairing link/.test(${text(PASTE)})`, 3000) && /^Connect a computer/.test(await P.ev(text(DLG))), "…and has a place to paste it: something else is refused in words, and the dialog stays", await P.ev(text(DLG)));
+  // (with the spaces a terminal's line ends leave in it)
+  await paste(link().replace("&key=", " &key= "));
+  ok(await seen(`/^Pair this browser with a computer\\?/.test(${text(DLG)}) && /One that someone sent you/.test(${text(DLG)})`, 3000) && H.transport.sessions.list().devices.length === 0, "…a computer's link is asked about there as if it had been opened, with the warning, and nothing is paired yet", await P.ev(text(DLG)));
+  ok(await P.ev(`document.querySelectorAll("dialog.sb-hosts-dlg[open]").length === 1`), "…in one dialog, not two");
+  await P.ev(`(${DLG}.querySelector(".sb-no").click(), true)`);
+  // (on a phone: in sight without unfolding anything, and nothing wider than the screen)
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 700, deviceScaleFactor: 2, mobile: true });
+  await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
+  ok(await seen(`${PASTE}?.checkVisibility() && !${PASTE}.querySelector("input").value && (() => { const i = ${PASTE}.querySelector("input"), r = i.getBoundingClientRect(), b = ${PASTE}.querySelector("button").getBoundingClientRect(); return r.width > 120 && r.left >= 0 && b.right <= 320 && parseFloat(getComputedStyle(i).fontSize) >= 16; })()`, 3000), "…opened again it's empty, and on a phone it fits", await P.ev(`(() => { const r = ${PASTE}?.getBoundingClientRect(); return [r?.left, r?.right, ${DLG}?.innerText]; })()`));
+  if (process.env.SHOT) { const { writeFileSync } = await import("node:fs"); await P.ev(`(${PASTE}.scrollIntoView(), true)`); writeFileSync(process.env.SHOT, Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); }
+  await P.send("Emulation.clearDeviceMetricsOverride");
   await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
 
   for (const id of ["sb-hosts-home", "sb-hosts-btn"]) {

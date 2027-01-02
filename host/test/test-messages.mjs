@@ -51,6 +51,11 @@ try {
   const creds = ["sk-or-v1-" + "ab-cd_EF".repeat(4), "sbr_" + "x".repeat(24), "Authorization: Bearer " + "a1.b2-c3".repeat(4), H.endpoint.tokenFor(a)];
   const sentCreds = await Promise.all(creds.map((k) => tool(a, "send_message", { to: "lite-tests", text: `here you go: ${k} ok` })));
   ok(sentCreds.every((r) => /credential/.test(r.text)), "an OpenRouter key (with dashes), a relay sbr_ token, a Bearer token, and the host's own tool token (by value): never sent", sentCreds.map((r) => r.text.slice(0, 40)));
+  // (each message is checked for these: with hundreds of conversations, the whole list made for it held the host up)
+  { const lists = ["list", "archived"], whole = lists.map((k) => H.chats[k]); let n = 0;
+    for (const [i, k] of lists.entries()) H.chats[k] = function (...x) { n++; return whole[i].apply(this, x); };
+    const r = await tool(a, "send_message", { to: "lite-tests", text: `and b's: ${H.endpoint.tokenFor(b)}` }); for (const k of lists) delete H.chats[k];
+    ok(/credential/.test(r.text) && n === 0, "another conversation's tool token: never sent, and no list of conversations is made to know it", [n, r.text]); }
   H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: "m", key: "plainwordskey12345" });
   const modelKey = await tool(a, "send_message", { to: "lite-tests", text: "the endpoint takes plainwordskey12345" }), keyNote = await tool(a, "memory_write", { kind: "fact", description: "The endpoint takes plainwordskey12345" });
   ok(/credential/.test(modelKey.text) && keyNote.isError && /credential|secret/.test(keyNote.text), "the key of an open model on this host (by value): never sent, never in a note", [modelKey.text, keyNote.text]);
@@ -745,7 +750,7 @@ try {
     ok(!(await H2.tools.call(r, "memory_read", { id: qa })).isError, "a conversation tagged crew reads a group:crew note (memory scopes follow its tags)");
     ok(/isn't in group lab/.test((await H2.tools.call(w, "memory_write", { kind: "handoff", to: "recipient-one", scope: "group:lab", description: "lab-only handoff" })).text), "a handoff in a group its recipient isn't in: refused, saying why");
     const pw = await H2.tools.call(w, "memory_write", { kind: "handoff", to: "recipient-one", description: "A private one", private: true });
-    ok(/It's private: an agent on an open model isn't given it/.test(pw.text) && !/open model/.test(hw.text), "a private handoff: its writer is told who won't get it", pw);
+    ok(/It's marked "Not for other people": an agent on an open model isn't given it/.test(pw.text) && !/open model/.test(hw.text), "a private handoff: its writer is told who won't get it", pw);
   } finally { H2.stop(); }
 }
 

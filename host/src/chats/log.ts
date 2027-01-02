@@ -6,14 +6,17 @@
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
 //   waiting.json          only while messages wait, for the turn before them, for their agent's program, or to be tried
 //                         again: what they came with that no event says (Waits), so they're given as they were sent
-//   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
+//   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close). A line that can't
+//                         be read stays as it is, and costs its own event alone (gaps)
+//   live.kept-<sum>.jsonl a live.jsonl as it was, where it couldn't go on as it was (readLive): nothing reads or removes it
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
 // next one, started with the next one, or dropped), "chat.given" (what its agent is about to be given, and where its own
 // record ended then: agents/given.ts), "chat.back" (its agent's context is that of the end of an earlier turn again, `to`), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
+import { basename, join } from "node:path";
 import { readState, writeFileAtomic, writeState, type StateFormat } from "../state-file.ts";
 import { CHAT_AGENTS, type ChatAgent } from "../agents/programs.ts";
 
@@ -196,6 +199,44 @@ export const WAITING: StateFormat<Waits | null> = {
 
 const chunkName = /^(\d{12})-(\d{12})\.jsonl$/;
 const pad = (n: number) => String(n).padStart(12, "0");
+type Chunk = { a: number; b: number; file: string };
+type Range = [number, number];
+
+/** A file's bytes are on the disk. */
+function synced(file: string) { const fd = openSync(file, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } }
+/** …and a folder's names; throws where they aren't. */
+function syncFolder(dir: string) {
+  try { synced(dir); } catch (e) {
+    // Windows and some file systems don't support syncing a directory.
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code !== "EINVAL" && code !== "ENOTSUP" && !(process.platform === "win32" && (code === "EPERM" || code === "EISDIR"))) throw e;
+  }
+}
+/** The event in a line; null: it can't be read as one. */
+function eventIn(line: string): LogEvent | null {
+  let e: LogEvent | null;
+  try { e = JSON.parse(line); } catch { return null; }
+  return Number.isSafeInteger(e?.seq) && e!.seq > 0 && typeof e!.method === "string" && !!e!.params && typeof e!.params === "object" ? e : null;
+}
+/** The most of `all` whose numbers go up, in their order: one whose own number is wrong doesn't take the others with it. */
+function ordered<T>(all: T[], num: (x: T) => number): T[] {
+  if (all.every((x, i) => !i || num(all[i - 1]) < num(x))) return all;
+  // (ends[k]: where the best row of k + 1 ends; was[i]: what comes before all[i] in its row)
+  const ends: number[] = [], was: number[] = [];
+  all.forEach((x, i) => { let k = ends.findIndex((j) => num(all[j]) >= num(x)); if (k < 0) k = ends.length; was[i] = k ? ends[k - 1] : -1; ends[k] = i; });
+  const out: T[] = [];
+  for (let i = ends.at(-1)!; i >= 0; i = was[i]) out.push(all[i]);
+  return out.reverse();
+}
+/** A chunk's lines that are events of its numbers, in order. */
+const good = (c: Chunk, ls: string[]) => ordered(ls.flatMap((l) => { const e = eventIn(l); return e && e.seq >= c.a && e.seq <= c.b ? [{ l, e }] : []; }), (x) => x.e.seq);
+/** What of a..b isn't among these numbers, which go up. */
+function between(nums: number[], a: number, b: number): Range[] {
+  const out: Range[] = [];
+  for (const n of nums) { if (n > a) out.push([a, n - 1]); a = n + 1; }
+  if (a <= b) out.push([a, b]);
+  return out;
+}
 
 export class ConversationLog {
   readonly dir: string;
@@ -203,7 +244,7 @@ export class ConversationLog {
   /** what no event says of what waits, if anything does (saveWaits) */
   waits: Waits | null = null;
   private live: LogEvent[] = [];
-  private chunks: { a: number; b: number; file: string }[] = [];
+  private chunks: Chunk[] = [];
   last = 0;
   /** each new event, after it's on disk (the host sends it to every connected client) */
   onEvent: ((e: LogEvent) => void) | null = null;
@@ -231,64 +272,124 @@ export class ConversationLog {
     }
     this.chunks.sort((x, y) => x.a - y.a);
     this.last = this.chunks.at(-1)?.b ?? 0;
-    const lf = join(dir, "live.jsonl");
-    if (existsSync(lf)) {
-      // (a line cut short by a crash is dropped, and everything before it stands; the file is cut back to its whole
-      //  lines at once, so the next event starts a line of its own and its number follows the last whole one)
-      // (lines a closed chunk already holds are skipped, never taken as the end: a chunk whose live.jsonl couldn't be
-      //  emptied leaves its events there, and every whole event after them stands)
-      const committed = this.last;
-      const text = readFileSync(lf);
-      // Several renames can be visible without a successful directory sync.
-      // A power cut can spare a later name and lose an earlier one. Keep the
-      // exact ranges present only in live.jsonl, even below the highest number.
-      const gaps: { a: number; b: number; start: number; end: number }[] = [];
-      let kept = 0, k = 0, checked = 0;
-      for (let at = 0; at < text.length;) {
-        const nl = text.indexOf(10, at);
-        if (nl < 0) break;
-        const l = text.toString("utf8", at, nl);
-        let e: LogEvent | null = null;
-        if (l.trim()) { try { e = JSON.parse(l); } catch { break; } }
-        if (e) {
-          if (!Number.isSafeInteger(e?.seq) || typeof e.method !== "string") break;
-          if (e.seq > committed) {
-            if (e.seq !== this.last + 1) break;
-            this.live.push(e); this.last = e.seq;
-          } else if (e.seq > checked) {
-            checked = e.seq;
-            while (this.chunks[k].b < e.seq) k++;
-            if (e.seq < this.chunks[k].a) {
-              const gap = gaps.at(-1);
-              if (gap && gap.b + 1 === e.seq) { gap.b = e.seq; gap.end = nl + 1; }
-              else gaps.push({ a: e.seq, b: e.seq, start: at, end: nl + 1 });
-            }
-          }
-        }
-        at = kept = nl + 1;
-      }
-      // Restore missing ranges as disjoint chunks for every reader, including
-      // export. The next close syncs their directory before retiring the live copy.
-      for (const { a, b, start, end } of gaps) {
-        const file = join(dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
-        writeFileAtomic(file, text.toString("utf8", start, end));
-        this.chunks.push({ a, b, file });
-      }
-      if (gaps.length) this.chunks.sort((x, y) => x.a - y.a);
-      // A rename may be visible before its folder has synced. Leave the duplicate prefix on disk until
-      // the next chunk syncs that folder. Only cut off an incomplete tail, at the original byte offset.
-      if (kept < text.length) {
-        try { truncateSync(lf, kept); }
-        catch (e) {
-          // A read-only live file can still be replaced in a writable folder.
-          if (!["EACCES", "EPERM"].includes(String((e as NodeJS.ErrnoException).code))) throw e;
-          writeFileAtomic(lf, text.toString("utf8", 0, kept));
-        }
-      }
-      // (the list's order: the last event counts, even one whose meta wasn't written after it)
-      const t = this.live.at(-1)?.t;
-      if (Number.isSafeInteger(t) && t! > this.meta.updated) this.meta.updated = t!;
+    if (existsSync(join(dir, "live.jsonl"))) this.readLive();
+  }
+
+  /** What live.jsonl has. Every whole line of it is kept, with its number. Where the file can't go on as it is (a line
+   *  that can't be read, numbers that don't follow, an end cut short), its events become closed chunks, and the file itself
+   *  is set aside as it was, beside them (`kept`). A host from before this reads what's then there as this one does. */
+  private readLive() {
+    const lf = join(this.dir, "live.jsonl"), text = readFileSync(lf), all: { e: LogEvent; start: number; end: number }[] = [];
+    // (numbers of lines that can't be read at the end: they were given, so they aren't given again)
+    let bad = false, after = 0, at = 0;
+    for (let nl; (nl = text.indexOf(10, at)) >= 0; at = nl + 1) {
+      const l = text.toString("utf8", at, nl);
+      if (!l.trim()) continue;
+      const e = eventIn(l);
+      if (e) { all.push({ e, start: at, end: nl + 1 }); after = 0; } else { bad = true; after++; }
     }
+    // (a last one that lacks only its line's end is whole)
+    const rest = eventIn(text.toString("utf8", at));
+    if (rest) { all.push({ e: rest, start: at, end: text.length }); bad = true; after = 0; at = text.length; }
+    const inOrder = ordered(all, (x) => x.e.seq), runs: { a: number; b: number; lines: typeof all }[] = [], had = this.chunks.length, committed = this.last;
+    if (inOrder.length < all.length) bad = true;
+    // (lines a closed chunk already holds are skipped: a chunk whose live.jsonl couldn't be emptied leaves its events there.
+    //  Where the chunk itself can't give one of them, this file is the one that has it, and isn't emptied later)
+    // (several renames can be visible without a successful directory sync. A power cut can spare a later name and lose an
+    //  earlier one: what's only here is kept, even below the highest number)
+    let k = 0;
+    for (const x of inOrder) {
+      const n = x.e.seq;
+      while (k < had && this.chunks[k].b < n) k++;
+      const c = k < had && this.chunks[k].a <= n ? this.chunks[k] : null;
+      if (c) { if (!bad) try { bad = this.holes(c).some(([a, b]) => a <= n && n <= b); } catch { bad = true; } continue; }
+      const r = runs.at(-1);
+      if (r && r.b + 1 === n) { r.b = n; r.lines.push(x); } else runs.push({ a: n, b: n, lines: [x] });
+    }
+    const later = runs.filter((r) => r.a > committed), earlier = runs.filter((r) => r.a <= committed), bytes = (r: (typeof runs)[number]) => r.lines.map((x) => text.toString("utf8", x.start, x.end).replace(/\n?$/, "\n")).join("");
+    const chunk = (a: number, b: number, lines: string) => {
+      const file = this.chunkFile(a, b);
+      writeFileAtomic(file, lines);
+      if (!this.chunks.some((c) => c.file === file)) this.chunks.push({ a, b, file });
+      this.chunks.sort((x, y) => x.a - y.a);
+    };
+    for (const r of later) for (const { e } of r.lines) { this.live.push(e); this.last = e.seq; }
+    // (the list's order: the last event counts, even one whose meta wasn't written after it)
+    const t = this.live.at(-1)?.t;
+    if (Number.isSafeInteger(t) && t! > this.meta.updated) this.meta.updated = t!;
+    // Restore missing ranges as disjoint chunks for every reader, including export. The next close syncs their directory
+    // before retiring the live copy.
+    for (const r of earlier) chunk(r.a, r.b, bytes(r));
+    if (!bad && at === text.length && later.length < 2 && (!later[0] || later[0].a === committed + 1)) return;
+    const end = this.last + after, kept = join(this.dir, `live.kept-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.jsonl`);
+    this.last = end;
+    // (only its end is cut short: as it was is kept, on the disk, and then the end is cut off. The whole lines stay where they
+    //  are, those too that a chunk holds: its folder may not have synced yet)
+    this.mend = !bad && later.length < 2 && (!later[0] || later[0].a === committed + 1) ? () => {
+      const whole = text.lastIndexOf(10) + 1;
+      if (!existsSync(kept)) {
+        const tmp = join(this.dir, `.${basename(kept)}.tmp`);
+        try { writeFileSync(tmp, text, { mode: 0o600 }); synced(tmp); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+        renameSync(tmp, kept);
+        syncFolder(this.dir);
+      }
+      try { truncateSync(lf, whole); }
+      catch (e) {
+        // A read-only live file can still be replaced in a writable folder.
+        if (!["EACCES", "EPERM"].includes(String((e as NodeJS.ErrnoException).code))) throw e;
+        writeFileAtomic(lf, text.toString("utf8", 0, whole));
+      }
+    } : () => {
+      // (one at a time: where the next can't be written, what's read is whole all the same)
+      for (const r of later) { chunk(r.a, r.b, bytes(r)); this.live = this.live.filter((e) => e.seq > r.b); }
+      // (an empty one holds the numbers that lines at the end had)
+      if (after) chunk(end - after + 1, end, "");
+      // (the chunks' names and this file are on the disk before it gets its other name)
+      syncFolder(join(this.dir, "chunks"));
+      synced(lf);
+      renameSync(lf, kept);
+      syncFolder(this.dir);
+    };
+    // (on a full disk it's read as it is, and the next event waits for this: until then nothing of the file is changed)
+    try { this.mended(); } catch {}
+  }
+  /** live.jsonl as it can go on, before anything is written to it (readLive); throws where that can't be done now */
+  private mended() {
+    if (!this.mend) return;
+    try { this.mend(); } catch (e) { throw new Error((this.stuck = `a part of this chat's log can't be read, and what's there can't be kept aside now (${(e as Error).message}): nothing is written to it until that can be done`)); }
+    this.mend = this.stuck = null;
+  }
+  private mend: (() => void) | null = null;
+  /** Why nothing can be added to it now; null as a rule. */
+  stuck: string | null = null;
+  private chunkFile = (a: number, b: number) => join(this.dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
+
+  /** The files in its folder that are a live.jsonl as it was before it was written anew: nothing reads or removes them. */
+  get kept(): string[] { return readdirSync(this.dir).filter((f) => /^live\.kept-[0-9a-f]{16}\.jsonl$/.test(f)).sort(); }
+
+  /** A chunk's lines, each of which is an event of its numbers, in order; one that can't be read isn't among them. Throws
+   *  where the file can't be read at all. */
+  private lines(c: Chunk): string[] {
+    const ls = readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim());
+    return this.look(c, ls).length ? good(c, ls).map((x) => x.l) : ls;
+  }
+  /** The numbers of a chunk that it has no event for, from and to: found once, by reading all of it. */
+  private holes(c: Chunk): readonly Range[] { return this.lacks.get(c.file) ?? this.look(c, readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim())); }
+  private look(c: Chunk, ls: string[]): readonly Range[] {
+    let out = this.lacks.get(c.file);
+    if (!out) this.lacks.set(c.file, (out = between(good(c, ls).map((x) => x.e.seq), c.a, c.b)));
+    return out;
+  }
+  private lacks = new Map<string, readonly Range[]>();
+
+  /** The numbers up to the last that this log has no event for, from and to: a closed chunk that's gone, a line that can't be
+   *  read. The chunks that weren't read yet are read for it. */
+  gaps(): Range[] {
+    const out: Range[] = [], add = (a: number, b: number) => { const was = out.at(-1); if (a > b) return; if (was && was[1] + 1 >= a) was[1] = Math.max(was[1], b); else out.push([a, b]); };
+    let last = 0;
+    for (const c of this.chunks) { add(last + 1, c.a - 1); for (const [a, b] of this.holes(c)) add(a, b); last = Math.max(last, c.b); }
+    for (const [a, b] of between(this.live.map((e) => e.seq), last + 1, this.last)) add(a, b);
+    return out;
   }
 
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
@@ -304,6 +405,7 @@ export class ConversationLog {
   /** A new event: numbered, and on disk before anyone hears of it; with `sync` (messages and receipts, what a restart
    *  recovers from), synced to the disk too before this returns. */
   append(method: string, params: Record<string, unknown>, sync = false): LogEvent {
+    this.mended();
     const e: LogEvent = { seq: this.last + 1, t: Date.now(), method, params: { ...params, conversation: this.meta.id } };
     const lf = join(this.dir, "live.jsonl");
     let size = 0, isNew = false;
@@ -336,21 +438,15 @@ export class ConversationLog {
    *  place its events are closed, whatever follows: emptying live.jsonl and writing the meta are tried, and a reader
    *  of the folder skips what a chunk already holds. */
   close() {
+    this.mended();
     if (!this.live.length) { this.saveMeta(); return; }
     const a = this.live[0].seq, b = this.live.at(-1)!.seq;
-    const file = join(this.dir, "chunks", `${pad(a)}-${pad(b)}.jsonl`);
+    const file = this.chunkFile(a, b);
     // A failed file sync leaves the log open. After the rename the chunk owns these numbers even if
     // the folder sync fails. In that case keep the live copy too, until a later close syncs the folder.
     let failed: Error | null = null;
     writeFileAtomic(file, this.live.map((e) => JSON.stringify(e)).join("\n") + "\n", (dir) => {
-      try {
-        const fd = openSync(dir, "r");
-        try { fsyncSync(fd); } finally { closeSync(fd); }
-      } catch (e) {
-        // Windows and some file systems don't support syncing a directory.
-        const code = (e as NodeJS.ErrnoException).code;
-        if (code !== "EINVAL" && code !== "ENOTSUP" && !(process.platform === "win32" && (code === "EPERM" || code === "EISDIR"))) failed = e as Error;
-      }
+      try { syncFolder(dir); } catch (e) { failed = e as Error; }
     });
     this.chunks.push({ a, b, file });
     this.live = [];
@@ -370,9 +466,9 @@ export class ConversationLog {
       let e: LogEvent | undefined;
       if (c && c.a <= n) {
         let ls = lines.get(c.file);
-        if (!ls) lines.set(c.file, (ls = readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim())));
-        e = JSON.parse(ls[n - c.a] ?? "null");
-      } else e = this.live[n - (this.live[0]?.seq ?? 0)];
+        if (!ls) lines.set(c.file, (ls = this.lines(c)));
+        e = this.holes(c).length ? ls.map((l) => JSON.parse(l) as LogEvent).find((x) => x.seq === n) : JSON.parse(ls[n - c.a] ?? "null");
+      } else e = this.live[n - (this.live[0]?.seq ?? 0)]?.seq === n ? this.live[n - this.live[0].seq] : this.live.find((x) => x.seq === n);
       if (e?.seq !== n) throw new Error(`event ${n} isn't in its log`);
       return e;
     });
@@ -385,7 +481,7 @@ export class ConversationLog {
     let upto = n;
     // (by its number, not its place: chunks are added while this is read)
     for (let c; (c = this.chunks.find((c) => c.b > upto));) {
-      const text = readFileSync(c.file, "utf8"), events = has(text) ? text.split("\n").filter(has).map((l) => JSON.parse(l) as LogEvent).filter((e) => e.seq > upto) : [];
+      const events = this.lines(c).filter(has).map((l) => JSON.parse(l) as LogEvent).filter((e) => e.seq > upto);
       upto = c.b;
       yield { events, upto };
     }
@@ -398,8 +494,8 @@ export class ConversationLog {
     const live = this.live.filter((e) => e.seq < before).map((e) => JSON.stringify(e)), chunks = this.chunks.filter((c) => c.a < before);
     if (live.length) yield live;
     for (const c of chunks.reverse()) {
-      const lines = readFileSync(c.file, "utf8").split("\n").filter((l) => l.trim());
-      yield c.b < before ? lines : lines.slice(0, before - c.a);
+      const lines = this.lines(c);
+      yield c.b < before ? lines : this.holes(c).length ? lines.filter((l) => (JSON.parse(l) as LogEvent).seq < before) : lines.slice(0, before - c.a);
     }
   }
 
@@ -467,8 +563,7 @@ export class ConversationLog {
     };
     for (const c of this.chunks) {
       if (c.b <= n) continue;
-      for (const l of readFileSync(c.file, "utf8").split("\n")) {
-        if (!l.trim()) continue;
+      for (const l of this.lines(c)) {
         const e: LogEvent = JSON.parse(l);
         if (e.seq > n && !take(e, l)) return out;
       }

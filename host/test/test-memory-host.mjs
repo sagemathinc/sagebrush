@@ -96,7 +96,7 @@ try {
   await client.call("chat.send", { conversation: c1, id: "m1", text: "Why does the quokka harness fail?" });
   await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && n.params.event.params.event?.type === "turn_finished"), 15_000);
   const reply1 = client.notes.find((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("stub reply"))?.params.event.params.event.text ?? "";
-  ok(reply1.includes("Why does the quokka harness fail?") && reply1.includes("[Memory that may be relevant") && reply1.includes(id), "a turn: the agent is given the message with the matching note, quoted", reply1.slice(0, 300));
+  ok(reply1.includes("Why does the quokka harness fail?") && reply1.includes("\nwritten in this conversation:\n- [") && reply1.split(id).length === 2, "a turn: the agent is given the message with the note it wrote itself, quoted, once though it matches too", reply1.slice(0, 300));
   const ev = await client.call("chat.events", { conversation: c1, after: 0 });
   ok(ev.result.events.some((e) => e.method === "chat.message" && e.params.text === "Why does the quokka harness fail?"), "the log keeps the person's message as they sent it");
   const sys = JSON.parse(readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").at(-1)).argv;
@@ -105,7 +105,7 @@ try {
   await client.call("chat.send", { conversation: c1, id: "m2", text: "And the quokka harness again?" });
   await until(() => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && n.params.event.params.event?.type === "turn_finished").length >= 2, 15_000);
   const replies = client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === c1 && typeof n.params.event.params.event?.text === "string" && n.params.event.params.event.text.startsWith("stub reply")).map((n) => n.params.event.params.event.text);
-  ok(reply1.includes("[The person's memory: the notes there are") && !replies.at(-1).includes("[The person's memory: the notes there are"), "the index of notes comes with the first message, and only then");
+  ok(reply1.includes("[The person's memory: ") && !replies.at(-1).includes("[The person's memory: "), "the index of notes comes with the first message, and only then");
   {
     // (compacted: what was given with a message may be gone from the agent's context, so it's given again)
     const said = (c) => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === c && typeof n.params.event.params.event?.text === "string").map((n) => n.params.event.params.event.text).join("");
@@ -113,17 +113,17 @@ try {
     const say = async (c, id, text) => { const [n, at] = [over(c), said(c).length]; await client.call("chat.send", { conversation: c, id, text }); await until(() => over(c) > n, 15_000); return said(c).slice(at); };
     await say(c1, "k1", "compact now");
     const after = await say(c1, "k2", "Is the quokka harness warm?");
-    ok(after.includes("[The person's memory: the notes there are") && after.includes("[Memory that may be relevant") && !(await say(c1, "k3", "thanks")).includes("[The person's memory"), "Claude Code compacted: the index and the matching notes come again with the next message, once", after.slice(0, 300));
+    ok(after.includes("[The person's memory: ") && after.split("stub reply to: ").slice(1).every((x) => x.split(id).length === 2) && !(await say(c1, "k3", "thanks")).includes("[The person's memory"), "Claude Code compacted: what there is and its own notes come again with the next message, once", [after.split(id).length, after.slice(-500)]);
     const cc = (await client.call("chat.create", { agent: "codex", title: "cc" })).result.conversation.id;
     const [f1, f2] = [await say(cc, "j1", "hello"), await say(cc, "j2", "please compact")], f3 = await say(cc, "j3", "hello again");
-    ok([f1, f3].every((x) => x.includes("[The person's memory: the notes there are") && x.includes("Releases use two keys")) && !f2.includes("[The person's"), "Codex compacted: the index and the standing notes, both given with a message, come again", [f1.length, f2, f3.slice(0, 200)]);
+    ok([f1, f3].every((x) => x.includes("[The person's memory: ") && x.includes("Releases use two keys")) && !f2.includes("[The person's"), "Codex compacted: the index and the standing notes, both given with a message, come again", [f1.length, f2, f3.slice(0, 200)]);
     // (Claude Code's own command goes as it is, and the index with the next message; another agent for the conversation gets it anew)
     const c9 = (await client.call("chat.create", { agent: "claude", title: "c9" })).result.conversation.id;
     const [g1, g2] = [await say(c9, "g1", "/context"), await say(c9, "g2", "/tmp/x is missing")];
-    ok(!g1.includes("[The person's memory") && g2.includes("[The person's memory: the notes there are"), "a slash command: nothing is added to it; the next message carries the index", [g1, g2.slice(0, 200)]);
+    ok(!g1.includes("[The person's memory") && g2.includes("[The person's memory: "), "a slash command: nothing is added to it; the next message carries the index", [g1, g2.slice(0, 200)]);
     await client.call("chat.set", { conversation: c9, agent: "codex" });
     const g3 = await say(c9, "g3", "hello");
-    ok(g3.includes("[The person's memory: the notes there are") && g3.includes("Releases use two keys") && !(await say(c9, "g4", "hello")).includes("[The person's"), "the conversation given to another agent: that one gets the index too, once", g3.slice(0, 200));
+    ok(g3.includes("[The person's memory: ") && g3.includes("Releases use two keys") && !(await say(c9, "g4", "hello")).includes("[The person's"), "the conversation given to another agent: that one gets the index too, once", g3.slice(0, 200));
     // (Codex lost its thread: the message that finds out carries it all again, for the new one)
     // (looked for only in what isn't quoted: the end of the chat goes with it, each line after a >. In a conversation of its
     //  own: the stand-in compacts at "please compact", also where that's quoted)
@@ -136,7 +136,7 @@ try {
     const lost = await say(cl, "j5", "the quokka harness still"), then = await say(cl, "j6", "and the quokka harness");
     const own = lost.split("\n").filter((l) => !l.startsWith(">")).join("\n");
     delete process.env.STUB_NO_RESUME;
-    ok(!before.includes("[The person's") && ["[The person's memory: the notes there are", "Releases use two keys", "[Memory that may be relevant", "the quokka harness still"].every((x) => own.split(x).length === 2) && !/\[The person's|\[Memory that/.test(then), "Codex lost its thread: the new one's first message has the standing notes, the index and the matching notes, once", [before, lost, then]);
+    ok(!before.includes("[The person's") && ["[The person's memory: ", "Releases use two keys", "[Memory that may be relevant", "the quokka harness still"].every((x) => own.split(x).length === 2) && !/\[The person's|\[Memory that/.test(then), "Codex lost its thread: the new one's first message has the standing notes, the index and the matching notes, once", [before, lost, then]);
     ok((await H.tools.call(cc, "memory_index", {})).text.includes(id) && (await H.tools.call(cc, "memory_index", { kind: "nope" })).isError && H.tools.uses("memory_index").join() === "memory", "memory_index: the notes as they are now");
   }
   ok(replies.length >= 2 && !replies.at(-1).includes("[Memory that may be relevant"), "the same note isn't given again in that conversation", replies.at(-1)?.slice(0, 200));

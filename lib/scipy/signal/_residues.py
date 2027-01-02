@@ -53,3 +53,59 @@ def residuez(b, a, tol=1e-3, rtype="avg"):
     poles p, and the coefficients k of the polynomial part in 1/z."""
     from _packs import transforms_laplace_inversion as side
     return side.residuez(b, a, tol, rtype)
+
+
+def _blocks(p, tol, rtype):
+    """The poles, those in a row within tol of the first of them being one, and how often each occurs."""
+    reduce = _reducer(rtype)
+    blocks = []
+    for v in p:
+        if blocks and abs(v - blocks[-1][0]) <= tol:
+            blocks[-1].append(v)
+        else:
+            blocks.append([v])
+    return [reduce(b) for b in blocks], [len(b) for b in blocks]
+
+
+def _together(r, p, k, tol, rtype, turn):
+    """The quotient of polynomials, highest power of s first; turn(c) puts what is added into that order."""
+    r, p = np.atleast_1d(r), np.atleast_1d(p)
+    if len(r) != len(p):
+        raise ValueError("r and p must have the same length")  # (our own message: SciPy has none here)
+    poles, times = _blocks(p, tol, rtype)
+    # the products of the factors before and after each pole's own
+    before, after = [np.array([1])], [np.array([1])]
+    for pole, m in zip(poles, times):
+        before.append(before[-1])
+        for _ in range(m):
+            before[-1] = np.polymul(before[-1], np.array([1, -pole]))
+    for pole, m in zip(poles[:0:-1], times[:0:-1]):
+        after.append(after[-1])
+        for _ in range(m):
+            after[-1] = np.polymul(after[-1], np.array([1, -pole]))
+    den = before[-1]
+    num = np.polymul(turn(k), turn(den)) if len(k) else np.array([0])
+    at = 0
+    for i, (pole, m) in enumerate(zip(poles, times)):
+        others = np.polymul(before[i], after[len(poles) - 1 - i])
+        for j in range(m, 0, -1):  # r[at + j - 1] belongs to the pole's j-th power
+            num = np.polyadd(num, r[at + j - 1] * turn(others))
+            others = np.polymul(others, np.array([1, -pole]))
+        at += m
+    return turn(num), den
+
+
+def invres(r, p, k, tol=1e-3, rtype="avg"):
+    """The polynomials b and a, highest power first, with the partial fractions r, p and k: the inverse of residue.
+    Poles in a row within tol of the first of them are taken as one pole of that multiplicity: their mean ('avg'), the least
+    ('min') or the greatest of them ('max'), as rtype says; SciPy 1.18.1 keeps the first whatever rtype is.  tol=0 keeps
+    poles apart that aren't equal."""
+    return _together(r, p, np.trim_zeros(np.atleast_1d(k), "f"), tol, rtype, lambda c: c)
+
+
+def invresz(r, p, k, tol=1e-3, rtype="avg"):
+    """The polynomials b and a, coefficients of z**0, z**-1, ..., with the partial fractions r, p and k: the inverse of
+    residuez.  Poles in a row within tol of the first of them are taken as one pole of that multiplicity: their mean ('avg'),
+    the least ('min') or the greatest of them ('max'), as rtype says; SciPy 1.18.1 keeps the first whatever rtype is.  tol=0
+    keeps poles apart that aren't equal."""
+    return _together(r, p, np.trim_zeros(np.atleast_1d(k), "b"), tol, rtype, lambda c: c[::-1])

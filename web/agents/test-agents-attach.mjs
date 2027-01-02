@@ -454,12 +454,13 @@ try {
   await press("z", true); await P.key("Backspace", { windowsVirtualKeyCode: 8 }); over15.push(await box15()); await press("z"); over15.push(await box15());
   ok(over15.join() === "onenewxDEF,oneABCxDEF,3-6,onenexDEF,onenewxDEF", "T15: words typed over others are one step, and Undo selects those again", over15);
   await fresh(P);
-  const lines15 = Array.from({ length: 3000 }, (_, i) => `line ${i} of a log someone pastes here`).join("\n"), t0 = Date.now();
-  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  // (with Ctrl+Shift+V, as text: without it so many lines are a file, test-agents-long-paste.mjs)
+  const lines15 = Array.from({ length: 3000 }, (_, i) => `line ${i} of a log`).join("\n"), t0 = Date.now();
+  await P.ev(`(() => { const t = document.querySelector('#editor textarea'); t.focus(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "V", code: "KeyV", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); return true; })()`);
   await paste(P, { text: lines15, files: 0 });
   const long15 = (await box15()) === lines15, took15 = Date.now() - t0;
   await press("z");
-  ok(long15 && took15 < 3000 && (await box15()) === "", "T15: 3,000 lines are there at once, and Undo takes them back", [long15, took15]);
+  ok(long15 && took15 < 3000 && (await box15()) === "", "T15: 3,000 lines pasted as text are there at once, and Undo takes them back", [long15, took15]);
 
   // (typed text that goes comes back: all of it erased, its end, its last word typed over)
   const run15b = async (f) => { await fresh(P); await P.ev(`document.querySelector('#editor textarea').focus()`); for (const c of "one two") await P.send("Input.insertText", { text: c }); await sleep(60); const l = []; await f(async () => l.push(await box15())); return l.join(); };

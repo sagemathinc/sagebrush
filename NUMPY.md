@@ -83,7 +83,8 @@ pass, and CI runs them.
   `int()`, NaN, infinity and out-of-range values refused, as in NumPy. int64 converts through a 64-bit integer (out
   of range, NaN or infinity gives $-2^{63}$), and uint64 by x86-64's unsigned conversion ($2^{63}$ for NaN,
   $-\infty$ and values below $-2^{63}$; 0 for $\infty$ and values from $2^{64}$): values these stores hold exactly.
-  Results past $2^{53}$ that a double can't hold are still refused. A complex value cast to a real type other than
+  Results past $2^{53}$ that a double can't hold are still refused, except a sum, product or dot product that is one
+  number: that is exact in 64 bits. A complex value cast to a real type other than
   bool drops its imaginary part with NumPy's `ComplexWarning` (`astype`, assignment, `out=`, and `sum`, `prod`,
   `mean`, `cumsum` and `cumprod` with a real `dtype=`). The warning names the operation as NumPy's does ("in cast";
   "in add" and so on when a ufunc writes into an integer `out=`; "in reduce" for a reduction into one), and
@@ -218,8 +219,9 @@ pass, and CI runs them.
 - datetime;
 - masked arrays;
 - complex `linalg` (other than `eigvals` and `lstsq`);
-- int64 and uint64 are exact only up to 2^53, since they are stored as
-  doubles;
+- int64 and uint64 arrays are exact only up to 2^53, since they are stored
+  as doubles (a sum, product or dot product that is one number is exact in
+  64 bits, and wraps as in NumPy);
 - float16 (half) and longdouble: using them raises NotImplementedError, as
   does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8).
 

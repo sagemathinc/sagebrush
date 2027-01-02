@@ -38,7 +38,7 @@ import { canonEmail } from "./auth/email.ts";
 import { makeOtp, makeVerifier, normalizeOtp } from "./auth/password.ts";
 import { bootstrap, byEmail } from "./auth/store.ts";
 import { runCommand, type ControlRequest } from "./auth/control.ts";
-import { migrate, migrationsOf } from "./migrate.ts";
+import { knownMigrations, migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
@@ -608,9 +608,7 @@ async function restore(argv: string[]) {
       if (code === "EACCES" || code === "EPERM") die(`the key at ${keyAt} can't be read by this user (${code}): pass it on standard input instead, with --key -`);
       throw e;
     });
-    const known = new Set<string>();
-    for (const l of ["share", "selfhost", "site"] as const) for (const m of await migrationsOf(l)) known.add(`${l}/${m.name}`);
-    const r = await runRestore({ store, id: id ?? null, into: into!, key, knownMigrations: known });
+    const r = await runRestore({ store, id: id ?? null, into: into!, key, knownMigrations: await knownMigrations() });
     console.log(`${r.record.drill ? "DRILL backup: " : ""}Restored ${r.record.id} (made ${r.record.created}) into ${resolve(into!)}: ${r.files} files.\nEvery session and pending sign-in was ended (${r.sessionsEnded}), every account's generation advanced, and the site's session, control and file-link signing keys replaced: everyone, ${r.accounts} account(s), signs in again, and signed file links from before no longer work.\nStart it with: sagebrush-server serve --data ${resolve(into!)}`);
   } catch (e) {
     if (e instanceof BackupError || (e as Error).name === "S3Error" || /^E[A-Z0-9]+$/.test((e as NodeJS.ErrnoException).code ?? "")) die((e as Error).message);
@@ -835,7 +833,7 @@ async function check(argv: string[]) {
     const missing = want.filter((n) => !names.has(n));
     // (after an upgrade, the new release's migrations aren't applied yet: serve applies them, so that is INFO; a recorded
     // migration this release doesn't know (a newer release's database, or a corrupt one) fails)
-    const known = new Set(want);
+    const known = await knownMigrations();
     const unknown = [...names].filter((n) => !known.has(n));
     say(unknown.length === 0, unknown.length ? `the database records migrations this release doesn't know (a newer release's, or a corrupt record): ${unknown.join(", ")}` : `every recorded migration is one this release knows`);
     if (missing.length) console.log(`INFO ${missing.length} migration(s) will be applied by serve: ${missing.join(", ")}`);

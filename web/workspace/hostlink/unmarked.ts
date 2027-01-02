@@ -3,11 +3,12 @@
 // was written: italics' signs, links, formulas ($…$), a sign with no partner. Two readings of CommonMark aren't
 // followed, as they would take away what was meant: a power (x**2, 2**x, (x+1)**n) neither opens nor closes, and a name
 // like __init__ keeps its underscores.
+// `links`: a link too is its words there, also one cut off before its end (what is open in its words stays in them).
 const WORD = /[\p{L}\p{N}_]/u, SPACE = /\s/, PUNCT = /[\p{P}\p{S}]/u, NAME = /^[\p{L}\p{N}_]+$/u;
 // (what a power stands on: a digit or a closing bracket, or a variable of one small letter)
 const BASE = /(?:[)\]}]|(?:^|[^\p{L}\p{N}_.*])(?:\p{N}[\p{N}.]*|\p{Ll}))$/u;
 
-export function unmarked(s: string): string {
+export function unmarked(s: string, links = false): string {
   // (the runs of backticks, by their length: a code span ends at the next one as long as its own)
   const ends = new Map<number, number[]>();
   for (const m of s.matchAll(/`+/g)) { const l = ends.get(m[0].length); if (l) l.push(m.index); else ends.set(m[0].length, [m.index]); }
@@ -34,7 +35,13 @@ export function unmarked(s: string): string {
     }
     // (a link's text: what is open in it stays in it)
     if (c === "[") { push("[", i); out.push(c); i++; continue; }
-    if (c === "]") { const k = s[i + 1] === "(" ? last("[") : -1; if (k >= 0) cut(k); out.push(c); i++; continue; }
+    if (c === "]") {
+      const k = s[i + 1] === "(" ? last("[") : -1, o = open[k];
+      if (k >= 0) cut(k);
+      if (o && links && i > o.from + 1) { out[o.at] = ""; const end = s.indexOf(")", i); i = end < 0 ? s.length : end + 1; continue; }
+      out.push(c); i++;
+      continue;
+    }
     if (c !== "`" && c !== "*" && c !== "_") { let j = i + 1; while (j < s.length && !/[\\`*_$[\]]/.test(s[j])) j++; out.push(s.slice(i, j)); i = j; continue; }
     let n = 1;
     while (s[i + n] === c) n++;

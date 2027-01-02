@@ -819,7 +819,7 @@ try {
     // (for every agent on every computer, many)
     await up(file(...Array.from({ length: 450 }, (_, i) => ({ kind: "lesson", scope: "group:beta", description: `Lesson ${i}`, body: "x", ...(i ? {} : { private: true }) }))));
     await until(`!!document.querySelector(${JSON.stringify(key("upload to"))})`); await choose("upload to", "global");
-    ok("M-up-group", await has(D + ".win-body", /449 notes to upload[^]*1 marked to stay on its computer is left out[^]*449 of them were for one group of agents only: here every agent gets them/), "a group's notes for every agent: said before", await body());
+    ok("M-up-group", await has(D + ".win-body", /449 notes to upload[^]*1 marked “Not for other people” is left out[^]*449 of them were for one group of agents only: here every agent gets them/), "a group's notes for every agent: said before", await body());
     await press("upload go");
     ok("M-up-global", await has(D + ".win-body", /Added 449 notes for every agent on every computer\./, 20000), "all of a long file, for every agent on every computer", await body());
     await press("upload undo"); await has(D + ".win-body", /Taken back/); await press("upload done");

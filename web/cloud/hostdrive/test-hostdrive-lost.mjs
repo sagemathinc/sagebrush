@@ -1,7 +1,7 @@
 // ci: web-sync.13 order=145 chrome
 // A host's folder saved in Cloud, and everything lost but the recovery code, end to end (keys-kit.mjs):
 //   - no host in the account's list, the only one gone, and the only browser: the copy has its place, and its files are there;
-//   - a removal of the others that an earlier page sent without the copies' keys, cut there, and that browser gone too: "Look and copy…" shows the copy, each file as
+//   - a removal of the others that says it brings none of the copies' keys, cut there, and that browser gone too: "Look and copy…" shows the copy, each file as
 //     it was, and puts it back on another host; nothing is sealed or kept as seen by that;
 //   - one whose HEAD doesn't say whose it is, as an older host left it, opens by the person's word too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome node web/cloud/hostdrive/test-hostdrive-lost.mjs
@@ -47,7 +47,7 @@ await stage([ALONE, ALONE, ALONE, ALONE], async ({ ok, sleep, BYTES, db, store, 
   const listed = await f.ev(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]")`);
   ok((await there(f, LONE.id)) && listed.length === 0, "no host in the account's list, and none here: with the recovery code its saved copy has a place in Files", { line: await line(f, LONE.id), listed });
   ok((await download(f, 1, LONE.id, "/proj/data.bin")).equals(BYTES) && (await download(f, 1, LONE.id, "/proj/a/b/deep.txt")).toString() === "deep\n", "…each file byte for byte");
-  // ---- every browser gone again, and the next one's removal without the volumes' keys, as an earlier page sent it, and cut there; what's left is the code
+  // ---- every browser gone again, and the next one's removal sent as bringing none of the volumes' keys, and cut there; what's left is the code
   const V3 = (await copies()).find((x) => x.host === LONE.id).volume, HEAD3 = `vols/${V3}/HEAD`, recover = async (P, i, cut) => {
     await title(P, "Approve this browser"); await signedIn(i, 0); await press(P, "Use my recovery code"); await title(P, "Use my recovery code"); await type(P, codeE); await press(P, "Go on");
     // (a removal that a lost browser began: the page asks first whether there is a browser that can finish it)
@@ -57,7 +57,7 @@ await stage([ALONE, ALONE, ALONE, ALONE], async ({ ok, sleep, BYTES, db, store, 
   };
   await f.ev(`(${MFK}?.close(), true)`); await browsers[1].close();
   const g = await tab(2); await recover(g, 2);
-  await g.ev(`(() => { const f = window.fetch; let dead = false; window.fetch = async (u, o) => { if (dead) return new Promise(() => {}); if ((o?.method ?? "GET") === "POST" && String(u?.url ?? u).includes("/e2e/chain")) { dead = true; const b = JSON.parse(o.body); window.__carried = b.volume_keys?.length ?? 0; delete b.volume_keys; const r = await f(u, { ...o, body: JSON.stringify(b) }); window.__cut = r.status; return new Promise(() => {}); } return f(u, o); }; return true; })()`);
+  await g.ev(`(() => { const f = window.fetch; let dead = false; window.fetch = async (u, o) => { if (dead) return new Promise(() => {}); if ((o?.method ?? "GET") === "POST" && String(u?.url ?? u).includes("/e2e/chain")) { dead = true; const b = JSON.parse(o.body); window.__carried = b.volume_keys?.length ?? 0; b.volume_keys = []; const r = await f(u, { ...o, body: JSON.stringify(b) }); window.__cut = r.status; return new Promise(() => {}); } return f(u, o); }; return true; })()`);
   await press(g, "Remove the ticked ones"); await g.until(`!!window.__cut`, 30000); const [cut, carried] = await g.ev(`[window.__cut, window.__carried]`); await browsers[2].close();
   const k = await tab(3), before = (await db.prepare("SELECT * FROM e2e_volume_keys WHERE vid = ?1").bind(V3).all().catch(() => ({ results: [] }))).results.length;
   await recover(k, 3, true); await press(k, "Remove the ticked ones");

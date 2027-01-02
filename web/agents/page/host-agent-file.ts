@@ -30,7 +30,7 @@ const said = (e: unknown) => text((e as Error)?.message ?? String(e), 300);
 export function exportIt(d: HTMLDialogElement, stop: AbortController, p: Host, chat: string) {
   d.classList.add("af-dlg");
   const me = pick("radio", "For me", "The whole chat, and what the agent knows.", true), other = pick("radio", "For someone else", "Only your messages and the agent's answers, and the files you attached.");
-  const knows = pick("checkbox", "Also what the agent knows", "That holds things the chat doesn't show, such as what it read in your files.");
+  const knows = pick("checkbox", "Also what the agent knows", "That holds things the chat doesn't show, such as what it read in your files. Notes from your memory and shared pages that Sagebrush sent it are taken out, but ones it read itself or repeated can still be there.");
   knows.row.classList.add("af-sub");
   const note = el("p", { className: "clq-note" }), doing = el("p", { className: "muted af-doing" }), go = el("button", { type: "button", className: "primary", textContent: "Export" }), shut = el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), body = el("div", {}, el("p", { className: "muted" }, `The agent as a file, to go on with it on another computer or give it to someone.`), me.row, other.row, knows.row);
   note.setAttribute("role", "status"); doing.setAttribute("role", "status");

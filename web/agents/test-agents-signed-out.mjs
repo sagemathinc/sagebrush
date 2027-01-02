@@ -688,6 +688,38 @@ try {
   const kept7 = await N.ev(KEPT2); go7(); const gone7 = await seen(N, `!(${KEPT2})`, 10_000); next.length = 0;
   await memory(N, 10_000); await sleep(700);
   ok(kept7 && gone7 && await N.ev("window.__saw") === 0, "…and as it answers that somebody else is signed in: what was typed was never shown, and is gone", { kept7, gone7, saw: await N.ev("window.__saw") });
+  // (four tabs, in an order that a busy machine may give: another tab takes the account first, and its word comes here only
+  //  after this tab's own turn)
+  const inN = async (source, run) => { const { identifier } = await N.send("Page.addScriptToEvaluateOnNewDocument", { source }); try { return await run(); } finally { await N.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); } };
+  const isOf = (id) => seen(N, `localStorage.getItem("sb-hosts-owner") === "${id}"`, 15_000), APARTS = `Object.keys({ ...localStorage, ...sessionStorage }).filter((k) => k.startsWith("sb-host-aside-v1:")).map((k) => JSON.parse(k.slice(17)).slice(0, 2).join()).sort().join()`;
+  who = "acct-1"; await N.go("&home"); await isOf("acct-1"); await typed();
+  let go8; const held8 = new Promise((r) => { go8 = r; });
+  next.push({ all: true, who: "acct-2", held: held8 }); who = "acct-2";
+  const late8 = await inN(`(() => { const ask = LockManager.prototype.request, on = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, "onmessage"), add = window.addEventListener;
+    LockManager.prototype.request = function (n, ...a) { return n !== "sb-hosts-owner" ? ask.call(this, n, ...a) : (async () => { for (let i = 0; i < 100 && localStorage.getItem(n) !== "acct-2"; i++) await new Promise((r) => setTimeout(r, 50)); window.__first ??= localStorage.getItem(n); return ask.call(this, n, ...a); })(); };
+    Object.defineProperty(BroadcastChannel.prototype, "onmessage", { ...on, set(f) { on.set.call(this, this.name === "sagebrush-hosts-forget" ? (e) => setTimeout(() => f.call(this, e), 8000) : f); } });
+    window.addEventListener = function (t, f, o) { return add.call(this, t, t === "storage" ? (e) => (e.key === "sb-hosts-forget" ? setTimeout(() => f(e), 8000) : f(e)) : f, o); }; })()`, async () => {
+    await N.go("&home"); await N.ev(WATCH); await seen(N, `!document.querySelector("#side-memory").hidden`, 8000);
+    for (const q of ["memory", "board"]) { await N.ev(`(document.querySelector("#side-${q}").click(), true)`); await sleep(500); }
+    const had = await N.ev(KEPT2); go8(); await seen(N, `window.__first && !(${KEPT2})`, 12_000); await sleep(1500);
+    return { had, first: await N.ev("window.__first"), saw: await N.ev("window.__saw"), gone: !(await N.ev(KEPT2)), at: await N.ev(`sessionStorage.getItem("sb-tab-of")`), aparts: await N.ev(APARTS) };
+  });
+  next.length = 0;
+  ok(late8.had && late8.first === "acct-2" && late8.saw === 0 && late8.gone && late8.at === "acct-2", "a tab takes over the account that another tab has taken, also where that one's word comes late", late8);
+  ok(late8.aparts === "acct-1,note,acct-1,post", "…and what was typed in it is set aside for the account that typed it", late8.aparts);
+  // (then back to the first account, and a file of the page begins while the last one's databases are being deleted, and once more after)
+  who = "acct-1";
+  const mid8 = await inN(`(() => { const del = IDBFactory.prototype.deleteDatabase, set = Storage.prototype.setItem; window.__mid = [];
+    IDBFactory.prototype.deleteDatabase = function (n) { const f = {}; setTimeout(() => { const q = del.call(this, n); for (const k of ["onsuccess", "onerror", "onblocked"]) q[k] = (e) => f[k]?.(e); }, 800); return f; };
+    const begin = (at) => void import("/agents/global.js?" + at).then(() => window.__mid.push(at + " " + localStorage.getItem("sb-hosts-owner")));
+    Storage.prototype.setItem = function (k, v) { const was = localStorage.getItem("sb-hosts-owner"); set.call(this, k, v); if (k === "sb-tab-of" && v === "" && was === "acct-2" && !window.__once) { window.__once = true; begin("amid"); } if (k === "sb-hosts-owner" && v === "acct-1") setTimeout(begin, 600, "after"); }; })()`, async () => {
+    await N.go("&home"); await isOf("acct-1"); await seen(N, "window.__mid.length === 2", 8000); await sleep(300);
+    return { mid: await N.ev("window.__mid.join()"), kept: await N.ev(KEPT2), aparts: await N.ev(APARTS) };
+  });
+  ok(mid8.mid === "amid acct-2,after acct-1" && mid8.kept && mid8.aparts === "", "…and back as that account signs in again, also where a file of the page begins while the account changes: nothing of it waits for another", mid8);
+  who = "acct-2"; await N.go("&home"); await N.ev(WATCH); await isOf("acct-2"); await memory(N, 10_000); await board(N); await sleep(700);
+  const then8 = { saw: await N.ev("window.__saw"), aparts: await N.ev(APARTS) };
+  ok(then8.saw === 0 && then8.aparts === "acct-1,note,acct-1,post", "…and the other one is never shown it", then8);
   // (the board's address opened signed out, and then signed in, as after the sign-in's own page)
   who = null; await N.go("&board");
   const asks2 = await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000) && (await sleep(700), await N.ev(`document.body.classList.contains("board-on") && document.querySelector("#board-page").checkVisibility()`)), n7 = N.loads;

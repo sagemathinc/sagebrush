@@ -587,6 +587,29 @@ try {
   await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => /^Delete/.test(b.textContent)).click(), true)`);
   ok("HQ-delete-away", off && await seen(`!document.querySelector('#threads .thread[data-thread="${D}"]')`, 8000) && /An answer you wrote there and didn't send goes too\./.test(confirmed), "…and of one cut off while another chat was shown", { off, confirmed });
 
+  // ---- who asks, by its chat's title and its agent's name; and links to files
+  H.messages.setAgent(A, { handle: "tides", tags: [] });
+  const TITLE = H.chats.list().find((c) => c.id === A).title, WHO = "(@tides)";
+  mkdirSync(join(home, "papers"), { recursive: true }); writeFileSync(join(home, "papers", "look here.md"), "# The look\n"); writeFileSync(join(home, "papers", "look.md"), "# The other look\n");
+  const box1 = await ev(`[...globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.values()].find((l) => l.place?.name && l.id.startsWith("machine:")).place.name`);
+  [a, b] = await askThem({ question: [`See [look.md](${home}/papers/look.md), [the plan](~/papers/look%20here.md), [at](${box1}:~/papers/look.md) and ${box1}:~/papers/look.md.`, "", "Not [there](nowhere/x.md), nor [this one](other-box:~/x.md); [the web](https://example.com/a) and [js](javascript:window.__bad=1)."].join("\n") }, { question: "Second?" });
+  await until(`document.querySelectorAll(${JSON.stringify(ask(a) + " .sb-chip")}).length >= 4`, 8000).catch(() => {});
+  await seen(`${text("#ask-drawer .ask-head")}.includes("(@tides)")`, 5000);
+  const head = await ev(text("#ask-drawer .ask-head")), chips = await ev(`[...document.querySelectorAll(${JSON.stringify(ask(a) + " .sb-chip")})].map((c) => [c.querySelector(".chip-name").textContent, c.dataset.addr])`), hrefs = await ev(`[...document.querySelectorAll(${JSON.stringify(ask(a) + " .board-text a[href]")})].map((x) => x.getAttribute("href")).join()`);
+  ok("HQ-who", head.includes(`${WHO} asks 2 questions`) && head.includes(TITLE.slice(0, 20)) && !/Claude Code/.test(head), "over the questions: the chat and the agent that ask, not which kind of agent", { head, TITLE });
+  ok("HQ-who-list", await ev(`(() => { const r = document.querySelector("#threads .asks-row"), w = r.querySelector(".asks-who"); return w.textContent.endsWith("(@tides)") && w.getBoundingClientRect().right <= r.getBoundingClientRect().right && r.firstChild.textContent.startsWith("See look.md, the plan, at and "); })()`), "…in the list of what waits too, in sight, and the question there without its links' addresses", await ev(side));
+  const at = `${box1}:~/papers/look.md`;
+  ok("HQ-links", JSON.stringify(chips) === JSON.stringify([["look.md", at], ["the plan", `${box1}:~/papers/look here.md`], ["at", at], ["look.md", at]]), "a link to a file, by its whole path, from ~ or as an address, is the file's, with its words", chips);
+  ok("HQ-links-none", hrefs === "https://example.com/a" && await ev(`/Not there, nor this one; the web and js/.test(${text(ask(a))}) && window.__bad === undefined`), "a path that names no file here is words, never a link to the site; the web's stay links", { hrefs, t: await ev(text(ask(a))) });
+  await ev(`(document.querySelectorAll(${JSON.stringify(ask(a) + " .sb-chip")})[1].click(), true)`);
+  ok("HQ-links-open", await seen(`/The look/.test(${text("#artifacts")})`, 8000) && (await ev("location.pathname")).startsWith("/agents") , "pressed: the file opens beside the chat", await ev(text("#artifacts")));
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "question.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  await ev(`(document.querySelector("#artifacts .art-tabs .x, #artifacts [aria-label^=Close]")?.click(), true)`);
+  ok("HQ-links-shut", await seen(`!document.body.classList.contains("has-artifact")`, 3000), "(the file closed again)");
+  await click("#ask-drawer .ask-x");
+  ok("HQ-who-bar", await seen(`${text("#host-ask")}.includes("(@tides) asks 2 questions: ")`, 3000), "…and in the bar over the message box", await ev(text("#host-ask")));
+  await clear();
+
   // ---- a narrow page
   await H.tools.call(A, "ask_person", { question: "Shall I go on?" });
   await until(`!!document.querySelector("#host-ask button")`, 8000);

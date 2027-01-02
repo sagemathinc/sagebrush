@@ -28,10 +28,10 @@ export async function chainOf(account, post, ok) {
   };
   let state = null;
   let rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
-  const append = async (entry, by, who, S, n, ring = null) => {
+  const append = async (entry, by, who, S, n, ring = null, more = {}) => {
     const next = (await E.applyChainEntry(state, entry, ctx)).state, wrappers = [];
     for (const r of who) wrappers.push(text(await E.wrapEpoch({ hpke, state: next, ctx, sender: by, recipient: r, n, S })));
-    const r = await post({ entry: text(entry), keyring: ring ? b64u(ring.bytes) : null, wrappers });
+    const r = await post({ entry: text(entry), keyring: ring ? b64u(ring.bytes) : null, wrappers, ...more });
     ok(r.status === 201, `chain append: ${r.status} ${JSON.stringify(r)}`);
     secrets.set(n, S);
     state = next;
@@ -46,9 +46,10 @@ export async function chainOf(account, post, ok) {
     const ch = await E.challenge(hpke, d.kem.publicRaw, pre), mac = await E.respond(hpke, d.kem, ch.enc, pre);
     await append(await E.sealEntry(by.signer, { ...draft, pop: { enc: b64u(ch.enc), mac: b64u(mac) } }, by.sign, { device: d.sign }), by, [{ kind: "device", id: d.id }], secrets.get(state.epoch.n), state.epoch.n);
   };
+  /** …which says that it brings no volume's key. */
   const remove = async (by, d) => {
     const ep = await epoch(state);
-    await append(await E.sealEntry(by.signer, E.nextBody(state, ctx, "remove", { remove: d.id, epoch: ep.epoch }), by.sign), by, [{ kind: "device", id: by.id }, toRecovery], ep.S, ep.n, ep.ring);
+    await append(await E.sealEntry(by.signer, E.nextBody(state, ctx, "remove", { remove: d.id, epoch: ep.epoch }), by.sign), by, [{ kind: "device", id: by.id }, toRecovery], ep.S, ep.n, ep.ring, { volume_keys: [] });
   };
   /** Device `d` comes in by the recovery code, which is replaced. */
   const recover = async (d) => {

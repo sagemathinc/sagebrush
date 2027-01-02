@@ -20,7 +20,7 @@
 //     agents' file tools aren't pointed), with a MAC from the host's keys, and checked against its sha and MAC before
 //     every run: a copy that changed doesn't run. A changed version is a new proposal; the approved one keeps running
 //     until the person approves the change.
-//   - Never silent: 3 failed runs in a row (exit not 0, or a timeout) wake once with the error; 10 pause it and wake.
+//   - Never silent: 3 failed runs in a row (exit not 0, or a timeout) wake once with the error; 10 wake once more, and from then it's tried once an hour until a run works.
 //     A run due while the host was down, or while the person paused wakes, runs once when it's back.
 //   - Wakes go through the watches' delivery (watches.ts wake): batched, held by the pause and the wake budget,
 //     never dropped, the host's message, what they quote marked as untrusted data.
@@ -532,7 +532,7 @@ export function openSensors(o: SensorsOptions) {
       return { ok: true, sensor: s, text: `Proposed ${s.id} (${v.spec.kind} ${quote(v.spec.title, 100)}, ${describeSchedule(v.spec.schedule)}; sha ${sha.slice(0, 12)}). It runs only once the person approves it in the Agents page: don't wait for it.${note}` };
     },
     /** The person approves the proposal they saw (its sha): the approved copy written, then it runs on its schedule (a
-     *  new version of one that is paused, by them or after failures, too: approving it starts it). */
+     *  new version of one that is paused by them, too: approving it starts it). */
     approve(id: string, sha: string): { ok: true } | { ok: false; why: string } {
       const s = st.sensors.find((x) => x.id === id && x.state !== "ended");
       if (!s?.proposal) return { ok: false, why: "no proposal waits for that sensor" };
@@ -604,7 +604,7 @@ export function openSensors(o: SensorsOptions) {
         if (!r || over || stopped) return { ok: false, why: "stopped: the turn it was for ended" };
         if ("why" in r) return { ok: false, why: r.why };
         const why = whyFailed(r, spec), w = why ? null : parseWake(r.out), end = (s: string) => (s.trim() ? s.trim().slice(-2000) : "(nothing)");
-        return { ok: true, text: `${why ? `A failed run (${why}): it would wake no one; ${LIMITS.failWake} in a row wake you with the error, ${LIMITS.failPause} pause it.` : w ? `It would wake you: ${quote(w.summary, LIMITS.summary)}${w.data !== undefined ? `, with data ${quote(JSON.stringify(w.data), 2000)}` : ""}.` : "It wouldn't wake you (no wake line)."}\n${now() - t0} ms, exit ${r.code ?? "none"}. Its SB_SENSOR_STATE file is kept for your next test.\nstdout:\n${end(r.out)}\nstderr:\n${end(r.err)}` };
+        return { ok: true, text: `${why ? `A failed run (${why}): it would wake no one; ${LIMITS.failWake} in a row wake you with the error, after ${LIMITS.failPause} it's tried once an hour, until one works.` : w ? `It would wake you: ${quote(w.summary, LIMITS.summary)}${w.data !== undefined ? `, with data ${quote(JSON.stringify(w.data), 2000)}` : ""}.` : "It wouldn't wake you (no wake line)."}\n${now() - t0} ms, exit ${r.code ?? "none"}. Its SB_SENSOR_STATE file is kept for your next test.\nstdout:\n${end(r.out)}\nstderr:\n${end(r.err)}` };
       } finally { if (slot) active--; tests.delete(chat); pump(); }
     },
     testOver(chat: string) { tests.get(chat)?.(); },

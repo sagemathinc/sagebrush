@@ -22,6 +22,7 @@ import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { filesBy, marksMoved, marksOf, merge, openBy, type FileMark, type Open } from "../../workspace/hostlink/open-files";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
+import { writtenOut } from "../../workspace/hostlink/hidden";
 import { atStart, cameBack, joined, placeOf, type Came } from "../../workspace/hostlink/came-back";
 import { asKept, behind, claim, fates, keepAsked, keepFailed, keepLeft, keepStay, sentHere, shareFate, staying, writer, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { type Pressed, sign, signedBefore } from "../../workspace/hostlink/press";
@@ -70,12 +71,12 @@ import { drawLine, lineMenu, lineMenuStays, lineOf, stepRows, STEPS_NOTE, temper
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
 import { awayBrowser } from "./away-browser";
 import { awayHost, awayWaiting, mountAways } from "./away-cards";
-import { heardEvent, mountNotices, noticed, seenIn, type Waits } from "./notices";
+import { goneWith, heardEvent, mountNotices, noticed, seenIn, type Waits } from "./notices";
 import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { archiveDialog, newNameDialog } from "../chat-archive";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
-import { freeName, nameFrom } from "../../workspace/agent-name";
+import { freeName, nameFrom, nameNews } from "../../workspace/agent-name";
 import { headFor, whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
 import { coordinatorAfter, newProject } from "./projects";
@@ -716,7 +717,7 @@ function letKeptGo(l: Live) {
   const host = l.record.id, lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), kept = lists[host], has = written();
   forgetSeen(host);
   // (what the desktop says of its agents too: once the host is forgotten, a chat that has left the list below is known here no more)
-  for (const c of l.chats.chats) seenIn(c.id, true);
+  goneWith(l.chats.chats.map((c) => c.id));
   l.models = null;
   cache.dropHost(host);
   searcher.drop();
@@ -2375,6 +2376,14 @@ function attachedAt(id: string, path: string): string | null {
   return loc && name && name !== ".." && name !== "." ? addressOf(loc, `/Attachments/${name}`) : null;
 }
 
+/** Who asks, as a person knows them apart: the chat's title and its agent's name, "Tide tables (@tides)", where that
+ *  is news (nameNews). */
+const ASKER_MAX = 60;
+function askerOf(id: string): string {
+  const x = hostAgents.agentIn(id), title = writtenOut(x?.title.trim() ?? ""), at = x?.handle && nameNews(title, x.handle, x.tags.length > 0) ? `@${x.handle}` : "", short = title.length > ASKER_MAX ? `${title.slice(0, ASKER_MAX - 1).trimEnd()}…` : title;
+  if (!title || title === "New chat") return at || (hostAgents.label(id)?.agent ?? "The agent");
+  return at && title !== at ? `${short} (${at})` : short;
+}
 /** What a chat's agent waits to hear from the person, for the list: its open questions, or, on a host whose questions
  *  have no ids, the last one's words; what it waits to be allowed (host-may.ts); and the clones it asks for
  *  (host-clone.ts). */
@@ -2394,9 +2403,9 @@ function asks(t: Thread) { syncQuestions(); syncApprovals(); askBar(t); }
  *  no ids, the next message answers it), or why the chat couldn't all be read. */
 function askBar(t: Thread) {
   const asking = hostOf(t.id)?.chats.asking(t.id), problem = hostOf(t.id)?.chats.problem(t.id);
-  const who = hostAgents.label(t.id)?.agent ?? "", qs = openOf(t.id);
+  const who = askerOf(t.id), qs = openOf(t.id);
   sayAsks(t.id, [...(qs.length ? qs.map((q) => ({ id: q.id, text: `${who} asks: ${inShort(q)}` })) : asking ? [{ id: `: ${asking}`, text: `${who} asks: ${asking}` }] : []), ...(problem ? [{ id: `! ${problem}`, text: problem }] : [])]);
-  const of = bar(t.id), text = of?.text ?? (asking ? `${hostAgents.label(t.id)!.agent} asks: ${asking}` : problem ?? "");
+  const of = bar(t.id), text = of?.text ?? (asking ? `${who} asks: ${asking}` : problem ?? "");
   let b = document.getElementById("host-ask");
   if (!text) { b?.remove(); return; }
   if (!b) { b = el("div", { id: "host-ask" }); document.querySelector(".composer-wrap")?.prepend(b); }
@@ -2516,9 +2525,9 @@ if (typeof window !== "undefined" && uiNext()) {
     async dismiss(id, q) { const l = hostOf(id); return l && (await ensure(l)) ? l.chats.dismiss(id, q) : { failed: `${l?.record.name ?? "its computer"} can't be reached now` }; },
     attach: attachTo,
     attaching: (id, on) => hostAgents.attaching(id, on),
-    who(id) { const x = drafts.has(id) ? null : hostAgents.label(id); return x && { agent: x.agent, host: x.host }; },
+    who(id) { const x = drafts.has(id) ? null : hostAgents.label(id); return x && { agent: askerOf(id), host: x.host }; },
     turn: (id, q) => hostOf(id)?.chats.thread(id)?.asked?.[q]?.turn,
-    idle(id) { const l = hostOf(id), c = summaryOf(id); return !!l?.link.client && !!c && !c.running && !c.queued; },
+    idle(id) { const l = hostOf(id), c = summaryOf(id); return !!l?.link.client && !!c && !c.running && (c.queued ?? 0) <= (c.idles ?? 0); },
     has(id, mid) { const l = hostOf(id); return l?.chats.thread(id)?.entries.some((e) => e.kind === "user" && e.id === mid) || (l?.link.client && !l.chats.isPart(id) && !l.catching && l.gen === l.link.gen && looked.has(id) && !loads.has(id) ? false : undefined); },
     redraw,
   });

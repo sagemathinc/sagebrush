@@ -34,11 +34,12 @@ export function checks() {
   };
 }
 
-function barePage(account) {
+/** `more`: [file (from web/workspace), names] the page has too, in `m`. */
+function barePage(account, more = []) {
   const wasm = join(here, "../../../wasm", WASM_NAME);
   const dir = mkdtempSync(join(tmpdir(), "sb-my-files-rig-"));
   writeFileSync(join(dir, "entry.ts"), [["api.ts", "Workspace"], ["cloud-client.ts", "CloudClient"], ["my-files.ts", "MyFiles, MY_FILES, NeedsKeys"], ["cloud-volume.ts", "VolumeSync"],
-    ["../sync-protocol/protocol.ts", "accountHash"], ["location-browser.ts", "browserLocation"], ["paths.ts", "TRASH"], ["my-files-bind.ts", "readPast, readMyFiles"], ["my-files-first.ts", "FIRST_FILES, namesIn, placeFor"], ["my-files-ws.ts", "identOf"], ["sync-kept.ts", "MADE, madeDigest"], ["../notebook/stores.js", "openHistoryDb"]].map(([f, names]) => `export { ${names} } from ${J(join(ws, f))};`).join("\n")
+    ["../sync-protocol/protocol.ts", "accountHash"], ["location-browser.ts", "browserLocation"], ["paths.ts", "TRASH"], ["my-files-bind.ts", "readPast, readMyFiles"], ["my-files-first.ts", "FIRST_FILES, namesIn, placeFor"], ["my-files-ws.ts", "identOf"], ["sync-kept.ts", "MADE, madeDigest"], ["../notebook/stores.js", "openHistoryDb"], ...more].map(([f, names]) => `export ${names[0] === "*" ? names : `{ ${names} }`} from ${J(join(ws, f))};`).join("\n")
     + `\nexport * as signedIn from ${J(join(ws, "signed-in.ts"))};\nexport * as coreModule from ${J(join(ws, existsSync(wasm) ? "cloud-core-wasm.ts" : "cloud-core-mock.ts"))};`);
   const js = execFileSync("bun", ["build", join(dir, "entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
   rmSync(dir, { recursive: true, force: true });
@@ -103,9 +104,9 @@ export class DriveKeys {
 export const PLACE = `(() => { const row = document.querySelector('#side-files-body .ft-place[data-place="browser"]'); const t = (c) => row?.querySelector(c)?.textContent ?? ""; return row ? { label: t(".ft-name"), line: row.querySelector(".ft-status")?.textContent ?? row.querySelector(".ft-dot")?.title ?? "", used: t(".ft-root"), usedTitle: row.querySelector(".ft-root")?.title ?? "" } : null; })()`;
 
 /** `n` devices of one account on the bare page, or the built one: { h, bucket, tab(i), origins, close() }. */
-export async function rig({ account, n = 2, built = false, more = {} }) {
+export async function rig({ account, n = 2, built = false, more = {}, code = [] }) {
   if (built && !(existsSync(join(DIST, "agents", "agents.js")) && existsSync(join(DIST, "sagebrush-cloud.js")))) throw new Error("web/dist has no built Agents page: SAGEBRUSH_AGENTS=1 bun web/build.ts first");
-  const pages = built ? { "/sagebrush-cloud.js": cloudChunk() } : barePage(account);
+  const pages = built ? { "/sagebrush-cloud.js": cloudChunk() } : barePage(account, code);
   const h = await startCloud({ accounts: [account], cloud: true, ...more });
   const devices = [], origins = [];
   const close = async () => {
