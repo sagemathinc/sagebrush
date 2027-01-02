@@ -1020,6 +1020,11 @@ class MPolynomialRing_(_ParentMethods):
             if self._base is _sa().SR:
                 # (the symbol t is a constant of SR['t, u'], not its variable)
                 return MPolynomial(self, {(0,) * self._n: x})
+            if x.is_relational():
+                # (an equation is its left side less its right side, x == 2*y is x - 2*y; no other relation is a polynomial)
+                if x._op()[0] != "rel:Eq":
+                    raise ValueError("%s is not a polynomial" % x)
+                return self(x.lhs()) - self(x.rhs())
             nf = _parents._modules.get("_sage_nf")
             if _ring_kind(self._base) in ("nf", "real") or nf is not None and nf._is_tower_field(self._base):
                 return _expression_polynomial(self, x)
@@ -1507,6 +1512,8 @@ def _eval_string(R, s, expression=False, F=None):
     names.update(zip(R._names, R.gens()))
     decimals = "exact" if kind in ("real", "complex") else "real" if B is _sa().SR else expression or bool(nested) and not nested[1]
     T, const = R if F is None else F, R if F is None else lambda c: F(R(c))
+    if expression and R.characteristic():
+        const = lambda c: R(_whole(c))
     if F is not None:
         names, decimals = {n: F(g) for n, g in names.items()}, decimals or B is _sa().ZZ or B is _sa().QQ
     try:
@@ -1515,6 +1522,24 @@ def _eval_string(R, s, expression=False, F=None):
         raise
     except Exception:
         raise TypeError("unable to convert %r into %r" % (s, T)) from None
+
+
+def _whole(c):
+    """The number c of an expression, for a ring of positive characteristic: a decimal has a value there only if it is
+    whole.
+
+    EXAMPLES::
+
+        sage: R = Zmod(6)['x,y']; x, y = var('x,y'); R(2.0*y), R(x == 2.0*y)
+        (2*y, x + 4*y)
+        sage: R(1.2*y)
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to convert '1.20000000000000*y' into Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+    """
+    if type(c) is not int and c.denominator != 1:
+        raise TypeError("%s is not whole" % (c,))
+    return c
 
 
 # ------------------------------------------------------------------ common parents
@@ -2816,7 +2841,7 @@ class MPolynomial:
             fixed = {i: e[i] for i in range(R._n) if e[i]}
         elif isinstance(degrees, dict):
             # (as in Sage, a variable of an unrelated ring is not looked at)
-            fixed = {R._var_index(k): int(v) for k, v in degrees.items()
+            fixed = {R._var_index(k): int(v) for k, v in degrees.items() if not _only_a_symbol(R, k)
                      if not isinstance(k, MPolynomial) or k in R.gens() or not _foreign(R, k._ring) and str(k) in R._names}
         else:
             fixed = {i: int(v) for i, v in enumerate(degrees) if v is not None}
@@ -4895,6 +4920,18 @@ def _evaluate_at(f, vals):
         return out
 
 
+def _only_a_symbol(R, k):
+    """Whether k is a symbol with the name of a variable of R, a ring over SR: a constant there, not the variable.
+
+    EXAMPLES::
+
+        sage: S = SR['x,y']; X, Y = S.gens(); y = var('y'); f = X + y*Y
+        sage: f.subs({y: 2}), f.subs({Y: 2}), f.coefficient({y: 1}), f.coefficient({Y: 1})
+        (x + y*y, x + 2*y, x + y*y, y)
+    """
+    return R._base is _sa().SR and hasattr(k, "_s") and hasattr(k, "_op") and repr(k) in R._names
+
+
 def _fixed_values(R, fixed):
     """The substitutions {variable or its index: value} of f.subs(fixed), by
     index: the first of two keys for one variable counts, as in Sage."""
@@ -4913,7 +4950,7 @@ def _fixed_values(R, fixed):
         raise mismatch
     new = {}
     for k, v in fixed.items():
-        if generic and isinstance(k, str):
+        if generic and isinstance(k, str) or _only_a_symbol(R, k):
             continue
         i = R._var_index(k, mismatch)
         if i >= R._n:

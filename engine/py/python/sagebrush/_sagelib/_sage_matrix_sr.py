@@ -820,10 +820,19 @@ def is_singular(a):
         sage: R.<q> = PowerSeriesRing(QQ)
         sage: matrix([[1, q], [q, q^2]]).is_singular(), matrix([[1, 1], [1, 2 + O(q^2)]]).is_singular()
         (True, False)
+        sage: matrix(SR, [[2.0, 1], [1, 3]]).is_singular(), matrix(SR, [[1/2, 1], [1, 2]]).is_singular()
+        (False, True)
+        sage: matrix(SR, [[sqrt(x^2) - x]]).is_singular()  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: cannot decide whether an entry in column 0 is zero; the rank is at least 0
     """
     d = det(a)
     if not _ffmat_loose(a):
-        return d == 0
+        if not _is_expression(d) or d.is_relational():
+            return bool(d == 0)
+        z = _square_rows(a)[1].is_zero(d)
+        return rank(a) < a.nrows() if z is None else z  # (the rank decides, or says what it can't decide)
     z = _null(d)
     if z is None:
         raise NotImplementedError("whether this matrix is singular can't be determined: its determinant is zero to the precision of its entries")

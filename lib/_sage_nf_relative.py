@@ -333,6 +333,8 @@ class _RelativeElement(_RationalValue, QuotientElement):
         # (no common parent, as Sage: L(2) == RR(2) is False)
         if other is None or isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
             return False
+        if type(other).__name__ == "FractionFieldElement" and self._is_rational():
+            return not other._num.parent().characteristic() and other == _sa().QQ(self)
         import _sage_ff
         if _sage_ff._inexact(other) is not None or _sage_ff._inexact_polynomial(other):
             return False

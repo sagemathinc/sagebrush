@@ -533,6 +533,7 @@ class Polynomial_nf:
     """
 
     __slots__ = ("_ring", "_c")
+    _sb_ring_element = True  # (an entry of a matrix, never one of its rows)
 
     def __init__(self, ring, coeffs):
         K = ring._base
