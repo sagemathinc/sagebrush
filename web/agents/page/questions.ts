@@ -22,6 +22,7 @@ import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
 import { hooks } from "./hooks";
+import { chipsIn } from "./addresses";
 import { chatMd, md, renderedNode, typeset } from "./render";
 import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
@@ -43,6 +44,7 @@ export interface Asker {
   attach(chat: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   attaching(chat: string, on: boolean): void;
   /** its agent and host in words, null for a chat no longer here */
+  /** `agent`: the chat's title and its agent's name */
   who(chat: string): { agent: string; host: string } | null;
   /** the turn it was asked in, once the chat has been read */
   turn(chat: string, question: string): string | undefined;
@@ -119,7 +121,7 @@ type Box = {
   /** the record as this box last wrote or read it */
   was: string;
   /** what it says couldn't be kept for a reload */
-  unkept: boolean;
+  unkept: boolean; /** …as it's too long, not for want of room */ long: boolean;
   /** the lines of files attached while it was on its way */
   late: string[];
   draw(): void; load(k: Kept | undefined): void; add(line: string): void;
@@ -169,7 +171,8 @@ function keep(b: Box, now = false) {
     if (boxes.get(b.key) !== b) return;
     const k = textOf(b) ? { text: b.editor.value, picks: picksOf(b), asked: inShort(b.q), at: Date.now(), ...(b.sent ? { sent: b.sent } : {}) } : null, ok = put(b.key, k);
     if (ok) b.was = JSON.stringify(kept()[b.key] ?? null);
-    if (b.unkept === ok) { b.unkept = !ok; b.draw(); }
+    const long = !ok && JSON.stringify(k).length > KEPT_MAX;
+    if (b.unkept === ok || b.long !== long) { b.unkept = !ok; b.long = long; b.draw(); }
   };
   if (now) write(); else b.timer = window.setTimeout(write, 300);
 }
@@ -193,7 +196,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
   note.setAttribute("role", "status");
   root.dataset.q = q.id;
   const box: HTMLElement = el("div", { className: "ask-box" }, at);
-  const b: Box = { key, chat, q, whole, el: root, picks: new Set(was?.picks), sent: was?.sent, busy: false, closed: false, mine: false, note: "", timer: 0, was: JSON.stringify(was ?? null), extra: was?.picks ?? [], unkept: false, late: [], editor: null!, draw, load, add };
+  const b: Box = { key, chat, q, whole, el: root, picks: new Set(was?.picks), sent: was?.sent, busy: false, closed: false, mine: false, note: "", timer: 0, was: JSON.stringify(was ?? null), extra: was?.picks ?? [], unkept: false, long: false, late: [], editor: null!, draw, load, add };
   let paste: { changed(): void } | null = null;
   b.editor = new BlockEditor(was?.text ?? "", {
     render: md, typeset: (e: Element) => typeset(e), placeholder: "Your answer…", keepEmpty: true,
@@ -255,13 +258,14 @@ function make(chat: string, q: Question, whole: boolean): Box {
   let drawn = "";
   function draw() {
     const has = b.sent && A?.has(chat, b.sent.id), more = b.extra.filter((l) => !b.q.options?.some((o) => o.label === l));
-    const now = JSON.stringify([b.q, b.closed, b.busy, b.note, b.unkept, b.whole, A?.turn(chat, b.q.id), has, b.sent?.lost, more]);
+    const now = JSON.stringify([b.q, b.closed, b.busy, b.note, b.unkept, b.long, b.whole, A?.turn(chat, b.q.id), has, b.sent?.lost, more]);
     if (now === drawn) return;
     const first = !drawn, asked = JSON.stringify([b.q, b.whole, more]);
     drawn = now;
     if (root.dataset.asked !== asked) {
       root.dataset.asked = asked;
       ask.innerHTML = `<div class="board-text">${chatMd(b.q.text)}</div>`;
+      chipsIn(ask, chat);
       markIn(ask);
       if (b.q.title) ask.prepend(el("b", { className: "ask-title" }, ...marked(b.q.title)));
       typeset(ask);
@@ -291,7 +295,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
     root.classList.toggle("closed", b.closed);
     root.inert = b.busy;
     note.textContent = [b.closed ? (has && !b.sent!.lost ? "Your answer went as it was before you changed it. As it is now, it wasn't sent:" : "This question was answered or dismissed elsewhere, or the agent took it back. Your words for it weren't sent:") : b.note || (b.sent?.lost && !b.busy ? "Your answer didn't reach the agent: its turn was stopped first. Send it again, or change it." : ""),
-      b.unkept ? "This answer isn't kept if you reload the page: it's too long, or this browser's storage is full." : ""].filter(Boolean).join(" ");
+      b.unkept ? (b.long ? "This answer is too long to be kept if you reload the page: send it, or attach its text as a file (+)." : "This answer isn't kept if you reload the page: this browser's storage is full. Send it, or copy it.") : ""].filter(Boolean).join(" ");
     note.hidden = !note.textContent;
     row.replaceChildren(...(b.closed ? [el("span", { className: "grow" }), away, move] : [plus, el("span", { className: "grow" }), no, go]));
     buttons();

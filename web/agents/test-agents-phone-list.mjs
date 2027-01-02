@@ -97,12 +97,12 @@ await rig("agents-phone-list", async (K) => {
   }
   ok(both.every((b) => b.join() === "1,0,true,true"), "PL-both: a question and a stop on one row: the question's sign alone, the stop in words, the @name where it was", both);
   await K.size(402, 711, true);
-  // ---- an agent asks: who, before what may be cut; the arrow whole
+  // ---- an agent asks: who (the chat's title, cut short, and the whole @name), before what may be cut; the arrow whole
   await H2.tools.call(all[11], "ask_person", { questions: [{ question: "Which branch should this go to?" }] });
   await open(402, 711); await K.seen(`!!document.querySelector("#threads .asks-row")`);
-  const asks = await P.ev(`(() => { const s = document.querySelector("#threads .asks-row small"), c = document.querySelector("#threads .asks-h .tcaret"), g = document.createRange(); g.selectNodeContents(c); return [s.textContent, Math.round(g.getBoundingClientRect().left - document.querySelector("#threads").getBoundingClientRect().left)]; })()`);
+  const asks = await P.ev(`(() => { const s = document.querySelector("#threads .asks-row small"), c = document.querySelector("#threads .asks-h .tcaret"), g = document.createRange(); g.selectNodeContents(c); const left = Math.round(g.getBoundingClientRect().left - document.querySelector("#threads").getBoundingClientRect().left), w = s.querySelector(".asks-who").getBoundingClientRect(); return [s.textContent, left, w.width > 20 && w.right <= s.getBoundingClientRect().right + 1]; })()`);
   await P.ev(`(document.querySelector("#threads .asks-row").scrollIntoView({ block: "center" }), true)`); await K.shot("phone-list-asks");
-  ok(asks[0].startsWith("@claude-12 · big-server · ") && asks[1] >= 0, "PL-asks: what waits says who asks first, and its arrow is whole", asks);
+  ok(/^[^·(]+ \(@claude-12\) · big-server · /.test(asks[0]) && asks[1] >= 0 && asks[2], "PL-asks: what waits says who asks first, its @name whole and in sight, and its arrow is whole", asks);
   // ---- found by its @name: the one called just that first, its name whole
   const find = async (words) => { await P.ev(`(() => { const i = document.querySelector(".sb-cs input"); i.value = ${js(words)}; i.dispatchEvent(new Event("input")); return true; })()`); await sleep(1200); return P.ev(`[...document.querySelectorAll(".sb-cs-group")].map((g) => { const b = g.querySelector(".sb-cs-ghead b"), h = g.querySelector(".sb-cs-ghead").getBoundingClientRect(), r = b?.getBoundingClientRect(); return [g.dataset.chat, b?.textContent ?? "", !!r && b.scrollWidth <= b.clientWidth + 1 && r.right <= h.right && r.width > 20]; })`); };
   await P.ev(`(document.querySelector(".sb-cs-btn").click(), true)`);

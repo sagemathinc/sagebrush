@@ -36,20 +36,23 @@ export function folderText(a: Address, p: ChipPlaces): string {
 export function shownAddress(a: Address, p: ChipPlaces): string {
   try { return format(unbadged(a.place) ? a : { ...a, path: fromHome(a.path, p.home(a.place, a.path)) }); } catch { return format(a); }
 }
-/** `written`: the address as the message has it, where that isn't its canonical text: what Find looks in. */
-export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElement {
+/** …with the file's own name after it, on a chip that has a link's words in the name's place. */
+const placeText = (a: Address, p: ChipPlaces, words: boolean) => { const dir = folderText(a, p); return words ? `${dir.replace(/\/$/, "")}/${a.path.split("/").pop()}` : dir; };
+/** `written`: the address as the message has it, where that isn't its canonical text: what Find looks in. `words`: a link's. */
+export function chipFor(a: Address, p: ChipPlaces, written?: string, words?: string): HTMLElement {
   const c = el("span", "sb-chip");
   const text = shownAddress(a, p);
   c.dataset.addr = text;
   if (written && written !== text) c.dataset.written = written;
   c.setAttribute("role", "link");
   c.tabIndex = 0;
-  const name = a.path.split("/").pop() || "/";
+  const name = a.path.split("/").pop() || "/", own = !!words && words !== name;
+  if (own) c.dataset.words = "";
   const ic = el("span", "chip-ic");
   ic.append(icon(a.place === CLOUD ? "mine" : fileIcon(name)));
-  c.append(ic, el("b", "chip-name", name));
+  c.append(ic, el("b", "chip-name", own ? words : name));
   if (a.lines) c.append(el("span", "chip-lines", `:${a.lines[0]}${a.lines[1] !== a.lines[0] ? `-${a.lines[1]}` : ""}`));
-  c.append(el("span", "chip-place", p.label(a.place)), el("span", "chip-dir", folderText(a, p)));
+  c.append(el("span", "chip-place", p.label(a.place)), el("span", "chip-dir", placeText(a, p, own)));
   if (!unbadged(a.place)) c.append(el("span", "chip-badge"));
   paintChip(c, p);
   return c;
@@ -59,7 +62,7 @@ function paintChip(c: HTMLElement, p: ChipPlaces) {
   if (!a) return;
   // (made before its place had said where its home folder is: as it's written now)
   const text = shownAddress(a, p), dir = c.querySelector(".chip-dir");
-  if (text !== c.dataset.addr) { c.dataset.written ??= c.dataset.addr!; c.dataset.addr = text; if (dir) dir.textContent = folderText(a, p); }
+  if (text !== c.dataset.addr) { c.dataset.written ??= c.dataset.addr!; c.dataset.addr = text; if (dir) dir.textContent = placeText(a, p, c.dataset.words !== undefined); }
   const st = p.state(a), off = st === "offline" || st === "ambiguous";
   c.classList.toggle("offline", off);
   // (this browser's files are "My files" from when My files is on: a chip from before too)
@@ -68,6 +71,26 @@ function paintChip(c: HTMLElement, p: ChipPlaces) {
   const b = c.querySelector(".chip-badge");
   if (b) { b.className = `chip-badge ${st === "live" ? "live" : "off"}`; b.textContent = off ? st : ""; }
   c.title = `${c.dataset.addr}${st === "offline" ? ` (${p.label(a.place)} is offline)` : st === "ambiguous" ? " (two places here have this name: rename one)" : ""}: click to open`;
+}
+/** The path in a Markdown link to a file, read: `/home/me/x.md`, `~/x.md`, or either after a place (`lab:~/x.md`); null: it
+ *  isn't one of these, as it is. What a message says is a stranger's: one with "..", a sign that doesn't show, a slash
+ *  written as %2F or a backslash names no file. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+export function pathIn(href: string): string | null {
+  let at: string;
+  try { at = decodeURIComponent(href.trim()); } catch { return null; }
+  if (/%(?:2f|5c)/i.test(href) || /[\\]/.test(at) || UNSEEN.test(at) || !/^(?:[a-z0-9-]{2,63}:)?(?:~\/|\/(?!\/))/.test(at)) return null;
+  return at.slice(at.indexOf("/")).split("/").some((x) => x === "." || x === "..") ? null : at;
+}
+/** A link's words on its file's chip: none where they could be taken for another file's name or path. */
+export const chipWords = (words: string, name: string): string | undefined => (words === name || /[/\\:~]|\.[\p{L}\p{N}]{1,8}\s*$/u.test(words) || UNSEEN.test(words) ? undefined : words.length > 60 ? `${words.slice(0, 59).trimEnd()}…` : words);
+/** A Markdown link that isn't the web's, as the page's Markdown draws it: its words, with no address of the web's, till
+ *  page/addresses.ts makes them a file's chip, or leaves them words. null: any other. `text`: escaped already. */
+export function fileLinkHtml(href: string, text: string): string | null {
+  const at = href.trim();
+  if (!at || /^(?:[#?]|[/\\]{2})/.test(at) || (/^[a-z][\w+.-]*:/i.test(at) && !pathIn(at))) return null;
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  return `<span class="file-at" data-path="${esc(at)}">${text.trim() || esc(at)}</span>`;
 }
 /** Every chip under `root` repainted (a place came or went). */
 export function paintChips(root: ParentNode, p: ChipPlaces) { for (const c of root.querySelectorAll<HTMLElement>(".sb-chip")) paintChip(c, p); }
