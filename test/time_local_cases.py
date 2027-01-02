@@ -2,7 +2,7 @@
 # docstring), run under UTC and zones with daylight saving by
 # test/stdlib-time-datetime.test.ts and compared with CPython's output there:
 # tm_isdst, tm_zone, tzname, %Z, mktime's skipped and repeated hours, pickling
-# and comparing local struct_times. Only tzset and strptime refuse.
+# and comparing local struct_times. Only strptime refuses.
 import copy
 import datetime as D
 import pickle
