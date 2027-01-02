@@ -28,6 +28,8 @@ interface Engine {
   sb_panic_ptr?(): number;
   sb_clock_slot?(): number;
   sb_panic_len?(): number;
+  // (optional, as the panic record)
+  sb_refused_bytes?(): number;
   sb_alloc(len: number): number;
   sb_free(ptr: number, len: number): void;
   sb_call(ptr: number, len: number): number;
@@ -276,9 +278,11 @@ function chooseBackend(): void {
   }
   if (want === "native") return refuse(why);
   info = { backend: "wasm", why };
-  // (one diagnostic: an addon was given but is unusable)
+  // (one diagnostic: an addon was given but is unusable; on the session's own stderr, so it is in the output of the cell
+  //  that asked for the engine, and in the app too, whose threads have no process.stderr)
   try {
-    p?.stderr?.write?.(`sagebrush: the native engine is not used: ${why}\n`);
+    stderr.write(`sagebrush: the native engine is not used: ${why}\n`);
+    stderr.flush();
   } catch {}
 }
 
@@ -339,7 +343,8 @@ function nativeCall<T>(addon: any, f: () => T): T {
         (globalThis as any).postMessage?.({ engineFault: m.slice(0, 4096) });
       } catch {}
     }
-    throw err;
+    // (memory the computer didn't give: the runtime's own kind of error for it, wherever it is caught)
+    throw NO_MEMORY.test(m) ? new RangeError(m) : err;
   }
 }
 
@@ -611,6 +616,25 @@ function creationCheck(m0: number, t: Totals): CreationRefused | null {
   return null;
 }
 
+/** The engine's compiled module and its initial memory, kept for the session (a page's worker, a process) with the sum
+ * its bytes were checked against: it holds no memory of an instance, and the instance after a Stop or a trap is made
+ * from it, not from bytes fetched, checked and compiled once more.  Another sum (another build's engine) is another
+ * module. */
+let engineModule: { module: WebAssembly.Module; m0: number; sum: unknown } | null = null;
+function keptModule(): { module: WebAssembly.Module; m0: number } {
+  const sum = (globalThis as any).__SAGEBRUSH_ENGINE_SHA256__;
+  if (engineModule === null || engineModule.sum !== sum) {
+    engineModule = null;
+    engineModule = { ...compiled(engineBytes()), sum };
+  }
+  return engineModule;
+}
+function compiled(bytes: Uint8Array): { module: WebAssembly.Module; m0: number } {
+  const m0 = initialMemory(bytes);
+  if (m0 === null) throw new Error("internal error: the engine module's initial memory can't be read");
+  return { module: new WebAssembly.Module(bytes as any), m0 };
+}
+
 /** The creation transaction: the only way E gets a new instance. */
 function createInstance(): Engine {
   // the genuine outer boundary: no open host handle, no call, no creation
@@ -618,12 +642,9 @@ function createInstance(): Engine {
     throw new Error(`internal error: an engine instance must be created at the outer boundary (open host handles ${oHost}, calls ${inCall}, creating ${creating})`);
   }
   const production = testModule === null;
-  const bytes = testModule ?? engineBytes();
-  const m0 = initialMemory(bytes);
-  if (m0 === null) throw new Error("internal error: the engine module's initial memory can't be read");
   // phase 1: compile (no instance memory exists yet: a failure is refunded,
   // there being nothing to refund)
-  const module = new WebAssembly.Module(bytes as any);
+  const { module, m0 } = testModule ? compiled(testModule) : keptModule();
   // the admission, with the full state
   const totals = admissionTotals();
   const refused = creationCheck(m0, totals);
@@ -647,6 +668,8 @@ function createInstance(): Engine {
         addPending(id, { bytes: m0, debt: true, memoryGone: false, bufferGone: false });
         fault = true;
       }
+      // (no memory for a new instance: with the size of the memory it starts with)
+      if (err instanceof RangeError && /out of memory/i.test(err.message)) throw new RangeError(refusal(m0));
       throw err;
     }
     // (in use until its last step here: one whose creation ends early is not kept)
@@ -872,9 +895,14 @@ function frameView(e: Engine): Uint32Array | null {
 
 function rawCall(e: Engine, request: string): string {
   const req = new TextEncoder().encode(request);
-  const p = e.sb_alloc(req.length);
+  const p = blockIn(e, req.length);
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
-  const r = e.sb_call(p, req.length);
+  let r: number;
+  try {
+    r = e.sb_call(p, req.length);
+  } catch (err) {
+    throw refusalOf(e, err);
+  }
   e.sb_free(p, req.length);
   return new TextDecoder().decode(new Uint8Array(e.memory.buffer, r, e.sb_reply_len()));
 }
@@ -882,10 +910,41 @@ function rawCall(e: Engine, request: string): string {
 /** A panic in the engine: a bug, raised as SystemError (engineError). */
 export class EnginePanic extends Error {}
 
+/** The words for memory the engine asked for and didn't get (Obj.toPyExc makes them a MemoryError). */
+const refusal = (bytes: number, full = false) =>
+  `no_memory: ${full ? "the engine's memory is full, at most 4 GiB as WebAssembly" : "the computer couldn't give the memory needed"} (${bytes} more bytes were asked for)`;
+
+/** After a trap, before the instance is retired: memory the engine asked for and didn't get (engine/web
+ *  sb_refused_bytes) as the MemoryError it is anywhere else, with its size; another trap as it is. */
+function refusalOf(e: Engine, err: unknown): unknown {
+  // (Rust ends a call it can't go on with by the `unreachable` instruction, as V8, JavaScriptCore and Firefox name it)
+  if (!(err instanceof WebAssembly.RuntimeError) || !/unreachable/i.test(err.message) || typeof e.sb_refused_bytes !== "function") return err;
+  try {
+    const bytes = e.sb_refused_bytes() >>> 0;
+    if (bytes === 0) return err;
+    const full = e.memory.buffer.byteLength + bytes > WASM_CEILING;
+    return new RangeError(refusal(bytes, full));
+  } catch {
+    return err;
+  }
+}
+
+/** A block in the engine's memory for a request.  (A refusal traps, and `busy`, which the caller has set, stays: the
+ *  next call has a new instance) */
+function blockIn(e: Engine, bytes: number): number {
+  try {
+    return e.sb_alloc(bytes);
+  } catch (err) {
+    throw refusalOf(e, err);
+  }
+}
+
 /** After a trap, before the instance is retired: the engine's panic record
  *  (engine/web sb_panic_ptr) as an EnginePanic, or the trap as it is (an
  *  interruption, a host error, an engine without the record, or none). */
 function panicOf(e: Engine, err: unknown): unknown {
+  const refused = refusalOf(e, err);
+  if (refused !== err) return refused;
   if (!(err instanceof WebAssembly.RuntimeError) || typeof e.sb_panic_len !== "function" || typeof e.sb_panic_ptr !== "function") return err;
   try {
     const n = e.sb_panic_len() >>> 0;
@@ -917,7 +976,7 @@ function callEnded(trapped: boolean) {
   P.endFrames(trapped);
 }
 
-/** The addon's error for a call the computer didn't give its memory (engine/node/src/spare.rs). */
+/** The error for a call the computer didn't give its memory: the native engine's own, and refusalOf's. */
 const NO_MEMORY = /^no_memory: /;
 
 /** The characters from which a native text request goes as bytes. */
@@ -943,12 +1002,12 @@ export function engineCall(request: string): string {
   // r4 §2a: a 1024 x 1024 echelon request is 20 MiB); otherwise as before
   let n = request.length;
   busy = e;
-  let p = e.sb_alloc(n);
+  let p = blockIn(e, n);
   if (new TextEncoder().encodeInto(request, new Uint8Array(e.memory.buffer, p, n)).read !== n) {
     e.sb_free(p, n);
     const req = new TextEncoder().encode(request);
     n = req.length;
-    p = e.sb_alloc(n);
+    p = blockIn(e, n);
     new Uint8Array(e.memory.buffer, p, n).set(req);
   }
   let r: number;
@@ -995,7 +1054,7 @@ export function symCall(request: string): string {
   pushShare(e);
   const req = new TextEncoder().encode(request);
   busy = e;
-  const p = e.sb_alloc(req.length);
+  const p = blockIn(e, req.length);
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
   let r: number;
   inCall++;
@@ -1008,7 +1067,7 @@ export function symCall(request: string): string {
     // which that call could overwrite), then retire the instance
     const why = panicOf(e, err);
     let msg = "";
-    try {
+    if (!NO_MEMORY.test(String((why as any)?.message ?? ""))) try {
       const q = e.sb_last_error();
       msg = new TextDecoder().decode(new Uint8Array(e.memory.buffer, q, e.sb_reply_len()));
     } catch {
@@ -1035,7 +1094,7 @@ export function mpCall(req: Uint8Array): Uint8Array {
   const e = engine();
   pushShare(e);
   busy = e;
-  const p = e.sb_alloc(req.length);
+  const p = blockIn(e, req.length);
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
   let r: number;
   inCall++;
@@ -1067,19 +1126,20 @@ export function binCall(req: Uint8Array): Uint8Array | null {
   if (!e.sb_bin_call) return null;
   pushShare(e);
   busy = e;
-  const p = e.sb_alloc(req.length);
+  const p = blockIn(e, req.length);
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
   let r: number;
   inCall++;
   try {
     r = e.sb_bin_call(p, req.length);
   } catch (err) {
-    // an interrupt (or a bug) trapped: retire the instance
+    // an interrupt, memory it wasn't given (or a bug) trapped: retire the instance
     inCall--;
+    const why = refusalOf(e, err);
     retire(e);
     callEnded(true);
     busy = null;
-    throw err;
+    throw why;
   }
   inCall--;
   callEnded(false);
@@ -1216,7 +1276,7 @@ function pieceViews<T>(pieces: T[], sizeOf: (x: T) => number, viewOf: (x: T) => 
 /** binCallPieces on engine e, copying in runs of `chunk` bytes. */
 function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: number): Uint8Array[] {
   busy = e;
-  const p = e.sb_alloc(total);
+  const p = blockIn(e, total);
   try {
     let at = 0;
     let since = 0;
@@ -1242,12 +1302,13 @@ function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: 
   try {
     r = e.sb_bin_call!(p, total);
   } catch (err) {
-    // an interrupt (or a bug) trapped: retire the instance
+    // an interrupt, memory it wasn't given (or a bug) trapped: retire the instance
     inCall--;
+    const why = refusalOf(e, err);
     retire(e);
     callEnded(true);
     busy = null;
-    throw err;
+    throw why;
   }
   inCall--;
   callEnded(false);
@@ -1321,7 +1382,7 @@ export function hostReserve(what: string, bytes: number): HostHandle | { memory:
   if (typeof e.sb_reserve !== "function") throw new Error("internal error: this engine has no host reservations");
   const w = new TextEncoder().encode(what);
   busy = e;
-  const p = w.length ? e.sb_alloc(w.length) : 0;
+  const p = w.length ? blockIn(e, w.length) : 0;
   if (w.length) new Uint8Array(e.memory.buffer, p, w.length).set(w);
   const h = e.sb_reserve(p, w.length, bytes);
   if (w.length) e.sb_free(p, w.length);

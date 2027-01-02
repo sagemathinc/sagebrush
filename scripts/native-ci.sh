@@ -68,6 +68,8 @@ if in_part node; then
   run node --test engine/node/test/host.test.mjs
   # (the local gateway: each Worker in a process of its own, native again after the fallback and a restart)
   run node --test --test-name-pattern "native sessions" dist/test/local-gateway.test.js
+  # (a second notebook and a kernel started again: the engine of the first)
+  run node --test dist/test/second-kernel.test.js
 fi
 if in_part sage-1; then
   run python3 sage-tests/run.py -v --shard 1/2

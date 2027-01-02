@@ -70,6 +70,8 @@ unsafe impl GlobalAlloc for LiveAllocator {
         let p = System.alloc(layout);
         if !p.is_null() {
             add(layout.size());
+        } else {
+            super::not_given::keep(layout.size());
         }
         p
     }
@@ -79,6 +81,8 @@ unsafe impl GlobalAlloc for LiveAllocator {
         let p = System.alloc_zeroed(layout);
         if !p.is_null() {
             add(layout.size());
+        } else {
+            super::not_given::keep(layout.size());
         }
         p
     }
@@ -97,6 +101,8 @@ unsafe impl GlobalAlloc for LiveAllocator {
         if !p.is_null() {
             add(size);
             HEAP.fetch_sub(layout.size() as u64, Relaxed);
+        } else {
+            super::not_given::keep(size);
         }
         p
     }
@@ -125,6 +131,9 @@ fn failed_realloc_keeps_the_original_block_counted() {
         reset_peak();
         assert_eq!(before, 64);
         assert_eq!(after, before);
+        assert_eq!(super::not_given(), 128);
+        super::forget_not_given();
+        assert_eq!(super::not_given(), 0);
         assert_eq!(freed, Some(super::PAGE));
     }
 }
