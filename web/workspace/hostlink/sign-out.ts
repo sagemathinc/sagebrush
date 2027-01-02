@@ -149,8 +149,9 @@ const editor = (tab: boolean): Edit => (k, f, s = local) => {
   try {
     const was = s().getItem(k), v = was === null ? null : JSON.parse(was);
     if (!v || typeof v !== "object") return;
-    const now = JSON.stringify(f(v));
-    if (now !== was) s().setItem(k, now);
+    // (written only where something goes, by what it says: its text may end in marks, page/kept-together.ts)
+    const had = JSON.stringify(v), now = JSON.stringify(f(v));
+    if (now !== had) s().setItem(k, now);
   } catch {}
 };
 const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Object.entries(v).filter(([k]) => !gone(k)));
