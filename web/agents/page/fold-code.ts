@@ -40,7 +40,7 @@ function fold(pre: HTMLElement, key: string) {
   const lines = (pre.textContent ?? "").replace(/\n$/, "").split("\n").length;
   if (lines <= FOLD_LINES) return;
   const b = document.createElement("button");
-  b.type = "button"; b.className = "code-more";
+  b.type = "button"; b.className = "code-more"; b.dataset.fold = key;
   const draw = () => {
     const all = opened.has(key);
     pre.classList.toggle("code-fold", !all);
