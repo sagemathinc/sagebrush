@@ -520,7 +520,7 @@ def _numerical_approx(self, prec, digits, algorithm):
         if K._emb is None:
             K._chosen_root()  # (a TypeError: the element has no value)
         # each part correctly rounded, from certified balls
-        return F(_sage_qqbar._convert(self))
+        return F(_sage_qqbar._from_nf_element(self, True))
     if K._emb is None and _cyclo_order(K) in (None, 1, 2):
         F = sa.RealField(p)
     return F(_q(self._c[0]))

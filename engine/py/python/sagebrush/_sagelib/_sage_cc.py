@@ -54,6 +54,34 @@ def _gaussian(o):
     return number(R(_F(a))), number(R(_F(b)))
 
 
+def algebraic_parts(o):
+    """The parts in CC of an algebraic number o (of QQbar, AA or a number field with an embedding), each rounded once,
+    whatever its size; None for any other o, and for a rational element of a number field.
+
+    EXAMPLES::
+
+        sage: K.<i> = QuadraticField(-1); CC((1 + 2*i)^1000), CC(1 + QQ(10)^-330*i), CC(QQ(10)^-315*i)
+        (7.93311113822324e348 + 2.95013451586842e349*I, 1.00000000000000 + 1.00000000000000e-330*I, 1.00000000000000e-315*I)
+        sage: 1/CC((1 + 2*i)^-1000), CC(QQbar(1 + 2*i)^1000) == CC(1)*(1 + 2*i)^1000
+        (7.93311113822324e348 + 2.95013451586842e349*I, True)
+    """
+    import _sage_real
+    if type(o).__name__ not in _ALGEBRAIC:
+        o = _sage_real._embedded_value(o)
+        if o is None:
+            return None
+    from _sage_qqbar import _double
+    z = o._rounded(_double, 53)
+    # (a rounding to doubles says enough only where both parts are inside their normal range, or 0)
+    if all(not q or -1020 < q.numerator.bit_length() - q.denominator.bit_length() < 1020 for q in z):
+        return float(z[0]), float(z[1])
+    R = _sage_real._cc_mp()._R
+    return tuple(number(R(q)) for q in o._rounded(R, 53))
+
+
+_ALGEBRAIC = ("AlgebraicNumber", "AlgebraicReal")
+
+
 def parts(o):
     """The parts of a number o that an element of CC meets in CC, else None:
     o is no number, or its field is coarser than CC or doesn't come into CC."""
@@ -69,14 +97,11 @@ def parts(o):
     if isinstance(o, (int, _F)):
         # (exact, and rounded once: 10^400 and 1/10^400 are in CC)
         return number(_sage_real._cc_mp()._R(o)), 0.0
-    from _sage_matrix import _beyond_doubles, _cc_or_none
+    if type(o).__name__ in _ALGEBRAIC:
+        return algebraic_parts(o)
+    from _sage_matrix import _cc_or_none
     z = _cc_or_none(o)
-    if z is None:
-        return None
-    if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal", "NumberFieldElement") and _beyond_doubles(o):
-        z = _sage_real._cc_mp()(o._rational_() if o._is_rational() else o)
-        return number(z._re), number(z._im)
-    return z.real, z.imag
+    return None if z is None else (z.real, z.imag)
 
 
 class Element:

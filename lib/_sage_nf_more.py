@@ -86,7 +86,7 @@ def _with_inexact(a, b, op, rev=False):
     # (the element is rounded once, then the operation is P's, or Python's for its own numbers)
     if type(b) is complex or type(b) is float and P is _sa().RDF:
         P = type(b)
-    x, y = P(_algebraic(a)), P(b)
+    x, y = P(_algebraic(a, True)), P(b)
     if rev:
         x, y = y, x
     if op == "//" and not isinstance(P, type) and _complexified(P) is P:
@@ -101,7 +101,14 @@ def _value_beside(a, b):
     from _sage_matrix import _inexact_parent
     from _sage_nf_numeric import _target
     F = _target(a._K, _inexact_parent(b))
-    return F(_algebraic(a))
+    return F(_algebraic(a, True))
+
+
+def _zero_remainder(b):
+    """The remainder of the division of the inexact number b by a number: 0 of b's own field for RR and
+    RealField(p), else the integer 0, as in the divmod of two such numbers."""
+    from _sage_rpoly import _info
+    return _sa().ZZ(0) if any(_info(b.parent())[:2]) else b.parent()(0)
 
 
 def _is_complex_number(b):
@@ -109,10 +116,10 @@ def _is_complex_number(b):
     return type(b) is complex or type(b) is not float and _sage_ffmat._complexified(b.parent()) is b.parent()
 
 
-def _algebraic(x):
-    """The element x of an embedded field as an element of QQbar."""
+def _algebraic(x, to_round=False):
+    """The element x of an embedded field as an element of QQbar (with to_round: only to be rounded)."""
     import _sage_qqbar
-    return _sage_qqbar._convert(x)
+    return _sage_qqbar._from_nf_element(x, True) if to_round else _sage_qqbar._convert(x)
 
 
 def _embedded_image(x, K):
@@ -831,7 +838,7 @@ class RationalValueMethods:
         """f of the element's rational value; TypeError for an irrational one."""
         if not self._is_rational() or _is_magma(self):
             if isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
-                z = _algebraic(self)
+                z = _algebraic(self, True)
                 if f is complex or f is float and z._is_real():
                     return f(z)
             raise TypeError("%s not '%s'" % (what, type(self).__name__))

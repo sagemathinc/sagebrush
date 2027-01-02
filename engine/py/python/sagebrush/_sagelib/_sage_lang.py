@@ -556,6 +556,16 @@ class RealNumber(float):
     def __divmod__(self, o): return _rr_divlike(self, o, "divmod", False)
     def __rdivmod__(self, o): return _rr_divlike(self, o, "divmod", True)
 
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: RR(2).quo_rem(3)
+            (0.666666666666667, 0.000000000000000)
+        """
+        return divmod(self, o)
+
     # RR(2^53) == 2^53 + 1: Sagebrush's own runtime (richCompare in src/runtime/ops.ts) rounds an integer past 2^53 where
     # this is set; under CPython the methods do
     _rounds_integers = True
@@ -1717,7 +1727,7 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, value_member as _member, _constant_float, _constant_number  # Sage's generic parent methods (defaults)
 class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
@@ -1775,6 +1785,8 @@ class _RealField(_ParentMethods):
         if isinstance(x, _Fraction):
             import _sage_real
             _sage_real._rational_bits(x)
+        elif getattr(type(x), "__float__", None) is _constant_float:
+            return self(_constant_number(x))
         try:
             f = float(x)
         except OverflowError:

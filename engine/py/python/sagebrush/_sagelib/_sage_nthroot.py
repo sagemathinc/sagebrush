@@ -149,6 +149,8 @@ def poly_root(f, n):
         sage: R.<x> = QQ[]; poly_root((2*x - 5)^4, 2), poly_root((2*x - 5)^4, 4)  # sagebrush only
         (4*x^2 - 20*x + 25, -2*x + 5)
     """
+    if _is_own_root(f, n):
+        return f
     n = _positive(n)
     R = f.parent()
     K = R.base_ring()
@@ -233,6 +235,304 @@ def poly_radical(f):
     return -r if lc < 0 and d else r
 
 
+def _one_variable(f):
+    """f as a polynomial in several variables, of which there is one."""
+    from _sage_poly import PolynomialRing
+    R = f.parent()
+    S = PolynomialRing(R.base_ring(), 1, R.variable_name())
+    return S({(i,): c for i, c in enumerate(f.list()) if c})
+
+
+def _from_one(R, g):
+    """The polynomial of R with the coefficients of g, which has one variable."""
+    d = g.dict()
+    return R([d.get((i,), 0) for i in range(max((int(e[0]) for e in d), default=-1) + 1)])
+
+
+def _over_qq(f):
+    """f over QQ, from symbolic coefficients that are rational numbers."""
+    sa = _sa()
+    try:
+        return f.parent().change_ring(sa.QQ)([sa.QQ(c) for c in f.list()])
+    except (TypeError, ValueError):
+        raise NotImplementedError("the roots and radicals of polynomials with symbolic coefficients "
+                                  "are not available in sagebrush yet") from None
+
+
+def _is_own_root(f, n):
+    """Whether f is 0 or 1 and n a positive number: f is its n-th root, also
+    for an n that isn't an integer."""
+    if n is None or isinstance(n, (int, str, bytes)):
+        return False
+    try:
+        return (not f or f == 1) and bool(n > 0)
+    except TypeError:
+        return False
+
+
+def _over_fractions(f):
+    """[(h, e)] for f in one variable over fractions: f is a constant times the product of the h^e, the h monic,
+    squarefree and coprime in pairs.  By the squarefree decomposition in all variables (over GF(p) the fractions
+    aren't a perfect field: x^p - t is irreducible)."""
+    g, _ = f._clear_denominators()
+    R = f.parent()
+    return [(R(h).monic(), e) for h, e in _layers(g._flatten(R._flat_ring())) if R(h).degree() > 0]
+
+
+def dense_root(f, n):
+    """The n-th root of f in one variable over a number field, over real or
+    complex numbers of a precision, or with coefficients that are polynomials,
+    fractions or symbolic, chosen as in poly_root.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import dense_root  # sagebrush only
+        sage: R.<x> = QQ['t'][]; t = QQ['t'].gen(); dense_root((x - t)^2, 2), dense_root(4*(t*x + 1)^2, 2)  # sagebrush only
+        (-x + t, 2*t*x + 2)
+        sage: S.<y> = Frac(GF(3)['t'])[]; t = S.base_ring().gen(); dense_root((t*y + 1)^6, 6)  # sagebrush only
+        t*y + 1
+    """
+    from _sage_mpoly import _ring_kind
+    sa = _sa()
+    if _is_own_root(f, n):
+        return f
+    R = f.parent()
+    K = R.base_ring()
+    n = _positive(n)
+    if n == 1 or not f:
+        return f
+    if K is sa.SR:
+        g = _over_qq(f)
+        try:
+            return R(g.nth_root(n).list())
+        except ValueError:
+            if any(e % n for h, e in g.squarefree_decomposition() if h.degree() > 0):
+                raise
+            raise NotImplementedError("roots with symbolic coefficients are not available in sagebrush yet") from None
+    if R.characteristic() and hasattr(f, "_clear_denominators") and R._field:
+        c = next(c for c in f.list() if c)
+        r = R(1)
+        for h, e in _over_fractions(f):
+            if e % n:
+                raise _no_power(n)
+            r = r * h ** (e // n)
+        w = K(1) if c == 1 else c.nth_root(n)
+        r = r * (w / next(c for c in r.list() if c))
+    else:
+        try:
+            r = _from_one(R, mpoly_root(_one_variable(f), n))
+        except ValueError:
+            if type(K).__name__ == "_FractionField" and not K.is_exact():
+                # (1/s and s/s^2 are two fractions there, so a square need not be seen)
+                raise NotImplementedError("whether this polynomial is a %s power is not decided over the rounded fractions of %r"
+                                          % (_ordinal(n), K)) from None
+            raise
+        if f.degree() > 0 or _ring_kind(K) not in ("real", "complex"):
+            return r
+    # (over RR 2.0 has no square root: that of 1.4142135623731 is another number)
+    if r ** n != f:
+        raise _no_power(n)
+    return r
+
+
+def _exact(f):
+    """f of real or complex coefficients over QQ or QQ(i): each coefficient
+    is the number that is stored."""
+    F, cs, back = _exact_numbers(f.list())
+    return _sa().PolynomialRing(F, f.parent().variable_name())(cs), back
+
+
+def _exact_numbers(cs):
+    """(F, the real or complex numbers cs as they are stored in F, back): F is QQ or QQ(i), and back(K, c) is c of F
+    in the real or complex field K."""
+    from fractions import Fraction
+    sa = _sa()
+
+    def rational(a):
+        if hasattr(a, "exact_rational"):
+            return sa.QQ(a.exact_rational())
+        a = Fraction(float(a))
+        return sa.QQ(a.numerator) / a.denominator
+    try:
+        cs = [(rational(c.real()), rational(c.imag())) for c in cs]
+    except (ValueError, OverflowError, ArithmeticError):
+        raise ValueError("the radical of a polynomial with infinite or undefined coefficients") from None
+    if not any(b for _, b in cs):
+        return sa.QQ, [a for a, _ in cs], lambda K, c: K(c)
+    F = sa.QuadraticField(-1, "I")
+    i = F.gen()
+
+    def back(K, c):
+        u, v = c.list()
+        return K(u, v)
+    return F, [a + b * i for a, b in cs], back
+
+
+def _radical_over_fractions(f):
+    """The radical of f in several variables over a field of fractions, 1 for a constant.  Over fractions of
+    polynomials with real or complex coefficients, monic and only where every coefficient of f is a number, taken as
+    it is stored: the factors that fractions have in common aren't recognized there.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _radical_over_fractions  # sagebrush only
+        sage: R.<x,y> = Frac(RR['s'])[]; s = R.base_ring().gen(); _radical_over_fractions((2*x + y)^2)  # sagebrush only
+        x + 0.500000000000000*y
+    """
+    from _sage_mpoly import _ring_kind
+    sa = _sa()
+    R = f.parent()
+    K = R.base_ring()
+    A = K.ring()
+    while hasattr(A, "gens") and A.ngens() and hasattr(A(1), "constant_coefficient"):
+        A = A.base_ring()
+    if _ring_kind(A) not in ("real", "complex") or f.is_constant():
+        return sa.prod([_own_part(h) for h, e in _layers(f)], sa.Integer(1))
+    d = f.dict()
+    if not all(_is_number(c.numerator()) and _is_number(c.denominator()) for c in d.values()):
+        raise NotImplementedError("the radical of a polynomial over %r is not available in sagebrush yet, where a coefficient isn't a number" % (K,))
+    F, cs, back = _exact_numbers([_number(c.numerator(), A) / _number(c.denominator(), A) for c in d.values()])
+    g = sa.PolynomialRing(F, R.variable_names(), order=R.term_order())(dict(zip(d, cs)))
+    r = g.parent()(1)
+    for h, _ in _layers(g):
+        r = r * h
+    r = r * F(1 / r.leading_coefficient())
+    return R({e: K(back(A, F(c))) for e, c in r.dict().items()})
+
+
+def _denominator(h):
+    """The least common denominator of the rational numbers in h's coefficients over a number field."""
+    sa = _sa()
+    return sa.lcm([sa.QQ(q).denominator() for c in h.dict().values() for q in c.list()])  # (list() has Python's fractions)
+
+
+def _real_radical(f):
+    """The radical of f in one variable over polynomials with real or complex coefficients, for an f whose
+    coefficients are all numbers, taken as they are stored: f itself when it is squarefree, else monic."""
+    R = f.parent()
+    K = R.base_ring()
+    if not all(_is_number(c) for c in f.list()):
+        raise NotImplementedError("the radical of a polynomial over %r is not available in sagebrush yet" % (K,))
+    if f.degree() == 0:
+        return R(1)
+    A = K
+    while hasattr(A, "gens") and A.ngens() and hasattr(A(1), "constant_coefficient"):
+        A = A.base_ring()
+    g, back = _exact(_sa().PolynomialRing(A, R.variable_name())([_number(c, A) for c in f.list()]))
+    r = g.radical()
+    return f if r.degree() == g.degree() else R([back(A, c) for c in r.monic().list()])
+
+
+def _is_number(c):
+    """Whether the polynomial c is a number: a constant, whatever layers of polynomials are below it.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _is_number  # sagebrush only
+        sage: R = RR['s,t']['u,v']; [_is_number(c) for c in (R(2), R(RR['s,t'].gen(0)), R.gen(0))]  # sagebrush only
+        [True, False, False]
+    """
+    while hasattr(c, "constant_coefficient"):
+        if not c.is_constant():
+            return False
+        c = c.constant_coefficient()
+    return True
+
+
+def _number(c, A):
+    """The number of the constant polynomial c, in A."""
+    while hasattr(c, "constant_coefficient"):
+        c = c.constant_coefficient()
+    return A(c)
+
+
+def dense_radical(f):
+    """The radical of f in one variable over the rings of dense_root.
+
+    Over a field it is chosen as in poly_radical; the coefficients of a
+    polynomial over real or complex numbers are taken as they are stored.  With
+    polynomials as coefficients it is that of the polynomial in all variables,
+    with the constant that f has beside primitive (over GF(q), monic) factors,
+    and without one when f is a constant or over AA and QQbar; over real or
+    complex numbers only where all coefficients are numbers.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import dense_radical  # sagebrush only
+        sage: R.<x> = QQ['t'][]; t = QQ['t'].gen(); dense_radical(3*t^2*(2*x + 1)^2), dense_radical(3*t^2*x^0)  # sagebrush only
+        (6*t*x + 3*t, t)
+        sage: S.<y> = RR[]; dense_radical(2*(y - 1)^3)  # sagebrush only
+        2.00000000000000*y - 2.00000000000000
+        sage: T.<z> = RR['t'][]; dense_radical((z + 1)^2), dense_radical(2*z + 2)  # sagebrush only
+        (z + 1.00000000000000, 2.00000000000000*z + 2.00000000000000)
+    """
+    from _sage_mpoly import _is_number_field, _is_poly_ring, _ring_kind
+    sa = _sa()
+    if not f:
+        raise ZeroDivisionError
+    R = f.parent()
+    K = R.base_ring()
+    d = f.degree()
+    p = int(R.characteristic())
+    if _is_poly_ring(K):
+        if R.variable_name() in K.variable_names() and hasattr(K, "variable_name") and K.ngens() == 1:
+            # (both variables have one name: here the coefficients get another)
+            A = sa.PolynomialRing(K.base_ring(), R.variable_name() + "_")
+            r = dense_radical(sa.PolynomialRing(A, R.variable_name())([A(c.list()) for c in f.list()]))
+            return R([K(c.list()) for c in r.list()])
+        flat = R._flat_ring()
+        if _ring_kind(flat.base_ring()) in ("real", "complex"):
+            return _real_radical(f)
+        if d and flat.base_ring() in (sa.AA, sa.QQbar):
+            return sa.prod([h for h, e in f.factor()], R(1))  # (the constant isn't kept there)
+        if p and d:
+            # (the primes as factor() has them)
+            F = [(R(h), e) for h, e in sa.factor(f)]
+            r = sa.prod([h for h, _ in F], R(1))
+            if d >= p:
+                return r
+            return r * R(f._flatten(flat).leading_coefficient() / sa.prod([h ** e for h, e in F], R(1))._flatten(flat).leading_coefficient())
+        g = f._flatten(flat)
+        r = whole = flat(1)
+        # (which of h and -h is taken shows in the constant, for an even e)
+        by = (lambda e: e[::-1]) if _is_number_field(flat.base_ring()) else None
+        for h, e in _layers(g):
+            c = h.dict()[max(h.dict(), key=by)]
+            if by or p:
+                h = h * flat(1 / c)
+                if by:
+                    h = h * _denominator(h)
+            elif c < 0:
+                h = -h
+            r = r * h
+            whole = whole * h ** e
+        c = g.leading_coefficient() / whole.leading_coefficient()
+        if flat.base_ring() is sa.ZZ:
+            c = sa.ZZ(c)
+            r = r * (sa.radical(c) * (-1 if c < 0 and d else 1))
+        elif d:
+            r = r * flat(c)
+        return R(r)
+    if d == 0:
+        return f
+    if K is sa.SR:
+        return R(_over_qq(f).radical().list())
+    if _ring_kind(K) in ("real", "complex"):
+        g, back = _exact(f)
+        return R([back(K, c) for c in g.radical().list()])
+    if p and type(K).__name__ == "_FractionField" and K.ngens() > 1:
+        F = f.factor()
+        return sa.prod([h for h, _ in F], R(1)) * (1 if d >= p else F.unit())
+    if hasattr(f, "_clear_denominators"):
+        layers = _over_fractions(f)
+    else:
+        layers = [(_from_one(R, h).monic(), e) for h, e in _layers(_one_variable(f))]
+    r = R(1)
+    for h, _ in layers:
+        r = r * h
+    return r if d >= p > 0 else r * f.leading_coefficient()
+
+
 # ------------------------------------------------------------------ several variables
 
 def mpoly_root(f, n):
@@ -273,7 +573,12 @@ def _constant_root(R, c, n):
     from _sage_mpoly_more import _inexact_root, _scalar_root
     K = R._base
     if _m._ring_kind(K) in ("real", "complex"):
-        n = _cut(n)
+        m = _cut(n)
+        if _m._ring_kind(K) == "complex" and m != n and not (c.imag() == 0 and c.real() >= 0):
+            raise ValueError("n must be an integer")
+        n = m
+        if n < 0 and c and K in (_sa().RDF, _sa().CDF):
+            return _constant_root(R, 1 / c, -n)
         if n <= 0:
             raise ValueError("n must be positive")
         return c if n == 1 or not c else _inexact_root(K, c, n)
@@ -282,7 +587,7 @@ def _constant_root(R, c, n):
         return c if n == 1 or not c else _scalar_root(R, R._dom._conv(c), n)
     if not hasattr(c, "nth_root"):
         raise NotImplementedError("n-th roots in %r are not available in sagebrush yet" % (K,))
-    return c.nth_root(_positive(n) if K is _sa().ZZ else n)
+    return c.nth_root(_positive(_cut(n)) if K is _sa().ZZ else n)
 
 
 def _mpoly_root(f, n, key):
@@ -328,10 +633,21 @@ def _mpoly_root(f, n, key):
 def _layers(f):
     """[(g, e)]: f is a constant times the product of the g^e, the g
     squarefree and coprime in pairs."""
+    import _sage_frac as _frac
     import _sage_mpoly as _m
     if f.is_constant():
         return []
     if f._ring._dom.generic:
+        F = f._ring._base
+        if isinstance(F, (_frac._FractionField, _m._FractionField)) and F.ring().base_ring() is not _sa().SR:
+            # (over GF(p) not a perfect field: x^p - t is irreducible; so in all variables, without the denominators)
+            R = f._ring
+            S = _m.MPolynomialRing_(F.ring(), R.variable_names(), R._order)
+            den = _sa().lcm([c.denominator() for c in f.dict().values()])
+            g = S({e: (c * den).numerator() for e, c in f.dict().items()})
+            out = [(R({e: F(c) for e, c in _m._unflat_element(h, S).dict().items()}), e)
+                   for h, e in _layers(_m._flat_element(g, _m._flat_ring(S)))]
+            return [(h, e) for h, e in out if not h.is_constant()]
         return _m._generic_layers(f)
     return [(g, int(e)) for g, e in f.squarefree_decomposition()]
 
@@ -354,6 +670,41 @@ def _unit_out(a, b):
         return None
     c = R(1 / c)
     return a * c, b * c
+
+
+def _own_part(h):
+    """h in several variables over fractions, without a unit: in characteristic p, over QQ(t, s) and over the
+    fractions of ZZ[t] without the denominators and the common factor of the coefficients (in characteristic p with
+    the leading coefficient of its leading coefficient 1); over QQ(t) without a factor in t alone; else monic.
+
+    EXAMPLES::
+
+        sage: from _sage_nthroot import _own_part  # sagebrush only
+        sage: t, s = GF(5)['t,s'].fraction_field().gens(); R.<u,v> = Frac(GF(5)['t,s'])[]; _own_part(2*u/t + v/s)  # sagebrush only
+        s*u - 2*t*v
+    """
+    sa = _sa()
+    F = h.base_ring()
+    A = F.ring()
+    p = F.characteristic()
+    if not p and A.base_ring() not in (sa.QQ, sa.ZZ):
+        return h * (1 / h.leading_coefficient())
+    cs = h.coefficients()
+    if not p and A.ngens() == 1 and A.base_ring() is sa.QQ:
+        g = sa.gcd([c.numerator() for c in cs])
+        if g.degree() <= 0:
+            return h
+        return h * (1 / F(g * _primitive(g.list())))
+    m = sa.lcm([c.denominator() for c in cs])
+    h = h * F(1 / sa.gcd([c.numerator() * (m // c.denominator()) for c in cs])) * F(m)
+    if p:
+        return h * F(1 / h.leading_coefficient().numerator().leading_coefficient())
+    return h * F(_primitive([q for c in h.coefficients() for q in c.numerator().coefficients()]))
+
+
+def _primitive(qs):
+    """The number that makes the rational numbers qs integers without a common factor."""
+    return _sa().lcm([q.denominator() for q in qs]) / _sa().gcd([q.numerator() for q in qs])
 
 
 def fraction_root(f, n):
@@ -387,10 +738,19 @@ def fraction_root(f, n):
 def _fraction_root(f, n):
     """fraction_root in the field of f."""
     import _sage_mpoly as _m
+    a, b = f._num, f._den
+    if not a.parent().characteristic() and _is_own_root(f, n):
+        return f
+    if isinstance(a, _m.MPolynomial) and n is not None and not isinstance(n, int) and (
+            a.is_constant() and b.is_constant() and not a._ring.characteristic()):
+        # (as the numbers: 5/2 is cut to 2)
+        n = _cut(n)
+    if isinstance(a, _m.MPolynomial) and isinstance(n, int) and n < 0 and a and a.is_constant() and b.is_constant() and (
+            a._ring._base.is_field() and _m._ring_kind(a._ring._base) not in ("real", "complex")):
+        return _fraction_root(1 / f, -n)
     n = _positive(n)
     if n == 1:
         return f
-    a, b = f._num, f._den
     if not hasattr(a, "nth_root"):
         raise NotImplementedError("n-th roots in %r are not available in sagebrush yet" % (f.parent(),))
     try:

@@ -25,16 +25,6 @@ def _target(K, B):
     return P
 
 
-def _native(value, scalar, P):
-    if type(scalar) is complex:
-        return complex(value)
-    if type(scalar) is float:
-        from sage_all import RDF
-        if P is RDF:
-            return float(value)
-    return value
-
-
 def power(a, e):
     """a^e for an inexact exponent e: the power of a's image in AA (in QQbar where its field is not real)."""
     from _sage_nf_more import _algebraic, _nf_real
@@ -81,15 +71,3 @@ def interval_value(x):
     from sage_all import AA
     p, q, d = _quadratic_parts(x)
     return AA(p) + AA(q) * AA(d).sqrt()
-
-
-def evaluate(f, x, P):
-    """f(x) in P, for a polynomial and an argument of which one is over a number field: the coefficients or the argument
-    are rounded once, then the operations are P's."""
-    from _sage_nf import NumberFieldElement
-    from _sage_nf_more import _algebraic
-    from _sage_rpoly import PolynomialRing_inexact
-    if isinstance(x, NumberFieldElement):
-        return f(P(_algebraic(x)))
-    g = PolynomialRing_inexact(P, f.variable_name())([_algebraic(c) for c in f._c])
-    return _native(g(P(x)), x, P)

@@ -69,5 +69,15 @@
   "class": "none",
   "owner": "polynomial rings",
   "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
+ },
+ "lib/_sage_nfpoly.py :: _by_place :: TypeError: unsupported operand parent(s) for %: 'Real Field with 53 bits of precision' and 'Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2' #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's coercion refusal (TypeError) for a number field without an embedding beside an inexact field, in Sage's text (and its doctest); refuses nothing for size"
+ },
+ "lib/_sage_nfpoly.py :: _by_place :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, _sa().parent(b), f._ring)) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's coercion refusal (TypeError) for a number field without an embedding beside an inexact field, in Sage's text (and its doctest); refuses nothing for size"
  }
 }

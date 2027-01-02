@@ -1349,6 +1349,8 @@ class Rational(_Fraction):
         if isinstance(x, (tuple, list, complex)):
             raise TypeError("unable to convert %r to a rational" % (x,))
         if not isinstance(x, (int, _Fraction)):
+            if getattr(type(x), "__float__", None) is _parents._constant_float:
+                return cls.__new__(cls, _parents._constant_number(x))
             import numbers
             if isinstance(x, numbers.Rational):
                 # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy
@@ -4722,7 +4724,7 @@ def _other_ring(a):
     # a polynomial over another ring than ZZ and QQ or in several variables, a fraction of polynomials or a p-adic
     # number: ZZ(a) and QQ(a) may take it, but its divisors, gcd, ... are its own ring's
     t = type(a)
-    return (t.__name__ in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction")
+    return (t.__name__ in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction", "_TowerPolynomial")
             or t.__module__ in ("_sage_padic", "_sage_padic_ext"))
 
 
@@ -6204,6 +6206,8 @@ def binomial(n, k):
         raise TypeError("binomial requires numeric or symbolic arguments")
     if hasattr(n, "parent") and getattr(n.parent(), "characteristic", lambda: 0)():
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if type(k) is not int:
+        k = _constant_order(n, k)
     if "Expression" in (type(n).__name__, type(k).__name__):
         from _sage_expr import _lifted
         r = _lifted(binomial, (n, k))
@@ -6226,6 +6230,32 @@ def binomial(n, k):
             raise TypeError("the binomial order must be in the prime subfield")
         k = coeffs[0]
     return _binom_general(n, k)
+
+
+def _constant_order(n, k):
+    # the number of a constant polynomial or fraction k, whatever rings are between them, for binomial(n, k); k itself
+    # where binomial() has a rule for it as it is: a symbolic, algebraic or number field's number that is
+    # no integer beside a real number, a symbol or a polynomial n
+    if not _parents._is_a(k, _parents._OF_POLYNOMIALS):
+        return k
+    try:
+        c = _parents._constant_number(k)
+    except TypeError:
+        return k
+    if not k and _parents._is_a(k, _parents._SEVERAL) and (type(k).__name__ == "MPolynomial" or not _parents._characteristic(k)):
+        return 0  # (the zero in several variables has no coefficient, rounded or not)
+    if _parents._characteristic(k):
+        if isinstance(n, int):
+            return c
+        raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if _is_expression(c):
+        # (Sage has an answer only beside an integer and a real or complex number)
+        return c if c in ZZ and (isinstance(n, int) or _inexact_number(n)) else k
+    if c in ZZ:
+        return c
+    if _parents._is_a(c, _parents._ALGEBRAIC):
+        return k if _real_kind(n) or _poly_like(n) or _is_expression(n) else c
+    return k if _parents._is_a(n, _parents._ALGEBRAIC) or type(c).__name__ == "NumberFieldElement" and _poly_like(n) else c
 
 
 # (the types whose int() cuts a number that is not an integer)

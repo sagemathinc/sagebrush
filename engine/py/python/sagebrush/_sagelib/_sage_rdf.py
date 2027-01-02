@@ -34,6 +34,10 @@ def _double(x):
         _sage_real._rational_bits(x)
     try:
         return float(x)
+    except TypeError:
+        if getattr(type(x), "__float__", None) is not _parents._constant_float:
+            raise
+        return _double(_parents._constant_number(x, True))
     except OverflowError:
         if isinstance(x, (int, Fraction)):
             return float("inf") if x > 0 else float("-inf")
@@ -374,9 +378,25 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
-        if type(o).__name__ in ("MPolynomial", "PolynomialInexact"):
+        import _parents
+        if type(o).__name__ in ("MPolynomial", "PolynomialInexact", "Polynomial_nf"):
             # (the polynomials' quotient, 0: self / o is a fraction)
             return NotImplemented
+        if _parents._is_a(o, _parents._POLYNOMIALS):
+            if not o:
+                raise ZeroDivisionError("division by zero polynomial")
+            if type(o.base_ring()).__name__ == "_FractionField":
+                return NotImplemented
+            c = o
+            while _parents._is_a(c, _parents._POLYNOMIALS) and c.degree() <= 0:
+                c = c.constant_coefficient()
+                if not _parents._is_a(c, _parents._OF_POLYNOMIALS + _parents._SERIES):
+                    try:
+                        c = RDF(c)
+                    except (TypeError, ValueError):
+                        pass  # (a complex number)
+                    return o * RDF(0) + self * (1 / c)
+            return o * RDF(0) if o.degree() > 0 else NotImplemented
         return self / o
 
     def __rfloordiv__(self, o):
@@ -388,6 +408,16 @@ class RealDoubleElement(float):
         elif self._num(o) is None:
             return NotImplemented
         return self / o, _sa().ZZ(0)
+
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: RDF(2).quo_rem(3)
+            (0.6666666666666666, 0)
+        """
+        return divmod(self, o)
 
     def __rdivmod__(self, o):
         if type(o) in (float, bool):
@@ -837,6 +867,8 @@ class ComplexDoubleField_(_ParentMethods):
             return ComplexDoubleElement(_double(re), _double(im))
         if isinstance(re, (int, _parents._Fraction)):
             return ComplexDoubleElement(_double(re), 0.0)
+        if getattr(type(re), "__float__", None) is _parents._constant_float:
+            return self(_parents._constant_number(re, True))
         z = complex(re)
         return ComplexDoubleElement(z.real, z.imag)
 
@@ -972,6 +1004,16 @@ class ComplexDoubleElement:
     """
 
     __slots__ = ("_z",)
+
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: CDF(2).quo_rem(CDF['t'].gen())  # sagebrush only (Sage: TypeError)
+            (0, 2.0)
+        """
+        return divmod(self, o)
 
     def __format__(self, spec):
         from _sage_real import _complex_format
@@ -1139,7 +1181,7 @@ class ComplexDoubleElement:
             return NotImplemented
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
-        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact"):
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact", "_TowerPolynomial", "FractionFieldElement"):
             return NotImplemented  # the polynomial compares its constant: CDF(1) == R(1) as R(1) == CDF(1)
         if type(o).__name__ in ("MPolynomial", "MFraction"):
             from _sage_mpoly import _equals_double

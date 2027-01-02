@@ -1,0 +1,1787 @@
+q3 RR w + q | t + 2.23205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q + w | t + 2.23205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p + q | 2.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q + p | 2.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p + c | 1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR c + p | 1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR w - q | -t + 1.23205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q - w | t - 1.23205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p - q | 0.732050807568877*t + 1.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q - p | -0.732050807568877*t - 1.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p - c | 1.73205080756888*t + 0.500000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR c - p | -1.73205080756888*t - 0.500000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR w * q | 1.73205080756888*t + 0.866025403784439 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q * w | 1.73205080756888*t + 0.866025403784439 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p * q | 1.73205080756888*t^2 + 2.86602540378444*t + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q * p | 1.73205080756888*t^2 + 2.86602540378444*t + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p * c | 2.59807621135332*t + 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR c * p | 2.59807621135332*t + 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR w / q | 1.73205080756888/(t + 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q / w | 0.577350269189626*t + 0.288675134594813 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p / c | 1.15470053837925*t + 1.33333333333333 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR w % q | 1.73205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q % w | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p % q | 1.13397459621556 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q % p | -0.654700538379252 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p % c | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR c % p | 1.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR w == q | False | bool
+q3 RR q == w | False | bool
+q3 RR p == q | False | bool
+q3 RR q == p | False | bool
+q3 RR p == c | False | bool
+q3 RR c == p | False | bool
+q3 RR p(c) | 4.59807621135332 | Real Field with 53 bits of precision
+q3 RR q(w) | 2.23205080756888 | Real Field with 53 bits of precision
+q3 RR p.quo_rem(c) | (1.15470053837925*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Real Field with 53 bits of precision, Univariate Polynomial Ring in t over Real Field with 53 bits of precision]
+q3 RR c // p | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR p(q) | 1.73205080756888*t + 2.86602540378444 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 RR q(p) | 1.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q3 CC w + q | t + 2.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q + w | t + 2.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p + q | 2.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q + p | 2.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p + c | 1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC c + p | 1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC w - q | -t + 1.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q - w | t - 1.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p - q | 0.732050807568877*t + 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q - p | -0.732050807568877*t - 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p - c | 1.73205080756888*t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC c - p | -1.73205080756888*t - 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC w * q | 1.73205080756888*t + 0.866025403784439 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q * w | 1.73205080756888*t + 0.866025403784439 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p * q | 1.73205080756888*t^2 + 2.86602540378444*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q * p | 1.73205080756888*t^2 + 2.86602540378444*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p * c | 2.59807621135332*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC c * p | 2.59807621135332*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC w / q | 1.73205080756888/(t + 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q / w | 0.577350269189626*t + 0.288675134594813 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p / c | 1.15470053837925*t + 1.33333333333333 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC w % q | 1.73205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p % q | 1.13397459621556 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q % p | -0.654700538379252 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC c % p | 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC w == q | False | bool
+q3 CC q == w | False | bool
+q3 CC p == q | False | bool
+q3 CC q == p | False | bool
+q3 CC p == c | False | bool
+q3 CC c == p | False | bool
+q3 CC p(c) | 4.59807621135332 | Complex Field with 53 bits of precision
+q3 CC q(w) | 2.23205080756888 | Complex Field with 53 bits of precision
+q3 CC p.quo_rem(c) | (1.15470053837925*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 53 bits of precision, Univariate Polynomial Ring in t over Complex Field with 53 bits of precision]
+q3 CC c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC p(q) | 1.73205080756888*t + 2.86602540378444 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 CC q(p) | 1.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+q3 R100 w + q | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q + w | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p + q | 2.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q + p | 2.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p + c | 1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 c + p | 1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 w - q | -t + 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q - w | t - 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p - q | 0.73205080756887729352744634151*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q - p | -0.73205080756887729352744634151*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p - c | 1.7320508075688772935274463415*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 c - p | -1.7320508075688772935274463415*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 w * q | 1.7320508075688772935274463415*t + 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q * w | 1.7320508075688772935274463415*t + 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p * q | 1.7320508075688772935274463415*t^2 + 2.8660254037844386467637231708*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q * p | 1.7320508075688772935274463415*t^2 + 2.8660254037844386467637231708*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p * c | 2.5980762113533159402911695123*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 c * p | 2.5980762113533159402911695123*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 w / q | 1.7320508075688772935274463415/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q / w | 0.57735026918962576450914878050*t + 0.28867513459481288225457439025 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p / c | 1.1547005383792515290182975610*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 w % q | 1.7320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q % w | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p % q | 1.1339745962155613532362768292 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q % p | -0.65470053837925152901829756100 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p % c | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 w == q | False | bool
+q3 R100 q == w | False | bool
+q3 R100 p == q | False | bool
+q3 R100 q == p | False | bool
+q3 R100 p == c | False | bool
+q3 R100 c == p | False | bool
+q3 R100 p(c) | 4.5980762113533159402911695123 | Real Field with 100 bits of precision
+q3 R100 q(w) | 2.2320508075688772935274463415 | Real Field with 100 bits of precision
+q3 R100 p.quo_rem(c) | (1.1547005383792515290182975610*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Real Field with 100 bits of precision, Univariate Polynomial Ring in t over Real Field with 100 bits of precision]
+q3 R100 c // p | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 p(q) | 1.7320508075688772935274463415*t + 2.8660254037844386467637231708 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 R100 q(p) | 1.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+q3 C100 w + q | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q + w | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p + q | 2.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q + p | 2.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p + c | 1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 c + p | 1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 w - q | -t + 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q - w | t - 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p - q | 0.73205080756887729352744634151*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q - p | -0.73205080756887729352744634151*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p - c | 1.7320508075688772935274463415*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 c - p | -1.7320508075688772935274463415*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 w * q | 1.7320508075688772935274463415*t + 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q * w | 1.7320508075688772935274463415*t + 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p * q | 1.7320508075688772935274463415*t^2 + 2.8660254037844386467637231708*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q * p | 1.7320508075688772935274463415*t^2 + 2.8660254037844386467637231708*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p * c | 2.5980762113533159402911695123*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 c * p | 2.5980762113533159402911695123*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 w / q | 1.7320508075688772935274463415/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q / w | 0.57735026918962576450914878050*t + 0.28867513459481288225457439025 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p / c | 1.1547005383792515290182975610*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 w % q | 1.7320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p % q | 1.1339745962155613532362768292 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q % p | -0.65470053837925152901829756100 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 w == q | False | bool
+q3 C100 q == w | False | bool
+q3 C100 p == q | False | bool
+q3 C100 q == p | False | bool
+q3 C100 p == c | False | bool
+q3 C100 c == p | False | bool
+q3 C100 p(c) | 4.5980762113533159402911695123 | Complex Field with 100 bits of precision
+q3 C100 q(w) | 2.2320508075688772935274463415 | Complex Field with 100 bits of precision
+q3 C100 p.quo_rem(c) | (1.1547005383792515290182975610*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+q3 C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 p(q) | 1.7320508075688772935274463415*t + 2.8660254037844386467637231708 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 C100 q(p) | 1.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+q3 RDF w + q | t + 2.232050807568877 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q + w | t + 2.232050807568877 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p + q | 2.732050807568877*t + 2.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q + p | 2.732050807568877*t + 2.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p + c | 1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF c + p | 1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF w - q | -t + 1.2320508075688772 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q - w | t - 1.2320508075688772 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p - q | 0.7320508075688772*t + 1.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q - p | -0.7320508075688772*t - 1.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p - c | 1.7320508075688772*t + 0.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF c - p | -1.7320508075688772*t - 0.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF w * q | 1.7320508075688772*t + 0.8660254037844386 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q * w | 1.7320508075688772*t + 0.8660254037844386 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p * q | 1.7320508075688772*t^2 + 2.8660254037844384*t + 1.0 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q * p | 1.7320508075688772*t^2 + 2.8660254037844384*t + 1.0 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p * c | 2.598076211353316*t + 3.0 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF c * p | 2.598076211353316*t + 3.0 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF w / q | 1.7320508075688772/(t + 0.5) | Fraction Field of Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p / c | 1.1547005383792515*t + 1.3333333333333333 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF w % q | 1.7320508075688772 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q % w | 0 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p % q | 1.1339745962155614 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q % p | -0.6547005383792517 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p % c | 0 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF c % p | 1.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF w == q | False | bool
+q3 RDF q == w | False | bool
+q3 RDF p == q | False | bool
+q3 RDF q == p | False | bool
+q3 RDF p == c | False | bool
+q3 RDF c == p | False | bool
+q3 RDF p(c) | 4.598076211353316 | Real Double Field
+q3 RDF q(w) | 2.232050807568877 | Real Double Field
+q3 RDF p.quo_rem(c) | (1.1547005383792515*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Real Double Field, Univariate Polynomial Ring in t over Real Double Field]
+q3 RDF c // p | 0 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF p(q) | 1.7320508075688772*t + 2.8660254037844384 | Univariate Polynomial Ring in t over Real Double Field
+q3 RDF q(p) | 1.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Real Double Field
+q3 CDF w + q | t + 2.232050807568877 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q + w | t + 2.232050807568877 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p + q | 2.732050807568877*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q + p | 2.732050807568877*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p + c | 1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF c + p | 1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF w - q | -t + 1.2320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q - w | t - 1.2320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p - q | 0.7320508075688772*t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q - p | -0.7320508075688772*t - 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p - c | 1.7320508075688772*t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF c - p | -1.7320508075688772*t - 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF w * q | 1.7320508075688772*t + 0.8660254037844386 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q * w | 1.7320508075688772*t + 0.8660254037844386 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p * q | 1.7320508075688772*t^2 + 2.8660254037844384*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q * p | 1.7320508075688772*t^2 + 2.8660254037844384*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p * c | 2.598076211353316*t + 3.0 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF c * p | 2.598076211353316*t + 3.0 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF w / q | 1.7320508075688772/(t + 0.5) | Fraction Field of Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p / c | 1.1547005383792515*t + 1.3333333333333333 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF w % q | 1.7320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q % w | 0 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p % q | 1.1339745962155614 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q % p | -0.6547005383792517 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p % c | 0 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF c % p | 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF w == q | False | bool
+q3 CDF q == w | False | bool
+q3 CDF p == q | False | bool
+q3 CDF q == p | False | bool
+q3 CDF p == c | False | bool
+q3 CDF c == p | False | bool
+q3 CDF p(c) | 4.598076211353316 | Complex Double Field
+q3 CDF q(w) | 2.232050807568877 | Complex Double Field
+q3 CDF p.quo_rem(c) | (1.1547005383792515*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+q3 CDF c // p | 0 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF p(q) | 1.7320508075688772*t + 2.8660254037844384 | Univariate Polynomial Ring in t over Complex Double Field
+q3 CDF q(p) | 1.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+q3 R40 w + q | t + 2.2320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q + w | t + 2.2320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p + q | 2.7320508075*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q + p | 2.7320508075*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p + c | 1.7320508075*t + 3.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 c + p | 1.7320508075*t + 3.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 w - q | -t + 1.2320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q - w | t - 1.2320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p - q | 0.73205080756*t + 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q - p | -0.73205080756*t - 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p - c | 1.7320508075*t + 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 c - p | -1.7320508075*t - 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 w * q | 1.7320508075*t + 0.86602540378 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q * w | 1.7320508075*t + 0.86602540378 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p * q | 1.7320508075*t^2 + 2.8660254037*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q * p | 1.7320508075*t^2 + 2.8660254037*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p * c | 2.5980762113*t + 3.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 c * p | 2.5980762113*t + 3.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 w / q | 1.7320508075/(t + 0.50000000000) | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q / w | 0.57735026918*t + 0.28867513459 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p / c | 1.1547005383*t + 1.3333333333 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 w % q | 1.7320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q % w | 0 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p % q | 1.1339745962 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q % p | -0.65470053837 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p % c | 0 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 c % p | 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 w == q | False | bool
+q3 R40 q == w | False | bool
+q3 R40 p == q | False | bool
+q3 R40 q == p | False | bool
+q3 R40 p == c | False | bool
+q3 R40 c == p | False | bool
+q3 R40 p(c) | 4.5980762113 | Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q(w) | 2.2320508075 | Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p.quo_rem(c) | (1.1547005383*t + 1.3333333333, 0) | [Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ, Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ]
+q3 R40 c // p | 0 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 p(q) | 1.7320508075*t + 2.8660254037 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+q3 R40 q(p) | 1.7320508075*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 RR w + q | t - 1.23205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q + w | t - 1.23205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p + q | -0.732050807568877*t + 2.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q + p | -0.732050807568877*t + 2.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p + c | -1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR c + p | -1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR w - q | -t - 2.23205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q - w | t + 2.23205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p - q | -2.73205080756888*t + 1.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q - p | 2.73205080756888*t - 1.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p - c | -1.73205080756888*t + 0.500000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR c - p | 1.73205080756888*t - 0.500000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR w * q | -1.73205080756888*t - 0.866025403784439 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q * w | -1.73205080756888*t - 0.866025403784439 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p * q | -1.73205080756888*t^2 + 1.13397459621556*t + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q * p | -1.73205080756888*t^2 + 1.13397459621556*t + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p * c | -2.59807621135332*t + 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR c * p | -2.59807621135332*t + 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR w / q | -1.73205080756888/(t + 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q / w | -0.577350269189626*t - 0.288675134594813 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p / c | -1.15470053837925*t + 1.33333333333333 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR w % q | -1.73205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q % w | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p % q | 2.86602540378444 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q % p | 1.65470053837925 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p % c | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR c % p | 1.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR w == q | False | bool
+-q3 RR q == w | False | bool
+-q3 RR p == q | False | bool
+-q3 RR q == p | False | bool
+-q3 RR p == c | False | bool
+-q3 RR c == p | False | bool
+-q3 RR p(c) | -0.598076211353316 | Real Field with 53 bits of precision
+-q3 RR q(w) | -1.23205080756888 | Real Field with 53 bits of precision
+-q3 RR p.quo_rem(c) | (-1.15470053837925*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Real Field with 53 bits of precision, Univariate Polynomial Ring in t over Real Field with 53 bits of precision]
+-q3 RR c // p | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR p(q) | -1.73205080756888*t + 1.13397459621556 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 RR q(p) | -1.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+-q3 CC w + q | t - 1.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q + w | t - 1.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p + q | -0.732050807568877*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q + p | -0.732050807568877*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p + c | -1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC c + p | -1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC w - q | -t - 2.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q - w | t + 2.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p - q | -2.73205080756888*t + 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q - p | 2.73205080756888*t - 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p - c | -1.73205080756888*t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC c - p | 1.73205080756888*t - 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC w * q | -1.73205080756888*t - 0.866025403784439 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q * w | -1.73205080756888*t - 0.866025403784439 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p * q | -1.73205080756888*t^2 + 1.13397459621556*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q * p | -1.73205080756888*t^2 + 1.13397459621556*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p * c | -2.59807621135332*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC c * p | -2.59807621135332*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC w / q | (-1.73205080756888)/(t + 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q / w | -0.577350269189626*t - 0.288675134594813 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p / c | -1.15470053837925*t + 1.33333333333333 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC w % q | -1.73205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p % q | 2.86602540378444 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q % p | 1.65470053837925 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC c % p | 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC w == q | False | bool
+-q3 CC q == w | False | bool
+-q3 CC p == q | False | bool
+-q3 CC q == p | False | bool
+-q3 CC p == c | False | bool
+-q3 CC c == p | False | bool
+-q3 CC p(c) | -0.598076211353316 | Complex Field with 53 bits of precision
+-q3 CC q(w) | -1.23205080756888 | Complex Field with 53 bits of precision
+-q3 CC p.quo_rem(c) | (-1.15470053837925*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 53 bits of precision, Univariate Polynomial Ring in t over Complex Field with 53 bits of precision]
+-q3 CC c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC p(q) | -1.73205080756888*t + 1.13397459621556 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 CC q(p) | -1.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+-q3 R100 w + q | t - 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q + w | t - 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p + q | -0.73205080756887729352744634151*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q + p | -0.73205080756887729352744634151*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p + c | -1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 c + p | -1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 w - q | -t - 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q - w | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p - q | -2.7320508075688772935274463415*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q - p | 2.7320508075688772935274463415*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p - c | -1.7320508075688772935274463415*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 c - p | 1.7320508075688772935274463415*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 w * q | -1.7320508075688772935274463415*t - 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q * w | -1.7320508075688772935274463415*t - 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p * q | -1.7320508075688772935274463415*t^2 + 1.1339745962155613532362768292*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q * p | -1.7320508075688772935274463415*t^2 + 1.1339745962155613532362768292*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p * c | -2.5980762113533159402911695123*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 c * p | -2.5980762113533159402911695123*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 w / q | -1.7320508075688772935274463415/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q / w | -0.57735026918962576450914878050*t - 0.28867513459481288225457439025 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p / c | -1.1547005383792515290182975610*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 w % q | -1.7320508075688772935274463415 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q % w | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p % q | 2.8660254037844386467637231708 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q % p | 1.6547005383792515290182975610 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p % c | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 w == q | False | bool
+-q3 R100 q == w | False | bool
+-q3 R100 p == q | False | bool
+-q3 R100 q == p | False | bool
+-q3 R100 p == c | False | bool
+-q3 R100 c == p | False | bool
+-q3 R100 p(c) | -0.59807621135331594029116951226 | Real Field with 100 bits of precision
+-q3 R100 q(w) | -1.2320508075688772935274463415 | Real Field with 100 bits of precision
+-q3 R100 p.quo_rem(c) | (-1.1547005383792515290182975610*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Real Field with 100 bits of precision, Univariate Polynomial Ring in t over Real Field with 100 bits of precision]
+-q3 R100 c // p | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 p(q) | -1.7320508075688772935274463415*t + 1.1339745962155613532362768292 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 R100 q(p) | -1.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+-q3 C100 w + q | t - 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q + w | t - 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p + q | -0.73205080756887729352744634151*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q + p | -0.73205080756887729352744634151*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p + c | -1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 c + p | -1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 w - q | -t - 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q - w | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p - q | -2.7320508075688772935274463415*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q - p | 2.7320508075688772935274463415*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p - c | -1.7320508075688772935274463415*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 c - p | 1.7320508075688772935274463415*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 w * q | -1.7320508075688772935274463415*t - 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q * w | -1.7320508075688772935274463415*t - 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p * q | -1.7320508075688772935274463415*t^2 + 1.1339745962155613532362768292*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q * p | -1.7320508075688772935274463415*t^2 + 1.1339745962155613532362768292*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p * c | -2.5980762113533159402911695123*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 c * p | -2.5980762113533159402911695123*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 w / q | (-1.7320508075688772935274463415)/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q / w | -0.57735026918962576450914878050*t - 0.28867513459481288225457439025 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p / c | -1.1547005383792515290182975610*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 w % q | -1.7320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p % q | 2.8660254037844386467637231708 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q % p | 1.6547005383792515290182975610 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 w == q | False | bool
+-q3 C100 q == w | False | bool
+-q3 C100 p == q | False | bool
+-q3 C100 q == p | False | bool
+-q3 C100 p == c | False | bool
+-q3 C100 c == p | False | bool
+-q3 C100 p(c) | -0.59807621135331594029116951226 | Complex Field with 100 bits of precision
+-q3 C100 q(w) | -1.2320508075688772935274463415 | Complex Field with 100 bits of precision
+-q3 C100 p.quo_rem(c) | (-1.1547005383792515290182975610*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+-q3 C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 p(q) | -1.7320508075688772935274463415*t + 1.1339745962155613532362768292 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 C100 q(p) | -1.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+-q3 RDF w + q | t - 1.2320508075688772 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q + w | t - 1.2320508075688772 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p + q | -0.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q + p | -0.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p + c | -1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF c + p | -1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF w - q | -t - 2.232050807568877 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q - w | t + 2.232050807568877 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p - q | -2.732050807568877*t + 1.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q - p | 2.732050807568877*t - 1.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p - c | -1.7320508075688772*t + 0.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF c - p | 1.7320508075688772*t - 0.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF w * q | -1.7320508075688772*t - 0.8660254037844386 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q * w | -1.7320508075688772*t - 0.8660254037844386 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p * q | -1.7320508075688772*t^2 + 1.1339745962155614*t + 1.0 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q * p | -1.7320508075688772*t^2 + 1.1339745962155614*t + 1.0 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p * c | -2.598076211353316*t + 3.0 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF c * p | -2.598076211353316*t + 3.0 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF w / q | -1.7320508075688772/(t + 0.5) | Fraction Field of Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p / c | -1.1547005383792515*t + 1.3333333333333333 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF w % q | -1.7320508075688772 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q % w | 0 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p % q | 2.8660254037844384 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q % p | 1.6547005383792517 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p % c | 0 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF c % p | 1.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF w == q | False | bool
+-q3 RDF q == w | False | bool
+-q3 RDF p == q | False | bool
+-q3 RDF q == p | False | bool
+-q3 RDF p == c | False | bool
+-q3 RDF c == p | False | bool
+-q3 RDF q(w) | -1.2320508075688772 | Real Double Field
+-q3 RDF p.quo_rem(c) | (-1.1547005383792515*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Real Double Field, Univariate Polynomial Ring in t over Real Double Field]
+-q3 RDF c // p | 0 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF p(q) | -1.7320508075688772*t + 1.1339745962155614 | Univariate Polynomial Ring in t over Real Double Field
+-q3 RDF q(p) | -1.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Real Double Field
+-q3 CDF w + q | t - 1.2320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q + w | t - 1.2320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p + q | -0.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q + p | -0.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p + c | -1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF c + p | -1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF w - q | -t - 2.232050807568877 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q - w | t + 2.232050807568877 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p - q | -2.732050807568877*t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q - p | 2.732050807568877*t - 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p - c | -1.7320508075688772*t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF c - p | 1.7320508075688772*t - 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF w * q | -1.7320508075688772*t - 0.8660254037844386 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q * w | -1.7320508075688772*t - 0.8660254037844386 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p * q | -1.7320508075688772*t^2 + 1.1339745962155614*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q * p | -1.7320508075688772*t^2 + 1.1339745962155614*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p * c | -2.598076211353316*t + 3.0 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF c * p | -2.598076211353316*t + 3.0 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF w / q | (-1.7320508075688772)/(t + 0.5) | Fraction Field of Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p / c | -1.1547005383792515*t + 1.3333333333333333 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF w % q | -1.7320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q % w | 0 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p % q | 2.8660254037844384 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q % p | 1.6547005383792517 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p % c | 0 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF c % p | 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF w == q | False | bool
+-q3 CDF q == w | False | bool
+-q3 CDF p == q | False | bool
+-q3 CDF q == p | False | bool
+-q3 CDF p == c | False | bool
+-q3 CDF c == p | False | bool
+-q3 CDF q(w) | -1.2320508075688772 | Complex Double Field
+-q3 CDF p.quo_rem(c) | (-1.1547005383792515*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+-q3 CDF c // p | 0 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF p(q) | -1.7320508075688772*t + 1.1339745962155614 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 CDF q(p) | -1.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+-q3 R40 w + q | t - 1.2320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q + w | t - 1.2320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p + q | -0.73205080756*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q + p | -0.73205080756*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p + c | -1.7320508075*t + 3.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 c + p | -1.7320508075*t + 3.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 w - q | -t - 2.2320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q - w | t + 2.2320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p - q | -2.7320508075*t + 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q - p | 2.7320508075*t - 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p - c | -1.7320508075*t + 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 c - p | 1.7320508075*t - 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 w * q | -1.7320508075*t - 0.86602540378 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q * w | -1.7320508075*t - 0.86602540378 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p * q | -1.7320508075*t^2 + 1.1339745962*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q * p | -1.7320508075*t^2 + 1.1339745962*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p * c | -2.5980762113*t + 3.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 c * p | -2.5980762113*t + 3.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 w / q | -1.7320508075/(t + 0.50000000000) | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q / w | -0.57735026918*t - 0.28867513459 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p / c | -1.1547005383*t + 1.3333333333 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 w % q | -1.7320508075 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q % w | 0 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p % q | 2.8660254037 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q % p | 1.6547005383 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p % c | 0 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 c % p | 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 w == q | False | bool
+-q3 R40 q == w | False | bool
+-q3 R40 p == q | False | bool
+-q3 R40 q == p | False | bool
+-q3 R40 p == c | False | bool
+-q3 R40 c == p | False | bool
+-q3 R40 p(c) | -0.59807621135 | Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q(w) | -1.2320508075 | Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p.quo_rem(c) | (-1.1547005383*t + 1.3333333333, 0) | [Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ, Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ]
+-q3 R40 c // p | 0 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 p(q) | -1.7320508075*t + 1.1339745962 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+-q3 R40 q(p) | -1.7320508075*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDZ
+i RR w + q | t + 0.500000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q + w | t + 0.500000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p + q | (1.00000000000000 + I)*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q + p | (1.00000000000000 + I)*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p + c | I*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR c + p | I*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR w - q | -t - 0.500000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q - w | t + 0.500000000000000 - I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p - q | (-1.00000000000000 + I)*t + 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q - p | (1.00000000000000 - I)*t - 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p - c | I*t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR c - p | -I*t - 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR w * q | I*t + 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q * w | I*t + 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p * q | I*t^2 + (2.00000000000000 + 0.500000000000000*I)*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q * p | I*t^2 + (2.00000000000000 + 0.500000000000000*I)*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p * c | 1.50000000000000*I*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR c * p | 1.50000000000000*I*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR w / q | I/(t + 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q / w | -I*t - 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p / c | 0.666666666666667*I*t + 1.33333333333333 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR w % q | I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p % q | 2.00000000000000 - 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q % p | 0.500000000000000 + 2.00000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR c % p | 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR w == q | False | bool
+i RR q == w | False | bool
+i RR p == q | False | bool
+i RR q == p | False | bool
+i RR p == c | False | bool
+i RR c == p | False | bool
+i RR p(c) | 2.00000000000000 + 1.50000000000000*I | Complex Field with 53 bits of precision
+i RR q(w) | 0.500000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+i RR p.quo_rem(c) | (0.666666666666667*I*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 53 bits of precision, Univariate Polynomial Ring in t over Complex Field with 53 bits of precision]
+i RR c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR p(q) | I*t + 2.00000000000000 + 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i RR q(p) | I*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC w + q | t + 0.500000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q + w | t + 0.500000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p + q | (1.00000000000000 + I)*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q + p | (1.00000000000000 + I)*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p + c | I*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC c + p | I*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC w - q | -t - 0.500000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q - w | t + 0.500000000000000 - I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p - q | (-1.00000000000000 + I)*t + 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q - p | (1.00000000000000 - I)*t - 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p - c | I*t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC c - p | -I*t - 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC w * q | I*t + 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q * w | I*t + 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p * q | I*t^2 + (2.00000000000000 + 0.500000000000000*I)*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q * p | I*t^2 + (2.00000000000000 + 0.500000000000000*I)*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p * c | 1.50000000000000*I*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC c * p | 1.50000000000000*I*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC w / q | I/(t + 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q / w | -I*t - 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p / c | 0.666666666666667*I*t + 1.33333333333333 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC w % q | I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p % q | 2.00000000000000 - 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q % p | 0.500000000000000 + 2.00000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC c % p | 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC w == q | False | bool
+i CC q == w | False | bool
+i CC p == q | False | bool
+i CC q == p | False | bool
+i CC p == c | False | bool
+i CC c == p | False | bool
+i CC p(c) | 2.00000000000000 + 1.50000000000000*I | Complex Field with 53 bits of precision
+i CC q(w) | 0.500000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+i CC p.quo_rem(c) | (0.666666666666667*I*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 53 bits of precision, Univariate Polynomial Ring in t over Complex Field with 53 bits of precision]
+i CC c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC p(q) | I*t + 2.00000000000000 + 0.500000000000000*I | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i CC q(p) | I*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+i R100 w + q | t + 0.50000000000000000000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q + w | t + 0.50000000000000000000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p + q | (1.0000000000000000000000000000 + I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q + p | (1.0000000000000000000000000000 + I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p + c | I*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 c + p | I*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 w - q | -t - 0.50000000000000000000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q - w | t + 0.50000000000000000000000000000 - I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p - q | (-1.0000000000000000000000000000 + I)*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q - p | (1.0000000000000000000000000000 - I)*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p - c | I*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 c - p | -I*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 w * q | I*t + 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q * w | I*t + 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p * q | I*t^2 + (2.0000000000000000000000000000 + 0.50000000000000000000000000000*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q * p | I*t^2 + (2.0000000000000000000000000000 + 0.50000000000000000000000000000*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p * c | 1.5000000000000000000000000000*I*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 c * p | 1.5000000000000000000000000000*I*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 w / q | I/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q / w | -I*t - 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p / c | 0.66666666666666666666666666667*I*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 w % q | I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p % q | 2.0000000000000000000000000000 - 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q % p | 0.50000000000000000000000000000 + 2.0000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 w == q | False | bool
+i R100 q == w | False | bool
+i R100 p == q | False | bool
+i R100 q == p | False | bool
+i R100 p == c | False | bool
+i R100 c == p | False | bool
+i R100 p(c) | 2.0000000000000000000000000000 + 1.5000000000000000000000000000*I | Complex Field with 100 bits of precision
+i R100 q(w) | 0.50000000000000000000000000000 + 1.0000000000000000000000000000*I | Complex Field with 100 bits of precision
+i R100 p.quo_rem(c) | (0.66666666666666666666666666667*I*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+i R100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 p(q) | I*t + 2.0000000000000000000000000000 + 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i R100 q(p) | I*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 w + q | t + 0.50000000000000000000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q + w | t + 0.50000000000000000000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p + q | (1.0000000000000000000000000000 + I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q + p | (1.0000000000000000000000000000 + I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p + c | I*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 c + p | I*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 w - q | -t - 0.50000000000000000000000000000 + I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q - w | t + 0.50000000000000000000000000000 - I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p - q | (-1.0000000000000000000000000000 + I)*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q - p | (1.0000000000000000000000000000 - I)*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p - c | I*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 c - p | -I*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 w * q | I*t + 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q * w | I*t + 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p * q | I*t^2 + (2.0000000000000000000000000000 + 0.50000000000000000000000000000*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q * p | I*t^2 + (2.0000000000000000000000000000 + 0.50000000000000000000000000000*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p * c | 1.5000000000000000000000000000*I*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 c * p | 1.5000000000000000000000000000*I*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 w / q | I/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q / w | -I*t - 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p / c | 0.66666666666666666666666666667*I*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 w % q | I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p % q | 2.0000000000000000000000000000 - 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q % p | 0.50000000000000000000000000000 + 2.0000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 w == q | False | bool
+i C100 q == w | False | bool
+i C100 p == q | False | bool
+i C100 q == p | False | bool
+i C100 p == c | False | bool
+i C100 c == p | False | bool
+i C100 p(c) | 2.0000000000000000000000000000 + 1.5000000000000000000000000000*I | Complex Field with 100 bits of precision
+i C100 q(w) | 0.50000000000000000000000000000 + 1.0000000000000000000000000000*I | Complex Field with 100 bits of precision
+i C100 p.quo_rem(c) | (0.66666666666666666666666666667*I*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+i C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 p(q) | I*t + 2.0000000000000000000000000000 + 0.50000000000000000000000000000*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i C100 q(p) | I*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+i RDF w + q | t + 0.5 + I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q + w | t + 0.5 + I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p + q | (1.0 + I)*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q + p | (1.0 + I)*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p + c | I*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF c + p | I*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF w - q | -t - 0.5 + I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q - w | t + 0.5 - I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p - q | (-1.0 + I)*t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q - p | (1.0 - I)*t - 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p - c | I*t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF c - p | -I*t - 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF w * q | I*t + 0.5*I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q * w | I*t + 0.5*I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p * q | I*t^2 + (2.0 + 0.5*I)*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q * p | I*t^2 + (2.0 + 0.5*I)*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p * c | 1.5*I*t + 3.0 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF c * p | 1.5*I*t + 3.0 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF w / q | I/(t + 0.5) | Fraction Field of Univariate Polynomial Ring in t over Complex Double Field
+i RDF p / c | 0.6666666666666666*I*t + 1.3333333333333333 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF w % q | I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q % w | 0 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p % q | 2.0 - 0.5*I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q % p | 0.5 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p % c | 0 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF c % p | 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF w == q | False | bool
+i RDF q == w | False | bool
+i RDF p == q | False | bool
+i RDF q == p | False | bool
+i RDF p == c | False | bool
+i RDF c == p | False | bool
+i RDF p(c) | 2.0 + 1.5*I | Complex Double Field
+i RDF q(w) | 0.5 + 1.0*I | Complex Double Field
+i RDF p.quo_rem(c) | (0.6666666666666666*I*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+i RDF c // p | 0 | Univariate Polynomial Ring in t over Complex Double Field
+i RDF p(q) | I*t + 2.0 + 0.5*I | Univariate Polynomial Ring in t over Complex Double Field
+i RDF q(p) | I*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF w + q | t + 0.5 + I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q + w | t + 0.5 + I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p + q | (1.0 + I)*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q + p | (1.0 + I)*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p + c | I*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF c + p | I*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF w - q | -t - 0.5 + I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q - w | t + 0.5 - I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p - q | (-1.0 + I)*t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q - p | (1.0 - I)*t - 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p - c | I*t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF c - p | -I*t - 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF w * q | I*t + 0.5*I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q * w | I*t + 0.5*I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p * q | I*t^2 + (2.0 + 0.5*I)*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q * p | I*t^2 + (2.0 + 0.5*I)*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p * c | 1.5*I*t + 3.0 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF c * p | 1.5*I*t + 3.0 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF w / q | I/(t + 0.5) | Fraction Field of Univariate Polynomial Ring in t over Complex Double Field
+i CDF p / c | 0.6666666666666666*I*t + 1.3333333333333333 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF w % q | I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q % w | 0 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p % q | 2.0 - 0.5*I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q % p | 0.5 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p % c | 0 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF c % p | 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF w == q | False | bool
+i CDF q == w | False | bool
+i CDF p == q | False | bool
+i CDF q == p | False | bool
+i CDF p == c | False | bool
+i CDF c == p | False | bool
+i CDF p(c) | 2.0 + 1.5*I | Complex Double Field
+i CDF q(w) | 0.5 + 1.0*I | Complex Double Field
+i CDF p.quo_rem(c) | (0.6666666666666666*I*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+i CDF c // p | 0 | Univariate Polynomial Ring in t over Complex Double Field
+i CDF p(q) | I*t + 2.0 + 0.5*I | Univariate Polynomial Ring in t over Complex Double Field
+i CDF q(p) | I*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+i R40 w + q | t + 0.50000000000 + I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q + w | t + 0.50000000000 + I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p + q | (1.0000000000 + I)*t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q + p | (1.0000000000 + I)*t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p + c | I*t + 3.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 c + p | I*t + 3.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 w - q | -t - 0.50000000000 + I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q - w | t + 0.50000000000 - I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p - q | (-1.0000000000 + I)*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q - p | (1.0000000000 - I)*t - 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p - c | I*t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 c - p | -I*t - 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 w * q | I*t + 0.50000000000*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q * w | I*t + 0.50000000000*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p * q | I*t^2 + (2.0000000000 + 0.50000000000*I)*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q * p | I*t^2 + (2.0000000000 + 0.50000000000*I)*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p * c | 1.5000000000*I*t + 3.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 c * p | 1.5000000000*I*t + 3.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 w / q | I/(t + 0.50000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q / w | -I*t - 0.50000000000*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p / c | 0.66666666667*I*t + 1.3333333333 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 w % q | I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p % q | 2.0000000000 - 0.50000000000*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q % p | 0.50000000000 + 2.0000000000*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 c % p | 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 w == q | False | bool
+i R40 q == w | False | bool
+i R40 p == q | False | bool
+i R40 q == p | False | bool
+i R40 p == c | False | bool
+i R40 c == p | False | bool
+i R40 p(c) | 2.0000000000 + 1.5000000000*I | Complex Field with 40 bits of precision
+i R40 q(w) | 0.50000000000 + 1.0000000000*I | Complex Field with 40 bits of precision
+i R40 p.quo_rem(c) | (0.66666666667*I*t + 1.3333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 40 bits of precision, Univariate Polynomial Ring in t over Complex Field with 40 bits of precision]
+i R40 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 p(q) | I*t + 2.0000000000 + 0.50000000000*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+i R40 q(p) | I*t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c2 R100 w + q | t + 1.7599210498948731647672106073 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q + w | t + 1.7599210498948731647672106073 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p + q | 2.2599210498948731647672106073*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q + p | 2.2599210498948731647672106073*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p + c | 1.2599210498948731647672106073*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 c + p | 1.2599210498948731647672106073*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 w - q | -t + 0.75992104989487316476721060728 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q - w | t - 0.75992104989487316476721060728 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p - q | 0.25992104989487316476721060728*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q - p | -0.25992104989487316476721060728*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p - c | 1.2599210498948731647672106073*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 c - p | -1.2599210498948731647672106073*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 w * q | 1.2599210498948731647672106073*t + 0.62996052494743658238360530364 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q * w | 1.2599210498948731647672106073*t + 0.62996052494743658238360530364 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p * q | 1.2599210498948731647672106073*t^2 + 2.6299605249474365823836053036*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q * p | 1.2599210498948731647672106073*t^2 + 2.6299605249474365823836053036*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p * c | 1.8898815748423097471508159109*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 c * p | 1.8898815748423097471508159109*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 w / q | 1.2599210498948731647672106073/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q / w | 0.79370052598409973737585281964*t + 0.39685026299204986868792640982 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p / c | 0.83994736659658210984480707152*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 w % q | 1.2599210498948731647672106073 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q % w | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p % q | 1.3700394750525634176163946964 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q % p | -1.0874010519681994747517056393 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p % c | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 w == q | False | bool
+c2 R100 q == w | False | bool
+c2 R100 p == q | False | bool
+c2 R100 q == p | False | bool
+c2 R100 p == c | False | bool
+c2 R100 c == p | False | bool
+c2 R100 p(c) | 3.8898815748423097471508159109 | Real Field with 100 bits of precision
+c2 R100 q(w) | 1.7599210498948731647672106073 | Real Field with 100 bits of precision
+c2 R100 p.quo_rem(c) | (0.83994736659658210984480707152*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Real Field with 100 bits of precision, Univariate Polynomial Ring in t over Real Field with 100 bits of precision]
+c2 R100 c // p | 0 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 p(q) | 1.2599210498948731647672106073*t + 2.6299605249474365823836053036 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 R100 q(p) | 1.2599210498948731647672106073*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Real Field with 100 bits of precision
+c2 C100 w + q | t + 1.7599210498948731647672106073 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q + w | t + 1.7599210498948731647672106073 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p + q | 2.2599210498948731647672106073*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q + p | 2.2599210498948731647672106073*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p + c | 1.2599210498948731647672106073*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 c + p | 1.2599210498948731647672106073*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 w - q | -t + 0.75992104989487316476721060728 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q - w | t - 0.75992104989487316476721060728 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p - q | 0.25992104989487316476721060728*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q - p | -0.25992104989487316476721060728*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p - c | 1.2599210498948731647672106073*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 c - p | -1.2599210498948731647672106073*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 w * q | 1.2599210498948731647672106073*t + 0.62996052494743658238360530364 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q * w | 1.2599210498948731647672106073*t + 0.62996052494743658238360530364 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p * q | 1.2599210498948731647672106073*t^2 + 2.6299605249474365823836053036*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q * p | 1.2599210498948731647672106073*t^2 + 2.6299605249474365823836053036*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p * c | 1.8898815748423097471508159109*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 c * p | 1.8898815748423097471508159109*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 w / q | 1.2599210498948731647672106073/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q / w | 0.79370052598409973737585281964*t + 0.39685026299204986868792640982 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p / c | 0.83994736659658210984480707152*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 w % q | 1.2599210498948731647672106073 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p % q | 1.3700394750525634176163946964 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q % p | -1.0874010519681994747517056393 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 w == q | False | bool
+c2 C100 q == w | False | bool
+c2 C100 p == q | False | bool
+c2 C100 q == p | False | bool
+c2 C100 p == c | False | bool
+c2 C100 c == p | False | bool
+c2 C100 p(c) | 3.8898815748423097471508159109 | Complex Field with 100 bits of precision
+c2 C100 q(w) | 1.7599210498948731647672106073 | Complex Field with 100 bits of precision
+c2 C100 p.quo_rem(c) | (0.83994736659658210984480707152*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+c2 C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 p(q) | 1.2599210498948731647672106073*t + 2.6299605249474365823836053036 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2 C100 q(p) | 1.2599210498948731647672106073*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 w + q | t - 0.12996052494743658238360530364 + 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q + w | t - 0.12996052494743658238360530364 + 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p + q | (0.37003947505256341761639469636 + 1.0911236359717214035600726142*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q + p | (0.37003947505256341761639469636 + 1.0911236359717214035600726142*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p + c | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 c + p | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 w - q | -t - 1.1299605249474365823836053036 + 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q - w | t + 1.1299605249474365823836053036 - 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p - q | (-1.6299605249474365823836053036 + 1.0911236359717214035600726142*I)*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q - p | (1.6299605249474365823836053036 - 1.0911236359717214035600726142*I)*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p - c | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 c - p | (0.62996052494743658238360530364 - 1.0911236359717214035600726142*I)*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 w * q | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t - 0.31498026247371829119180265182 + 0.54556181798586070178003630710*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q * w | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t - 0.31498026247371829119180265182 + 0.54556181798586070178003630710*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p * q | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t^2 + (1.6850197375262817088081973482 + 0.54556181798586070178003630710*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q * p | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t^2 + (1.6850197375262817088081973482 + 0.54556181798586070178003630710*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p * c | (-0.94494078742115487357540795546 + 1.6366854539575821053401089213*I)*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 c * p | (-0.94494078742115487357540795546 + 1.6366854539575821053401089213*I)*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 w / q | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q / w | (-0.39685026299204986868792640982 - 0.68736481849930131319173959844*I)*t - 0.19842513149602493434396320491 - 0.34368240924965065659586979922*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p / c | (-0.41997368329829105492240353576 + 0.72741575731448093570671507613*I)*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 w % q | -0.62996052494743658238360530364 + 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p % q | 2.3149802624737182911918026518 - 0.54556181798586070178003630710*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q % p | 1.2937005259840997373758528196 + 1.3747296369986026263834791969*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 w == q | False | bool
+c2*z R100 q == w | False | bool
+c2*z R100 p == q | False | bool
+c2*z R100 q == p | False | bool
+c2*z R100 p == c | False | bool
+c2*z R100 c == p | False | bool
+c2*z R100 p(c) | 1.0550592125788451264245920445 + 1.6366854539575821053401089213*I | Complex Field with 100 bits of precision
+c2*z R100 q(w) | -0.12996052494743658238360530364 + 1.0911236359717214035600726142*I | Complex Field with 100 bits of precision
+c2*z R100 p.quo_rem(c) | ((-0.41997368329829105492240353576 + 0.72741575731448093570671507613*I)*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+c2*z R100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 p(q) | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 1.6850197375262817088081973482 + 0.54556181798586070178003630710*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z R100 q(p) | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 w + q | t - 0.12996052494743658238360530364 + 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q + w | t - 0.12996052494743658238360530364 + 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p + q | (0.37003947505256341761639469636 + 1.0911236359717214035600726142*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q + p | (0.37003947505256341761639469636 + 1.0911236359717214035600726142*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p + c | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 c + p | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 w - q | -t - 1.1299605249474365823836053036 + 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q - w | t + 1.1299605249474365823836053036 - 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p - q | (-1.6299605249474365823836053036 + 1.0911236359717214035600726142*I)*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q - p | (1.6299605249474365823836053036 - 1.0911236359717214035600726142*I)*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p - c | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 c - p | (0.62996052494743658238360530364 - 1.0911236359717214035600726142*I)*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 w * q | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t - 0.31498026247371829119180265182 + 0.54556181798586070178003630710*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q * w | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t - 0.31498026247371829119180265182 + 0.54556181798586070178003630710*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p * q | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t^2 + (1.6850197375262817088081973482 + 0.54556181798586070178003630710*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q * p | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t^2 + (1.6850197375262817088081973482 + 0.54556181798586070178003630710*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p * c | (-0.94494078742115487357540795546 + 1.6366854539575821053401089213*I)*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 c * p | (-0.94494078742115487357540795546 + 1.6366854539575821053401089213*I)*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 w / q | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q / w | (-0.39685026299204986868792640982 - 0.68736481849930131319173959844*I)*t - 0.19842513149602493434396320491 - 0.34368240924965065659586979922*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p / c | (-0.41997368329829105492240353576 + 0.72741575731448093570671507613*I)*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 w % q | -0.62996052494743658238360530364 + 1.0911236359717214035600726142*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p % q | 2.3149802624737182911918026518 - 0.54556181798586070178003630710*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q % p | 1.2937005259840997373758528196 + 1.3747296369986026263834791969*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 w == q | False | bool
+c2*z C100 q == w | False | bool
+c2*z C100 p == q | False | bool
+c2*z C100 q == p | False | bool
+c2*z C100 p == c | False | bool
+c2*z C100 c == p | False | bool
+c2*z C100 p(c) | 1.0550592125788451264245920445 + 1.6366854539575821053401089213*I | Complex Field with 100 bits of precision
+c2*z C100 q(w) | -0.12996052494743658238360530364 + 1.0911236359717214035600726142*I | Complex Field with 100 bits of precision
+c2*z C100 p.quo_rem(c) | ((-0.41997368329829105492240353576 + 0.72741575731448093570671507613*I)*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+c2*z C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 p(q) | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 1.6850197375262817088081973482 + 0.54556181798586070178003630710*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+c2*z C100 q(p) | (-0.62996052494743658238360530364 + 1.0911236359717214035600726142*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 w + q | t + 0.80901699437494742410229341718 + 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q + w | t + 0.80901699437494742410229341718 + 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p + q | (1.3090169943749474241022934172 + 0.95105651629515357211643933338*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q + p | (1.3090169943749474241022934172 + 0.95105651629515357211643933338*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p + c | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 c + p | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 w - q | -t - 0.19098300562505257589770658282 + 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q - w | t + 0.19098300562505257589770658282 - 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p - q | (-0.69098300562505257589770658282 + 0.95105651629515357211643933338*I)*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q - p | (0.69098300562505257589770658282 - 0.95105651629515357211643933338*I)*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p - c | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 c - p | (-0.30901699437494742410229341718 - 0.95105651629515357211643933338*I)*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 w * q | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 0.15450849718747371205114670859 + 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q * w | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 0.15450849718747371205114670859 + 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p * q | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t^2 + (2.1545084971874737120511467086 + 0.47552825814757678605821966669*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q * p | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t^2 + (2.1545084971874737120511467086 + 0.47552825814757678605821966669*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p * c | (0.46352549156242113615344012577 + 1.4265847744427303581746590001*I)*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 c * p | (0.46352549156242113615344012577 + 1.4265847744427303581746590001*I)*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 w / q | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q / w | (0.30901699437494742410229341718 - 0.95105651629515357211643933338*I)*t + 0.15450849718747371205114670859 - 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p / c | (0.20601132958329828273486227812 + 0.63403767753010238141095955559*I)*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 w % q | 0.30901699437494742410229341718 + 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p % q | 1.8454915028125262879488532914 - 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 w == q | False | bool
+z5 R100 q == w | False | bool
+z5 R100 p == q | False | bool
+z5 R100 q == p | False | bool
+z5 R100 p == c | False | bool
+z5 R100 c == p | False | bool
+z5 R100 p(c) | 2.4635254915624211361534401258 + 1.4265847744427303581746590001*I | Complex Field with 100 bits of precision
+z5 R100 q(w) | 0.80901699437494742410229341718 + 0.95105651629515357211643933338*I | Complex Field with 100 bits of precision
+z5 R100 p.quo_rem(c) | ((0.20601132958329828273486227812 + 0.63403767753010238141095955559*I)*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+z5 R100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 p(q) | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 2.1545084971874737120511467086 + 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 R100 q(p) | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 w + q | t + 0.80901699437494742410229341718 + 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q + w | t + 0.80901699437494742410229341718 + 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p + q | (1.3090169943749474241022934172 + 0.95105651629515357211643933338*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q + p | (1.3090169943749474241022934172 + 0.95105651629515357211643933338*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p + c | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 c + p | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 w - q | -t - 0.19098300562505257589770658282 + 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q - w | t + 0.19098300562505257589770658282 - 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p - q | (-0.69098300562505257589770658282 + 0.95105651629515357211643933338*I)*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q - p | (0.69098300562505257589770658282 - 0.95105651629515357211643933338*I)*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p - c | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 c - p | (-0.30901699437494742410229341718 - 0.95105651629515357211643933338*I)*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 w * q | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 0.15450849718747371205114670859 + 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q * w | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 0.15450849718747371205114670859 + 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p * q | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t^2 + (2.1545084971874737120511467086 + 0.47552825814757678605821966669*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q * p | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t^2 + (2.1545084971874737120511467086 + 0.47552825814757678605821966669*I)*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p * c | (0.46352549156242113615344012577 + 1.4265847744427303581746590001*I)*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 c * p | (0.46352549156242113615344012577 + 1.4265847744427303581746590001*I)*t + 3.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 w / q | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q / w | (0.30901699437494742410229341718 - 0.95105651629515357211643933338*I)*t + 0.15450849718747371205114670859 - 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p / c | (0.20601132958329828273486227812 + 0.63403767753010238141095955559*I)*t + 1.3333333333333333333333333333 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 w % q | 0.30901699437494742410229341718 + 0.95105651629515357211643933338*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p % q | 1.8454915028125262879488532914 - 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 w == q | False | bool
+z5 C100 q == w | False | bool
+z5 C100 p == q | False | bool
+z5 C100 q == p | False | bool
+z5 C100 p == c | False | bool
+z5 C100 c == p | False | bool
+z5 C100 p(c) | 2.4635254915624211361534401258 + 1.4265847744427303581746590001*I | Complex Field with 100 bits of precision
+z5 C100 q(w) | 0.80901699437494742410229341718 + 0.95105651629515357211643933338*I | Complex Field with 100 bits of precision
+z5 C100 p.quo_rem(c) | ((0.20601132958329828273486227812 + 0.63403767753010238141095955559*I)*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+z5 C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 p(q) | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 2.1545084971874737120511467086 + 0.47552825814757678605821966669*I | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z5 C100 q(p) | (0.30901699437494742410229341718 + 0.95105651629515357211643933338*I)*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 RR w + q | TypeError
+z1 RR q + w | TypeError
+z1 RR p + q | TypeError
+z1 RR q + p | TypeError
+z1 RR p + c | TypeError
+z1 RR c + p | TypeError
+z1 RR w - q | TypeError
+z1 RR q - w | TypeError
+z1 RR p - q | TypeError
+z1 RR q - p | TypeError
+z1 RR p - c | TypeError
+z1 RR c - p | TypeError
+z1 RR w * q | TypeError
+z1 RR q * w | TypeError
+z1 RR p * q | TypeError
+z1 RR q * p | TypeError
+z1 RR w / q | TypeError
+z1 RR q / w | TypeError
+z1 RR w % q | TypeError
+z1 RR q % w | TypeError
+z1 RR p % q | TypeError
+z1 RR q % p | TypeError
+z1 RR p % c | TypeError
+z1 RR c % p | TypeError
+z1 RR w == q | False | bool
+z1 RR q == w | False | bool
+z1 RR p == q | False | bool
+z1 RR q == p | False | bool
+z1 RR p == c | False | bool
+z1 RR c == p | False | bool
+z1 RR p(c) | TypeError
+z1 RR q(w) | TypeError
+z1 RR p.quo_rem(c) | TypeError
+z1 RR c // p | TypeError
+z1 RR p(q) | TypeError
+z1 RR q(p) | TypeError
+z1 CC w + q | t + 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q + w | t + 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC p + q | 2.00000000000000*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q + p | 2.00000000000000*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC p + c | t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC c + p | t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC w - q | -t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q - w | t - 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC p - q | 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q - p | -1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC p - c | t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC c - p | -t - 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC w * q | t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q * w | t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC p * q | t^2 + 2.50000000000000*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q * p | t^2 + 2.50000000000000*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC w / q | 1.00000000000000/(t + 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q / w | t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC w % q | 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC p % q | 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q % p | -1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC c % p | 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC w == q | False | bool
+z1 CC q == w | False | bool
+z1 CC p == q | False | bool
+z1 CC q == p | False | bool
+z1 CC p == c | False | bool
+z1 CC c == p | False | bool
+z1 CC p(c) | 3.50000000000000 | Complex Field with 53 bits of precision
+z1 CC q(w) | 1.50000000000000 | Complex Field with 53 bits of precision
+z1 CC p.quo_rem(c) | (0.666666666666667*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 53 bits of precision, Univariate Polynomial Ring in t over Complex Field with 53 bits of precision]
+z1 CC c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC p(q) | t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 CC q(p) | t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+z1 R100 w + q | TypeError
+z1 R100 q + w | TypeError
+z1 R100 p + q | TypeError
+z1 R100 q + p | TypeError
+z1 R100 p + c | TypeError
+z1 R100 c + p | TypeError
+z1 R100 w - q | TypeError
+z1 R100 q - w | TypeError
+z1 R100 p - q | TypeError
+z1 R100 q - p | TypeError
+z1 R100 p - c | TypeError
+z1 R100 c - p | TypeError
+z1 R100 w * q | TypeError
+z1 R100 q * w | TypeError
+z1 R100 p * q | TypeError
+z1 R100 q * p | TypeError
+z1 R100 w / q | TypeError
+z1 R100 q / w | TypeError
+z1 R100 w % q | TypeError
+z1 R100 q % w | TypeError
+z1 R100 p % q | TypeError
+z1 R100 q % p | TypeError
+z1 R100 p % c | TypeError
+z1 R100 c % p | TypeError
+z1 R100 w == q | False | bool
+z1 R100 q == w | False | bool
+z1 R100 p == q | False | bool
+z1 R100 q == p | False | bool
+z1 R100 p == c | False | bool
+z1 R100 c == p | False | bool
+z1 R100 p(c) | TypeError
+z1 R100 q(w) | TypeError
+z1 R100 p.quo_rem(c) | TypeError
+z1 R100 c // p | TypeError
+z1 R100 p(q) | TypeError
+z1 R100 q(p) | TypeError
+z1 C100 w + q | t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q + w | t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 p + q | 2.0000000000000000000000000000*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q + p | 2.0000000000000000000000000000*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 p + c | t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 c + p | t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 w - q | -t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q - w | t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 p - q | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q - p | -1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 p - c | t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 c - p | -t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 w * q | t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q * w | t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 p * q | t^2 + 2.5000000000000000000000000000*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q * p | t^2 + 2.5000000000000000000000000000*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 w / q | 1.0000000000000000000000000000/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q / w | t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 w % q | 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 p % q | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q % p | -1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 w == q | False | bool
+z1 C100 q == w | False | bool
+z1 C100 p == q | False | bool
+z1 C100 q == p | False | bool
+z1 C100 p == c | False | bool
+z1 C100 c == p | False | bool
+z1 C100 p(c) | 3.5000000000000000000000000000 | Complex Field with 100 bits of precision
+z1 C100 q(w) | 1.5000000000000000000000000000 | Complex Field with 100 bits of precision
+z1 C100 p.quo_rem(c) | (0.66666666666666666666666666667*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+z1 C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 p(q) | t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 C100 q(p) | t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+z1 RDF w + q | TypeError
+z1 RDF q + w | TypeError
+z1 RDF p + q | TypeError
+z1 RDF q + p | TypeError
+z1 RDF p + c | TypeError
+z1 RDF c + p | TypeError
+z1 RDF w - q | TypeError
+z1 RDF q - w | TypeError
+z1 RDF p - q | TypeError
+z1 RDF q - p | TypeError
+z1 RDF p - c | TypeError
+z1 RDF c - p | TypeError
+z1 RDF w * q | TypeError
+z1 RDF q * w | TypeError
+z1 RDF p * q | TypeError
+z1 RDF q * p | TypeError
+z1 RDF w / q | TypeError
+z1 RDF w % q | TypeError
+z1 RDF q % w | TypeError
+z1 RDF p % q | TypeError
+z1 RDF q % p | TypeError
+z1 RDF p % c | TypeError
+z1 RDF c % p | TypeError
+z1 RDF w == q | False | bool
+z1 RDF q == w | False | bool
+z1 RDF p == q | False | bool
+z1 RDF q == p | False | bool
+z1 RDF p == c | False | bool
+z1 RDF c == p | False | bool
+z1 RDF p(c) | TypeError
+z1 RDF q(w) | TypeError
+z1 RDF p.quo_rem(c) | TypeError
+z1 RDF c // p | TypeError
+z1 RDF p(q) | TypeError
+z1 RDF q(p) | TypeError
+z1 CDF w + q | t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q + w | t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF p + q | 2.0*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q + p | 2.0*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF p + c | t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF c + p | t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF w - q | -t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q - w | t - 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF p - q | 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q - p | -1.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF p - c | t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF c - p | -t - 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF w * q | t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q * w | t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF p * q | t^2 + 2.5*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q * p | t^2 + 2.5*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF w / q | 1.0/(t + 0.5) | Fraction Field of Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF w % q | 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q % w | 0 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF p % q | 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q % p | -1.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF p % c | 0 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF c % p | 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF w == q | False | bool
+z1 CDF q == w | False | bool
+z1 CDF p == q | False | bool
+z1 CDF q == p | False | bool
+z1 CDF p == c | False | bool
+z1 CDF c == p | False | bool
+z1 CDF p(c) | 3.5 | Complex Double Field
+z1 CDF q(w) | 1.5 | Complex Double Field
+z1 CDF p.quo_rem(c) | (0.6666666666666666*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+z1 CDF c // p | 0 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF p(q) | t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 CDF q(p) | t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+z1 R40 w + q | TypeError
+z1 R40 q + w | TypeError
+z1 R40 p + q | TypeError
+z1 R40 q + p | TypeError
+z1 R40 p + c | TypeError
+z1 R40 c + p | TypeError
+z1 R40 w - q | TypeError
+z1 R40 q - w | TypeError
+z1 R40 p - q | TypeError
+z1 R40 q - p | TypeError
+z1 R40 p - c | TypeError
+z1 R40 c - p | TypeError
+z1 R40 w * q | TypeError
+z1 R40 q * w | TypeError
+z1 R40 p * q | TypeError
+z1 R40 q * p | TypeError
+z1 R40 w / q | TypeError
+z1 R40 q / w | TypeError
+z1 R40 w % q | TypeError
+z1 R40 q % w | TypeError
+z1 R40 p % q | TypeError
+z1 R40 q % p | TypeError
+z1 R40 p % c | TypeError
+z1 R40 c % p | TypeError
+z1 R40 w == q | False | bool
+z1 R40 q == w | False | bool
+z1 R40 p == q | False | bool
+z1 R40 q == p | False | bool
+z1 R40 p == c | False | bool
+z1 R40 c == p | False | bool
+z1 R40 p(c) | TypeError
+z1 R40 q(w) | TypeError
+z1 R40 p.quo_rem(c) | TypeError
+z1 R40 c // p | TypeError
+z1 R40 p(q) | TypeError
+z1 R40 q(p) | TypeError
+cc3 RR w + q | TypeError
+cc3 RR q + w | TypeError
+cc3 RR p + q | TypeError
+cc3 RR q + p | TypeError
+cc3 RR p + c | TypeError
+cc3 RR c + p | TypeError
+cc3 RR w - q | TypeError
+cc3 RR q - w | TypeError
+cc3 RR p - q | TypeError
+cc3 RR q - p | TypeError
+cc3 RR p - c | TypeError
+cc3 RR c - p | TypeError
+cc3 RR w * q | TypeError
+cc3 RR q * w | TypeError
+cc3 RR p * q | TypeError
+cc3 RR q * p | TypeError
+cc3 RR w / q | TypeError
+cc3 RR q / w | TypeError
+cc3 RR w % q | TypeError
+cc3 RR q % w | TypeError
+cc3 RR p % q | TypeError
+cc3 RR q % p | TypeError
+cc3 RR p % c | TypeError
+cc3 RR c % p | TypeError
+cc3 RR w == q | False | bool
+cc3 RR q == w | False | bool
+cc3 RR p == q | False | bool
+cc3 RR q == p | False | bool
+cc3 RR p == c | False | bool
+cc3 RR c == p | False | bool
+cc3 RR p(c) | TypeError
+cc3 RR q(w) | TypeError
+cc3 RR p.quo_rem(c) | TypeError
+cc3 RR c // p | TypeError
+cc3 RR p(q) | TypeError
+cc3 RR q(p) | TypeError
+cc3 CC w + q | t + 2.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q + w | t + 2.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p + q | 2.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q + p | 2.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p + c | 1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC c + p | 1.73205080756888*t + 3.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC w - q | -t + 1.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q - w | t - 1.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p - q | 0.732050807568877*t + 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q - p | -0.732050807568877*t - 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p - c | 1.73205080756888*t + 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC c - p | -1.73205080756888*t - 0.500000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC w * q | 1.73205080756888*t + 0.866025403784439 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q * w | 1.73205080756888*t + 0.866025403784439 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p * q | 1.73205080756888*t^2 + 2.86602540378444*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q * p | 1.73205080756888*t^2 + 2.86602540378444*t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC w / q | 1.73205080756888/(t + 0.500000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q / w | 0.577350269189626*t + 0.288675134594813 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC w % q | 1.73205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p % q | 1.13397459621556 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q % p | -0.654700538379252 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC c % p | 1.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC w == q | False | bool
+cc3 CC q == w | False | bool
+cc3 CC p == q | False | bool
+cc3 CC q == p | False | bool
+cc3 CC p == c | False | bool
+cc3 CC c == p | False | bool
+cc3 CC p(c) | 4.59807621135332 | Complex Field with 53 bits of precision
+cc3 CC q(w) | 2.23205080756888 | Complex Field with 53 bits of precision
+cc3 CC p.quo_rem(c) | (1.15470053837925*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 53 bits of precision, Univariate Polynomial Ring in t over Complex Field with 53 bits of precision]
+cc3 CC c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p(q) | 1.73205080756888*t + 2.86602540378444 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q(p) | 1.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 R100 w + q | TypeError
+cc3 R100 q + w | TypeError
+cc3 R100 p + q | TypeError
+cc3 R100 q + p | TypeError
+cc3 R100 p + c | TypeError
+cc3 R100 c + p | TypeError
+cc3 R100 w - q | TypeError
+cc3 R100 q - w | TypeError
+cc3 R100 p - q | TypeError
+cc3 R100 q - p | TypeError
+cc3 R100 p - c | TypeError
+cc3 R100 c - p | TypeError
+cc3 R100 w * q | TypeError
+cc3 R100 q * w | TypeError
+cc3 R100 p * q | TypeError
+cc3 R100 q * p | TypeError
+cc3 R100 w / q | TypeError
+cc3 R100 q / w | TypeError
+cc3 R100 w % q | TypeError
+cc3 R100 q % w | TypeError
+cc3 R100 p % q | TypeError
+cc3 R100 q % p | TypeError
+cc3 R100 p % c | TypeError
+cc3 R100 c % p | TypeError
+cc3 R100 w == q | False | bool
+cc3 R100 q == w | False | bool
+cc3 R100 p == q | False | bool
+cc3 R100 q == p | False | bool
+cc3 R100 p == c | False | bool
+cc3 R100 c == p | False | bool
+cc3 R100 p(c) | TypeError
+cc3 R100 q(w) | TypeError
+cc3 R100 p.quo_rem(c) | TypeError
+cc3 R100 c // p | TypeError
+cc3 R100 p(q) | TypeError
+cc3 R100 q(p) | TypeError
+cc3 C100 w + q | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q + w | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p + q | 2.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q + p | 2.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p + c | 1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 c + p | 1.7320508075688772935274463415*t + 3.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 w - q | -t + 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q - w | t - 1.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p - q | 0.73205080756887729352744634151*t + 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q - p | -0.73205080756887729352744634151*t - 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p - c | 1.7320508075688772935274463415*t + 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 c - p | -1.7320508075688772935274463415*t - 0.50000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 w * q | 1.7320508075688772935274463415*t + 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q * w | 1.7320508075688772935274463415*t + 0.86602540378443864676372317075 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p * q | 1.7320508075688772935274463415*t^2 + 2.8660254037844386467637231708*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q * p | 1.7320508075688772935274463415*t^2 + 2.8660254037844386467637231708*t + 1.0000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 w / q | 1.7320508075688772935274463415/(t + 0.50000000000000000000000000000) | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q / w | 0.57735026918962576450914878050*t + 0.28867513459481288225457439025 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 w % q | 1.7320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q % w | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p % q | 1.1339745962155613532362768292 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q % p | -0.65470053837925152901829756100 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p % c | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 c % p | 1.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 w == q | False | bool
+cc3 C100 q == w | False | bool
+cc3 C100 p == q | False | bool
+cc3 C100 q == p | False | bool
+cc3 C100 p == c | False | bool
+cc3 C100 c == p | False | bool
+cc3 C100 p(c) | 4.5980762113533159402911695123 | Complex Field with 100 bits of precision
+cc3 C100 q(w) | 2.2320508075688772935274463415 | Complex Field with 100 bits of precision
+cc3 C100 p.quo_rem(c) | (1.1547005383792515290182975610*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
+cc3 C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p(q) | 1.7320508075688772935274463415*t + 2.8660254037844386467637231708 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q(p) | 1.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 RDF w + q | TypeError
+cc3 RDF q + w | TypeError
+cc3 RDF p + q | TypeError
+cc3 RDF q + p | TypeError
+cc3 RDF p + c | TypeError
+cc3 RDF c + p | TypeError
+cc3 RDF w - q | TypeError
+cc3 RDF q - w | TypeError
+cc3 RDF p - q | TypeError
+cc3 RDF q - p | TypeError
+cc3 RDF p - c | TypeError
+cc3 RDF c - p | TypeError
+cc3 RDF w * q | TypeError
+cc3 RDF q * w | TypeError
+cc3 RDF p * q | TypeError
+cc3 RDF q * p | TypeError
+cc3 RDF w / q | TypeError
+cc3 RDF w % q | TypeError
+cc3 RDF q % w | TypeError
+cc3 RDF p % q | TypeError
+cc3 RDF q % p | TypeError
+cc3 RDF p % c | TypeError
+cc3 RDF c % p | TypeError
+cc3 RDF w == q | False | bool
+cc3 RDF q == w | False | bool
+cc3 RDF p == q | False | bool
+cc3 RDF q == p | False | bool
+cc3 RDF p == c | False | bool
+cc3 RDF c == p | False | bool
+cc3 RDF p(c) | TypeError
+cc3 RDF q(w) | TypeError
+cc3 RDF p.quo_rem(c) | TypeError
+cc3 RDF c // p | TypeError
+cc3 RDF p(q) | TypeError
+cc3 RDF q(p) | TypeError
+cc3 CDF w + q | t + 2.232050807568877 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q + w | t + 2.232050807568877 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p + q | 2.732050807568877*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q + p | 2.732050807568877*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p + c | 1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF c + p | 1.7320508075688772*t + 3.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF w - q | -t + 1.2320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q - w | t - 1.2320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p - q | 0.7320508075688772*t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q - p | -0.7320508075688772*t - 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p - c | 1.7320508075688772*t + 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF c - p | -1.7320508075688772*t - 0.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF w * q | 1.7320508075688772*t + 0.8660254037844386 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q * w | 1.7320508075688772*t + 0.8660254037844386 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p * q | 1.7320508075688772*t^2 + 2.8660254037844384*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q * p | 1.7320508075688772*t^2 + 2.8660254037844384*t + 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF w / q | 1.7320508075688772/(t + 0.5) | Fraction Field of Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF w % q | 1.7320508075688772 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q % w | 0 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p % q | 1.1339745962155614 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q % p | -0.6547005383792517 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p % c | 0 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF c % p | 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF w == q | False | bool
+cc3 CDF q == w | False | bool
+cc3 CDF p == q | False | bool
+cc3 CDF q == p | False | bool
+cc3 CDF p == c | False | bool
+cc3 CDF c == p | False | bool
+cc3 CDF p(c) | 4.598076211353316 | Complex Double Field
+cc3 CDF q(w) | 2.232050807568877 | Complex Double Field
+cc3 CDF p.quo_rem(c) | (1.1547005383792515*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+cc3 CDF c // p | 0 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p(q) | 1.7320508075688772*t + 2.8660254037844384 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q(p) | 1.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
+hash(R(2))==hash(K(2)) | True | bool
+hash(K(2))==hash(RR(2)) | True | bool
+R(2)in{K(2)} | True | bool
+K(2)in{R(2)} | True | bool
+winRR | True | bool
+winR | True | bool
+uinR | True | bool
+w*uinR | True | bool
+tinK["t"] | True | bool
+R(w)inK | True | bool
+winCC["t"] | True | bool
+RR(2)inS | True | bool
+S(2)inRR | True | bool
+R(2)inK | True | bool
+w==R(w) | True | bool
+R(w)==w | True | bool
+K(1/3)==R(1/3) | True | bool
+R(1/3)==K(1/3) | True | bool
+S(1/3)==R(1/3) | True | bool
+R(1/3)==S(1/3) | True | bool
+S(1/3)==RR(1/3) | True | bool
+RR(1/3)==S(1/3) | True | bool
+w*u==w*t | True | bool
+w*t==w*u | True | bool
+w*u==RR(w)*t | True | bool
+K(2)!=R(2) | False | bool
+R(2)!=K(2) | False | bool
+N(2)==R(2) | False | bool
+R(2)==N(2) | False | bool
+J(2)==R(2) | True | bool
+R(2)==J(2) | True | bool
+J.gen()==CC["t"](I) | True | bool
+CC["t"](J.gen())==J.gen() | True | bool
+v+t | TypeError | unsupported operand parent(s) for +: 'Univariate Polynomial Ring in t over Number Field in n with defining polynomial x^2 - 7' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
+t+v | TypeError
+n*t | TypeError
+t*n | TypeError | unsupported operand parent(s) for *: 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision' and 'Number Field in n with defining polynomial x^2 - 7'
+t/n | TypeError
+n/t | TypeError | unsupported operand parent(s) for /: 'Number Field in n with defining polynomial x^2 - 7' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
+t/v | TypeError
+v/t | TypeError
+v+RR(2) | TypeError
+RR(2)*v | TypeError
+v*2.0r | TypeError | unsupported operand type(s) for *: 'PolynomialRing_field_with_category.element_class' and 'float'
+v(RR(2)) | TypeError | no common canonical parent for objects with parents: 'Number Field in n with defining polynomial x^2 - 7' and 'Real Field with 53 bits of precision'
+t(n) | TypeError | no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Number Field in n with defining polynomial x^2 - 7'
+t(v) | TypeError
+v(t) | TypeError | no common canonical parent for objects with parents: 'Number Field in n with defining polynomial x^2 - 7' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
+v%RR(2) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in t over Number Field in n with defining polynomial x^2 - 7' and 'Real Field with 53 bits of precision'
+RR(2)%v | TypeError | unsupported operand parent(s) for %: 'Real Field with 53 bits of precision' and 'Univariate Polynomial Ring in t over Number Field in n with defining polynomial x^2 - 7'
+v==t | False | bool
+t==v | False | bool
+v==RR(2) | False | bool
+v//RR(2) | 1/2*t | Univariate Polynomial Ring in t over Number Field in n with defining polynomial x^2 - 7
+v.quo_rem(RR(2)) | TypeError | no common canonical parent for objects with parents: 'Univariate Polynomial Ring in t over Number Field in n with defining polynomial x^2 - 7' and 'Real Field with 53 bits of precision'
+v.quo_rem(t) | TypeError
+t.quo_rem(v) | TypeError
+divmod(v,RR(2)) | TypeError
+t-n | TypeError
+N["t"](2)==R(2) | False | bool
+N["t"](2)==RR(2) | False | bool
+n==R(2) | False | bool
+N(2)+t | TypeError
+N["s"].gen()+t | TypeError
+u+RR["s"].gen() | TypeError | unsupported operand parent(s) for +: 'Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 3 with w = 1.732050807568878?' and 'Univariate Polynomial Ring in s over Real Field with 53 bits of precision'
+RR["s"].gen()*u | TypeError | unsupported operand parent(s) for *: 'Univariate Polynomial Ring in s over Real Field with 53 bits of precision' and 'Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 3 with w = 1.732050807568878?'
+u(RR["s"].gen()) | s | Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+w*RR["s"].gen() | 1.73205080756888*s | Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+u.subs({u:t}) | t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+u.subs(t=RR(2)) | 2.00000000000000 | Real Field with 53 bits of precision
+u.subs({t:RR(2)}) | 2.00000000000000 | Real Field with 53 bits of precision
+t.subs({t:u}) | t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+t.subs(t=w) | 1.73205080756888 | Real Field with 53 bits of precision
+t.substitute(t=u) | t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+u/2.0r | TypeError
+2.0r/u | TypeError
+t/2.0r | 0.500000000000000*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+(w*t).parent()isR | True | bool
+(J.gen()*t).parent()isCC["t"] | True | bool
+(t+1)/w | 0.577350269189626*t + 0.577350269189626 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+(t+1)/K(3) | 0.333333333333333*t + 0.333333333333333 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+(t+1)/(w+1) | 0.366025403784439*t + 0.366025403784439 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+w/(t+1) | 1.73205080756888/(t + 1.00000000000000) | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+u/t | t/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+t/u | t/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+u/RR(3) | 0.333333333333333*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+RR(3)/u | 3.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sum([u,t,RR(1),w,1]) | 2.00000000000000*t + 3.73205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+u^2-t^2 | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+w*u-t | 0.732050807568877*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | 2.00000000000000*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | False | bool
+sparse + | 2.00000000000000*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | False | bool
+sparse + | 2.00000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | True | bool
+sparse + | 2.00000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | True | bool
+sparse + | 2.00000000000000*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | False | bool
+sparse + | 2.00000000000000*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | False | bool
+sparse + | 1.00000000000000*t + 2.00000000000000 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | True | bool
+sparse + | 1.00000000000000*t + 2.00000000000000 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | True | bool
+sparse + | 1.00000000000000*t + 1.73205080756888 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | True | bool
+sparse + | 1.00000000000000*t + 1.73205080756888 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse + | True | bool
+sparse - | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | False | bool
+sparse - | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | False | bool
+sparse - | 0 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | True | bool
+sparse - | 0 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | True | bool
+sparse - | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | False | bool
+sparse - | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | False | bool
+sparse - | 1.00000000000000*t - 2.00000000000000 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | True | bool
+sparse - | -1.00000000000000*t + 2.00000000000000 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | True | bool
+sparse - | 1.00000000000000*t - 1.73205080756888 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | True | bool
+sparse - | -1.00000000000000*t + 1.73205080756888 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse - | True | bool
+sparse * | t^2 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | False | bool
+sparse * | t^2 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | False | bool
+sparse * | 1.00000000000000*t^2 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | True | bool
+sparse * | 1.00000000000000*t^2 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | True | bool
+sparse * | t^2 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | False | bool
+sparse * | t^2 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | False | bool
+sparse * | 2.00000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | True | bool
+sparse * | 2.00000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | True | bool
+sparse * | 1.73205080756888*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | True | bool
+sparse * | 1.73205080756888*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse * | True | bool
+sparse / | 0.500000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse / | True | bool
+sparse % | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | False | bool
+sparse % | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | False | bool
+sparse % | 0 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | True | bool
+sparse % | 0 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | True | bool
+sparse % | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | False | bool
+sparse % | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | False | bool
+sparse % | 0 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | True | bool
+sparse % | 2.00000000000000 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | True | bool
+sparse % | 0 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | True | bool
+sparse % | 1.73205080756888 | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+sparse % | True | bool
+sparse == | True | bool
+sparse == | AttributeError
+sparse == | True | bool
+sparse == | AttributeError
+sparse == | True | bool
+sparse == | AttributeError
+sparse == | True | bool
+sparse == | AttributeError
+sparse == | True | bool
+sparse == | AttributeError
+sparse == | True | bool
+sparse == | AttributeError
+sparse == | False | bool
+sparse == | AttributeError
+sparse == | False | bool
+sparse == | AttributeError
+sparse == | False | bool
+sparse == | AttributeError
+sparse == | False | bool
+sparse == | AttributeError
+u + 1.5 | t + 2.5 | Univariate Polynomial Ring in t over Real Double Field
+1.5 + u | t + 2.5 | Univariate Polynomial Ring in t over Real Double Field
+u - 1.5 | t - 0.5 | Univariate Polynomial Ring in t over Real Double Field
+1.5 - u | -t + 0.5 | Univariate Polynomial Ring in t over Real Double Field
+u * 1.5 | 1.5*t + 1.5 | Univariate Polynomial Ring in t over Real Double Field
+1.5 * u | 1.5*t + 1.5 | Univariate Polynomial Ring in t over Real Double Field
+u / 1.5 | TypeError
+1.5 / u | TypeError
+u % 1.5 | 0 | Univariate Polynomial Ring in t over Real Double Field
+u == 1.5 | False | bool
+1.5 == u | False | bool
+u(1.5) | 2.5 | float
+2(1.5) u | 2.0 | float
+v + 1.5 | TypeError
+1.5 + v | TypeError
+v - 1.5 | TypeError
+1.5 - v | TypeError
+v * 1.5 | TypeError
+1.5 * v | TypeError
+v / 1.5 | TypeError
+1.5 / v | TypeError
+v % 1.5 | TypeError
+v == 1.5 | False | bool
+1.5 == v | False | bool
+v(1.5) | TypeError
+2(1.5) v | TypeError
+j + 1.5 | t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+1.5 + j | t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+j - 1.5 | t - 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+1.5 - j | -t + 1.5 | Univariate Polynomial Ring in t over Complex Double Field
+j * 1.5 | 1.5*t | Univariate Polynomial Ring in t over Complex Double Field
+1.5 * j | 1.5*t | Univariate Polynomial Ring in t over Complex Double Field
+j / 1.5 | TypeError
+1.5 / j | TypeError
+j % 1.5 | 0 | Univariate Polynomial Ring in t over Complex Double Field
+j == 1.5 | False | bool
+1.5 == j | False | bool
+j(1.5) | 1.5 | Complex Double Field
+2(1.5) j | 2.0 | Complex Double Field
+u + (1+2j) | t + 2.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+(1+2j) + u | t + 2.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+u - (1+2j) | t - 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+(1+2j) - u | -t + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+u * (1+2j) | (1.0 + 2.0*I)*t + 1.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+(1+2j) * u | (1.0 + 2.0*I)*t + 1.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+u / (1+2j) | TypeError
+(1+2j) / u | TypeError
+u % (1+2j) | 0 | Univariate Polynomial Ring in t over Complex Double Field
+u == (1+2j) | False | bool
+(1+2j) == u | False | bool
+u((1+2j)) | (2+2j) | complex
+2((1+2j)) u | (2+0j) | complex
+v + (1+2j) | TypeError
+(1+2j) + v | TypeError
+v - (1+2j) | TypeError
+(1+2j) - v | TypeError
+v * (1+2j) | TypeError
+(1+2j) * v | TypeError
+v / (1+2j) | TypeError
+(1+2j) / v | TypeError
+v % (1+2j) | TypeError
+v == (1+2j) | False | bool
+(1+2j) == v | False | bool
+v((1+2j)) | TypeError
+2((1+2j)) v | TypeError
+j + (1+2j) | t + 1.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+(1+2j) + j | t + 1.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+j - (1+2j) | t - 1.0 - 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+(1+2j) - j | -t + 1.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+j * (1+2j) | (1.0 + 2.0*I)*t | Univariate Polynomial Ring in t over Complex Double Field
+(1+2j) * j | (1.0 + 2.0*I)*t | Univariate Polynomial Ring in t over Complex Double Field
+j / (1+2j) | TypeError
+(1+2j) / j | TypeError
+j % (1+2j) | 0 | Univariate Polynomial Ring in t over Complex Double Field
+j == (1+2j) | False | bool
+(1+2j) == j | False | bool
+j((1+2j)) | (1+2j) | complex
+2((1+2j)) j | (2+0j) | complex
+g*t | 1.73205080756888*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+t + g | t + 1.73205080756888 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+t(g) | 1.73205080756888 | Real Field with 53 bits of precision
+O(2) == R(2) | True | bool
+cube | 5.19615242270663*t^3 + 9.00000000000000*t^2 + 5.19615242270663*t + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+prod | t^2 - 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+matrix | [               t 1.73205080756888] | Full MatrixSpace of 1 by 2 dense matrices over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+two variables | 1.73205080756888*x | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+fraction | (1.73205080756888*t + 1.00000000000000)/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+fraction 2 | (t^2 + 1.00000000000000)/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision

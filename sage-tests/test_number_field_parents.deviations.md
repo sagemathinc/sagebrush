@@ -10,7 +10,6 @@
 | `O(2).divides(O(3))`, `O(0).divides(0)` | `True`, as in the field; `TypeError` | `False`: `3/2` is not in the order; `True` |
 | `w^2` for `w = 2^(1/4)`, converted to `CyclotomicField(8)`, `w^2 in CyclotomicField(8)`, and the equality with it | converted; `False`; unequal to its image | converted; `True`; equal |
 | `vector([w])*a`, `a` in a smaller embedded field | in the larger field | `NotImplementedError` |
-| `f(h)`, `f = s + 1` in `RR['s']`, `h` in `QuadraticField(2, 'h', embedding=CC(-1))` | `TypeError` | -0.414213562373095, the value at the embedding |
 | A number of an embedded field as a float and in `RR`, `CC`, and `f(h)` in `RR` and `RDF`: the lines h, i, q, s, m, n and a | often the neighbor of the nearest number: -1.414213562373095, -1.41421356237309 | the nearest number: -1.4142135623730951, -1.41421356237310 |
 | `(t^2 + 3).change_ring(SR)`, `t` in `QQ['t']` | the polynomial over `SR` | `NotImplementedError` |
 | `C5(-5/4).sqrt()` | `1/2*sqrt(-5)` | `1/2*I*sqrt(5)` |

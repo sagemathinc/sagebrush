@@ -52,4 +52,4 @@
 
 ## A real place that was given in the complex numbers
 
-For `q` in `QuadraticField(2, embedding=CC(-1.4))` or `CyclotomicField(2)` and a polynomial `p` over a real field, `p(q)`, `+`, `-`, `*`, `/`, `//` and `%` are computed, as the place is real. Sage refuses them all. `gcd`, `resultant` and powers with a modulus are refused here too, as in Sage.
+For `q` in `QuadraticField(2, embedding=CC(-1.4))` or `CyclotomicField(2)`, and numbers over a real field: `q + RR(1)`, vectors, matrices, power series and polynomials in several variables are computed, as the place is real. Sage refuses most of them. A polynomial in one variable, with `q` and a real field on the two sides, is refused here too, as in Sage: `p(q)`, `+`, `-`, `*`, `/`, `//`, `%`, `gcd`, `resultant` and powers with a modulus.

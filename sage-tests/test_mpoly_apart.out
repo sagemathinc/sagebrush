@@ -1,10 +1,10 @@
 ('x,z', 'Real Fiel', 'z,w', '*') | z/y
 ('x,z', 'Real Fiel', 'z,w', 'r*') | z/y
-('x,z', 'Real Fiel', 'z,w', '+') | (z*y + 1)/y
-('x,z', 'Real Fiel', 'z,w', 'r+') | (z*y + 1)/y
-('x,z', 'Real Fiel', 'z,w', '-') | (-z*y + 1)/y
-('x,z', 'Real Fiel', 'z,w', 'r-') | (z*y - 1)/y
-('x,z', 'Real Fiel', 'z,w', '/') | 1/(z*y)
+('x,z', 'Real Fiel', 'z,w', '+') | (z*y + 1.00000000000000)/y
+('x,z', 'Real Fiel', 'z,w', 'r+') | (z*y + 1.00000000000000)/y
+('x,z', 'Real Fiel', 'z,w', '-') | (-z*y + 1.00000000000000)/y
+('x,z', 'Real Fiel', 'z,w', 'r-') | (z*y - 1.00000000000000)/y
+('x,z', 'Real Fiel', 'z,w', '/') | 1.00000000000000/(z*y)
 ('x,z', 'Real Fiel', 'z,w', 'r/') | z*y
 ('x,z', 'Real Fiel', 'z,w', '==') | True
 ('x,z', 'Real Fiel', 'z,w', 'r==') | True
@@ -12,14 +12,14 @@
 ('x,z', 'Real Fiel', 'z,w', '1/y==1/Y') | True
 ('x,z', 'Real Fiel', 'z,w', 'z/y==z/Y') | True
 ('x,z', 'Real Fiel', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Real Fiel', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Real Fiel', 'z,w', 'Y-f') | (y^2 - 1.00000000000000)/(y + x)
 ('x,z', 'Real Fiel', 'w,x', '*') | x/y
 ('x,z', 'Real Fiel', 'w,x', 'r*') | x/y
-('x,z', 'Real Fiel', 'w,x', '+') | (x*y + 1)/y
-('x,z', 'Real Fiel', 'w,x', 'r+') | (x*y + 1)/y
-('x,z', 'Real Fiel', 'w,x', '-') | (-x*y + 1)/y
-('x,z', 'Real Fiel', 'w,x', 'r-') | (x*y - 1)/y
-('x,z', 'Real Fiel', 'w,x', '/') | 1/(x*y)
+('x,z', 'Real Fiel', 'w,x', '+') | (x*y + 1.00000000000000)/y
+('x,z', 'Real Fiel', 'w,x', 'r+') | (x*y + 1.00000000000000)/y
+('x,z', 'Real Fiel', 'w,x', '-') | (-x*y + 1.00000000000000)/y
+('x,z', 'Real Fiel', 'w,x', 'r-') | (x*y - 1.00000000000000)/y
+('x,z', 'Real Fiel', 'w,x', '/') | 1.00000000000000/(x*y)
 ('x,z', 'Real Fiel', 'w,x', 'r/') | x*y
 ('x,z', 'Real Fiel', 'w,x', '==') | True
 ('x,z', 'Real Fiel', 'w,x', 'r==') | True
@@ -27,7 +27,7 @@
 ('x,z', 'Real Fiel', 'w,x', '1/y==1/Y') | True
 ('x,z', 'Real Fiel', 'w,x', 'z/y==z/Y') | True
 ('x,z', 'Real Fiel', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Real Fiel', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Real Fiel', 'w,x', 'Y-f') | (y^2 - 1.00000000000000)/(y + x)
 ('x,z', 'Real Fiel', 'x,z,w', '*') | z/y
 ('x,z', 'Real Fiel', 'x,z,w', 'r*') | z/y
 ('x,z', 'Real Fiel', 'x,z,w', '+') | (z*y + 1.00000000000000)/y
@@ -54,17 +54,17 @@
 ('x,z', 'Real Fiel', 'w,z,t', '==') | refused
 ('x,z', 'Real Fiel', 'w,z,t', 'r==') | refused
 ('x,z', 'Real Fiel', 'w,z,t', '1/y==z') | False
-('x,z', 'Real Fiel', 'w,z,t', '1/y==1/Y') | True
+('x,z', 'Real Fiel', 'w,z,t', '1/y==1/Y') | False
 ('x,z', 'Real Fiel', 'w,z,t', 'z/y==z/Y') | refused
-('x,z', 'Real Fiel', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Real Fiel', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Real Fiel', 'w,z,t', 'f*Y') | refused
+('x,z', 'Real Fiel', 'w,z,t', 'Y-f') | refused
 ('x,z', 'Complex F', 'z,w', '*') | z/y
 ('x,z', 'Complex F', 'z,w', 'r*') | z/y
-('x,z', 'Complex F', 'z,w', '+') | (z*y + 1)/y
-('x,z', 'Complex F', 'z,w', 'r+') | (z*y + 1)/y
-('x,z', 'Complex F', 'z,w', '-') | (-z*y + 1)/y
-('x,z', 'Complex F', 'z,w', 'r-') | (z*y - 1)/y
-('x,z', 'Complex F', 'z,w', '/') | 1/(z*y)
+('x,z', 'Complex F', 'z,w', '+') | (z*y + 1.00000000000000)/y
+('x,z', 'Complex F', 'z,w', 'r+') | (z*y + 1.00000000000000)/y
+('x,z', 'Complex F', 'z,w', '-') | (-z*y + 1.00000000000000)/y
+('x,z', 'Complex F', 'z,w', 'r-') | (z*y - 1.00000000000000)/y
+('x,z', 'Complex F', 'z,w', '/') | 1.00000000000000/(z*y)
 ('x,z', 'Complex F', 'z,w', 'r/') | z*y
 ('x,z', 'Complex F', 'z,w', '==') | True
 ('x,z', 'Complex F', 'z,w', 'r==') | True
@@ -72,14 +72,14 @@
 ('x,z', 'Complex F', 'z,w', '1/y==1/Y') | True
 ('x,z', 'Complex F', 'z,w', 'z/y==z/Y') | True
 ('x,z', 'Complex F', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Complex F', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Complex F', 'z,w', 'Y-f') | (y^2 - 1.00000000000000)/(y + x)
 ('x,z', 'Complex F', 'w,x', '*') | x/y
 ('x,z', 'Complex F', 'w,x', 'r*') | x/y
-('x,z', 'Complex F', 'w,x', '+') | (x*y + 1)/y
-('x,z', 'Complex F', 'w,x', 'r+') | (x*y + 1)/y
-('x,z', 'Complex F', 'w,x', '-') | (-x*y + 1)/y
-('x,z', 'Complex F', 'w,x', 'r-') | (x*y - 1)/y
-('x,z', 'Complex F', 'w,x', '/') | 1/(x*y)
+('x,z', 'Complex F', 'w,x', '+') | (x*y + 1.00000000000000)/y
+('x,z', 'Complex F', 'w,x', 'r+') | (x*y + 1.00000000000000)/y
+('x,z', 'Complex F', 'w,x', '-') | (-x*y + 1.00000000000000)/y
+('x,z', 'Complex F', 'w,x', 'r-') | (x*y - 1.00000000000000)/y
+('x,z', 'Complex F', 'w,x', '/') | 1.00000000000000/(x*y)
 ('x,z', 'Complex F', 'w,x', 'r/') | x*y
 ('x,z', 'Complex F', 'w,x', '==') | True
 ('x,z', 'Complex F', 'w,x', 'r==') | True
@@ -87,7 +87,7 @@
 ('x,z', 'Complex F', 'w,x', '1/y==1/Y') | True
 ('x,z', 'Complex F', 'w,x', 'z/y==z/Y') | True
 ('x,z', 'Complex F', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Complex F', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Complex F', 'w,x', 'Y-f') | (y^2 - 1.00000000000000)/(y + x)
 ('x,z', 'Complex F', 'x,z,w', '*') | z/y
 ('x,z', 'Complex F', 'x,z,w', 'r*') | z/y
 ('x,z', 'Complex F', 'x,z,w', '+') | (z*y + 1.00000000000000)/y
@@ -114,17 +114,17 @@
 ('x,z', 'Complex F', 'w,z,t', '==') | refused
 ('x,z', 'Complex F', 'w,z,t', 'r==') | refused
 ('x,z', 'Complex F', 'w,z,t', '1/y==z') | False
-('x,z', 'Complex F', 'w,z,t', '1/y==1/Y') | True
+('x,z', 'Complex F', 'w,z,t', '1/y==1/Y') | False
 ('x,z', 'Complex F', 'w,z,t', 'z/y==z/Y') | refused
-('x,z', 'Complex F', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Complex F', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Complex F', 'w,z,t', 'f*Y') | refused
+('x,z', 'Complex F', 'w,z,t', 'Y-f') | refused
 ('x,z', 'Real Doub', 'z,w', '*') | z/y
 ('x,z', 'Real Doub', 'z,w', 'r*') | z/y
-('x,z', 'Real Doub', 'z,w', '+') | (z*y + 1)/y
-('x,z', 'Real Doub', 'z,w', 'r+') | (z*y + 1)/y
-('x,z', 'Real Doub', 'z,w', '-') | (-z*y + 1)/y
-('x,z', 'Real Doub', 'z,w', 'r-') | (z*y - 1)/y
-('x,z', 'Real Doub', 'z,w', '/') | 1/(z*y)
+('x,z', 'Real Doub', 'z,w', '+') | (z*y + 1.0)/y
+('x,z', 'Real Doub', 'z,w', 'r+') | (z*y + 1.0)/y
+('x,z', 'Real Doub', 'z,w', '-') | (-z*y + 1.0)/y
+('x,z', 'Real Doub', 'z,w', 'r-') | (z*y - 1.0)/y
+('x,z', 'Real Doub', 'z,w', '/') | 1.0/(z*y)
 ('x,z', 'Real Doub', 'z,w', 'r/') | z*y
 ('x,z', 'Real Doub', 'z,w', '==') | True
 ('x,z', 'Real Doub', 'z,w', 'r==') | True
@@ -132,14 +132,14 @@
 ('x,z', 'Real Doub', 'z,w', '1/y==1/Y') | True
 ('x,z', 'Real Doub', 'z,w', 'z/y==z/Y') | True
 ('x,z', 'Real Doub', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Real Doub', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Real Doub', 'z,w', 'Y-f') | (y^2 - 1.0)/(y + x)
 ('x,z', 'Real Doub', 'w,x', '*') | x/y
 ('x,z', 'Real Doub', 'w,x', 'r*') | x/y
-('x,z', 'Real Doub', 'w,x', '+') | (x*y + 1)/y
-('x,z', 'Real Doub', 'w,x', 'r+') | (x*y + 1)/y
-('x,z', 'Real Doub', 'w,x', '-') | (-x*y + 1)/y
-('x,z', 'Real Doub', 'w,x', 'r-') | (x*y - 1)/y
-('x,z', 'Real Doub', 'w,x', '/') | 1/(x*y)
+('x,z', 'Real Doub', 'w,x', '+') | (x*y + 1.0)/y
+('x,z', 'Real Doub', 'w,x', 'r+') | (x*y + 1.0)/y
+('x,z', 'Real Doub', 'w,x', '-') | (-x*y + 1.0)/y
+('x,z', 'Real Doub', 'w,x', 'r-') | (x*y - 1.0)/y
+('x,z', 'Real Doub', 'w,x', '/') | 1.0/(x*y)
 ('x,z', 'Real Doub', 'w,x', 'r/') | x*y
 ('x,z', 'Real Doub', 'w,x', '==') | True
 ('x,z', 'Real Doub', 'w,x', 'r==') | True
@@ -147,7 +147,7 @@
 ('x,z', 'Real Doub', 'w,x', '1/y==1/Y') | True
 ('x,z', 'Real Doub', 'w,x', 'z/y==z/Y') | True
 ('x,z', 'Real Doub', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Real Doub', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Real Doub', 'w,x', 'Y-f') | (y^2 - 1.0)/(y + x)
 ('x,z', 'Real Doub', 'x,z,w', '*') | z/y
 ('x,z', 'Real Doub', 'x,z,w', 'r*') | z/y
 ('x,z', 'Real Doub', 'x,z,w', '+') | (z*y + 1.0)/y
@@ -174,17 +174,17 @@
 ('x,z', 'Real Doub', 'w,z,t', '==') | refused
 ('x,z', 'Real Doub', 'w,z,t', 'r==') | refused
 ('x,z', 'Real Doub', 'w,z,t', '1/y==z') | False
-('x,z', 'Real Doub', 'w,z,t', '1/y==1/Y') | True
+('x,z', 'Real Doub', 'w,z,t', '1/y==1/Y') | False
 ('x,z', 'Real Doub', 'w,z,t', 'z/y==z/Y') | refused
-('x,z', 'Real Doub', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Real Doub', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Real Doub', 'w,z,t', 'f*Y') | refused
+('x,z', 'Real Doub', 'w,z,t', 'Y-f') | refused
 ('x,z', 'Complex D', 'z,w', '*') | z/y
 ('x,z', 'Complex D', 'z,w', 'r*') | z/y
-('x,z', 'Complex D', 'z,w', '+') | (z*y + 1)/y
-('x,z', 'Complex D', 'z,w', 'r+') | (z*y + 1)/y
-('x,z', 'Complex D', 'z,w', '-') | (-z*y + 1)/y
-('x,z', 'Complex D', 'z,w', 'r-') | (z*y - 1)/y
-('x,z', 'Complex D', 'z,w', '/') | 1/(z*y)
+('x,z', 'Complex D', 'z,w', '+') | (z*y + 1.0)/y
+('x,z', 'Complex D', 'z,w', 'r+') | (z*y + 1.0)/y
+('x,z', 'Complex D', 'z,w', '-') | (-z*y + 1.0)/y
+('x,z', 'Complex D', 'z,w', 'r-') | (z*y - 1.0)/y
+('x,z', 'Complex D', 'z,w', '/') | 1.0/(z*y)
 ('x,z', 'Complex D', 'z,w', 'r/') | z*y
 ('x,z', 'Complex D', 'z,w', '==') | True
 ('x,z', 'Complex D', 'z,w', 'r==') | True
@@ -192,14 +192,14 @@
 ('x,z', 'Complex D', 'z,w', '1/y==1/Y') | True
 ('x,z', 'Complex D', 'z,w', 'z/y==z/Y') | True
 ('x,z', 'Complex D', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Complex D', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Complex D', 'z,w', 'Y-f') | (y^2 - 1.0)/(y + x)
 ('x,z', 'Complex D', 'w,x', '*') | x/y
 ('x,z', 'Complex D', 'w,x', 'r*') | x/y
-('x,z', 'Complex D', 'w,x', '+') | (x*y + 1)/y
-('x,z', 'Complex D', 'w,x', 'r+') | (x*y + 1)/y
-('x,z', 'Complex D', 'w,x', '-') | (-x*y + 1)/y
-('x,z', 'Complex D', 'w,x', 'r-') | (x*y - 1)/y
-('x,z', 'Complex D', 'w,x', '/') | 1/(x*y)
+('x,z', 'Complex D', 'w,x', '+') | (x*y + 1.0)/y
+('x,z', 'Complex D', 'w,x', 'r+') | (x*y + 1.0)/y
+('x,z', 'Complex D', 'w,x', '-') | (-x*y + 1.0)/y
+('x,z', 'Complex D', 'w,x', 'r-') | (x*y - 1.0)/y
+('x,z', 'Complex D', 'w,x', '/') | 1.0/(x*y)
 ('x,z', 'Complex D', 'w,x', 'r/') | x*y
 ('x,z', 'Complex D', 'w,x', '==') | True
 ('x,z', 'Complex D', 'w,x', 'r==') | True
@@ -207,7 +207,7 @@
 ('x,z', 'Complex D', 'w,x', '1/y==1/Y') | True
 ('x,z', 'Complex D', 'w,x', 'z/y==z/Y') | True
 ('x,z', 'Complex D', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Complex D', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Complex D', 'w,x', 'Y-f') | (y^2 - 1.0)/(y + x)
 ('x,z', 'Complex D', 'x,z,w', '*') | z/y
 ('x,z', 'Complex D', 'x,z,w', 'r*') | z/y
 ('x,z', 'Complex D', 'x,z,w', '+') | (z*y + 1.0)/y
@@ -234,10 +234,10 @@
 ('x,z', 'Complex D', 'w,z,t', '==') | refused
 ('x,z', 'Complex D', 'w,z,t', 'r==') | refused
 ('x,z', 'Complex D', 'w,z,t', '1/y==z') | False
-('x,z', 'Complex D', 'w,z,t', '1/y==1/Y') | True
+('x,z', 'Complex D', 'w,z,t', '1/y==1/Y') | False
 ('x,z', 'Complex D', 'w,z,t', 'z/y==z/Y') | refused
-('x,z', 'Complex D', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Complex D', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Complex D', 'w,z,t', 'f*Y') | refused
+('x,z', 'Complex D', 'w,z,t', 'Y-f') | refused
 ('x,z', 'Rational ', 'z,w', '*') | z/y
 ('x,z', 'Rational ', 'z,w', 'r*') | z/y
 ('x,z', 'Rational ', 'z,w', '+') | (z*y + 1)/y
@@ -294,10 +294,10 @@
 ('x,z', 'Rational ', 'w,z,t', '==') | refused
 ('x,z', 'Rational ', 'w,z,t', 'r==') | refused
 ('x,z', 'Rational ', 'w,z,t', '1/y==z') | False
-('x,z', 'Rational ', 'w,z,t', '1/y==1/Y') | True
+('x,z', 'Rational ', 'w,z,t', '1/y==1/Y') | False
 ('x,z', 'Rational ', 'w,z,t', 'z/y==z/Y') | refused
-('x,z', 'Rational ', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Rational ', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Rational ', 'w,z,t', 'f*Y') | refused
+('x,z', 'Rational ', 'w,z,t', 'Y-f') | refused
 ('x,z', 'Integer R', 'z,w', '*') | z/y
 ('x,z', 'Integer R', 'z,w', 'r*') | z/y
 ('x,z', 'Integer R', 'z,w', '+') | (z*y + 1)/y
@@ -354,10 +354,10 @@
 ('x,z', 'Integer R', 'w,z,t', '==') | refused
 ('x,z', 'Integer R', 'w,z,t', 'r==') | refused
 ('x,z', 'Integer R', 'w,z,t', '1/y==z') | False
-('x,z', 'Integer R', 'w,z,t', '1/y==1/Y') | True
+('x,z', 'Integer R', 'w,z,t', '1/y==1/Y') | False
 ('x,z', 'Integer R', 'w,z,t', 'z/y==z/Y') | refused
-('x,z', 'Integer R', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Integer R', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Integer R', 'w,z,t', 'f*Y') | refused
+('x,z', 'Integer R', 'w,z,t', 'Y-f') | refused
 ('x,z', 'Algebraic', 'z,w', '*') | z/y
 ('x,z', 'Algebraic', 'z,w', 'r*') | z/y
 ('x,z', 'Algebraic', 'z,w', '+') | (z*y + 1)/y
@@ -414,10 +414,10 @@
 ('x,z', 'Algebraic', 'w,z,t', '==') | refused
 ('x,z', 'Algebraic', 'w,z,t', 'r==') | refused
 ('x,z', 'Algebraic', 'w,z,t', '1/y==z') | False
-('x,z', 'Algebraic', 'w,z,t', '1/y==1/Y') | True
+('x,z', 'Algebraic', 'w,z,t', '1/y==1/Y') | False
 ('x,z', 'Algebraic', 'w,z,t', 'z/y==z/Y') | refused
-('x,z', 'Algebraic', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Algebraic', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
+('x,z', 'Algebraic', 'w,z,t', 'f*Y') | refused
+('x,z', 'Algebraic', 'w,z,t', 'Y-f') | refused
 ('x,z', 'Algebraic', 'z,w', '*') | z/y
 ('x,z', 'Algebraic', 'z,w', 'r*') | z/y
 ('x,z', 'Algebraic', 'z,w', '+') | (z*y + 1)/y
@@ -474,55 +474,55 @@
 ('x,z', 'Algebraic', 'w,z,t', '==') | refused
 ('x,z', 'Algebraic', 'w,z,t', 'r==') | refused
 ('x,z', 'Algebraic', 'w,z,t', '1/y==z') | False
-('x,z', 'Algebraic', 'w,z,t', '1/y==1/Y') | True
+('x,z', 'Algebraic', 'w,z,t', '1/y==1/Y') | False
 ('x,z', 'Algebraic', 'w,z,t', 'z/y==z/Y') | refused
-('x,z', 'Algebraic', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('x,z', 'Algebraic', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Real Fiel', 'z,w', '*') | z/y
-('z,x', 'Real Fiel', 'z,w', 'r*') | z/y
-('z,x', 'Real Fiel', 'z,w', '+') | (z*y + 1)/y
-('z,x', 'Real Fiel', 'z,w', 'r+') | (z*y + 1)/y
-('z,x', 'Real Fiel', 'z,w', '-') | (-z*y + 1)/y
-('z,x', 'Real Fiel', 'z,w', 'r-') | (z*y - 1)/y
-('z,x', 'Real Fiel', 'z,w', '/') | 1/(z*y)
-('z,x', 'Real Fiel', 'z,w', 'r/') | z*y
-('z,x', 'Real Fiel', 'z,w', '==') | True
-('z,x', 'Real Fiel', 'z,w', 'r==') | True
+('x,z', 'Algebraic', 'w,z,t', 'f*Y') | refused
+('x,z', 'Algebraic', 'w,z,t', 'Y-f') | refused
+('z,x', 'Real Fiel', 'z,w', '*') | refused
+('z,x', 'Real Fiel', 'z,w', 'r*') | refused
+('z,x', 'Real Fiel', 'z,w', '+') | refused
+('z,x', 'Real Fiel', 'z,w', 'r+') | refused
+('z,x', 'Real Fiel', 'z,w', '-') | refused
+('z,x', 'Real Fiel', 'z,w', 'r-') | refused
+('z,x', 'Real Fiel', 'z,w', '/') | refused
+('z,x', 'Real Fiel', 'z,w', 'r/') | refused
+('z,x', 'Real Fiel', 'z,w', '==') | refused
+('z,x', 'Real Fiel', 'z,w', 'r==') | refused
 ('z,x', 'Real Fiel', 'z,w', '1/y==z') | False
-('z,x', 'Real Fiel', 'z,w', '1/y==1/Y') | True
-('z,x', 'Real Fiel', 'z,w', 'z/y==z/Y') | True
-('z,x', 'Real Fiel', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Real Fiel', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Real Fiel', 'w,x', '*') | x/y
-('z,x', 'Real Fiel', 'w,x', 'r*') | x/y
-('z,x', 'Real Fiel', 'w,x', '+') | (x*y + 1)/y
-('z,x', 'Real Fiel', 'w,x', 'r+') | (x*y + 1)/y
-('z,x', 'Real Fiel', 'w,x', '-') | (-x*y + 1)/y
-('z,x', 'Real Fiel', 'w,x', 'r-') | (x*y - 1)/y
-('z,x', 'Real Fiel', 'w,x', '/') | 1/(x*y)
-('z,x', 'Real Fiel', 'w,x', 'r/') | x*y
-('z,x', 'Real Fiel', 'w,x', '==') | True
-('z,x', 'Real Fiel', 'w,x', 'r==') | True
+('z,x', 'Real Fiel', 'z,w', '1/y==1/Y') | False
+('z,x', 'Real Fiel', 'z,w', 'z/y==z/Y') | refused
+('z,x', 'Real Fiel', 'z,w', 'f*Y') | refused
+('z,x', 'Real Fiel', 'z,w', 'Y-f') | refused
+('z,x', 'Real Fiel', 'w,x', '*') | refused
+('z,x', 'Real Fiel', 'w,x', 'r*') | refused
+('z,x', 'Real Fiel', 'w,x', '+') | refused
+('z,x', 'Real Fiel', 'w,x', 'r+') | refused
+('z,x', 'Real Fiel', 'w,x', '-') | refused
+('z,x', 'Real Fiel', 'w,x', 'r-') | refused
+('z,x', 'Real Fiel', 'w,x', '/') | refused
+('z,x', 'Real Fiel', 'w,x', 'r/') | refused
+('z,x', 'Real Fiel', 'w,x', '==') | refused
+('z,x', 'Real Fiel', 'w,x', 'r==') | refused
 ('z,x', 'Real Fiel', 'w,x', '1/y==z') | False
-('z,x', 'Real Fiel', 'w,x', '1/y==1/Y') | True
-('z,x', 'Real Fiel', 'w,x', 'z/y==z/Y') | True
-('z,x', 'Real Fiel', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Real Fiel', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Real Fiel', 'x,z,w', '*') | z/y
-('z,x', 'Real Fiel', 'x,z,w', 'r*') | z/y
-('z,x', 'Real Fiel', 'x,z,w', '+') | (z*y + 1.00000000000000)/y
-('z,x', 'Real Fiel', 'x,z,w', 'r+') | (z*y + 1.00000000000000)/y
-('z,x', 'Real Fiel', 'x,z,w', '-') | (-z*y + 1.00000000000000)/y
-('z,x', 'Real Fiel', 'x,z,w', 'r-') | (z*y - 1.00000000000000)/y
-('z,x', 'Real Fiel', 'x,z,w', '/') | 1.00000000000000/(z*y)
-('z,x', 'Real Fiel', 'x,z,w', 'r/') | z*y
-('z,x', 'Real Fiel', 'x,z,w', '==') | True
-('z,x', 'Real Fiel', 'x,z,w', 'r==') | True
+('z,x', 'Real Fiel', 'w,x', '1/y==1/Y') | False
+('z,x', 'Real Fiel', 'w,x', 'z/y==z/Y') | refused
+('z,x', 'Real Fiel', 'w,x', 'f*Y') | refused
+('z,x', 'Real Fiel', 'w,x', 'Y-f') | refused
+('z,x', 'Real Fiel', 'x,z,w', '*') | refused
+('z,x', 'Real Fiel', 'x,z,w', 'r*') | refused
+('z,x', 'Real Fiel', 'x,z,w', '+') | refused
+('z,x', 'Real Fiel', 'x,z,w', 'r+') | refused
+('z,x', 'Real Fiel', 'x,z,w', '-') | refused
+('z,x', 'Real Fiel', 'x,z,w', 'r-') | refused
+('z,x', 'Real Fiel', 'x,z,w', '/') | refused
+('z,x', 'Real Fiel', 'x,z,w', 'r/') | refused
+('z,x', 'Real Fiel', 'x,z,w', '==') | refused
+('z,x', 'Real Fiel', 'x,z,w', 'r==') | refused
 ('z,x', 'Real Fiel', 'x,z,w', '1/y==z') | False
 ('z,x', 'Real Fiel', 'x,z,w', '1/y==1/Y') | True
-('z,x', 'Real Fiel', 'x,z,w', 'z/y==z/Y') | True
-('z,x', 'Real Fiel', 'x,z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Real Fiel', 'x,z,w', 'Y-f') | (y^2 - 1.00000000000000)/(y + x)
+('z,x', 'Real Fiel', 'x,z,w', 'z/y==z/Y') | refused
+('z,x', 'Real Fiel', 'x,z,w', 'f*Y') | refused
+('z,x', 'Real Fiel', 'x,z,w', 'Y-f') | refused
 ('z,x', 'Real Fiel', 'w,z,t', '*') | refused
 ('z,x', 'Real Fiel', 'w,z,t', 'r*') | refused
 ('z,x', 'Real Fiel', 'w,z,t', '+') | refused
@@ -534,55 +534,55 @@
 ('z,x', 'Real Fiel', 'w,z,t', '==') | refused
 ('z,x', 'Real Fiel', 'w,z,t', 'r==') | refused
 ('z,x', 'Real Fiel', 'w,z,t', '1/y==z') | False
-('z,x', 'Real Fiel', 'w,z,t', '1/y==1/Y') | True
+('z,x', 'Real Fiel', 'w,z,t', '1/y==1/Y') | False
 ('z,x', 'Real Fiel', 'w,z,t', 'z/y==z/Y') | refused
-('z,x', 'Real Fiel', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Real Fiel', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Complex F', 'z,w', '*') | z/y
-('z,x', 'Complex F', 'z,w', 'r*') | z/y
-('z,x', 'Complex F', 'z,w', '+') | (z*y + 1)/y
-('z,x', 'Complex F', 'z,w', 'r+') | (z*y + 1)/y
-('z,x', 'Complex F', 'z,w', '-') | (-z*y + 1)/y
-('z,x', 'Complex F', 'z,w', 'r-') | (z*y - 1)/y
-('z,x', 'Complex F', 'z,w', '/') | 1/(z*y)
-('z,x', 'Complex F', 'z,w', 'r/') | z*y
-('z,x', 'Complex F', 'z,w', '==') | True
-('z,x', 'Complex F', 'z,w', 'r==') | True
+('z,x', 'Real Fiel', 'w,z,t', 'f*Y') | refused
+('z,x', 'Real Fiel', 'w,z,t', 'Y-f') | refused
+('z,x', 'Complex F', 'z,w', '*') | refused
+('z,x', 'Complex F', 'z,w', 'r*') | refused
+('z,x', 'Complex F', 'z,w', '+') | refused
+('z,x', 'Complex F', 'z,w', 'r+') | refused
+('z,x', 'Complex F', 'z,w', '-') | refused
+('z,x', 'Complex F', 'z,w', 'r-') | refused
+('z,x', 'Complex F', 'z,w', '/') | refused
+('z,x', 'Complex F', 'z,w', 'r/') | refused
+('z,x', 'Complex F', 'z,w', '==') | refused
+('z,x', 'Complex F', 'z,w', 'r==') | refused
 ('z,x', 'Complex F', 'z,w', '1/y==z') | False
-('z,x', 'Complex F', 'z,w', '1/y==1/Y') | True
-('z,x', 'Complex F', 'z,w', 'z/y==z/Y') | True
-('z,x', 'Complex F', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Complex F', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Complex F', 'w,x', '*') | x/y
-('z,x', 'Complex F', 'w,x', 'r*') | x/y
-('z,x', 'Complex F', 'w,x', '+') | (x*y + 1)/y
-('z,x', 'Complex F', 'w,x', 'r+') | (x*y + 1)/y
-('z,x', 'Complex F', 'w,x', '-') | (-x*y + 1)/y
-('z,x', 'Complex F', 'w,x', 'r-') | (x*y - 1)/y
-('z,x', 'Complex F', 'w,x', '/') | 1/(x*y)
-('z,x', 'Complex F', 'w,x', 'r/') | x*y
-('z,x', 'Complex F', 'w,x', '==') | True
-('z,x', 'Complex F', 'w,x', 'r==') | True
+('z,x', 'Complex F', 'z,w', '1/y==1/Y') | False
+('z,x', 'Complex F', 'z,w', 'z/y==z/Y') | refused
+('z,x', 'Complex F', 'z,w', 'f*Y') | refused
+('z,x', 'Complex F', 'z,w', 'Y-f') | refused
+('z,x', 'Complex F', 'w,x', '*') | refused
+('z,x', 'Complex F', 'w,x', 'r*') | refused
+('z,x', 'Complex F', 'w,x', '+') | refused
+('z,x', 'Complex F', 'w,x', 'r+') | refused
+('z,x', 'Complex F', 'w,x', '-') | refused
+('z,x', 'Complex F', 'w,x', 'r-') | refused
+('z,x', 'Complex F', 'w,x', '/') | refused
+('z,x', 'Complex F', 'w,x', 'r/') | refused
+('z,x', 'Complex F', 'w,x', '==') | refused
+('z,x', 'Complex F', 'w,x', 'r==') | refused
 ('z,x', 'Complex F', 'w,x', '1/y==z') | False
-('z,x', 'Complex F', 'w,x', '1/y==1/Y') | True
-('z,x', 'Complex F', 'w,x', 'z/y==z/Y') | True
-('z,x', 'Complex F', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Complex F', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Complex F', 'x,z,w', '*') | z/y
-('z,x', 'Complex F', 'x,z,w', 'r*') | z/y
-('z,x', 'Complex F', 'x,z,w', '+') | (z*y + 1.00000000000000)/y
-('z,x', 'Complex F', 'x,z,w', 'r+') | (z*y + 1.00000000000000)/y
-('z,x', 'Complex F', 'x,z,w', '-') | (-z*y + 1.00000000000000)/y
-('z,x', 'Complex F', 'x,z,w', 'r-') | (z*y - 1.00000000000000)/y
-('z,x', 'Complex F', 'x,z,w', '/') | 1.00000000000000/(z*y)
-('z,x', 'Complex F', 'x,z,w', 'r/') | z*y
-('z,x', 'Complex F', 'x,z,w', '==') | True
-('z,x', 'Complex F', 'x,z,w', 'r==') | True
+('z,x', 'Complex F', 'w,x', '1/y==1/Y') | False
+('z,x', 'Complex F', 'w,x', 'z/y==z/Y') | refused
+('z,x', 'Complex F', 'w,x', 'f*Y') | refused
+('z,x', 'Complex F', 'w,x', 'Y-f') | refused
+('z,x', 'Complex F', 'x,z,w', '*') | refused
+('z,x', 'Complex F', 'x,z,w', 'r*') | refused
+('z,x', 'Complex F', 'x,z,w', '+') | refused
+('z,x', 'Complex F', 'x,z,w', 'r+') | refused
+('z,x', 'Complex F', 'x,z,w', '-') | refused
+('z,x', 'Complex F', 'x,z,w', 'r-') | refused
+('z,x', 'Complex F', 'x,z,w', '/') | refused
+('z,x', 'Complex F', 'x,z,w', 'r/') | refused
+('z,x', 'Complex F', 'x,z,w', '==') | refused
+('z,x', 'Complex F', 'x,z,w', 'r==') | refused
 ('z,x', 'Complex F', 'x,z,w', '1/y==z') | False
 ('z,x', 'Complex F', 'x,z,w', '1/y==1/Y') | True
-('z,x', 'Complex F', 'x,z,w', 'z/y==z/Y') | True
-('z,x', 'Complex F', 'x,z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Complex F', 'x,z,w', 'Y-f') | (y^2 - 1.00000000000000)/(y + x)
+('z,x', 'Complex F', 'x,z,w', 'z/y==z/Y') | refused
+('z,x', 'Complex F', 'x,z,w', 'f*Y') | refused
+('z,x', 'Complex F', 'x,z,w', 'Y-f') | refused
 ('z,x', 'Complex F', 'w,z,t', '*') | refused
 ('z,x', 'Complex F', 'w,z,t', 'r*') | refused
 ('z,x', 'Complex F', 'w,z,t', '+') | refused
@@ -594,55 +594,55 @@
 ('z,x', 'Complex F', 'w,z,t', '==') | refused
 ('z,x', 'Complex F', 'w,z,t', 'r==') | refused
 ('z,x', 'Complex F', 'w,z,t', '1/y==z') | False
-('z,x', 'Complex F', 'w,z,t', '1/y==1/Y') | True
+('z,x', 'Complex F', 'w,z,t', '1/y==1/Y') | False
 ('z,x', 'Complex F', 'w,z,t', 'z/y==z/Y') | refused
-('z,x', 'Complex F', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Complex F', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Real Doub', 'z,w', '*') | z/y
-('z,x', 'Real Doub', 'z,w', 'r*') | z/y
-('z,x', 'Real Doub', 'z,w', '+') | (z*y + 1)/y
-('z,x', 'Real Doub', 'z,w', 'r+') | (z*y + 1)/y
-('z,x', 'Real Doub', 'z,w', '-') | (-z*y + 1)/y
-('z,x', 'Real Doub', 'z,w', 'r-') | (z*y - 1)/y
-('z,x', 'Real Doub', 'z,w', '/') | 1/(z*y)
-('z,x', 'Real Doub', 'z,w', 'r/') | z*y
-('z,x', 'Real Doub', 'z,w', '==') | True
-('z,x', 'Real Doub', 'z,w', 'r==') | True
+('z,x', 'Complex F', 'w,z,t', 'f*Y') | refused
+('z,x', 'Complex F', 'w,z,t', 'Y-f') | refused
+('z,x', 'Real Doub', 'z,w', '*') | refused
+('z,x', 'Real Doub', 'z,w', 'r*') | refused
+('z,x', 'Real Doub', 'z,w', '+') | refused
+('z,x', 'Real Doub', 'z,w', 'r+') | refused
+('z,x', 'Real Doub', 'z,w', '-') | refused
+('z,x', 'Real Doub', 'z,w', 'r-') | refused
+('z,x', 'Real Doub', 'z,w', '/') | refused
+('z,x', 'Real Doub', 'z,w', 'r/') | refused
+('z,x', 'Real Doub', 'z,w', '==') | refused
+('z,x', 'Real Doub', 'z,w', 'r==') | refused
 ('z,x', 'Real Doub', 'z,w', '1/y==z') | False
-('z,x', 'Real Doub', 'z,w', '1/y==1/Y') | True
-('z,x', 'Real Doub', 'z,w', 'z/y==z/Y') | True
-('z,x', 'Real Doub', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Real Doub', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Real Doub', 'w,x', '*') | x/y
-('z,x', 'Real Doub', 'w,x', 'r*') | x/y
-('z,x', 'Real Doub', 'w,x', '+') | (x*y + 1)/y
-('z,x', 'Real Doub', 'w,x', 'r+') | (x*y + 1)/y
-('z,x', 'Real Doub', 'w,x', '-') | (-x*y + 1)/y
-('z,x', 'Real Doub', 'w,x', 'r-') | (x*y - 1)/y
-('z,x', 'Real Doub', 'w,x', '/') | 1/(x*y)
-('z,x', 'Real Doub', 'w,x', 'r/') | x*y
-('z,x', 'Real Doub', 'w,x', '==') | True
-('z,x', 'Real Doub', 'w,x', 'r==') | True
+('z,x', 'Real Doub', 'z,w', '1/y==1/Y') | False
+('z,x', 'Real Doub', 'z,w', 'z/y==z/Y') | refused
+('z,x', 'Real Doub', 'z,w', 'f*Y') | refused
+('z,x', 'Real Doub', 'z,w', 'Y-f') | refused
+('z,x', 'Real Doub', 'w,x', '*') | refused
+('z,x', 'Real Doub', 'w,x', 'r*') | refused
+('z,x', 'Real Doub', 'w,x', '+') | refused
+('z,x', 'Real Doub', 'w,x', 'r+') | refused
+('z,x', 'Real Doub', 'w,x', '-') | refused
+('z,x', 'Real Doub', 'w,x', 'r-') | refused
+('z,x', 'Real Doub', 'w,x', '/') | refused
+('z,x', 'Real Doub', 'w,x', 'r/') | refused
+('z,x', 'Real Doub', 'w,x', '==') | refused
+('z,x', 'Real Doub', 'w,x', 'r==') | refused
 ('z,x', 'Real Doub', 'w,x', '1/y==z') | False
-('z,x', 'Real Doub', 'w,x', '1/y==1/Y') | True
-('z,x', 'Real Doub', 'w,x', 'z/y==z/Y') | True
-('z,x', 'Real Doub', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Real Doub', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Real Doub', 'x,z,w', '*') | z/y
-('z,x', 'Real Doub', 'x,z,w', 'r*') | z/y
-('z,x', 'Real Doub', 'x,z,w', '+') | (z*y + 1.0)/y
-('z,x', 'Real Doub', 'x,z,w', 'r+') | (z*y + 1.0)/y
-('z,x', 'Real Doub', 'x,z,w', '-') | (-z*y + 1.0)/y
-('z,x', 'Real Doub', 'x,z,w', 'r-') | (z*y - 1.0)/y
-('z,x', 'Real Doub', 'x,z,w', '/') | 1.0/(z*y)
-('z,x', 'Real Doub', 'x,z,w', 'r/') | z*y
-('z,x', 'Real Doub', 'x,z,w', '==') | True
-('z,x', 'Real Doub', 'x,z,w', 'r==') | True
+('z,x', 'Real Doub', 'w,x', '1/y==1/Y') | False
+('z,x', 'Real Doub', 'w,x', 'z/y==z/Y') | refused
+('z,x', 'Real Doub', 'w,x', 'f*Y') | refused
+('z,x', 'Real Doub', 'w,x', 'Y-f') | refused
+('z,x', 'Real Doub', 'x,z,w', '*') | refused
+('z,x', 'Real Doub', 'x,z,w', 'r*') | refused
+('z,x', 'Real Doub', 'x,z,w', '+') | refused
+('z,x', 'Real Doub', 'x,z,w', 'r+') | refused
+('z,x', 'Real Doub', 'x,z,w', '-') | refused
+('z,x', 'Real Doub', 'x,z,w', 'r-') | refused
+('z,x', 'Real Doub', 'x,z,w', '/') | refused
+('z,x', 'Real Doub', 'x,z,w', 'r/') | refused
+('z,x', 'Real Doub', 'x,z,w', '==') | refused
+('z,x', 'Real Doub', 'x,z,w', 'r==') | refused
 ('z,x', 'Real Doub', 'x,z,w', '1/y==z') | False
 ('z,x', 'Real Doub', 'x,z,w', '1/y==1/Y') | True
-('z,x', 'Real Doub', 'x,z,w', 'z/y==z/Y') | True
-('z,x', 'Real Doub', 'x,z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Real Doub', 'x,z,w', 'Y-f') | (y^2 - 1.0)/(y + x)
+('z,x', 'Real Doub', 'x,z,w', 'z/y==z/Y') | refused
+('z,x', 'Real Doub', 'x,z,w', 'f*Y') | refused
+('z,x', 'Real Doub', 'x,z,w', 'Y-f') | refused
 ('z,x', 'Real Doub', 'w,z,t', '*') | refused
 ('z,x', 'Real Doub', 'w,z,t', 'r*') | refused
 ('z,x', 'Real Doub', 'w,z,t', '+') | refused
@@ -654,55 +654,55 @@
 ('z,x', 'Real Doub', 'w,z,t', '==') | refused
 ('z,x', 'Real Doub', 'w,z,t', 'r==') | refused
 ('z,x', 'Real Doub', 'w,z,t', '1/y==z') | False
-('z,x', 'Real Doub', 'w,z,t', '1/y==1/Y') | True
+('z,x', 'Real Doub', 'w,z,t', '1/y==1/Y') | False
 ('z,x', 'Real Doub', 'w,z,t', 'z/y==z/Y') | refused
-('z,x', 'Real Doub', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Real Doub', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Complex D', 'z,w', '*') | z/y
-('z,x', 'Complex D', 'z,w', 'r*') | z/y
-('z,x', 'Complex D', 'z,w', '+') | (z*y + 1)/y
-('z,x', 'Complex D', 'z,w', 'r+') | (z*y + 1)/y
-('z,x', 'Complex D', 'z,w', '-') | (-z*y + 1)/y
-('z,x', 'Complex D', 'z,w', 'r-') | (z*y - 1)/y
-('z,x', 'Complex D', 'z,w', '/') | 1/(z*y)
-('z,x', 'Complex D', 'z,w', 'r/') | z*y
-('z,x', 'Complex D', 'z,w', '==') | True
-('z,x', 'Complex D', 'z,w', 'r==') | True
+('z,x', 'Real Doub', 'w,z,t', 'f*Y') | refused
+('z,x', 'Real Doub', 'w,z,t', 'Y-f') | refused
+('z,x', 'Complex D', 'z,w', '*') | refused
+('z,x', 'Complex D', 'z,w', 'r*') | refused
+('z,x', 'Complex D', 'z,w', '+') | refused
+('z,x', 'Complex D', 'z,w', 'r+') | refused
+('z,x', 'Complex D', 'z,w', '-') | refused
+('z,x', 'Complex D', 'z,w', 'r-') | refused
+('z,x', 'Complex D', 'z,w', '/') | refused
+('z,x', 'Complex D', 'z,w', 'r/') | refused
+('z,x', 'Complex D', 'z,w', '==') | refused
+('z,x', 'Complex D', 'z,w', 'r==') | refused
 ('z,x', 'Complex D', 'z,w', '1/y==z') | False
-('z,x', 'Complex D', 'z,w', '1/y==1/Y') | True
-('z,x', 'Complex D', 'z,w', 'z/y==z/Y') | True
-('z,x', 'Complex D', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Complex D', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Complex D', 'w,x', '*') | x/y
-('z,x', 'Complex D', 'w,x', 'r*') | x/y
-('z,x', 'Complex D', 'w,x', '+') | (x*y + 1)/y
-('z,x', 'Complex D', 'w,x', 'r+') | (x*y + 1)/y
-('z,x', 'Complex D', 'w,x', '-') | (-x*y + 1)/y
-('z,x', 'Complex D', 'w,x', 'r-') | (x*y - 1)/y
-('z,x', 'Complex D', 'w,x', '/') | 1/(x*y)
-('z,x', 'Complex D', 'w,x', 'r/') | x*y
-('z,x', 'Complex D', 'w,x', '==') | True
-('z,x', 'Complex D', 'w,x', 'r==') | True
+('z,x', 'Complex D', 'z,w', '1/y==1/Y') | False
+('z,x', 'Complex D', 'z,w', 'z/y==z/Y') | refused
+('z,x', 'Complex D', 'z,w', 'f*Y') | refused
+('z,x', 'Complex D', 'z,w', 'Y-f') | refused
+('z,x', 'Complex D', 'w,x', '*') | refused
+('z,x', 'Complex D', 'w,x', 'r*') | refused
+('z,x', 'Complex D', 'w,x', '+') | refused
+('z,x', 'Complex D', 'w,x', 'r+') | refused
+('z,x', 'Complex D', 'w,x', '-') | refused
+('z,x', 'Complex D', 'w,x', 'r-') | refused
+('z,x', 'Complex D', 'w,x', '/') | refused
+('z,x', 'Complex D', 'w,x', 'r/') | refused
+('z,x', 'Complex D', 'w,x', '==') | refused
+('z,x', 'Complex D', 'w,x', 'r==') | refused
 ('z,x', 'Complex D', 'w,x', '1/y==z') | False
-('z,x', 'Complex D', 'w,x', '1/y==1/Y') | True
-('z,x', 'Complex D', 'w,x', 'z/y==z/Y') | True
-('z,x', 'Complex D', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Complex D', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Complex D', 'x,z,w', '*') | z/y
-('z,x', 'Complex D', 'x,z,w', 'r*') | z/y
-('z,x', 'Complex D', 'x,z,w', '+') | (z*y + 1.0)/y
-('z,x', 'Complex D', 'x,z,w', 'r+') | (z*y + 1.0)/y
-('z,x', 'Complex D', 'x,z,w', '-') | (-z*y + 1.0)/y
-('z,x', 'Complex D', 'x,z,w', 'r-') | (z*y - 1.0)/y
-('z,x', 'Complex D', 'x,z,w', '/') | 1.0/(z*y)
-('z,x', 'Complex D', 'x,z,w', 'r/') | z*y
-('z,x', 'Complex D', 'x,z,w', '==') | True
-('z,x', 'Complex D', 'x,z,w', 'r==') | True
+('z,x', 'Complex D', 'w,x', '1/y==1/Y') | False
+('z,x', 'Complex D', 'w,x', 'z/y==z/Y') | refused
+('z,x', 'Complex D', 'w,x', 'f*Y') | refused
+('z,x', 'Complex D', 'w,x', 'Y-f') | refused
+('z,x', 'Complex D', 'x,z,w', '*') | refused
+('z,x', 'Complex D', 'x,z,w', 'r*') | refused
+('z,x', 'Complex D', 'x,z,w', '+') | refused
+('z,x', 'Complex D', 'x,z,w', 'r+') | refused
+('z,x', 'Complex D', 'x,z,w', '-') | refused
+('z,x', 'Complex D', 'x,z,w', 'r-') | refused
+('z,x', 'Complex D', 'x,z,w', '/') | refused
+('z,x', 'Complex D', 'x,z,w', 'r/') | refused
+('z,x', 'Complex D', 'x,z,w', '==') | refused
+('z,x', 'Complex D', 'x,z,w', 'r==') | refused
 ('z,x', 'Complex D', 'x,z,w', '1/y==z') | False
 ('z,x', 'Complex D', 'x,z,w', '1/y==1/Y') | True
-('z,x', 'Complex D', 'x,z,w', 'z/y==z/Y') | True
-('z,x', 'Complex D', 'x,z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Complex D', 'x,z,w', 'Y-f') | (y^2 - 1.0)/(y + x)
+('z,x', 'Complex D', 'x,z,w', 'z/y==z/Y') | refused
+('z,x', 'Complex D', 'x,z,w', 'f*Y') | refused
+('z,x', 'Complex D', 'x,z,w', 'Y-f') | refused
 ('z,x', 'Complex D', 'w,z,t', '*') | refused
 ('z,x', 'Complex D', 'w,z,t', 'r*') | refused
 ('z,x', 'Complex D', 'w,z,t', '+') | refused
@@ -714,40 +714,40 @@
 ('z,x', 'Complex D', 'w,z,t', '==') | refused
 ('z,x', 'Complex D', 'w,z,t', 'r==') | refused
 ('z,x', 'Complex D', 'w,z,t', '1/y==z') | False
-('z,x', 'Complex D', 'w,z,t', '1/y==1/Y') | True
+('z,x', 'Complex D', 'w,z,t', '1/y==1/Y') | False
 ('z,x', 'Complex D', 'w,z,t', 'z/y==z/Y') | refused
-('z,x', 'Complex D', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Complex D', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Rational ', 'z,w', '*') | z/y
-('z,x', 'Rational ', 'z,w', 'r*') | z/y
-('z,x', 'Rational ', 'z,w', '+') | (z*y + 1)/y
-('z,x', 'Rational ', 'z,w', 'r+') | (z*y + 1)/y
-('z,x', 'Rational ', 'z,w', '-') | (-z*y + 1)/y
-('z,x', 'Rational ', 'z,w', 'r-') | (z*y - 1)/y
-('z,x', 'Rational ', 'z,w', '/') | 1/(z*y)
-('z,x', 'Rational ', 'z,w', 'r/') | z*y
-('z,x', 'Rational ', 'z,w', '==') | True
-('z,x', 'Rational ', 'z,w', 'r==') | True
+('z,x', 'Complex D', 'w,z,t', 'f*Y') | refused
+('z,x', 'Complex D', 'w,z,t', 'Y-f') | refused
+('z,x', 'Rational ', 'z,w', '*') | refused
+('z,x', 'Rational ', 'z,w', 'r*') | refused
+('z,x', 'Rational ', 'z,w', '+') | refused
+('z,x', 'Rational ', 'z,w', 'r+') | refused
+('z,x', 'Rational ', 'z,w', '-') | refused
+('z,x', 'Rational ', 'z,w', 'r-') | refused
+('z,x', 'Rational ', 'z,w', '/') | refused
+('z,x', 'Rational ', 'z,w', 'r/') | refused
+('z,x', 'Rational ', 'z,w', '==') | refused
+('z,x', 'Rational ', 'z,w', 'r==') | refused
 ('z,x', 'Rational ', 'z,w', '1/y==z') | False
-('z,x', 'Rational ', 'z,w', '1/y==1/Y') | True
-('z,x', 'Rational ', 'z,w', 'z/y==z/Y') | True
-('z,x', 'Rational ', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Rational ', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Rational ', 'w,x', '*') | x/y
-('z,x', 'Rational ', 'w,x', 'r*') | x/y
-('z,x', 'Rational ', 'w,x', '+') | (x*y + 1)/y
-('z,x', 'Rational ', 'w,x', 'r+') | (x*y + 1)/y
-('z,x', 'Rational ', 'w,x', '-') | (-x*y + 1)/y
-('z,x', 'Rational ', 'w,x', 'r-') | (x*y - 1)/y
-('z,x', 'Rational ', 'w,x', '/') | 1/(x*y)
-('z,x', 'Rational ', 'w,x', 'r/') | x*y
-('z,x', 'Rational ', 'w,x', '==') | True
-('z,x', 'Rational ', 'w,x', 'r==') | True
+('z,x', 'Rational ', 'z,w', '1/y==1/Y') | False
+('z,x', 'Rational ', 'z,w', 'z/y==z/Y') | refused
+('z,x', 'Rational ', 'z,w', 'f*Y') | refused
+('z,x', 'Rational ', 'z,w', 'Y-f') | refused
+('z,x', 'Rational ', 'w,x', '*') | refused
+('z,x', 'Rational ', 'w,x', 'r*') | refused
+('z,x', 'Rational ', 'w,x', '+') | refused
+('z,x', 'Rational ', 'w,x', 'r+') | refused
+('z,x', 'Rational ', 'w,x', '-') | refused
+('z,x', 'Rational ', 'w,x', 'r-') | refused
+('z,x', 'Rational ', 'w,x', '/') | refused
+('z,x', 'Rational ', 'w,x', 'r/') | refused
+('z,x', 'Rational ', 'w,x', '==') | refused
+('z,x', 'Rational ', 'w,x', 'r==') | refused
 ('z,x', 'Rational ', 'w,x', '1/y==z') | False
-('z,x', 'Rational ', 'w,x', '1/y==1/Y') | True
-('z,x', 'Rational ', 'w,x', 'z/y==z/Y') | True
-('z,x', 'Rational ', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Rational ', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
+('z,x', 'Rational ', 'w,x', '1/y==1/Y') | False
+('z,x', 'Rational ', 'w,x', 'z/y==z/Y') | refused
+('z,x', 'Rational ', 'w,x', 'f*Y') | refused
+('z,x', 'Rational ', 'w,x', 'Y-f') | refused
 ('z,x', 'Rational ', 'x,z,w', '*') | z/y
 ('z,x', 'Rational ', 'x,z,w', 'r*') | z/y
 ('z,x', 'Rational ', 'x,z,w', '+') | (z*y + 1)/y
@@ -774,40 +774,40 @@
 ('z,x', 'Rational ', 'w,z,t', '==') | refused
 ('z,x', 'Rational ', 'w,z,t', 'r==') | refused
 ('z,x', 'Rational ', 'w,z,t', '1/y==z') | False
-('z,x', 'Rational ', 'w,z,t', '1/y==1/Y') | True
+('z,x', 'Rational ', 'w,z,t', '1/y==1/Y') | False
 ('z,x', 'Rational ', 'w,z,t', 'z/y==z/Y') | refused
-('z,x', 'Rational ', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Rational ', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Integer R', 'z,w', '*') | z/y
-('z,x', 'Integer R', 'z,w', 'r*') | z/y
-('z,x', 'Integer R', 'z,w', '+') | (z*y + 1)/y
-('z,x', 'Integer R', 'z,w', 'r+') | (z*y + 1)/y
-('z,x', 'Integer R', 'z,w', '-') | (-z*y + 1)/y
-('z,x', 'Integer R', 'z,w', 'r-') | (z*y - 1)/y
-('z,x', 'Integer R', 'z,w', '/') | 1/(z*y)
-('z,x', 'Integer R', 'z,w', 'r/') | z*y
-('z,x', 'Integer R', 'z,w', '==') | True
-('z,x', 'Integer R', 'z,w', 'r==') | True
+('z,x', 'Rational ', 'w,z,t', 'f*Y') | refused
+('z,x', 'Rational ', 'w,z,t', 'Y-f') | refused
+('z,x', 'Integer R', 'z,w', '*') | refused
+('z,x', 'Integer R', 'z,w', 'r*') | refused
+('z,x', 'Integer R', 'z,w', '+') | refused
+('z,x', 'Integer R', 'z,w', 'r+') | refused
+('z,x', 'Integer R', 'z,w', '-') | refused
+('z,x', 'Integer R', 'z,w', 'r-') | refused
+('z,x', 'Integer R', 'z,w', '/') | refused
+('z,x', 'Integer R', 'z,w', 'r/') | refused
+('z,x', 'Integer R', 'z,w', '==') | refused
+('z,x', 'Integer R', 'z,w', 'r==') | refused
 ('z,x', 'Integer R', 'z,w', '1/y==z') | False
-('z,x', 'Integer R', 'z,w', '1/y==1/Y') | True
-('z,x', 'Integer R', 'z,w', 'z/y==z/Y') | True
-('z,x', 'Integer R', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Integer R', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Integer R', 'w,x', '*') | x/y
-('z,x', 'Integer R', 'w,x', 'r*') | x/y
-('z,x', 'Integer R', 'w,x', '+') | (x*y + 1)/y
-('z,x', 'Integer R', 'w,x', 'r+') | (x*y + 1)/y
-('z,x', 'Integer R', 'w,x', '-') | (-x*y + 1)/y
-('z,x', 'Integer R', 'w,x', 'r-') | (x*y - 1)/y
-('z,x', 'Integer R', 'w,x', '/') | 1/(x*y)
-('z,x', 'Integer R', 'w,x', 'r/') | x*y
-('z,x', 'Integer R', 'w,x', '==') | True
-('z,x', 'Integer R', 'w,x', 'r==') | True
+('z,x', 'Integer R', 'z,w', '1/y==1/Y') | False
+('z,x', 'Integer R', 'z,w', 'z/y==z/Y') | refused
+('z,x', 'Integer R', 'z,w', 'f*Y') | refused
+('z,x', 'Integer R', 'z,w', 'Y-f') | refused
+('z,x', 'Integer R', 'w,x', '*') | refused
+('z,x', 'Integer R', 'w,x', 'r*') | refused
+('z,x', 'Integer R', 'w,x', '+') | refused
+('z,x', 'Integer R', 'w,x', 'r+') | refused
+('z,x', 'Integer R', 'w,x', '-') | refused
+('z,x', 'Integer R', 'w,x', 'r-') | refused
+('z,x', 'Integer R', 'w,x', '/') | refused
+('z,x', 'Integer R', 'w,x', 'r/') | refused
+('z,x', 'Integer R', 'w,x', '==') | refused
+('z,x', 'Integer R', 'w,x', 'r==') | refused
 ('z,x', 'Integer R', 'w,x', '1/y==z') | False
-('z,x', 'Integer R', 'w,x', '1/y==1/Y') | True
-('z,x', 'Integer R', 'w,x', 'z/y==z/Y') | True
-('z,x', 'Integer R', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Integer R', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
+('z,x', 'Integer R', 'w,x', '1/y==1/Y') | False
+('z,x', 'Integer R', 'w,x', 'z/y==z/Y') | refused
+('z,x', 'Integer R', 'w,x', 'f*Y') | refused
+('z,x', 'Integer R', 'w,x', 'Y-f') | refused
 ('z,x', 'Integer R', 'x,z,w', '*') | z/y
 ('z,x', 'Integer R', 'x,z,w', 'r*') | z/y
 ('z,x', 'Integer R', 'x,z,w', '+') | (z*y + 1)/y
@@ -834,40 +834,40 @@
 ('z,x', 'Integer R', 'w,z,t', '==') | refused
 ('z,x', 'Integer R', 'w,z,t', 'r==') | refused
 ('z,x', 'Integer R', 'w,z,t', '1/y==z') | False
-('z,x', 'Integer R', 'w,z,t', '1/y==1/Y') | True
+('z,x', 'Integer R', 'w,z,t', '1/y==1/Y') | False
 ('z,x', 'Integer R', 'w,z,t', 'z/y==z/Y') | refused
-('z,x', 'Integer R', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Integer R', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Algebraic', 'z,w', '*') | z/y
-('z,x', 'Algebraic', 'z,w', 'r*') | z/y
-('z,x', 'Algebraic', 'z,w', '+') | (z*y + 1)/y
-('z,x', 'Algebraic', 'z,w', 'r+') | (z*y + 1)/y
-('z,x', 'Algebraic', 'z,w', '-') | (-z*y + 1)/y
-('z,x', 'Algebraic', 'z,w', 'r-') | (z*y - 1)/y
-('z,x', 'Algebraic', 'z,w', '/') | 1/(z*y)
-('z,x', 'Algebraic', 'z,w', 'r/') | z*y
-('z,x', 'Algebraic', 'z,w', '==') | True
-('z,x', 'Algebraic', 'z,w', 'r==') | True
+('z,x', 'Integer R', 'w,z,t', 'f*Y') | refused
+('z,x', 'Integer R', 'w,z,t', 'Y-f') | refused
+('z,x', 'Algebraic', 'z,w', '*') | refused
+('z,x', 'Algebraic', 'z,w', 'r*') | refused
+('z,x', 'Algebraic', 'z,w', '+') | refused
+('z,x', 'Algebraic', 'z,w', 'r+') | refused
+('z,x', 'Algebraic', 'z,w', '-') | refused
+('z,x', 'Algebraic', 'z,w', 'r-') | refused
+('z,x', 'Algebraic', 'z,w', '/') | refused
+('z,x', 'Algebraic', 'z,w', 'r/') | refused
+('z,x', 'Algebraic', 'z,w', '==') | refused
+('z,x', 'Algebraic', 'z,w', 'r==') | refused
 ('z,x', 'Algebraic', 'z,w', '1/y==z') | False
-('z,x', 'Algebraic', 'z,w', '1/y==1/Y') | True
-('z,x', 'Algebraic', 'z,w', 'z/y==z/Y') | True
-('z,x', 'Algebraic', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Algebraic', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Algebraic', 'w,x', '*') | x/y
-('z,x', 'Algebraic', 'w,x', 'r*') | x/y
-('z,x', 'Algebraic', 'w,x', '+') | (x*y + 1)/y
-('z,x', 'Algebraic', 'w,x', 'r+') | (x*y + 1)/y
-('z,x', 'Algebraic', 'w,x', '-') | (-x*y + 1)/y
-('z,x', 'Algebraic', 'w,x', 'r-') | (x*y - 1)/y
-('z,x', 'Algebraic', 'w,x', '/') | 1/(x*y)
-('z,x', 'Algebraic', 'w,x', 'r/') | x*y
-('z,x', 'Algebraic', 'w,x', '==') | True
-('z,x', 'Algebraic', 'w,x', 'r==') | True
+('z,x', 'Algebraic', 'z,w', '1/y==1/Y') | False
+('z,x', 'Algebraic', 'z,w', 'z/y==z/Y') | refused
+('z,x', 'Algebraic', 'z,w', 'f*Y') | refused
+('z,x', 'Algebraic', 'z,w', 'Y-f') | refused
+('z,x', 'Algebraic', 'w,x', '*') | refused
+('z,x', 'Algebraic', 'w,x', 'r*') | refused
+('z,x', 'Algebraic', 'w,x', '+') | refused
+('z,x', 'Algebraic', 'w,x', 'r+') | refused
+('z,x', 'Algebraic', 'w,x', '-') | refused
+('z,x', 'Algebraic', 'w,x', 'r-') | refused
+('z,x', 'Algebraic', 'w,x', '/') | refused
+('z,x', 'Algebraic', 'w,x', 'r/') | refused
+('z,x', 'Algebraic', 'w,x', '==') | refused
+('z,x', 'Algebraic', 'w,x', 'r==') | refused
 ('z,x', 'Algebraic', 'w,x', '1/y==z') | False
-('z,x', 'Algebraic', 'w,x', '1/y==1/Y') | True
-('z,x', 'Algebraic', 'w,x', 'z/y==z/Y') | True
-('z,x', 'Algebraic', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Algebraic', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
+('z,x', 'Algebraic', 'w,x', '1/y==1/Y') | False
+('z,x', 'Algebraic', 'w,x', 'z/y==z/Y') | refused
+('z,x', 'Algebraic', 'w,x', 'f*Y') | refused
+('z,x', 'Algebraic', 'w,x', 'Y-f') | refused
 ('z,x', 'Algebraic', 'x,z,w', '*') | z/y
 ('z,x', 'Algebraic', 'x,z,w', 'r*') | z/y
 ('z,x', 'Algebraic', 'x,z,w', '+') | (z*y + 1)/y
@@ -894,40 +894,40 @@
 ('z,x', 'Algebraic', 'w,z,t', '==') | refused
 ('z,x', 'Algebraic', 'w,z,t', 'r==') | refused
 ('z,x', 'Algebraic', 'w,z,t', '1/y==z') | False
-('z,x', 'Algebraic', 'w,z,t', '1/y==1/Y') | True
+('z,x', 'Algebraic', 'w,z,t', '1/y==1/Y') | False
 ('z,x', 'Algebraic', 'w,z,t', 'z/y==z/Y') | refused
-('z,x', 'Algebraic', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Algebraic', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Algebraic', 'z,w', '*') | z/y
-('z,x', 'Algebraic', 'z,w', 'r*') | z/y
-('z,x', 'Algebraic', 'z,w', '+') | (z*y + 1)/y
-('z,x', 'Algebraic', 'z,w', 'r+') | (z*y + 1)/y
-('z,x', 'Algebraic', 'z,w', '-') | (-z*y + 1)/y
-('z,x', 'Algebraic', 'z,w', 'r-') | (z*y - 1)/y
-('z,x', 'Algebraic', 'z,w', '/') | 1/(z*y)
-('z,x', 'Algebraic', 'z,w', 'r/') | z*y
-('z,x', 'Algebraic', 'z,w', '==') | True
-('z,x', 'Algebraic', 'z,w', 'r==') | True
+('z,x', 'Algebraic', 'w,z,t', 'f*Y') | refused
+('z,x', 'Algebraic', 'w,z,t', 'Y-f') | refused
+('z,x', 'Algebraic', 'z,w', '*') | refused
+('z,x', 'Algebraic', 'z,w', 'r*') | refused
+('z,x', 'Algebraic', 'z,w', '+') | refused
+('z,x', 'Algebraic', 'z,w', 'r+') | refused
+('z,x', 'Algebraic', 'z,w', '-') | refused
+('z,x', 'Algebraic', 'z,w', 'r-') | refused
+('z,x', 'Algebraic', 'z,w', '/') | refused
+('z,x', 'Algebraic', 'z,w', 'r/') | refused
+('z,x', 'Algebraic', 'z,w', '==') | refused
+('z,x', 'Algebraic', 'z,w', 'r==') | refused
 ('z,x', 'Algebraic', 'z,w', '1/y==z') | False
-('z,x', 'Algebraic', 'z,w', '1/y==1/Y') | True
-('z,x', 'Algebraic', 'z,w', 'z/y==z/Y') | True
-('z,x', 'Algebraic', 'z,w', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Algebraic', 'z,w', 'Y-f') | (y^2 - 1)/(y + x)
-('z,x', 'Algebraic', 'w,x', '*') | x/y
-('z,x', 'Algebraic', 'w,x', 'r*') | x/y
-('z,x', 'Algebraic', 'w,x', '+') | (x*y + 1)/y
-('z,x', 'Algebraic', 'w,x', 'r+') | (x*y + 1)/y
-('z,x', 'Algebraic', 'w,x', '-') | (-x*y + 1)/y
-('z,x', 'Algebraic', 'w,x', 'r-') | (x*y - 1)/y
-('z,x', 'Algebraic', 'w,x', '/') | 1/(x*y)
-('z,x', 'Algebraic', 'w,x', 'r/') | x*y
-('z,x', 'Algebraic', 'w,x', '==') | True
-('z,x', 'Algebraic', 'w,x', 'r==') | True
+('z,x', 'Algebraic', 'z,w', '1/y==1/Y') | False
+('z,x', 'Algebraic', 'z,w', 'z/y==z/Y') | refused
+('z,x', 'Algebraic', 'z,w', 'f*Y') | refused
+('z,x', 'Algebraic', 'z,w', 'Y-f') | refused
+('z,x', 'Algebraic', 'w,x', '*') | refused
+('z,x', 'Algebraic', 'w,x', 'r*') | refused
+('z,x', 'Algebraic', 'w,x', '+') | refused
+('z,x', 'Algebraic', 'w,x', 'r+') | refused
+('z,x', 'Algebraic', 'w,x', '-') | refused
+('z,x', 'Algebraic', 'w,x', 'r-') | refused
+('z,x', 'Algebraic', 'w,x', '/') | refused
+('z,x', 'Algebraic', 'w,x', 'r/') | refused
+('z,x', 'Algebraic', 'w,x', '==') | refused
+('z,x', 'Algebraic', 'w,x', 'r==') | refused
 ('z,x', 'Algebraic', 'w,x', '1/y==z') | False
-('z,x', 'Algebraic', 'w,x', '1/y==1/Y') | True
-('z,x', 'Algebraic', 'w,x', 'z/y==z/Y') | True
-('z,x', 'Algebraic', 'w,x', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Algebraic', 'w,x', 'Y-f') | (y^2 - 1)/(y + x)
+('z,x', 'Algebraic', 'w,x', '1/y==1/Y') | False
+('z,x', 'Algebraic', 'w,x', 'z/y==z/Y') | refused
+('z,x', 'Algebraic', 'w,x', 'f*Y') | refused
+('z,x', 'Algebraic', 'w,x', 'Y-f') | refused
 ('z,x', 'Algebraic', 'x,z,w', '*') | z/y
 ('z,x', 'Algebraic', 'x,z,w', 'r*') | z/y
 ('z,x', 'Algebraic', 'x,z,w', '+') | (z*y + 1)/y
@@ -954,7 +954,7 @@
 ('z,x', 'Algebraic', 'w,z,t', '==') | refused
 ('z,x', 'Algebraic', 'w,z,t', 'r==') | refused
 ('z,x', 'Algebraic', 'w,z,t', '1/y==z') | False
-('z,x', 'Algebraic', 'w,z,t', '1/y==1/Y') | True
+('z,x', 'Algebraic', 'w,z,t', '1/y==1/Y') | False
 ('z,x', 'Algebraic', 'w,z,t', 'z/y==z/Y') | refused
-('z,x', 'Algebraic', 'w,z,t', 'f*Y') | (x*y^2 + y)/(y + x)
-('z,x', 'Algebraic', 'w,z,t', 'Y-f') | (y^2 - 1)/(y + x)
+('z,x', 'Algebraic', 'w,z,t', 'f*Y') | refused
+('z,x', 'Algebraic', 'w,z,t', 'Y-f') | refused

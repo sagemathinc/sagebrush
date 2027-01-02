@@ -102,7 +102,8 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
     a a polynomial over or an element of B (Zmod(n), a finite field or a number field)
     and b an inexact number of kind k ("py" a Python float or complex, "sage" an
     element of RR, RDF, CC, CDF, RealField(p) or ComplexField(p)): Sage's error, or
-    False for ==.
+    False for ==. For a polynomial over a number field with an embedding, the result
+    in _sage_rpoly._place_beside: the embedding says which number each coefficient is.
 
     EXAMPLES::
 
@@ -117,11 +118,24 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
         sage: GF(7)(3) == RR(3)
         False
     """
-    if embedded(B) and not (is_poly and op == "/" and k == "py"):
-        # (Sage computes: QQ(sqrt(2))[t] + RR(2) is t + 3.00000000000000; it refuses
-        # only a polynomial's division with a Python float or complex)
-        x, y = (repr(b.parent()) if k == "sage" else "<class '%s'>" % type(b).__name__), repr(B if op == "call" else a.parent())
-        raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % ((x, y) if rev else (y, x)))
+    if is_poly and embedded(B) and not (op == "/" and k == "py"):
+        # (a polynomial's division with a Python float or complex is refused below, only because Sage refuses it)
+        import _sage_rpoly, operator as o
+        if op == "call":
+            y = _sage_rpoly.value_at(a, b)
+            if y is not None:
+                # (at a Python number a Python one; in CDF at a float when the field is complex)
+                return y if k == "sage" or type(b) is float and _sage_rpoly._info(y.parent())[1] else type(b)(y)
+        F = _sage_rpoly._inexact_parent(b)
+        scale = op == "*" or k == "sage" and op == "/" and not rev
+        g = a if op == "call" else _sage_rpoly.at_place(a, F, scale=scale)
+        if g is not a:
+            if op == "/" and not rev:
+                # (times the inverse in b's own field: a real b stays real beside complex coefficients, and
+                # by RDF(0) they are infinite, not NaN)
+                return g * _sage_rpoly._inverse(F, b)
+            f = {"+": o.add, "-": o.sub, "*": o.mul, "/": o.truediv, "==": o.eq}[op]
+            return f(b, g) if rev else f(g, b)
     if op == "==":
         return False
     if op == "call":

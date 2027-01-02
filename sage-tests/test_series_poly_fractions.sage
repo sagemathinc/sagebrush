@@ -1,0 +1,18 @@
+# Fractions of polynomials over series: a rational number is a fraction, monic denominators over Laurent series
+S=QQ[['x']]; x=S.gen(); P=S['y']; y=P.gen(); F=P.fraction_field(); L=LaurentSeriesRing(QQ,'x')['y']; Z=ZZ[['x']]['y']
+try: print(((1/y+1/2), (1/y+1/2).denominator(), (1/y+1/2).numerator()))
+except Exception as err: print(type(err).__name__)
+try: print((1/y+1/3/y^2, y/2+1/y, 1/(2*y), 1/(2*y)+1, (y+1)/2/y, F(1/2), F(y/2).denominator()))
+except Exception as err: print(type(err).__name__)
+try: print((1/Z.gen()+1/2))
+except Exception as err: print(type(err).__name__)
+try: print((1/(-y), 1/(-y^2), 1/(-2*y), (-1)/(-y), y/(-y-1), x/(-y), 1/(-x*y), 1/(1-y)))
+except Exception as err: print(type(err).__name__)
+try: print((L.gen()^-1, 1/L.gen()+1/2))
+except Exception as err: print(type(err).__name__)
+try: print((latex(1/(-y)), latex(1/y+1/2)))
+except Exception as err: print(type(err).__name__)
+try: print(((1/y+1/2)(2), (1/y+1/2)-1/y, (1/y+1/2)*2, (1/y+1/2)*y, (1/y)*(1/2), (1/y)/3))
+except Exception as err: print(type(err).__name__)
+try: print((1/L.gen()+1/2, L.gen()/2+1/L.gen(), (1/L.gen())*(1/2)))
+except Exception as err: print(type(err).__name__)

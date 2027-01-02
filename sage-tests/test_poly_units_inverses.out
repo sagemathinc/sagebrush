@@ -1,0 +1,11 @@
+True | True | True | False | False | True | False | True | False | True | False | .
+True | True | True | False | False | True | False | True | False | True | False | .
+False | False | False | False | False | False | False | False | False | True | False | .
+False | False | False | False | False | False | False | False | False | True | False | .
+False | False | False | False | False | False | False | False | False | False | False | .
+False | False | False | False | False | False | False | True | True | False | False | .
+False | False | False | False | False | False | False | True | True | False | False | .
+True | True | True | False | False | True | False | True | False | True | False | .
+1/(1 + t) | 1/t | 1/2 | 1/x | 1/(x + t) | 1/(1 + t + O(t^3)) | ZeroDivisionError | +Infinity | .
+1/(1 + t) | 1/t | 1/2 | 1/x | 1/(x + t) | 1/(1 + t + O(t^3)) | ZeroDivisionError | +Infinity | .
+1/(1 + t) | 1/t | 1/2 | 1/x | 1/(x + t) | 1/(1 + t + O(t^3)) | ZeroDivisionError | +Infinity | .

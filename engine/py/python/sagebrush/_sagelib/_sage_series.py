@@ -3207,6 +3207,10 @@ class Series:
             import _sage_common_ring
             if _sage_common_ring.known(self._R):
                 return _sage_common_ring.convert(o, o.parent(), self._R)
+        if type(o).__name__ == "MFraction" and not _parents._over_symbols(self._R._base) and not any(hasattr(self._R._base, a) for a in ("variable_name", "variable_names", "ring")):
+            return None  # (a constant one converts, but QQ(x,y) and QQ[[t]] have no common parent)
+        if _parents._is_a(o, _parents._OF_POLYNOMIALS) and _parents._over_symbols(o.parent()) and not _parents._over_symbols(self._R._base):
+            return None  # (nor have SR['x'] and QQ[[t]])
         if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
             # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
             o = self._R._base(o)
@@ -3833,6 +3837,10 @@ class Series:
             if _is_zero(c):
                 raise ZeroDivisionError("symbolic division by zero")
             return Series(self._R, self._v, [x * (1 / c) for x in self._c], self._prec)
+        if type(o).__name__ == "MFraction" and B in (_sa().ZZ, _sa().QQ):
+            return NotImplemented  # (as _coerce)
+        if _parents._is_a(o, _parents._OF_POLYNOMIALS) and _parents._over_symbols(o.parent()) and not _parents._over_symbols(B):
+            return NotImplemented
         if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
             # (1/(1 + p), p in QQ['x'], divides as a series, not as a scalar: x/(1/(1 + p)) over QQ['a'] was (a + 1)*x)
             t = self._common_target(o)

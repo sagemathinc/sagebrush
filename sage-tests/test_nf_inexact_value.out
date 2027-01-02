@@ -1,0 +1,373 @@
+w f(1) | 1.00000000000000 | Real Field with 53 bits of precision
+w f.subs(t=1) | 1.00000000000000 | Real Field with 53 bits of precision
+w 0 | 0.000000000000000 | Real Field with 53 bits of precision
+w 7/2 | 3.50000000000000 | Real Field with 53 bits of precision
+w f(1) | 1.00000000000000 | Complex Field with 53 bits of precision
+w f.subs(t=1) | 1.00000000000000 | Complex Field with 53 bits of precision
+w 0 | 0.000000000000000 | Complex Field with 53 bits of precision
+w 7/2 | 3.50000000000000 | Complex Field with 53 bits of precision
+w f(1) | 1.0 | Real Double Field
+w f.subs(t=1) | 1.0 | Real Double Field
+w 0 | 0.0 | Real Double Field
+w 7/2 | 3.5 | Real Double Field
+w f(1) | 1.0 | Complex Double Field
+w f.subs(t=1) | 1.0 | Complex Double Field
+w 0 | 0.0 | Complex Double Field
+w 7/2 | 3.5 | Complex Double Field
+w f(1) | 1.0000000 | Real Field with 30 bits of precision
+w f.subs(t=1) | 1.0000000 | Real Field with 30 bits of precision
+w 0 | 0.00000000 | Real Field with 30 bits of precision
+w 7/2 | 3.5000000 | Real Field with 30 bits of precision
+w f(1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+w f.subs(t=1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+w 0 | 0.00000000000000000000000000000 | Complex Field with 100 bits of precision
+w 7/2 | 3.5000000000000000000000000000 | Complex Field with 100 bits of precision
+w f(1.0r) | 1.0 | <class 'float'>
+w p(t) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+w p(d) | t + 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
+w t(y) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+w large | 3.98027684033797e6020 | Real Field with 53 bits of precision
+w larger | 9.80229937706957e602059 | Real Field with 53 bits of precision
+w 1/3 | -0.25000000000000000000000000000 | Real Field with 100 bits of precision
+b f(1) | 1.00000000000000 | Real Field with 53 bits of precision
+b f.subs(t=1) | 1.00000000000000 | Real Field with 53 bits of precision
+b 0 | 0.000000000000000 | Real Field with 53 bits of precision
+b 7/2 | 3.50000000000000 | Real Field with 53 bits of precision
+b f(1) | 1.00000000000000 | Complex Field with 53 bits of precision
+b f.subs(t=1) | 1.00000000000000 | Complex Field with 53 bits of precision
+b 0 | 0.000000000000000 | Complex Field with 53 bits of precision
+b 7/2 | 3.50000000000000 | Complex Field with 53 bits of precision
+b f(1) | 1.0 | Real Double Field
+b f.subs(t=1) | 1.0 | Real Double Field
+b 0 | 0.0 | Real Double Field
+b 7/2 | 3.5 | Real Double Field
+b f(1) | 1.0 | Complex Double Field
+b f.subs(t=1) | 1.0 | Complex Double Field
+b 0 | 0.0 | Complex Double Field
+b 7/2 | 3.5 | Complex Double Field
+b f(1) | 1.0000000 | Real Field with 30 bits of precision
+b f.subs(t=1) | 1.0000000 | Real Field with 30 bits of precision
+b 0 | 0.00000000 | Real Field with 30 bits of precision
+b 7/2 | 3.5000000 | Real Field with 30 bits of precision
+b f(1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+b f.subs(t=1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+b 0 | 0.00000000000000000000000000000 | Complex Field with 100 bits of precision
+b 7/2 | 3.5000000000000000000000000000 | Complex Field with 100 bits of precision
+b f(1.0r) | 1.0 | <class 'float'>
+b p(t) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+b p(d) | t + 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
+b t(y) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+b large | 3.98027684033797e6020 | Real Field with 53 bits of precision
+b larger | 9.80229937706957e602059 | Real Field with 53 bits of precision
+b 1/3 | -0.25000000000000000000000000000 | Real Field with 100 bits of precision
+c f(1) | 1.00000000000000 | Complex Field with 53 bits of precision
+c f.subs(t=1) | 1.00000000000000 | Complex Field with 53 bits of precision
+c 0 | 0.000000000000000 | Complex Field with 53 bits of precision
+c 7/2 | 3.50000000000000 | Complex Field with 53 bits of precision
+c f(1) | 1.00000000000000 | Complex Field with 53 bits of precision
+c f.subs(t=1) | 1.00000000000000 | Complex Field with 53 bits of precision
+c 0 | 0.000000000000000 | Complex Field with 53 bits of precision
+c 7/2 | 3.50000000000000 | Complex Field with 53 bits of precision
+c f(1) | 1.0 | Complex Double Field
+c f.subs(t=1) | 1.0 | Complex Double Field
+c 0 | 0.0 | Complex Double Field
+c 7/2 | 3.5 | Complex Double Field
+c f(1) | 1.0 | Complex Double Field
+c f.subs(t=1) | 1.0 | Complex Double Field
+c 0 | 0.0 | Complex Double Field
+c 7/2 | 3.5 | Complex Double Field
+c f(1) | 1.0000000 | Complex Field with 30 bits of precision
+c f.subs(t=1) | 1.0000000 | Complex Field with 30 bits of precision
+c 0 | 0.00000000 | Complex Field with 30 bits of precision
+c 7/2 | 3.5000000 | Complex Field with 30 bits of precision
+c f(1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+c f.subs(t=1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+c 0 | 0.00000000000000000000000000000 | Complex Field with 100 bits of precision
+c 7/2 | 3.5000000000000000000000000000 | Complex Field with 100 bits of precision
+c f(1.0r) | 1.0 | Complex Double Field
+c p(t) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+c p(d) | t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c t(y) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+c large | 3.98027684033797e6020 | Complex Field with 53 bits of precision
+c larger | 9.80229937706957e602059 | Complex Field with 53 bits of precision
+c 1/3 | -0.25000000000000000000000000000 | Complex Field with 100 bits of precision
+j f(1) | 1.00000000000000 | Complex Field with 53 bits of precision
+j f.subs(t=1) | 1.00000000000000 | Complex Field with 53 bits of precision
+j 0 | 0.000000000000000 | Complex Field with 53 bits of precision
+j 7/2 | 3.50000000000000 | Complex Field with 53 bits of precision
+j f(1) | 1.00000000000000 | Complex Field with 53 bits of precision
+j f.subs(t=1) | 1.00000000000000 | Complex Field with 53 bits of precision
+j 0 | 0.000000000000000 | Complex Field with 53 bits of precision
+j 7/2 | 3.50000000000000 | Complex Field with 53 bits of precision
+j f(1) | 1.0 | Complex Double Field
+j f.subs(t=1) | 1.0 | Complex Double Field
+j 0 | 0.0 | Complex Double Field
+j 7/2 | 3.5 | Complex Double Field
+j f(1) | 1.0 | Complex Double Field
+j f.subs(t=1) | 1.0 | Complex Double Field
+j 0 | 0.0 | Complex Double Field
+j 7/2 | 3.5 | Complex Double Field
+j f(1) | 1.0000000 | Complex Field with 30 bits of precision
+j f.subs(t=1) | 1.0000000 | Complex Field with 30 bits of precision
+j 0 | 0.00000000 | Complex Field with 30 bits of precision
+j 7/2 | 3.5000000 | Complex Field with 30 bits of precision
+j f(1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+j f.subs(t=1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+j 0 | 0.00000000000000000000000000000 | Complex Field with 100 bits of precision
+j 7/2 | 3.5000000000000000000000000000 | Complex Field with 100 bits of precision
+j f(1.0r) | 1.0 | Complex Double Field
+j p(t) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+j p(d) | t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+j t(y) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+j large | 3.98027684033797e6020 | Complex Field with 53 bits of precision
+j larger | 9.80229937706957e602059 | Complex Field with 53 bits of precision
+j 1/3 | -0.25000000000000000000000000000 | Complex Field with 100 bits of precision
+zeta5 f(1) | 1.00000000000000 | Complex Field with 53 bits of precision
+zeta5 f.subs(t=1) | 1.00000000000000 | Complex Field with 53 bits of precision
+zeta5 0 | 0.000000000000000 | Complex Field with 53 bits of precision
+zeta5 7/2 | 3.50000000000000 | Complex Field with 53 bits of precision
+zeta5 f(1) | 1.00000000000000 | Complex Field with 53 bits of precision
+zeta5 f.subs(t=1) | 1.00000000000000 | Complex Field with 53 bits of precision
+zeta5 0 | 0.000000000000000 | Complex Field with 53 bits of precision
+zeta5 7/2 | 3.50000000000000 | Complex Field with 53 bits of precision
+zeta5 f(1) | 1.0 | Complex Double Field
+zeta5 f.subs(t=1) | 1.0 | Complex Double Field
+zeta5 0 | 0.0 | Complex Double Field
+zeta5 7/2 | 3.5 | Complex Double Field
+zeta5 f(1) | 1.0 | Complex Double Field
+zeta5 f.subs(t=1) | 1.0 | Complex Double Field
+zeta5 0 | 0.0 | Complex Double Field
+zeta5 7/2 | 3.5 | Complex Double Field
+zeta5 f(1) | 1.0000000 | Complex Field with 30 bits of precision
+zeta5 f.subs(t=1) | 1.0000000 | Complex Field with 30 bits of precision
+zeta5 0 | 0.00000000 | Complex Field with 30 bits of precision
+zeta5 7/2 | 3.5000000 | Complex Field with 30 bits of precision
+zeta5 f(1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+zeta5 f.subs(t=1) | 1.0000000000000000000000000000 | Complex Field with 100 bits of precision
+zeta5 0 | 0.00000000000000000000000000000 | Complex Field with 100 bits of precision
+zeta5 7/2 | 3.5000000000000000000000000000 | Complex Field with 100 bits of precision
+zeta5 f(1.0r) | 1.0 | Complex Double Field
+zeta5 p(t) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+zeta5 p(d) | t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+zeta5 t(y) | t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+zeta5 large | 3.98027684033797e6020 | Complex Field with 53 bits of precision
+zeta5 larger | 9.80229937706957e602059 | Complex Field with 53 bits of precision
+zeta5 1/3 | -0.25000000000000000000000000000 | Complex Field with 100 bits of precision
+(a*u)(t) + t | t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+J at CC(1,1) | 0.000000000000000 | Complex Field with 53 bits of precision
+J at CC(0,1) | 0.000000000000000 | Complex Field with 53 bits of precision
+2 s(t) | TypeError
+2 s.subs(t=t) | TypeError
+2 1 at t | TypeError
+2 t(s) | TypeError
+2 t(a) | TypeError
+2 t*s | TypeError
+2 t+s | TypeError
+2 1(s) t | TypeError
+2 t(1/s) | TypeError
+2 t(matrix) | TypeError
+2 s(d) | TypeError
+2 s.subs(t=d) | TypeError
+2 1 at d | TypeError
+2 d(s) | TypeError
+2 d(a) | TypeError
+2 d*s | TypeError
+2 d+s | TypeError
+2 1(s) d | TypeError
+2 d(1/s) | TypeError
+2 d(matrix) | TypeError
+2 s(rd) | TypeError
+2 s.subs(t=rd) | TypeError
+2 1 at rd | TypeError
+2 rd(s) | TypeError
+2 rd(a) | TypeError
+2 rd*s | TypeError
+2 rd+s | TypeError
+2 1(s) rd | TypeError
+2 rd(1/s) | TypeError
+2 rd(matrix) | TypeError
+2 s(c) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 s.subs(t=c) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 1 at c | 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 c(s) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 c(a) | 1.73205080756888 | Complex Field with 53 bits of precision
+2 c*s | t^2 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 c+s | 2.00000000000000*t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 1(s) c | 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 c(1/s) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 c(matrix) | [2.00000000000000] | Full MatrixSpace of 1 by 1 dense matrices over Complex Field with 53 bits of precision
+2 s(x) | TypeError
+2 s.subs(t=x) | TypeError
+2 1 at x | TypeError
+2 s(matrix) | TypeError
+2 s.subs(t=matrix) | TypeError
+2 1 at matrix | TypeError
+2 s(RR) | TypeError
+2 s.subs(t=RR) | TypeError
+2 1 at RR | TypeError
+2 s(CC) | 2.00000000000000 | Complex Field with 53 bits of precision
+2 s.subs(t=CC) | 2.00000000000000 | Complex Field with 53 bits of precision
+2 1 at CC | 1.00000000000000 | Complex Field with 53 bits of precision
+2 s(RDF) | TypeError
+2 s.subs(t=RDF) | TypeError
+2 1 at RDF | TypeError
+2 s(CDF) | 2.0 | Complex Double Field
+2 s.subs(t=CDF) | 2.0 | Complex Double Field
+2 1 at CDF | 1.0 | Complex Double Field
+2 s(1/c) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 s.subs(t=1/c) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+2 1 at 1/c | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 s(t) | TypeError
+1 s.subs(t=t) | TypeError
+1 1 at t | TypeError
+1 t(s) | TypeError
+1 t(a) | TypeError
+1 t*s | TypeError
+1 t+s | TypeError
+1 1(s) t | TypeError
+1 t(1/s) | TypeError
+1 t(matrix) | TypeError
+1 s(d) | TypeError
+1 s.subs(t=d) | TypeError
+1 1 at d | TypeError
+1 d(s) | TypeError
+1 d(a) | TypeError
+1 d*s | TypeError
+1 d+s | TypeError
+1 1(s) d | TypeError
+1 d(1/s) | TypeError
+1 d(matrix) | TypeError
+1 s(rd) | TypeError
+1 s.subs(t=rd) | TypeError
+1 1 at rd | TypeError
+1 rd(s) | TypeError
+1 rd(a) | TypeError
+1 rd*s | TypeError
+1 rd+s | TypeError
+1 1(s) rd | TypeError
+1 rd(1/s) | TypeError
+1 rd(matrix) | TypeError
+1 s(c) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 s.subs(t=c) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 1 at c | 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c(s) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c(a) | 1.00000000000000 | Complex Field with 53 bits of precision
+1 c*s | t^2 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c+s | 2.00000000000000*t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 1(s) c | 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c(1/s) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c(matrix) | [2.00000000000000] | Full MatrixSpace of 1 by 1 dense matrices over Complex Field with 53 bits of precision
+1 s(x) | TypeError
+1 s.subs(t=x) | TypeError
+1 1 at x | TypeError
+1 s(matrix) | TypeError
+1 s.subs(t=matrix) | TypeError
+1 1 at matrix | TypeError
+1 s(RR) | TypeError
+1 s.subs(t=RR) | TypeError
+1 1 at RR | TypeError
+1 s(CC) | 2.00000000000000 | Complex Field with 53 bits of precision
+1 s.subs(t=CC) | 2.00000000000000 | Complex Field with 53 bits of precision
+1 1 at CC | 1.00000000000000 | Complex Field with 53 bits of precision
+1 s(RDF) | TypeError
+1 s.subs(t=RDF) | TypeError
+1 1 at RDF | TypeError
+1 s(CDF) | 2.0 | Complex Double Field
+1 s.subs(t=CDF) | 2.0 | Complex Double Field
+1 1 at CDF | 1.0 | Complex Double Field
+1 s(1/c) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 s.subs(t=1/c) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 1 at 1/c | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 s(t) | TypeError
+1 s.subs(t=t) | TypeError
+1 1 at t | TypeError
+1 t(s) | TypeError
+1 t(a) | TypeError
+1 t*s | TypeError
+1 t+s | TypeError
+1 1(s) t | TypeError
+1 t(1/s) | TypeError
+1 t(matrix) | TypeError
+1 s(d) | TypeError
+1 s.subs(t=d) | TypeError
+1 1 at d | TypeError
+1 d(s) | TypeError
+1 d(a) | TypeError
+1 d*s | TypeError
+1 d+s | TypeError
+1 1(s) d | TypeError
+1 d(1/s) | TypeError
+1 d(matrix) | TypeError
+1 s(rd) | TypeError
+1 s.subs(t=rd) | TypeError
+1 1 at rd | TypeError
+1 rd(s) | TypeError
+1 rd(a) | TypeError
+1 rd*s | TypeError
+1 rd+s | TypeError
+1 1(s) rd | TypeError
+1 rd(1/s) | TypeError
+1 rd(matrix) | TypeError
+1 s(c) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 s.subs(t=c) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 1 at c | 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c(s) | t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c(a) | -1.00000000000000 | Complex Field with 53 bits of precision
+1 c*s | t^2 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c+s | 2.00000000000000*t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 1(s) c | 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c(1/s) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 c(matrix) | [2.00000000000000] | Full MatrixSpace of 1 by 1 dense matrices over Complex Field with 53 bits of precision
+1 s(x) | TypeError
+1 s.subs(t=x) | TypeError
+1 1 at x | TypeError
+1 s(matrix) | TypeError
+1 s.subs(t=matrix) | TypeError
+1 1 at matrix | TypeError
+1 s(RR) | TypeError
+1 s.subs(t=RR) | TypeError
+1 1 at RR | TypeError
+1 s(CC) | 2.00000000000000 | Complex Field with 53 bits of precision
+1 s.subs(t=CC) | 2.00000000000000 | Complex Field with 53 bits of precision
+1 1 at CC | 1.00000000000000 | Complex Field with 53 bits of precision
+1 s(RDF) | TypeError
+1 s.subs(t=RDF) | TypeError
+1 1 at RDF | TypeError
+1 s(CDF) | 2.0 | Complex Double Field
+1 s.subs(t=CDF) | 2.0 | Complex Double Field
+1 1 at CDF | 1.0 | Complex Double Field
+1 s(1/c) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 s.subs(t=1/c) | 1.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+1 1 at 1/c | 1.00000000000000 | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+w,w+1 | (-w + 2, 0) | Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+w,2 | (1/2*w, 0) | Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+w,1/2 | (2*w, 0) | Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+w,0 | ZeroDivisionError
+w,RR | (1/2*w, 0) | Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+w,u | TypeError
+n,n+1 | (-1/6*n + 7/6, 0) | Number Field in n with defining polynomial x^2 - 7
+w,T(2) | (1/2*w, 0) | Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+RR,RR | (0.666666666666667, 0.000000000000000) | Real Field with 53 bits of precision
+RR,3 | (0.666666666666667, 0.000000000000000) | Real Field with 53 bits of precision
+RR,0 | ZeroDivisionError
+RDF,RDF | (0.6666666666666666, 0) | Real Double Field
+RR,j | (-2.00000000000000*I, 0.000000000000000) | Complex Field with 53 bits of precision
+divmod RR,j | (-2.00000000000000*I, 0.000000000000000) | Complex Field with 53 bits of precision
+RR,K(3) | (0.666666666666667, 0.000000000000000) | Real Field with 53 bits of precision
+RR,K(0) | ZeroDivisionError
+R30,w | (1.4142136, 0.00000000) | Real Field with 30 bits of precision
+CC,K(4) | (0.500000000000000, 0) | Complex Field with 53 bits of precision
+RDF,K(4) | (0.5, 0) | Real Double Field
+CDF,K(4) | (0.5, 0) | Complex Double Field
+RR,n | TypeError
+u/z | TypeError
+z/u | TypeError
+(u^2-2)/z | TypeError
+s/t | t/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+t/s | t/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+u/t | t/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+s/u | 1 | Fraction Field of Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+z/K(2) | 0.500000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+s/RR(2) | 0.500000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+real root in CC | 2.73205080756888 + 3.46410161513775*I | Complex Field with 53 bits of precision
+real root in CC, subs | 2.73205080756888 + 3.46410161513775*I | Complex Field with 53 bits of precision

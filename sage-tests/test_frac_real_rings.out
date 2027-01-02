@@ -1,0 +1,152 @@
+x lex | Real Field with 53 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 53 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Real Field with 53 bits of precision x,z degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 53 bits of precision x,z lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 53 bits of precision x,z deglex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 53 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Real Field with 53 bits of precision x,w lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 53 bits of precision x,z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Complex Field with 53 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Complex Field with 53 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Complex Field with 53 bits of precision x,z degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Complex Field with 53 bits of precision x,z lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Complex Field with 53 bits of precision x,z deglex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Complex Field with 53 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Complex Field with 53 bits of precision x,w lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Complex Field with 53 bits of precision x,z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 100 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 100 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Real Field with 100 bits of precision x,z degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 100 bits of precision x,z lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 100 bits of precision x,z deglex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 100 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Real Field with 100 bits of precision x,w lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Field with 100 bits of precision x,z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Double Field x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Double Field w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Real Double Field x,z degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Double Field x,z lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Double Field x,z deglex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Double Field z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Real Double Field x,w lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Real Double Field x,z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x lex | Symbolic Ring x,z degrevlex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+x lex | Symbolic Ring x,z lex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+x lex | Symbolic Ring x,z deglex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+x lex | Symbolic Ring z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x lex | Symbolic Ring x,w lex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+x lex | Symbolic Ring x,z,w degrevlex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+x,z degrevlex | Real Field with 53 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Field with 53 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Field with 53 bits of precision x,z degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Field with 53 bits of precision x,z lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Field with 53 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Field with 53 bits of precision z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Field with 53 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Field with 53 bits of precision x,z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Complex Field with 53 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Complex Field with 53 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Complex Field with 53 bits of precision x,z degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Complex Field with 53 bits of precision x,z lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Complex Field with 53 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Complex Field with 53 bits of precision z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Complex Field with 53 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Complex Field with 53 bits of precision x,z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Field with 100 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Field with 100 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Field with 100 bits of precision x,z degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Field with 100 bits of precision x,z lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Field with 100 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Field with 100 bits of precision z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Field with 100 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Field with 100 bits of precision x,z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Double Field x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Double Field w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Double Field x,z degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Double Field x,z lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Double Field x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Double Field z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Real Double Field x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z degrevlex | Real Double Field x,z,w degrevlex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z degrevlex | Symbolic Ring x,z degrevlex | SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS
+x,z degrevlex | Symbolic Ring x,z lex | SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS
+x,z degrevlex | Symbolic Ring x,z deglex | SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS
+x,z degrevlex | Symbolic Ring z,w degrevlex | QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ
+x,z degrevlex | Symbolic Ring x,w lex | QQQQQQQQ QQQQQQQQ -------- QQQQQQQQ QQQQQQQQ QQQQQQQQ -------- QQQQQQQQ
+x,z degrevlex | Symbolic Ring x,z,w degrevlex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+x,z lex | Real Field with 53 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z lex | Real Field with 53 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 53 bits of precision x,z degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 53 bits of precision x,z lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z lex | Real Field with 53 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 53 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 53 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 53 bits of precision x,z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Complex Field with 53 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z lex | Complex Field with 53 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Complex Field with 53 bits of precision x,z degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Complex Field with 53 bits of precision x,z lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z lex | Complex Field with 53 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Complex Field with 53 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Complex Field with 53 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Complex Field with 53 bits of precision x,z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 100 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z lex | Real Field with 100 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 100 bits of precision x,z degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 100 bits of precision x,z lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z lex | Real Field with 100 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 100 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 100 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Field with 100 bits of precision x,z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Double Field x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z lex | Real Double Field w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Double Field x,z degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Double Field x,z lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+x,z lex | Real Double Field x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Double Field z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Double Field x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Real Double Field x,z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+x,z lex | Symbolic Ring x,z degrevlex | SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS
+x,z lex | Symbolic Ring x,z lex | SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS
+x,z lex | Symbolic Ring x,z deglex | SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS SSSSSSSS
+x,z lex | Symbolic Ring z,w degrevlex | QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ
+x,z lex | Symbolic Ring x,w lex | QQQQQQQQ QQQQQQQQ -------- QQQQQQQQ QQQQQQQQ QQQQQQQQ -------- QQQQQQQQ
+x,z lex | Symbolic Ring x,z,w degrevlex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+z,x degrevlex | Real Field with 53 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+z,x degrevlex | Real Field with 53 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 53 bits of precision x,z degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 53 bits of precision x,z lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 53 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 53 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 53 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 53 bits of precision x,z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Complex Field with 53 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+z,x degrevlex | Complex Field with 53 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Complex Field with 53 bits of precision x,z degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Complex Field with 53 bits of precision x,z lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Complex Field with 53 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Complex Field with 53 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Complex Field with 53 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Complex Field with 53 bits of precision x,z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 100 bits of precision x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+z,x degrevlex | Real Field with 100 bits of precision w lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 100 bits of precision x,z degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 100 bits of precision x,z lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 100 bits of precision x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 100 bits of precision z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 100 bits of precision x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Field with 100 bits of precision x,z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Double Field x lex | RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR RRRRRRRR
+z,x degrevlex | Real Double Field w lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Double Field x,z degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Double Field x,z lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Double Field x,z deglex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Double Field z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Double Field x,w lex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Real Double Field x,z,w degrevlex | -------- -------- -------- -------- -------- -------- -------- --------
+z,x degrevlex | Symbolic Ring x,z degrevlex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+z,x degrevlex | Symbolic Ring x,z lex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+z,x degrevlex | Symbolic Ring x,z deglex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS
+z,x degrevlex | Symbolic Ring z,w degrevlex | QQQQQQQQ QQQQQQQQ -------- QQQQQQQQ QQQQQQQQ QQQQQQQQ -------- QQQQQQQQ
+z,x degrevlex | Symbolic Ring x,w lex | QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ QQQQQQQQ
+z,x degrevlex | Symbolic Ring x,z,w degrevlex | QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS QQQQSSSS

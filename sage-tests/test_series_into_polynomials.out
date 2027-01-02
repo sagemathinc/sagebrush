@@ -1,0 +1,13 @@
+(z, x*z^2 + 1, y)
+(x^-1, 2 + x, x^2 + O(x^3), True)
+((1 + x)/x, 1/x^2, y, (y + 1)/y, 1/2*y^2 + 2*y + 2)
+TypeError
+TypeError
+TypeError
+(t, 0.5*x^2 + 1.0, t + 1.00000000000000, 0.33*t)
+(x, 1/2*x^2 + 1, y, 3, x + 1)
+TypeError
+TypeError
+TypeError
+TypeError
+(x + 2, x)

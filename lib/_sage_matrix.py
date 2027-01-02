@@ -8579,6 +8579,16 @@ class ComplexNumber(_Element, complex):
     """
     _decline_fraction_comparison = True
 
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: CC(2).quo_rem(RR['t'].gen())  # sagebrush only (Sage: TypeError)
+            (0, 2.00000000000000)
+        """
+        return divmod(self, o)
+
     def __format__(self, spec):
         # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
         if not spec:
@@ -8990,7 +9000,14 @@ class ComplexField_(_ParentMethods):
                 return re
         one = im is None
         if one:
+            if type(re).__name__ in _ALGEBRAIC_NUMBERS:
+                import _sage_cc
+                z = _sage_cc.algebraic_parts(re)
+                if z is not None:
+                    return _sage_cc.element(z)
             im = 0
+        if getattr(type(re), "__float__", None) is _parents._constant_float or getattr(type(im), "__float__", None) is _parents._constant_float:
+            re, im = _parents._constant_number(re), _parents._constant_number(im)
         if one and type(re).__name__ in ("NumberFieldElement", "_TowerElement") and not _parents._has_embedding(getattr(re, "_K", None)):
             import _sage_real as _sr
             return _sr._cc_from_mp(_sr._cc_mp()(re))
@@ -9036,6 +9053,7 @@ CC = ComplexField_()
 
 
 _MIN_NORMAL = 2.2250738585072014e-308
+_ALGEBRAIC_NUMBERS = ("NumberFieldElement", "AlgebraicNumber", "AlgebraicReal")
 
 
 def _beyond_doubles(x):
@@ -9057,16 +9075,13 @@ def _beyond_doubles(x):
         return False
     if type(x).__name__.startswith("Complex") and callable(getattr(x, "real", None)):
         return _beyond_doubles(x.real()) or _beyond_doubles(x.imag())
-    if type(x).__name__ in ("AlgebraicNumber", "NumberFieldElement"):
+    if type(x).__name__ in _ALGEBRAIC_NUMBERS:
         if x._is_rational():
             return _beyond_doubles(x._rational_())
-        from _sage_qqbar import _convert, _double
-        try:
-            z = _convert(x)._rounded(_double, 53)
-        except (TypeError, ValueError):
-            return False  # (no embedding)
-        # (each part a rational near it, 0 for a part that is exactly 0 only)
-        return any(t and not _MIN_NORMAL <= abs(t) < 1.79e308 for t in z)
+        import _sage_cc
+        z = _sage_cc.algebraic_parts(x)
+        # (None for a field without an embedding)
+        return z is not None and any(type(t) is not float or t and abs(t) < _MIN_NORMAL for t in z)
     try:
         f = float(x)
     except OverflowError:
