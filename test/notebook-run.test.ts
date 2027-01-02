@@ -399,7 +399,7 @@ const denoArgs = (work: string, runTmp: string, args: string[], confine = true) 
     "--deny-net", "--deny-run", "--deny-ffi", "--deny-sys", BUNDLE, "notebook", "run", ...args, ...(confine ? ["--confine", work, "--confine", runTmp] : [])];
 const denoEnv = (work: string, runTmp: string) => {
   if (!existsSync(join(runTmp, "zoneinfo"))) spawnSync("cp", ["-r", ZONEINFO, join(runTmp, "zoneinfo")]);
-  return { HOME: work, TMPDIR: runTmp, DENO_DIR: join(runTmp, "deno"), NO_COLOR: "1", TZ: "UTC", TZDIR: join(runTmp, "zoneinfo"), PYTHONTZPATH: join(runTmp, "zoneinfo") };
+  return { HOME: work, TMPDIR: runTmp, DENO_DIR: join(runTmp, "deno"), NO_COLOR: "1", SAGEBRUSH_ENGINE: "wasm", TZ: "UTC", TZDIR: join(runTmp, "zoneinfo"), PYTHONTZPATH: join(runTmp, "zoneinfo") };
 };
 const underDeno = (work: string, runTmp: string, args: string[], confine = true) =>
   spawnSync(deno!, denoArgs(work, runTmp, args, confine), { cwd: work, encoding: "utf8", timeout: 180_000, env: denoEnv(work, runTmp) });
@@ -441,13 +441,26 @@ test("Deno: no network, no subprocess, no foreign code, and none of the parent's
     { id: "y", src: probe("system", "__import__('os').system('id')") },
     { id: "c", src: probe("ctypes", "__import__('ctypes').CDLL(None)") },
     { id: "j", src: probe("js", "__import__('js')") },
-    { id: "e", src: "import os\nprint('env', sorted(os.environ))\nprint('path', os.environ.get('PATH'), os.environ.get('DENO_NODE_SHIM_ACTIVE'))" },
+    { id: "e", src: "import os\nprint('env', sorted(os.environ))\nprint('path', os.environ.get('PATH'), os.environ.get('DENO_NODE_SHIM_ACTIVE'))\nprint('macos-name', os.environ.get('__CF_USER_TEXT_ENCODING'))\nprint('planted', 'SB_NBRUN_PLANTED' in os.environ)" },
     { id: "t", src: "import time, datetime, zoneinfo, tempfile\nf = tempfile.NamedTemporaryFile(delete=False); f.close()\nprint('libs', time.time() > 0, str(zoneinfo.ZoneInfo('Europe/Paris')), f.name.startswith(os.environ['TMPDIR']))" },
   ]));
-  const got = lines(json(underDeno(work, runTmp, ["n.ipynb", "--json"])));
+  // (two names planted in this process, the run's parent: neither value may reach the run)
+  const marker = "planted-in-the-parent", planted = ["__CF_USER_TEXT_ENCODING", "SB_NBRUN_PLANTED"];
+  const before = planted.map((k) => process.env[k]);
+  let got: string[];
+  try {
+    for (const k of planted) process.env[k] = marker;
+    got = lines(json(underDeno(work, runTmp, ["n.ipynb", "--json"])));
+  } finally {
+    planted.forEach((k, i) => { if (before[i] === undefined) delete process.env[k]; else process.env[k] = before[i]; });
+  }
+  // (macOS itself may add this one name to a process that loads CoreFoundation, or not; elsewhere nothing adds it)
+  const macName = got.find((l) => l.startsWith("macos-name "));
+  assert.ok(macName && !macName.includes(marker), `the parent's value: ${macName}`);
+  const added = process.platform === "darwin" && macName !== "macos-name None" ? ", '__CF_USER_TEXT_ENCODING'" : "";
   for (const l of ["urllib DENIED", "socket DENIED", "subprocess DENIED", "system DENIED", "ctypes DENIED", "js DENIED",
     // (Deno's own two: its Node shim's flag, and a PATH it makes up, never the parent's)
-    "env ['DENO_DIR', 'DENO_NODE_SHIM_ACTIVE', 'HOME', 'NO_COLOR', 'PATH', 'PYTHONTZPATH', 'TMPDIR', 'TZ', 'TZDIR']", "libs True Europe/Paris True"]) assert.ok(got.includes(l), `${l} in ${JSON.stringify(got)}`);
+    "env ['DENO_DIR', 'DENO_NODE_SHIM_ACTIVE', 'HOME', 'NO_COLOR', 'PATH', 'PYTHONTZPATH', 'SAGEBRUSH_ENGINE', 'TMPDIR', 'TZ', 'TZDIR'" + added + "]", "planted False", "libs True Europe/Paris True"]) assert.ok(got.includes(l), `${l} in ${JSON.stringify(got)}`);
   const path = got.find((l: string) => l.startsWith("path "))!;
   assert.equal(path, `path ${join(runTmp, "deno", "node_compat_bin")} 1`, "PATH is Deno's own shim folder in the run's tmp, never the parent's");
   rmSync(root, { recursive: true, force: true });

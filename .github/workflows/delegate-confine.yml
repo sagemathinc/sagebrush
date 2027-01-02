@@ -1,7 +1,7 @@
 # The Delegate runner's confinement evidence (notebook run --confine under Deno), on each platform the runner supports:
-# the built bundle under the runner's own Deno flags, with the escape rows required, never skipped
-# (SAGEBRUSH_REQUIRE_DENO=1). It runs by hand only (workflow_dispatch), never as a required check, and needs no
-# secrets.
+# the built bundle under the runner's own Deno flags and the Deno that sagebrush-agent pins, with the escape rows
+# required, never skipped (SAGEBRUSH_REQUIRE_DENO=1). It runs by hand only (workflow_dispatch), never as a required
+# check, and needs no secrets.
 name: delegate-confine
 
 on:
@@ -9,6 +9,9 @@ on:
     inputs:
       ref:
         description: "the commit to test (a full sha)"
+        required: true
+      agent:
+        description: "the sagebrush-agent commit whose pinned Deno runs it (a full sha)"
         required: true
 
 permissions:
@@ -23,13 +26,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      # (the input must be a full 40-hex commit sha, never a branch or tag that can move)
-      - name: the input is a full commit sha
+      # (each input must be a full 40-hex commit sha, never a branch or tag that can move)
+      - name: the inputs are full commit shas
         shell: bash
         env:
           REF: ${{ inputs.ref }}
+          AGENT: ${{ inputs.agent }}
         run: |
           [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "ref must be a full 40-hex commit sha, got: $REF"; exit 1; }
+          [[ "$AGENT" =~ ^[0-9a-f]{40}$ ]] || { echo "agent must be a full 40-hex commit sha, got: $AGENT"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref }}
@@ -60,10 +65,36 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # (the runner's pinned Deno, the version the confinement was measured under)
-          deno-version: "2.9.0"
+          repository: sagemathinc/sagebrush-agent
+          ref: ${{ inputs.agent }}
+          path: build/sagebrush-agent
+          persist-credentials: false
+      # (the runner's own Deno: the version, address and sha256 of every file are read from lib/runner-pin.json at that
+      #  commit, by the agent's own fetcher, so this workflow names no version and can't test another)
+      - name: the Deno that sagebrush-agent pins
+        shell: bash
+        env:
+          AGENT: ${{ inputs.agent }}
+        run: |
+          cd build/sagebrush-agent
+          [ "$(git rev-parse HEAD)" = "$AGENT" ] || { echo "HEAD $(git rev-parse HEAD) is not $AGENT"; exit 1; }
+          mkdir -m 700 "$RUNNER_TEMP/runner-cache"
+          cat > "$RUNNER_TEMP/pinned-deno.mjs" <<'EOF'
+          import { join } from "node:path";
+          import { pathToFileURL } from "node:url";
+          const lib = (f) => import(pathToFileURL(join(process.cwd(), "lib", f)).href);
+          const { ensureEntry, RUNNER_PIN } = await lib("runner-fetch.mjs"), { platformKey } = await lib("codex-fetch.mjs");
+          const { version, platforms } = RUNNER_PIN.deno, p = platformKey();
+          const dir = await ensureEntry(join(process.argv[2], "runner"), `deno-${version}-${p}`, platforms[p], "Deno");
+          console.log(`${version} ${dir}`);
+          EOF
+          out=$(node "$RUNNER_TEMP/pinned-deno.mjs" "$RUNNER_TEMP/runner-cache")
+          version=${out%% *} dir=${out#* }
+          got=$("$dir/deno" --version | head -1)
+          case "$got" in "deno $version "*) ;; *) echo "the pin says $version, the program says: $got"; exit 1 ;; esac
+          echo "$dir" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build && node scripts/build-cli.mjs
       - name: the confinement rows, Deno rows required
