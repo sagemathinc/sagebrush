@@ -8,7 +8,7 @@
 // files, TimeTravel (where this page keeps one), Python's files (where the kernel is this chrome's), the kernel's
 // details and Help.
 import { renderFileMenu, menuGroup } from "../workspace/filemenu";
-import { BAR_TEXT, LANG_NAME, MODES, MODE_TITLE, fitBar, labelAuto, mayChangeLanguage, menuOf, notebookBar, reactiveAbout, reactiveControls, runOrStop } from "../notebook-bar";
+import { BAR_TEXT, LANG_NAME, MODES, MODE_TITLE, fitBar, labelAuto, mayChangeLanguage, menuOf, narrowBar, notebookBar, reactiveAbout, reactiveControls, runOrStop } from "../notebook-bar";
 import { makeDocDialog, mountDocSearch } from "../docsearch-ui";
 import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
@@ -286,6 +286,7 @@ export function notebookChrome(o: {
   const signal = ac.signal;
   const toggleFile = menuOf(T.fileBtn, T.fileMenu, signal), toggleMore = menuOf(T.moreBtn, T.moreMenu, signal);
   fitBar(bar, T.search, () => false, signal);
+  narrowBar(T, toggleMore, signal);
   T.runAll.onclick = () => o.comp()?.runAll();
   T.stop.onclick = () => o.comp()?.interrupt();
   T.add.onclick = () => o.comp()?.addCell("", null, true);
