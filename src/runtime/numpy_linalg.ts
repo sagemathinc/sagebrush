@@ -102,7 +102,7 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string, exact: boolean)
   const N = nd ? luNd(view(a), n, null, 0, what, exact) : null;
   if (N) return N.found ? { sign: 1, d: new Float64Array(n), s: 1 } : { sign: N.sign, d: N.diag, s: 1 };
   const [A] = mat(a);
-  const L = lu(A, n);
+  const L = lu(A, n, exact);
   if (exact && !L.singular && luSingular(A, n, L, what)) return { sign: 1, d: new Float64Array(n), s: 1 };
   return { sign: L.sign, d: L.lu, s: n + 1 };
 }
@@ -211,13 +211,35 @@ function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
 
 // ------------------------------------------------------------------ LU
 
-function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
-  const w = wasmLU(A, n);
+// Whether every number of x is finite (Inf and NaN times 0 are NaN), in four sums at once: one sum, each step waiting for
+// the last, took twice as long, a tenth of a det's or inv's time at n = 20 to 50
+function allFinite(x: Float64Array): boolean {
+  const n = x.length, m = n & ~3;
+  let s = 0, t = 0, u = 0, v = 0, i = 0;
+  for (; i < m; i += 4) {
+    s += x[i] * 0;
+    t += x[i + 1] * 0;
+    u += x[i + 2] * 0;
+    v += x[i + 3] * 0;
+  }
+  for (; i < n; i++) s += x[i] * 0;
+  return s + t + u + v === 0;
+}
+
+// The factors of the n x n A. A row whose multiplier is 0 is skipped: subtracting 0 times a row of finite numbers changes
+// nothing. With `numpy` (numpy.linalg's own calls) and an Inf or NaN in A none is (`every`): 0 times either is NaN, and
+// LAPACK's elimination does that step too, so np.linalg.det([[1, nan], [0, 1]]) is nan. luSolve() does the same for such
+// an A, and for a B with an Inf or NaN. The other languages' modes call without it and keep their answers: over RDF,
+// what doesn't depend on a NaN stays a number
+function lu(A: Float64Array, n: number, numpy = false): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; every?: boolean } {
+  const every = numpy && !allFinite(A);
+  const w = every ? null : wasmLU(A, n);
   if (w) return w;
   const a = Float64Array.from(A);
   const piv = Array.from({ length: n }, (_, i) => i);
   let sign = 1, singular = false;
   for (let k = 0; k < n; k++) {
+    if ((k & 15) === 15) pollInterrupt();
     let p = k, big = Math.abs(a[k * n + k]);
     for (let i = k + 1; i < n; i++) {
       const v = Math.abs(a[i * n + k]);
@@ -238,29 +260,34 @@ function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign
     }
     for (let i = k + 1; i < n; i++) {
       const f = (a[i * n + k] /= d);
-      if (f === 0) continue;
+      if (f === 0 && !every) continue;
       for (let j = k + 1; j < n; j++) a[i * n + j] -= f * a[k * n + j];
     }
   }
-  return { lu: a, piv, sign, singular };
+  return { lu: a, piv, sign, singular, every };
 }
 
-function luSolve(L: { lu: Float64Array; piv: number[] }, n: number, B: Float64Array, m: number): Float64Array {
-  const w = wasmLuSolve(L, n, B, m);
+function luSolve(L: { lu: Float64Array; piv: number[]; every?: boolean }, n: number, B: Float64Array, m: number, numpy = false): Float64Array {
+  const every = L.every || (numpy && !allFinite(B));
+  const w = every ? null : wasmLuSolve(L, n, B, m);
   if (w) return w;
   const a = L.lu;
   const x = new Float64Array(n * m);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) x[i * m + j] = B[L.piv[i] * m + j];
-  for (let k = 0; k < n; k++) for (let i = k + 1; i < n; i++) {
-    const f = a[i * n + k];
-    if (f !== 0) for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
+  for (let k = 0; k < n; k++) {
+    if ((k & 15) === 15) pollInterrupt();
+    for (let i = k + 1; i < n; i++) {
+      const f = a[i * n + k];
+      if (f !== 0 || every) for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
+    }
   }
   for (let k = n - 1; k >= 0; k--) {
+    if ((k & 15) === 15) pollInterrupt();
     const d = a[k * n + k];
     for (let j = 0; j < m; j++) x[k * m + j] /= d;
     for (let i = 0; i < k; i++) {
       const f = a[i * n + k];
-      if (f !== 0) for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
+      if (f !== 0 || every) for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
     }
   }
   return x;
@@ -2777,9 +2804,9 @@ newBuiltinModule("_nplinalg", (m) => {
       return out(N.x, vec ? [n] : [n, bc]);
     }
     const [A] = mat(a), [B] = mat(b2);
-    const L = lu(A, n);
+    const L = lu(A, n, !!exact);
     if (exact ? luSingular(A, n, L, "solve") : L.singular) linalgError("Singular matrix");
-    const X = luSolve(L, n, B, bc);
+    const X = luSolve(L, n, B, bc, !!exact);
     return out(X, vec ? [n] : [n, bc]);
   });
   fn("upper_inverse", (a: NDArray) => {
@@ -3045,7 +3072,7 @@ newBuiltinModule("_nplinalg", (m) => {
       return out(N.x, [r0, r0]);
     }
     const [A, n] = mat(a);
-    const L = lu(A, n);
+    const L = lu(A, n, !!exact);
     if (exact ? luSingular(A, n, L, "inv") : L.singular) linalgError("Singular matrix");
     const I = new Float64Array(n * n);
     for (let i = 0; i < n; i++) I[i * n + i] = 1;

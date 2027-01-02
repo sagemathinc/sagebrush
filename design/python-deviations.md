@@ -815,11 +815,11 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 
 ## NumPy and SciPy: a matrix that is singular as stored
 
-| Input | NumPy 2.6.0, SciPy 1.18.1 | Sagebrush |
+| Input | NumPy 2.5.1, SciPy 1.18.1 | Sagebrush |
 |---|---|---|
 | `np.linalg.solve([[1, 1], [49, 49]], [1, 1])`, a system without a solution | `[-8.8e15, 8.8e15]` | `LinAlgError` |
 | `np.linalg.inv`, `np.linalg.matrix_power(A, -1)`, `scipy.linalg.solve` and `inv` of such an A | numbers near 1e16, from SciPy with a `LinAlgWarning`; for other matrices `LinAlgError` | `LinAlgError` |
-| `np.linalg.det`, `scipy.linalg.det`, `np.linalg.slogdet`, `np.linalg.cond(A, 1)` of such an A | a number near 1e-16, its logarithm, a number near 1e17 | `0.0`, `(0.0, -inf)`, `inf` |
+| `np.linalg.det`, `np.linalg.slogdet`, `np.linalg.cond(A, 1)` of that A | `-5.4e-15`, `(-1.0, -32.8)`, `9e17` | `0.0`, `(0.0, -inf)`, `inf` |
 
 Whether elimination meets a pivot of exactly 0 for a singular matrix depends on how it rounds: NumPy refuses some of them, by the machine's
 library, and answers others. Sagebrush asks in two steps (`src/runtime/exact_singular.ts` has the derivation):
@@ -835,6 +835,25 @@ library, and answers others. Sagebrush asks in two steps (`src/runtime/exact_sin
 A regular matrix keeps its answer to the last bit however ill-conditioned it is, without a new warning. There is no size above which the
 exact question is left out: it takes longer there, and can be interrupted. Neither step is taken for a matrix with an Inf or NaN.
 
+With an Inf or NaN in the matrix or the right-hand side, elimination here subtracts every row, also one whose multiplier is 0, so the Inf or
+NaN reaches everything computed from it. `det`, `slogdet`, `inv` and `solve` then give nan in some places where NumPy 2.5.1 gives a number:
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.linalg.solve([[nan, 1], [-3, 1]], [1, 2])` | `[nan, 1.25]` | `[nan, nan]` |
+| `np.linalg.det([[1, inf, 0], [1, 1, 0], [0, 5, 1]])` | `-inf` | `nan` |
+
+In the second row `-inf` is the better answer: expanding the determinant gives 1 - inf. Ours is nan because the elimination multiplies that
+inf by 0. NumPy also warns "invalid value encountered in det" (or "in slogdet") where the result is nan; Sagebrush gives no warning
+by default, and raises under `np.errstate(invalid="raise")` as NumPy does.
+
+A NaN is passed over in the search for a pivot. Where a column has only 0 and NaN left, the pivot is 0 and the matrix counts as singular:
+`det` gives `0.0` and `solve` raises `LinAlgError`. NumPy does the same for `[[0, 1], [nan, 1]]`, but not always: for one of 4000 random
+matrices with an Inf or NaN it gave nan where Sagebrush finds such a column.
+
+This is for `numpy.linalg`'s own functions. Sage mode's matrices over RDF go on skipping a row whose multiplier is 0. MATLAB mode's `\` and
+`inv`, and R mode's `solve` and `det`, refuse an Inf or NaN.
+
 A pivot of exactly 0 in the elimination in doubles is the exception: it counts as singular without a proof, as in NumPy. `solve` and `inv`
 raise `LinAlgError` then, and `det` gives `0.0`, also for a regular matrix that meets one. In Sagebrush that is
 `[[-3, -5, 4], [1, -4, 0], [-1.9999999999999998, -9, 4]]` with the determinant 1/281474976710656, in NumPy
@@ -843,4 +862,4 @@ raise `LinAlgError` then, and `det` gives `0.0`, also for a regular matrix that 
 `scipy.linalg.lu_factor` gives its factors as before, and `lu_solve` takes them as they are.
 
 Ruling: December 31, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
-`test/numpy-exact-singular.test.ts`.
+`test/numpy-exact-singular.test.ts`; the answers with an Inf or NaN by `test/numpy-linalg-nonfinite.test.ts`.

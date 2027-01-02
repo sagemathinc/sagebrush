@@ -1,0 +1,53 @@
+[[1, nan], [0, 1]]
+ det nan
+ slogdet [ 1., nan]
+ inv [[nan, nan], [nan, nan]]
+ solve [nan, nan]
+[[1, 0], [nan, 1]]
+ det nan
+ slogdet [ 1., nan]
+ inv [[nan, nan], [nan, nan]]
+ solve [nan, nan]
+[[1, inf], [0, 1]]
+ det nan
+ slogdet [ 1., nan]
+ inv [[nan, nan], [nan, nan]]
+ solve [nan, nan]
+[[2, nan, 1], [0, 1, 0], [0, 0, 1]]
+ det nan
+ slogdet [ 1., nan]
+ inv [[nan, nan, nan], [nan, nan, nan], [nan, nan, nan]]
+ solve [nan, nan, nan]
+[[3, 0, 0], [0, 2, inf], [0, 0, 1]]
+ det nan
+ slogdet [ 1., nan]
+ inv [[nan, nan, nan], [nan, nan, nan], [nan, nan, nan]]
+ solve [nan, nan, nan]
+[[nan]]
+ det nan
+ slogdet [ 1., nan]
+ inv [[nan]]
+ solve [nan]
+[[0, 0], [0, nan]]
+ det 0.
+ slogdet [  0., -inf]
+ inv LinAlgError: Singular matrix
+ solve LinAlgError: Singular matrix
+eye [nan, 1] [nan, nan]
+triangle [nan, 1] [nan, nan]
+eye [1, nan] [nan, nan]
+triangle [1, nan] [nan, nan]
+eye [inf, 1] [nan, nan]
+triangle [inf, 1] [ nan, -inf]
+eye [1, inf] [nan, inf]
+triangle [1, inf] [nan, inf]
+eye [[1, nan], [0, 1]] [[ 1., nan], [ 0., nan]]
+triangle [[1, nan], [0, 1]] [[ 0.5,  nan], [-0.5,  nan]]
+40 nan nan nan 40 1600
+40 nan 40
+40 inf nan nan 40 1600
+40 inf 40
+300 nan nan nan 300 90000
+300 nan 300
+300 inf nan nan 300 90000
+300 inf 300
