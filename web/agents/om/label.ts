@@ -22,7 +22,7 @@ export type OpenModel = {
   open?: boolean;
   hf?: string;
   licence?: string | null;
-  /** settings: temperature (unset: the model's own while it thinks, else 0), the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
+  /** settings: temperature (unset: the model's own while it thinks, else 0), the step cap (unset: none, but on this browser's GPU; 0: unlimited), tokens per step, its context (a model on
    *  this browser's GPU: unset is "auto", by the device) */
   temperature?: number;
   /** how much it thinks before it answers (core-backends.ts levelsOf; unset: the browser's last choice, high at first) */

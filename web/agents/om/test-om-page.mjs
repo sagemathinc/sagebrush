@@ -61,6 +61,12 @@ const stub = createServer((req, res) => {
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (/CUT/.test(last)) { res.write(chunk({ role: "assistant", content: "half of an" })); await sleep(300); return void res.destroy(); }
     if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
+    // (DEAR: a dollar a step, and it never ends by itself)
+    if (/DEAR/.test(last)) {
+      const k = j.messages.filter((m) => m.role === "tool").length; if (k) await sleep(150);
+      res.write(chunk({ role: "assistant", content: "", tool_calls: [{ index: 0, id: `d${seen.length}`, type: "function", function: { name: "read", arguments: JSON.stringify({ path: `browser:/dear${k}.txt` }) } }] }));
+      return void res.end(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }], usage: { prompt_tokens: 50, completion_tokens: 7, cost: 1 } })}\n\ndata: [DONE]\n\n`);
+    }
     // ("WRITE name": the model writes that file in the working folder it was told of, then answers)
     const w = /WRITE (\S+)$/.exec(last), dir = /Your working folder is (browser:\/Agents\/[^:]*?)\/?(?:[:.] )/.exec(body)?.[1];
     if (w && j.messages.at(-1).role !== "tool") {
@@ -209,6 +215,18 @@ try {
   await ev(`(document.querySelector('#stop').click(), true)`);
   await until(`document.querySelector('#stop').hidden`, 5000);
   ok("OM-stop", true, "Stop ends a running turn at once");
+
+  // ---- a line at each dollar of a turn, Stop beside the last one: still under the finger as more lines come
+  ok("OM-no-limit", /∞ steps/.test(await ev(`document.querySelector('#agent-opts .om-line').textContent`)), "a chat that chose no step limit has none, and its line says so");
+  const DEAR = `[...document.querySelectorAll('#log .turn')].at(-1)`;
+  await say("DEAR please", `/This turn has cost \\$2 so far/.test(${DEAR}?.innerText ?? "")`);
+  const dear = await ev(`({ stops: ${DEAR}.querySelectorAll('[data-stop-turn]').length, beside: ${DEAR}.querySelector('[data-stop-turn]')?.parentElement.innerText ?? "", last: [...${DEAR}.innerText.matchAll(/This turn has cost \\$\\d+ so far\\./g)].at(-1)[0] })`);
+  ok("OM-dollars", dear.stops === 1 && dear.beside.startsWith(dear.last), "a line at each full dollar, with one Stop, beside the last", dear);
+  // (pressed and let go 0.4 s apart)
+  const [sx, sy] = await ev(`(() => { const b = ${DEAR}.querySelector('[data-stop-turn]'); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: sx, y: sy, button: "left", clickCount: 1 }); await sleep(400);
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: sx, y: sy, button: "left", clickCount: 1 });
+  ok("OM-dollar-stop", await until(`document.querySelector('#stop').hidden`, 5000).catch(notYet) && !(await ev(`${DEAR}.querySelectorAll('[data-stop-turn]').length`)) && /This turn has cost \$\d+ so far\./.test(await logText()), "pressed, it ends the turn; the lines stay, without it", (await logText()).slice(-400));
 
   // ---- a key out of credit: said plainly
   await say("CREDIT check", `document.querySelector('#stop').hidden && /credit/i.test(document.getElementById('log').innerText.split('CREDIT check').at(-1))`);
