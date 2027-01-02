@@ -689,7 +689,11 @@ try {
   const isOf = (id) => seen(N, `localStorage.getItem("sb-hosts-owner") === "${id}"`, 15_000);
   who = "acct-1"; await N.go("&home"); await isOf("acct-1"); await typed();
   let go8; const held8 = new Promise((r) => { go8 = r; });
-  next.push({ all: true, who: "acct-2", held: held8 }); who = "acct-2";
+  // (the other tab has asked before this page loads. It's answered first, and this page only once that tab has the account)
+  let goP, askedP; const heldP = new Promise((r) => { goP = r; }), outP = new Promise((r) => { askedP = r; }), go9 = go8;
+  go8 = async () => { who = "acct-2"; goP(); ok(await isOf("acct-2"), "(another tab has taken the account, before this one is answered)", said); go9(); };
+  next.push({ tab: "P", who: "acct-2", held: heldP, asked: askedP }, { all: true, not: await P.page(), who: "acct-2", held: held8 });
+  await P.look(); await Promise.race([outP, sleep(5000)]);
   const late8 = await inN(`(() => { const ask = LockManager.prototype.request, on = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, "onmessage"), add = window.addEventListener;
     LockManager.prototype.request = function (n, ...a) { return n !== "sb-hosts-owner" ? ask.call(this, n, ...a) : (async () => { for (let i = 0; i < 100 && localStorage.getItem(n) !== "acct-2"; i++) await new Promise((r) => setTimeout(r, 50)); window.__first ??= localStorage.getItem(n); return ask.call(this, n, ...a); })(); };
     Object.defineProperty(BroadcastChannel.prototype, "onmessage", { ...on, set(f) { on.set.call(this, this.name === "sagebrush-hosts-forget" ? (e) => setTimeout(() => f.call(this, e), 8000) : f); } });
