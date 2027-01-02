@@ -6,7 +6,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, generatorChanges, jobText, report, verdict } from "./records.mjs";
+import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, generatorChanges, jobText, report, syncBase, verdict } from "./records.mjs";
+import { execFileSync } from "node:child_process";
 import { collect, parseAcceptance } from "./accepted.mjs";
 import { compareRecords } from "./arraybuffer-sites-check.mjs";
 
@@ -185,6 +186,46 @@ const E = (transport, status, family) => ({ transport, status, family });
     rmSync(t1, { recursive: true, force: true });
     rmSync(t2, { recursive: true, force: true });
   }
+}
+
+// syncBase (rlead's #6198, Dec 8 2026): a pull request into a track that merges new master history is compared with the
+// track merged with that master commit, so only its own changes show; anything else, or a conflict, is no sync base
+{
+  const d = mkdtempSync(join(tmpdir(), "records-sync-"));
+  const g = (...a) => execFileSync("git", ["-C", d, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (args) => g(...args);
+  const put = (f, t) => { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), t); };
+  g("init", "-q", "-b", "master"); g("config", "user.email", "t@example.invalid"); g("config", "user.name", "t");
+  put("lib/a.py", "a\n"); g("add", "-A"); g("commit", "-qm", "base");
+  const fork = g("rev-parse", "HEAD");
+  g("checkout", "-q", "-b", "track"); put("lib/t.py", "track\n"); g("add", "-A"); g("commit", "-qm", "track work");
+  g("checkout", "-q", "master"); put("lib/m.py", "master's new site\n"); g("add", "-A"); g("commit", "-qm", "master moves");
+  // (a pure sync: its base tree is its own tree, so nothing of master's needs a sign-off)
+  g("checkout", "-q", "-b", "sync", "track"); g("merge", "-q", "--no-ff", "--no-edit", "master");
+  const pure = syncBase(git, "master");
+  assert.equal(pure, g("rev-parse", "HEAD^{tree}"), "a pure master sync: the base is the sync's own tree"); n++;
+  assert.equal(syncBase(git, "no-such-ref"), null, "no master ref: no sync base (fail closed)"); n++;
+  // (a sync with a change of its own: the base differs from the head by exactly that change)
+  put("lib/own.py", "the PR's own\n"); g("add", "-A"); g("commit", "-q", "--amend", "--no-edit");
+  const own = syncBase(git, "master");
+  assert.deepEqual(g("diff", "--name-only", own, "HEAD").split("\n"), ["lib/own.py"], "a sync with its own change: only that change shows"); n++;
+  // (no new master history: a plain change on the track)
+  g("checkout", "-q", "track"); put("lib/t.py", "track 2\n"); g("commit", "-qam", "more track work");
+  assert.equal(syncBase(git, "master"), null, "a change bringing no master history: no sync base"); n++;
+  // (the merge of the track and master conflicts: no sync base)
+  g("checkout", "-q", "-b", "clash", fork); put("lib/m.py", "the track's own m\n"); g("add", "-A"); g("commit", "-qm", "track's m");
+  g("merge", "-q", "--no-ff", "--no-edit", "-X", "ours", "master");
+  assert.equal(syncBase(git, "master"), null, "the track and master conflict: no sync base"); n++;
+  // (...unless the sync's tree is exactly master's: a track landed on master, #6198's case: master's tree is the base)
+  g("checkout", "-q", "-B", "landed", "clash"); g("checkout", "-q", "master", "--", "."); g("rm", "-q", "--cached", "-r", "."); g("checkout", "-q", "master", "--", ".");
+  g("add", "-A"); g("commit", "-qm", "track content equal to master"); g("clean", "-qfd");
+  g("checkout", "-q", "-B", "landed-sync", "landed~1"); g("merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "master");
+  g("read-tree", "--reset", "-u", "master"); g("commit", "-q", "--amend", "--no-edit", "-a");
+  assert.equal(syncBase(git, "master"), g("rev-parse", "master^{tree}"), "a conflicting sync whose tree is master's: master's tree"); n++;
+  // (HEAD on master itself: never a sync)
+  g("checkout", "-q", "master");
+  assert.equal(syncBase(git, "master"), null, "master's own commit: no sync base"); n++;
+  rmSync(d, { recursive: true, force: true });
 }
 
 console.log(`records: ${n} checks passed`);
