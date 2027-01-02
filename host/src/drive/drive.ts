@@ -11,7 +11,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { absOf, FsError, realish, settleFolder, under } from "../files/place.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { FolderWatch } from "./folder-watch.ts";
@@ -22,7 +22,7 @@ import type { Half } from "./large.ts";
 import { ShortRoom, type Quiet, type Room, type RoomOptions } from "./short-room.ts";
 import { Speeds, type Speed, type SpeedKind, type SpeedsNow } from "./speed.ts";
 import type { Trimmed, TrimJob } from "./trim.ts";
-import { AWAY_MS, type Away, type AwayAnswer, type Full, type SaveCode, type Saved } from "./save.ts";
+import { AWAY_MS, type Apart, type Away, type AwayAnswer, type Full, type SaveCode, type Saved } from "./save.ts";
 import type { Looked } from "./look.ts";
 import type { Order, Refusal } from "./saver.ts";
 import { nothingIn, settings } from "./settings.ts";
@@ -113,6 +113,8 @@ export type DriveOptions = {
   key?: HostKey;
   /** its name, which the saved copy says, sealed */
   name?: string;
+  /** the folders in this one that were closed (closed.ts), by their real paths: their files go from its copy without a question */
+  apart?: (folder: string) => Apart[];
   home?: string;
   log: (s: string) => void;
   changed?: (s: Status) => void;
@@ -368,6 +370,11 @@ export class Drive {
     if (!k) throw new FsError("the folder isn't saved", "not_found");
     return { site: k.site, volume: k.volume, password: k.password, folder: k.folder, home: this.o.home ?? homedir(), generation: k.saved?.generation ?? 0, ...(k.saved?.at === undefined ? {} : { at: k.saved.at, ...(k.saved.snapshot ? { snapshot: k.saved.snapshot } : {}) }) };
   }
+  /** What the site may be asked by about this folder's copy, while nothing is saved or put back: null where there's none at that site. For this host alone */
+  atRest(site: string): { volume: string; grant: string } | null {
+    const k = this.kept;
+    return k?.on && !k.waits && k.grant && k.saved && k.site === site && !this.child && !this.putter ? { volume: k.volume, grant: k.grant } : null;
+  }
   off(): Status {
     this.asked++;
     this.endSave(); this.watch.close(); this.watching = false;
@@ -510,12 +517,13 @@ export class Drive {
     this.firstChange = 0; this.progress = undefined;
     const emptied = this.emptied, said = this.goes, goes = said > 0 && Math.abs(Date.now() - said) < this.t.goes, answer = k.answer;
     const asked = !!(k.away?.asks || k.away?.kept), heard = () => { if (this.goes === said) this.goes = 0; };
+    let apart: Apart[] = [], unsure = false; try { apart = (this.o.apart?.(k.folder) ?? []).map((d) => ({ ...d, path: relative(k.folder, d.path) })); } catch (e) { unsure = true; this.o.log?.(`[drive] which folders in it were closed can't be told now, so what's gone stays in the copy: ${(e as Error).message}`); }
     if (!goes) heard();
     this.tell();
     let mine: ChildProcess | null = null;
     // (whatever goes wrong here is said, and tried again: nothing waits for this)
     let r: { done: unknown } | { failed: Refusal };
-    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip, k.folder), state: this.state, emptied, ...(k.saved?.at === undefined ? {} : { last: k.saved.at }), goes, asked, away: this.t.away, ...(answer ? { answer } : {}), about: { name: (this.o.name ?? "").slice(0, 80).toWellFormed(), folder: k.folder, home: this.o.home ?? homedir() } }, volume: k.volume, rate: k.rate, ...(k.rate === RATE_DEFAULT ? { way: this.waits ? "wait" as const : "quiet" as const } : {}), ...(this.needs === undefined ? {} : { needs: this.needs }) }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } }, mixed: () => { if (this.child === mine && this.kept && !this.kept.mixed) { this.write({ ...this.kept, mixed: true }); this.tell(); } }, away: (a) => { if (this.child !== mine || !this.kept) return; heard(); if (JSON.stringify(a ?? undefined) === JSON.stringify(this.kept.away)) return; const { away: _a, ...rest } = this.kept; this.write({ ...rest, ...(a ? { away: a } : {}) }); this.tell(); } }); } catch (e) { r = wrong(e); }
+    try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip, k.folder), state: this.state, emptied, ...(k.saved?.at === undefined ? {} : { last: k.saved.at }), goes, asked, ...(apart.length ? { apart } : {}), ...(unsure ? { unsure } : {}), away: this.t.away, ...(answer ? { answer } : {}), about: { name: (this.o.name ?? "").slice(0, 80).toWellFormed(), folder: k.folder, home: this.o.home ?? homedir() } }, volume: k.volume, rate: k.rate, ...(k.rate === RATE_DEFAULT ? { way: this.waits ? "wait" as const : "quiet" as const } : {}), ...(this.needs === undefined ? {} : { needs: this.needs }) }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } }, mixed: () => { if (this.child === mine && this.kept && !this.kept.mixed) { this.write({ ...this.kept, mixed: true }); this.tell(); } }, away: (a) => { if (this.child !== mine || !this.kept) return; heard(); if (JSON.stringify(a ?? undefined) === JSON.stringify(this.kept.away)) return; const { away: _a, ...rest } = this.kept; this.write({ ...rest, ...(a ? { away: a } : {}) }); this.tell(); } }); } catch (e) { r = wrong(e); }
     // (it was ended for another: what it says is of no use)
     if (this.child !== mine || this.closed) return;
     this.child = null; this.progress = undefined; this.lastEnd = Date.now();

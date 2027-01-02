@@ -80,6 +80,13 @@ let A;
   const res = A.reply?.result;
   ok(res && res.protocol === 1 && res.host.id === T.keys.id && res.host.name === "test host" && res.client.kind === "cli" && res.device.fingerprint === fingerprint(keyOf(A.device)) && res.paired === "new", "the code over loopback: paired; hello answers the version, the host, the client's kind and its fingerprint", A.reply);
   ok(res?.deployment === "account", "…and how the host is deployed: its agents run as the person's own user", res?.deployment);
+  {
+    // (in a container: said in the first answer a browser gets there, before anybody let it in, and in each after)
+    const was = process.env.SB_HOST_CONTAINER, device = newDevice(), { code } = T.pairing(); process.env.SB_HOST_CONTAINER = "1"; let one, two;
+    try { one = await pairedClient({ ...at, device }, { kind: "browser", code }); two = await pairedClient({ ...at, device }, { kind: "browser" }); } finally { if (was === undefined) delete process.env.SB_HOST_CONTAINER; else process.env.SB_HOST_CONTAINER = was; }
+    ok(!("container" in res) && one.reply.result?.paired === "new" && one.reply.result.answered === false && one.reply.result.container === true && two.reply.result?.container === true && one.reply.result.deployment === "account", "a host in a container says so, from its first answer on; another says nothing of it", [one.reply, two.reply]);
+    for (const x of [one, two]) x.client.close(); T.sessions.remove(keyOf(device), keyOf(device));
+  }
   const echo = await A.client.call("chat.echo", { text: "hi" });
   ok(echo.result?.said === "hi" && echo.result.kind === "cli" && echo.result.id === keyOf(A.device), "calls run with the caller's kind and device key from the channel, not from params", echo);
   const again = await A.client.hello({ kind: "cli" });

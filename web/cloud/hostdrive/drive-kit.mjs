@@ -79,7 +79,7 @@ export async function workshop(root, o = {}) {
   /** One save in this process, its own list unless given one. (What's gone goes at once, unless `away` says how long it stays) */
   async function saveIn(v, folder, o = {}) {
     const n = counted(), state = o.state ?? join(root, `state${++states}`);
-    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied, goes: o.goes, asked: o.asked, answer: o.answer, away: o.away ?? 0, about: o.about, last: o.last, whole: o.whole }, { store: o.store ?? (await volumeStore(v, "rw", n)), core: o.core ?? core, step: o.step, progress: o.progress, ...(o.mayAdd ? { mayAdd: o.mayAdd } : {}), ...(o.told ? { away: o.told } : {}), ...(o.now ? { now: o.now } : {}) }).catch((e) => ({ error: e }));
+    const r = await save({ host: o.host ?? "hostA", folder, password: o.password ?? PASS, rules: { ...RULES, ...o.rules }, state, emptied: o.emptied, goes: o.goes, asked: o.asked, answer: o.answer, apart: o.apart, unsure: o.unsure, away: o.away ?? 0, about: o.about, last: o.last, whole: o.whole }, { store: o.store ?? (await volumeStore(v, "rw", n)), core: o.core ?? core, step: o.step, progress: o.progress, ...(o.mayAdd ? { mayAdd: o.mayAdd } : {}), ...(o.told ? { away: o.told } : {}), ...(o.now ? { now: o.now } : {}) }).catch((e) => ({ error: e }));
     return { ...r, sent: n.sent, got: n.got, state };
   }
   /** What the volume holds now, as a browser reads it: {path: text}, with modes and times. (`of`: another store than this one) */

@@ -79,7 +79,7 @@ try {
   await tick(ALONE); ok((await off("Close the folder")) === false && !(await sent("away.put")).length, "only once the person says that no other program keeps it the same elsewhere"); await picture("1-facts");
   await run({ state: "running", step: "save", done: 1, of: 4 }); await press("Close the folder");
   ok((await has("Saving it in Cloud… 25%")) && (await has("Keep this page open until it's done")) && J(await sent("away.put")) === J([{ path: "/home/a/work", id: "i1", leave: [], agreed: [] }]), "the yes names what was shown", await sent("away.put")); await picture("2-running");
-  for (const w of ["place", "synced", "unsaid", "fixed", "unreadable", "owner", "rights", "special", "name", "disk", "tied", "deep", "many", "list", "changing", "extras", "link", "network", "kind", "new-one"]) {
+  for (const w of ["place", "synced", "unsaid", "fixed", "unreadable", "owner", "rights", "special", "name", "disk", "tied", "tracked", "deep", "many", "list", "changing", "extras", "link", "network", "kind", "new-one"]) {
     await open({ stops: [{ why: w, n: 7, paths: ["a/<img src=x onerror=window.bad=1>", "b", "c", "d", "e", "f"] }] }); await has("It can't be closed:"); const s = await text();
     ok((await off("Close the folder")) === null && s.includes("<img src=x") && s.includes("and 2 more") && (w !== "new-one" ? !s.includes("Something in it can't") : s.includes("Something in it can't be closed:")) && !(await P.ev("window.bad ?? 0")), `${w}: it stops, by name, and a name is only text`, s);
     if (w === "tied") await picture("3-stops");

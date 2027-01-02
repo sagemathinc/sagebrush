@@ -109,7 +109,7 @@ export type ChainState = { state: "off" | "ok" | "other" | "silent" | "shut"; wh
 export class AccountChain {
   private f: ChainFile;
   /** the last answer to go by: when, and whose chain it was (`generation` none: that account has none) */
-  private last: { at: number; site: string; account: string; generation?: string; epoch?: number; /** the browsers on it now, by the names it has for them */ by?: Map<string, string> } | null = null;
+  private last: { at: number; site: string; account: string; generation?: string; epoch?: number; /** the browsers on it now, by the names it has for them */ by?: Map<string, string>; chain?: Chain } | null = null;
   /** no answer since; how often it was asked again */
   private silent: { since: number; why: string; n: number; fault?: Fault } | null = null;
   private off = false;
@@ -168,6 +168,10 @@ export class AccountChain {
     if (by && (by.epoch !== this.last.epoch || !one || !l.now.includes(one))) return false;
     return (one ? [one] : l.now).some((k) => { const pub = unb64u(k, 32); return !!pub && verifySig(pub, said, sig); });
   }
+  /** The account's chain, as it was read and checked here last; null: it can't be told now. (After `signed` it's the one that was asked for then) */
+  chain(): Chain | null { return this.f.shut || this.silent || this.off || !this.whole() ? null : this.last!.chain!; }
+  /** What is kept in a file is its end alone, and a browser may have brought a newer one (account-lists.ts): then the whole of it is asked for */
+  private whole() { const c = this.last?.chain; return !!c && c.hashes.at(-1) === this.known()?.head; }
   stop() { this.up = false; this.stopped = true; clearTimeout(this.timer); }
   state(): ChainState {
     if (this.f.shut) return { state: "shut", why: this.f.shut.why, since: this.f.shut.at, ...this.heard() };
@@ -192,7 +196,7 @@ export class AccountChain {
       this.began = this.now(); this.due = this.next = 0;
       if (this.news) { this.news = false; this.looked = this.began; }
       try {
-        const head = this.f.shut ? undefined : this.known()?.head;
+        const head = this.f.shut || !this.whole() ? undefined : this.known()?.head;
         await this.take(await this.o.ask(head).catch((): Answer => ({ silent: "the site can't be reached" })));
       } catch (e) { this.wait(`Sagebrush's own folder: ${(e as { code?: string })?.code ?? "it failed"}`); }
       finally { this.asking = null; this.later(this.silent && !this.off ? AGAIN_MS[Math.min(this.silent.n - 1, AGAIN_MS.length - 1)] : this.due ? Math.max(0, this.due - this.now()) : this.o.here?.() ? WITH_MS : EVERY_MS); }
@@ -260,7 +264,7 @@ export class AccountChain {
     if (!first) this.keepWhose(its);
     if (this.f.shut) this.open();
     if (this.silent) this.o.log("the site answers again which of your browsers were removed");
-    this.last = { at, site, account, generation: state.generation, epoch: state.epoch.n, by: new Map(all.filter((d) => d.removed === null).map((d) => [d.id, key(d)])) }; this.silent = null; this.noted(at);
+    this.last = { at, site, account, generation: state.generation, epoch: state.epoch.n, by: new Map(all.filter((d) => d.removed === null).map((d) => [d.id, key(d)])), chain: { base: state.base, hashes: state.hashes, adds: addsFrom(state.ops, state.base) } }; this.silent = null; this.noted(at);
   }
   private open() { const { shut: _, ...rest } = this.f; this.write(rest); this.o.log("your list of browsers is one to go by again: they're let in over the relay"); }
   /** Whose this token is, as this site first said. */
@@ -299,6 +303,23 @@ export class AccountChain {
     if (!l || !of || of.site !== l.site || of.account !== l.account) return null;
     return l.generation === undefined ? "chain-bad" : l.generation === of.generation ? null : "chain-anew";
   }
+  /** The account that a device here is of (sessions.ts Device.account), by its names: only the one whose chain was heard. */
+  named(account: string): AccountNamed | null {
+    const l = this.last, of = l?.generation === undefined ? null : { site: l.site, account: l.account, generation: l.generation };
+    return of && accountOf(of) === account ? of : null;
+  }
+  /** Whether the account's own list, asked for now, has this browser. null: no answer, or none that can be gone by. */
+  async has(of: AccountNamed, identity: string): Promise<boolean | null> {
+    // (an answer under way was asked for before: it may be from before a removal)
+    const wait = async (f: () => Promise<void>) => { let t: ReturnType<typeof setTimeout> | undefined; try { await Promise.race([f(), new Promise((r) => { t = setTimeout(r, this.o.waitMs ?? WAIT_MS); })]); } finally { clearTimeout(t); } };
+    if (this.asking) await wait(() => this.asking ?? Promise.resolve());
+    if (this.asking) return null;
+    const since = this.now(); await wait(() => this.ask());
+    const l = this.last;
+    if (this.asking || this.off || this.silent || this.f.shut || !l || l.at < since ) return null;
+    if (l.generation !== of.generation || l.site !== of.site || l.account !== of.account) return false;
+    return !!this.known()?.now.includes(identity);
+  }
   /** One came in by a code made at this computer: what was known of its account's chain is let go (unless the answers were
    *  for another account), and it's asked for anew. */
   pairedByCode(of: AccountNamed | undefined) {
@@ -318,5 +339,16 @@ export class AccountChain {
 async function replayed(site: string, account: string, entries: string[]) {
   const ctx = { aud: site, account }, bytes = entries.map((x) => new TextEncoder().encode(x)), first = parse(bytes[0], ctx) as { body: { op: string; generation: string; seq: number }; signed: Uint8Array };
   const anchor = first.body.op === "reset" ? { account, aud: site, generation: first.body.generation, seq: first.body.seq, hash: createHash("sha256").update(first.signed).digest("base64url") } : null;
-  return (await e2eCore().replayFrom(bytes, ctx, { anchor, pin: null })) as { generation: string; seq: number; head: string; devices: ReadonlyMap<string, { sign: Uint8Array; removed: number | null }>; recovery: { sign: Uint8Array } };
+  const state = (await e2eCore().replayFrom(bytes, ctx, { anchor, pin: null })) as { generation: string; base: number; seq: number; head: string; hashes: readonly string[]; devices: ReadonlyMap<string, { sign: Uint8Array; removed: number | null }>; recovery: { sign: Uint8Array } };
+  // (each was checked just now, with who signed it: one that was let in, and not removed by then)
+  return { ...state, ops: bytes.map((b) => (parse(b, ctx) as { body: Op }).body) };
+}
+type Op = { op: string; device?: { kind?: string } };
+/** The account's chain: the hash of each entry from number `base` on, and the first number after which every entry only lets one more browser in */
+export type Chain = { base: number; hashes: readonly string[]; adds: number };
+/** By a list of what's allowed, which is one: whatever else an entry does, or doesn't say, counts as a change of the keys */
+export function addsFrom(ops: readonly Op[], base: number): number {
+  let n = ops.length - 1;
+  while (n > 0 && ops[n].op === "add" && ops[n].device?.kind === "browser") n--;
+  return base + n;
 }

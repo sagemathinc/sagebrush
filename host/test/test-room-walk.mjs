@@ -34,6 +34,7 @@ const J = JSON.stringify;
   const when = Date.now() / 1000 + 500; utimesSync(b, when, when);
   ok(Math.abs(walk(r).of(r).changed - when * 1000) < 2, "the newest change of anything in it", walk(r).of(r).changed);
   const s = walk(r, { skip: [join(r, "a/deep")] }); ok(s.of(r).files === 2 && !s.of(join(r, "a/deep")), "a folder that's never entered isn't counted", s.paths);
+  { const o = join(home, "opening"), on = "0123456789abcdef", left = "fedcba9876543210"; put(join(o, `.sagebrush-opening-${on}/it/x`), K); put(join(o, `.sagebrush-opening-${left}/it/x`), K); const n = (c) => walk(o, c).of(o).files; ok(J([n({ coming: [on] }), n({}), n({ coming: [on, left] })]) === "[1,2,0]", "what a closed folder brings along on its way back isn't counted, and one of that name that isn't on its way is", n({ coming: [on] })); }
   ok(J(walk(r, { only: [join(r, "a/deep")], depth: 1, least: 1e9 }).paths) === J([join(r, "a/deep"), r]), "only the folders asked for, however deep or small, and the root");
   ok(walk([r, join(r, "a"), r]).lines.filter((l) => l.t === "folder" && l.path === join(r, "a")).length === 1, "a root in another, or twice: counted once"); }
 
@@ -50,6 +51,29 @@ const J = JSON.stringify;
 // ---- holes
 { const r = join(home, "holes"); mkdirSync(r); const fd = openSync(join(r, "big"), "w"); ftruncateSync(fd, 3 * 2 ** 30); closeSync(fd);
   const x = walk(r).of(r); ok(x.size === 3 * 2 ** 30 && x.frees === disk(r, join(r, "big")) && x.frees < 2 ** 20, "a file with holes: its size, and the little that it takes", x); }
+
+// ---- folders that the system asks the person about (a Mac): left alone, whatever leads there
+{ const r = join(home, "asks"), docs = join(r, "Documents"), lib = join(r, "Library"); put(join(docs, "in/f"), 64 * K); put(join(docs, "repo/.git/objects/x")); put(join(lib, "Mail/m"), 64 * K); put(join(lib, "Caches/c"), 32 * K); put(join(lib, "loose")); put(join(lib, "Caches2/c")); symlinkSync(join(r, "Documents2"), join(lib, "Caches/on")); symlinkSync(join(lib, "Caches/on/g"), join(r, "b")); put(join(r, "Documents2/g")); put(join(r, "a/one"));
+  symlinkSync(join(docs, "in/f"), join(r, "a/straight")); symlinkSync(docs, join(r, "way")); symlinkSync("../way/in", join(r, "a/round")); symlinkSync(join(lib, "Caches/c"), join(r, "a/cached")); symlinkSync(join(docs, "none"), join(r, "a/nowhere"));
+  put(join(r, "wt/f")); writeFileSync(join(r, "wt/.git"), `gitdir: ${docs}/repo/.git/worktrees/wt\n`);
+  for (const d of ["objects/info", "refs", "worktrees/t"]) mkdirSync(join(r, "main/.git", d), { recursive: true }); put(join(r, "main/.git/HEAD"), 1); writeFileSync(join(r, "main/.git/worktrees/t/gitdir"), `${r}/way/tree/.git\n`); writeFileSync(join(r, "main/.git/objects/info/alternates"), `${docs}/repo/.git/objects\n`);
+  if (process.platform === "linux") put(Buffer.from(join(lib, "x")).toString() + "y"), writeFileSync(Buffer.concat([Buffer.from(lib + "/caf"), Buffer.from([0xe9])]), "odd");
+  // (a store with a link in itself; and a link by a name in other letters, which a Mac's disk takes for the same)
+  for (const [n, l] of [["s1", "objects"], ["s2", "objects/info"], ["s3", "worktrees"]]) { const g = join(r, n, ".git"); for (const d of ["objects", "refs", "worktrees"]) if (d !== l) mkdirSync(join(g, d), { recursive: true }); put(join(g, "HEAD"), 1); symlinkSync(join(docs, "repo/.git", l), join(g, l)); }
+  mkdirSync(join(docs, "repo/.git/objects/info"), { recursive: true }); mkdirSync(join(docs, "repo/.git/worktrees/t"), { recursive: true }); writeFileSync(join(docs, "repo/.git/objects/info/alternates"), "/none\n"); symlinkSync(join(r, "DOCUMENTS/in/f"), join(r, "other-letters"));
+  // (in a process of its own, each call to the disk written down)
+  const s = join(home, "asks.mjs"), job = { roots: [r], skip: [], depth: 9, least: 0, again: [], leave: [{ at: docs }, { at: lib, but: ["Caches", "None"] }] };
+  writeFileSync(s, `import { mock } from "bun:test"; import * as fs from "node:fs"; const real = { ...fs }, all = { ...fs }, seen = [], lines = [];
+    for (const k of Object.keys(real)) if (typeof real[k] === "function" && k.endsWith("Sync") && !["readSync", "writeSync", "closeSync"].includes(k)) all[k] = (...a) => { seen.push([k, String(a[0])]); return real[k](...a); };
+    mock.module("node:fs", () => ({ ...all, default: all })); const { roomWalk } = await import(${J(FILE)}); roomWalk(${J(job)}, (l) => lines.push(l)); console.log(JSON.stringify({ seen, lines }));`);
+  const { seen, lines } = JSON.parse(await new Promise((done) => { const c = spawn(process.execPath, [s], { stdio: ["ignore", "pipe", "inherit"] }); let t = ""; c.stdout.on("data", (d) => { t += d; }); c.on("close", () => done(t)); }));
+  const caches = join(lib, "Caches"), lies = (p) => `${p}/`.toLowerCase().startsWith(docs.toLowerCase() + "/") || (p.startsWith(lib + "/") && p !== caches && !p.startsWith(caches + "/")), of = (p) => lines.find((l) => l.t === "folder" && l.path === p);
+  // (where each call ended: of a link itself, where the link lies; also as it's written)
+  const went = (k, p) => { const own = k === "lstatSync" || k === "readlinkSync"; try { return own ? join(realpathSync(dirname(p)), p.slice(dirname(p).length)) : realpathSync(p); } catch { return p; } }, near = seen.filter(([k, p]) => lies(went(k, p)) || lies(p));
+  ok(seen.length > 30 && seen.some(([, p]) => p === join(caches, "c")) && near.length === 0, "nothing is asked of them, nor of what's in them: not by a link, a worktree, a store's own link or a borrowed one that leads there", near);
+  ok(J(lines.filter((l) => l.t === "hidden").sort((a, b) => (a.path < b.path ? -1 : 1))) === J([{ t: "hidden", path: docs, left: true }, { t: "hidden", path: lib, left: true, but: ["Caches", "None"] }]), "each is told, and of which only some is looked at", lines.filter((l) => l.t === "hidden"));
+  ok(of(caches)?.files === 2 && of(lib).files === 2 && of(lib).skipped === 1 && of(r).skipped === 2 && !of(docs) && of(join(r, "Documents2")) && lines.at(-1).whole, "the others are counted, and those around say that a part isn't", [of(lib), of(r), lines.at(-1)]);
+  ok(lines.some((l) => l.t === "tree" && l.at === join(docs, "tree")) && lines.some((l) => l.t === "needs" && l.from === join(r, "wt") && l.to.startsWith(docs)) && lines.filter((l) => l.t === "into" && l.from.startsWith(join(r, "a") + "/")).length === 1 && lines.some((l) => l.t === "into" && l.from === join(r, "b") && l.to.startsWith(join(r, "Documents2"))), "a worktree there still needs its repository; a link into what's looked at is told", lines.filter((l) => ["tree", "needs", "into"].includes(l.t))); }
 
 // ---- what can be made again
 { const r = join(home, "again"), m = join(r, "app/node_modules"); put(join(m, "x/node_modules/y/f"), 32 * K); put(join(m, "g"), 4 * K); put(join(r, "app/src/a")); put(join(r, "lib/target/o"), 100 * K); put(join(r, "target.txt"));
@@ -106,6 +130,9 @@ if (process.platform === "linux") {
   const r = join(home, "bytes"); mkdirSync(join(r), { recursive: true });
   const b = (...x) => Buffer.concat(x.map((y) => Buffer.from(y))); mkdirSync(b(r, "/d", [0xff])); writeFileSync(b(r, "/d", [0xff], "/f", [0xfe]), Buffer.alloc(12 * K)); put(join(r, "real-\ufffd"), 5);
   const w = walk(r).of(r); ok(w.files === 2 && w.size === 12 * K + 5 && w.unread === 2, "names that aren't UTF-8 are counted, and said", w);
+  // (a link whose own name isn't: whom it needs is known as with any other, what it names and where that ends)
+  const o = join(home, "odd-link"), at = (n) => join(o, n); put(at("real/x/f")); mkdirSync(at("a")); symlinkSync(at("real"), at("hop")); symlinkSync(at("hop/x"), b(at("a/l"), [0xff]));
+  for (const leave of [undefined, [{ at: at("left") }]]) { const to = walk(o, { leave }).lines.filter((l) => l.t === "into" && l.from === at("a/l\ufffd")).map((l) => l.to).sort(); ok(J(to) === J([at("hop/x"), at("real/x")]), `a link whose name isn't UTF-8 needs what it names, and the folder at its real end${leave ? ", also where some folders are left alone" : ""}`, to); }
   if (statSync("/dev/shm").dev !== statSync("/dev").dev) { const d = walk("/dev", { depth: 1 }); ok(!!d.of("/dev") && !d.of("/dev/shm") && !d.of("/dev/pts"), "another disk below isn't entered", d.paths);
     const n = readdirSync("/dev").filter((x) => lstatSync(`/dev/${x}`).dev !== lstatSync("/dev").dev).length; ok(n >= 1 && d.of("/dev").other >= n && !("other" in w), "…and is said, with how many", [n, d.of("/dev")]); }
   // (one that is deeper: what lies in /sys/kernel, and nothing else of /sys)

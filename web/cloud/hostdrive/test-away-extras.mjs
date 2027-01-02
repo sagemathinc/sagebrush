@@ -7,7 +7,7 @@ import { chmodSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writ
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { check } from "../../../host/test/kit.mjs";
-import { cloudOnly, DOWNLOADED, extras, flagsIn, flagsOf, marks, network, networkIn, setMark, STAT, STATFS } from "../../../host/src/drive/away-extras.ts";
+import { cloudOnly, DOWNLOADED, extras, flagsIn, flagsOf, listLets, marks, network, networkIn, onlyOurs, ownersIn, setMark, STAT, STATFS } from "../../../host/src/drive/away-extras.ts";
 
 const { ok, done } = check("away-extras");
 const root = mkdtempSync(join(tmpdir(), "sbextras-"));
@@ -83,6 +83,7 @@ if (process.getuid?.() !== 0) { // ---- a folder that can't be listed
   is([["smbfs", 0], ["nfs", 0x10], ["webdav", 0], ["afpfs", 0], ["apfs", 0]].map(([k, f]) => networkIn(of(k, f), st)), [true, true, true, true, true], "drives on the network");
   is([networkIn(of("macfuse", 0x1000), st), networkIn(of("", 0x1000), st), networkIn(of("", 0), st)], [null, null, null], "a kind that isn't known, or none: not known");
   is([networkIn(of("apfs", 0x1000), { ...st, bsize: 512n }), networkIn(of("apfs", 0x1000), { ...st, blocks: 1n }), networkIn(of("apfs", 0x1000, "x"), st), networkIn(of("smbfs", 0, ""), st)], [null, null, null, null], "another disk's answer, or one laid out otherwise: not known");
+  is([of("apfs", 0x1000), of("hfs", 0x5000), of("apfs", 0x201000), of("exfat", 0x1000), of("msdos", 0x1000), of("smbfs", 0), of("macfuse", 0x1000)].map((b) => ownersIn(b, st)), [true, true, false, false, false, null, null], "whether rights count on a disk: not where owners are ignored or not kept, and on a network drive it isn't known");
 }
 if (process.platform !== "darwin") is(network(d), null, "elsewhere it isn't asked here");
 if (process.platform === "linux") is([await cloudOnly(d), await marks(d), setMark(join(d, "a.txt"), "61")], [[], [], false], "on Linux there are neither");
@@ -99,5 +100,17 @@ if (process.platform === "darwin") { // ---- its own answers
   run("/usr/bin/xattr", "-w", DOWNLOADED, v, b); is(await marks(d), [{ path: "sub/b.txt", value: hex }], "the mark that a command set");
   is([setMark(a, hex), spawnSync("/usr/bin/xattr", ["-p", DOWNLOADED, a], { encoding: "utf8" }).stdout.trim()], [true, v], "one set here, as a command reads it");
   run("/usr/bin/chflags", "uchg", a); try { is(setMark(a, hex + "61"), false, "a locked file takes none, and that's said"); is(await cloudOnly(d), [], "a lock is a known flag"); } finally { run("/usr/bin/chflags", "nouchg", a); }
+}
+{ // ---- who can enter a folder that was made for this account only
+  const line = (sign, ...l) => [`drwx------${sign} 2 501  20  64 Jan  1 10:00 /Users/x/new`, ...l, ""].join("\n"), A = " 0: group:everyone inherited allow list,search,readattr", D = " 0: group:everyone deny delete", at = mkdtempSync(join(tmpdir(), "sbown-"));
+  is([line("@"), line(""), line("+", D), line("+", A), line("@", A), line("+", D, A.replace("0:", "1:"))].map(listLets), [false, false, false, true, true, true], "a Mac's list: each entry that allows counts, also where the sign for it isn't shown");
+  is([line("+"), "", "ls: no", line("+", " 0: something else"), line("+").replace(/^d/, "l")].map(listLets), [null, null, null, null, null], "…and what isn't understood isn't known");
+  try {
+    chmodSync(at, 0o700); const mac = (own, said) => onlyOurs(at, "darwin", () => own, async () => said);
+    is([await mac(true, line("")), await mac(true, line("+", A)), await mac(false, line("")), await mac(null, line("")), await mac(true, null), await mac(true, line("+"))], [true, false, false, null, null, null], "a Mac: only this account where the mode, the disk and the list all say so");
+    is([await onlyOurs(at, "linux"), await onlyOurs(at, "win32"), await onlyOurs(join(at, "none"), "linux")], [true, null, null], "Linux: the mode says it; elsewhere, or where there's none, it isn't known");
+    chmodSync(at, 0o710); is([await onlyOurs(at, "linux"), await mac(true, line(""))], [false, false], "a mode that lets others in");
+    if (process.platform === "darwin") { chmodSync(at, 0o700); const before = await onlyOurs(at), to = join(at, "in"); spawnSync("/bin/chmod", ["+a", "everyone allow list,search,file_inherit,directory_inherit", at]); mkdirSync(to, { mode: 0o700 }); is([before, await onlyOurs(at), await onlyOurs(to)], [true, false, false], "a real Mac: a list, and one that a new folder got from the one above"); }
+  } finally { rmSync(at, { recursive: true, force: true }); }
 }
 done();

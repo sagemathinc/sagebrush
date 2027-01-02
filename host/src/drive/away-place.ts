@@ -7,6 +7,7 @@
 //   - Others' words in it (a folder's name, what an agent said) are quoted, short, on one line, and what doesn't show is shown.
 import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, constants, copyFileSync, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readdirSync, readSync, renameSync, rmSync, unlinkSync, utimesSync, writeSync } from "node:fs";
+import { chmod, readdir, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { sizeText } from "../../../web/workspace/size-text.ts";
 import { INVISIBLE_SRC } from "../checks/checks.ts";
@@ -43,10 +44,16 @@ export function atPlace(path: string, text: string | Buffer): "ours" | "nothing"
 export const besideText = (path: string, run: string) => join(dirname(path), `.sagebrush-closed-${run}`);
 /** What a stop left there of ours is gone: the whole text, or as much of it as was written. false: it's somebody else's */
 function swept(at: string, text: string): boolean {
-  let n: number; try { const s = lstatSync(at); if (!s.isFile()) return false; n = s.size; } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT"; }
-  const b = Buffer.from(text); if (n > b.length || atPlace(at, b.subarray(0, n)) !== "ours") return false;
-  unlinkSync(at); return true;
+  const is = halfOurs(at, text); if (is) unlinkSync(at);
+  return is !== false;
 }
+/** …null: nothing is there */
+function halfOurs(at: string, text: string): boolean | null {
+  let n: number; try { const s = lstatSync(at); if (!s.isFile()) return false; n = s.size; } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? null : false; }
+  const b = Buffer.from(text); return n <= b.length && atPlace(at, b.subarray(0, n)) === "ours";
+}
+/** Somebody's own lies where ours would be moved aside: ours can't give way then */
+export const inTheWay = (path: string, text: string, run: string): boolean => halfOurs(besideText(path, run), text) === false;
 /** Somebody's own, that was moved aside because it lay at the place: there again, and never over anything. false: it stays where it is */
 function backAgain(at: string, path: string): boolean {
   try { linkSync(at, path); unlinkSync(at); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code === "EEXIST") return false; }
@@ -90,6 +97,13 @@ export function ownGone(dir: string): void {
   const open = (d: string) => { chmodSync(d, 0o700); for (const n of readdirSync(d, { withFileTypes: true })) if (n.isDirectory()) open(join(d, n.name)); };
   try { open(dir); } catch {}
   rmSync(dir, { recursive: true, force: true });
+}
+
+/** …the same for one that may be large, without holding up the host */
+export async function ownGoes(dir: string): Promise<void> {
+  const open = async (d: string) => { await chmod(d, 0o700); for (const n of await readdir(d, { withFileTypes: true })) if (n.isDirectory()) await open(join(d, n.name)); };
+  try { await open(dir); } catch {}
+  await rm(dir, { recursive: true, force: true });
 }
 
 export const TAKEN = "Something lies there already.";

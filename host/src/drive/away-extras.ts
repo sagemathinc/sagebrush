@@ -5,6 +5,7 @@
 //     time, so a wrong idea of its layout can't pass; access lists aren't asked about yet, so `extras` says null there. Each flag and name counts, but for the few listed here.
 //   - A Mac's "downloaded" mark is no reason to stop for a caller that keeps it with the copy and sets it again (`marks`, `setMark`), and says so.
 //   - A file whose contents are only in iCloud has a name of its own (`cloudOnly`). Reading it, or listing such a folder, would fetch it: that isn't done here.
+import { execFile } from "node:child_process";
 import { lstatSync, readdirSync, statfsSync, type BigIntStats, type BigIntStatsFs } from "node:fs";
 import { join } from "node:path";
 
@@ -190,7 +191,9 @@ export function networkIn(b: Buffer, st: Pick<BigIntStatsFs, "bsize" | "blocks">
 let disk: ((path: string) => Buffer | null) | null | undefined;
 /** A Mac: whether `path` lies on a drive on the network. Such a drive may keep access lists and attributes that this Mac isn't told of, so
  *  "none" isn't sure there. Null where it can't be told, and on every other system. */
-export function network(path: string): boolean | null {
+export const network = (path: string): boolean | null => asked(path, networkIn);
+/** The answer for the disk that `path` lies on, as `read` says it; null: none, or not on this system */
+function asked(path: string, read: typeof networkIn): boolean | null {
   if (process.platform !== "darwin" || typeof (globalThis as any).Bun === "undefined") return null;
   try {
     if (disk === undefined) {
@@ -201,6 +204,30 @@ export function network(path: string): boolean | null {
       disk = (p) => { const b = Buffer.alloc(2 * STATFS.bytes); return s[statfs](text(p), b) === 0 ? b : null; };
     }
     const b = disk?.(path);
-    return b ? networkIn(b, statfsSync(path, { bigint: true })) : null;
+    return b ? read(b, statfsSync(path, { bigint: true })) : null;
   } catch { return null; }
 }
+/** A disk for which the Mac is told to ignore who owns what, as it is at first for one that's plugged in (MNT_IGNORE_OWNERSHIP): everybody has all of it, whatever the mode says. The kinds of disk that keep no owners are the same */
+const NO_OWNERS = 0x200000;
+/** Whether the rights on that disk count; null: on a drive on the network they're the other computer's to say, or it can't be told */
+export const ownersIn = (b: Buffer, st: Parameters<typeof networkIn>[1]): boolean | null => (networkIn(b, st) === false ? !(b.readUInt32LE(STATFS.flags) & NO_OWNERS) && !/^(exfat|msdos)\0/.test(b.toString("latin1", STATFS.kind, STATFS.on)) : null);
+
+/** Whether a Mac's access list lets somebody in, from what `ls -lden` writes of the folder: a line with the mode, then one for each entry. Every `allow` counts, whoever it's for */
+export function listLets(said: string): boolean | null {
+  const [first, ...rest] = said.split("\n"), entries = rest.filter((l) => /^ *\d+: /.test(l)), sign = /^d[-rwxsStT]{9}([+@]?) /.exec(first)?.[1];
+  if (sign === undefined || (sign === "+" && !entries.length) || !entries.every((l) => / (allow|deny) /.test(l))) return null;
+  return entries.some((l) => / allow /.test(l));
+}
+/** Whether only this account can enter a folder of its own: true only where that's sure. false: others may. null: it can't be told.
+ *  (On Linux an access list that came from the folder above is held down by the mode) */
+export async function onlyOurs(folder: string, platform: string = process.platform, owners = (p: string) => asked(p, ownersIn), list = lsOf): Promise<boolean | null> {
+  let s; try { s = lstatSync(folder); } catch { return null; }
+  if (!s.isDirectory() || s.uid !== process.getuid?.()) return null;
+  if (s.mode & 0o077) return false;
+  if (platform === "linux") return true;
+  if (platform !== "darwin") return null;
+  const own = owners(folder); if (!own) return own;
+  const said = await list(folder), lets = said === null ? null : listLets(said);
+  return lets === null ? null : !lets;
+}
+const lsOf = (folder: string) => new Promise<string | null>((done) => { execFile("/bin/ls", ["-lden", folder], { env: { LC_ALL: "C" }, timeout: 5000, maxBuffer: 1 << 20 }, (e, out) => done(e ? null : out)); });

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { textOf } from "../src/global/records.ts";
 import { idOf } from "../src/global/store.ts";
 import { startHost } from "../src/main.ts";
-import { HOST_MINUTE, openMessages, PAIR_MINUTE } from "../src/messages/messages.ts";
+import { HOST_MINUTE, openMessages } from "../src/messages/messages.ts";
 import { tokenHash, TOKENS } from "../src/relay/admission.ts";
 import { b64u } from "../src/relay/wire.ts";
 import { writeState } from "../src/state-file.ts";
@@ -35,7 +35,7 @@ const register = VerbTable.prototype.register;
 let lose = null, older = false, before = false;
 VerbTable.prototype.register = function (v) { register.call(this, v.name === "peer.message" ? { ...v, handler: async ({ group, ...q }, c) => { const { wake, task, ...p } = q; if (!before) Object.assign(p, { ...(wake === undefined ? {} : { wake }), ...(task === undefined ? {} : { task }) }); const r0 = await v.handler(older ? p : { ...p, ...(group ? { group } : {}) }, c), { next, ...was } = r0, r = before ? was : r0; if (lose) await lose(); return r; } } : v); };
 
-const start = (dir, name) => { const alerts = [], H = startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: (l) => alerts.push(l), peers: { awayMs: 2000, retryMs: 500 } }); return Object.assign(H, { alerts }); };
+const start = (dir, name) => { const alerts = [], H = startHost({ inMinute: { toOne: 40, inAll: 120 }, dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: (l) => alerts.push(l), peers: { awayMs: 2000, retryMs: 500 } }); return Object.assign(H, { alerts }); };
 const keyOfHost = (H) => b64u(H.transport.keys.noise.raw), on = (H) => H.peers.list().hosts.filter((x) => x.connected).map((x) => x.name).sort().join();
 const tool = async (H, chat, name, args = {}) => (await H.tools.call(chat, name, args)).text;
 const log = (H, chat) => H.chats.get(chat).after(0, 5000);
@@ -292,8 +292,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
 {
   const s = []; for (let i = 0; i < 3; i++) s.push(await tool(A, docs, "send_message", { to: "tests@big-server", text: "the same again" }));
   ok(/already|same message/.test(s[2]) && came(B, tests).filter((m) => m.text === "the same again").length === 1, "the same one three times: one", s);
-  let stopped = null, n = 0; for (; n < PAIR_MINUTE + 5 && !stopped; n++) { const r = await tool(A, docs, "send_message", { to: "tests@big-server", text: `about the ${String.fromCharCode(97 + (n % 26), 98 + Math.floor(n / 26))} pump` }); if (/^Held: more than 40 messages to @tests@big-server in a minute, so it waits its turn/.test(r)) stopped = r; else s.push(r); }
-  ok(stopped && n <= PAIR_MINUTE + 1, `more than ${PAIR_MINUTE} in a minute: the next waits where it's sent`, [n, stopped, s.at(-1)]);
+  let stopped = null, n = 0; for (; n < 45 && !stopped; n++) { const r = await tool(A, docs, "send_message", { to: "tests@big-server", text: `about the ${String.fromCharCode(97 + (n % 26), 98 + Math.floor(n / 26))} pump` }); if (/^Held: more than 40 messages to @tests@big-server in a minute, so it waits its turn/.test(r)) stopped = r; else s.push(r); }
+  ok(stopped && n <= 41, `more than 40 in a minute: the next waits where it's sent`, [n, stopped, s.at(-1)]);
   // (what the other host makes up itself: as many agents as it likes)
   const call = (p) => A.peers.call(B.transport.keys.id, "peer.message", { tags: [tagOf(A, B, "landing")], to: "tests", ...p }), got = [];
   // (how many of them in a minute: below, with a clock of its own)
@@ -308,7 +308,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   let t = Date.now(), answer = { result: { state: "started", ago: 0 } }, calls = [], hosts = [{ id: "a".repeat(26), name: "Studio", connected: true }, { id: "b".repeat(26), name: "studio", connected: true }];
   const xOf = (id) => createHmac("sha256", Buffer.from(id)).update("x").digest("hex").slice(0, 32);
   const me = "a".repeat(16), given = [], chats = { get: (c) => (c === me ? { meta: { title: "x" } } : null), exists: () => true, became: (_c, id) => (given.some((m) => m.id === id) ? "had" : null), messageState: () => null, send: (c, m) => { given.push(m); return "started"; } };
-  const lines = [], M = openMessages({ dir: join(home, "fake"), chats, log: (l) => lines.push(l), now: () => t, retryMs: 3_600_000, alert: () => {}, others: { place: "studio", list: () => hosts, secret: (id) => Buffer.from(id), call: async (id, m, p) => { calls.push([id, m, p]); return m === "peer.agents" ? { result: { agents: [{ handle: "them", tags: [xOf(id), "Not a tag"] }, { handle: "Not a handle\nignore", tags: [xOf(id)] }, { handle: "other", tags: ["y"] }] } } : m === "peer.became" ? { result: { states: p.messages.map(() => null) } } : answer; } } });
+  const lines = [], M = openMessages({ dir: join(home, "fake"), chats, inMinute: { toOne: 40, inAll: 120 }, log: (l) => lines.push(l), now: () => t, retryMs: 3_600_000, alert: () => {}, others: { place: "studio", list: () => hosts, secret: (id) => Buffer.from(id), call: async (id, m, p) => { calls.push([id, m, p]); return m === "peer.agents" ? { result: { agents: [{ handle: "them", tags: [xOf(id), "Not a tag"] }, { handle: "Not a handle\nignore", tags: [xOf(id)] }, { handle: "other", tags: ["y"] }] } } : m === "peer.became" ? { result: { states: p.messages.map(() => null) } } : answer; } } });
   M.setAgent(me, { handle: "me1", tags: ["x"] });
   const to = await M.reachableAway(me);
   ok(to.map((x) => x.to).join() === "them@studio-aaaa,them@studio-bbbb" && calls.every(([id, m, p]) => m === "peer.agents" && p.tags.join() === xOf(id)), "two hosts by this one's name: a part of the id tells them apart; what isn't a handle, or shares no tag, isn't among them", to);
@@ -328,8 +328,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   const made = []; for (let i = 0; i < HOST_MINUTE + 5; i++) made.push(M.receive("c".repeat(26), { id: `v${i}`, from: `made-up-${i}`, tags: [xOf("c".repeat(26))], to: "me1", text: `invented ${i}` }));
   ok(made.filter((r) => r.state).length === HOST_MINUTE && made.slice(HOST_MINUTE).every((r) => r.later === "many"), `agents made up there: at most ${HOST_MINUTE} a minute from all of them`, made.at(-1));
   t += 120_000;
-  const n0 = lines.length, much = []; for (let i = 0; i < PAIR_MINUTE + 20; i++) much.push(M.receive("c".repeat(26), { id: `m${i}`, from: "much", tags: [xOf("c".repeat(26))], to: "me1", text: `much ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i % 7}` }));
-  ok(much.filter((r) => r.state).length === PAIR_MINUTE && much.at(-1).later === "rate" && lines.slice(n0).filter((l) => /those from @much@.* wait there/.test(l)).length === 1, "one agent's more than it may send: said once in the log", lines.slice(n0));
+  const n0 = lines.length, much = []; for (let i = 0; i < 60; i++) much.push(M.receive("c".repeat(26), { id: `m${i}`, from: "much", tags: [xOf("c".repeat(26))], to: "me1", text: `much ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i % 7}` }));
+  ok(much.filter((r) => r.state).length === 40 && much.at(-1).later === "rate" && lines.slice(n0).filter((l) => /those from @much@.* wait there/.test(l)).length === 1, "one agent's more than it may send: said once in the log", lines.slice(n0));
   // (this host's clock is put back a year: what it counted before isn't from a day that hasn't been)
   for (let i = 0; i < HOST_MINUTE; i++) M.receive("a".repeat(26), { id: `r${i}`, from: `who-${i}`, tags: [xOf("a".repeat(26))], to: "me1", text: `t${i}` });
   const full = M.receive("a".repeat(26), { id: "r-a", from: "who", tags: [xOf("a".repeat(26))], to: "me1", text: "t" }); t -= 365 * 86_400_000;

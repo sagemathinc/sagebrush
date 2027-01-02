@@ -2,7 +2,8 @@
 // stopped by the drive (drive.ts aside), and the site is asked by away-site.ts. Here is only who does what, where it keeps what it needs
 // meanwhile, and what an error means: whether it may be otherwise in a while, or a reason for the folder to stay.
 import { type ChildProcess } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { KeyObject } from "node:crypto";
@@ -10,20 +11,33 @@ import type { AwayWhy } from "./away.ts";
 import type { Compared } from "./away-compare.ts";
 import type { AwayLook } from "./away-look.ts";
 import { halfGone, ownGone, putFile, TAKEN } from "./away-place.ts";
+import { copyKeys } from "./copy-keys.ts";
 import { awayHost, type AwayDeps, type AwayHost } from "./away-run.ts";
 import { awaySite, SiteError } from "./away-site.ts";
 import { RATE_DEFAULT, RESTORE_RATE, type Drive } from "./drive.ts";
 import type { Restored } from "./restore.ts";
+import { listOf } from "./save.ts";
 import type { Order, Refusal } from "./saver.ts";
 import { settings } from "./settings.ts";
+import { lineOf } from "./short-room.ts";
 import type { HostKey } from "./signed.ts";
 import { under } from "../files/place.ts";
 import type { SpeedKind } from "./speed.ts";
 
-/** The second copy's public keys, two at most (web/cloud/records/folder.ts). None: folders can't be put away yet, and nothing here is started */
-export const COPY_KEYS: KeyObject[] = [];
-
 const ID = /^[0-9a-f]{32}$/;
+/** What the copy of a stored folder has: a list as save.ts keeps it, by the folder's id. It may be missing */
+export const hasList = (dir: string, id: string) => join(dir, "drive", "away-lists", `${id}.sqlite`);
+function keepList(from: string, to: string) {
+  if (!existsSync(from)) return;
+  mkdirSync(dirname(to), { recursive: true, mode: 0o700 }); rmSync(to, { force: true });
+  const db = new Database(from); try { db.query("VACUUM INTO ?").run(`${to}.part`); } catch (e) { rmSync(`${to}.part`, { force: true }); throw e; } finally { db.close(); }
+  chmodSync(`${to}.part`, 0o600); renameSync(`${to}.part`, to);
+}
+/** At start: the lists that nothing asks for any more */
+export function sweepLists(dir: string, needed: (id: string) => boolean) {
+  let l: string[]; try { l = readdirSync(join(dir, "drive", "away-lists")); } catch { return; }
+  for (const n of l) { const id = /^([0-9a-f]{32})\.sqlite(\.part)?$/.exec(n); if (id && (id[2] || !needed(id[1]))) try { rmSync(join(dir, "drive", "away-lists", n)); } catch {} }
+}
 /** the one file of the first small save */
 export const FIRST = "sagebrush-first-save.txt";
 /** What a process answered in place of its work */
@@ -43,7 +57,7 @@ const later = (e: unknown): boolean => {
 };
 
 export type AwayWork = Pick<Drive, "aside" | "asideRules">;
-export function awayDeps(o: { drive: AwayWork; dir: string; host: string; key: HostKey; origin: string; keys: KeyObject[]; name: string; home: string; halted?: () => boolean; busy?: AwayDeps["busy"]; signed?: AwayDeps["signed"]; knows?: AwayDeps["knows"]; stands?: AwayDeps["stands"]; log?: (s: string) => void; every?: number }): AwayDeps {
+export function awayDeps(o: { drive: AwayWork; dir: string; host: string; key: HostKey; origin: string; keys: KeyObject[]; name: string; home: string; halted?: () => boolean; busy?: AwayDeps["busy"]; signed?: AwayDeps["signed"]; chain?: AwayDeps["chain"]; knows?: AwayDeps["knows"]; stands?: AwayDeps["stands"]; hostKey?: string; log?: (s: string) => void; every?: number }): AwayDeps {
   const all = join(o.dir, "drive", "away"), own = (id: string) => { if (!ID.test(id)) throw new Error("not a folder's id"); const d = join(all, id); mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
   let child: ChildProcess | null = null;
   try { mkdirSync(all, { recursive: true, mode: 0o700 }); } catch {}
@@ -64,7 +78,8 @@ export function awayDeps(o: { drive: AwayWork; dir: string; host: string; key: H
   const look = (folder: string, x: { signal?: AbortSignal; seen?: (files: number, bytes: number) => void } = {}) => run<AwayLook>({ awayLook: { folder, rules: o.drive.asideRules() } }, x);
   return {
     file: join(o.dir, "drive", "away.json"), look, halted: o.halted, busy: o.busy ?? (() => []), room: async (l) => ({ needs: l.bytes, free: null }),
-    host: o.host, origin: o.origin, keys: o.keys, signed: o.signed, knows: o.knows, stands: o.stands, log: o.log, every: o.every,
+    disk: (folder) => { try { const f = statfsSync(folder); return { free: f.bavail * f.bsize, line: lineOf(f.blocks * f.bsize) }; } catch { return null; } },
+    host: o.host, origin: o.origin, keys: o.keys, signed: o.signed, chain: o.chain, knows: o.knows, stands: o.stands, hostKey: o.hostKey, log: o.log, every: o.every,
     work: {
       // (a folder of its own, made and removed here: nothing is written into the person's)
       async first({ place: p, folder, value, signal, gently }) {
@@ -99,16 +114,27 @@ export function awayDeps(o: { drive: AwayWork; dir: string; host: string; key: H
           putFile(join(at, "it"), file, real, (beside) => writeFileSync(join(at, "beside"), beside, { flush: true }));
         } finally { try { ownGone(at); rmdirSync(own(p.folder)); } catch {} }
       },
-      async back({ place: p, to, version, goOn, signal, tell, gently }) {
+      async back({ place: p, to, at, version, goOn, leaves, signal, tell, gently }) {
         const { never, homes } = o.drive.asideRules();
-        const r = await run<Restored>({ restore: { folder: to, password: p.password, never, homes, generation: 0, whole: { version, goOn } }, ...line(p.volume, true) }, { signal, tell, gently, volume: p.volume, grant: p.grant, speed: "back" });
+        const r = await run<Restored>({ restore: { folder: to, password: p.password, never, homes, generation: 0, whole: { version, goOn, at, leaves } }, ...line(p.volume, true) }, { signal, tell, gently, volume: p.volume, grant: p.grant, speed: "back" });
+        return { trees: r.treesAt };
+      },
+      async known({ place: p, to, version, signal, gently }) {
+        const { never, homes } = o.drive.asideRules();
+        const r = await run<Restored>({ restore: { folder: to, password: p.password, never, homes, generation: 0, whole: { version, trees: true } }, ...line(p.volume, true) }, { signal, gently, volume: p.volume, grant: p.grant });
         const { made = [], without = [] } = r.trees ?? {}, named = (l: string[]) => l.slice(0, 3).map((x) => (x ? JSON.stringify(x) : "the folder itself")).join(", ") + (l.length > 3 ? "…" : "");
         const said = [...(made.length ? [`git had forgotten a worktree in it and knows it again (${named(made)})`] : []), ...(without.length ? [`git doesn't know a worktree in it any more (${named(without)}): its repository isn't where it was, or no longer has a commit or a staged file that was only in this one, or its branch is open elsewhere. Nothing was changed in that repository`] : [])];
         if (said.length) return { words: `All its files are back, but ${said.join("; and ")}.` };
       },
       gently: (on) => { if (on) gently(child); },
       // (this program's own list and pieces of that one folder's copy, by the id that it made itself; never the folder)
-      tidy(id) { if (ID.test(id)) try { rmSync(join(all, id), { recursive: true, force: true }); } catch {} },
+      tidy(id, keep) {
+        if (!ID.test(id)) return;
+        // (without it, what's gone with the folder is asked about where a folder around it is saved)
+        if (keep) try { keepList(listOf(join(all, id)), hasList(o.dir, id)); } catch (e) { o.log?.(`no list of what a stored folder has: ${(e as Error).message}`); }
+        else rmSync(hasList(o.dir, id), { force: true });
+        try { rmSync(join(all, id), { recursive: true, force: true }); } catch {}
+      },
     },
     site: awaySite({ origin: o.origin, host: o.host, key: o.key }),
     keeps: () => ({ saved: false, free: o.drive.asideRules().own === null }),
@@ -117,6 +143,7 @@ export function awayDeps(o: { drive: AwayWork; dir: string; host: string; key: H
 }
 /** null: this computer can't put folders away (no second copy's key is known here, or no site) */
 export const openAway = (o: Omit<Parameters<typeof awayDeps>[0], "origin" | "keys"> & { origin: string | null; keys?: KeyObject[] }): AwayHost | null => {
-  const keys = o.keys ?? COPY_KEYS;
+  // (none for this site: folders can't be put away yet, and nothing here is started)
+  const keys = o.keys ?? (o.origin ? copyKeys(o.origin) : []);
   return o.origin && keys.length ? awayHost(awayDeps({ ...o, origin: o.origin, keys })) : null;
 };

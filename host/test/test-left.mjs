@@ -131,7 +131,7 @@ if (linux) {
 // (…and where it doesn't tell about one process, as the next turn begins)
 if (linux) {
   const at = join(home, "untold"), src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"); for (const d of ["agents", "kernels"]) mkdirSync(join(at, d), { recursive: true });
-  writeFileSync(join(at, "agents/left.ts"), src("agents/left.ts"));
+  writeFileSync(join(at, "agents/left.ts"), src("agents/left.ts")); writeFileSync(join(at, "state-file.ts"), src("state-file.ts"));
   writeFileSync(join(at, "kernels/fs.mjs"), `import * as fs from "node:fs"; export const readFileSync = (f, ...a) => { if (f === "/proc/" + globalThis.untold + "/stat") throw Object.assign(new Error("not permitted"), { code: "EACCES" }); if (globalThis.full) throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
     const s = fs.readFileSync(f, ...a); if (f !== "/proc/" + globalThis.later + "/stat") return s; const at = s.lastIndexOf(")") + 2, l = s.slice(at).split(" "); l[19] = String(Number(l[19]) + 30); return s.slice(0, at) + l.join(" "); };`);
   writeFileSync(join(at, "kernels/started.ts"), src("kernels/started.ts").replace('from "node:fs"', 'from "./fs.mjs"'));

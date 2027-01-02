@@ -16,6 +16,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { accessSync, chmodSync, closeSync, constants, fchmodSync, fstatSync, fsync, fsyncSync, ftruncateSync, futimesSync, lstatSync, lutimesSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, symlinkSync, readSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { sizeText } from "../../../web/workspace/size-text.ts";
 import { partsOf, type Core } from "../../../web/workspace/cloud-core.ts";
 import { diskFailure, FsError, moveNoReplace, realish, settleFolder, under } from "../files/place.ts";
 import { openAbout } from "./about.ts";
@@ -50,7 +51,10 @@ export type RestoreJob = {
   older?: string;
   /** a folder that was put away, brought back (away.ts): the version it has to be, into a folder that's new or empty, or (`goOn`) one that
    *  this very bringing back had begun to fill */
-  whole?: { version: string; goOn?: boolean };
+  whole?: { version: string; goOn?: boolean;
+    /** where it goes once it's whole: `folder` lies beside that, and is made here, and no other. What may not be written is told by this place */ at?: string;
+    /** so many bytes stay free on the disk, whatever was free before */ leaves?: number;
+    /** nothing but its git worktrees: it's at its place, and their repositories have them again (away-tree.ts) */ trees?: boolean };
   /** these files of it alone, and the folders they're in (away-sample.ts) */
   only?: string[];
 };
@@ -67,7 +71,7 @@ function namesOf(dir: string): (n: string) => string {
     return (n) => { const x = accents ? n.normalize("NFD") : n; return caps ? x.toUpperCase().toLowerCase() : x; };
   } finally { for (const p of made) rmSync(p, { force: true }); }
 }
-export type Restored = { /** git worktrees in it: their repositories had forgotten them and have them again; or have nothing of them */ trees?: { made: string[]; without: string[] }; /** links that were made (a folder that was put away) */ links?: number; /** of all below: put beside a file that's empty now, and the first one's name */ beside?: number; besideAs?: string; files: number; bytes: number; /** there already, as saved */ had: number; /** left as they were: another file of the name is there, or it couldn't be written */ kept: number; names: string[]; /** of those, the ones of which there's no file at all under their name: nothing, or a folder or a link */ missing: number; /** left out: a home folder's settings, and the first of them */ settings: number; setting?: string; /** the copy may not have all the folders with nothing in them: a program that didn't save them, or no room */ bare?: true; /** its last save isn't over: files may be missing */ unfinished?: true; /** repositories the copy has without folders they need, which were made (`mended`); and those that aren't complete in it, left as they are, the first of them */ mended?: number; partial?: number; part?: string; /** when the copy was saved, ms */ saved: number };
+export type Restored = { /** it isn't at its place yet (`whole.at`): the worktrees whose repositories may have to be told once it is, and where those keep them */ treesAt?: { path: string; at: string }[]; /** git worktrees in it: their repositories had forgotten them and have them again; or have nothing of them */ trees?: { made: string[]; without: string[] }; /** links that were made (a folder that was put away) */ links?: number; /** of all below: put beside a file that's empty now, and the first one's name */ beside?: number; besideAs?: string; files: number; bytes: number; /** there already, as saved */ had: number; /** left as they were: another file of the name is there, or it couldn't be written */ kept: number; names: string[]; /** of those, the ones of which there's no file at all under their name: nothing, or a folder or a link */ missing: number; /** left out: a home folder's settings, and the first of them */ settings: number; setting?: string; /** the copy may not have all the folders with nothing in them: a program that didn't save them, or no room */ bare?: true; /** its last save isn't over: files may be missing */ unfinished?: true; /** repositories the copy has without folders they need, which were made (`mended`); and those that aren't complete in it, left as they are, the first of them */ mended?: number; partial?: number; part?: string; /** when the copy was saved, ms */ saved: number };
 export type RestoreOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number; large?: { path: string; size: number; done: number } }) => void; /** tests only: a file is large over so many bytes */ over?: number; /** tests only: the most files, in place of FILES_MAX */ max?: number; /** tests only: so many bytes of packs are kept, not CACHE_MAX */ cache?: number; /** tests only: before each thing done to the disk; it may throw, as the disk would */ disk?: (what: "look" | "read" | "folder" | "file" | "bytes" | "probe" | "name" | "sync" | "link" | "again", path: string, bytes?: Uint8Array) => void; /** tests only: how the disk takes names */ as?: (n: string) => string; /** tests only: what the disk says it has, each time it's asked */ free?: () => { bavail: number; bsize: number; files: number; ffree: number } };
 
 /** Whether a name in the copy may be one in a folder here. */
@@ -77,7 +81,7 @@ export const plainName = (n: unknown): n is string => typeof n === "string" && n
 const ROOM_EACH = 32 << 20;
 /** Free on the disk at the end, bytes: this many are left for the person, or a tenth of what was free at the start where that's less. */
 const LEAVES = 1 << 30;
-const noRoom = () => new SaveError("room", "there isn't enough room on the disk, up to 1 GB of which stays free");
+const noRoom = (leaves?: number) => new SaveError("room", leaves === undefined ? "there isn't enough room on the disk, up to 1 GB of which stays free" : `there isn't enough room on the disk: ${sizeText(leaves)} of it have to stay free`);
 /** Thrown on, if it's the disk that failed. */
 const ends = (e: unknown) => { const c = diskFailure(e); if (c === "ENOSPC" || c === "EDQUOT") throw noRoom(); if (c) throw Object.assign(new Error(c), { code: c }); };
 
@@ -93,7 +97,7 @@ const up = (rel: string) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/
 class Line extends Error { constructor(readonly why: unknown) { super("the saved copy"); } }
 /** Where a large file is until it's whole. (By its place alone: what's there of an older version of it is of use too) */
 const partName = (f: { path: string }) => `.sb-${createHash("sha256").update(f.path).digest("hex").slice(0, 12)}.restoring`;
-const PART = /^\.sb-[0-9a-f]{12}\.restoring$/;
+const PART = /^\.sb-[0-9a-f]{12}\.restoring$/, PROBE = /^\.sb-[0-9a-f]{12}\.probe$/;
 /** Which of these pieces aren't in the file as they should be: read a part at a time. */
 async function wrong(fd: number, l: { id: string; bytes: number }[], tell?: (done: number) => void): Promise<number[]> {
   const out: number[] = [], b = new Uint8Array(PIECE);
@@ -175,6 +179,20 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   const said = (f: File) => f.of ?? f.path;
   if (job.whole && head.snapshot !== job.whole.version) throw new SaveError("broken", "the saved copy isn't the version that was put away");
   if (job.whole && !snap.whole) throw new SaveError("broken", "that isn't the copy of a folder that was put away");
+  const aboutIt = async () => (job.whole && head.about !== undefined ? openAbout(job.password, { host: head.host, snapshot: head.snapshot }, head.about) : null);
+  /** Only at the place that it was saved from, as they look for it nowhere else */
+  const treesOf = async (root: string): Promise<Restored["trees"]> => {
+    const about = await aboutIt();
+    if (!about?.trees || realish(about.folder) !== root) return;
+    const trees = { made: [] as string[], without: [] as string[] };
+    for (const [i, { path }] of about.trees.of.entries()) {
+      // (the disk there may say no, or the copy may lack that small version: the folder is back all the same)
+      const is = await treeBack(root, about.trees, i, repo, fetch).catch((e) => { if (typeof (e as NodeJS.ErrnoException)?.syscall === "string" || (e as { status?: unknown })?.status === 404) return "without" as const; throw e; });
+      if (is !== "there") trees[is].push(path);
+    }
+    return trees.made.length || trees.without.length ? trees : undefined;
+  };
+  if (job.whole?.trees) return { files: 0, bytes: 0, had: 0, kept: 0, names: [], missing: 0, settings: 0, saved: snap.time_ms, trees: await treesOf(realpathSync(job.folder)) };
   const files: File[] = [], folders: string[] = [], others: string[] = [], dirs = [""], links: { path: string; to: string; mtime: number }[] = [];
   /** the rights and time of each folder, where the copy has them */
   const owns = new Map<string, { mode: number; mtime: number }>(), siblings: string[][] = [];
@@ -204,11 +222,16 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
     for (const d of owns.keys()) if (d && !ways.has(d)) owns.delete(d);
     ofBytes = keep.reduce((n, f) => n + f.size, 0);
   }
-  const own = (real: string) => settings(real, job.homes);
-  if (own(realish(job.folder))) throw new SaveError("gone", "that's among a home folder's settings");
-  try { mkdirSync(job.folder, { recursive: true }); } catch (e) { ends(e); throw e; }
-  const root = realpathSync(job.folder);
-  const refused = (real: string) => !under(real, root) || job.never.some((n) => under(real, n));
+  const seat = job.whole?.at === undefined ? null : realish(job.whole.at, true);
+  /** where that lies in the end */
+  const lastly = (real: string) => (seat !== null && under(real, root) ? join(seat, real.slice(root.length)) : real);
+  let root = realish(job.folder);
+  const own = (real: string) => settings(lastly(real), job.homes);
+  if (own(root)) throw new SaveError("gone", "that's among a home folder's settings");
+  if (job.never.some((n) => under(lastly(root), n))) throw new SaveError("gone", "that's Sagebrush's own folder");
+  try { mkdirSync(job.folder, { recursive: seat === null }); } catch (e) { ends(e); if (seat === null || (e as NodeJS.ErrnoException).code !== "EEXIST" || !lstatSync(job.folder).isDirectory()) throw e; }
+  root = realpathSync(job.folder);
+  const refused = (real: string) => !under(real, root) || job.never.some((n) => under(real, n) || under(lastly(real), n));
   if (refused(root)) throw new SaveError("gone", "that's Sagebrush's own folder");
   if (job.whole) {
     if (!job.whole.goOn && readdirSync(root).length) throw new SaveError("taken", "that folder isn't empty");
@@ -291,16 +314,19 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   let free: { bavail: number; bsize: number; files: number; ffree: number } | null = null;
   try { free = o.free?.() ?? statfsSync(root); } catch (e) { ends(e); }
   /** left for the person; looked at again while it runs, which can take hours, since others write too */
-  const spare = free ? Math.min(LEAVES, Math.floor((free.bavail * free.bsize) / 10)) : 0;
+  const leaves = job.whole?.leaves, spare = leaves ?? (free ? Math.min(LEAVES, Math.floor((free.bavail * free.bsize) / 10)) : 0);
+  /** what a file takes there: whole blocks. (One with two names in the copy comes back as two) */
+  const takesUp = (n: number) => (leaves === undefined || !free ? n : Math.ceil(n / free.bsize) * free.bsize);
   let sinceRoom = 0;
   /** (`n`: bytes that come next, of a large file or a whole one) */
   const roomFor = (n: number, whole = false) => {
     if (!whole && (sinceRoom += n) < ROOM_EACH) return;
     sinceRoom = 0;
     let f: { bavail: number; bsize: number } | null = null; try { f = o.free?.() ?? statfsSync(root); } catch (e) { ends(e); }
-    if (f && f.bavail * f.bsize < n + spare) throw noRoom();
+    if (f ? f.bavail * f.bsize < takesUp(n) + spare : leaves !== undefined) throw noRoom(leaves);
   };
-  if (free && (free.bavail * free.bsize < spare + fits.reduce((n, f) => n + f.size - brought(f), 0) || (free.files > 0 && free.ffree >= 0 && free.ffree < inodes))) throw noRoom();
+  if (!free && leaves !== undefined) throw noRoom(leaves);
+  if (free && (free.bavail * free.bsize < spare + fits.reduce((n, f) => n + takesUp(f.size) - brought(f), 0) + (leaves === undefined ? 0 : (inodes - fits.length) * free.bsize) || (free.files > 0 && free.ffree >= 0 && free.ffree < inodes))) throw noRoom(leaves);
 
   const looks = like.reduce((n, f) => n + f.size, 0);
   let doneFiles = files.length - todo.length - like.length, doneBytes = ofBytes - need - looks;
@@ -364,7 +390,9 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   const failed = (f: File, e: unknown) => { ends(e); leave(f); over(f); };
   /** …in its place, now that it's on the disk. (Not through a link that's in the folder's place by now, even one that leads to
    *  where the folder went; and with another folder there it isn't found.) */
-  const put = (p: (typeof parts)[number]) => { shut(p); if (realpathSync(p.dir) !== p.dir) throw new FsError("not a folder here"); moveNoReplace(p.tmp, join(p.dir, name(p.f)), (step) => o.disk?.(step.startsWith("probe:") ? "probe" : "name", p.f.path)); };
+  /** (a name that the next run knows for ours: a kill may leave it) */
+  const aside = (dir: string) => join(dir, `.sb-${randomBytes(6).toString("hex")}.restoring`);
+  const put = (p: (typeof parts)[number]) => { shut(p); if (realpathSync(p.dir) !== p.dir) throw new FsError("not a folder here"); moveNoReplace(p.tmp, join(p.dir, name(p.f)), (step) => o.disk?.(step.startsWith("probe:") ? "probe" : "name", p.f.path), undefined, aside(p.dir)); };
   /** It ends before the last: what's written is put in its place still, or taken away. (The disk says only once that it lost
    *  something of a file: one that it's asked about already isn't asked about again.) */
   const finish = () => { for (const p of parts.splice(0)) try { if (p.asked) throw 0; fsyncSync(p.fd); put(p); } catch { drop(p); } };
@@ -507,7 +535,17 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   for (const rel of ["", ...folders]) try {
     const d = join(root, rel);
     if (!way(rel) || own(d) || refused(realpathSync(d))) continue;
-    for (const n of readdirSync(d)) if (PART.test(n) && !later.has(`${rel}/${n}`) && !names.has(rel ? `${rel}/${n}` : n)) { const p = join(d, n), s = lstatSync(p); if (s.isFile() && s.nlink === 1 && (!process.getuid || s.uid === process.getuid())) rmSync(p, { force: true }); }
+    const all = readdirSync(d);
+    for (const n of all) if (PART.test(n) && !later.has(`${rel}/${n}`) && !names.has(rel ? `${rel}/${n}` : n)) {
+      const p = join(d, n), s = lstatSync(p);
+      if (!s.isFile() || (process.getuid && s.uid !== process.getuid())) continue;
+      // (killed while it tried whether the disk gives a file a second name: that one is ours too, and nothing else is)
+      const two = s.nlink === 2 ? all.find((x) => PROBE.test(x) && !names.has(rel ? `${rel}/${x}` : x) && ((t) => t?.ino === s.ino && t.dev === s.dev)(lstatSync(join(d, x), { throwIfNoEntry: false }))) : undefined;
+      if (two) rmSync(join(d, two), { force: true });
+      // (or between its name and the end of this one, where a rename may replace: the same file is there as the copy's, and stays)
+      const there = s.nlink === 2 && all.some((x) => names.has(rel ? `${rel}/${x}` : x) && ((t) => t?.ino === s.ino && t.dev === s.dev)(lstatSync(join(d, x), { throwIfNoEntry: false })));
+      if (s.nlink === 1 || two || there) rmSync(p, { force: true });
+    }
   } catch (e) { ends(e); }
   // (what a save that isn't over says of itself; its next step may have had anything)
   if (head.unfinished) out.unfinished = true; else if (head.empty !== 1) out.bare = true;
@@ -572,16 +610,9 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   const on = new Set([...known.values(), root].filter((d) => d !== null));
   try { for (let d = root, { dev } = statSync(root); dirname(d) !== d && statSync(dirname(d)).dev === dev; ) on.add((d = dirname(d))); } catch (e) { ends(e); }
   try { for (const d of on) settleFolder(d, (x) => o.disk?.("sync", x)); } catch (e) { ends(e); }
-  // ---- the repositories of its worktrees, once all of it is there: only at the place that it was saved from, as they look for it nowhere else
-  const about = job.whole && head.about !== undefined ? await openAbout(job.password, { host: head.host, snapshot: head.snapshot }, head.about) : null;
-  if (about?.trees && realish(about.folder) === root) {
-    const trees = { made: [] as string[], without: [] as string[] };
-    for (const [i, { path }] of about.trees.of.entries()) {
-      // (the disk there may say no, or the copy may lack that small version: the folder is back all the same)
-      const is = await treeBack(root, about.trees, i, repo, fetch).catch((e) => { if (typeof (e as NodeJS.ErrnoException)?.syscall === "string" || (e as { status?: unknown })?.status === 404) return "without" as const; throw e; });
-      if (is !== "there") trees[is].push(path);
-    }
-    if (trees.made.length || trees.without.length) out.trees = trees;
-  }
+  // ---- the repositories of its worktrees, once all of it is there
+  if (seat === null) { const trees = await treesOf(root); if (trees) out.trees = trees; }
+  // (not at its place yet: whoever moves it there asks for them then)
+  else { const a = await aboutIt(); if (a?.trees && realish(a.folder) === seat) out.treesAt = a.trees.of.map(({ path, at }) => ({ path, at })); }
   return out;
 }

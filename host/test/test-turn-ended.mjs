@@ -144,7 +144,8 @@ await part("goes on by itself, or waits", async () => {
   ok(planned && !lines(H, boss).length, "cut short, and it goes on in a moment: nothing is said", lines(H, boss));
   down(false); due(w); let l = await settled(H, boss, 1);
   ok(ends(H, w).length === 2 && l.length === 1 && /finished its turn without an answer to you/.test(l[0]), "…what's said is how the turn ended that went on with it", [ends(H, w), l]);
-  down(true); await send(H, boss, "worker", "do:step again"); await until(() => ends(H, w).length === 3); H.chats.interrupt(w); down(false); l = await settled(H, boss, 2);
+  // (its own turn with that is over: else it's cut short too, and hears nothing more for two minutes)
+  await idle(H, boss); down(true); await send(H, boss, "worker", "do:step again"); await until(() => ends(H, w).length === 3); H.chats.interrupt(w); down(false); l = await settled(H, boss, 2);
   ok(l.length === 2 && /the person stopped it/.test(l[1]), "…the person stops it as it waits to go on: that's said", l);
   // (nor by a turn's end: the plan is over with nothing more)
   writeFileSync(join(home, "out"), ""); await send(H, boss, "signer", "do:step,odd after"); l = await settled(H, boss, 3);

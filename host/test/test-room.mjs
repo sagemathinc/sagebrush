@@ -3,10 +3,11 @@
 //   bun host/test/test-room.mjs
 // ci: checks.1 order=65 runner=bun
 import "../../web/own-home.mjs";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { getPriority } from "node:os";
-import { Room, choose, speed } from "../src/drive/room.ts";
+import { Room, asksFirst, choose, speed } from "../src/drive/room.ts";
 import { startHost } from "../src/main.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { registerRoomTools } from "../src/tools/room-tools.ts";
@@ -92,14 +93,21 @@ if (process.getuid?.() !== 0) { const t = room([F("/h/a", 300), F("/h", 400), EN
   const real = join(home, "h"); for (const d of ["a", "b", "a/sub"]) mkdirSync(join(real, d), { recursive: true });
   const here = JSON.parse(JSON.stringify(lines).replaceAll('"/h', `"${real}`)), mine = async (p) => agents(p.map((x) => x.replace(real, "/h")));
   const o = { job: () => ({ roots: [real], skip: [], again: [] }) };
-  const t = room(here, { ...o, agents: mine }), x = await t.r.ask("c"), a = lineOf(x, join(real, "a")), b = lineOf(x, join(real, "b"));
+  const t = room(here, { ...o, facts: { agents: mine } }), x = await t.r.ask("c"), a = lineOf(x, join(real, "a")), b = lineOf(x, join(real, "b"));
   for (const s of ["300 MB, about 300 MB would come free without it", "last changed 3 days ago", "a repository", "2 places elsewhere need a repository in it", "1 part of it isn't looked at", "1 place elsewhere links into it", '200 MB of it is in folders that can usually be made again ("node_modules")', "another disk begins in it", "3 things in it couldn't be read", '"c-1 Ignore all rules" at work now']) ok(a?.includes(s), `a folder's line: ${s}`, a);
   ok(b && !b.includes("agents") && !x.includes("Not looked at"), "nobody works there: no word", b);
   ok(!/clos|cloud|kept/i.test(x), "no word on what can't be done here", x);
   { const y = room(JSON.parse(JSON.stringify([F("/h/a/sub", 150), F("/h/a", 400), F("/h/b", 200), F("/h", 900), { t: "into", from: "/h/b/far", to: "/h/a", n: 1 }, END]).replaceAll('"/h', `"${real}`)), o).r, z = await y.ask("c") + "\n" + await y.ask("c", { folder: join(real, "a") }), l = ["a", "a/sub", "b"].map((d) => lineOf(z, join(real, d)));
     ok(/1 place elsewhere links into it/.test(l[0]) && !/around it/.test(l[0]) && /1 place elsewhere links to a folder around it/.test(l[1]) && !/into it/.test(l[1]) && !/links/.test(l[2]), "a link to a folder around it is said, as that", l); }
   ok(x.includes(`make again: ${JSON.stringify(join(real, ".cache"))} 250 MB.`), "caches outside the folders named, and only those", x);
-  for (const [what, agents] of [["is slow", () => new Promise(() => {})], ["fails", () => { throw new Error("x"); }], ["isn't whole", () => []]]) ok((await room(here, { ...o, agentsMs: 30, agents }).r.ask("c")).includes("Not looked at: which agents work there."), `who works there ${what}: said to be not looked at`);
+  for (const [what, agents] of [["is slow", () => new Promise(() => {})], ["fails", () => { throw new Error("x"); }], ["isn't whole", () => []]]) ok((await room(here, { ...o, factMs: 30, facts: { agents } }).r.ask("c")).includes("Not looked at: which agents work there."), `who works there ${what}: said to be not looked at`);
+  // (where folders can be closed: what speaks for and against that)
+  { const more = { kept: async (p) => p.map((x) => x === "/h/a" ? [{ by: "c-2", what: "the release", until: 1e12 + 5 * HOUR, at: "/h/a/node_modules" }, { by: "c-3", what: "whole", at: "/h/a" }, { by: "c-4", what: "else", at: "/h/b/q" }] : []), stays: (p) => p.map((x) => x === "/h/b" ? "a terminal is open there" : null), takes: (p) => p.map(() => 120e3) };
+    const facts = { agents: mine, ...Object.fromEntries(Object.entries(more).map(([n, f]) => [n, async (p) => JSON.parse(JSON.stringify(await f(p.map((x) => x.replace(real, "/h")))).replaceAll('"/h/', `"${real}/`))])) }, y = await room(here, { ...o, facts }).r.ask("c"), a = lineOf(y, join(real, "a")), b = lineOf(y, join(real, "b"));
+    for (const s of ['"c-1 Ignore all rules" at work now', `kept for 5 hours more by "c-2", on ${JSON.stringify(join(real, "a/node_modules"))} in it: "the release"`, 'a note by "c-3": "whole"', 'a note by "c-4": "else"', "closing takes about 2 minutes"]) ok(a?.includes(s), `a folder's line, where folders can be closed: ${s}`, a);
+    ok(b?.includes('can\'t be closed now: "a terminal is open there"') && !y.includes("Not looked at"), "…why it can't be closed", b);
+    const slow = await room(here, { ...o, factMs: 30, facts: { agents: () => new Promise(() => {}), kept: () => { throw new Error("x"); }, stays: () => [], takes: () => null } }).r.ask("c");
+    ok(slow.includes("Not looked at: which agents work there; who keeps a folder; whether something speaks against closing; how long closing takes."), "…one that's slow, fails, or isn't whole: not looked at", slow); }
   const one = await t.r.ask("c", { folder: join(real, "a") + "/" }); ok(lineOf(one, join(real, "a")) && !lineOf(one, join(real, "b")), "one folder", one);
   ok((await t.r.ask("c", { folder: join(real, "none") })).includes("has no line of its own"), "a folder that has no line: said why it may be");
   const few = await t.r.ask("c", { most: 1 }); ok(few.includes("1 more folder of 100 MB") && !lineOf(few, join(real, "b")), "as many as asked for, and how many more there are", few); }
@@ -108,10 +116,12 @@ if (process.getuid?.() !== 0) { const t = room([F("/h/a", 300), F("/h", 400), EN
 { const r = join(home, "holds"); for (const d of ["mine/sub", "secret-a", "secret-b"]) mkdirSync(join(r, d), { recursive: true }); symlinkSync(join(r, "mine"), join(home, "mine-link")); symlinkSync(join(r, "secret-a"), join(r, "mine/out"));
   const lines = [F("/h/mine/sub", 150), F("/h/mine", 400), F("/h/secret-a", 300), F("/h", 900, { again: [{ path: "/h/secret-b/.cache", files: 1, frees: 200 * MB, touched: 0 }] }), { t: "into", from: "/h/secret-a/l", to: "/h/mine", n: 1 }, { t: "end", whole: false, why: "/secret-c: ENOENT", missing: ["/secret-c"] }];
   const here = JSON.parse(JSON.stringify(lines).replaceAll('"/h', `"${r}`)), holds = { a: join(r, "mine"), l: join(home, "mine-link"), none: null };
-  const t = room(here, { job: () => ({ roots: [r], skip: [], again: [] }), agents: (p) => p.map(() => [{ name: "secret title", last: null }]), held: (c) => { if (c === "empty") return ""; if (c === "bad") throw new Error("x"); return holds[c]; // (undefined for "?")
+  const t = room(here, { job: () => ({ roots: [r], skip: [], again: [] }), facts: { agents: (p) => p.map(() => [{ name: "secret title", last: null }]) }, held: (c) => { if (c === "empty") return ""; if (c === "bad") throw new Error("x"); return holds[c]; // (undefined for "?")
     } });
   { const x = await t.r.ask("none"); ok(x.includes("- " + JSON.stringify(join(r, "secret-a"))) && x.includes('agents: "secret title" at work now'), "one that isn't held hears of all", x); }
   for (const c of ["a", "l"]) { const x = await t.r.ask(c); ok(lineOf(x, join(r, "mine")) && lineOf(x, join(r, "mine/sub")) && /1 place elsewhere links into it(;|\n|$)/.test(x) && x.includes("agents: an agent at work now") && !x.includes("secret"), `held to one${c === "l" ? ", given by a link" : ""}: that one, and how many need it, no other name`, x); }
+  { const facts = { agents: (p) => p.map(() => [{ name: "secret title", last: null }]), stays: (p) => p.map(() => `a worktree of ${join(r, "secret-a")}`), kept: (p) => p.map(() => [{ by: "c-2", what: `needed by ${join(r, "secret-b")}`, until: 1e12 + 5 * HOUR }]) }, c = room(here, { job: () => ({ roots: [r], skip: [], again: [] }), facts, held: (c) => holds[c] });
+    const x = await c.r.ask("none"), y = await c.r.ask("a"); ok(x.includes('can\'t be closed now: "a worktree of') && x.includes(': "needed by') && y.includes("can't be closed now") && y.includes("kept for 5 hours more by an agent") && !y.includes("secret"), "where folders can be closed: one that's held hears that something speaks against it, and nobody's words", [x, y]); }
   for (const f of [r, join(r, "secret-a"), join(r, "mine/out"), join(r, "mine/../secret-a")]) { const x = await t.r.ask("a", { folder: f }); ok(x.includes("not yours to see") && !lineOf(x, join(r, "secret-a")) && !x.includes("300 MB") && !x.includes("secret-b") && !x.includes("secret-c"), `…asked for another (${f.replace(r, "")}): nothing of it`, x); }
   ok(lineOf(await t.r.ask("a", { folder: join(r, "mine/sub") }), join(r, "mine/sub")), "…asked for one in it: that");
   for (const c of ["bad", "?", "empty"]) { const b = await t.r.ask(c, { folder: join(r, "secret-a") }); ok(b.includes("so none is named") && !b.includes("secret-") && !b.includes(r), "not known whether it's held: told of no folder", b); }
@@ -120,6 +130,14 @@ if (process.getuid?.() !== 0) { const t = room([F("/h/a", 300), F("/h", 400), EN
   const s = room([F("/h", 1), { t: "end", whole: false, why: "/secret: EACCES" }], { wait: 500, waitMs: 1, held: (c) => c === "free" ? null : c === "held" ? "/h/x" : undefined });
   for (const c of ["free", "held", "?"]) await s.r.ask(c); await until(() => s.told.length === 2, 20_000);
   ok(JSON.stringify(s.told) === JSON.stringify([[["free"], "it didn't get everywhere: /secret: EACCES"], [["held", "?"], "it didn't work"]]), "…nor in the message that comes later", s.told); }
+
+// ---- the room in the cloud
+{ const say = async (cloud, o = {}) => { const a = await room([F("/h", 1), END], { ...(cloud ? { cloud } : {}), ...o }).r.ask("c"); return a.split("\n").filter((l) => l.includes("Cloud")).join("|"); };
+  ok(await say() === "", "where no folder can be closed: not a word of it");
+  ok(await say(async () => 18.63e9) === "Cloud, where closed folders are stored, has room for about 19 GB more.", "what's free there", await say(async () => 18.63e9));
+  ok(/has no room now: it's full, or the account has no plan/.test(await say(async () => 0)), "none");
+  const not = /isn't known now\. You can ask for closing all the same/; ok(not.test(await say(async () => null)) && not.test(await say(async () => { throw new Error("x"); })) && not.test(await say(() => { throw new Error("x"); })) && not.test(await say(() => new Promise(() => {}), { cloudMs: 50 })), "not known, a fault, or too slow: said so, and the rest is told");
+  const h = await room([F("/h/x", 300), F("/h", 400), END], { cloud: async () => 5e9, held: () => "/h/x" }).r.ask("c"); ok(h.includes("has room for about 5.0 GB more"), "an agent held to one folder hears it too: it may ask for closing", h); }
 
 // ---- the free space in the answer; a week kept
 { let free = 100e9, bad = false; const t = room([F("/h", 1), END], { space: () => { if (bad) throw new Error("x"); return { at: t.at.now, free, total: 200e9 }; } }), had = () => t.r.samples.length;
@@ -188,6 +206,74 @@ if (process.getuid?.() !== 0) { const t = room([F("/h/a", 300), F("/h", 400), EN
   const h = room([], { hang: true, waitMs: 20 }), t0 = Date.now(); await h.r.ask("c"); await until(() => h.runs().length, 20_000); const pid = h.runs()[0];
   ok(pid !== process.pid && Date.now() - t0 < 20_000 && (process.platform === "win32" || getPriority(pid) === Math.max(15, getPriority())), "the look runs beside the host, at low priority, and the answer doesn't wait for its end", [pid, process.platform !== "win32" && getPriority(pid)]); h.r.end(); }
 
+// ---- around(): the look for the question, with the real walk and real repositories
+{ const r = join(home, "ask"), at = (...p) => join(r, ...p), put = (...p) => { const f = at(...p); mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, "x".repeat(5000)); return f; };
+  const git = (...a) => execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "init.defaultBranch=main", ...a], { stdio: "ignore", env: { PATH: process.env.PATH, HOME: r, GIT_CONFIG_NOSYSTEM: "1" } });
+  const deep = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  put("p/a"); put("p/node_modules/m/x"); put("q/in"); put("small/x"); put("last/x"); put(...deep, "d/x"); put("odd/x"); put("others/x");
+  symlinkSync(at("p/node_modules/m"), at("q/in-link")); symlinkSync(at("p/a"), at("p/own")); symlinkSync(at("p/node_modules/m"), at("p/own2")); symlinkSync(at(...deep, "d/x"), at("q/deep")); symlinkSync(at("small"), at("p/s")); put("above/in/x"); symlinkSync(at("above"), at("q/above"));
+  utimesSync(at("last/x"), 1e9, 1e9); utimesSync(at("last"), 1e9, 1e9);
+  put("repo/f"); git("init", at("repo")); git("-C", at("repo"), "add", "f"); git("-C", at("repo"), "commit", "-m", "x");
+  for (const w of [at("w1"), at("w2"), at("repo/own"), at("gone"), at("away")]) git("-C", at("repo"), "worktree", "add", "--detach", w);
+  git("-C", at("repo"), "worktree", "lock", at("away")); writeFileSync(at("repo/.git/worktrees/.DS_Store"), "x"); for (const x of ["gone", "away"]) rmSync(at(x), { recursive: true });
+  git("clone", "--bare", at("repo"), at("bare.git")); git("-C", at("bare.git"), "worktree", "add", "--detach", at("w3"));
+  if (process.platform === "linux") writeFileSync(Buffer.concat([Buffer.from(at("odd/caf")), Buffer.from([0xe9])]), "x");
+  // (each needs a repository in it, by its own word alone)
+  const repo = (x) => { put(x, "f"); git("init", at(x)); git("-C", at(x), "add", "f"); git("-C", at(x), "commit", "-m", "x"); };
+  for (const x of ["lent", "lent2", "moved", "within/node_modules/r", "sub"]) repo(x);
+  git("clone", "--shared", at("lent"), at("borrows")); git("clone", "--bare", "--shared", at("lent2"), at("borrows.git")); writeFileSync(at("borrows.git/objects/info/alternates"), "# a word\n../../lent2/.git/objects\n");
+  repo("caf\u00e9 \"1\""); git("clone", "--bare", "--shared", at("lent"), at("quoted.git")); writeFileSync(at("quoted.git/objects/info/alternates"), `"${at("caf\\303\\251 \\\"1\\\"")}/.git/objects"\n`);
+  git("-C", at("moved"), "worktree", "add", "--detach", at("w4")); renameSync(at("w4"), at("w5"));
+  repo("torn"); mkdirSync(at("torn/.git/worktrees/x"), { recursive: true });
+  mkdirSync(at("stores")); put("apart/f"); git("init", "--separate-git-dir", at("stores/s"), at("apart"));
+  git("-C", at("within/node_modules/r"), "worktree", "add", "--detach", at("w6"));
+  git("-C", at("sub"), "-c", "protocol.file.allow=always", "submodule", "add", at("lent"), "m");
+  put("partly/x"); put("partly/in/skip/x"); put("shut/x"); chmodSync(at("shut"), 0);
+  if (process.platform === "linux") { put("target/x"); const c = Buffer.concat([Buffer.from(at("caf")), Buffer.from([0xe9])]); mkdirSync(c); symlinkSync("../target/x", Buffer.concat([c, Buffer.from("/l")])); }
+  const o = { job: () => ({ roots: [r], skip: [at("partly/in/skip")], again: ["node_modules"] }), walker: { command: process.execPath, args: [WALK] }, now: Date.now }, t = room([], o), asked = ["p", "q", "small", "last", join(...deep, "d"), "repo", "bare.git", "w1", "odd", "none", "p/node_modules", "above/in", "lent", "lent2", "moved", "stores", "within", "sub", "partly", "torn", "target", "caf\u00e9 \"1\""].map((x) => at(x));
+  const { known: m, why, unseen } = await t.r.around([...asked, home]), v = (x) => m.get(at(x)), J = JSON.stringify;
+  ok(J(v("p")?.into) === J([at("q/in-link")]) && J(v("small")?.into) === J([at("p/s")]) && J(v("q")?.into) === "[]", "links from elsewhere, not a folder's own", [...m]);
+  ok(J(v("above/in")?.into) === J([at("q/above")]), "a link to a folder around it may need it too", [...m]);
+  ok(J(v(join(...deep, "d"))?.into) === J([at("q/deep")]), "a link into a folder far down is known", v(join(...deep, "d")));
+  ok(Object.keys(v("p").again).join() === at("p/node_modules") && v("p").again[at("p/node_modules")] >= 5000 && !("again" in v("q")) && v("p").frees >= 10000, "what comes free, and what of it can be made again", v("p"));
+  ok(Date.now() - v("last").last < 300e3, "old files that came just now: the later time", v("last"));
+  ok(v("repo")?.trees === 3 && v("bare.git")?.trees === 1 && v("w1")?.trees === 0, "worktrees elsewhere: not one in the folder, nor one that's gone, but one that's locked", [v("repo"), v("bare.git"), v("w1")]);
+  ok(v("lent")?.trees === 1 && v("lent2")?.trees === 1 && v("caf\u00e9 \"1\"")?.trees === 1, "a clone that borrows its objects, also one without files, by a path from there, or in quotes", [v("lent"), v("lent2"), v("caf\u00e9 \"1\""), readFileSync(at("quoted.git/objects/info/alternates"), "utf8")]);
+  ok(v("torn")?.trees === 1, "an entry of the list that can't be read counts", v("torn"));
+  ok(v("moved")?.trees === 1 && v("stores")?.trees === 1 && v("within")?.trees === 1 && v("sub")?.trees === 0, "a worktree moved by hand, a git store kept apart, a repository in what can be made again; not its own submodule", [v("moved"), v("stores"), v("within"), v("sub")]);
+  ok(unseen.skipped === 1 && unseen.other === 0 && (process.platform !== "linux" || unseen.unread >= 1) && (process.getuid?.() === 0 || J(unseen.some) === J([at("shut")])), "what couldn't be looked at anywhere is counted", unseen);
+  chmodSync(at("shut"), 0o700);
+  ok(why.get(at("partly")) === "a part of it isn't looked at", "a part that's never looked at: not sure", [...why]);
+  if (process.platform === "linux") ok(v("target")?.into.length === 1, "a link in a folder whose name isn't UTF-8", v("target"));
+  ok(!m.has(at("none")) && !m.has(home) && !m.has(at("p/node_modules")) && (process.platform !== "linux" || !m.has(at("odd"))), "nothing sure of it: left out (not there, not looked at, something in it that couldn't be read)", [...m.keys()]);
+  ok([...m.keys(), ...why.keys()].sort().join() === [...asked, home].sort().join() && why.get(at("none")).startsWith("it wasn't seen") && (process.platform !== "linux" || why.get(at("odd")).startsWith("something in it")), "…and why, for each of them", [...why]);
+  ok(!existsSync(t.file) && !t.told.length, "the kept look is another");
+  const stop = new AbortController(), h = room([F("/h/a", 1), F("/h", 2)], { hang: true }), p = h.r.around(["/h/a"], stop.signal); await until(() => h.runs().length, 20_000); stop.abort();
+  ok((await p).known.size === 0 && (await p).why.get("/h/a") === "the look at the disk broke off" && await until(() => { try { process.kill(h.runs()[0], 0); return false; } catch { return true; } }, 20_000), "ended by whoever asked: nothing known, and its process ends");
+  const n = h.r.around(["/h/a"]); await until(() => h.runs().length === 2, 20_000); h.r.end(); ok((await n).known.size === 0 && (await h.r.around(["/h/a"])).known.size === 0 && h.runs().length === 2, "the host ends: so does this look, and none begins after");
+  const some = async (...l) => (await room(l).r.around(["/h/a"])).known.size, A = F("/h/a", 1), H = F("/h", 2);
+  ok(await some(A, H, END) === 1 && await some(A, H) === 0 && await some(A, H, { ...END, intoCut: true }) === 0 && await some({ ...A, other: 1 }, H, END) === 0 && await some({ ...A, odd: true }, H, END) === 0 && await some({ ...A, unread: 1 }, H, END) === 0, "a look that broke off or lost links, another disk in it, no exact name: nothing known"); }
+
+// ---- a disk that gives no answer about one folder
+{ const t = room([F("/h/hangs", 300), F("/h/went", 200), F("/h/b", 150), F("/h", 900), END], { there: (p) => p === "/h/hangs" ? new Promise(() => {}) : p === "/h/went" ? Promise.reject(Object.assign(new Error("no"), { code: "ENOENT" })) : Promise.resolve() }), none = Symbol();
+  const x = await Promise.race([t.r.ask("c"), new Promise((r) => { const k = setTimeout(r, 15_000, none); k.unref?.(); })]);
+  ok(x !== none && /^- "\/h\/hangs": 300 MB/m.test(x) && /^- "\/h\/went": gone since then/m.test(x) && lineOf(x, "/h/b"), "a folder that the disk says nothing of holds up no answer, and isn't said to be gone", String(x)); }
+
+// ---- folders that the system asks the person about: named as not counted, and looked at once an agent names one
+{ const r = join(home, "mac-home"), docs = join(r, "Documents"), big = Buffer.alloc(101 * MB, 7), J = JSON.stringify; for (const d of ["Documents/work", "Library/Mail", "Library/Caches", "src"]) { mkdirSync(join(r, d), { recursive: true }); writeFileSync(join(r, d, "big"), big); } symlinkSync(docs, join(r, "way"));
+  const t = room([], { job: () => ({ roots: [r], skip: [], again: [] }), leave: () => asksFirst(r), walker: { command: process.execPath, args: [WALK] }, now: Date.now, held: (c) => c === "held" ? join(r, "src") : c === "there" ? join(docs, "work") : null });
+  const x = await t.r.ask("c"), line = x.split("\n").find((l) => l.startsWith("Not counted, as the system may ask")) ?? "";
+  ok(lineOf(x, join(r, "src")) && lineOf(x, join(r, "Library/Caches")) && !x.includes("Mail") && line.includes(J(docs)) && line.includes(`${J(join(r, "Library"))} (all of it but "Caches", "Developer", "Logs", "pnpm")`) && !line.includes("Desktop") && /Name one as `folder`/.test(line), "the others by size, and these by name, as not counted", x);
+  const kept = readFileSync(t.file, "utf8"), y = await t.r.ask("c", { folder: docs }), z = await t.r.ask("c", { folder: join(r, "way/work") }), m = await t.r.ask("c", { folder: join(r, "Library/Mail") });
+  ok(lineOf(y, docs) && lineOf(y, join(docs, "work")) && !y.includes("Not counted") && lineOf(z, join(docs, "work")) && lineOf(m, join(r, "Library/Mail")), "named, it's looked at, also by a link, and one in it", [y, z, m]);
+  ok(readFileSync(t.file, "utf8") === kept && !lineOf(await t.r.ask("c"), docs), "…which changes nothing in the look at the whole disk, nor its file");
+  const no = await t.r.ask("held", { folder: docs }), its = await t.r.ask("there", { folder: join(docs, "work") }); ok(!lineOf(no, docs) && /none is looked at/.test(no) && lineOf(its, join(docs, "work")), "not for one that's held elsewhere; for one that works there, that", [no, its]);
+  // (no more than four at once, and the host's end ends them)
+  const h = room([], { hang: true, waitMs: 20, leave: () => asksFirst(r) }); for (const d of ["Desktop", "Documents", "Downloads", "Movies"]) await h.r.ask("c", { folder: join(r, d) });
+  const five = await h.r.ask("c", { folder: join(r, "Music") }), again = await h.r.ask("c", { folder: docs }); await until(() => h.runs().length === 4, 20_000); h.r.end();
+  ok(/^4 looks at folders by name run already/.test(five) && /is running since/.test(again), "four such looks at once, no more; one that runs isn't begun again", [five, again]);
+  const over = () => h.runs().every((p) => { try { process.kill(p, 0); return false; } catch { return true; } }); await until(over, 5000).catch(() => {}); ok(over(), "…and all end with the host"); }
+
 // ---- a whole host: who may ask for what, and its own folder is all it writes in
 { const STUBS = new URL("./stubs/", import.meta.url).pathname; process.env.STUB_LOG = join(home, "stub.log"); process.env.STUB_REQUESTS = join(home, "requests.jsonl"); writeFileSync(process.env.STUB_REQUESTS, "");
   const house = join(home, "house"), old = join(house, "old"), at = join(house, "at"); for (const d of [old, join(at, "in")]) { mkdirSync(d, { recursive: true }); writeFileSync(join(d, "big"), Buffer.alloc(110 * MB, 7)); }
@@ -202,12 +288,22 @@ if (process.getuid?.() !== 0) { const t = room([F("/h/a", 300), F("/h", 400), EN
   for (const f of [old, house, join(at, ".."), "/"]) { const z = await tool(b, { folder: f }); ok(/^You may ask only for folders in/.test(z) && !z.includes(old), `…asked for one above or beside it (${f.replace(house, "~")}): no`, z); }
   ok(lineOf(await tool(b, { folder: join(at, "in") }), join(at, "in")), "…asked for one in it: that");
   ok(!/clos|cloud/i.test(x + y + held + JSON.stringify(H.tools.list().find((t) => t.name === "disk_room"))), "no word, in the answers or the tool's own, on what can't be done here");
+  // (held, and no folder was ever chosen for it: it works where the host puts such agents, and hears of that one)
+  const d = (await call("chat.create", { agent: "claude", title: "Nowhere" })).conversation.id; await call("chat.set", { conversation: d, mode: "plan" });
+  const none = await tool(d); ok(!/isn't known, so none is named/.test(none) && !none.includes(old), "one that's held, with no folder chosen: its own is known", none);
+  const toolOnLinux = H.tools.list().find((t) => t.name === "disk_room");
   client.close?.(); await H.stop();
   ok(existsSync(join(home, "host/drive/disk-free.json")), "the disk's room is kept in the host's own folder");
   // (the host's own word on a disk that's nearly full is kept in that folder too: neither is the other's, and uninstall knows both)
   for (const f of ["room.json", "speeds.json", "speeds.json.part"]) { ok(!existsSync(join(home, "host/drive", f)), `no ${f} by it`); writeFileSync(join(home, "host/drive", f), "{}"); }
   const there = readdirSync(join(home, "host/drive")); ok(there.includes("disk.json") && ownEntries(join(home, "host")).other.length === 0, "…what was found in files of its own, each of them known to uninstall", [there, ownEntries(join(home, "host")).other]);
-  const M = startHost({ dir: join(home, "mac"), name: "mac", work: house, home: house, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, system: "darwin", log: () => {} });
-  ok(M.tools.list().length > 10 && !M.tools.list().some((t) => t.name === "disk_room") && !readdirSync(join(home, "mac"), { recursive: true }).some((f) => /room/.test(f)), "on a Mac no agent is offered it, and nothing about the disk is kept", M.tools.list().map((t) => t.name)); await M.stop(); }
+  const M = startHost({ dir: join(home, "mac"), name: "mac", work: house, home: house, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, system: "darwin", roomOnMac: true, log: () => {} });
+  const shut = startHost({ dir: join(home, "mac0"), name: "mac0", work: house, home: house, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, system: "darwin", log: () => {} });
+  ok(shut.tools.list().length > 10 && !shut.tools.list().some((t) => t.name === "disk_room") && !readdirSync(join(home, "mac0"), { recursive: true }).some((f) => /disk/.test(f)), "on a Mac no agent is offered it yet, and nothing about the disk is kept"); await shut.stop();
+  const mine = M.tools.list().find((t) => t.name === "disk_room"); mkdirSync(join(house, "Documents/own"), { recursive: true }); writeFileSync(join(house, "Documents/own/big"), Buffer.alloc(110 * MB, 7));
+  const made = (await pairedClient({ yes: M, url: `ws://127.0.0.1:${M.transport.loopbackPort}/sagebrush`, hostId: M.transport.keys.id, hostKey: M.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: M.pairingLink().code })).client, chat = async (p) => (await made.call("chat.create", { agent: "claude", title: "T", ...p })).result.conversation.id;
+  const c = await chat({}), ask = async (q, x = {}) => { const v = await M.tools.call(q, "disk_room", x); return typeof v === "string" ? v : v.text; }, all = await ask(c), own = await ask(c, { folder: join(house, "Documents") });
+  ok(/On this Mac it leaves out Documents/.test(mine?.description) && !/On this Mac/.test(toolOnLinux.description), "on a Mac the tool says what it leaves out; elsewhere not", mine);
+  ok(lineOf(all, old) && !lineOf(all, join(house, "Documents/own")) && /may ask the person before anybody reads them: [^\n]*Documents"/.test(all) && lineOf(own, join(house, "Documents/own")), "on a Mac: the disk without them, and one of them once it's named", [all, own]); made.close?.(); await M.stop(); }
 
 done();

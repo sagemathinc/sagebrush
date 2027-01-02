@@ -191,6 +191,11 @@ async function folders(name) {
     slow.put("film.mov", Buffer.concat([film, film])); t = at + 90 * 60_000; seen.length = 0; r = await turn({ quiet: 1e12 }); const film1 = seen.includes("film.mov");
     for (let i = 0; i < 40 && !(await slow.names()).includes("film.mov"); i++) { utimesSync(join(slow.D, "film.mov"), 1, 1); r = await slow.save({ now: () => t, large: { quiet: 0, turn: 1000, read: (p) => { seen.push(p); t += p === "film.mov" ? 100 : 400; } } }); }
     ok((await slow.names()).includes("film.mov"), "…and a larger file after it is saved", [film1, r.left, await slow.names()]); }
+  // (no room for it: read once, and not at each save after that)
+  { const log = await made([["log", film], ["z.txt", "z"]]), at = Date.now() + 60_000, seen = []; let reads = 0;
+    for (const m of [0, 31, 32, 42, 52, 92]) { appendFileSync(join(log.D, "log"), randomBytes(M)); const was = reads;
+      r = await log.save({ now: () => at + m * 60_000, mayAdd: () => ({ bytes: 3 * M, left: 3 * M, whose: "account" }), large: { quiet: 1e12, read: () => { reads++; } } }); seen.push([m, reads > was, r.left.bigs?.[0]?.why, !!r.left.moments]); }
+    ok(JSON.stringify(seen.map((x) => x[1])) === JSON.stringify([false, true, false, false, false, true]) && seen[1][2] === "room" && seen[2][3], "a log that there's no room for: it waits an hour before it's read again, and the page is told that it's tried again", seen); }
   { const d2 = await made([["download", film], ["z.txt", "z"]]), at = Date.now() + 60_000; let t = at, n = 0;
     await d2.save({ now: () => t, large: { quiet: 1e12 } }); t = at + 40 * 60_000;
     do { r = await d2.save({ now: () => t, large: { quiet: 0, turn: 1000, read: () => { t += 700; } } }); n++; } while (r.more && n < 40);
@@ -279,6 +284,8 @@ async function folders(name) {
   const G = 2 ** 30, w = bigWords({ big: 4, bigBytes: 9 * G, names: [], bigs: [{ path: "v/film.mov", size: 5 * G, why: "later" }, { path: "b.iso", size: 2 * G, why: "room" }, { path: "c", size: G, why: "changes" }] }, [{ path: "v/film.mov", size: 5 * G, done: 2 * G }]);
   ok(w.text === "4 files over 64 MB aren't in the copy as they are now: 9.00 GB in all." && w.lines[0] === "v/film.mov, 5.00 GB: 2.00 GB of it is there, the rest is still to be sent" && w.lines[1] === "b.iso, 2.00 GB: there's no room for all of it in Cloud" && w.lines.at(-1) === "and 1 more", "the page names each with its reason", w);
   ok(bigWords({ big: 1, bigBytes: G, names: [], bigs: [{ path: "x", size: G }] }).text === "1 file isn't in the copy: too large (over 64 MB), 1.00 GB.", "a host that stores none: as before");
+  const busy = { big: 1, bigBytes: G, names: [], bigs: [{ path: "log", size: G, why: "changes" }] };
+  ok(!/tried again/.test(bigWords(busy).lines[0]) && /stays the same for a minute/.test(bigWords(busy).lines[0]) && /tried again now and then/.test(bigWords({ ...busy, moments: true }).lines[0]), "only of a host that tries a busy file again is that said", bigWords(busy));
   ok(largeLine({ path: "v/film.mov", size: 5 * G, done: 2 * G }) === "saving film.mov in Cloud… 40%", "one on its way");
 }
 

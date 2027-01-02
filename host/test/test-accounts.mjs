@@ -48,7 +48,7 @@ if [ "$1 $2" = "auth logout" ] || [ "$1" = "logout" ]; then
 fi
 exec ${join(STUBS, name)} "$@"
 `, { mode: 0o755 });
-program("claude", "CLAUDE_CONFIG_DIR", "auth status", `echo "{\\"loggedIn\\":true,\\"email\\":\\"$(cat "$D/email" 2>/dev/null || echo person@example.com)\\",\\"subscriptionType\\":\\"$(cat "$D/plan" 2>/dev/null || echo max)\\",\\"token\\":\\"$(cat "$D/secret")\\",\\"configDirectory\\":\\"$D\\"}"`);
+program("claude", "CLAUDE_CONFIG_DIR", "auth status", `echo "{\\"loggedIn\\":true,\\"email\\":\\"$(cat "$D/email" 2>/dev/null || echo person@example.com)\\",\\"subscriptionType\\":\\"$(cat "$D/plan" 2>/dev/null || echo max)\\",\\"token\\":\\"$(cat "$D/secret")\\",\\"configDirectory\\":\\"$D\\"$([ -e "$D/key" ] && echo ',\"authMethod\":\"api_key\"')}"`);
 program("codex", "CODEX_HOME", "login status", `echo "API key configured - $(cat "$D/secret")"`);
 for (const k of ["claude", "codex"]) { mkdirSync(join(defaults, k)); writeFileSync(join(defaults, k, "secret"), SECRET); }
 
@@ -247,6 +247,12 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   ok(ownEntries(dir).other.length === 0, "uninstalling knows the folders as the host's own", ownEntries(dir).other);
 }
 
+// ---- whether turns are paid by the piece (only then a number of turns holds: chats/turn-rate.ts)
+{
+  const A = accountChoice(join(home, "subs"), () => {}, { programs: H.programs }), on = (agent, id = "c") => A.byThePiece({ id, agent });
+  const first = [on("claude"), on("codex")]; await until(() => on("codex"), 5000).catch(() => {});
+  ok(!first[0] && !first[1] && !on("claude") && on("codex") && !on("open"), "not known: no; asked then, and Codex by an API key is, Claude with a plan isn't", [first, on("claude"), on("codex")]);
+}
 // ---- only a folder the host made is ever deleted
 {
   const mine = join(home, "mine"); mkdirSync(mine); writeFileSync(join(mine, "thesis.txt"), "x");
@@ -389,6 +395,89 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   ok(same === 1 && after === undefined && anew === undefined, "a program that doesn't say who it is: gone once signed out, or signed in again", [same, after, anew]);
 }
 
+// ---- an API key is paid by the piece: a conversation is on one by the person's choice, or where there's nothing else
+{
+  const HOUR = 3_600_000, at = (h) => Math.floor((Date.now() + h * HOUR) / 1000), m = { id: "dddddddddddddddd", agent: "claude" };
+  // (each of `kinds` a sign-in, by its first letter: "sub" or "key"; "out": not signed in)
+  const of = async (name, kinds) => {
+    const d = join(home, name), accounts = []; mkdirSync(d);
+    for (const [id, kind] of Object.entries(kinds)) {
+      const configDir = join(home, `${name}-${id}`); mkdirSync(configDir); if (kind !== "out") signInAt(configDir); if (kind === "key") writeFileSync(join(configDir, "key"), "");
+      accounts.push({ id, agent: "claude", configDir });
+    }
+    writeState(join(d, "accounts.json"), ACCOUNTS, { accounts });
+    return d;
+  };
+  const choice = (d) => accountChoice(d, () => {}, { programs: H.programs });
+  const used = (A, id, type, u, h) => A.report("claude", id, { rateLimitType: type, utilization: u, resetsAt: at(h) });
+  const full = (A, id, h) => A.report("claude", id, { status: "rejected", rateLimitType: "five_hour", resetsAt: at(h) });
+  const inHours = (A) => (A.freeAt(m) - Date.now()) / HOUR, signOut = (name, id) => rmSync(join(home, `${name}-${id}`, "secret"));
+  {
+    const A = choice(await of("key-limit", { a: "sub", k: "key" })); await A.list();
+    const first = A.account(m).id; used(A, "a", "five_hour", 0.95, 3); const nearly = A.account(m);
+    full(A, "a", 3); const next = A.account(m), free = inHours(A), till = (A.usedUpTill(m) - Date.now()) / HOUR;
+    ok(first === "a" && nearly.id === "a" && next.id === "a" && !next.limitedFrom && !next.nearlyFrom, "its subscription nearly used up, then at its limit, and beside it a key: it stays, and no move is said", [first, nearly, next]);
+    ok(free > 2.9 && free < 3.01 && till > 2.9 && till < 3.01, "…and it can go on as its own resets, not at once", [free, till]);
+  }
+  {
+    const A = choice(await of("key-three", { a: "sub", k: "key", b: "sub" })); await A.list();
+    const first = A.account(m).id; full(A, first, 3); const other = first === "a" ? "b" : "a", next = A.account(m);
+    ok(next.id === other && next.limitedFrom === first, "a second subscription beside the key: it goes on there", [first, next]);
+    full(A, other, 2); const last = A.account(m).id, free = inHours(A);
+    ok(last === other && free > 1.9 && free < 2.01, "…that one at its limit too: not on the key, and on as the first of them resets", [last, free]);
+  }
+  {
+    const A = choice(await of("key-unknown", { a: "sub", k: "key" })), first = A.account(m).id; full(A, "a", 3); const next = A.account(m).id;
+    ok(first === "a" && next === "a", "just started, nothing known of the other yet: not taken", [first, next]);
+    await A.list(); ok(A.account(m).id === "a", "…nor once it's known to be a key");
+  }
+  {
+    const B = choice(await of("sub-unknown", { a: "sub", b: "sub" })); B.account(m); full(B, "a", 3); const before = B.account(m).id; await B.list(); const after = B.account(m).id;
+    ok(before === "a" && after === "b", "…and one that turns out to be a subscription: taken from then on", [before, after]);
+  }
+  {
+    const A = choice(await of("key-first", { k: "key", a: "sub" })); await A.list(); const first = A.account(m).id; full(A, "a", 3); const late = A.account({ id: "eeeeeeeeeeeeeeee", agent: "claude" }).id;
+    ok(first === "a" && late === "a", "a new conversation, none chosen for it: on the subscription, though the key comes first, and though it's used up", [first, late]);
+  }
+  {
+    const d = await of("key-first-start", { k: "key", a: "sub" }); { const A = choice(d); await A.list(); used(A, "a", "seven_day", 0.9, 90); full(A, "a", 3); A.stop(); }
+    const B = choice(d), first = B.account(m).id; ok(first === "a", "…also just started, by what the subscription said of its use before, and though it's used up", first);
+  }
+  {
+    const A = choice(await of("key-out", { a: "sub", k: "key" })); await A.list(); const first = A.account(m).id; signOut("key-out", "a"); await A.refresh("claude", "a"); const next = A.account(m);
+    ok(first === "a" && next.id === "a" && !next.signedOutFrom, "its own signed out, and only a key beside it: it stays, and no move is said", [first, next]);
+  }
+  {
+    const A = choice(await of("key-leaving", { a: "sub", k: "key" })); await A.list(); const first = A.account(m).id, hold = join(home, "hold-logout"); writeFileSync(hold, ""); const out = A.signOut("claude", "a"); let why = "";
+    await until(() => existsSync(join(home, "logouts")) && readFileSync(join(home, "logouts"), "utf8").includes("key-leaving-a")); try { why = A.account(m).id; } catch (e) { why = e.message; } finally { rmSync(hold); } await out;
+    ok(first === "a" && /is being signed out here/.test(why), "…while it's being signed out: no turn, rather than one on the key", why);
+  }
+  {
+    const A = choice(await of("key-none", { o: "out", k: "key" })); await A.list(); ok(A.account(m).id === "k", "a new one, and only a key is signed in: on the key");
+  }
+  {
+    const A = choice(await of("key-key", { k: "key", l: "key" })); await A.list(); const first = A.account(m).id; full(A, first, 3); const next = A.account(m).id; signOut("key-key", first); await A.refresh("claude", first);
+    ok(next === first && A.account(m).id === first, "from one key to another: not by itself, at a limit or signed out", [first, next]);
+  }
+  {
+    const d = await of("key-chosen", { a: "sub", k: "key" }), A = choice(d); await A.list(); A.beginOn("claude", m.id, "k"); const first = A.account(m).id; full(A, "k", 3); const at3 = A.account(m).id; A.stop();
+    const B = choice(d); await B.list(); const after = B.account(m).id;
+    ok(first === "k" && at3 === "k" && after === "k", "on a key by choice: it stays there, at a limit and after a restart", [first, at3, after]);
+  }
+  {
+    const d = await of("key-moved", { k: "key", a: "sub" }); { const A = choice(d); await A.list(); A.beginOn("claude", m.id, "k"); A.stop(); }
+    const f = join(d, "chat-accounts.json"), j = JSON.parse(readFileSync(f, "utf8")); for (const c of (j.data ?? j).chats) delete c.chosen; writeFileSync(f, JSON.stringify(j));
+    const B = choice(d); await B.list(); const back = B.account(m).id; ok(back === "a", "on a key that wasn't chosen for it: back on the subscription", back);
+  }
+  {
+    // (as the conversation says it)
+    const K = start({ dir: await of("key-said", { a: "sub", k: "key" }) }), x = K.chats.create("claude", "key"); await K.accounts.list();
+    const turn = async () => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `k${n}`, text: "hello" }); await until(() => finished(K.chats.get(x.id)) > n); };
+    await turn(); full(K.accounts, "a", 2); await turn(); const said = K.chats.get(x.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+    ok(said.length === 0 && K.accounts.account({ id: x.id, agent: "claude" }).id === "a", "…and the conversation says no switch", said); K.stop();
+  }
+}
+
 // ---- nearly full isn't at its limit: what's left is used, and the person is told which of the two it was
 {
   const HOUR = 3_600_000, at = (h) => Math.floor((Date.now() + h * HOUR) / 1000), m = { id: "bbbbbbbbbbbbbbbb", agent: "claude" };
@@ -408,6 +497,11 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     ok(A.account(m).id === "b", "…and stays there");
     full(A, "b", 1); const both = inHours(A);
     ok(both > 0.9 && both < 1.01, "both at their limit: when the first of them ends", both);
+  }
+  {
+    const A = accountChoice(await of("used-up-till", true), () => {}, { programs: H.programs }); await A.list(); const till = () => { const t = A.usedUpTill(m); return t && (t - Date.now()) / HOUR; };
+    const none = till(); A.account(m); const fresh = till(); full(A, "b", 1); const other = till(); full(A, "default", 3); const both = till(); const C = accountChoice(await of("used-up-own", true), () => {}, { programs: H.programs }); await C.list(); C.account(m); full(C, "default", 3);
+    ok(none === null && fresh === null && other === null && both > 0.9 && both < 1.01 && C.usedUpTill(m) === null, "used up till: only where no subscription it may run on takes a turn, and then till the first does", [none, fresh, other, both, C.usedUpTill(m)]);
   }
   {
     const A = accountChoice(await of("nearly-one", false), () => {}, { programs: H.programs }); await A.list();
@@ -800,7 +894,7 @@ for (const marked of [true, false]) {
     ok(u[0].signedIn === false && !("unknown" in u[0]) && u[1].signedIn === false && u[1].unknown === true, "…the list says which one the program couldn't say it of, and never that it's signed out", u);
   }
   {
-    const w = mk("swapped"); await w.A.add("claude", "work"); w.inn.other = true; await w.A.refresh("claude", "work");
+    const w = mk("swapped"); await w.A.add("claude", "work"); w.inn.other = true; await w.A.refresh("claude", "work"); await w.A.list();
     w.A.account(chat()); w.A.limited(chat()); const on = w.A.account(chat()).id, at = w.A.accounts()[1].configDir;
     renameSync(at, `${at}-was`); symlinkSync(`${at}-was`, at);
     ok(on === "work" && w.A.account(chat()).id === "default", "a link in its folder's place: no turn runs there");

@@ -11,6 +11,7 @@
 // local user can see with ps.
 import { spawn, type Subprocess } from "bun";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { inOwnRoom } from "../state-file.ts";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
@@ -221,6 +222,10 @@ export type ClaudeOptions = {
   onCompact?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number, runs: boolean) => void;
+  /** false: its agents don't get what the person connected to their Claude account (asked as each program starts) */
+  connectors?: () => boolean;
+  /** false: Remote Control can't be on in what it starts, whatever the settings there say. Else as they say (asked as above) */
+  remote?: () => boolean;
 };
 
 export class ClaudeDriver {
@@ -272,7 +277,7 @@ export class ClaudeDriver {
 
   private privateFile(chat: string, name: string, text: string): string {
     const dir = join(this.o.privateDir ?? join(homedir(), ".sagebrush-host-private"), chat.replace(/[^A-Za-z0-9_-]/g, "_"));
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    inOwnRoom(dir, () => mkdirSync(dir, { recursive: true, mode: 0o700 }));
     // (only a real folder of this user's, made private: never one someone else made, or a link to one (checked before
     //  anything is changed through it))
     const refuse = () => { throw new Error(`${dir} isn't this user's private folder: not writing the conversation's private files there`); };
@@ -283,8 +288,7 @@ export class ClaudeDriver {
     const f = join(dir, name);
     // (never through a link left there: a new file, created exclusively, renamed into place)
     const tmp = `${f}.${process.pid}.part`;
-    try { unlinkSync(tmp); } catch {}
-    writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
+    inOwnRoom(tmp, () => { try { unlinkSync(tmp); } catch {} writeFileSync(tmp, text, { mode: 0o600, flag: "wx" }); }, Buffer.byteLength(text));
     renameSync(tmp, f);
     return f;
   }
@@ -302,7 +306,7 @@ export class ClaudeDriver {
     // (always an exact model ID: the saved one's line's current model, or the default (claude-models.ts), never an alias
     //  Claude Code resolves on its own, so the model the person sees is the one that runs)
     const o = this.o.opts?.(chat) ?? {}, cwd = o.mode === undefined ? this.o.cwd : heldFolder(this.o.heldIn, chat);
-    const model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${o.mode ?? ""}/${cwd}/${system.length}:${Bun.hash(system)}`;
+    const model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${o.mode ?? ""}/${cwd}/${this.o.connectors?.() ?? true}/${this.o.remote?.() ?? true}/${system.length}:${Bun.hash(system)}`;
     if (have && have.account.id === account.id && have.opts === opts) return have;
     if (have) this.drop(chat);
     // (one this host doesn't know throws: nothing starts)
@@ -337,7 +341,7 @@ export class ClaudeDriver {
     const first = spot !== undefined && spot !== s.from;
     if (spot && !first) { bring(spot.in, true); if (!findTranscript(spot.in, account.configDir, cwd) && canList(account.configDir)) { if (this.going.has(chat)) throw new Error(GONE); spot = undefined; } }
     if ((s.started || s.from) && !began && !spot) { this.lost(chat); s = this.o.session(chat); }
-    const settings = JSON.stringify({ ...keepsRecords(account.configDir, cwd), ...(this.o.settings ? JSON.parse(this.o.settings(chat)) : {}) });
+    const settings = JSON.stringify({ ...keepsRecords(account.configDir, cwd), ...(this.o.settings ? JSON.parse(this.o.settings(chat)) : {}), ...(this.o.remote?.() === false ? { disableRemoteControl: true } : {}) });
     const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", ...mode,
       "--mcp-config", this.privateFile(chat, "mcp.json", this.o.mcp(chat)),
@@ -352,6 +356,8 @@ export class ClaudeDriver {
       ...agentEnv(), ...(this.o.env?.(chat) ?? {}), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1",
       // (one memory: the person's, which this host keeps and their other agents read; not Claude Code's own beside it)
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      // (the person's own servers there stay, and the host's)
+      ...(this.o.connectors?.() === false ? { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } : {}),
       // (how long it waits for the host's tools to start: on a busy machine they're late, not missing)
       MCP_TIMEOUT: process.env.MCP_TIMEOUT ?? "300000",
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
@@ -542,7 +548,7 @@ export class ClaudeDriver {
           if (!f) return;
           this.o.onTranscript!(chat, f);
           const kept = this.o.kept?.(chat);
-          if (kept) writeFileSync(projectNote(kept), basename(join(f, "..")) + "\n", { mode: 0o600 });
+          if (kept) inOwnRoom(kept, () => writeFileSync(projectNote(kept), basename(join(f, "..")) + "\n", { mode: 0o600 }));
         });
         if (bad) t.emit({ type: "turn_error", code: "persist", message: `Couldn't keep Claude Code's transcript: ${bad}`.slice(0, 2000) });
       }

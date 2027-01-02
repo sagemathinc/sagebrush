@@ -7,7 +7,7 @@
 //     changes it (the sensor.budget verb).
 //   - With such a number each conversation has its fair share: the budget ÷ the conversations with something live. Once half of
 //     the budget is used, one that had 3× its share waits, so a watch gone wild can't take what the others need.
-//   - Paid OpenRouter chats each have a second daily limit within this one.
+//   - Each chat with an open model that's paid for by use (paidByUse) has a second daily limit within this one.
 //   - Past a limit, the wake is held by the caller (watches.ts), shown as held, and sent once there's room. The person and
 //     the agent are told so, once a day for each limit, with what most of the conversation's wakes came from (`by`).
 // Kept in <host>/watches/budget.json (a versioned state file; a failed write leaves the budget as it was in memory too).
@@ -114,7 +114,7 @@ export class WakeBudget {
     const said = Object.fromEntries(Object.entries(this.st.said ?? {}).filter(([, at]) => t - at < DAY));
     // (noted first: a host that can't write it says nothing, rather than the same at every try)
     try { this.commit({ ...this.st, said: { ...said, [key]: t } }); this.o.notice?.(chat, own
-      ? `This chat reached its limit of ${s.limit} automatic wakes in 24 hours on a paid OpenRouter model.${this.from(chat, "its")} Further wakes will wait. To change the limit, open Activity and choose “Paid OpenRouter wakes per chat” in ${this.o.place ? `${this.o.place}’s` : "the computer’s"} ⋯ menu.`
+      ? `This chat reached its limit of ${s.limit} automatic wakes in 24 hours on a model that's paid for by use.${this.from(chat, "its")} Further wakes will wait. To change the limit, open Activity and choose “Paid OpenRouter wakes per chat” in ${this.o.place ? `${this.o.place}’s` : "the computer’s"} ⋯ menu.`
       : `Its agent isn't woken by itself for now: ${s.why}.${this.from(chat, "this chat's")} Further wakes wait. To allow more, open Activity.`); }
     catch (e) { this.o.log?.(`[budget] couldn't say that a wake limit is reached: ${(e as Error).message}`); return; }
     this.tellAgent(chat, s.why);
@@ -133,7 +133,7 @@ export class WakeBudget {
    *  its share of the host's. */
   spent(chat: string): (Spent & { why: string }) | null {
     const used = this.used(), limit = this.limit(), its = this.used(chat);
-    if (this.capped(chat)) return { of: "chat", used: its, limit: this.paidDaily(), why: `this paid OpenRouter chat reached its limit of ${this.paidDaily()} wakes in 24 hours` };
+    if (this.capped(chat)) return { of: "chat", used: its, limit: this.paidDaily(), why: `this chat's model is paid for by use, and it reached its limit of ${this.paidDaily()} wakes in 24 hours` };
     if (this.st.daily === null) return null;
     if (used >= limit) return { of: "host", used, limit, why: `${this.o.place ?? "the computer"}'s wake budget is used (${used} of ${limit} in 24 hours)` };
     if (this.over(chat)) return { of: "share", used: its, limit, why: `this conversation used ${its} wakes in 24 hours, ${BUDGET.burst}× its share` };

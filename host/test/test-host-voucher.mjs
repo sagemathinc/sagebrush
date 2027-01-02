@@ -13,7 +13,7 @@ import { parse, signedBytes, TYPES } from "../../web/workspace/e2e/core/envelope
 import { browserCode } from "../../web/workspace/hostlink/device-code.ts";
 import { LABELS } from "../../web/workspace/e2e/labels.ts";
 import { AccountLists, LIST_MAX } from "../src/link/account-lists.ts";
-import { CHANNEL_LABEL, channelText, readIdentity, readVoucher, VOUCHER_LABEL, voucherText } from "../src/link/vouch.ts";
+import { CHANNEL_LABEL, channelText, FOLDERS_YES_LABEL, folderYesList, foldersYesText, readIdentity, readVoucher, VOUCHER_LABEL, voucherText } from "../src/link/vouch.ts";
 import { ERR } from "../src/protocol.ts";
 import { b32lower, b64u, signer, unb64u, verifySig } from "../src/relay/wire.ts";
 import { accountOf, DeviceError, fingerprint, Sessions } from "../src/sessions.ts";
@@ -196,6 +196,8 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   ok(readIdentity(id) && [null, { ...id, more: 1 }, { ...id, sig: "" }, { ...id, key: "x" }, { ...id, of: undefined }, { ...id, voucher: null }, { ...id, voucher: { ...v, more: 1 } }].every((x) => readIdentity(x) === null), "…and an identity likewise");
   const ch = channelText(OF, H, key(), A.id, "browser"), vt = voucherText(v);
   ok(ch.startsWith("sagebrush.e2e.host-channel.v1\n[") && vt.startsWith("sagebrush.e2e.host-voucher.v1\n[") && LABELS.hostChannel === CHANNEL_LABEL && LABELS.hostVoucher === VOUCHER_LABEL, "each text it signs begins with a label of its own, which is in the list of them all");
+  const list = folderYesList([{ folder: "/a b", leave: ["z", "B"], agreed: [] }]), y = { of: { site: "s", account: "a", generation: "g" }, host: "h", hostKey: "k", id: "w1", sha: "x", list: "l", by: "b", at: 5, yes: "0".repeat(32), days: 60 };
+  ok(list === '[["/a b",["B","z"],[]]]' && foldersYesText(y) === 'sagebrush.e2e.host-folders-yes.v1\n["s","a","g","h","k","w1","x","l","b",5,"00000000000000000000000000000000",60]' && LABELS.hostFoldersYes === FOLDERS_YES_LABEL, "…as does the yes to close folders, byte for byte what the page signs", [list, foldersYesText(y)]);
   // (the exact bytes: another version of the page or the host must sign and check the same)
   const I = "i".repeat(43), of = { site: "https://sagebrush.space", account: "a".repeat(26), generation: "g".repeat(43) }, h = { id: "h".repeat(26), key: "k".repeat(43) };
   ok(channelText(of, h, "c".repeat(43), I, "app") === `sagebrush.e2e.host-channel.v1\n["https://sagebrush.space","${of.account}","${of.generation}","${h.id}","${h.key}","${"c".repeat(43)}","${I}","app"]`

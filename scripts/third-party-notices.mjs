@@ -287,9 +287,12 @@ function npmSection(list) {
   return [`== JavaScript packages in the program (${deps.length}) ==`, "", `(from ${list} ${createHash("sha256").update(text).digest("hex").slice(0, 16)})`, "", ...packageNotices(deps, true)];
 }
 const VENDORED = { "partial-json-parser": "partial-json" };
+// The copyright line of a package that ships no license file, where its project's own LICENSE file says it.
+const COPYRIGHT = { "@earendil-works/": "Copyright (c) 2026 Earendil Inc." };
+const copyrightOf = (name) => Object.entries(COPYRIGHT).find(([k]) => name.startsWith(k))?.[1];
 
 // Each package's line, then their license texts.  `asSaid`: for an MIT package without a license file, no copyright line
-// of our making: what its package.json says, and the MIT text without one; and files such as THIRD_PARTY_LICENSES.txt too.
+// of our making: what its package.json says, and the MIT text with its project's own line (COPYRIGHT) or without one; and files such as THIRD_PARTY_LICENSES.txt too.
 function packageNotices(deps, asSaid = false) {
   const out = [];
   const texts = [];
@@ -305,13 +308,13 @@ function packageNotices(deps, asSaid = false) {
     if (!files.length && !standard) throw new Error(`${d.name} ${d.version}: no license file in ${d.path}`);
     const apache = standard && /^Apache-2\.0$/.test(String(d.license).trim());
     if (asSaid && JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version !== d.version) throw new Error(`${d.path} isn't version ${d.version}: install the lockfile's packages`);
-    out.push(`${d.name} ${d.version}: ${d.license}${d.in ? ` (in ${d.in.join(", ")})` : ""}${d.vendored ? ` [with a copy of ${d.vendored.map((v) => `${v}: ${VENDORED[v]}'s license, below`).join(", ")}]` : ""}${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}${standard ? ` [no license file in the package: the standard ${apache ? "Apache-2.0 text" : asSaid ? "MIT text, without a copyright line" : "MIT text, with its author"}]` : ""}`);
+    out.push(`${d.name} ${d.version}: ${d.license}${d.in ? ` (in ${d.in.join(", ")})` : ""}${d.vendored ? ` [with a copy of ${d.vendored.map((v) => `${v}: ${VENDORED[v]}'s license, below`).join(", ")}]` : ""}${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}${standard ? ` [no license file in the package: the standard ${apache ? "Apache-2.0 text" : asSaid ? `MIT text, ${copyrightOf(d.name) ? "with the copyright line of its project" : "without a copyright line"}` : "MIT text, with its author"}]` : ""}`);
     for (const f of [...files, ...others]) texts.push(["-".repeat(72), `${d.name} ${d.version} (${f})`, "-".repeat(72), "", readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
     if (apache) texts.push(["-".repeat(72), `${d.name} ${d.version} (Apache-2.0, standard text)`, "-".repeat(72), "", APACHE_TEXT, ""]);
     else if (standard) {
       const a = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).author;
       const owner = (typeof a === "string" ? a : a?.name) || `the ${d.name} authors`;
-      texts.push(["-".repeat(72), `${d.name} ${d.version} (${asSaid ? `MIT by its package.json; author: ${owner}` : "MIT, standard text"})`, "-".repeat(72), "", asSaid ? MIT_TEXT.replace(/^Copyright.*\n+/m, "") : MIT_TEXT.replace("%AUTHORS%", owner), ""]);
+      texts.push(["-".repeat(72), `${d.name} ${d.version} (${asSaid ? `MIT by its package.json; author: ${owner}` : "MIT, standard text"})`, "-".repeat(72), "", asSaid ? (copyrightOf(d.name) ? MIT_TEXT.replace(/^Copyright.*$/m, copyrightOf(d.name)) : MIT_TEXT.replace(/^Copyright.*\n+/m, "")) : MIT_TEXT.replace("%AUTHORS%", owner), ""]);
     }
     // (the notices a package carries for code it bundles itself: its THIRD_PARTY_NOTICES folder's files)
     const tp = join(dir, "THIRD_PARTY_NOTICES");

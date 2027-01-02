@@ -600,9 +600,12 @@ C.stopAll();
     row("both: a line in live.jsonl, and one of a closed chunk", (ld) => { line(live(ld), 3); line(closed(ld, 0), 2); }, { is: but(3, 14), closed: true });
     row("two lines in live.jsonl, the last one too", (ld) => { line(live(ld), 3); line(live(ld), 9); }, { is: but(14, 20) });
     row("a line of live.jsonl with another number", (ld) => line(live(ld), 3, (l) => l.replace('"seq":14', '"seq":914')), { is: but(14) });
+    row("the last line of live.jsonl with a number too long", (ld) => line(live(ld), 9, (l) => l.replace('"seq":20', '"seq":2000000000000')), { is: but(20) });
     row("bytes of live.jsonl that are no text", (ld) => { const b = readFileSync(live(ld)); b.fill(0, 200, 320); writeFileSync(live(ld), b); }, { is: but(12, 13) });
     row("live.jsonl's end, cut in the middle of a line", (ld) => truncateSync(live(ld), statSync(live(ld)).size - 20), { is: but(20), next: 20 });
     row("live.jsonl's last line without its end", (ld) => truncateSync(live(ld), statSync(live(ld)).size - 1), { is: all });
+
+    row("a closed chunk with a line more, that can't be read, and one twice", (ld) => { const f = closed(ld, 0), l = readFileSync(f, "utf8").split("\n"); writeFileSync(f, [l[0], l[0], "{", ...l.slice(1)].join("\n")); }, { is: all, same: true, closed: true });
 
     // (what a chunk can't give, live.jsonl still has: it's kept when the next chunk closes)
     {
@@ -672,6 +675,25 @@ C.stopAll();
     const Q = R(dir), of = (id) => [receipts(Q.get(id), "q").at(-1), Q.list().find((x) => x.id === id)?.queued];
     ok(JSON.stringify([of("aaaaaaaaaaaaaafa"), of("aaaaaaaaaaaaaafb")]) === JSON.stringify([["started", 1], ["possibly_delivered:restart", 1]]), "it isn't given to its agent again by itself, and that's said; one that came after waits as before", [of("aaaaaaaaaaaaaafa"), of("aaaaaaaaaaaaaafb")]);
     Q.stopAll();
+    // (the last turn began, and the log has nothing after that: whether its agent was given the message isn't known)
+    const dir2 = join(home, "chats-gap2"), ids = ["aaaaaaaaaaaaaafc", "aaaaaaaaaaaaaafd"], far = "aaaaaaaaaaaaaafe", ap = "ap-aaaaaaaaaaaaaaaaaaaa";
+    for (const [k, id] of ids.entries()) {
+      const now = Date.now(), L = new ConversationLog(join(dir2, id), { id, title: "gap", agent: "claude", created: now, updated: now, log: 1, session: randomUUID(), started: false });
+      for (const [m, p] of [["chat.message", { id: "q", author: "person", text: "do that", turn_id: "t1" }], ["turn.event", { turn_id: "t1", agent: "claude", marks: true, messages: ["q"], event: { type: "turn_started" } }]]) L.append(m, p);
+      if (k) appendFileSync(join(dir2, id, "live.jsonl"), '{"seq":3,"t":1,\n');
+    }
+    // (another computer's agent's message: what it was given can't be read, and the receipt after that can)
+    {
+      const now = Date.now(), L = new ConversationLog(join(dir2, far), { id: far, title: "gap", agent: "claude", created: now, updated: now, log: 1, session: randomUUID(), started: false }), f = join(dir2, far, "live.jsonl");
+      for (const [m, p] of [["chat.message", { id: ap, author: "agent", from: "other", host: "h2", text: "do that", until: now + 864e5 }], ["chat.receipt", { id: ap, state: "queued" }], ["chat.receipt", { id: ap, state: "started", turn_id: "t1" }],
+        ["turn.event", { turn_id: "t1", agent: "claude", marks: true, messages: [ap], event: { type: "turn_started" } }], ["chat.given", { turn_id: "t1", sum: "abc" }], ["chat.receipt", { id: ap, state: "dispatching", turn_id: "t1" }]]) L.append(m, p);
+      const l = readFileSync(f, "utf8").split("\n"); l[4] = l[4].slice(0, 20); writeFileSync(f, l.join("\n"));
+    }
+    const P = R(dir2), its = ids.map((id) => [receipts(P.get(id), "q").at(-1), P.list().find((x) => x.id === id)?.queued]);
+    ok(JSON.stringify(its) === JSON.stringify([["queued", 1], ["possibly_delivered:restart", 0]]), "…nor where its turn had just begun: given again only where the log says all there is", its);
+    const there = [receipts(P.get(far), ap).at(-1), P.list().find((x) => x.id === far)?.queued];
+    ok(JSON.stringify(there) === JSON.stringify(["possibly_delivered:restart", 0]), "…nor one from another computer, where only what comes after that can be read", there);
+    P.stopAll();
   });
   // (g) the list's order after a reopen follows the last event, even one whose meta wasn't written after it (Codex
   //     round 2, item 10: B updated, then an event in A, reopened: A first)

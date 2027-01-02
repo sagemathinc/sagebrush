@@ -2,9 +2,10 @@
 // alone. It changes nothing. A saved copy may leave something out and say so; a folder that then goes from this disk may not. So what
 // the copy can't hold is found here, by name, and stops it (`stops`); what comes back otherwise than it was needs the person's word
 // (`asks`). What it says has a number of its own (`id`), made of every entry: a yes to it is a yes to exactly that.
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, constants, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, type BigIntStats } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { under } from "../files/place.ts";
 import { settings } from "./settings.ts";
 import { network } from "./away-extras.ts";
@@ -14,9 +15,10 @@ import { fileEntry, folderEntry, LIST_MAX, REMADE, WHOLE_MAX } from "./walk.ts";
 
 /** place: the folder itself can't go (a home folder, a disk's top, one of Sagebrush's own, a Mac's program). link: there's a link in its path. synced: iCloud's, Dropbox's or another such
  *  program's: moving it out deletes it elsewhere. unsaid: it can't be told whether it's one of those: such a program's settings are here, and don't say. fixed: this user can't move it. unreadable; owner: another user's. rights: setuid, setgid, sticky. special: a socket, a
- *  pipe, a device. name: not UTF-8. disk: another disk in it. network: it lies on one. kind: it can't be told what disk it lies on. tied: a git repository that shares its parts with a folder elsewhere. deep, many, list:
+ *  pipe, a device. name: not UTF-8. disk: another disk in it. network: it lies on one. kind: it can't be told what disk it lies on. tied: a git repository that shares its parts with a folder elsewhere. tracked: a git
+ *  repository in a folder above has files of this one (or it as a submodule), or can't say: once it's gone from here, "git add -A" there would delete them for everybody. deep, many, list:
  *  more than a copy can have. changing: gone while it was looked at. extras: access lists, tags and the like, or it can't be told whether there are any. */
-export type StopWhy = "place" | "link" | "synced" | "unsaid" | "fixed" | "unreadable" | "owner" | "rights" | "special" | "name" | "disk" | "network" | "kind" | "tied" | "deep" | "many" | "list" | "changing" | "extras";
+export type StopWhy = "place" | "link" | "synced" | "unsaid" | "fixed" | "unreadable" | "owner" | "rights" | "special" | "name" | "disk" | "network" | "kind" | "tied" | "tracked" | "deep" | "many" | "list" | "changing" | "extras";
 /** hard: a file with a second name (a hard link): it comes back as a file of its own. group: it belongs to another group than what this user
  *  makes: it comes back with the user's own. worktree: a git worktree whose repository is elsewhere: it's locked there meanwhile, and comes back only
  *  at its own place */
@@ -68,6 +70,19 @@ const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
 const gone = (e: unknown) => code(e) === "ENOENT" || code(e) === "ENOTDIR";
 const same = (a: string, b: string) => under(a, b) && under(b, a);
 
+const present = (p: string) => { try { lstatSync(p); return true; } catch (e) { return !gone(e); } };
+/** Whether the git repository at `up` has nothing of `folder` in its index. False too where git doesn't say. (No program that its settings name is run) */
+const untracked = (up: string, folder: string, platform: string) => new Promise<boolean>((done) => {
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" };
+  const git = (a: string[], then: (code: unknown, out: string) => void) => execFile("git", ["-c", "core.fsmonitor=false", "-C", up, ...a], { env, maxBuffer: 1 << 16, timeout: 60_000 }, (e, out) => then(e ? e.code ?? "failed" : 0, out));
+  // (one name is enough: more than fits ends it with an error, and that's a no too)
+  const has = (magic: string, then: (none: boolean) => void) => git(["ls-files", "-z", "--cached", "--", `:(${magic})${relative(up, folder)}`], (code, out) => then(code === 0 && out === ""));
+  // (where capitals make no other name, as on a Mac, git may know it by another writing: it knows that of A to Z alone, so any other sign counts as a no. 1: that isn't set.
+  // On a Mac it's asked both ways whatever the repository says of itself: one brought from Linux says what was true there)
+  const other = () => (/^[\0-\x7f]*$/.test(relative(up, folder)) ? has("icase,literal", done) : done(false));
+  has("literal", (none) => (!none ? done(false) : platform !== "linux" ? other() : git(["config", "--type=bool", "core.ignorecase"], (code, out) => (code === 1 || (code === 0 && out.trim() === "false") ? done(true) : code === 0 ? other() : done(false)))));
+});
+
 export async function awayLook(folder: string, o: AwayRules): Promise<AwayLook> {
   const platform = o.platform ?? process.platform, uid = o.uid ?? process.getuid?.(), gid = o.gid ?? process.getgid?.(), max = o.max ?? WHOLE_MAX, most = o.list ?? LIST_MAX;
   const root = realpathSync(folder), h = createHash("sha256"), top = lstatSync(root, { bigint: true });
@@ -89,6 +104,9 @@ export async function awayLook(folder: string, o: AwayRules): Promise<AwayLook> 
     if (up.dev !== top.dev) stop("disk", ".");
     try { accessSync(dirname(root), constants.W_OK | constants.X_OK); accessSync(root, constants.W_OK | constants.X_OK); } catch { stop("fixed", "."); }
   }
+
+  // (what a repository elsewhere keeps of these folders, one with its work tree set by hand, isn't seen)
+  for (let up = dirname(root), was = root; up !== was; was = up, up = dirname(up)) if (present(join(up, ".git")) && !(await untracked(up, root, platform))) { stop("tracked", "."); break; }
 
   // (a folder of this very disk put there a second time has the same number of the disk)
   const disks = (o.mounts ?? mounts)();

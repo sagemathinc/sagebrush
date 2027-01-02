@@ -60,6 +60,8 @@ const without = async (f, how, want, what) => {
   await without("a.txt", (p) => chmodSync(p, 0o755), ["a.txt: rights"], "it may be run now");
   await without("a.txt", (p) => chmodSync(p, 0o1000 | (statSync(p).mode & 0o777)), ["a.txt: rights"], "a file's sticky bit");
   await without("a.txt", (p, t) => utimesSync(p, t + 5, t + 5), ["a.txt: time"], "another time");
+  { const sum = async (...l) => { for (const n of l) put(D, n, "x"); const r = await x.compare(); for (const n of l) rmSync(join(D, n)); return [r.differsTotal, r.differsSum]; }, l = Array.from({ length: 60 }, (_, i) => `n${i}`), a = await sum(...l), b = await sum(...l), c = await sum(...l.slice(1), "other");
+    ok(a[0] >= 60 && /^[0-9a-f]{64}$/.test(a[1]) && a[1] === b[1] && c[0] === a[0] && c[1] !== a[1], "a sum over all that differs, also of more than are named", [a, b, c]); }
   put(D, "sub/new.txt", "x"); is(await ways(), ["sub/new.txt: new"], "a new one"); is(await ways({ leave: ["sub/new.txt"] }), [], "…which the person said may be left out"); rmSync(join(D, "sub/new.txt"));
   mkdirSync(join(D, "sub/none")); is(await ways(), ["sub/none: new"], "a new empty folder"); rmSync(join(D, "sub/none"), { recursive: true });
   renameSync(join(D, "sub"), join(D, "SUB")); is(await ways(), ["SUB: new", "sub: gone"], "a folder of another name is named once"); renameSync(join(D, "SUB"), join(D, "sub"));

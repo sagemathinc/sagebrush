@@ -4,7 +4,7 @@
 //   bun host/test/test-host.mjs
 // ci: checks.1 order=57 runner=bun
 import "../../web/own-home.mjs";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { CLAUDE_CHOICES, codexCatalog, modelChoices } from "../src/agents/models.ts";
@@ -42,14 +42,17 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(none.account(meta("aaaaaaaaaaaaaaaa")).id === "default", "no subscriptions listed: the program's own default sign-in");
   mkdirSync(dir, { recursive: true });
   writeState(join(dir, "accounts.json"), ACCOUNTS, { accounts: [{ id: "work", agent: "claude", configDir: "/tmp/cw" }, { id: "home", agent: "claude", configDir: "/tmp/ch" }, { id: "gpt", agent: "codex" }] });
-  const A = accountChoice(dir);
+  // (each program says it's signed in with a plan: a conversation moves only to a sign-in known to be a subscription)
+  const plans = { statusAsync: async () => ({ signedIn: true }) }, A = accountChoice(dir, () => {}, { programs: plans });
   const first = A.account(meta("aaaaaaaaaaaaaaaa"));
   ok(["work", "home"].includes(first.id) && first.configDir?.startsWith("/tmp/c"), "a Claude conversation: one of the Claude subscriptions, with its config folder", first);
   ok(A.account(meta("aaaaaaaaaaaaaaaa")).id === first.id, "the next turn: the same one (sticky)");
   ok(A.account(meta("bbbbbbbbbbbbbbbb", "codex")).id === "gpt", "a Codex conversation: a Codex subscription");
   A.limited(meta("aaaaaaaaaaaaaaaa"));
+  ok(A.account(meta("aaaaaaaaaaaaaaaa")).id === first.id, "its turn ended limited, the programs not heard yet: it stays");
+  await sleep(0);
   const moved = A.account(meta("aaaaaaaaaaaaaaaa"));
-  ok(moved.id !== first.id && ["work", "home"].includes(moved.id), "its turn ended limited: the next turn moves to the other", moved);
+  ok(moved.id !== first.id && ["work", "home"].includes(moved.id), "…the other one known to be a subscription: the next turn moves to it", moved);
   A.limited(meta("aaaaaaaaaaaaaaaa"));
   ok(["work", "home"].includes(A.account(meta("aaaaaaaaaaaaaaaa")).id), "both limited: it keeps one (the turn says why), never none");
   const refused = (accounts) => { const d = join(home, `bad-${Math.random().toString(36).slice(2)}`); mkdirSync(d); writeFileSync(join(d, "accounts.json"), JSON.stringify({ v: 1, data: { accounts } })); try { accountChoice(d); return null; } catch (x) { return x; } };
@@ -198,6 +201,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   p.stdout.on("data", (d) => { out += d; });
   ok(await until(() => /#[^ \n]*pair=/.test(out), 15_000) && !/\?[^ \n]*pair=/.test(out), "`sagebrush host` prints the pairing link, its pairing in the fragment", out);
   ok(/loopback port \d+/.test(out), "…and the loopback port");
+  ok(!existsSync(join(home, "cli", "drive", "own-room")), "…and no room is kept back for its own writes: that is off");
   p.kill("SIGTERM");
   ok(await until(() => p.exitCode !== null, 5000) && p.exitCode === 0, "SIGTERM: it stops cleanly", p.exitCode);
 }

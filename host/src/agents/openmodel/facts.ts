@@ -1,6 +1,7 @@
 // What OpenRouter's catalogue (GET /models, public: asked without a key) says of a model, as far as a turn needs it: its
 // context, the longest reply, how much it may be told to think, and its prices.
 import { openPriceIn, type OpenPrice } from "../../../../web/workspace/agent-chat/prices.ts";
+import { directly } from "./direct.ts";
 
 /** `efforts`: the levels it takes, as the catalogue names them (none named: thinking is only on or off); `thinks`: it can
  *  think at all; `must`: it can't be turned off; `unlisted`: OpenRouter told, and doesn't know the model; `price`: what a
@@ -41,7 +42,7 @@ export function factsIn(m: any, at = Date.now(), itself = true): Facts {
 }
 // (an answer that names another address isn't followed: it's one that isn't ok. "manual", as the error of "error" has the address in it)
 async function get(base: string, path: string, ms: number): Promise<Response> {
-  const r = await fetch(base.replace(/\/+$/, "") + path, { redirect: "manual", signal: AbortSignal.timeout(ms) });
+  const url = base.replace(/\/+$/, "") + path, r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(ms), ...directly(url) } as RequestInit);
   if (!r.ok) void r.body?.cancel().catch(() => {});
   return r;
 }

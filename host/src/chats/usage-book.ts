@@ -20,9 +20,10 @@ import { join } from "node:path";
 import { PRICES_VERSION } from "../../../web/workspace/agent-chat/prices.ts";
 import { MODEL_RE } from "../../../web/workspace/agent-chat/usage.ts";
 import { type Kind, SUMS, type Sums, type Use, usesOf, zero } from "../../../web/workspace/agent-chat/use-sums.ts";
+import { SUB_RE } from "../agents/paid-by.ts";
 import { CHAT_ID_RE, ConversationLog, type LogEvent } from "./log.ts";
 
-export const BOOK_VERSION = 3;
+export const BOOK_VERSION = 4;
 export const QUARTER_HOUR = 900_000;
 /** the conversations given with an answer, the most used first; and the rows in a page of usage.rows */
 export const MAX_CHATS = 200, PAGE_ROWS = 2000;
@@ -47,7 +48,7 @@ export type UsageAnswer = {
   split?: true; byPayment?: true;
 };
 /** `half`: which quarter hour, counted from 1970 (once they were half hours) */
-type Row = { half: number; pending: number } & Kind & Sums;
+type Row = { half: number; pending: number; /** the subscription's number (agents/paid-by.ts); "": none said */ sub: string } & Kind & Sums;
 
 const WORDS = ['"type":"turn_usage"', '"type":"turn_info"'];
 const damaged = (e: unknown) => /^SQLITE_(CORRUPT|NOTADB|FORMAT|SCHEMA|MISMATCH|CONSTRAINT)/.test(String((e as { code?: unknown })?.code)) || /malformed|not a database|no such (table|column)/.test(String((e as Error)?.message));
@@ -69,12 +70,12 @@ export function dayIn(tz: string): (half: number) => string {
   };
 }
 
-type Chat = { n: number; id: string; upto: number; turn: string; /** each with where it's counted */ last: (Use & { half: number })[]; /** what the turn read runs on, for old records */ model: string };
+type Chat = { n: number; id: string; upto: number; turn: string; /** each with where it's counted */ last: (Use & { half: number; sub: string })[]; /** what the turn read runs on, for old records */ model: string };
 
 /** Its tables, as they are written in the file itself: one that has others is made again. */
 const TABLES = [
   "CREATE TABLE chats (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, upto INTEGER NOT NULL, turn TEXT NOT NULL, last TEXT NOT NULL, gone INTEGER NOT NULL, prices TEXT NOT NULL)",
-  `CREATE TABLE used (half INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL, src TEXT NOT NULL, paid TEXT NOT NULL, pending INTEGER NOT NULL, ${SUMS.map((k) => `"${k}" ${dollars(k) ? "REAL" : "INTEGER"} NOT NULL`).join(", ")}, PRIMARY KEY (half, chat, agent, model, src, paid, pending)) WITHOUT ROWID`,
+  `CREATE TABLE used (half INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL, src TEXT NOT NULL, paid TEXT NOT NULL, pending INTEGER NOT NULL, sub TEXT NOT NULL, ${SUMS.map((k) => `"${k}" ${dollars(k) ? "REAL" : "INTEGER"} NOT NULL`).join(", ")}, PRIMARY KEY (half, chat, agent, model, src, paid, pending, sub)) WITHOUT ROWID`,
 ];
 
 export class UsageBook {
@@ -89,7 +90,7 @@ export class UsageBook {
   private q = new Map<string, Statement>();
   private stopped = false;
   private lost = "";
-  private page: { key: string; at: number; rows: (DayUse & { chat: string })[] } | null = null;
+  private page: { key: string; at: number; rows: (DayUse & { chat: string; sub?: string })[] } | null = null;
 
   constructor(private o: { dir: string; chatsDir: string; ids: () => string[]; get: (id: string) => ConversationLog | null; log?: (s: string) => void; now?: () => number }) {
     try { this.open(); } catch (e) { this.trouble(e); }
@@ -154,14 +155,14 @@ export class UsageBook {
       if (turn !== c.turn) { c.turn = turn; c.last = []; c.model = ""; }
       if (v?.type === "turn_info" && typeof v.model === "string" && MODEL_RE.test(v.model)) c.model = v.model;
       if (v?.type !== "turn_usage") continue;
-      const now = Math.floor((Number.isFinite(e.t) ? e.t : 0) / QUARTER_HOUR), next = usesOf(typeof p.agent === "string" ? p.agent.slice(0, 40) : "", v, c.model).map((u) => ({ ...u, half: now }));
+      const sub = typeof v.sub === "string" && SUB_RE.test(v.sub) ? v.sub : "", now = Math.floor((Number.isFinite(e.t) ? e.t : 0) / QUARTER_HOUR), next = usesOf(typeof p.agent === "string" ? p.agent.slice(0, 40) : "", v, c.model).map((u) => ({ ...u, half: now, sub }));
       // (what the turn said before is in the sums already, where it was counted: taken out there)
-      for (const [list, by] of [[next, 1], [c.last, -1]] as const) for (const { half, agent, model, src, paid, ...x } of list) {
+      for (const [list, by] of [[next, 1], [c.last, -1]] as const) for (const { half, agent, model, src, paid, sub, ...x } of list) {
         if (half !== now) moved = true;
         // Keep only the unpriced OpenRouter counts separate. A browser with the public list can estimate
         // them without charging again for another turn on the same model that already has a cost.
         const pending = Number(src === "openrouter" && !x.usd && !!(x.none || x.missingSearches));
-        const key = JSON.stringify([half, agent, model, src, paid, pending]), r = add.get(key) ?? { half, agent, model, src, paid, pending, ...zero() };
+        const key = JSON.stringify([half, agent, model, src, paid, pending, sub]), r = add.get(key) ?? { half, agent, model, src, paid, pending, sub, ...zero() };
         for (const k of SUMS) r[k] += by * x[k];
         add.set(key, r);
       }
@@ -171,7 +172,7 @@ export class UsageBook {
     db.transaction(() => {
       if (c.n) this.stmt("UPDATE chats SET upto = ?, turn = ?, last = ?, gone = MAX(gone, ?) WHERE n = ?").run(c.upto, c.turn, JSON.stringify(c.last), gone ? 1 : 0, c.n);
       else c.n = (this.stmt("INSERT INTO chats (id, upto, turn, last, gone, prices) VALUES (?, ?, ?, ?, ?, ?) RETURNING n").get(id, c.upto, c.turn, JSON.stringify(c.last), gone ? 1 : 0, PRICES_VERSION) as { n: number }).n;
-      for (const r of add.values()) this.stmt(`INSERT INTO used VALUES (?, ?, ?, ?, ?, ?, ?, ${SUMS.map(() => "?").join(", ")}) ON CONFLICT DO UPDATE SET ${SUMS.map((k) => `"${k}" = "${k}" + excluded."${k}"`).join(", ")}`).run(r.half, c.n, r.agent, r.model, r.src, r.paid, r.pending, ...SUMS.map((k) => r[k]));
+      for (const r of add.values()) this.stmt(`INSERT INTO used VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SUMS.map(() => "?").join(", ")}) ON CONFLICT DO UPDATE SET ${SUMS.map((k) => `"${k}" = "${k}" + excluded."${k}"`).join(", ")}`).run(r.half, c.n, r.agent, r.model, r.src, r.paid, r.pending, r.sub, ...SUMS.map((k) => r[k]));
       // (nothing is left where a turn was counted before)
       if (moved) this.stmt(`DELETE FROM used WHERE chat = ? AND ${SUMS.map((k) => `ABS("${k}") < 1e-9`).join(" AND ")}`).run(c.n);
     })();
@@ -315,19 +316,20 @@ export class UsageBook {
       split: true, byPayment: true, ...(this.unread.size ? { unread: [...this.unread].slice(0, MAX_CHATS) } : {}),
     };
   }
-  /** The same, whole: per day, conversation, agent and model, a page at a time from row `at` (for a file of it). */
-  rows(a: UsageAsk, at: number): { rows: (DayUse & { chat: string })[]; next: number | null } {
+  /** The same, whole: per day, conversation, agent and model, a page at a time from row `at` (for a file of it).
+   *  `split`: also by the subscription's number, where one was said. */
+  rows(a: UsageAsk, at: number, split = false): { rows: (DayUse & { chat: string; sub?: string })[]; next: number | null } {
     this.ready();
-    const now = (this.o.now ?? Date.now)(), key = JSON.stringify(a);
+    const now = (this.o.now ?? Date.now)(), key = JSON.stringify([a, split]);
     // (the pages of one asking are of one moment)
     if (at === 0 || this.page?.key !== key || now - this.page.at > KEEP_MS) {
-      const day = dayIn(a.tz), [from, to] = this.range(a), all = new Map<string, { day: string; chat: string } & Kind & Sums>();
+      const day = dayIn(a.tz), [from, to] = this.range(a), all = new Map<string, { day: string; chat: string; sub: string } & Kind & Sums>();
       for (const r of this.stmt("SELECT c.id AS id, u.* FROM used u JOIN chats c ON c.n = u.chat WHERE half >= ? AND half < ?").all(from, to) as (Row & { id: string })[]) {
-        const { half, id: chat, agent, model, src, paid } = r, d = day(half), k = JSON.stringify([d, chat, agent, model, src, paid, r.pending]), x = all.get(k) ?? { day: d, chat, agent, model, src, paid, ...zero() };
+        const { half, id: chat, agent, model, src, paid } = r, sub = split ? r.sub : "", d = day(half), k = JSON.stringify([d, chat, agent, model, src, paid, r.pending, sub]), x = all.get(k) ?? { day: d, chat, agent, model, src, paid, sub, ...zero() };
         for (const s of SUMS) x[s] += r[s];
         all.set(k, x);
       }
-      this.page = { key, at: now, rows: [...all.values()].map(({ day, chat, agent, model, src, paid, ...s }) => ({ day, chat, agent, model, src, paid, ...slim(s) })).sort((x, y) => (`${x.day} ${x.chat} ${x.model}` < `${y.day} ${y.chat} ${y.model}` ? -1 : 1)) };
+      this.page = { key, at: now, rows: [...all.values()].map(({ day, chat, agent, model, src, paid, sub, ...s }) => ({ day, chat, agent, model, src, paid, ...(sub ? { sub } : {}), ...slim(s) })).sort((x, y) => (`${x.day} ${x.chat} ${x.model}` < `${y.day} ${y.chat} ${y.model}` ? -1 : 1)) };
     }
     const p = this.page!, rows = p.rows.slice(at, at + PAGE_ROWS), next = at + PAGE_ROWS < p.rows.length ? at + PAGE_ROWS : null;
     p.at = now;

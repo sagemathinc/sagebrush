@@ -147,6 +147,7 @@
 // the first n: what isn't above that n is in the list already); and accounts.changed {} when an agent's program was installed here (its models may be
 // asked for now, chat.models). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
+import { forThePerson } from "../state-file.ts";
 import { withoutReplies } from "../chats/list-changes.ts";
 import { brief, leadOf } from "../chats/chat-end.ts";
 import { CHAT_ID_RE, type LogEvent } from "../chats/log.ts";
@@ -259,7 +260,10 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   t.register({
     name: "chat.create",
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o), install: yesTo(o) }; },
-    handler: (p) => { const conversation = plain(() => chats.create(p.agent, p.title, p.key)); if (p.install) chats.install(p.agent); return { conversation }; },
+    handler: (p, ctx) => {
+      // (on a full disk a chat that the person begins is made in their part of the host's own room)
+      const make = () => plain(() => chats.create(p.agent, p.title, p.key)), conversation = persons(ctx) ? forThePerson(make) : make(); if (p.install) chats.install(p.agent); return { conversation };
+    },
   });
   t.register({ name: "chat.list", params: (raw) => ({ changes: obj(raw).changes === true }), handler: (p, ctx) => ({ ...(p.changes && ctx.conn && lists ? lists.take(ctx.conn, persons(ctx)) : persons(ctx) ? listed(chats) : withoutReplies(listed(chats))), can: ["rename", "lead", "end", "changes", "turns", ...(archive ? ["archive"] : [])], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
   t.register({

@@ -167,7 +167,7 @@ ok(await until(() => accepts.length === 1) && accepts[0] === PIPE, "a well-forme
     ok(waits.slice(0, 5).map((ms) => ms / 60_000).join() === "1,5,15,60,60" && L.off?.why === "refuses this computer: this relay token belongs to another computer: make a new one for this one", "a token that belongs to another host: said in the relay's words, and asked again after 1, 5 and 15 minutes, then each hour", [waits, L.off]);
     L.stop(); no.stop(true);
   }
-  control.close(1012); await until(() => !link.up);
+  registered = null; control.close(1012); await until(() => !link.up);
   ok(await until(() => registered && control.readyState === 1) && link.off === null, "a relay that was up and is being reached again: nothing is said to be wrong yet");
 }
 
@@ -183,7 +183,7 @@ link.stop();
   await new Promise((r) => stalled.listen(0, "127.0.0.1", r));
   accepts.length = 0; control = registered = null;
   const pipes = [], l3 = relayLink({ relay: `ws://127.0.0.1:${stalled.address().port}`, keys, log: () => {}, accept: (raw) => { const p = { raw, closed: false }; pipes.push(p); return { message() {}, closed() { p.closed = true; } }; } });
-  await until(() => registered); control.send(JSON.stringify({ t: "ok", id: keys.id })); await until(() => l3.up);
+  await until(() => registered && control); control.send(JSON.stringify({ t: "ok", id: keys.id })); await until(() => l3.up);
   // (each is all of the largest message there can be, in the pieces a channel makes of it)
   const piece = new Uint8Array(65_000), big = (p) => { for (let n = 0; n < 16 << 20; n += piece.length) p.raw.send(piece); };
   for (const id of ["S", "R"]) { const n = accepts.length; control.send(JSON.stringify({ t: "open", pipe: id.repeat(22) })); await until(() => accepts.length > n); }

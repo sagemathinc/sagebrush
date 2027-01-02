@@ -22,6 +22,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { Beats, type Clocks } from "./beat.ts";
+import type { From } from "./drive/away-asks.ts";
 import { AccountChain, askSite, type Answer, chainUrl, CHAIN_MS } from "./link/account-chain.ts";
 import { AccountLists } from "./link/account-lists.ts";
 import { MAX_TEXT } from "./link/channel.mjs";
@@ -387,6 +388,23 @@ export function startTransport(o: TransportOptions) {
       return { code, expires, query };
     },
     notify, each,
+    /** Whether the browser that signed a yes earlier may still have things run here: one of these, not paused or signed out, and on its account's list, asked
+     *  now. It needn't be connected. null: that can't be told now (`account`: sessions.ts accountOf) */
+    async stands(identity: string, account: string): Promise<boolean | null> {
+      const here = () => sessions.list().devices.some((d) => d.identity === identity && d.account === account && !!sessions.allowed(d.key) && stopping.stops.mayCall(d.key));
+      if (stopping.paused || !chain) return null;
+      if (!here()) return false;
+      const of = chain.named(account), has = of ? await chain.has(of, identity) : null;
+      return has ? here() : has;
+    },
+    /** Whose word a signed one is that comes from the device with this channel key (drive/away-asks.ts From). */
+    wordOf(key: string): From {
+      const d = sessions.allowed(key), of = d?.account && chain ? chain.named(d.account) : null;
+      if (!d?.identity || !d.account || d.kind !== "browser") return "browser";
+      if (!of) return "account";
+      return { identity: d.identity, of, has: async () => (await chain!.has(of, d.identity!)) === true,
+        may: () => { const x = sessions.allowed(key); return !!x && x.identity === d.identity && x.account === d.account && !stopping.paused && stopping.stops.mayCall(key); } };
+    },
     /** who works with this host has changed: the connections of those that don't any more end */
     hostsChanged() { for (const l of [...states.values()]) if (l.kind === "host" ? !isHost(l) : l.paired && whose(l.conn.key) !== "device") kill(l, 4403, l.kind === "host" ? "that computer doesn't work with this one any more" : "its key is another computer's too"); },
     /** connections open now, paired or not */

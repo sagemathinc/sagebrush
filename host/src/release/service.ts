@@ -27,6 +27,7 @@
 //       This executable copied in and made current, with no service: for a supervisor of its own (the Docker image's
 //       entrypoint, which runs bin/start again whenever it exits with RESTART_CODE).
 // The unit and plist are made by pure functions (systemdUnit, launchdPlist), tested on their own.
+import { sizes, sizeWords } from "../agents/older-copies.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { accessSync, chmodSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -942,7 +943,7 @@ export async function upgradeCli(argv: string[], rollback = false) {
     }
     throw new Error(notRunning(dir));
   }
-  if (got["--status"]) { say(showStatus(s0)); return; }
+  if (got["--status"]) { say(showStatus(s0)); say(sizeWords(sizes(dir))); return; }
   if (got["--check"]) {
     const s = await adminCall(dir, "check", {}, DOWNLOAD_MS + 600_000);
     say(s ? showStatus(s) : "the check failed");

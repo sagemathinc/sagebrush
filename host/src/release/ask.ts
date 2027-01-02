@@ -182,7 +182,7 @@ export function checkAgents(x: unknown): AgentsAnswer {
 export function checkSent(x: unknown): SentAll {
   const a = map(x);
   if (a.ok !== true) return { ok: false, error: plain(a.error, 2000) || "no reason given" };
-  return { ok: true, sent: (Array.isArray(a.sent) ? a.sent : bad("list")).map(map).map((s: Record<string, unknown>) => ({ name: plain(s.name, 40), is: s.is === "sent" || s.is === "held" || s.is === "failed" ? s.is : bad("outcome"), ...(s.why === undefined ? {} : { why: plain(s.why, 300) }) })) };
+  return { ok: true, ...(a.low === true ? { low: true as const } : {}), sent: (Array.isArray(a.sent) ? a.sent : bad("list")).map(map).map((s: Record<string, unknown>) => ({ name: plain(s.name, 40), is: s.is === "sent" || s.is === "held" || s.is === "failed" ? s.is : bad("outcome"), ...(s.why === undefined ? {} : { why: plain(s.why, 300) }) })) };
 }
 /** What's chosen for the subscriptions there. */
 export function checkSubscriptions(x: unknown): { ok: true; move: boolean; ask: boolean } | { ok: false; error: string } {

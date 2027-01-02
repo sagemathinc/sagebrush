@@ -54,7 +54,8 @@ export const INDEX_MANY = 200;
 /** More folders than this aren't told to the host, which then looks at times instead of watching. */
 export const FOLDERS_TOLD = 25_000;
 const CACHE_MAX = 96 << 20, UNSURE_MS = 2000;
-/** Large files take turns with all the others: so long at once. And one that was written less than this ago is still being written. */
+/** Large files take turns with all the others: so long at once. And one that was written less than this ago is still being written
+ *  (not in a folder saved whole to be put away: nobody is to work there, no later save comes for it, and what changes all the same is found as it's compared). */
 const LARGE_MS = 300_000, LARGE_QUIET = 60_000;
 /** One that couldn't be saved for so long, as it kept changing, is saved as it is at one moment (large.ts `moment`) */
 const LARGE_BUSY = 30 * 60_000;
@@ -72,6 +73,8 @@ export const AWAY_MS = 24 * 3600_000, AWAY_LOOK = 7 * 3600_000;
 export const AWAY_FILES = 1000, AWAY_BYTES = 100_000_000, AWAY_FEW = 3, AWAY_LITTLE = 1_000_000;
 const HEX = /^[0-9a-f]{64}$/, dec = new TextDecoder(), enc = new TextEncoder();
 
+/** A closed folder in one that's saved */
+export type Apart = { path: string; at: number; has?: string; cleaned?: string[]; hold?: true };
 /** `about`: what the copy is of, sealed (about.ts).  `empty`: 1, the folders with nothing in them are in it, 0, not all of them: there was no room, or the
  *  save isn't over (`unfinished`: files may be missing, too); none: from a program that didn't
  *  save them. */
@@ -113,6 +116,14 @@ export type SaveJob = {
    *  know of it any more, it's asked about, and doesn't go by itself */
   asked?: boolean;
   answer?: AwayAnswer;
+  /** folders in this one that were closed (closed.ts), by their paths in it: each has a whole copy of its own. What's gone with one waits its
+   *  day like all else (it may have been deleted by hand just before), and then goes without a question, however much it is; but only what that
+   *  copy has, by the list of it (`has`; no list: nothing), or what the person said isn't stored (`cleaned`), and what wasn't changed after `at`.
+   *  All else was lost at another time, and is asked about like anything. `hold`: no browser could open that copy, so this one may be the only
+   *  good one: all of it is asked about. The small text at its place isn't taken for a file that came instead, till those files are gone */
+  apart?: Apart[];
+  /** which those are couldn't be told: nothing that's gone leaves the copy by itself, and nothing is asked about, till it can be */
+  unsure?: boolean;
   /** all that's in the folder, but these paths: links, and the rights and times of folders too (away.ts). In a store of its own, which no
    *  program from before it opens */
   whole?: { leave: string[]; /** git worktrees in it whose repositories stay, by their paths ("": the folder itself) */ trees?: string[] };
@@ -162,6 +173,15 @@ const heldIn = (db: Database) => {
     return was !== undefined && was !== rel && has(was);
   };
 };
+/** Whether the lists of other copies have a file just as it is in this one. One that can't be read has none */
+function lists() {
+  const open = new Map<string, Database | null>();
+  return { has(list: string | undefined, path: string, r: Row): boolean {
+    if (!list) return false;
+    let db = open.get(list); if (db === undefined) { try { db = new Database(list, { readonly: true }); } catch { db = null; } open.set(list, db); }
+    try { const x = db?.query("SELECT size, mtime, ctime FROM files WHERE path = ?").get(path) as Row | null | undefined; return !!x && x.size === r.size && x.mtime === r.mtime && !(x.ctime > 0 && r.ctime > x.ctime); } catch { return false; }
+  }, close() { for (const db of open.values()) try { db?.close(); } catch {} } };
+}
 export function savedIn(list: string): { was: (rel: string, id: string) => boolean; close: () => void } {
   let db: Database | undefined;
   const close = () => { try { db?.close(); } catch {} };
@@ -432,7 +452,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string, second: bool
   if (w.stopped) throw new SaveError("many", "the folder has too many files", w.wide.map((path) => ({ path, files: 0 })));
 
   mkdirSync(job.state, { recursive: true, mode: 0o700 });
-  const db = openList(list), cache = new Cache(join(job.state, "cache"));
+  const copies = lists(), db = openList(list), cache = new Cache(join(job.state, "cache"));
   /** the step that's on its way: its objects, then HEAD, then the list. With the index files as they'll be then. At most one, and at
    *  most one more is sealed meanwhile: its objects go only once this HEAD has moved */
   let going: { ended: Promise<void>; index: string[] } | null = null;
@@ -507,10 +527,18 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string, second: bool
     const without = (f: Found, why?: BigWhy) => {
       const l = (w.left.bigs ??= []);
       w.left.big++; w.left.bigBytes += f.size; l.push({ path: f.path, size: f.size, ...(why ? { why } : {}) }); l.sort((a, b) => b.size - a.size).splice(50);
+      if (why === "changes" && !job.whole) w.left.moments = true;
       if (w.left.names.length < 20) w.left.names.push({ path: f.path, why: "big" });
     };
     const pending: Found[] = [];
     for (const f of large) { const r = saved.get(f.path); if (r && SAME(r, f)) { found.push(f); w.big.delete(f.path); } else if (repo.parts) pending.push(f); else without(f); }
+
+    // (the text at a closed folder's place: as if nothing lay there, as long as files of it are in this copy)
+    if (job.apart?.length || job.unsure) {
+      const text = new Set(job.apart?.map((d) => d.path)), held = new Set<string>();
+      for (const p of saved.keys()) for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) held.add(p.slice(0, i));
+      for (let i = found.length; i--;) if ((job.unsure || text.has(found[i].path)) && held.has(found[i].path)) found.splice(i, 1);
+    }
 
     // ---- what to do
     /** it's more than can be saved: these folders are why */
@@ -589,15 +617,21 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string, second: bool
         if (a?.kept ? y.keep : a?.n !== undefined && y.ask > 0 && y.ask <= a.n && !y.keep) { if (a!.keep) y.keep = 1; else goes.add(p); }
         all.push(y);
       }
-      const sum = (l: Wait[]) => l.reduce((n, x) => n + saved.get(x.path)!.size, 0), empty = (l: Wait[]) => l.filter((x) => emptied.has(x.path)).length, open = all.filter((x) => !x.keep && !goes.has(x.path)), news = open.filter((x) => !x.ask);
-      const kept = all.filter((x) => x.keep && !goes.has(x.path)), files = saved.size - kept.length, bytes = [...saved.values()].reduce((n, r) => n + r.size, 0) - sum(kept), much = sum(news);
-      if (soon || lost || news.some((x) => x.waited >= awayMs)) {
+      /** it went with a closed folder: that folder's copy has it as it's saved here. (A ctime of -1: when it last changed isn't known, so it may be newer) */
+      const closed = (p: string) => !!job.apart?.some((d) => {
+        const r = saved.get(p)!; if (d.hold || !p.startsWith(`${d.path}/`) || !(r.ctime > 0 && r.ctime <= d.at)) return false;
+        const rel = p.slice(d.path.length + 1); return !!d.cleaned?.some((c) => under(rel, c)) || copies.has(d.has, rel, r);
+      });
+      const sum = (l: Wait[]) => l.reduce((n, x) => n + saved.get(x.path)!.size, 0), empty = (l: Wait[]) => l.filter((x) => emptied.has(x.path)).length, open = all.filter((x) => !x.keep && !goes.has(x.path)), apart = (x: Wait) => !soon && !lost && !x.ask && closed(x.path), news = open.filter((x) => !x.ask && !apart(x));
+      const kept = all.filter((x) => x.keep && !goes.has(x.path)), aside = open.filter(apart), files = saved.size - kept.length - aside.length, bytes = [...saved.values()].reduce((n, r) => n + r.size, 0) - sum(kept) - sum(aside), much = sum(news);
+      if (soon || lost || !job.unsure && news.some((x) => x.waited >= awayMs)) {
         if (soon || lost || news.length >= AWAY_FILES || much >= AWAY_BYTES || (news.length >= AWAY_FEW && news.length * 2 >= files) || (much >= AWAY_LITTLE && much * 2 >= bytes)) {
           // (one question for all that's open; a number that no earlier one had)
           const n = Math.max(Math.floor(t / 1000), ...[...waited.values()].map((x) => x.ask + 1));
-          for (const x of open) x.ask = n;
+          for (const x of open) if (!apart(x)) x.ask = n;
         } else for (const x of news) if (x.waited >= awayMs) goes.add(x.path);
       }
+      if (!job.unsure) for (const x of aside) if (x.waited >= awayMs) goes.add(x.path);
       waited.clear();
       for (const x of all) waited.set(x.path, x);
       db.transaction(() => { db.exec("DELETE FROM away"); const add = db.query("INSERT INTO away VALUES (?, ?, ?, ?, ?)"); for (const x of all) add.run(x.path, x.waited, x.ask, x.keep, x.go); db.query("INSERT OR REPLACE INTO looked VALUES (1, ?)").run(t); })();
@@ -837,7 +871,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string, second: bool
         for (let tries = 0; ; tries++) {
           // (a download that's still coming in, or a machine's disk that's in use: read again and again for nothing)
           // (but for one that never rests, a log: it would never be saved)
-          const age = now() - f.ctimeMs, fresh = age >= 0 && age < (x?.quiet ?? LARGE_QUIET);
+          const age = now() - f.ctimeMs, fresh = age >= 0 && age < (x?.quiet ?? (job.whole ? 0 : LARGE_QUIET));
           // (only while it goes on: one at rest again, a download that took long, goes on from where it stopped, over as many turns as it takes)
           const moment = fresh && !job.whole && list.due(f.path, now(), x?.busy ?? LARGE_BUSY);
           if (fresh && !moment) { list.busy(f.path, now()); list.end(f.path); without(f, "changes"); again = true; break; }
@@ -861,11 +895,13 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string, second: bool
               if ((await parts.missing(end.ids)).length) { if (tries < 3) continue; more = true; break; }
               // (a folder was here, or a file where one is now: it goes in this very step, and not before)
               const inPlace = (db.query("SELECT path FROM files WHERE substr(path, 1, length(?1)) = ?1").all(`${f.path}/`) as { path: string }[]).map((x) => x.path);
-              await step([...inPlace, ...above(f.path).filter((d) => db.query("SELECT 1 FROM files WHERE path = ?").get(d))], [{ path: f.path, bytes: null, pieces: end.ids, row, sure: !moment }], [], !missed && !head!.unfinished && head!.empty !== undefined);
+              await step([...inPlace, ...above(f.path).filter((d) => db.query("SELECT 1 FROM files WHERE path = ?").get(d))], [{ path: f.path, bytes: null, pieces: end.ids, row, sure: !moment && (!job.whole || row.ctime < now() - UNSURE_MS) }], [], !missed && !head!.unfinished && head!.empty !== undefined);
               list.end(f.path); list.calm(f.path);
               break;
             }
           } finally { closeSync(fd); }
+          // (one written to all the time was read for nothing here too, and would be read whole again at the very next save)
+          if (moment && (end.end === "no room" || end.end === "unreadable")) list.failed(f.path, now());
           // (its pieces stay known: the next save only asks which of them are missing, and reads nothing)
           if (end.end === "no room") { without(f, "room"); break; }
           if (end.end === "unreadable") { unread(f); break; }
@@ -994,5 +1030,5 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string, second: bool
     // (what is on its way comes to its end, and what went wrong with it went wrong first)
     await settled();
     throw e;
-  } finally { try { cache.trim(); } catch {} db.close(); }
+  } finally { try { cache.trim(); } catch {} db.close(); copies.close(); }
 }

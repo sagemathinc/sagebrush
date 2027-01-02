@@ -76,14 +76,21 @@ ok([null, "", "javascript:alert(1)", "http://[bad"].every((l) => /doesn't name.*
   ok(ends.length >= 1 && (await (await fetch(ends[0].url)).json()).data.length === 1 && got.length === 1, "the other server does answer, when it's asked");
   open.stop(true); for (const e of ends) e.stop(true);
 }
-// ================= with a proxy set: a server on this computer is asked straight, any other address by the proxy
+// ================= with a proxy set: an address with http:// is asked directly, on this computer or another, by everything that asks a
+// model's address; one with https:// goes by the proxy, as the computer is set
 {
-  const via = [], P = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(q) { via.push(new URL(q.url).hostname); await q.text(); return new Response("proxy", { status: 502 }); } });
+  // (`via`: the first line of every request that the made-up proxy gets)
+  const via = [], P = Bun.listen({ port: 0, hostname: "127.0.0.1", socket: { data(c, b) { via.push(b.toString().split("\r\n")[0]); c.end("HTTP/1.1 502 Bad Gateway\r\ncontent-length: 5\r\nconnection: close\r\n\r\nproxy"); } } });
   let n = 0; const S = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(q) { n++; await q.text(); return new Response("server"); } });
-  const names = ["HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"], was = names.map((k) => process.env[k]); process.env.HTTP_PROXY = process.env.http_proxy = `http://127.0.0.1:${P.port}`; delete process.env.NO_PROXY; delete process.env.no_proxy;
+  const set = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"], names = [...set, "NO_PROXY", "no_proxy"], was = names.map((k) => process.env[k]);
+  for (const k of names) delete process.env[k];
+  for (const k of set) process.env[k] = `http://127.0.0.1:${P.port}`;
+  const asks = (base, ms) => [["a chat", () => fetchFor(`${base}/chat/completions`, { method: "POST", body: "private", headers: { authorization: `Bearer ${KEY}` }, signal: AbortSignal.timeout(ms) }, null)], ["a chat, with a limit", () => fetchFor(`${base}/chat/completions`, { method: "POST", body: "private" }, ms)],
+    ["the key", () => keyInfoOf(base, KEY, AbortSignal.timeout(ms))], ["the list of models", () => Promise.race([catalogue(base), Bun.sleep(ms)])], ["one model", () => Promise.race([oneModel(base, "a/m"), Bun.sleep(ms)])]];
   try {
-    for (const h of ["127.0.0.1", "localhost"]) for (const ms of [null, 2000]) { n = 0; const t = await (await fetchFor(`http://${h}:${S.port}/v1/chat/completions`, { method: "POST", body: "private" }, ms)).text(); ok(t === "server" && n === 1 && via.length === 0, `a proxy is set: ${h} is asked straight (${ms === null ? "no limit" : "with a limit"})`, [t, via]); }
-    const t = await (await fetchFor("http://model.example/v1/chat/completions", { method: "POST", body: "x" }, 2000)).text(); ok(t === "proxy" && via.join() === "model.example", "…and another address by the proxy, as the computer is set", [t, via]);
+    for (const h of ["127.0.0.1", "localhost"]) for (const [what, ask] of asks(`http://${h}:${S.port}/v1`, 2000)) { n = 0; const r = await ask().catch((e) => String(e)), t = r instanceof Response ? await r.text() : "server"; ok(t === "server" && n === 1 && via.length === 0, `a proxy is set: ${what} at ${h} is asked directly`, [t, n, via]); }
+    for (const h of ["10.99.98.97:8000", "192.168.213.97", "model.example", "[fd00::97]:8000"]) for (const [what, ask] of asks(`http://${h}/v1`, 300)) { via.length = 0; await ask().catch(() => {}); ok(via.length === 0, `…and ${what} at http://${h}, in the person's own network, directly`, via); }
+    for (const [what, ask] of asks("https://model.example/v1", 2000)) { via.length = 0; await ask().catch(() => {}); ok(via.length > 0 && via.every((l) => l.startsWith("CONNECT model.example:443 ")), `…${what} at an address with https:// by the proxy, as the computer is set`, via); }
   } finally { names.forEach((k, i) => { if (was[i] === undefined) delete process.env[k]; else process.env[k] = was[i]; }); P.stop(true); S.stop(true); }
 }
 first.stop(true); other.stop(true);

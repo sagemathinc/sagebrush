@@ -17,7 +17,7 @@ import { filesIn, openFolder, type StateFormat, writeState } from "../state-file
  *  to a folder of its own. */
 export type Rights = { allow: string[] | null; strict: boolean };
 export type Queued = {
-  id: string; chat: string; command: string; title: string; at: number;
+  id: string; chat: string; command: string; title: string; at: number; /** its end is to begin no turn */ low?: true;
   /** its place in the queue */
   n: number;
   rights: Rights & { /** the real folder */ cwd: string };

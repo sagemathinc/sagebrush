@@ -12,7 +12,7 @@ import { EXE, FORMAT, KEPT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignatu
 const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig)\.tmp-[0-9a-f]{8}$/;
 const files = (...names: string[]) => { const s = new Set(names); return (n: string, p: string) => s.has(n) && isFile(p); };
 /** Written by the host itself, at the top of its folder. */
-const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|upgrade-starts(\.back)?|host-keys\.json|sessions\.json|account-lists\.json|stop\.json(\.unread-\d+)?|keys-stopped|frozen\.json|accounts\.json|chat-accounts\.json|subscriptions\.json|open-models\.json|models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json|week-usage\.json)$/;
+const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|upgrade-starts(\.back)?|host-keys\.json|sessions\.json|account-lists\.json|stop\.json(\.unread-\d+)?|keys-stopped|frozen\.json|accounts\.json|chat-accounts\.json|subscriptions\.json|open-models\.json|models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json|week-usage\.json|paid-by\.json)$/;
 /** In versions/<version>: the executable (also as it's being copied or downloaded, or put aside for the one replacing it)
  *  and its signed manifest. */
 const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
@@ -55,11 +55,12 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   // (a summary waiting for its clone's first turn, also half written)
   clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),
   // (what agents asked of folders: drive/away-asks.ts)
-  "folder-requests": files("requests.json"),
+  // (…and those that were closed, and what agents say of folders: drive/closed.ts)
+  "folder-requests": files("requests.json", "closed.json", "room-told.json"),
   // (an agent's file being taken in, and what such an agent is told first: agentfile/take.ts INCOMING)
   incoming: (n, p) => (/^[a-z2-7]{16}$/.test(n) && isRealFolder(p)) || (/^\.?brief-[a-z2-7]{16}\.json(\.[0-9a-f]{12}\.tmp)?$|^(up|out)-[a-z2-7]{16}\.sbagent(\.part)?$/.test(n) && isFile(p)),
-  // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand; how fast that went, whether the disk is nearly full, and what takes its room)
-  drive: (n, p) => (/^(drive\.json|room\.json|saved\.sqlite(-wal|-shm)?|(start|speeds|disk|disk-free)\.json(\.part)?)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && every(p, (c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
+  // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand; how fast that went, whether the disk is nearly full, what takes its room, what's kept back for a full disk, and the host's own room there)
+  drive: (n, p) => (/^(drive\.json|room\.json|saved\.sqlite(-wal|-shm)?|(start|speeds|disk|disk-free)\.json(\.part)?|reserve(\.part|\.try)?|own-room)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && every(p, (c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
 /** Is it so for all that's in the folder `p`? Not when it can't be read: what's in there isn't known. (No folder: nothing in it) */

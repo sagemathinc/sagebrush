@@ -4,7 +4,7 @@
 // ci: checks.1 order=60 runner=bun
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "../../../host/test/kit.mjs";
@@ -23,7 +23,7 @@ const made = async (l, also = () => {}) => {
   for (const [f, b] of Object.entries(l)) put(D, f, b);
   also(D);
   const r = await saveIn(v, D, { whole: { leave: [] }, emptied: true }); if (r.error) throw r.error;
-  const { head } = await copyOf(v), s = await volumeStore(v, "ro"), x = { D, head };
+  const { head } = await copyOf(v), s = await volumeStore(v, "ro"), x = { D, head, store: s };
   x.back = (to, o = {}, whole = {}) => restore({ folder: to, password: PASS, never: [], homes: [], generation: 1, whole: { version: head.snapshot, ...whole } }, { store: s, core, ...o });
   x.fails = (to, o, whole) => x.back(to, o, whole).then(() => "went on", (e) => e.code ?? e.message);
   x.same = async (to) => (await compareAway({ folder: to, password: PASS, version: head.snapshot, leave: [] }, { store: s, core })).differs.map((d) => `${d.path}: ${d.why}`);
@@ -39,7 +39,7 @@ const tree = async (trees = [""]) => {
   x.save = async (t = trees) => { const r = await saveIn(v, W, { whole: { leave: [], trees: t }, about, emptied: true }); if (r.error) throw r.error; x.head = (await copyOf(v)).head; return r; };
   await x.save(); const s = await volumeStore(v, "ro");
   x.differs = async (o = {}) => (await compareAway({ folder: W, password: PASS, version: x.head.snapshot, leave: [], trees: [""], ...o }, { store: s, core })).differs.map((d) => `${d.path}: ${d.why}`);
-  x.back = (to = W) => restore({ folder: to, password: PASS, never: [], homes: [], generation: 1, whole: { version: x.head.snapshot } }, { store: s, core }); x.state = () => git(W, "status", "--porcelain");
+  x.back = (to = W, whole = {}) => restore({ folder: to, password: PASS, never: [], homes: [], generation: 1, whole: { version: x.head.snapshot, ...whole } }, { store: s, core }); x.state = () => git(W, "status", "--porcelain");
   return x;
 };
 const forget = (x) => { rmSync(x.W, { recursive: true }); git(x.G, "worktree", "prune", "--expire", "now"); git(x.G, "reflog", "expire", "--expire=now", "--all"); git(x.G, "gc", "-q", "--prune=now"); }, works = (x) => { const far = `${x.G}-far`; git(x.G, "clone", "-q", "--bare", x.G, far); git(far, "update-ref", "HEAD", git(far, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "new there").trim()); git(x.G, "fetch", "-q", far); git(x.G, "gc", "-q"); git(x.G, "log", "--all", "--oneline"); return true; };
@@ -95,6 +95,17 @@ const lost = async (what, change, is1) => {
     is(await y.fails(at(), { free: () => ({ bavail: (46 << 20) / 4096, bsize: 4096, files: 0, ffree: 0 }) }), "room", "room for the folder and nothing else isn't enough");
   }
 }
+{ // ---- beside its place first (`at`): what may be written is told by where it goes, and so much of the disk stays free as is said
+  const x = await made({ "a.txt": "one", "sub/b.txt": "two" }, (D) => { mkdirSync(join(D, "none")); }), H = at(); mkdirSync(H); const box = join(H, ".sagebrush-opening-0123456789abcdef"); mkdirSync(box);
+  const into = (n, whole = {}, o = {}) => restore({ folder: join(box, n), password: PASS, never: [join(H, "host")], homes: [H], generation: 1, whole: { version: x.head.snapshot, at: join(H, n), ...whole } }, { store: x.store, core, ...o }).then((r) => r, (e) => e.code ?? e.message);
+  await into("proj"); is(await x.same(join(box, "proj")), [], "in a hidden folder of the home folder, as it goes to a plain one: all of it");
+  is([await into(".ssh"), await into("host"), readdirSync(box)], ["gone", "gone", ["proj"]], "not what goes among a home folder's settings, or into Sagebrush's own folder");
+  is([await restore({ folder: join(H, "no/it"), password: PASS, never: [], homes: [], generation: 1, whole: { version: x.head.snapshot, at: join(H, "it") } }, { store: x.store, core }).catch((e) => e.code), existsSync(join(H, "no"))], ["ENOENT", false], "no folder above it is made");
+  // (two files and three folders, the top one among them, of 4096 each)
+  const free = (n) => ({ free: () => ({ bavail: n, bsize: 4096, files: 0, ffree: 0 }) }), line = { leaves: 100 * 4096 };
+  is([await into("less", line, free(103)), readdirSync(join(box, "less"))], ["room", []], "whole blocks count, and its folders: a block too few, and nothing is fetched"); is(typeof (await into("just", line, free(105))), "object", "…as many as it needs over what has to stay");
+  let n = 0; is([await into("filled", line, { free: () => ({ bavail: n++ ? 100 : 200, bsize: 4096, files: 0, ffree: 0 }) }), readdirSync(join(box, "filled")).includes("a.txt")], ["room", false], "somebody fills the disk meanwhile: it ends at the same line"); is(await into("blind", line, { free: () => { throw Object.assign(new Error("x"), { code: "ENOSYS" }); } }), "room", "…and where the room can't be told");
+}
 { // ---- a file of the person's by a name like ours
   const mine = "sub/.sb-0123456789ab.restoring", x = await made({ "a.txt": "one", [mine]: "mine", ".sb-ba9876543210.restoring": "mine too" }), to = at();
   await x.back(to); is(await x.same(to), [], "it comes back, and stays");
@@ -107,6 +118,14 @@ const lost = async (what, change, is1) => {
   await x.back(to, {}, { goOn: true }); is(await x.same(to), [], "gone on with: the same folder at the end");
   const r = await x.back(to, {}, { goOn: true }); is([await x.same(to), r.missing, r.had], [[], 0, 20], "…also when it's done already, and then nothing is said to be missing");
 }
+{ // ---- killed between two steps of one file's move: what's left is known for ours, and goes with the next start
+  const x = await made({ "a.txt": "one", "b.txt": "two" }), to = at(), seen = new Set(), names = () => readdirSync(to).filter((n) => n.startsWith(".sb-"));
+  await x.back(to, { disk: (what) => { if (what === "name") for (const n of names()) seen.add(n.replace(/^\.sb-[0-9a-f]{12}/, "")); } }); is([...seen], [".restoring"], "a file that's moved to its name has no other name on the way than one that's taken away again");
+  const two = (a, b, t = "x") => { writeFileSync(join(to, a), t); linkSync(join(to, a), join(to, b)); }; two(".sb-0123456789ab.restoring", ".sb-ba9876543210.probe"); two(".sb-1123456789ab.restoring", "mine.txt", "mine"); writeFileSync(join(to, ".sb-2123456789ab.moving"), "theirs"); writeFileSync(join(to, ".sb-3123456789ab.probe"), "x");
+  await x.back(to, {}, { goOn: true }); is([names().sort(), readFileSync(join(to, "mine.txt"), "utf8")], [[".sb-1123456789ab.restoring", ".sb-2123456789ab.moving", ".sb-3123456789ab.probe"], "mine"], "one with a second name that only tried the disk goes, both names; one with any other second name stays, and so does what another move took aside");
+  linkSync(join(to, "a.txt"), join(to, ".sb-4123456789ab.restoring")); await x.back(to, {}, { goOn: true });
+  is([names().includes(".sb-4123456789ab.restoring"), readFileSync(join(to, "a.txt"), "utf8"), lstatSync(join(to, "a.txt")).nlink], [false, "one", 1], "one that has its place already, and both names still: ours goes, the file stays");
+}
 { // ---- a git worktree: what its repository keeps of it is in the copy, and goes back there only where nothing lies
   const x = await tree(), was = x.state(), index = readFileSync(join(x.at, "index"));
   is([await x.differs(), await x.differs({ sums: true })], [[], []], "saved with what the repository keeps of it, and the same");
@@ -118,6 +137,8 @@ const lost = async (what, change, is1) => {
   rmSync(x.W, { recursive: true }); git(x.G, "worktree", "prune", "--expire", "now"); ok(!existsSync(x.at), "(the repository forgot it)");
   { const to = at(), r = await x.back(to); is([r.trees ?? null, existsSync(x.at)], [null, false], "brought to another place: nothing is written in the repository"); }
   { const r = await x.back(); is([r.trees, readFileSync(join(x.at, "index")).equals(index), x.state(), readdirSync(join(x.G, ".git")).filter((n) => n.startsWith("sagebrush-"))], [{ made: [""], without: [] }, true, was, []], "back at its own place: the repository has it again, with what was staged"); git(x.W, "commit", "-qm", "goes on"); }
+  rmSync(x.W, { recursive: true }); git(x.G, "worktree", "prune", "--expire", "now");
+  { const b = at(), r = await x.back(b, { at: x.W }); const made = existsSync(x.at); renameSync(b, x.W); const k = await x.back(x.W, { trees: true }); is([r.trees ?? null, r.treesAt, made, k.trees, x.state(), k.files], [null, [{ path: "", at: x.at }], false, { made: [""], without: [] }, git(x.W, "status", "--porcelain"), 0], "fetched beside its place, its repository is told once it's there, and not before"); }
   rmSync(x.W, { recursive: true }); git(x.G, "worktree", "prune", "--expire", "now"); mkdirSync(x.at, { recursive: true }); writeFileSync(join(x.at, "theirs"), "t");
   { const r = await x.back(); is([r.trees, readdirSync(x.at), readFileSync(join(x.W, "new.txt"), "utf8")], [{ made: [], without: [""] }, ["theirs"], "staged"], "something else lies there: it stays, and the files are back"); }
   rmSync(x.W, { recursive: true }); rmSync(x.G, { recursive: true }); { const r = await x.back(); is([r.trees, existsSync(x.G), readFileSync(join(x.W, "a.txt"), "utf8")], [{ made: [], without: [""] }, false, "changed"], "the repository is gone: nothing is made, it's said, and the files are back"); }

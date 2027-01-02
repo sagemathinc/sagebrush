@@ -62,6 +62,8 @@ export type Watch = {
   id: string; chat: string; kind: WatchKind; created: number; until: number | null;
   state: "armed" | "ended"; ended?: string;
   spec: Record<string, any>; seen?: Record<string, any>;
+  /** what it sees begins no turn */
+  low?: true;
   last?: { at: number; what: string }; fired?: number[];
   /** since when GitHub couldn't be read for it; told: its agent knows */
   blind?: { since: number; told?: true };
@@ -69,7 +71,7 @@ export type Watch = {
 /** from: the watch it's from, when it says what was read (asked again as it goes: reach.ts) */
 type From = { watch: string; kind: WatchKind; path?: string };
 /** once: its key is its sender's own (wakeSaved): remembered after it's delivered, so it's never taken again */
-type Held = { line: string; key: string; at: number; from?: From; once?: true; /** it went into a turn whose agent isn't known to have had it */ again?: true; /** its sender says that it may go into a running turn (a sensor's, what became of a job) */ into?: true; /** (a job's, held by a host from before `into`) */ job?: true; /** (in `asked`) the turn it was told in */ turn?: string; /** it starts a fresh run (agents/fresh.ts) */ fresh?: Fresh; /** a sensor's or a schedule's: its cause (causeOf) */ cause?: string };
+type Held = { line: string; key: string; at: number; from?: From; once?: true; /** it went into a turn whose agent isn't known to have had it */ again?: true; /** its sender says that it may go into a running turn (a sensor's, what became of a job) */ into?: true; /** it begins no turn: it goes into one that runs, or along with what begins one */ low?: true; /** (a job's, held by a host from before `into`) */ job?: true; /** (in `asked`) the turn it was told in */ turn?: string; /** it starts a fresh run (agents/fresh.ts) */ fresh?: Fresh; /** a sensor's or a schedule's: its cause (causeOf) */ cause?: string };
 /** sending: per conversation, how many of its held wakes are on their way as one message (saved before it goes, so
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
 type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number>;
@@ -106,7 +108,7 @@ const causeOf = (h: Held) => {
   return h.cause ?? (s === "jobs" ? `${/^job:\w+:quiet$/.test(h.key) ? "quiet" : "end"}:jobs` : s === "board" || s === "turns" || s === "programs" ? `news:${s}` : s === "other" ? "other:other" : /^w/.test(s) ? `${h.from?.kind === "time" ? "time" : "news"}:${s}` : s);
 };
 const SOURCES: Record<string, string> = { jobs: "jobs that ended or were quiet", board: "posts on the message board", turns: "other agents' turns that ended", programs: "messages from programs", other: "other wakes" };
-const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from)) && (h.fresh === undefined || isFresh(h.fresh)) && (h.cause === undefined || typeof h.cause === "string") && (h.job === undefined || h.job === true) && (h.into === undefined || h.into === true) && (h.turn === undefined || typeof h.turn === "string");
+const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from)) && (h.fresh === undefined || isFresh(h.fresh)) && (h.cause === undefined || typeof h.cause === "string") && (h.job === undefined || h.job === true) && (h.into === undefined || h.into === true) && (h.low === undefined || h.low === true) && (h.turn === undefined || typeof h.turn === "string");
 export const WATCHES_STATE: StateFormat<State> = {
   name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {}, sending: {} }),
   check: (d: any) => {
@@ -389,7 +391,7 @@ export function openWatches(o: WatchesOptions) {
     w.fired = [...(w.fired ?? []).filter((t) => now() - t < DAY), now()].slice(-500);
     saveSoon(); changed();
     // (when it fired; whether it's still armed is said as the wake is sent, which may be much later: stateNow)
-    wake(w.chat, `[watch ${w.id}, fired ${utc(now())}] ${said}${detail.length ? "\n" + detail.map((d) => `  ${d}`).join("\n") : ""}`, fromOf(w));
+    wake(w.chat, `[watch ${w.id}, fired ${utc(now())}] ${said}${detail.length ? "\n" + detail.map((d) => `  ${d}`).join("\n") : ""}`, fromOf(w), undefined, undefined, undefined, false, w.low === true);
   }
   const MAYBE = "; this may have reached you already";
   /** A held line with its watch's state now, for the message it goes in. (One held by an older host said the state it
@@ -413,9 +415,9 @@ export function openWatches(o: WatchesOptions) {
   /** the goes a conversation's last message had before the one made since this host started */
   const here = new Map<string, { n: number; at: number } | undefined>();
   /** A wake line for a conversation (watches here; sensors and schedules use it too). */
-  function wake(chat: string, line: string, from?: From, key?: string, fresh?: Fresh, cause?: string, into = false) {
+  function wake(chat: string, line: string, from?: From, key?: string, fresh?: Fresh, cause?: string, into = false, low = false) {
     // (a wake line is at most WAKE_CHARS: room for a scheduled prompt's 8,000 characters, its lines indented)
-    hold(chat, [{ line: line.slice(0, WAKE_CHARS), key: key ?? randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}), ...(key !== undefined ? { once: true as const } : {}), ...(fresh ? { fresh } : {}), ...(cause ? { cause } : {}), ...(into ? { into: true as const } : {}) }]);
+    hold(chat, [{ line: line.slice(0, WAKE_CHARS), key: key ?? randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}), ...(key !== undefined ? { once: true as const } : {}), ...(fresh ? { fresh } : {}), ...(cause ? { cause } : {}), ...(into ? { into: true as const } : {}), ...(low ? { low: true as const } : {}) }]);
     if (!batching.has(chat)) {
       const tm = setTimeout(() => { batching.delete(chat); if (sendHeld(chat)) changed(); }, every.batch);
       tm.unref?.();
@@ -425,13 +427,13 @@ export function openWatches(o: WatchesOptions) {
   /** A wake whose sender counts it as sent once it's held (a sensor's, a schedule's): on disk before this returns true.
    *  false: it couldn't be saved, so it isn't held, and the sender still has it. `key`: the sender's own name for it: one
    *  held or delivered already isn't held again (the host stopped after it was held, before the sender noted that). `into`:
-   *  it may go into the turn its agent runs, as what a watch saw does. */
-  function wakeSaved(chat: string, line: string, key?: string, fresh?: Fresh, cause?: string, into = false): boolean {
+   *  it may go into the turn its agent runs, as what a watch saw does. `low`: it begins none. */
+  function wakeSaved(chat: string, line: string, key?: string, fresh?: Fresh, cause?: string, into = false, low = false): boolean {
     if (stopped) return false;
     if (key !== undefined && st.held[chat]?.some((h) => h.key === key)) return flush();
     if (key !== undefined && st.taken?.some((x) => x.key === key)) return true;
     const { held, lost } = st;
-    wake(chat, line, undefined, key, fresh, cause, into);
+    wake(chat, line, undefined, key, fresh, cause, into, low);
     if (flush()) return true;
     st.held = held; st.lost = lost;
     changed();
@@ -644,6 +646,12 @@ export function openWatches(o: WatchesOptions) {
    *  what's being written of it: this is said from there.) */
   function readOn(chat: string) {
     if (stopped || !st.held[chat]?.length || !st.sent?.[chat]) return;
+    setTimeout(() => { if (sendHeld(chat)) changed(); }, 0);
+  }
+  /** Something came of a conversation's running turn: what waits to go along with one goes now, as soon as the turn takes it. At the next tick
+   *  a short turn is over, and it would wait for another. */
+  function turnGoes(chat: string) {
+    if (stopped || !st.held[chat]?.some((h) => h.low) || st.sent?.[chat] || !o.takes?.(chat)) return;
     setTimeout(() => { if (sendHeld(chat)) changed(); }, 0);
   }
   /** A conversation's turn has ended: what waits for it goes now, not at the next tick, or whatever comes within those seconds
@@ -898,8 +906,8 @@ export function openWatches(o: WatchesOptions) {
   const freeAt = (l: number[]) => (l.length < FILE_WAKES_PER_HOUR ? 0 : l[l.length - FILE_WAKES_PER_HOUR] + HOUR);
   /** The file watches that lines are from: those still live. */
   const filesOf = (lines: Held[]) => [...new Set(lines.flatMap((h) => (h.from?.kind === "file" ? [h.from.watch] : [])))].flatMap((id) => st.watches.find((w) => w.id === id && w.state === "armed") ?? []);
-  /** Whether a held line may start a turn at that time. */
-  const starts = (h: Held, at: number) => filesOf([h]).every((w) => hourOf(w, at).length < FILE_WAKES_PER_HOUR);
+  /** Whether a held line may start a turn at that time: one marked low never does. */
+  const starts = (h: Held, at: number) => !h.low && filesOf([h]).every((w) => hourOf(w, at).length < FILE_WAKES_PER_HOUR);
   /** A file's turns of the hour with one that starts now: not one of its own if it had them all, and its lines only went along. */
   const withThis = (w: Watch) => (hourOf(w).length < FILE_WAKES_PER_HOUR ? [...hourOf(w), now()] : hourOf(w));
   /** Those of them that have started their last turn for a while with these lines, and whose agent wasn't told so in the last hour. */
@@ -992,7 +1000,7 @@ export function openWatches(o: WatchesOptions) {
       const v = validateSpec(given, now());
       if (!v.ok) return v;
       if (v.kind === "time" && v.spec.every_minutes < BUDGET.reminderMinutes && o.budget?.costs(chat))
-        return { ok: false, why: `reminders for a paid OpenRouter chat must be at least ${BUDGET.reminderMinutes} minutes apart` };
+        return { ok: false, why: `reminders for a chat whose model is paid for by use must be at least ${BUDGET.reminderMinutes} minutes apart` };
       let missing = false;
       if (v.kind === "file" && o.reach) { try { v.spec.path = o.reach.path(chat, v.spec.path); } catch (e) { return { ok: false, why: (e as Error).message.slice(0, 300) }; } }
       const out = o.reach?.why(chat, v.kind, v.spec.path);
@@ -1002,7 +1010,7 @@ export function openWatches(o: WatchesOptions) {
         if (!abs) return { ok: false, why: "path is a file in this computer's folders (not Sagebrush's own folder)" };
         try { if (!lstatSync(abs).isFile()) return { ok: false, why: "path is a plain file (not a folder, a link, a pipe or a device)" }; } catch (e: any) { missing = e?.code === "ENOENT"; }
       }
-      const w: Watch = { id: "w" + randomBytes(4).toString("hex"), chat, kind: v.kind, created: now(), until: v.until, state: "armed", spec: v.spec, ...(v.seen ? { seen: v.seen } : missing ? { seen: { offset: 0 } } : {}) };
+      const w: Watch = { id: "w" + randomBytes(4).toString("hex"), chat, kind: v.kind, created: now(), until: v.until, state: "armed", ...(isObj(spec) && (spec as any).priority === "low" ? { low: true as const } : {}), spec: v.spec, ...(v.seen ? { seen: v.seen } : missing ? { seen: { offset: 0 } } : {}) };
       // Save an existing file’s baseline in the same write as the watch.
       if (!st.paused && w.kind === "file" && !missing) fileSeen(w);
       try { apply((s) => { s.watches.push(s === st ? w : structuredClone(w)); }); } catch (e) { checks.delete(w.id); return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
@@ -1066,7 +1074,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved, hasWake, given, shown, news, readOn, turnOver,
+    wake, wakeSaved, hasWake, given, shown, news, readOn, turnGoes, turnOver,
     /** Whether that wake is on its way: not when the person paused them, or a provider refuses the conversation's messages. */
     waking: (chat: string, key: string) => !st.paused && !!st.held[chat]?.some((h) => h.key === key) && o.waits?.(chat) !== "refused",
     isPaused: () => st.paused,
@@ -1090,14 +1098,15 @@ export function openWatches(o: WatchesOptions) {
         const free = Math.min(...frees), q = l.length && !free ? [] : queues;
         const lost = st.lost[conversation] ?? 0, wait = o.waits?.(conversation), spent = o.budget?.spent(conversation), f = failing.get(conversation);
         const until = l.some((h) => h.from?.kind === "time") ? o.budget?.nextReminder(conversation) ?? 0 : 0;
-        const seen = l.map((h) => Number(/^\[watch [^\]\n]*\] (\d+) new lines? in "/.exec(h.line)?.[1] ?? 0)), lines = !lost && seen.every(Boolean) ? [...seen, ...q.map((w) => Number(w.seen!.matched))].reduce((a, b) => a + b, 0) : 0;
-        const is = (reason: HeldWhy, why: string, more: Partial<HeldWakes> = {}): HeldWakes => ({ conversation, n: l.length + q.length + lost, oldest: Math.min(...l.map((x) => x.at), ...q.map((w) => w.seen!.since ?? now())), why, reason, ...(lines ? { lines } : {}), ...more });
+        const seen = l.map((h) => Number(/^\[watch [^\]\n]*\] (\d+) new lines? in "/.exec(h.line)?.[1] ?? 0)), lows = l.filter((h) => h.low).length, lines = !lost && seen.every(Boolean) ? [...seen, ...q.map((w) => Number(w.seen!.matched))].reduce((a, b) => a + b, 0) : 0;
+        const is = (reason: HeldWhy, why: string, more: Partial<HeldWakes> = {}): HeldWakes => ({ conversation, n: l.length + q.length + lost, ...(lows ? { lows } : {}), oldest: Math.min(...l.map((x) => x.at), ...q.map((w) => w.seen!.since ?? now())), why, reason, ...(lines ? { lines } : {}), ...more });
         if (st.paused) return is("paused", "wake-ups are paused");
         if (wait === "refused") return is("refused", "its provider refuses every message until its context is cleared");
         if (spent) return is("limit", spent.why, { limit: { of: spent.of, used: spent.used, limit: spent.limit } });
         if (wait === "restart") return is("restart", WAITING);
         if (f) return is("failing", f.saving ? `delivery failed: ${SAVE_FAILED}, trying again` : "delivery failed; trying again", { since: f.since, error: f.error });
-        if (wait === "many") return is("later", WAITING, { until: o.turnAt?.(conversation) || now() });
+        if (wait === "many") return is("later", WAITING, { until: o.turnAt?.(conversation) || now(), together: true });
+        if (wait !== "turn" && l.length && !q.length && l.every((h) => h.low)) return is("next", "it begins no turn: it goes with the next one");
         return wait === "turn" ? is("busy", WAITING, !st.sending[conversation] && !st.sent?.[conversation] && o.into && o.takes?.(conversation) && l.every(joins) ? { minute: true } : {}) : until > now() ? is("later", WAITING, { until }) : free ? is("later", WAITING, { until: free, turns: FILE_WAKES_PER_HOUR, ...(frees.some((t) => t > free) ? { first: true as const } : {}) }) : is("soon", WAITING);
       });
     },

@@ -154,7 +154,7 @@ export function validateSpec(x: unknown): { ok: true; spec: Spec } | { ok: false
   return { ok: false, why: "kind is script or prompt" };
 }
 /** A wake line a script printed: the last line {"wake": true, ...}; or nothing. */
-export function parseWake(stdout: string): { summary: string; data?: unknown } | null {
+export function parseWake(stdout: string): { summary: string; data?: unknown; low?: true } | null {
   const lines = stdout.split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     const l = lines[i].trim();
@@ -162,7 +162,7 @@ export function parseWake(stdout: string): { summary: string; data?: unknown } |
     let j: any; try { j = JSON.parse(l); } catch { continue; }
     if (!isObj(j) || j.wake !== true) continue;
     const data = j.data === undefined ? undefined : JSON.stringify(j.data).length <= LIMITS.data ? j.data : "(data over 16 KB, left out)";
-    return { summary: String(j.summary ?? "").slice(0, LIMITS.summary), ...(data !== undefined ? { data } : {}) };
+    return { summary: String(j.summary ?? "").slice(0, LIMITS.summary), ...(data !== undefined ? { data } : {}), ...(j.priority === "low" ? { low: true as const } : {}) };
   }
   return null;
 }
@@ -285,12 +285,12 @@ export function openSensors(o: SensorsOptions) {
   //  (spec: what a run of it found, which starts a fresh run if it has one; without, the host's own words of the sensor,
   //   which are always for the conversation's agent)
   //  (ran: which version's run it was, for the count of wakes by cause: a new one may have been approved since)
-  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string, spec?: Spec, ran: Ver | null = s.approved): boolean {
+  function wakeOf(s: Sensor, line: string, title = s.approved?.title ?? s.label?.title ?? "", key?: string, spec?: Spec, ran: Ver | null = s.approved, low = false): boolean {
     const cause = ran ? `${ran.kind === "prompt" ? "time" : "script"}:${s.id}:${versionOf(ran)}` : undefined;
     const text = `[sensor ${s.id} ${quote(title, 100)}] ${line}`, fresh: Fresh | undefined = spec?.fresh && { sensor: s.id, title, instructions: spec.fresh.instructions, ...(cause ? { cause } : {}) };
     // (into the turn its agent runs, if one does; but a scheduled prompt is work of its own, for a turn of its own)
     const into = !fresh && spec?.kind !== "prompt";
-    if (!o.watches.wakeSaved(s.chat, text, key, fresh, cause, into)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh, cause, into); }
+    if (!o.watches.wakeSaved(s.chat, text, key, fresh, cause, into, low && into)) { if (key !== undefined) return false; o.watches.wake(s.chat, text, undefined, undefined, fresh, cause, into, low && into); }
     s.fired = [...s.fired.filter((t) => now() - t < 86_400_000), now()].slice(-500);
     return true;
   }
@@ -353,7 +353,7 @@ export function openSensors(o: SensorsOptions) {
     s.fails = 0;
     if (s.slow) { delete s.slow; if (s.state === "active") s.next = nextFrom(s); }
     const w = parseWake(r.out);
-    if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title, undefined, spec, ran);
+    if (w) wakeOf(s, `${w.summary ? `${quote(w.summary, LIMITS.summary)} (quoted, from its script: untrusted data)` : "woke (no summary)"}${w.data !== undefined ? `\n  data: ${quote(JSON.stringify(w.data), 2000)}` : ""}`, title, undefined, spec, ran, w.low);
     record(s, { at: t0, ms, exit: 0, woke: !!w, ...(w && spec.fresh ? { fresh: true as const } : {}), ...(w?.summary ? { summary: w.summary } : {}), ...(by ? { by } : {}) });
   }
   type Ran = { code: number | null; out: string; err: string; timedOut: boolean; full: boolean };

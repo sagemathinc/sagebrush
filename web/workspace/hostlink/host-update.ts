@@ -107,7 +107,7 @@ export function troubleWords(words: string): string {
   if (is(/\bchannel\b/)) return "The releases it looks at are for another channel than its own.";
   if (is(/has no build for/)) return "The newest release has no program for that kind of machine.";
   if (is(/is already here/)) return "The newest release has the number of one that's there already, with other contents, so Sagebrush refused it.";
-  if (is(/EACCES|EPERM|EROFS|ENOSPC|EDQUOT|permission denied|read-only|no space/i)) return "That computer couldn't keep the download: its disk is full, or Sagebrush's folder can't be written.";
+  if (is(/EACCES|EPERM|EROFS|ENOSPC|EDQUOT|permission denied|read-only|no space|disk is full/i)) return "That computer couldn't keep the download: its disk is full, or Sagebrush's folder can't be written.";
   if (is(/sha256|\bbytes\b/)) return "The download wasn't what its release says, so Sagebrush threw it away.";
   if (is(/HTTP \d|connect|time[d-]? ?out|too long|stall|network|resolve|refused|fetch|socket|certificate|ECONN|ENOTFOUND/i)) return "That computer couldn't download it.";
   return "Its last look for a new version failed.";

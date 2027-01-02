@@ -45,7 +45,7 @@ export const MAX_WAIT_MIN = 7 * 24 * 60;
 /** A message an agent of this host sent: from which conversation (`chat`), to which one here (`to`) or on which host (`host`; `is`:
  *  which agent, as that host names it); `name`: that agent's, then; `after`: when its sender is told if nothing has begun; `told`: that
  *  it waits, and for what; `off`: its host couldn't be reached, which was said; `old`: its host can't tell how a turn ends. */
-type Asked = { id: string; chat: string; to?: string; host?: string; is?: string; name: string; at: number; about: string; expects?: true; after?: number; answered?: true; going?: string[]; told?: EndKind; off?: true; old?: true };
+type Asked = { id: string; chat: string; to?: string; host?: string; is?: string; name: string; at: number; about: string; expects?: true; /** it was marked low, so that what became of it begins no turn of its sender's */ low?: true; after?: number; answered?: true; going?: string[]; told?: EndKind; off?: true; old?: true };
 /** (going: the answers that are held on their way: if none of them goes, it has no answer) */
 /** One from another host, given to `chat` as `id` (`orig`: that host's own id for it; `by`: which agent there sent it). */
 type Due = { id: string; host: string; orig: string; from: string; by?: string; chat: string; at: number; answered?: true; going?: string[]; told?: EndKind };
@@ -139,7 +139,7 @@ export function stateWords(s: AgentNow, who: (x: { name: string; host?: string }
     : `${s.is === "person" ? "waiting for the person" : s.is} ${since}${s.last ? ` (${s.last === "well" ? "its last turn ended well" : "the person stopped its last turn"})` : ""}`;
   const owes = new Map<string, number[]>();
   for (const x of s.owes ?? []) owes.set(who(x), [...(owes.get(who(x)) ?? []), x.at]);
-  return [is, ...(s.is !== "working" && wakeWords(s.wake) ? [`waking it costs ${wakeWords(s.wake)}`] : []), ...(s.queued ? [`${n(s.queued, "message")} ${s.queued === 1 ? "waits" : "wait"} there`] : []), ...(owes.size ? [`hasn't answered ${[...owes].map(([w, l]) => `@${w} (${l.length > 1 ? `${l.length} messages, the first of ` : ""}${utc(Math.min(...l))})`).join(", ")}`] : []), ...(s.said ? [`wrote last: ${q(s.said)}`] : [])].join("; ");
+  return [is, ...(s.is !== "working" && !s.next && wakeWords(s.wake) ? [`waking it costs ${wakeWords(s.wake)}`] : []), ...(s.is !== "working" && s.next && s.next > now ? [`what isn't urgent waits there till ${utc(s.next)}, and then begins one turn together`] : []), ...(s.queued ? [`${n(s.queued, "message")} ${s.queued === 1 ? "waits" : "wait"} there`] : []), ...(owes.size ? [`hasn't answered ${[...owes].map(([w, l]) => `@${w} (${l.length > 1 ? `${l.length} messages, the first of ` : ""}${utc(Math.min(...l))})`).join(", ")}`] : []), ...(s.said ? [`wrote last: ${q(s.said)}`] : [])].join("; ");
 }
 /** …as another host (`id`) said it: only what this one knows how to say; or none. */
 export function stateOf(x: any, id: string): AgentNow | undefined {
@@ -147,7 +147,7 @@ export function stateOf(x: any, id: string): AgentNow | undefined {
   if (!obj(x) || !time(x.at)) return undefined;
   const said = S(x.said) ? sentence(x.said, 180) : "";
   const more = {
-    ...(Number.isSafeInteger(x.queued) && x.queued > 0 ? { queued: x.queued as number } : {}), ...(wakeOf(x.wake) ? { wake: wakeOf(x.wake) } : {}), ...(said ? { said } : {}),
+    ...(Number.isSafeInteger(x.queued) && x.queued > 0 ? { queued: x.queued as number } : {}), ...(wakeOf(x.wake) ? { wake: wakeOf(x.wake) } : {}), ...(time(x.next) ? { next: x.next as number } : {}), ...(said ? { said } : {}),
     ...(Array.isArray(x.owes) ? { owes: x.owes.filter((y: any) => obj(y) && S(y.name) && HANDLE_RE.test(y.name) && time(y.at) && Array.isArray(y.tags)).slice(0, OWES).map((y: any) => ({ name: y.name as string, host: id, at: y.at as number, tags: y.tags.filter(S).slice(0, 20) as string[] })) } : {}),
   };
   if (x.is === "ended") return isEndKind(x.kind) ? { is: "ended", at: x.at, kind: x.kind, ...(x.stuck === true ? { stuck: true } : {}), ...(time(x.again) ? { again: x.again } : {}), ...more } : undefined;
@@ -161,7 +161,7 @@ export type EndsOptions = {
   dir: string;
   chats: { fateOf(chat: string, id: string): Fate | null; stateOf(chat: string): AgentState | null; /** its provider's filter stopped it, and the person hasn't seen to that */ /** …or its agent goes back to before that by itself in a moment */ backSoon?(chat: string): boolean; /** it did, from that turn: who had sent what it was given */ wentBack?(chat: string, turn: string): string[] | null; heldBy?(chat: string): { turn: string; at: number; waits: number; from: string[] } | null; refusedBefore?(chat: string): { turn: string; at: number } | null; wroteLast(chat: string): string; /** "starting": its turn has begun, and its agent hasn't */ became?(chat: string, id: string): string | null | undefined; endsOf(chat: string): (End & { soon?: true; notice?: true })[]; ids(): string[] };
   /** a line for a conversation's agent, by a key: true once it's on disk (watches.ts wakeSaved) */
-  wake: (chat: string, line: string, key: string) => boolean;
+  wake: (chat: string, line: string, key: string, /** it begins no turn */ low?: boolean) => boolean;
   /** whether that was said already, or waits to be */
   told?: (chat: string, key: string) => boolean;
   /** whether an agent has had the wake with that key, whichever it was */
@@ -247,7 +247,7 @@ export function openEnds(o: EndsOptions) {
   /** By the sender (and the one it wrote to), as one line says one thing of one agent. */
   const bySender = (l: Asked[]) => { const by = new Map<string, Asked[]>(); for (const e of l) { const k = `${e.chat} ${whom(e)}`; by.set(k, [...(by.get(k) ?? []), e]); } return [...by.values()]; };
   /** (a key names what's said, and to whom: the same said to two is two) */
-  const wake = (chat: string, text: string, key: string) => { try { return o.wake(chat, text, `${ENDS}${key}:${chat}`); } catch (e) { log(`[messages] ${chat}: its agent couldn't be told of another's turn (${(e as Error).message}): tried again`); return false; } };
+  const wake = (chat: string, text: string, key: string, low = false) => { try { return o.wake(chat, text, `${ENDS}${key}:${chat}`, low); } catch (e) { log(`[messages] ${chat}: its agent couldn't be told of another's turn (${(e as Error).message}): tried again`); return false; } };
   /** What became of these isn't looked at any more, though it isn't known yet: said to their senders, never in silence. Which of
    *  them it was said of. */
   function letGo(l: Asked[], why: string): Set<string> {
@@ -264,7 +264,7 @@ export function openEnds(o: EndsOptions) {
     const wait = !!x.kind && !!(x.waits || x.again), news = l.filter((e) => (x.never || x.unsure || x.kind ? !(wait && e.told === x.kind) : e.expects && !e.answered));
     for (const its of bySender(news)) {
       const { wrote, ...rest } = x, may = !!wrote && its[0].to !== undefined && o.mayRead?.(its[0].chat) === true;
-      if (!wake(its[0].chat, line(its, may ? { ...rest, wrote: clean(wrote) } : rest), key)) all = false;
+      if (!wake(its[0].chat, line(its, may ? { ...rest, wrote: clean(wrote) } : rest), key, its.every((e) => e.low))) all = false;
     }
     return all;
   }
@@ -644,7 +644,7 @@ export function openEnds(o: EndsOptions) {
     sent(e: { id: string; chat: string; to?: string; host?: string; is?: string; name: string; text: string }, w: Wants) {
       const { text, ...rest } = e, t = now();
       const full = st.asked.length >= most ? letGo(st.asked.filter((x) => x.id !== e.id).slice(0, AT_ONCE_GONE), `more than ${most.toLocaleString("en")} messages of agents here wait to be answered`) : new Set<string>();
-      commit({ asked: ([...st.asked.filter((x) => x.id !== e.id && !full.has(x.id)), { ...rest, at: t, about: sentence(clean(text), 80), ...(w.expects === true ? { expects: true as const } : {}), ...(typeof w.after === "number" ? { after: t + w.after * 60_000 } : {}) }]) });
+      commit({ asked: ([...st.asked.filter((x) => x.id !== e.id && !full.has(x.id)), { ...rest, at: t, about: sentence(clean(text), 80), ...(w.expects === true ? { expects: true as const } : w.priority === "low" ? { low: true as const } : {}), ...(typeof w.after === "number" ? { after: t + w.after * 60_000 } : {}) }]) });
     },
     /** The same again, which goes once: what its sender wants to be told now holds for that one. */
     wants(id: string, w: Wants) {

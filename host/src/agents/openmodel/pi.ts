@@ -17,6 +17,7 @@ import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamF
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CREDIT_WAIT_MAX, CREDIT_WAITS, creditOf, errText, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, movedOn, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, silentMs, WordsError, type Privacy } from "./words.ts";
+import { directly } from "./direct.ts";
 import { isNear } from "./models.ts";
 import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
 
@@ -51,20 +52,16 @@ const sleep = (ms: number, signal?: AbortSignal | null) => new Promise<void>((re
   signal?.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("stopped", "AbortError")); }, { once: true });
 });
 
-/** A server on this very computer is asked straight, also where HTTP_PROXY is set: Bun would send the whole chat to that proxy. Any other
- *  address goes by the proxy, as the person's computer is set. (`false` is Bun's; its types don't know it: test-openmodel-address) */
-const straight = (url: RequestInfo | URL): object => { try { return /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(new URL(url instanceof Request ? url.url : url).hostname) ? { proxy: false } : {}; } catch { return {}; } };
-
 /** A request that ends once its server has sent nothing for `ms`, before its answer or in the middle of it; `ms` null: only
  *  the person's Stop ends it. An answer that names another address (3xx) comes back as it is: it's never followed. (Bun's fetch has a limit of its own, 6 minutes, which `timeout: false` takes away.) */
 export async function fetchFor(url: RequestInfo | URL, init: RequestInit | undefined, ms: number | null): Promise<Response> {
-  if (ms === null) return fetch(url, { ...init, redirect: "manual", timeout: false, ...straight(url) } as RequestInit);
+  if (ms === null) return fetch(url, { ...init, redirect: "manual", timeout: false, ...directly(url) } as RequestInit);
   const quiet = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const heard = () => clearTimeout(timer), wait = () => { heard(); timer = setTimeout(() => quiet.abort(new DOMException("The operation timed out.", "TimeoutError")), ms); };
   wait();
   let r: Response;
-  try { r = await fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, quiet.signal]) : quiet.signal, redirect: "manual", timeout: false, ...straight(url) } as RequestInit); } finally { heard(); }
+  try { r = await fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, quiet.signal]) : quiet.signal, redirect: "manual", timeout: false, ...directly(url) } as RequestInit); } finally { heard(); }
   if (!r.body) return r;
   const from = r.body.getReader();
   return new Response(new ReadableStream<Uint8Array>({

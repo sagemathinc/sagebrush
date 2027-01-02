@@ -194,7 +194,7 @@ export function openAway(c: Core, others: Others | undefined) {
   /** The calls that wait to hear what became of theirs. */
   const ends = new Map<string, (r: End) => void>();
   /** Why one waits here. */
-  const waitsFor = (m: Held) => { const place = placeNow(m.host!) ?? m.place ?? "its computer"; return c.rests(m) ? "the two sent each other the same words over and over, so these wait a while" : !connected(m.host!) ? `${place} isn't connected now` : maybe(m) ? `${place} hasn't said yet whether it came` : !c.ready(m.fromConversation, thatOne(m.host!, m.to, m.is)) ? "it waits its turn: many were sent in a minute" : "it hasn't been taken there yet"; };
+  const waitsFor = (m: Held) => { const place = placeNow(m.host!) ?? m.place ?? "its computer"; return c.rests(m) ? m.round ? "the same words have gone round between these agents over and over, so these wait a while" : "the two sent each other the same words over and over, so these wait a while" : !connected(m.host!) ? `${place} isn't connected now` : maybe(m) ? `${place} hasn't said yet whether it came` : !c.ready(m.fromConversation, thatOne(m.host!, m.to, m.is)) ? "it waits its turn: many were sent in a minute" : "it hasn't been taken there yet"; };
   const tell = (id: string, r: End) => { const f = ends.get(id); ends.delete(id); f?.(r); return !!f; };
   /** One is over. False: that can't be written, so it isn't yet. */
   function over(m: Held, r: Over): boolean {
@@ -347,12 +347,13 @@ export function openAway(c: Core, others: Others | undefined) {
     const known = !connected(id) ? false : await ask(id, held(id).filter((m) => maybe(m) || (first && m.there)));
     if (!known) all ||= connected(id) ? `${place} can't say now what became of those before it` : `${place} isn't connected now`;
     for (const m of held(id)) if (!m.there && !maybe(m) && late(m)) over(m, { no: "its deadline passed." });
+    let went = false;
     for (const again = new Set<string>(); !all; ) {
       const m = held(id).find((x) => !x.there && !off.has(pairOf(x)) && !c.rests(x));
       if (!m) break;
       // (one of which it can't say whether it has it)
       const to = thatOne(id, m.to, m.is), r: End = maybe(m) ? { later: `${place} can't say now whether it has it` } : !c.ready(m.fromConversation, to) ? { later: c.slow(m) } : await give(id, m);
-      if ("ok" in r || "there" in r) c.went(m.fromConversation, to);
+      if ("ok" in r || "there" in r) { c.went(m.fromConversation, to); went = true; }
       // (one before it is gone from the queue there: that one goes first)
       if ("later" in r && r.order && !again.has(m.id)) { again.add(m.id); if (await ask(id, held(id).filter((x) => x.there && pairOf(x) === pairOf(m)))) continue; }
       if ("later" in r) { if (r.all) all = r.later; else off.set(pairOf(m), r.later); }
@@ -360,6 +361,7 @@ export function openAway(c: Core, others: Others | undefined) {
       // (its author was told before that it's held)
       if (!heard && "there" in r && r.loose) c.alert(m.fromConversation, `The message from @${m.from} to @${m.to}@${place} is there now. ${looseOn(place, m.to)}`, `${m.id} loose`, false);
     }
+    if (went) c.keepRates();
     if (!all) c.refill();
     for (const m of held(id)) if (ends.has(m.id)) tell(m.id, m.there ? { there: true, queued: false } : { later: (c.rests(m) && c.restWhy(m)) || all || off.get(pairOf(m)) || "it's on its way" });
   }
@@ -458,7 +460,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (st.held.some((x) => x.host === id && cut.has(x.id))) return "Not sent: it couldn't be held (this computer's disk can't be written now).";
       const full = c.full(fromConversation, text, id);
       if (full) return `Not sent: ${full}. They go by themselves${connected(id) ? "" : ` once ${place} is connected`}. Go on with your work, and send it once some have gone.`;
-      const m = c.mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(is ? { is } : {}), ...(word.length ? { word, sent: keys[0] } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(priorityOf(wants.priority) ? { priority: priorityOf(wants.priority) } : {}), ...(typeof wake === "number" ? { wakeAt: wake } : {}), ...(isTask(wants.task) ? { task: wants.task } : {}), ...(expires !== undefined ? { expires } : {}), ...(g.rest ? { notBefore: g.rest.until } : {}), ...(connected(id) && !c.waits() && !g.rest ? { went: true as const } : {}) });
+      const m = c.mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: handle, text, at, fromConversation, toConversation: "", host: id, place, ...(is ? { is } : {}), ...(word.length ? { word, sent: keys[0] } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(priorityOf(wants.priority) ? { priority: priorityOf(wants.priority) } : {}), ...(typeof wake === "number" ? { wakeAt: wake } : {}), ...(isTask(wants.task) ? { task: wants.task } : {}), ...(expires !== undefined ? { expires } : {}), ...(g.rest ? { notBefore: g.rest.until, ...(g.rest.round ? { round: g.rest.round } : {}) } : {}), ...(connected(id) && !c.waits() && !g.rest ? { went: true as const } : {}) });
       // (on disk before it goes: whatever stops this host now, it goes on from there)
       back.add(m.id);
       end = new Promise<End>((done) => {

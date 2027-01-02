@@ -12,7 +12,7 @@ const home = tempHome("sbtt-"), work = join(home, "work"), dir = join(home, "sta
 mkdirSync(work);
 Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), CLAUDE_CONFIG_DIR: join(home, "cc"), CODEX_HOME: join(home, "cx"), STUB_HOLD: join(home, "hold") });
 const EVERY = 4000;
-const opts = { dir, name: "attic", home, work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.0.0-dev", service: false }, watches: { every: { batch: 100, tick: 200 } }, turns: { limits: { each: 3, everyMs: EVERY, urgentHour: 3, urgentFrom: 2 } }, log: () => {} };
+const opts = { dir, name: "attic", home, work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.0.0-dev", service: false }, watches: { every: { batch: 100, tick: 200 } }, turns: { paid: () => true, limits: { each: 3, everyMs: EVERY, urgentHour: 3, urgentFrom: 2 } }, log: () => {} };
 let H = startHost(opts);
 const agent = (kind, name, tags = ["t"]) => { const c = H.chats.create(kind, name).id; H.messages.setAgent(c, { handle: name, tags }); return c; };
 const said = (c) => H.chats.get(c).after(0, 1e9).filter((e) => e.method === "chat.message").map((e) => e.params);

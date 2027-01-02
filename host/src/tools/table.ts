@@ -7,6 +7,7 @@
 //   - A handler's own failure becomes one line to the agent ("<tool> failed: …"); the whole of it goes to the log.
 //   - Results are text, at most MAX_RESULT characters, the cut's note included, so one tool can't flood the agent's
 //     context.
+import { DISK_FULL, sayFull } from "../disk-full.ts";
 
 /** a picture for the agent to see: a PNG, in base64 */
 export type ToolImage = { data: string; mimeType: "image/png" };
@@ -35,9 +36,9 @@ const shown = (x: unknown): string => { try { return String(x); } catch { return
 const firstLine = (e: unknown) => { let m: unknown; try { m = (e as any)?.message; } catch {} return shown(m ?? e).split(/\r\n|\n|\r|\u2028|\u2029/)[0].slice(0, 300); };
 const CUT_NOTE = "\n[cut: the result was longer]";
 /** At most MAX_RESULT characters, the note included, never ending in half a character. */
-function capped(text: string): string {
-  if (text.length <= MAX_RESULT) return text;
-  let n = MAX_RESULT - CUT_NOTE.length;
+function capped(text: string, most = MAX_RESULT): string {
+  if (text.length <= most) return text;
+  let n = most - CUT_NOTE.length;
   if (/[\ud800-\udbff]/.test(text[n - 1] ?? "")) n--;
   return text.slice(0, n) + CUT_NOTE;
 }
@@ -90,11 +91,12 @@ export class ToolTable {
     try {
       const r = await t.handler(chat, a as Record<string, unknown>);
       const out = typeof r === "string" ? { text: r } : r;
-      return { text: capped(shown(out?.text ?? "")), ...(out?.isError ? { isError: true } : {}), ...(out?.images?.length ? { images: out.images } : {}) };
+      const said = shown(out?.text ?? "");
+      return { text: out?.isError ? sayFull(capped(said, MAX_RESULT - DISK_FULL.length - 2)) : capped(said), ...(out?.isError ? { isError: true } : {}), ...(out?.images?.length ? { images: out.images } : {}) };
     } catch (e) {
       let stack: unknown; try { stack = (e as any)?.stack; } catch {}
       try { this.log(`the tool ${t.name} failed in ${chat}: ${shown(stack ?? e)}`); } catch {}
-      return { text: `${t.name} failed: ${firstLine(e)}`, isError: true };
+      return { text: sayFull(`${t.name} failed: ${firstLine(e)}`), isError: true };
     }
   }
 }

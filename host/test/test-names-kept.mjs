@@ -66,9 +66,9 @@ async function before(dir, chats, texts, { held, far } = {}) {
   ok(Object.keys(kept.recent).join() === `${id("c")}>${id("a")}` && kept.sentAt[id("c")]?.length === 2 && !kept.sentAt.docs, "…what was counted under names is under the conversations, once", kept);
   h = open("up-3", c); h.set("a", "checks", P); ok(/3 times in a row/.test(await h.send("c", "checks", "any news?")), "…after another start and a new name too"); h.M.stop();
 }
-{ // (forty in a minute, most before and the rest after)
+{ // (forty in a minute, as a setting, most before and the rest after)
   const c = conversations(); await before("up-4", c, Array.from({ length: 29 }, (_, i) => `words ${"abcdefghijklmnopqrstuvwxyzABC"[i]}${i % 2 ? "x" : ""}${i}q`.repeat(1 + i))); clock += 1000;
-  const h = open("up-4", c), more = []; for (let i = 0; i < 11; i++) more.push(await h.send("c", "tests", `then ${"abcdefghijk"[i]}`)); const two = await h.send("c", "tests", "one too many");
+  const h = open("up-4", c, { inMinute: { toOne: 40, inAll: 120 } }), more = []; for (let i = 0; i < 11; i++) more.push(await h.send("c", "tests", `then ${"abcdefghijk"[i]}`)); const two = await h.send("c", "tests", "one too many");
   ok(more.every((x) => /^Delivered/.test(x)) && /^Held: more than 40 messages to @tests in a minute, so it waits its turn/.test(two), "the limits go on through an update", [more, two]); h.M.stop();
 }
 

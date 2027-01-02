@@ -178,7 +178,8 @@ export function waitOf(h: Host, kept: Kept, who: string, running?: boolean, now 
     case "busy": case "soon": if (x.minute && running !== false) return { words: `${what} came. ${first} gets ${one ? "it" : "them"} within a minute.`, holds: false };
       return (running ?? x.reason === "busy") ? calm("when this turn ends") : now - x.oldest > 60_000 ? calm("soon") : null;
     case "restart": return calm(`once ${h.name} has restarted`);
-    case "later": return x.turns ? { words: `${what} came. ${first} sees ${x.first ? "the first of them" : one ? "it" : "them"} at ${at(x.until ?? now)}, or sooner in a turn it runs: a file it watches has started ${n(x.turns)} turns within an hour, the most it may.`, holds: false } : calm(`at ${at(x.until ?? now)}: a paid model's reminders come a few minutes apart`);
+    case "later": return x.turns ? { words: `${what} came. ${first} sees ${x.first ? "the first of them" : one ? "it" : "them"} at ${at(x.until ?? now)}, or sooner in a turn it runs: a file it watches has started ${n(x.turns)} turns within an hour, the most it may.`, holds: false } : x.together ? calm(`by ${at(x.until ?? now)}, together with what else isn't urgent`) : calm(`at ${at(x.until ?? now)}: a paid model's reminders come a few minutes apart`);
+    case "next": return calm("with its next turn, as it begins none by itself");
     case "paused": return { words: `${pausedWords(h)} ${wait} until you resume.`, holds: true, act: "resume" };
     case "refused": return { words: `${wait} until the context of its chat is cleared: the provider refuses every message there.`, holds: true };
     case "failing": return { words: `${wait}: ${one ? "it hasn't" : "they haven't"} reached ${who}, tried since ${at(x.since ?? x.oldest)}${x.error ? ` (${x.error})` : ""}. ${h.name} tries again by itself: look into it only if this lasts.`, holds: true };
