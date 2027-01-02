@@ -578,6 +578,29 @@ The relay limits how many connections one address may open a minute (120, of whi
 
 Connections that haven't yet said who they are are also few: at most 64 in all and 32 from one address (an IPv6 address counts by its /64). Past that the oldest is closed for the new one, so strangers who hold connections open don't keep others out this way. Browsers signed in here are counted apart, by account.
 
+### Behind a front with its own sign-in
+
+Some sites stand behind a front (a proxy or an access service) that asks everybody to sign in there first. A browser can do that; a computer running an agent host can't. It has no cookie of the front's and sends nothing the front could ask for, so the front answers it with its own sign-in page, and the host can't use the site.
+
+Let exactly these pass without the front's sign-in, each by its method and its whole path:
+
+```text
+WebSocket  /relay/v1/host
+WebSocket  /relay/v1/accept
+POST       /api/relay/v1/chain
+POST       /api/drive/v1/token
+GET, PUT   /sb-store/s3/*
+```
+
+- **The last two only if hosts' folders are saved here** (section 16). `/sb-store/s3/*` is everything below that path, as the names of the stored objects follow it. All the others are one path each.
+- **Never open more than these:** not `/api/`, not `/relay/`, not `/sb-store/`. Sagebrush itself asks for the computer's own token, grant or signature at each of them, so the front's sign-in isn't what guards them. The other paths are for browsers.
+- **The front must compare the path that Sagebrush will see:** with `..`, `%2e` and the like resolved first, or such requests refused. Otherwise `/sb-store/s3/../../` leads past it to every other path. To try it, without signing in: `curl -i --path-as-is https://math.example.edu/sb-store/s3/../../api/share/me` has to get the front's answer, not Sagebrush's.
+- **`/relay/v1/connect` stays behind the front.** Browsers use it, signed in to both. A person's computers also use it to call each other, so agents on two of them can't reach each other through this site while it is behind the front.
+- **The front passes on** the `Host` and `Origin` headers as they came, WebSockets, and the visitor's address in `X-Forwarded-For`. Set `trusted_proxy` to the address that connects to Sagebrush ("Behind a proxy", above).
+- **A host on another computer or in a container needs HTTPS:** `--relay wss://math.example.edu/relay --site https://math.example.edu`. It sends its token over nothing less.
+
+If a host says that the relay or the site "can't be reached" while the site opens in your browser, look at the front first: a host says the same when it gets a sign-in page instead of the relay.
+
 ### What the relay can and can't see
 
 - **It sees** which account connects to which host, when, from which address, and how many bytes. Bytes and connections per account and day are kept in the site's database.
