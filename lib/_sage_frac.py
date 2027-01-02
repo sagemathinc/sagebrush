@@ -1716,7 +1716,6 @@ class FractionFieldElement:
             products = self._symbolic_products(o)
             if products is not None:
                 return products[0] == products[1]
-        x = o
         if "_SeriesPolynomial" in (type(self._num).__name__, type(getattr(o, "_num", o)).__name__):
             import _sage_series_poly
             try:
@@ -1724,6 +1723,15 @@ class FractionFieldElement:
             except (TypeError, ValueError, ArithmeticError):
                 return False
             return a._num * b._den == b._num * a._den
+        r = self._same(o)
+        if (r is False or r is NotImplemented) and _is_absolute_nf_element(o) and o._is_rational() and not self._num.parent().characteristic():
+            return self == _sa().QQ(o)
+        return r
+
+    def _same(self, o):
+        """Whether the two are equal in the ring where they meet (__eq__, which also compares with a rational element
+        of a number field that has no map there, as the rational number it is)."""
+        x = o
         if isinstance(o, QuotientElement):
             return o == self
         r = self._relation(o, "==")
@@ -3074,8 +3082,13 @@ class QuotientElement:
 
     def __eq__(self, o):
         from _sage_nfpoly import Polynomial_nf
+        from _sage_nf import _inexact_number
         if isinstance(o, Polynomial_nf):
+            if type(self._S) is QuotientRing_ and self._p.degree() <= 0 and o.degree() <= 0 and o.variable_name() == self._p.variable_name():
+                return self == o[0]  # (two constants in one variable)
             return NotImplemented
+        if type(self._S) is QuotientRing_ and _inexact_number(o) and not self._S.characteristic() and self._p.degree() <= 0:
+            return bool(self._p[0] == o)  # (a constant is the number it is)
         if type(self._S) is QuotientRing_ and _is_absolute_nf_element(o) and not _nf_base(self._S):
             # (equal under the map between the same field's two forms; otherwise as rational numbers)
             if self._S.characteristic() != 0:

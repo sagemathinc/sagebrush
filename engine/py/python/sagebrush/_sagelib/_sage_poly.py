@@ -1669,6 +1669,8 @@ def _univariate_subs(f, args, kwds, strict=False):
 
         sage: x = QQ['x'].gen(); f = x^2 + 1; f.subs(matrix([[0]])), f.subs({x: 0}), f.subs({0: 2}), f.subs(2, q=3)
         (x^2 + 1, 1, 5, 5)
+        sage: (AA['t'].gen()^2 + 1).subs({ZZ['t'].gen(): 2})
+        5
         sage: f.subs(0), f.subs(0, x=2)  # sagebrush only
         (1, 5)
         sage: f.subs(2, x=None), f.subs(0, x=None), f.subs(x=None)
@@ -1710,7 +1712,7 @@ def _univariate_subs(f, args, kwds, strict=False):
         for key in x:
             if key != R.gen() and key != 0:
                 raise TypeError("keys do not match self's parent")
-        return x.get(R.gen(), x.get(0))
+        return next(iter(x.values()), None)  # (its one key is the generator or 0, perhaps another ring's, with another hash)
     if tower:
         # (the coefficients take values as well, and None is none for them either)
         kwds = {k: v for k, v in kwds.items() if v is not None}

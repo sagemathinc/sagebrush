@@ -1,0 +1,152 @@
+Rational Field x == 2 | x - 2
+Rational Field x == 2*y | x - 2*y
+Rational Field x*y == y^2 | x*y - y^2
+Rational Field x == x | 0
+Rational Field x < 2 | ValueError
+Rational Field x != 2 | ValueError
+Rational Field z == 2 | TypeError
+Rational Field in | (False, True)
+Integer Ring x == 2 | x - 2
+Integer Ring x == 2*y | x - 2*y
+Integer Ring x*y == y^2 | x*y - y^2
+Integer Ring x == x | 0
+Integer Ring x < 2 | ValueError
+Integer Ring x != 2 | ValueError
+Integer Ring z == 2 | TypeError
+Integer Ring in | (False, True)
+Finite Field of size 3 x == 2 | x + 1
+Finite Field of size 3 x == 2*y | x + y
+Finite Field of size 3 x*y == y^2 | x*y - y^2
+Finite Field of size 3 x == x | 0
+Finite Field of size 3 x < 2 | ValueError
+Finite Field of size 3 x != 2 | ValueError
+Finite Field of size 3 z == 2 | TypeError
+Finite Field of size 3 in | (False, True)
+Finite Field of size 5 x == 2 | x - 2
+Finite Field of size 5 x == 2*y | x - 2*y
+Finite Field of size 5 x*y == y^2 | x*y - y^2
+Finite Field of size 5 x == x | 0
+Finite Field of size 5 x < 2 | ValueError
+Finite Field of size 5 x != 2 | ValueError
+Finite Field of size 5 z == 2 | TypeError
+Finite Field of size 5 in | (False, True)
+Ring of integers modulo 6 x == 2 | x + 4
+Ring of integers modulo 6 x == 2*y | x + 4*y
+Ring of integers modulo 6 x*y == y^2 | x*y + 5*y^2
+Ring of integers modulo 6 x == x | 0
+Ring of integers modulo 6 x < 2 | ValueError
+Ring of integers modulo 6 x != 2 | ValueError
+Ring of integers modulo 6 z == 2 | TypeError
+Ring of integers modulo 6 in | (False, True)
+Real Field with 53 bits of precision x == 2 | x - 2.00000000000000
+Real Field with 53 bits of precision x == 2*y | x - 2.00000000000000*y
+Real Field with 53 bits of precision x*y == y^2 | x*y - y^2
+Real Field with 53 bits of precision x == x | 0
+Real Field with 53 bits of precision x < 2 | ValueError
+Real Field with 53 bits of precision x != 2 | ValueError
+Real Field with 53 bits of precision z == 2 | TypeError
+Real Field with 53 bits of precision in | (False, True)
+base | True
+base | ValueError
+base | ValueError
+base | True
+base | ValueError
+base | ValueError
+base | True
+base | ValueError
+base | ValueError
+base | True
+base | ValueError
+base | ValueError
+base | True
+base | ValueError
+base | ValueError
+ideal | [x - 2*y, x*y - 1]
+4 x == 1.20000000000000*y | TypeError
+4 x == 2.00000000000000*y | x + 2*y
+4 1.20000000000000*y | TypeError
+4 2.00000000000000*y | 2*y
+4 x == 0.500000000000000 | TypeError
+4 (x + 0.500000000000000)^2 | TypeError
+4 (x + 1.00000000000000)^2 | x^2 + 2*x + 1
+5 x == 1.20000000000000*y | TypeError
+5 x == 2.00000000000000*y | x - 2*y
+5 1.20000000000000*y | TypeError
+5 2.00000000000000*y | 2*y
+5 x == 0.500000000000000 | TypeError
+5 (x + 0.500000000000000)^2 | TypeError
+5 (x + 1.00000000000000)^2 | x^2 + 2*x + 1
+6 x == 1.20000000000000*y | TypeError
+6 x == 2.00000000000000*y | x + 4*y
+6 1.20000000000000*y | TypeError
+6 2.00000000000000*y | 2*y
+6 x == 0.500000000000000 | TypeError
+6 (x + 0.500000000000000)^2 | TypeError
+6 (x + 1.00000000000000)^2 | x^2 + 2*x + 1
+9 x == 1.20000000000000*y | TypeError
+9 x == 2.00000000000000*y | x + 7*y
+9 1.20000000000000*y | TypeError
+9 2.00000000000000*y | 2*y
+9 x == 0.500000000000000 | TypeError
+9 (x + 0.500000000000000)^2 | TypeError
+9 (x + 1.00000000000000)^2 | x^2 + 2*x + 1
+SR 0 x | (y, y)
+SR 0 y | (y, y)
+SR 1 x | (x*y, x*y)
+SR 1 y | (x*y, x*y)
+SR 2 x | (x*x^2 + y, x*x^2 + y)
+SR 2 y | (x*x^2 + y, x*x^2 + y)
+SR 3 x | (0, 0)
+SR 3 y | (0, 0)
+SR variable | (2*y + 3, x + 6, 2)
+QQ [True, True, False, False, False, False, False, True, True]
+ZZ [True, True, False, False, False, False, False, True, True]
+K [True, True, False, False, False, False, False, True, True]
+V [True, True, False, False, False, False, False, True, True]
+GF(7) [False, False, True, False, False, False, False, False, False]
+RR | (True, True, False, False, False)
+quotient | (True, True, False, True)
+quotient | (True, True, False, False, True)
+quotient | (True, True, False, False, False)
+hash | (1, 1)
+singular | (False, True)
+singular | (True, False)
+singular | (True, False)
+singular | (False, True)
+singular | (True, False)
+singular | (False, True)
+n | ((1.00000000000000, 2.00000000000000), Vector space of dimension 2 over Real Field with 53 bits of precision)
+n | ((1.0000000, 2.0000000), Vector space of dimension 2 over Real Field with 30 bits of precision)
+n | (1.0000, 2.0000)
+n | ((0.500000000000000, 2.00000000000000), Vector space of dimension 2 over Real Field with 53 bits of precision)
+n | ((0.50000000, 2.0000000), Vector space of dimension 2 over Real Field with 30 bits of precision)
+n | (0.50000, 2.0000)
+n | ((6.28318530717959, 2.00000000000000), Complex Field with 53 bits of precision)
+QQ | [True, True, True, True]
+QQ | [True, True, True, True]
+QQ | ((1, 1), (1, 2))
+K | [True, True, True, True]
+K | [True, True, True, True]
+K | ((1, 1), (1, 2))
+V | [True, True, True, True]
+V | [True, True, True, True]
+V | ((1, 1), (1, 2))
+Cyc | [True, True, True, True]
+Cyc | [True, True, True, True]
+Cyc | ((1, 1), (1, 2))
+RR | [True, True, True, True]
+RR | [True, True, True, True]
+RR | ((1, 1), (1, 2))
+CC | [True, True, True, True]
+CC | [True, True, True, True]
+CC | ((1, 1), (1, 2))
+RDF | [True, True, True, True]
+RDF | [True, True, True, True]
+RDF | ((1, 1), (1, 2))
+GF(5) | [True, True, True, True]
+GF(5) | [True, True, True, True]
+GF(5) | ((1, 1), (1, 2))
+AA | [True, True, True, True]
+AA | [True, True, True, True]
+AA | ((1, 1), (1, 2))
+subs | [5, 5, 5, 5, 5.0, 5.0, 5, 5]

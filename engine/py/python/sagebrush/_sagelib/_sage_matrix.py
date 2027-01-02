@@ -1755,9 +1755,11 @@ class Vector(_FixedLength, _ToNumPy):
 
             sage: vector((1/3, sqrt(2))).n()
             (0.333333333333333, 1.41421356237310)
+            sage: w = vector(ZZ, [1, 2]).n(); w.parent(), 2*vector([pi, 1]).n()
+            (Vector space of dimension 2 over Real Field with 53 bits of precision, (6.28318530717959, 2.00000000000000))
         """
         sa = _sa()
-        return Vector(sa.n(a, prec=prec, digits=digits) for a in self)
+        return vector([sa.n(a, prec=prec, digits=digits) for a in self])
 
     numerical_approx = N = n
 
