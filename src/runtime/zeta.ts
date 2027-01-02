@@ -1,4 +1,4 @@
-import { glibcExp2, glibcLog1p, glibcPow, zetaLow, zetaPow, zetaTail } from "./libm";
+import { glibcExp2, log1p, glibcPow, zetaLow, zetaPow, zetaTail } from "./libm";
 import { expm1, sin } from "./fdlibm";
 import { pollInterrupt } from "./ops";
 
@@ -217,11 +217,11 @@ function negative(x: number, q: number): number {
       // finite: scale by 2^x. Past x = 1100 even gap = 2^-53 overflows.
       if (x > 1100) return sign * Infinity;
       const half = 2 ** Math.floor(x / 2), more = 2 ** (x - Math.floor(x / 2));
-      const y = x * glibcLog1p(gap / m);
+      const y = x * log1p(gap / m);
       term = glibcPow(2 * m, -x) * (odd ? -expm1(-y) : 2 + expm1(-y)) * half * more;
       if (term === Infinity) return sign * Infinity;
     } else if (odd && 4 * x * gap < m) {
-      term = (p + pl) * -expm1(-x * glibcLog1p(gap / m));
+      term = (p + pl) * -expm1(-x * log1p(gap / m));
     } else {
       let r = zetaPow(far + j, -x, -xh, 0), rl = zetaLow[0];
       if (fl !== 0) rl -= r * (x * fl / f);

@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// NumPy 2.5.1 on x86-64 Linux with glibc 2.39, from test/numpy_hypot_cases.py.
-// The first pair rounds to ...f4a in np.hypot and ...f49 in CR.hypot.
+// NumPy 2.5.1 on x86-64 Linux with glibc 2.39, from test/numpy_hypot_cases.py, but for four lengths that are not
+// correctly rounded there. Here stand the right values: 3.741657386773941546829182 for the first pair (NumPy's
+// ...f4a is 0.511 ulp off, ...f49 0.489), the same scaled by 2^510 and 2^-462, and 107.0186899564744251593134 for (98, 43) (NumPy's
+// ...491 is 0.501 ulp off, ...490 0.499). complexLength (src/runtime/libm.ts) gives every length here correctly rounded; it does so in all
+// of 1.3*10^8 random pairs compared (normal results), not always next to a rounding boundary or below 2^-1022.
 // The float32 loop rounds its result before writing even to a float64 out.
-const WANT = `0x1.deeea11683f4ap+1
+const WANT = `0x1.deeea11683f49p+1
 0x1.94c583ada5b53p+1
 0x0.0p+0
 0x0.0p+0
@@ -105,9 +108,9 @@ inf
 0x1.73b1809014ff9p+2
 0x1.686d4c8a62761p+2
 0x1.086c7a3c2ab17p+3
-0x1.ac132375bf491p+6
-0x1.deeea11683f4ap+511
-0x1.deeea11683f4ap-461
+0x1.ac132375bf490p+6
+0x1.deeea11683f49p+511
+0x1.deeea11683f49p-461
 0x1.4000000000000p+511
 0x1.4000000000000p+511
 0x1.4000000000001p+511
@@ -123,9 +126,9 @@ inf
 0x0.0000000000002p-1022
 0x0.fffffffffffffp-1022
 0x1.6a09e667f3bcdp-1022
-0x1.deeea11683f4ap+1 0x1.94c583ada5b53p+1 0x0.0p+0 0x0.0p+0 0x1.4000000000000p+2 0x1.6a09e667f3bcdp+0
-0x1.deeea11683f4ap+1 -0x1.0000000000000p+0 0x0.0p+0 -0x1.0000000000000p+0 0x1.4000000000000p+2 -0x1.0000000000000p+0
-0x1.deeea11683f4ap+1 0x1.1e3779b97f4a8p+1 0x1.0000000000000p+1 0x1.0000000000000p+1 0x1.cd82b446159f3p+1 0x1.1e3779b97f4a8p+1
+0x1.deeea11683f49p+1 0x1.94c583ada5b53p+1 0x0.0p+0 0x0.0p+0 0x1.4000000000000p+2 0x1.6a09e667f3bcdp+0
+0x1.deeea11683f49p+1 -0x1.0000000000000p+0 0x0.0p+0 -0x1.0000000000000p+0 0x1.4000000000000p+2 -0x1.0000000000000p+0
+0x1.deeea11683f49p+1 0x1.1e3779b97f4a8p+1 0x1.0000000000000p+1 0x1.0000000000000p+1 0x1.cd82b446159f3p+1 0x1.1e3779b97f4a8p+1
 float32 0x1.e2ffa20000000p-1
 float32 0x1.1d99200000000p+100
 float32 0x1.0000000000000p-149
@@ -166,7 +169,7 @@ fe00004b4a01004bfe00804b4a01804b
 010000000000f87f020000000000f8ff000000000000f07f000000000000f07f
 `;
 
-test("np.hypot gives NumPy's (glibc's) bits", () => {
+test("np.hypot gives the correctly rounded length for these pairs", () => {
   const name = __dirname + "/../../test/numpy_hypot_cases.py";
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", name], { encoding: "utf8" }).split("\n");
   const want = WANT.split("\n");

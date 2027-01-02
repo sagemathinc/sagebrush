@@ -4,6 +4,8 @@
 # (Three pairs are left out: in them glibc's cos or sin, which CPython calls,
 # is not correctly rounded, 0.5000082, 0.5000082 and 0.5033 ulp from the
 # exact value, and Sagebrush's correctly rounded ones differ in the last bit.)
+# (So is (+-0+1e-320j) ** (1+2j): CPython multiplies a subnormal |a|, and has -84 * 2^-1074 for the imaginary
+# part; exact is -84.799, and Sagebrush has -85. test/complex-pow-edges.test.ts checks it.)
 import math
 inf, nan = math.inf, math.nan
 parts = [0.0, -0.0, 1.0, -1.0, 2.0, -2.0, 0.5, -0.5, 3.0, 1e-300, -1e-300, 1e300, -1e300, 1.5, -2.25, inf, -inf, nan, 7.123456789, -0.1, 1e-320]
@@ -12,7 +14,7 @@ bases = [complex(r, i) for r in parts for i in parts]
 exps = [complex(r, i) for r in expo for i in [0.0, -0.0, 1.0, -1.0, 0.5, 2.0, inf, nan]]
 
 
-SKIP = {(complex(-2, 1.5), complex(2, -1)), (complex(-2, 1.5), complex(-2, 1)), (complex(1.5, 1), complex(-1, 0.5))}
+SKIP = {(complex(-2, 1.5), complex(2, -1)), (complex(-2, 1.5), complex(-2, 1)), (complex(1.5, 1), complex(-1, 0.5)), (complex(0, 1e-320), complex(1, 2))}
 
 
 def show(a, b):

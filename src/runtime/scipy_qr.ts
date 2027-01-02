@@ -2,7 +2,7 @@
 // 3.12, see NOTICE.md). Row-major, complex values interleaved. The BLAS
 // summation orders below are for the single-threaded Haswell oracle.
 import { fma32, fma64, fmaParts, gemvN, gemvT } from "./numpy";
-import { glibcHypot } from "./libm";
+import { complexLength } from "./libm";
 import { pollInterrupt } from "./ops";
 
 // xLAMCH('Epsilon') is half the spacing at one. xLARFG rescales
@@ -427,7 +427,7 @@ function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32A
     for (let j = i + 1; j < n; j++) {
       if (vn[j] === 0) continue;
       const h = i * ld + j * d;
-      const size = d === 1 ? Math.abs(a[h]) : single ? round(Math.hypot(a[h], a[h + 1])) : glibcHypot(a[h], a[h + 1]);
+      const size = d === 1 ? Math.abs(a[h]) : single ? round(Math.hypot(a[h], a[h + 1])) : complexLength(a[h], a[h + 1]);
       const ratio = round(size / vn[j]);
       // xLAQP2 and xLAQPS round this subtraction differently.
       const t = Math.max(0, block ? round(round(1 + ratio) * round(1 - ratio)) : round(1 - round(ratio * ratio)));

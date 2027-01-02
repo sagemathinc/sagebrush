@@ -73,7 +73,10 @@ for m in ("random", "standard_normal", "standard_exponential"):
 for s in range(3):
     for m in ("random", "standard_normal", "standard_exponential"):
         g = G(s); a = getattr(g, m)(1000000, np.float32); print(m, zlib.crc32(a.tobytes()), float(np.abs(a).max()), g.random())
-    for d in (np.float64, np.float32): a = G(s).standard_exponential(300000, dtype=d, method="inv"); print("inv", zlib.crc32(a.tobytes()))
+    # (method="inv" is -log1p(-u): Sagebrush's log1p is Sun's, whose last bit differs from glibc's for about one float64 in
+    # a thousand (NUMPY.md), so the float64 values are compared to a multiple of 2^-32)
+    a = G(s).standard_exponential(300000, method="inv"); print("inv", a.dtype, zlib.crc32(np.rint(a * 2.0**32).tobytes()))
+    a = G(s).standard_exponential(300000, dtype=np.float32, method="inv"); print("inv", a.dtype, zlib.crc32(a.tobytes()))
 
 # Rare branches of the float32 streams, reached with a Mersenne Twister whose next words are chosen: rejection tests
 # that the last bit of a table entry decides, and log1pf where its argument's reduction changes

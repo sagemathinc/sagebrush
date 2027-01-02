@@ -1799,14 +1799,27 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
 
-### Arm Optimized Routines (MIT, as glibc's exp, log, pow and powf)
+### Arm Optimized Routines (MIT: exp, log, pow, exp2, powf and expf)
 
-`src/runtime/libm.ts`, `src/runtime/exp_data.ts`, `src/runtime/log_data.ts`,
-`src/runtime/pow_data.ts` and `kernels/src/libm.rs` port the exp, log and pow
-of Arm's Optimized Routines (as used by glibc), with their tables, and
-`src/runtime/libm.ts` its powf (`math/powf.c`, with the tables of
-`math/powf_log2_data.c` and `math/exp2f_data.c`). Optimized Routines is licensed
-"MIT OR Apache-2.0 WITH LLVM-exception"; Sagebrush uses it under MIT.
+`src/runtime/libm.ts` (with `src/runtime/exp_data.ts`, `log_data.ts` and
+`pow_data.ts`), `kernels/src/libm.rs` (exp and log) and the crate
+`engine/glibm` (log and pow) port functions of Arm's Optimized Routines
+(https://github.com/ARM-software/optimized-routines), with their tables. Each
+was compared with the file of release v26.07 built by GCC 15.2.0 for x86-64
+(NaN results as NaN, signaling NaNs apart; `node bench/libm-origin/run.mjs`
+repeats it):
+
+| Function | Source | Options | Same bits on |
+|---|---|---|---|
+| exp | `math/exp.c`, `math/exp_data.c` | `-O2 -mfma` | $6 \cdot 10^7$ arguments, and $2 \cdot 10^7$ midway between two table entries, in `libm.ts` and in `kernels` |
+| log | `math/log.c`, `math/log_data.c` | `-O2 -mfma` | $6 \cdot 10^7$ arguments, in `libm.ts`, `kernels` and `engine/glibm` |
+| pow | `math/pow.c`, `math/pow_log_data.c` | `-O2 -mfma` | $6 \cdot 10^7$ arguments, and $4 \cdot 10^7$ where the steps are nearest to going wrong, in `libm.ts` and in `engine/glibm` |
+| powf | `math/powf.c`, `math/powf_log2_data.c`, `math/exp2f_data.c` | `-O2 -mfma` | $6 \cdot 10^7$ arguments, and as many next to its table boundaries |
+| exp2 | `math/exp2.c`, `math/exp_data.c` | `-O2` | $10^7$ arguments |
+| expf | `math/expf.c`, `math/exp2f_data.c` | `-O2` | every float32 with absolute value below 88, the only ones it is for |
+
+Optimized Routines is licensed "MIT OR Apache-2.0 WITH LLVM-exception";
+Sagebrush uses it under MIT.
 
 ```
 Copyright (c) 2017-2026 Arm Limited.
@@ -1832,22 +1845,44 @@ SOFTWARE.
 
 ### fdlibm (log1p, and the elementary functions of fdlibm.ts)
 
-`src/runtime/libm.ts` and `kernels/src/libm.rs` port fdlibm's log1p (as in
-glibc's `sysdeps/ieee754/dbl-64/s_log1p.c`). `glibcLog1pf` is its float version, `s_log1pf.c` as
+These follow Sun's fdlibm 5.3 as published at https://www.netlib.org/fdlibm/.
+Each was compared with that file built by GCC 15.2.0 for x86-64 with
+`-O2 -mfma -fno-strict-aliasing`:
+
+| Function | Where | Source | Same bits on |
+|---|---|---|---|
+| log1p | `src/runtime/libm.ts`, `kernels/src/libm.rs` | `s_log1p.c` 1.3 95/01/18 | $6 \cdot 10^7$ arguments |
+| expm1 | `src/runtime/fdlibm.ts` | `s_expm1.c` 1.5 04/04/22 | $6 \cdot 10^7$ arguments |
+| sinh | `src/runtime/fdlibm.ts` | `e_sinh.c` 1.3 95/01/18, over Arm's exp | $6 \cdot 10^7$ arguments |
+| cosh | `src/runtime/fdlibm.ts` | `e_cosh.c` 1.3 95/01/18, over Arm's exp | $6 \cdot 10^7$ arguments |
+| tanh | `src/runtime/fdlibm.ts` | `s_tanh.c` 1.3 95/01/18 | $6 \cdot 10^7$ arguments |
+| log10 | `src/runtime/fdlibm.ts` | `e_log10.c` 1.3 95/01/18, over Arm's log | $6 \cdot 10^7$ arguments |
+
+`glibcLog1pf` in `src/runtime/libm.ts` is log1p's float version, `s_log1pf.c` as
 NetBSD's, OpenBSD's and newlib's libm have it under the same notice (conversion to float by
-Ian Lance Taylor, Cygnus Support, ian@cygnus.com). `src/runtime/fdlibm.ts` ports
-fdlibm's sin, cos, tan, asin, acos, atan, atan2, exp, expm1, log, log2, log10,
-log1p, sinh, cosh, tanh, asinh, acosh, atanh and hypot (most through the Rust
-libm crate and musl, below).
+Ian Lance Taylor, Cygnus Support, ian@cygnus.com): the same bits as NetBSD's file (rev. 1.9)
+built with `-O2` at every float32 in $(-1, 0]$, the only ones it is for.
+The other functions of `src/runtime/fdlibm.ts` (sin, cos, tan, asin, acos, atan, atan2,
+exp, log, log2, asinh, acosh, atanh, hypot, and the test's own copies of log1p, expm1, sinh, cosh,
+tanh and log10) come from fdlibm through the Rust libm crate and musl, below.
 
 ```
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
 
-Developed at SunPro, a Sun Microsystems, Inc. business.
+Developed at SunSoft, a Sun Microsystems, Inc. business.
 Permission to use, copy, modify, and distribute this
 software is freely granted, provided that this notice
 is preserved.
 ```
+
+(`s_expm1.c` and `fdlibm.h`: Copyright (C) 2004 by Sun Microsystems, Inc., the same
+permission. The files behind musl's say "Developed at SunPro".)
+
+### The length of a complex number
+
+`complexLength` in `src/runtime/libm.ts` is written from C. F. Borges, "An Improved
+Algorithm for hypot(a,b)", arXiv:1904.09481 (the algorithm "Corrected (Fused)");
+the scaling of very large and very small numbers is Sagebrush's own. No code was copied.
 
 ### The Rust libm crate, musl and CORE-MATH (MIT)
 

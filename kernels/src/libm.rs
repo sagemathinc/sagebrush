@@ -1,4 +1,4 @@
-//! glibc's exp and log (ARM optimized-routines, MIT OR Apache-2.0 WITH
+//! exp and log of Arm's Optimized Routines (MIT OR Apache-2.0 WITH
 //! LLVM-exception, Copyright (c) 2018-2025 Arm Limited) over arrays, as
 //! glibcExp/glibcLog in src/runtime/libm.ts, operation for operation: two
 //! lanes at a time in the main range, one at a time elsewhere.  The tables
@@ -92,6 +92,42 @@ const INVLN2N: f64 = 1.4426950408889634 * 128.0;
 const NEGLN2HIN: f64 = -0.005415212348111709;
 const NEGLN2LON: f64 = -1.2864023111638346e-14;
 const SHIFT: f64 = 6755399441055744.0;
+/// above the difference between exp's plain and fused tmp (glibcExp in the TS
+/// has the bound)
+const EXP_SLACK: f64 = 1.0 / (1u64 << 58) as f64;
+
+/// fma(INVLN2N, x, SHIFT) - SHIFT: the whole number nearest the exact
+/// INVLN2N x, a tie to even.  In the baseline module by the plain product z,
+/// which rounding can only have moved onto a half, never past one, and there
+/// by the product's error (nearestK in the TS).
+#[inline(always)]
+fn nearest_k(x: f64) -> f64 {
+    if cfg!(feature = "relaxed") {
+        return fma(INVLN2N, x, SHIFT) - SHIFT;
+    }
+    let z = INVLN2N * x;
+    let kd = z + SHIFT - SHIFT;
+    let e = prod_err(INVLN2N, x, z);
+    if (z - kd).abs() != 0.5 || e == 0.0 {
+        kd
+    } else if e > 0.0 {
+        z + 0.5
+    } else {
+        z - 0.5
+    }
+}
+
+/// a b - p for p = a b rounded, exactly (Dekker)
+#[inline(always)]
+fn prod_err(a: f64, b: f64, p: f64) -> f64 {
+    let ca = 134217729.0 * a;
+    let ah = ca - (ca - a);
+    let al = a - ah;
+    let cb = 134217729.0 * b;
+    let bh = cb - (cb - b);
+    let bl = b - bh;
+    ah * bh - p + ah * bl + al * bh + al * bl
+}
 
 /// Tables for exp: tail[128], base[128] (2^(i/128)), c2..c5, and glibc's
 /// T[2i+1] = bits(base[i]) - (i << 45) as doubles' bits (tbits[128]).
@@ -115,21 +151,49 @@ impl ExpTab {
     }
 }
 
+#[inline(always)]
+fn prod_err2(a: v128, b: v128, p: v128) -> v128 {
+    let k = spl(134217729.0);
+    let ca = f64x2_mul(k, a);
+    let ah = f64x2_sub(ca, f64x2_sub(ca, a));
+    let al = f64x2_sub(a, ah);
+    let cb = f64x2_mul(k, b);
+    let bh = f64x2_sub(cb, f64x2_sub(cb, b));
+    let bl = f64x2_sub(b, bh);
+    let mut e = f64x2_sub(f64x2_mul(ah, bh), p);
+    e = f64x2_add(e, f64x2_mul(ah, bl));
+    e = f64x2_add(e, f64x2_mul(al, bh));
+    f64x2_add(e, f64x2_mul(al, bl))
+}
+
 pub(crate) unsafe fn exp1(x: f64, t: &ExpTab) -> f64 {
     let ax = f64::from_bits(x.to_bits() & !(1u64 << 63));
     if !(ax >= 5.551115123125783e-17 && ax < 512.0) {
         return exp_slow(x, t);
     }
+    if cfg!(feature = "relaxed") {
+        return exp_slow(x, t);
+    }
+    // the plain steps, where they decide the result (glibcExp in the TS)
     let z = INVLN2N * x;
     let kd = z + SHIFT - SHIFT;
     let r = x + kd * NEGLN2HIN + kd * NEGLN2LON;
     let i = ((kd as i32) & 127) as usize;
     let scale = t.base(i) * pow2(((kd as i32) - i as i32) / 128);
     let r2 = r * r;
-    let tmp = fma(r2 * r2, fma(r, t.c(3), t.c(2)), fma(r2, fma(r, t.c(1), t.c(0)), t.tail(i) + r));
-    fma(scale, tmp, scale)
+    let tmp = t.tail(i) + r + r2 * (t.c(0) + r * t.c(1)) + r2 * r2 * (t.c(2) + r * t.c(3));
+    let m = scale * tmp;
+    let s = scale + m;
+    let e = scale - s + m + prod_err(scale, tmp, m);
+    let d = scale * EXP_SLACK;
+    let y = s + (e - d);
+    if (z - kd).abs() == 0.5 || y != s + (e + d) {
+        return exp_slow(x, t);
+    }
+    y
 }
 
+/// Every step fused that the build fuses, for every x.
 unsafe fn exp_slow(x: f64, t: &ExpTab) -> f64 {
     let hiw = (x.to_bits() >> 32) as u32;
     let mut abstop = (hiw >> 20) & 0x7ff;
@@ -148,12 +212,9 @@ unsafe fn exp_slow(x: f64, t: &ExpTab) -> f64 {
         }
         abstop = 0;
     }
-    let z = INVLN2N * x;
-    let kd = z + SHIFT;
-    let k = kd - SHIFT;
-    let kd = k;
-    let r = x + kd * NEGLN2HIN + kd * NEGLN2LON;
-    let ki = k as i32;
+    let kd = nearest_k(x);
+    let r = fma(kd, NEGLN2LON, x + kd * NEGLN2HIN);
+    let ki = kd as i32;
     let i = (ki & 127) as usize;
     let tail = t.tail(i);
     // sbits = T[2i+1] + (k << 45) = bits(base[i]) + ((k - i) / 128 << 52)
@@ -199,20 +260,43 @@ pub unsafe extern "C" fn vexp(x: *const f64, y: *mut f64, n: usize, tab: *const 
             i += 2;
             continue;
         }
-        let z = f64x2_mul(spl(INVLN2N), v);
         // as glibc: ki = bits(z + shift), whose low bits are round(z), and
         // scale = T[2i+1] + (ki << 45), the same double as base[i] 2^((k-i)/128)
-        let kds = f64x2_add(z, spl(SHIFT));
+        let z = f64x2_mul(spl(INVLN2N), v);
+        let kds = if cfg!(feature = "relaxed") { fma2(spl(INVLN2N), v, spl(SHIFT)) } else { f64x2_add(z, spl(SHIFT)) };
         let kd = f64x2_sub(kds, spl(SHIFT));
-        let r = f64x2_add(f64x2_add(v, f64x2_mul(kd, spl(NEGLN2HIN))), f64x2_mul(kd, spl(NEGLN2LON)));
+        let a = f64x2_add(v, f64x2_mul(kd, spl(NEGLN2HIN)));
         let idx = v128_and(kds, i64x2_splat(127));
         let (i0, i1) = (i64x2_extract_lane::<0>(idx) as usize, i64x2_extract_lane::<1>(idx) as usize);
         let scale = i64x2_add(f64x2(t.tbits(i0), t.tbits(i1)), i64x2_shl(kds, 45));
+        let tail = f64x2(t.tail(i0), t.tail(i1));
+        if cfg!(feature = "relaxed") {
+            let r = fma2(kd, spl(NEGLN2LON), a);
+            let r2 = f64x2_mul(r, r);
+            let tmp1 = fma2(r2, fma2(r, c3, c2), f64x2_add(tail, r));
+            let tmp = fma2(f64x2_mul(r2, r2), fma2(r, c5, c4), tmp1);
+            st(y.add(i), fma2(scale, tmp, scale));
+            i += 2;
+            continue;
+        }
+        let r = f64x2_add(a, f64x2_mul(kd, spl(NEGLN2LON)));
         let r2 = f64x2_mul(r, r);
-        let tmp0 = f64x2_add(f64x2(t.tail(i0), t.tail(i1)), r);
-        let tmp1 = fma2(r2, fma2(r, c3, c2), tmp0);
-        let tmp = fma2(f64x2_mul(r2, r2), fma2(r, c5, c4), tmp1);
-        st(y.add(i), fma2(scale, tmp, scale));
+        let tmp1 = f64x2_mul(r2, f64x2_add(c2, f64x2_mul(r, c3)));
+        let tmp2 = f64x2_mul(f64x2_mul(r2, r2), f64x2_add(c4, f64x2_mul(r, c5)));
+        let tmp = f64x2_add(f64x2_add(f64x2_add(tail, r), tmp1), tmp2);
+        // scale + scale tmp to within d each way, as exp1
+        let m = f64x2_mul(scale, tmp);
+        let s = f64x2_add(scale, m);
+        let e = f64x2_add(f64x2_add(f64x2_sub(scale, s), m), prod_err2(scale, tmp, m));
+        let d = f64x2_mul(scale, spl(EXP_SLACK));
+        let (down, up) = (f64x2_add(s, f64x2_sub(e, d)), f64x2_add(s, f64x2_add(e, d)));
+        let half = f64x2_eq(f64x2_abs(f64x2_sub(z, kd)), spl(0.5));
+        if v128_any_true(v128_or(half, f64x2_ne(down, up))) {
+            *y.add(i) = exp1(*x.add(i), &t);
+            *y.add(i + 1) = exp1(*x.add(i + 1), &t);
+        } else {
+            st(y.add(i), down);
+        }
         i += 2;
     }
     if i < n {
@@ -305,17 +389,17 @@ unsafe fn log_main(z: f64, k: i32, i: usize, t: &LogTab) -> f64 {
     let kd = k as f64;
     let w = kd * t.ln2hi() + logc;
     let hi = w + r;
-    let lo = w - hi + r + kd * t.ln2lo();
+    let lo0 = w - hi + r;
     let r2 = r * r;
-    // (near a rounding boundary, glibc's fused form: see glibcLog in the TS; everywhere, where fusing costs nothing)
+    // (near a rounding boundary, the build's fused form: see glibcLog in the TS; everywhere, where fusing costs nothing)
     if !cfg!(feature = "relaxed") {
-        let s = lo + r2 * t.a(0) + r * r2 * (t.a(1) + r * t.a(2) + r2 * (t.a(3) + r * t.a(4)));
+        let s = lo0 + kd * t.ln2lo() + r2 * t.a(0) + r * r2 * (t.a(1) + r * t.a(2) + r2 * (t.a(3) + r * t.a(4)));
         if s - LOG_SLACK + hi == s + LOG_SLACK + hi {
             return s + hi;
         }
     }
     let p = fma(r2, fma(r, t.a(4), t.a(3)), fma(r, t.a(2), t.a(1)));
-    fma(r * r2, p, fma(r2, t.a(0), lo)) + hi
+    fma(r * r2, p, fma(r2, t.a(0), fma(kd, t.ln2lo(), lo0))) + hi
 }
 /// 2^-64, above the difference between log's fused and unfused sums
 const LOG_SLACK: f64 = 1.0 / 18446744073709551616.0;
@@ -356,16 +440,16 @@ pub unsafe extern "C" fn vlog(x: *const f64, y: *mut f64, n: usize, tab: *const 
         let r = fma2(z, invc, f64x2_neg(one));
         let w = f64x2_add(f64x2_mul(kd, l2h), logc);
         let hi = f64x2_add(w, r);
-        let lo = f64x2_add(f64x2_add(f64x2_sub(w, hi), r), f64x2_mul(kd, l2l));
+        let lo0 = f64x2_add(f64x2_sub(w, hi), r);
         let r2 = f64x2_mul(r, r);
         if cfg!(feature = "relaxed") {
             let p = fma2(r2, fma2(r, a4, a3), fma2(r, a2, a1));
-            st(y.add(i), f64x2_add(fma2(f64x2_mul(r, r2), p, fma2(r2, a0, lo)), hi));
+            st(y.add(i), f64x2_add(fma2(f64x2_mul(r, r2), p, fma2(r2, a0, fma2(kd, l2l, lo0))), hi));
             i += 2;
             continue;
         }
         let inner = f64x2_add(f64x2_add(a1, f64x2_mul(r, a2)), f64x2_mul(r2, f64x2_add(a3, f64x2_mul(r, a4))));
-        let mut res = f64x2_add(lo, f64x2_mul(r2, a0));
+        let mut res = f64x2_add(f64x2_add(lo0, f64x2_mul(kd, l2l)), f64x2_mul(r2, a0));
         res = f64x2_add(res, f64x2_mul(f64x2_mul(r, r2), inner));
         let (down, up) = (f64x2_add(f64x2_sub(res, slack), hi), f64x2_add(f64x2_add(res, slack), hi));
         if v128_any_true(f64x2_ne(down, up)) {
@@ -381,103 +465,95 @@ pub unsafe extern "C" fn vlog(x: *const f64, y: *mut f64, n: usize, tab: *const 
     }
 }
 
-// ------------------------------------------------------------------ log1p
-//
-// fdlibm's log1p (via glibc's s_log1p.c); fdlibm's notice, preserved as it
-// requires:
-//   Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
-//   Developed at SunPro, a Sun Microsystems, Inc. business.
-//   Permission to use, copy, modify, and distribute this software is freely
-//   granted, provided that this notice is preserved.
+// ---------------------------------------------------------------- log1p
 
-const LP: [f64; 8] = [
-    0.0,
-    6.666666666666735130e-01,
-    3.999999999940941908e-01,
-    2.857142874366239149e-01,
-    2.222219843214978396e-01,
-    1.818357216161805012e-01,
-    1.531383769920937332e-01,
-    1.479819860511658591e-01,
-];
-const LN2_HI: f64 = 6.93147180369123816490e-01;
-const LN2_LO: f64 = 1.90821492927058770002e-10;
-
-#[inline(always)]
-fn set_hi(u: f64, h: u32) -> f64 {
-    f64::from_bits((u.to_bits() & 0xffffffff) | ((h as u64) << 32))
-}
-
-/// glibc's log1p as its x86-64 FMA build computes it: glibcLog1p() in the TS
+/// log1p: Sun's fdlibm 5.3, s_log1p.c 1.3 95/01/18
+/// (https://www.netlib.org/fdlibm/s_log1p.c), as `log1p` in
+/// src/runtime/libm.ts, operation for operation:
+///   Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+///   Developed at SunSoft, a Sun Microsystems, Inc. business.
+///   Permission to use, copy, modify, and distribute this software is freely
+///   granted, provided that this notice is preserved.
+/// Each fma() is a step that GCC 15.2 -O2 -mfma fuses in that file.
 pub(crate) fn log1p(x: f64) -> f64 {
-    let hx = (x.to_bits() >> 32) as i32;
+    const LN2_HI: f64 = 6.93147180369123816490e-01;
+    const LN2_LO: f64 = 1.90821492927058770002e-10;
+    const LP1: f64 = 6.666666666666735130e-01;
+    const LP2: f64 = 3.999999999940941908e-01;
+    const LP3: f64 = 2.857142874366239149e-01;
+    const LP4: f64 = 2.222219843214978396e-01;
+    const LP5: f64 = 1.818357216161805012e-01;
+    const LP6: f64 = 1.531383769920937332e-01;
+    const LP7: f64 = 1.479819860511658591e-01;
+    let high = |v: f64| (v.to_bits() >> 32) as i32;
+    let with_high = |v: f64, h: i32| f64::from_bits((v.to_bits() & 0xffff_ffff) | ((h as u32 as u64) << 32));
+    let hx = high(x);
     let ax = hx & 0x7fffffff;
-    let mut k = 1i32;
-    let mut f = 0.0;
-    let mut c = 0.0;
-    let mut hu = 0i32;
+    let (mut k, mut f, mut hu, mut c) = (1i32, 0.0f64, 1i32, 0.0f64);
     if hx < 0x3fda827a {
+        // x < 0.41422
         if ax >= 0x3ff00000 {
-            return if x == -1.0 { f64::NEG_INFINITY } else { f64::NAN };
+            // x <= -1 (or a NaN with its sign set)
+            return if x == -1.0 {
+                f64::NEG_INFINITY
+            } else if x != x {
+                x + x
+            } else {
+                f64::NAN
+            };
         }
         if ax < 0x3e200000 {
-            return if ax < 0x3c900000 { x } else { fma(-(x * x), 0.5, x) };
+            // |x| < 2^-29; < 2^-54
+            return if ax < 0x3c900000 { x } else { x - x * x * 0.5 };
         }
         if hx > 0 || hx <= 0xbfd2bec3u32 as i32 {
+            // -0.2929 < x < 0.41422
             k = 0;
             f = x;
-            hu = 1;
         }
-    } else if hx >= 0x7ff00000 {
+    }
+    if hx >= 0x7ff00000 {
         return x + x;
     }
     if k != 0 {
-        let mut u;
+        // 1 + x = 2^k (1 + f), and c/u for the rounding error of u = 1 + x
+        let mut u = x;
         if hx < 0x43400000 {
             u = 1.0 + x;
-            hu = (u.to_bits() >> 32) as i32;
+            hu = high(u);
             k = (hu >> 20) - 1023;
-            c = if k > 0 { 1.0 - (u - x) } else { x - (u - 1.0) };
-            c /= u;
+            c = (if k > 0 { 1.0 - (u - x) } else { x - (u - 1.0) }) / u;
         } else {
-            u = x;
-            hu = (u.to_bits() >> 32) as i32;
+            hu = hx;
             k = (hu >> 20) - 1023;
-            c = 0.0;
         }
         hu &= 0x000fffff;
         if hu < 0x6a09e {
-            u = set_hi(u, (hu | 0x3ff00000) as u32);
+            u = with_high(u, hu | 0x3ff00000); // u
         } else {
             k += 1;
-            u = set_hi(u, (hu | 0x3fe00000) as u32);
+            u = with_high(u, hu | 0x3fe00000); // u/2
             hu = (0x00100000 - hu) >> 2;
         }
         f = u - 1.0;
     }
-    let kd = k as f64;
     let hfsq = 0.5 * f * f;
+    let kd = k as f64;
     if hu == 0 {
+        // |f| < 2^-20
         if f == 0.0 {
-            return if k == 0 { 0.0 } else { fma(kd, LN2_HI, fma(kd, LN2_LO, c)) };
+            return if k == 0 { 0.0 } else { kd * LN2_HI + fma(kd, LN2_LO, c) };
         }
-        let t = fma(-0.66666666666666666, f, 1.0);
-        if k == 0 {
-            return fma(-hfsq, t, f);
-        }
-        return fma(kd, LN2_HI, -(hfsq * t - fma(kd, LN2_LO, c) - f));
+        let r = hfsq * fma(-0.66666666666666666, f, 1.0);
+        return if k == 0 { f - r } else { kd * LN2_HI - (r - fma(kd, LN2_LO, c) - f) };
     }
     let s = f / (2.0 + f);
     let z = s * s;
-    let z2 = z * z;
-    let z4 = z2 * z2;
-    let z6 = z4 * z2;
-    let r2 = fma(z, LP[3], LP[2]);
-    let r3 = fma(z, LP[5], LP[4]);
-    let r4 = fma(z, LP[7], LP[6]);
-    let r = fma(z6, r4, fma(z4, r3, fma(z, LP[1], z2 * r2)));
+    let p = fma(z, fma(z, fma(z, fma(z, fma(z, fma(z, LP7, LP6), LP5), LP4), LP3), LP2), LP1);
+    let sr = s * fma(z, p, hfsq); // s (hfsq + R), R = z p
     if k == 0 {
-        return f - (hfsq - s * (hfsq + r));
+        f - (hfsq - sr)
+    } else {
+        kd * LN2_HI - (hfsq - (sr + fma(kd, LN2_LO, c)) - f)
     }
-    fma(kd, LN2_HI, -(hfsq - (s * (hfsq + r) + fma(kd, LN2_LO, c)) - f))
 }

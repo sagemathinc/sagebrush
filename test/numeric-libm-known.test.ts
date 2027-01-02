@@ -12,8 +12,8 @@ const ROWS: [string, string, string][] = [
   ["complex(-2, 1.5) ** (2-1j)", "-0x1.67675c66d3c65p+5 -0x1.ea5af63bbd2cdp+5", "-0x1.67675c66d3c64p+5 -0x1.ea5af63bbd2cdp+5"],
   ["complex(1.5, -1) ** (1+0.5j)", "0x1.2865ed71b52a8p+1 -0x1.661c80d1e6fcep-1", "0x1.2865ed71b52a8p+1 -0x1.661c80d1e6fcfp-1"],
   ["complex(1.5, 1) ** (-1+0.5j)", "0x1.953e48668da88p-2 -0x1.e99e820034dc7p-4", "0x1.953e48668da88p-2 -0x1.e99e820034dc9p-4"],
-  ["complex(-2.1, 2.1) ** (-1+0.5j)", "-0x1.959a6ddd00ca9p-6 -0x1.9c519d627a5adp-4", "-0x1.959a6ddd00caap-6 -0x1.9c519d627a5adp-4"],
-  ["complex(-2.1, -2.1) ** (1+0.5j)", "-0x1.26e0c12d5683ep+1 -0x1.2bc29f0516f50p+3", "-0x1.26e0c12d5683fp+1 -0x1.2bc29f0516f50p+3"],
+  ["complex(-2.1, 2.1) ** (-1+0.5j)", "-0x1.959a6ddd00caap-6 -0x1.9c519d627a5aep-4", "-0x1.959a6ddd00caap-6 -0x1.9c519d627a5adp-4"],
+  ["complex(-2.1, -2.1) ** (1+0.5j)", "-0x1.26e0c12d5683dp+1 -0x1.2bc29f0516f4fp+3", "-0x1.26e0c12d5683fp+1 -0x1.2bc29f0516f50p+3"],
   [
     "complex(float.fromhex('0x1.cf4e0e1401c84p+1'), float.fromhex('-0x1.118d57d267344p+0')) ** complex(float.fromhex('-0x1.4759f098b88bcp+1'), float.fromhex('0x1.77fb67b8b9f34p+0'))",
     "-0x1.774aa3712c591p-5 0x1.70ec986871a18p-6",

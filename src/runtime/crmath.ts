@@ -14,7 +14,7 @@
 
 import { admitHeap } from "./heap";
 import * as FD from "./fdlibm";
-import { glibcLog1p } from "./libm";
+import { log1p } from "./libm";
 import { pollInterrupt } from "./ops";
 
 // ------------------------------------------------------------ double-double arithmetic
@@ -134,10 +134,10 @@ function expm1Small(r: DD): DD {
   for (let i = 0; i < 10; i++) m = add(mulD(m, 2), mul(m, m));
   return m;
 }
-// log(1 + u): one Newton step from glibc's log1p, on the residual
+// log(1 + u): one Newton step from Sun's log1p, on the residual
 // (1 + u) e^-y0 - 1 = u + m + u m with m = e^-y0 - 1, so a small result keeps its relative accuracy
 function log1pAcc(u: DD): DD {
-  const y0 = glibcLog1p(u[0] + u[1]);
+  const y0 = log1p(u[0] + u[1]);
   const m = expm1Small(dd(-y0));
   return add(dd(y0), add(add(u, m), mul(u, m)));
 }

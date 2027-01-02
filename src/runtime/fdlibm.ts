@@ -8,7 +8,7 @@
 // +, -, *, / and sqrt, which IEEE 754 and JavaScript define exactly.  They
 // agree bit for bit with that crate compiled to WebAssembly (checked on 2*10^6
 // inputs per function: bench/libm-oracle; test/fdlibm.test.ts checks that
-// V8 and JavaScriptCore compute the same bits, and glibc's where so ported).
+// V8 and JavaScriptCore compute the same bits).
 //
 // fdlibm's notice, preserved as it requires:
 //   Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -18,9 +18,9 @@
 // The Rust libm crate: Copyright (c) 2018 Jorge Aparicio (MIT); musl:
 // Copyright © 2005-2020 Rich Felker, et al. (MIT); CORE-MATH's cbrt:
 // Copyright (c) 2021-2022 Alexei Sibidanov (MIT).  (NOTICE.md has the texts.)
-// expm1, sinh, cosh, tanh and log10 below follow glibc instead (fdlibm's
-// originals over glibc's exp and log, with GCC's fused multiply-adds where
-// they matter), and hypot V8 (as numpy_linalg's kernels).
+// expm1, sinh, cosh, tanh and log10 below follow Sun's own files instead (over
+// Arm's exp and log, with GCC's fused multiply-adds), and v8hypot V8 (as
+// numpy_linalg's kernels).
 
 import { glibcLog, glibcExp, glibcPow } from "./libm";
 
@@ -558,7 +558,7 @@ export function atan2(y: number, x: number): number {
 const LN2HI = 6.93147180369123816490e-1, LN2LO = 1.90821492927058770002e-10, INVLN2 = 1.44269504088896338700e+0;
 const P1 = 1.66666666666666019037e-1, P2 = -2.77777777770155933842e-3, P3 = 6.61375632143793436117e-5,
   P4 = -1.65339022054652515390e-6, P5 = 4.13813679705723846039e-8;
-/** fdlibm's exp (used by sinh, cosh: math.exp itself is glibc's, libm.ts) */
+/** fdlibm's exp (used by sinh, cosh: math.exp itself is Arm's, libm.ts) */
 export function exp(x: number): number {
   let hx = hiw(x);
   const sign = hx >>> 31;
@@ -611,7 +611,7 @@ function logReduce(x: number): boolean {
   LF = words(hx, low(x)) - 1.0;
   return true;
 }
-/** fdlibm's log (used by asinh, acosh: math.log itself is glibc's, libm.ts) */
+/** fdlibm's log (used by asinh, acosh: math.log itself is Arm's, libm.ts) */
 export function log(x: number): number {
   if (!logReduce(x)) return LS;
   const f = LF, hfsq = 0.5 * f * f, s = f / (2.0 + f), z = s * s, w = z * z;
@@ -637,7 +637,7 @@ export function log2(x: number): number {
   valHi = w1;
   return valLo + valHi;
 }
-/** musl's log10 (the oracle test's); math.log10 is glibc's, log10() below */
+/** musl's log10 (the oracle test's); math.log10 is Sun's, log10() below */
 export function muslLog10(x: number): number {
   if (!logReduce(x)) return LS;
   const f = LF, hfsq = 0.5 * f * f, s = f / (2.0 + f), z = s * s, w = z * z;
@@ -655,7 +655,7 @@ export function muslLog10(x: number): number {
   valHi = w1;
   return valLo + valHi;
 }
-/** fdlibm's log1p (used by asinh, acosh, atanh: math.log1p itself is glibc's, libm.ts) */
+/** musl's log1p, a rearranged fdlibm's (used by asinh, acosh, atanh: math.log1p itself is Sun's, libm.ts) */
 export function log1p(x: number): number {
   const hx = hiw(x);
   let k = 1, f = 0, c = 0;
@@ -696,7 +696,7 @@ export function log1p(x: number): number {
 }
 const Q1 = -3.33333333333331316428e-2, Q2 = 1.58730158725481460165e-3, Q3 = -7.93650757867487942473e-5,
   Q4 = 4.00821782732936239552e-6, Q5 = -2.01099218183624371326e-7;
-/** musl's expm1 (the oracle test's); math.expm1 is glibc's, expm1() below */
+/** musl's expm1 (the oracle test's); math.expm1 is Sun's, expm1() below */
 export function muslExpm1(x: number): number {
   let hi: number, lo: number, k: number, c: number, t: number, y: number;
   const h = hiw(x), hx = h & 0x7fffffff, sign = h >>> 31;
@@ -956,148 +956,125 @@ export function cbrt(x: number): number {
   return words(h3, l3);
 }
 
-// ------------------------------------------------------------ tanh and log10 as glibc
-/** fdlibm's tanh (s_tanh.c, which glibc and V8 use): V8's bits exactly */
-export function tanh(x: number): number {
-  const jx = hiw(x) | 0, ix = jx & 0x7fffffff;
-  if (ix >= 0x7ff00000) return jx >= 0 ? 1 / x + 1 : 1 / x - 1; // tanh(+-inf) = +-1, tanh(NaN) = NaN
-  let z: number;
-  if (ix < 0x40360000) {
-    // |x| < 22
-    if (ix < 0x3c800000) return x * (1 + x); // |x| < 2^-55
-    if (ix >= 0x3ff00000) {
-      // |x| >= 1
-      const t = expm1(2 * Math.abs(x));
-      z = 1 - 2 / (t + 2);
-    } else {
-      const t = expm1(-2 * Math.abs(x));
-      z = -t / (t + 2);
-    }
-  } else z = 1 - 1e-300; // |x| >= 22: return +-1
-  return jx >= 0 ? z : -z;
-}
-/** glibc's log10 (fdlibm's e_log10.c over glibc's log): identical to glibc on 2*10^5 inputs */
-export function log10(x: number): number {
-  let hx = hiw(x) | 0, k = 0;
-  if (hx < 0x00100000) {
-    // x < 2^-1022
-    if (((hx & 0x7fffffff) | low(x)) === 0) return -Infinity; // log(+-0) = -inf
-    if (hx < 0) return (x - x) / 0; // log(-#) = NaN
-    k -= 54;
-    x *= 18014398509481984; // subnormal number, scale up x
-    hx = hiw(x) | 0;
-  }
-  if (hx >= 0x7ff00000) return x + x;
-  k += (hx >> 20) - 1023;
-  const i = (k >>> 31) & 1;
-  hx = (hx & 0x000fffff) | ((0x3ff - i) << 20);
-  const y = k + i;
-  const z = y * 3.69423907715893078616e-13 + 4.34294481903251816668e-1 * glibcLog(words(hx, low(x)));
-  return z + y * 3.01029995663611771306e-1;
-}
-
-// ------------------------------------------------------------ expm1, sinh, cosh as glibc
-// fdlibm's s_expm1.c as glibc 2.43's x86-64 FMA build computes it: GCC fuses
-// the polynomial and four more products into fused multiply-adds (found
-// against glibc: 41 of 2*10^5 inputs still differ, against 173 for fdlibm
-// as written, which V8 and musl compute).
-const EQ1 = -3.33333333333331316428e-02, EQ2 = 1.58730158725481460165e-03, EQ3 = -7.93650757867487942473e-05,
-  EQ4 = 4.00821782732936239552e-06, EQ5 = -2.01099218183624371326e-07;
+// ------------------------------------------------------------ expm1, sinh, cosh, tanh, log10 (Sun's own files)
+// Sun's fdlibm 5.3 from https://www.netlib.org/fdlibm/, each followed step by
+// step: s_expm1.c 1.5 04/04/22 (Copyright (C) 2004 by Sun Microsystems, Inc.
+// All rights reserved.  Permission to use, copy, modify, and distribute this
+// software is freely granted, provided that this notice is preserved.);
+// e_sinh.c, e_cosh.c, s_tanh.c and e_log10.c, 1.3 95/01/18 (Copyright (C)
+// 1993, the notice above, "Developed at SunSoft").  sinh and cosh call Arm's
+// exp and log10 Arm's log (libm.ts) in place of Sun's.  Each fmaX() is a step
+// that GCC 15.2 -O2 -mfma fuses in Sun's file; where the product it fuses is
+// exact (by 0.5 or 2, k ln2_hi, n log10_2hi), the plain operation gives the
+// same bits and stands here.  The same bits as those builds on 4 to 6*10^6
+// arguments each.
+/** 2^k y through y's exponent field (Sun's __HI(y) += k<<20) */
+const addExp = (y: number, k: number): number => ((F[0] = y), (U[1] += k << 20), F[0]);
 export function expm1(x: number): number {
-  let y: number, hi: number, lo: number, c = 0, t: number, e: number, k: number;
-  let hx = hiw(x) | 0;
-  const xsb = hx & 0x80000000;
-  hx &= 0x7fffffff;
-  if (hx >= 0x4043687a) {
-    // |x| >= 56 ln2
-    if (hx >= 0x40862e42) {
-      if (hx >= 0x7ff00000) return ((hx & 0xfffff) | low(x)) !== 0 ? x + x : xsb === 0 ? x : -1.0;
-      if (x > 7.09782712893383973096e+02) return Infinity;
-    }
-    if (xsb !== 0) return -1.0; // x < -56 ln2
+  const h = hiw(x), hx = h & 0x7fffffff, neg = h >>> 31 !== 0;
+  // huge and non-finite arguments
+  if (hx >= 0x4043687a) { // |x| >= 56 ln2
+    if (hx >= 0x7ff00000) return x !== x ? x + x : neg ? -1.0 : x;
+    if (x > 7.09782712893383973096e+02) return Infinity;
+    if (neg) return -1.0;
   }
-  if (hx > 0x3fd62e42) {
-    // |x| > 0.5 ln2
-    if (hx < 0x3ff0a2b2) {
-      if (xsb === 0) { hi = x - LN2HI; lo = LN2LO; k = 1; }
-      else { hi = x + LN2HI; lo = -LN2LO; k = -1; }
+  // argument reduction: x = k ln2 + r, c the rounding error of r
+  let k = 0, c = 0;
+  if (hx > 0x3fd62e42) { // |x| > 0.5 ln2
+    let hi: number, lo: number;
+    if (hx < 0x3ff0a2b2) { // |x| < 1.5 ln2
+      if (neg) { hi = x + LN2HI; lo = -LN2LO; k = -1; }
+      else { hi = x - LN2HI; lo = LN2LO; k = 1; }
     } else {
-      k = trunc(INVLN2 * x + (xsb === 0 ? 0.5 : -0.5));
-      t = k;
-      hi = x - t * LN2HI;
-      lo = t * LN2LO;
+      k = trunc(INVLN2 * x + (neg ? -0.5 : 0.5));
+      hi = x - k * LN2HI; // (k ln2_hi is exact)
+      lo = k * LN2LO;
     }
     x = hi - lo;
-    c = (hi - x) - lo;
+    c = hi - x - lo;
   } else if (hx < 0x3c900000) return x; // |x| < 2^-54
-  else k = 0;
+  // x is now in the primary range
   const hfx = 0.5 * x, hxs = x * hfx;
-  const r1 = fmaX(hxs, fmaX(hxs, fmaX(hxs, fmaX(hxs, fmaX(hxs, EQ5, EQ4), EQ3), EQ2), EQ1), 1.0);
-  t = fmaX(-r1, hfx, 3.0);
-  e = hxs * ((r1 - t) / fmaX(-x, t, 6.0));
-  if (k === 0) return x - fmaX(x, e, -hxs);
+  const r1 = fmaX(hxs, fmaX(hxs, fmaX(hxs, fmaX(hxs, fmaX(hxs, Q5, Q4), Q3), Q2), Q1), 1.0);
+  const t = fmaX(-r1, hfx, 3.0);
+  let e = hxs * ((r1 - t) / fmaX(-x, t, 6.0));
+  if (k === 0) return x - fmaX(x, e, -hxs); // (c is 0)
   e = fmaX(x, e - c, -c);
   e -= hxs;
   if (k === -1) return 0.5 * (x - e) - 0.5;
   if (k === 1) return x < -0.25 ? -2.0 * (e - (x + 0.5)) : 1.0 + 2.0 * (x - e);
-  if (k <= -2 || k > 56) {
-    y = 1.0 - (e - x);
-    y = k === 1024 ? y * 2.0 * 2 ** 1023 : y * 2 ** k;
-    return y - 1.0;
-  }
-  if (k < 20) {
-    t = words((0x3ff00000 - (0x200000 >> k)) >>> 0, 0); // 1 - 2^-k
-    y = (t - (e - x)) * 2 ** k;
-  } else {
-    t = words(((0x3ff - k) << 20) >>> 0, 0); // 2^-k
-    y = (x - (e + t) + 1.0) * 2 ** k;
-  }
-  return y;
+  if (k <= -2 || k > 56) return addExp(1.0 - (e - x), k) - 1.0; // exp(x) - 1 suffices
+  if (k < 20) return addExp(words(0x3ff00000 - (0x200000 >> k), 0) - (e - x), k); // 1 - 2^-k
+  return addExp(x - (e + words((0x3ff - k) << 20, 0)) + 1.0, k); // 2^-k
 }
-/** fdlibm's e_sinh.c over glibc's exp and expm1 (as glibc) */
+/** |x| <= the last argument for which sinh and cosh are finite (Sun's test on both words) */
+const belowOverflow = (x: number, ix: number): boolean => ix < 0x408633ce || (ix === 0x408633ce && low(x) <= 0x8fb9f87d);
 export function sinh(x: number): number {
   const jx = hiw(x) | 0, ix = jx & 0x7fffffff;
-  if (ix >= 0x7ff00000) return x + x; // inf or NaN
+  if (ix >= 0x7ff00000) return x + x;
   const h = jx < 0 ? -0.5 : 0.5;
-  if (ix < 0x40360000) {
-    // |x| < 22
+  if (ix < 0x40360000) { // |x| < 22
     if (ix < 0x3e300000) return x; // |x| < 2^-28
     const t = expm1(Math.abs(x));
-    if (ix < 0x3ff00000) return h * (2.0 * t - (t * t) / (t + 1));
-    return h * (t + t / (t + 1));
+    if (ix < 0x3ff00000) return h * (2.0 * t - (t * t) / (t + 1.0));
+    return h * (t + t / (t + 1.0));
   }
-  if (ix < 0x40862e42) return h * glibcExp(Math.abs(x)); // |x| in [22, log(maxdouble)]
-  if (ix < 0x408633ce || (ix === 0x408633ce && low(x) <= 0x8fb9f87d)) {
-    // |x| in [log(maxdouble), overflow threshold]
+  if (ix < 0x40862e42) return h * glibcExp(Math.abs(x)); // |x| < log(the largest double)
+  if (belowOverflow(x, ix)) {
     const w = glibcExp(0.5 * Math.abs(x));
-    const t = h * w;
-    return t * w;
+    return h * w * w;
   }
   return x * 1.0e307; // overflow
 }
-/** fdlibm's e_cosh.c over glibc's exp and expm1: identical to glibc on 2*10^5 inputs */
 export function cosh(x: number): number {
   const ix = hiw(x) & 0x7fffffff;
   if (ix >= 0x7ff00000) return x * x;
-  if (ix < 0x3fd62e43) {
-    // |x| < 0.5 ln2
-    if (ix < 0x3c800000) return 1.0; // cosh(tiny) = 1
-    const t = expm1(Math.abs(x));
-    const w = 1.0 + t;
+  if (ix < 0x3fd62e43) { // |x| < 0.5 ln2
+    const t = expm1(Math.abs(x)), w = 1.0 + t;
+    if (ix < 0x3c800000) return w; // cosh(tiny) = 1
     return 1.0 + (t * t) / (w + w);
   }
-  if (ix < 0x40360000) {
-    // |x| in [0.5 ln2, 22]
+  if (ix < 0x40360000) { // |x| < 22
     const t = glibcExp(Math.abs(x));
     return 0.5 * t + 0.5 / t;
   }
-  if (ix < 0x40862e42) return 0.5 * glibcExp(Math.abs(x));
-  if (ix < 0x408633ce || (ix === 0x408633ce && low(x) <= 0x8fb9f87d)) {
+  if (ix < 0x40862e42) return 0.5 * glibcExp(Math.abs(x)); // |x| < log(the largest double)
+  if (belowOverflow(x, ix)) {
     const w = glibcExp(0.5 * Math.abs(x));
-    const t = 0.5 * w;
-    return t * w;
+    return 0.5 * w * w;
   }
-  return Infinity;
+  return Infinity; // overflow
+}
+export function tanh(x: number): number {
+  const jx = hiw(x) | 0, ix = jx & 0x7fffffff;
+  if (ix >= 0x7ff00000) return jx >= 0 ? 1.0 / x + 1.0 : 1.0 / x - 1.0; // +-1, or NaN
+  let z = 1.0; // |x| >= 22
+  if (ix < 0x40360000) {
+    if (ix < 0x3c800000) return x * (1.0 + x); // |x| < 2^-55
+    if (ix >= 0x3ff00000) z = 1.0 - 2.0 / (expm1(2.0 * Math.abs(x)) + 2.0); // |x| >= 1
+    else {
+      const t = expm1(-2.0 * Math.abs(x));
+      z = -t / (t + 2.0);
+    }
+  }
+  return jx >= 0 ? z : -z;
+}
+const IVLN10 = 4.34294481903251816668e-01, LOG10_2HI = 3.01029995663611771306e-01, LOG10_2LO = 3.69423907715893078616e-13;
+export function log10(x: number): number {
+  let hx = hiw(x) | 0, k = 0;
+  if (hx < 0x00100000) { // x < 2^-1022
+    if (x === 0) return -Infinity;
+    if (hx < 0) return (x - x) / 0; // NaN
+    k = -54;
+    x *= 18014398509481984; // subnormal: 2^54 x
+    hx = hiw(x);
+  }
+  if (hx >= 0x7ff00000) return x + x;
+  k += (hx >> 20) - 1023;
+  const i = k < 0 ? 1 : 0, n = k + i; // x = 2^n m, 1 <= m < 2 (1/2 <= m < 1 where k < 0)
+  const m = words((hx & 0x000fffff) | ((0x3ff - i) << 20), low(x));
+  const z = fmaX(n, LOG10_2LO, IVLN10 * glibcLog(m));
+  return z + n * LOG10_2HI; // (n log10_2hi is exact)
 }
 
 // ------------------------------------------------------------ hypot as V8 computes it
