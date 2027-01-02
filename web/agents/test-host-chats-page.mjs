@@ -6,6 +6,7 @@
 // person (ask_person) and its answer, and the chat list per host.
 //   CHROME=google-chrome bun web/agents/test-host-chats-page.mjs
 import "../own-home.mjs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "./a14-cases.mjs";
 import { pairingUrl } from "../../host/src/link/pair-link.ts";
@@ -20,7 +21,7 @@ const { ok, done } = check("host-chats-page");
 const built = await Bun.build({ entrypoints: [join(here, "test-host-chats-page-entry.ts")], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
 if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
-const html = `<!doctype html><html><head><link rel="stylesheet" href="/page.css"></head><body><div class="top"><span class="top-actions"></span></div><script type="module" src="/entry.js"></script></body></html>`;
+const html = `<!doctype html><html><head><link rel="stylesheet" href="/page.css"></head><body><div class="top"><span class="top-actions"></span></div><div id="toast" hidden></div><script>window.said = []; new MutationObserver(() => { const t = document.querySelector("#toast").textContent; if (t) said.push(t); }).observe(document.querySelector("#toast"), { childList: true });</script><script type="module" src="/entry.js"></script></body></html>`;
 // (the page's own styles, so the window is laid out as it is on the page)
 const page = await Bun.file(join(here, "index.html")).text();
 const css = [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
@@ -37,6 +38,19 @@ const B = await browser();
 const seen = async (P, expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
 const click = (P, sel) => P.ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
 const type = (P, text) => P.ev(`(() => { const f = document.querySelector(".hc-text"); f.value = ${JSON.stringify(text)}; document.querySelector(".hc-compose").requestSubmit(); return true; })()`);
+/** What a message that didn't run as expected left, on both sides: the window (its last lines, the message box, the notices it
+ *  gave), the host's list and queue, the chat's log there, and what its agent was given. */
+const tells = async (P) => {
+  const say = (what, x) => console.log(`     ${what}: ${typeof x === "string" ? x : JSON.stringify(x)}`), tail = (f, n) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").slice(-n) : []);
+  say("window", await P.ev(`(() => { const q = (s) => document.querySelector(s); return { lines: q(".hc-log").innerText.trim().split(/\\n+/).slice(-14), box: q(".hc-text").value, steer: q(".hc-steer").checked, stop: !q(".hc-stop").hidden, state: q(".hc-state").textContent, notices: window.said }; })()`).catch((e) => String(e)));
+  for (const c of H.chats.list()) {
+    say("host", { id: c.id, running: c.running, turn: c.turn, queued: c.queued, waiting: H.chats.waitingIds(c.id) });
+    const dir = join(hostOpts.dir, "chats", c.id), chunks = join(dir, "chunks");
+    const log = [...(existsSync(chunks) ? readdirSync(chunks).sort().slice(-3) : []).flatMap((f) => tail(join(chunks, f), 30)), ...tail(join(dir, "live.jsonl"), 30)].filter(Boolean).slice(-30);
+    for (const x of log) say("log", x.slice(0, 260));
+  }
+  for (const x of tail(`${process.env.STUB_LOG}.told`, 5)) say("agent was given", x.slice(0, 260));
+};
 try {
   const P = await B.tab();
   const n = P.loads;
@@ -77,7 +91,9 @@ try {
   ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(another slow turn)");
   await P.ev(`(document.querySelector(".hc-steer").checked = false, true)`);
   await type(P, "queued behind");
-  ok(await seen(P, `/stub reply to: queued behind/.test(document.querySelector(".hc-log").textContent)`, 15_000), "R-2: steer off: the message waits, then runs as the next turn");
+  const ran = await seen(P, `/stub reply to: queued behind/.test(document.querySelector(".hc-log").textContent)`, 15_000);
+  ok(ran, "R-2: steer off: the message waits, then runs as the next turn");
+  if (!ran) await tells(P);
   await type(P, "slow stop me");
   ok(await seen(P, `!document.querySelector(".hc-stop").hidden`, 5000), "(another slow turn)");
   await click(P, ".hc-stop");
