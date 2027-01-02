@@ -1,7 +1,7 @@
 //! Numerical evaluation: an expression to a complex float (with values for
 //! its variables), and Sage's n(): every number and constant as a float.
 
-use crate::err::value_error;
+use crate::err::{throw, SymError, R};
 use crate::expr::*;
 use crate::func::float_eval;
 use crate::num::Num;
@@ -88,13 +88,19 @@ pub fn to_f64(e: &Expr) -> Option<f64> {
 
 /// Sage's n(): the numerical value of a constant expression.
 pub fn n(e: &Expr) -> Expr {
+    try_n(e).unwrap_or_else(|e| throw(e))
+}
+
+/// [`n`], an expression without a value an Err rather than a thrown error.
+pub fn try_n(e: &Expr) -> R<Expr> {
+    let none = || Err(SymError::Value("cannot evaluate symbolic expression numerically".into()));
     if !free_symbols(e).is_empty() {
-        value_error("cannot evaluate symbolic expression numerically");
+        return none();
     }
     match to_c64(e) {
         // (an element of RR or CC, as Sage's n())
-        Some((a, b)) => num(Num::fl(a, b, crate::num::Fk::RR)),
-        None => value_error("cannot evaluate symbolic expression numerically"),
+        Some((a, b)) => Ok(num(Num::fl(a, b, crate::num::Fk::RR))),
+        None => none(),
     }
 }
 
