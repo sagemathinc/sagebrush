@@ -137,6 +137,20 @@ Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026. Complex arguments are refused in words.
 
+## sparse.linalg.norm: a negative order along an axis
+
+The norm of order $p$ is $(\sum |x_i|^p)^{1/p}$; for a negative $p$ it is 0 as soon as one $x_i$ is 0. SciPy 1.18.1 adds up only the
+elements that a sparse matrix stores, so that its zeros count or not by whether they are stored. Sagebrush gives the norm of the vector,
+as `numpy.linalg.norm` of the dense array does in both.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `sparse.linalg.norm(csr_array([[3, 4], [0, 2]]), -1, axis=0)` | `[3., 1.33333333]` | `[0., 1.33333333]` |
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.
+
 ## Results where SciPy stops for the dtype or the shape alone
 
 | Input | SciPy 1.18.1 | Sagebrush |
@@ -144,9 +158,10 @@ Ruling: under the general rule of December 21, 2026. Complex arguments are refus
 | `csgraph.laplacian(np.uint8([[0, 1], [1, 0]]), normed=True)` | `UFuncTypeError` | `[[1., -1.], [-1., 1.]]`, as for `int8` and doubles |
 | `special.log_softmax([True])` | `TypeError` | `[0.]`, as for `[1]` |
 | `sparse.linalg.norm(csr_array(np.zeros((0, 3))), np.inf)` | `ValueError` | `0.0`, as `numpy.linalg.norm` of the dense array |
+| `sparse.linalg.norm(csr_array([[True, False], [False, True]]), 2)` | `ValueError` | `1.0`, as for `[[1, 0], [0, 1]]` |
 | `optimize.ridder(lambda x: x - 3, 1, 9, maxiter=0, disp=False)` | `0.0`, outside the bracket | `1.0`, the bracket's end |
 
-The first three have a value, which SciPy itself gives for the same numbers in another dtype or form. In the last no step was taken and both report that nothing converged; SciPy returns a variable it has not set.
+The first four have a value, which SciPy itself gives for the same numbers in another dtype or form. In the last no step was taken and both report that nothing converged; SciPy returns a variable it has not set.
 
 Pinned by `test/scipy-deviations.test.ts`.
 
