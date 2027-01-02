@@ -455,8 +455,9 @@ try {
     await seen(T, `(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("first")`);
     await T.ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
     await T.send("Input.insertText", { text: " second" }); await new Promise((r) => setTimeout(r, 750));
-    const k = JSON.parse((await kept("k.length === 1")) || "[]");
-    ok(there && k.length === 1 && k[0].of === "acct-1", "typed beside another tab's draft, in a page opened with another account's hosts recorded: kept for the account signed in", [there, k]);
+    // (the draft for a new chat that `seed` leaves may still wait here for a new chat's box: that account's too)
+    const k = JSON.parse((await kept(`k.some((e) => e.chat === ${JSON.stringify(CHAT)})`)) || "[]");
+    ok(there && k.filter((e) => e.chat === CHAT).length === 1 && k.every((e) => e.of === "acct-1"), "typed beside another tab's draft, in a page opened with another account's hosts recorded: kept for the account signed in", [there, k]);
     await B.send("Target.closeTarget", { targetId: T.targetId }); await P.ev(`(localStorage.removeItem("sb-host-early-v1"), true)`);
   }
   // (the site gives no answer: this browser's hosts are shown all the same)
