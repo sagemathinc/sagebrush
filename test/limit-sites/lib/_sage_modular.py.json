@@ -113,6 +113,11 @@
   "owner": "curves over QQ",
   "reason": "base_extend of a curve over QQ to a ring other than QQ, ZZ, GF(p), Zmod(p): not available yet (Sage has them)"
  },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.elliptic_exponential :: raise NotImplementedError(\"elliptic_exponential: embedding is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "elliptic_exponential's embedding=: not available yet (Sage has it)"
+ },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: def gens(self, height_limit=None, proof=None, max_prime=None): #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",
