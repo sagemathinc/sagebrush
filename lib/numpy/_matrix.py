@@ -350,6 +350,9 @@ def _matrix_members():
         op = getattr(operator, name, None) or getattr(_builtins, name.strip("_"))
 
         def f(self, other):
+            if not isinstance(other, (matrix, ndarray)) and getattr(other, "__array_ufunc__", None) is None \
+                    and getattr(other, "__array_priority__", 0) > self.__array_priority__:
+                return NotImplemented  # (the other one's own operator, as NumPy defers: a sparse array's)
             r = op(self._a, asarray(other) if isinstance(other, (matrix, list, tuple, range)) else other)
             # (== and != None or a string: one answer for every element)
             return _as_matrix(full(self.shape, r) if type(r) is _builtins.bool else r)

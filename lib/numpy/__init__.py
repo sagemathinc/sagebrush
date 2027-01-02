@@ -1410,7 +1410,7 @@ def _unmatrix(x):
 def _matrices_in(x, dt, ndmax=64):
     # (a list for an object array: the elements of its matrices, as of any arrays, where their shapes agree; where they
     # don't, or ndmax ends the shape before them, the matrices themselves. For an array of strings: of their elements)
-    if _matrix_type and dt is not None and type(x) in (list, tuple) and _np._holds_matrix(x, True) and (kind := _dtype_of(dt).kind) in "OU":
+    if _matrix_type and dt is not None and type(x) in (list, tuple) and (kind := _dtype_of(dt).kind) in "OU" and _np._holds_matrix(x, True):
         if kind == "U":
             return _unmatrix(x)
         if ndmax < 64:
