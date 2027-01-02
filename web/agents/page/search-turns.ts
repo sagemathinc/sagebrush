@@ -123,7 +123,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: () => { letGo(); hostAgents?.past.elseNow(); },
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, before: earlierTurns, redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, node: renderedNode, shown: () => !fileMode && !overPlace(), save: keepReader, before: earlierTurns, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,

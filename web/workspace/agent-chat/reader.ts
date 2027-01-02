@@ -12,7 +12,11 @@
 //     read/unread as my signal for what I need to read, and also star things I need to come back to");
 //   - an item opened: that turn in full, drawn by the page's own log (the same nodes as the continuous chat: tool rows,
 //     steers, artifacts, approval cards), with a bar above it: back to the list (Esc), the previous and next item
-//     (↑/↓ or k/j), Star, Mark unread. Opening marks it read; it stays read while it is shown (a tab in front);
+//     (↑/↓ or k/j), Star, Mark unread. Opening marks it read;
+//   - read by being seen, in the continuous chat and in an open turn alike: a turn whose end has been in the visible part
+//     of the log, the page visible and its window in front, is read. One that ended while the person was further up, or
+//     away, stays unread till they come to its end. A running turn isn't unread. One they marked unread stays so till they
+//     open it here;
 //   - keys, where nothing else takes them (never in the composer or a dialog): j/↓ and k/↑ move, Enter or o opens, Esc
 //     back to the list, u the next unread (high first), m mark unread, s star;
 //   - the composer stays below. A message sent from the newest item, or from the list, opens its item. Sent from an older one,
@@ -27,7 +31,7 @@ import { undelivered } from "./view";
 import { errorLine, type Thread, type UserEntry } from "./events";
 import { messageKey } from "./preface";
 import {
-  entryKey, findItem, isMarkedUnread, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
+  endOf, entryKey, findItem, isMarkedUnread, isRead, isStarred, isUnread, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
   originLabel, readerItems, replyLine, setStarred, startLine, viewOf, type Entry, type ReaderItem, type ReaderState,
 } from "./reader-model";
 
@@ -43,6 +47,8 @@ export interface ReaderDeps {
   shown?(): boolean;
   /** keep the chats (the change to `thread.reader`) */
   save(): void;
+  /** what the log has drawn of an entry (a message's id or a turn's turn_id), if it has */
+  node(entry: string): HTMLElement | null;
   /** the chat has more before what's here of it: what loads some of that, or all; null: it's all here */
   before?(t: Thread): ((all: boolean) => Promise<void>) | null;
   /** draw the chat's log again (the page's renderThread, which asks paint() what to show) */
@@ -57,6 +63,14 @@ export const TURNS_DEFAULT_KEY = "sagebrush-agents-turns-default";
 const turnsDefault = () => { try { return localStorage.getItem(TURNS_DEFAULT_KEY) === "1"; } catch { return false; } };
 const view = (t: Thread) => viewOf(t, turnsDefault());
 const OVERSCAN = 8;
+/** the height of an answer's last line, about: that much of its end is in view when it is seen */
+const LINE = 18;
+/** Where what an entry says ends in the window: its last part drawn, not the buttons over it, nor a finished turn's line of its time and tokens. */
+function endIn(node: HTMLElement): number | null {
+  const box = (e: Element) => { const r = e.getBoundingClientRect(); return r.height ? r.bottom : null; };
+  for (const e of [...node.children].reverse()) if (!e.matches("button, .status.done") && getComputedStyle(e).position !== "absolute") { const y = box(e); if (y !== null) return y; }
+  return box(node);
+}
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -204,6 +218,10 @@ export function mountReader(d: ReaderDeps) {
 
   // (this tab's: the item open in each chat, the row selected in each list, whether only high ones are shown)
   const opened = new Map<string, string>();
+  /** the item each chat's opening marked read: not again as it grows, but when its end is seen */
+  const marked = new Map<string, string>();
+  /** the chats whose open item had something else in its place since: marked unread meanwhile, it is read once its end is seen */
+  const covered = new Set<string>();
   const selected = new Map<string, string>();
   let highOnly = false;
   /** the messages being sent, each till it's in the chat (a host's comes a moment later): its words, the chat's messages before
@@ -237,6 +255,7 @@ export function mountReader(d: ReaderDeps) {
    *  the open item's entries, or none (the list is shown instead). */
   function paint(): Entry[] | null {
     const t = d.thread();
+    lookSoon();
     toggle.hidden = !t;
     const active = !!t && view(t) === "turns" && t.entries.length > 0;
     if (t) { bTurns.setAttribute("aria-pressed", String(view(t) === "turns")); bLog.setAttribute("aria-pressed", String(view(t) !== "turns")); }
@@ -246,7 +265,7 @@ export function mountReader(d: ReaderDeps) {
       // (the Turns button says how many are unread, from the continuous chat too: in a chat that has been read in
       //  Turns (one that never was has no read state: nothing to count against))
       const st = t ? stateOf(t) : {};
-      if (t && st.w !== undefined) { const items = readerItems(t); const un = items.filter((it) => !isRead(it, st)); countBadge(un.length, un.filter(isHigh).length); }
+      if (t && st.w !== undefined) { const items = readerItems(t); const un = items.filter((it) => isUnread(it, st)); countBadge(un.length, un.filter(isHigh).length); }
       else countBadge(0, 0);
       return null;
     }
@@ -259,12 +278,18 @@ export function mountReader(d: ReaderDeps) {
     const openId = opened.get(t.id);
     let open = openId ? find(items, openId) : null;
     if (openId && !open) opened.delete(t.id);
-    if (open && open.id !== openId) opened.set(t.id, open.id);
-    // (open, in view, and this tab in front: read, and kept read as it grows)
-    if (open && !document.hidden && d.shown?.() !== false && (st.o?.[open.id] !== open.stamp || isMarkedUnread(open, st))) { st = markRead(items, open, st, !!d.before?.(t)); setState(t, st); }
+    if (open && open.id !== openId) { opened.set(t.id, open.id); if (marked.get(t.id) === openId) marked.set(t.id, open.id); }
+    // (opened, and the person there: read as it is now; what comes into it from then on, once its end is seen: look)
+    if (!open) { marked.delete(t.id); covered.delete(t.id); }
+    else if (d.shown?.() === false) covered.add(t.id);
+    else if (present()) {
+      if (marked.get(t.id) !== open.id) { marked.set(t.id, open.id); st = markRead(items, open, st, !!d.before?.(t)); setState(t, st); }
+      // (back, and not marked unread meanwhile: a mark that comes from now on stays)
+      if (!isMarkedUnread(open, st)) covered.delete(t.id);
+    }
     const vis = highOnly ? items.filter((it) => it === open || isHigh(it)) : items;
     cur = { t, items, vis, open };
-    const unread = items.filter((it) => !isRead(it, st)), high = unread.filter(isHigh).length;
+    const unread = items.filter((it) => isUnread(it, st)), high = unread.filter(isHigh).length;
     countBadge(unread.length, high);
     if (open) {
       document.body.classList.remove("reader-list");
@@ -281,6 +306,35 @@ export function mountReader(d: ReaderDeps) {
     return [];
   }
 
+  // ---- read by being seen
+  /** The person is there to see what's shown: the chat is in view, the page visible and its window in front. Only then is anything read. */
+  const present = () => !document.hidden && document.hasFocus() && d.shown?.() !== false;
+  let looking = 0;
+  /** A look a moment from now (one at a time: a reply streaming in asks for it on every piece; and a chat just shown has
+   *  been put where it was left by then). */
+  function lookSoon() { if (!looking) looking = window.setTimeout(() => { looking = 0; look(); }, 150); }
+  /** The unread items whose end is on the screen now, for a person who is there to see it, are read from now on. */
+  function look() {
+    if (!present() || !log.clientHeight) return;
+    const t = d.thread(), was = t && stateOf(t);
+    // (a chat never shown in Turns counts nothing, and starts read when it is)
+    if (!t || !was || was.w === undefined) return;
+    const box = log.getBoundingClientRect(), items = readerItems(t), part = !!d.before?.(t);
+    /** (nothing over it there: a window, the chat list on a narrow screen) */
+    const bare = (y: number) => [.25, .5, .75].some((x) => log.contains(document.elementFromPoint(box.left + box.width * x, y)));
+    let st: ReaderState = was;
+    for (const it of items) {
+      if (!isUnread(it, st) || (isMarkedUnread(it, st) && !(covered.has(t.id) && opened.get(t.id) === it.id))) continue;
+      const e = endOf(it), node = d.node(e.kind === "turn" ? e.turn_id : e.id), end = node && endIn(node);
+      if (end !== null && end - LINE >= box.top && end <= box.bottom + 1 && bare(end - 6)) { st = markRead(items, it, st, part); if (opened.get(t.id) === it.id) covered.delete(t.id); }
+    }
+    if (st === was) return;
+    setState(t, st);
+    d.redraw();
+  }
+  for (const [on, types] of [[log, ["scroll", "toggle", "load"]], [window, ["focus", "resize", "pointerup", "keyup"]], [document, ["visibilitychange"]]] as [EventTarget, string[]][]) for (const type of types) on.addEventListener(type, lookSoon, { capture: true, passive: true });
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(lookSoon).observe(log);
+
   /** A message sent just now is in the chat (and not one from elsewhere): its item opened, or noted while the person stays
    *  where they read. It's told by its words and by not having been there before, for the reader isn't given the id it was
    *  sent with: the very same words, sent at the same moment on another page, can be taken for it. */
@@ -292,8 +346,8 @@ export function mountReader(d: ReaderDeps) {
       sending = sending.filter((x) => x !== s);
       for (const x of sending) x.had.add(messageKey(u.id));
       if (s.follow) {
-        // (not once the person has gone elsewhere meanwhile)
-        if (opened.get(t.id) === s.open) { opened.set(t.id, it.id); selected.set(t.id, it.id); pendingScroll = "end"; }
+        // (not once the person has gone elsewhere meanwhile. Opened by itself: read once its end is seen, as any other)
+        if (opened.get(t.id) === s.open) { opened.set(t.id, it.id); marked.set(t.id, it.id); selected.set(t.id, it.id); pendingScroll = "end"; }
         continue;
       }
       sentFrom.set(t.id, [...(sentFrom.get(t.id) ?? []), entryKey(u)].slice(-50));
@@ -383,7 +437,7 @@ export function mountReader(d: ReaderDeps) {
     const to = answering(st);
     const named = drawGo(to);
     // (the one that button names is said there)
-    const others = vis.filter((x) => x !== it && !(named && x === to) && !isRead(x, st)), oh = others.filter(isHigh).length;
+    const others = vis.filter((x) => x !== it && !(named && x === to) && isUnread(x, st)), oh = others.filter(isHigh).length;
     un.hidden = !others.length;
     un.innerHTML = `${others.length}<span class="rb-w">${unreadWords(others.length, oh).slice(String(others.length).length)}</span>`;
   }
@@ -442,7 +496,7 @@ export function mountReader(d: ReaderDeps) {
     const html: string[] = [];
     for (let k = a; k < b; k++) {
       const it = vis[k];
-      const read = isRead(it, st), needs = needsYou(it), star = isStarred(it, st), pri = itemPriority(it), subject = itemMeta(it).subject;
+      const read = !isUnread(it, st), needs = needsYou(it), star = isStarred(it, st), pri = itemPriority(it), subject = itemMeta(it).subject;
       const o = origin(it), reply = replyOrState(it);
       const ms = itemDuration(it, now), n = itemTokens(it);
       const stats = [it.turns.length ? dur(ms) : "", n ? `${tok(n)} tokens` : ""].filter(Boolean).join(" · ");
@@ -503,7 +557,7 @@ export function mountReader(d: ReaderDeps) {
   function nextUnread() {
     if (!cur) return;
     const st = stateOf(cur.t), vis = cur.vis;
-    const unread = (it: ReaderItem) => !isRead(it, st) && it !== cur!.open, high = (it: ReaderItem) => unread(it) && isHigh(it);
+    const unread = (it: ReaderItem) => isUnread(it, st) && it !== cur!.open, high = (it: ReaderItem) => unread(it) && isHigh(it);
     const from = cur.open ? vis.indexOf(cur.open) : -1;
     // (an unread high one first, then any unread one: each after the open one, then from the top)
     const k = findItem(vis, from, 1, high) ?? findItem(vis, -1, 1, high) ?? findItem(vis, from, 1, unread) ?? findItem(vis, -1, 1, unread);
@@ -513,8 +567,8 @@ export function mountReader(d: ReaderDeps) {
     if (!cur) return;
     const st = stateOf(cur.t);
     // (the first unread high one, else the first unread one)
-    let k = cur.vis.findIndex((it) => !isRead(it, st) && isHigh(it));
-    if (k < 0) k = cur.vis.findIndex((it) => !isRead(it, st));
+    let k = cur.vis.findIndex((it) => isUnread(it, st) && isHigh(it));
+    if (k < 0) k = cur.vis.findIndex((it) => isUnread(it, st));
     if (k < 0) return;
     selected.set(cur.t.id, cur.vis[k].id);
     rowsSig = "";
@@ -594,8 +648,9 @@ export function mountReader(d: ReaderDeps) {
     if (scrollFrame) return;
     scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (cur && !cur.open) rows(cur.t, cur.vis, stateOf(cur.t)); });
   }, { passive: true });
-  // (shown again: what's open is read now)
+  // (shown again: what was opened meanwhile is read now)
   document.addEventListener("visibilitychange", () => { if (!document.hidden && cur?.open) d.redraw(); });
+  window.addEventListener("focus", () => { if (cur?.open && marked.get(cur.t.id) !== cur.open.id) d.redraw(); });
 
   // ---- keys: only where nothing else takes them
   document.addEventListener("keydown", (e) => {

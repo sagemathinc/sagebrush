@@ -101,6 +101,7 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   t.entries.push(user("d", "four", { time: 400 }));
   items = M.readerItems(t);
   check(!M.isRead(items[3], st) && M.itemState(items[3]) === "waiting", "a new message: a new unread item, waiting for its turn");
+  check(!M.isUnread(items[3], st) && M.endOf(items[3]) === items[3].start, "…not counted as unread: there's nothing to read yet");
   {
     // (one that couldn't go waits for no turn: it is the person's to send again)
     const e = items[3].start, mode = e.mode;
@@ -124,12 +125,17 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   const run = turn("t5", ["working"], { started: 500 });
   t.entries.push(user("e", "five", { time: 499 }), run);
   items = M.readerItems(t);
+  check(!M.isRead(items[4], st) && !M.isUnread(items[4], st) && M.isUnread(items[4], M.markUnread(items[4], st)), "a running turn isn't counted as unread, unless the person marked it");
+  run.parts.push({ kind: "attention", id: "p1" }); run.attention = { p1: { id: "p1", state: "open" } };
+  check(M.isUnread(M.readerItems(t)[4], st), "…or it waits for them");
+  run.parts.pop(); run.attention = {};
   st = M.markRead(items, items[4], st);
   check(M.isRead(items[4], st), "a running item opened: read while it runs");
   run.parts[0].text += " more and more";
   check(M.isRead(M.readerItems(t)[4], st), "…its words streaming in: still read (nothing new came into it)");
   Object.assign(run, { outcome: "completed", state: "completed", finished: 520 });
   check(!M.isRead(M.readerItems(t)[4], st), "…it ended: unread (its answer is news)");
+  check(M.isUnread(M.readerItems(t)[4], st) && M.endOf(M.readerItems(t)[4]) === run, "…and counted, till the turn's end is seen");
   // (mark all read)
   const all = M.markAllRead(M.readerItems(t), M.markUnread(items[1], st), 600);
   check(M.readerItems(t).every((it) => M.isRead(it, all)) && !all.u && !all.o && all.w === 600, "mark all read: the watermark at now, the exceptions gone", all);
