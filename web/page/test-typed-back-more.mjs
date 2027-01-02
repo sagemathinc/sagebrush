@@ -365,6 +365,150 @@ try {
     await close(P);
   }
 
+  // A file moved between looking up its name and writing an edit, including when another took the name.
+  if (on("moving")) for (const [page, again, twice] of [[true, false], [true, true], [false, false], [true, false, true], [false, false, true]]) {
+    const f = await make(page ? ".py" : ".md", "first"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, page); await P.until(`/first/.test(${TEXT(page)})`, 15_000); await edit(P, page);
+    await P.ev(`(() => {
+      const loc = ${page} ? window.__sbTestWs : globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser");
+      const key = ${page} ? "write" : "writeIfUnchanged", put = loc[key];
+      let left = ${twice ? 2 : 1};
+      loc[key] = async (...args) => {
+        if (!--left) loc[key] = put;
+        await new Promise(r => window.releaseWrite = r);
+        return put.apply(loc, args);
+      };
+      return 1;
+    })()`);
+    await type(P, page, "mine");
+    let from = f;
+    for (const next of twice ? [to + ".tmp", to] : [to]) {
+      await P.until("!!window.releaseWrite", 10_000);
+      await A.ev(`${W}.rename(${J(from)}, ${J(next)}).then(() => 1)`);
+      if (again) await write(f, "first");
+      await P.ev("(window.releaseWrite(), delete window.releaseWrite, 1)");
+      from = next;
+    }
+    const saved = await until(async () => (await read(to)) === "mine" && !(await kept(f)).length && !(await kept(to)).length);
+    const other = await read(f);
+    ok(saved && (again ? other === "first" : /^ERR/.test(other)), (page ? "on its own page" : "beside a chat") + ", the edit saved in the file moved " + (twice ? "twice " : "") + "during the write" + (again ? ", leaving the new one at its old name alone" : ""), { saved: await read(to), other, said: await bar(P, page) });
+    await close(P);
+  }
+  // A rename reaches the page as it leaves. The write can start after the last chance to keep the edit
+  // and the browser can end the page right there, without another timer or a reply to that write.
+  if (on("moving")) {
+    const f = await make(".py"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, true); await edit(P, true);
+    await P.ev(`(() => {
+      const w = window.__sbTestWs, path = w.pathOfFile.bind(w);
+      w.pathOfFile = async (...a) => {
+        w.pathOfFile = path;
+        const r = await path(...a);
+        await new Promise(go => window.tellMove = go);
+        return r;
+      };
+      window.__sbCodeBeforeWrite = () => new Promise(go => window.startWrite = go);
+      w.write = (_, bytes, { fid }) => new Promise(() => {
+        window.atWrite = Object.keys(localStorage).filter(k => k.startsWith(${J(KEPT)}))
+          .map(k => JSON.parse(localStorage.getItem(k))).filter(v => v.fid === fid).map(v => v.text);
+      });
+      return 1;
+    })()`);
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await P.until("!!window.tellMove", 10_000);
+    await type(P, true, "mine");
+    await P.ev("(dispatchEvent(new PageTransitionEvent('pagehide')), 1)");
+    await P.until("!!window.startWrite", 10_000);
+    await P.ev("(window.tellMove(), 1)");
+    await P.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await P.ev("(window.startWrite(), 1)");
+    await P.until("!!window.atWrite", 10_000);
+    const left = await P.ev("window.atWrite");
+    ok(left.length === 1 && left[0] === "mine", "a rename as the Code page closes leaves its unsaved text recoverable while the write waits", left);
+    await close(P);
+  }
+  // Another move while this page waits for a draft. Once the write lands, nothing is offered a second time.
+  if (on("moving")) {
+    const f = await make(".py"), to = f.replace("/m", "/again"), P = await B.tab();
+    await open(P, f, true); await edit(P, true);
+    await P.ev("(window.__sbCodeBeforeWrite = () => new Promise(() => window.pending = true), 1)");
+    await type(P, true, "waiting");
+    await P.until("!!window.pending", 10_000);
+    await close(P);
+    const Q = await B.tab();
+    await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+      const query = navigator.locks.query.bind(navigator.locks);
+      navigator.locks.query = async () => {
+        if (document.querySelector(".code-edit textarea")?.readOnly && !window.resume) await new Promise(go => window.resume = go);
+        return query();
+      };
+    })()` });
+    await open(Q, f, true); await edit(Q, true);
+    await Q.until("!!window.resume", 10_000);
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await Q.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await Q.ev("(window.resume(), 1)");
+    // The other tab can read the new bytes before this one hears that its write succeeded.
+    await Q.until('/What you typed here before/.test(document.querySelector(".code-status").textContent)', 10_000);
+    const saved = await read(to) === "waiting";
+    await close(Q);
+    const left = [...await kept(f), ...await kept(to)];
+    ok(saved && !left.length, "the file moved as the page put back an edit: saved once and no draft left", { saved, left });
+  }
+  // The page with the draft of a moved file closes just as a new file with the old name is being opened: the draft stays the
+  // moved file's, whatever the new one says.
+  if (on("moving")) for (const theirs of ["mine too", "another"]) {
+    const f = await make(".py", "first"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, true); await refuse(P, true, true); await edit(P, true); await type(P, true, "mine");
+    await until(async () => (await kept(f)).includes("mine"));
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await P.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await type(P, true, "mine too");
+    const its = await until(async () => [...await kept(f), ...await kept(to)].includes("mine too"));
+    await write(f, theirs);
+    const Q = await B.tab();
+    // (Q looks which pages are open once; whatever it asks after that waits till P has closed)
+    await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+      const query = navigator.locks.query.bind(navigator.locks), wait = new Promise((go) => window.resume = go);
+      navigator.locks.query = async () => { if (window.looked) await wait; const r = await query(); window.looked = true; return r; };
+    })()` });
+    await open(Q, f, true);
+    const looked = await seen(Q, "window.looked === true", 10_000);
+    await close(P); await sleep(300);
+    await Q.ev("(window.resume(), 1)"); await sleep(2500);
+    const shows = await Q.ev(TEXT(true)), said = await bar(Q, true), left = [...await kept(f), ...await kept(to)];
+    await close(Q);
+    const R = await B.tab();
+    await open(R, to, true);
+    const back = await until(async () => (await read(to)) === "mine too");
+    ok(its && looked && shows === theirs && !said && left.includes("mine too") && back && (await read(f)) === theirs, `a new file with the old name opened as the moved file's page closes, its text ${theirs === "another" ? "another" : "the same as the draft"}: the draft is there again in the moved file, and only there`, { its, looked, shows, said, left, back, moved: await read(to), f: await read(f) });
+    await close(R);
+  }
+  // …and as that new file is open already: written elsewhere with the very text of the draft, it has its own text, not the draft
+  if (on("moving")) {
+    const f = await make(".py", "first"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, true); await refuse(P, true, true); await edit(P, true); await type(P, true, "mine");
+    await until(async () => (await kept(f)).includes("mine"));
+    await A.ev(`${W}.rename(${J(f)}, ${J(to)}).then(() => 1)`);
+    await P.until(`document.querySelector(".code-head").innerText.includes(${J(to.slice(1))})`, 10_000);
+    await type(P, true, "mine too");
+    const its = await until(async () => [...await kept(f), ...await kept(to)].includes("mine too"));
+    await write(f, "another");
+    const Q = await B.tab();
+    await open(Q, f, true); await sleep(2500);
+    await close(P); await sleep(500);
+    const id = () => A.ev(`${W}.stat(${J(f)}).then((e) => e.fid)`), was = await id();
+    await write(f, "mine too");
+    const told = await seen(Q, `${TEXT(true)} === "mine too"`, 10_000), one = was === await id();
+    await sleep(2500);
+    const left = [...await kept(f), ...await kept(to)];
+    await close(Q);
+    const R = await B.tab();
+    await open(R, to, true);
+    const back = await until(async () => (await read(to)) === "mine too");
+    ok(its && told && one && left.includes("mine too") && back, "the new file, open, written elsewhere with the same text as the draft: the draft is still the moved file's", { its, told, one, left, back, moved: await read(to) });
+    await close(R);
+  }
   // ---- the file renamed elsewhere as something is being typed in it, and another made with its name and text: what's typed goes to its file
   if (on("name")) for (const ext of [".txt", ".md"]) for (const how of ["composed", "typed"]) for (const again of [true, false]) {
     const f = await make(ext, "abc"), to = f.replace("/m", "/moved"), P = await B.tab();
