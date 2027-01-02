@@ -4,7 +4,7 @@
 // request gate (gate.ts); and the renderer's unclosed formulas (engine/render.mjs, KaTeX stubbed).
 //   bun web/latex/test-latex-units.mjs   (in CI since #622: the engine's render checks, short verbatim among them)
 import { openBytes, encodeText, EDIT_MAX } from "./save.ts";
-import { imageCandidates, graphicsPathOf, notFoundWhy, relativePath, sniffImage, admitImageBytes, IMAGE_BOUNDS } from "./images.ts";
+import { imageCandidates, imageRef, notFoundWhy, relativePath, sniffImage, admitImageBytes, IMAGE_BOUNDS } from "./images.ts";
 import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeProblem, boundRender, RENDER_BOUNDS } from "./split.ts";
 import { watchdog, WATCHDOG_MS, LATE_MS } from "./watchdog.ts";
 import { autoClose } from "./envclose.ts";
@@ -142,8 +142,35 @@ check("img-dot-and-sibling", ok("./x.png")[0] === "/papers/a/x.png" && ok("a//b.
 {
   const r = imageCandidates("fig", doc, ["figs/", "../shared/", "/abs/", "../../../../up/"]);
   check("img-graphicspath", r.ok && r.paths[0] === "/papers/a/fig" && r.paths.includes("/papers/a/figs/fig.png") && r.paths.includes("/papers/shared/fig.png") && JSON.stringify(r.searched) === JSON.stringify(["/papers/a", "/papers/a/figs", "/papers/shared"]), r);
-  const gp = graphicsPathOf("\\documentclass{article}\n% \\graphicspath{{no/}}\n\\graphicspath{ {figs/} {../shared/} }\n\\begin{document}\n\\graphicspath{{late/}}\n");
-  check("graphicspath-of", JSON.stringify(gp) === JSON.stringify(["figs/", "../shared/"]) && graphicsPathOf("\\begin{document}x").length === 0, gp);
+  // (every folder with one extension before the next extension, as graphics tries them: B6088 #18)
+  const at = (x) => r.paths.indexOf(x);
+  check("img-extension-before-folder", at("/papers/a/figs/fig.png") < at("/papers/a/fig.jpg") && at("/papers/a/fig.png") < at("/papers/a/figs/fig.png"), r.paths);
+  // (each picture with the folders of the \graphicspath in force where it stands, local to its group: B6088 #19)
+  const refs = (pre, body) => new Engine().update("\\documentclass{article}\\usepackage{graphicx}" + pre + "\\begin{document}" + body + "\\end{document}", {}).imageRefs.map(imageRef);
+  const P = "\\includegraphics{plot}", is = (n, got, want) => check("graphicspath-" + n, JSON.stringify(got) === JSON.stringify(want.map((dirs) => ({ name: "plot", dirs }))), got);
+  is("none", refs("", P), [[]]);
+  is("preamble", refs("% \\graphicspath{{no/}}\n\\graphicspath{ {figs/} {../shared/} }", P), [["figs/", "../shared/"]]);
+  is("changed", refs("", P + "\\graphicspath{{red/}}" + P + "\n\n\\graphicspath{{blue/}}" + P), [[], ["red/"], ["blue/"]]);
+  is("in-a-group", refs("\\graphicspath{{red/}}", "{\\graphicspath{{blue/}}" + P + "}" + P), [["blue/"], ["red/"]]);
+  is("in-a-figure", refs("\\graphicspath{{red/}}", "\\begin{figure}\\graphicspath{{blue/}}" + P + "\\end{figure}" + P), [["blue/"], ["red/"]]);
+  is("in-begingroup", refs("\\graphicspath{{red/}}", "\\begingroup\\graphicspath{{blue/}}" + P + "\\endgroup" + P), [["blue/"], ["red/"]]);
+  // (a title's picture: with those in force at its \maketitle)
+  const T = "\\title{T " + P + "}\\author{" + P + "}\\date{}";
+  is("title", refs(T + "\\graphicspath{{red/}}", "\\maketitle " + P), [["red/"]]);
+  is("title-body", refs("\\graphicspath{{red/}}" + T, "\\graphicspath{{blue/}}\\maketitle " + P), [["blue/"]]);
+  is("title-group", refs("\\graphicspath{{red/}}" + T, "{\\graphicspath{{blue/}}\\maketitle}" + P), [["blue/"], ["red/"]]);
+  is("title-second", refs(T, "\\graphicspath{{red/}}\\maketitle\\graphicspath{{blue/}}" + P), [["red/"], ["blue/"]]);
+  // (one the title sets itself wins, for the rest of its group)
+  const logo = "\\graphicspath{{red/}}\\newcommand{\\coverlogo}{{\\graphicspath{{blue/}}" + P + "}}", other = "\\includegraphics{other}";
+  check("graphicspath-title-own", JSON.stringify(refs(logo + "\\title{T \\coverlogo " + other + "}\\author{" + other + "}\\date{}", "\\maketitle " + P)) === JSON.stringify([{ name: "plot", dirs: ["blue/"] }, { name: "other", dirs: ["red/"] }, { name: "plot", dirs: ["red/"] }]));
+  is("title-own-bare", refs("\\graphicspath{{red/}}\\title{\\graphicspath{{blue/}}" + P + "}\\author{" + P + "}\\date{}", "\\maketitle"), [["blue/"], ["red/"]]);
+  is("title-own-begingroup", refs("\\graphicspath{{red/}}\\title{\\begingroup\\graphicspath{{blue/}}" + P + "\\endgroup " + P + "}\\author{A}\\date{}", "\\maketitle"), [["blue/"], ["red/"]]);
+  is("a-macro", refs("\\newcommand{\\figs}{red}\\graphicspath{{\\figs/}}", "\\begin{tabular}{c}" + P + "\\end{tabular}\\footnote{" + P + "}"), [["red/"]]);
+  {
+    const src = "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\\graphicspath{{red/}}" + P + "\n\n\\graphicspath{{blue/}}" + P + "\\end{document}";
+    const h = new Engine({ images: { "plot\0red/": "blob:red", "plot\0blue/": "blob:blue", plot: "blob:other" } }).update(src, {}).chunks.join("");
+    check("graphicspath-two-folders-drawn", h.indexOf("blob:red") > 0 && h.indexOf("blob:blue") > h.indexOf("blob:red") && !h.includes("blob:other") && !h.includes("\0"), h.slice(0, 500));
+  }
   const w = notFoundWhy("/LaTeX examples/cv.tex", ["/LaTeX examples"], ["/images.png"]);
   check("img-not-found-why", w === 'not found in "LaTeX examples/"; it is in the top folder: write {../images.png}, or move the file into "LaTeX examples/"' && notFoundWhy("/cv.tex", ["/"]) === "not found in the top folder"
     && notFoundWhy("/p/a/cv.tex", ["/p/a", "/p/a/figs"], ["/p/x.png"], true) === 'not found in this file\'s folder, "figs/"; it is in "../": write {../x.png}, or move the file into this file\'s folder', [w, notFoundWhy("/p/a/cv.tex", ["/p/a", "/p/a/figs"], ["/p/x.png"], true)]);
@@ -440,6 +467,67 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
 First=\pointsofquestion{1}, second=\pointsofquestion{2}, third=\pointsofquestion{3}, last=\pointsofquestion{4}, missing=\pointsofquestion{9}.`),
     "Q=4, P=5, N=16, B=7. 1. (1 point) A 10. (a) (2 points) B i. (3 points) C α) (4 points) D β) E ii. (1 point (bonus)) F (b) (2 points (bonus)) G (c) H " +
     "2. (3 points (bonus)) I 1. (a) (1 point) J (b) (1 point (bonus)) K 3. (5 points) L 5. 4. M 0. First=10, second=1, third=5, last=0, missing=??.");
+  // (answers, examdoc 7: printed with the option answers or \printanswers only, else what they leave; \ifprintanswers; the
+  //  question counter stepped and added to: B6088 #5 and #11. What pdfLaTeX, TeX Live 2023, prints)
+  const plain = (h) => h.replace(/<annotation[^]*?<\/annotation>|<span class="katex-html"[^]*?<\/span><\/span><\/span><\/span>/g, "").replace(/<[^>]*>/g, " ").replace(/\\tag\{(\d+)\}/g, "($1)").replace(/\s/g, "");
+  for (const [n, o, p, b, want] of [
+    ["option-none", "", "", "\\begin{solution}Ans\\end{solution}", "1. X 2. W"],
+    ["option-answers", "answers", "", "\\begin{solution}Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["printanswers", "", "\\printanswers", "\\begin{solution}Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["switched", "", "", "\\begin{solution}Ans\\end{solution}\\printanswers\\begin{solution}Ans\\end{solution}\\noprintanswers\\begin{solution}Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["group", "", "", "{\\printanswers}\\begin{solution}Ans\\end{solution}", "1. X 2. W"],
+    ["space", "", "", "\\begin{solution}[1in]Ans\\end{solution}", "1. X 2. W"],
+    ["if", "", "", "\\ifprintanswers YES\\else NO\\fi", "1. X NO 2. W"],
+    ["if-option", "answers", "", "\\ifprintanswers YES\\else NO\\fi", "1. X YES 2. W"],
+    ["flag", "", "", "\\printanswerstrue\\begin{solution}Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["title", "answers", "\\renewcommand{\\solutiontitle}{Sol. }", "\\begin{solution}Ans\\end{solution}", "1. X Sol. Ans 2. W"],
+    ["unframed", "answers", "\\unframedsolutions", "\\begin{solution}Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["box", "", "", "\\begin{solutionorbox}[1in]Ans\\end{solutionorbox}", "1. X 2. W"],
+    ["box-on", "answers", "", "\\begin{solutionorbox}[1in]Ans\\end{solutionorbox}", "1. X Solution: Ans 2. W"],
+    ["lines", "", "", "\\begin{solutionorlines}[1in]Ans\\end{solutionorlines}", "1. X 2. W"],
+    ["lines-on", "answers", "", "\\begin{solutionorlines}[1in]Ans\\end{solutionorlines}", "1. X Solution: Ans 2. W"],
+    ["dotted", "", "", "\\begin{solutionordottedlines}[1in]Ans\\end{solutionordottedlines}", "1. X 2. W"],
+    ["dotted-on", "answers", "", "\\begin{solutionordottedlines}[1in]Ans\\end{solutionordottedlines}", "1. X Solution: Ans 2. W"],
+    ["grid", "", "", "\\begin{solutionorgrid}[1in]Ans\\end{solutionorgrid}", "1. X 2. W"],
+    ["grid-on", "answers", "", "\\begin{solutionorgrid}[1in]Ans\\end{solutionorgrid}", "1. X Solution: Ans 2. W"],
+    ["box-no-size", "", "", "\\begin{solutionorbox}Ans\\end{solutionorbox}", "1. X 2. W"],
+    ["step", "", "", "\\stepcounter{question}\\question Z", "1. X 3. Z 4. W"],
+    ["add", "", "", "\\addtocounter{question}{2}\\question Z", "1. X 4. Z 5. W"],
+    ["numbers", "", "", "\\begin{solution}\\begin{equation}x\\label{e}\\end{equation}\\end{solution}\\begin{equation}y\\label{f}\\end{equation}\\ref{e} \\ref{f}", "1. X y (2) ?? 2 2. W"],
+    ["in-parts", "", "", "\\begin{parts}\\part P \\begin{solution}Ans\\end{solution}\\part Q\\end{parts}", "1. X (a) P (b) Q 2. W"],
+    ["space-on", "answers", "", "\\begin{solution}[1in]Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["step-in-a-group", "", "", "{\\stepcounter{question}}\\question Z", "1. X 3. Z 4. W"],
+    ["add-in-parts", "", "", "\\begin{parts}\\part P\\addtocounter{question}{2}\\end{parts}", "1. X (a) P 4. W"],
+    ["set-in-parts", "", "", "\\begin{parts}\\part P\\setcounter{question}{6}\\part R\\end{parts}", "1. X (a) P (b) R 7. W"],
+    ["step-hidden", "", "", "\\begin{solution}\\stepcounter{question}Ans\\end{solution}", "1. X 3. W"],
+    ["now-step", "", "", "\\stepcounter{question}Now \\thequestion.", "1. X Now 2. 3. W"],
+    ["now-add", "", "", "\\addtocounter{question}{2}Now \\thequestion.", "1. X Now 3. 4. W"],
+    ["now-arabic", "", "", "\\stepcounter{question}Now \\arabic{question}, \\number\\value{question}, \\Roman{question}.", "1. X Now 2, 2, II. 3. W"],
+    ["begingroup", "", "", "\\begingroup\\printanswers L\\endgroup\\ifprintanswers YES\\else NO\\fi\\begin{solution}Ans\\end{solution}", "1. X LNO 2. W"],
+    ["begingroup-off", "answers", "", "\\begingroup\\noprintanswers\\endgroup\\begin{solution}Ans\\end{solution}", "1. X Solution: Ans 2. W"],
+    ["title-counts", "", "\\newcounter{ans}\\renewcommand{\\solutiontitle}{\\stepcounter{ans}Answer. }", "\\begin{solution}Ans\\end{solution}C=\\arabic{ans} \\printanswers\\begin{solution}Ans\\end{solution}C=\\arabic{ans}", "1. X C=0 Answer. Ans C=1 2. W"],
+  ]) {
+    const src = `\\documentclass[${o}]{exam}${p}\\begin{document}\\begin{questions}\\question X\n\n${b}\n\n\\question W\\end{questions}\\end{document}`;
+    const r = new Engine().update(src);
+    check("exam-answers-" + n, plain(html(r)) === want.replace(/\s/g, "") && !r.stats.renderErrors && !r.problems.some((q) => q.kind !== "quietpackage"), [plain(html(r)), want, r.problems]);
+  }
+  {
+    // (typed: the switch put in and taken out again, as a fresh engine draws it)
+    const e = new Engine(), at = (sw) => doc("\\begin{questions}\\question A\n\n\\begin{solution}Secret\\end{solution}\\end{questions}", sw, "");
+    const seen = ["", "\\printanswers", ""].map((sw) => html(e.update(at(sw))).includes("Secret"));
+    check("exam-answers-typed", JSON.stringify(seen) === "[false,true,false]", seen);
+    const spaced = html(new Engine().update(doc("\\begin{questions}\\question A\\begin{solution}[1in]B\\end{solution}\\end{questions}", "", "")));
+    check("exam-answers-space", /class="exam-space" style="height:(1in|72\.27pt)"/.test(spaced), spaced);
+    // (a part of the text's width, 6.5in; a length of the document's own; one it doesn't know, said)
+    installLengths(await import("./engine/lengths.mjs"));
+    const room = (len, pre = "") => { const r = new Engine().update(doc("\\begin{questions}\\question A\\begin{solution}[" + len + "]B\\end{solution}\\question C\\end{questions}", pre, "")); return [/class="exam-space" style="height:([^";]*)/.exec(html(r))?.[1] ?? "", r.problems.some((p) => /answer-space/.test(p.name))]; };
+    const rooms = [room(".25\\textwidth"), room("\\answerlen", "\\newlength{\\answerlen}\\setlength{\\answerlen}{1in}"), room("\\stretch{1}"), room("2\\answerlen", "\\newlength{\\answerlen}\\setlength{\\answerlen}{1in}"), room("\\answerlen]\\setlength{\\answerlen}{2in}[", "\\newlength{\\answerlen}\\setlength{\\answerlen}{1in}")];
+    check("exam-answers-space-lengths", /^(1\.625\d*in|117\.\d+pt)$/.test(rooms[0][0]) && /^(1in|72\.27pt|6\.\d+em|96px)$/.test(rooms[1][0]) && !rooms[0][1] && !rooms[1][1] && rooms[2][0] === "" && rooms[2][1] && /^144\.5\d*pt$/.test(rooms[3][0]) && /^(1in|72\.27pt)$/.test(rooms[4][0]), rooms);
+    const frame = html(new Engine().update(doc("\\begingroup\\unframedsolutions\\endgroup\\begin{solution}B\\end{solution}", "", "answers")));
+    check("exam-answers-frame-local", frame.includes("border:1px solid"), frame);
+    const toc = plain(html(new Engine().update(doc("\\tableofcontents\\section{Public}\\begin{solution}\\section{Secret}\\end{solution}\\section{More}", "", ""))));
+    check("exam-answers-contents", !toc.includes("Secret") && toc.split("3More").length === 3, toc);
+  }
   // A box in an exam question (pdfLaTeX, TeX Live 2023).
   installBoxes(await import("./engine/boxes.mjs"));
   const boxed = row("box", doc(String.raw`\begin{questions}\question[2] A\begin{tcolorbox}[title=Hint]B\end{tcolorbox}\end{questions}`,

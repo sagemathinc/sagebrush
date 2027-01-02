@@ -21,7 +21,7 @@ import type * as Images from "./images";
 import type * as Inputs from "./inputs";
 
 /** What a build uses of the page module (page.ts buildDeps), in this order: its styles, and its image and input rules. */
-export type BuildDeps = readonly [css: string, imageCandidates: typeof Images.imageCandidates, graphicsPathOf: typeof Images.graphicsPathOf, notFoundWhy: typeof Images.notFoundWhy,
+export type BuildDeps = readonly [css: string, imageCandidates: typeof Images.imageCandidates, imageRef: typeof Images.imageRef, notFoundWhy: typeof Images.notFoundWhy,
   sniffImage: typeof Images.sniffImage, admitImageBytes: typeof Images.admitImageBytes, IMAGE_BOUNDS: typeof Images.IMAGE_BOUNDS, engineInputs: typeof Inputs.engineInputs, admitInput: typeof Inputs.admitInput,
   safePreviewHtml: (html: string) => string];
 
@@ -41,7 +41,7 @@ const DOC = 1;
 
 /** A build of `text`, the .tex at `docPath` (a view path) in `files` (the snapshot, by view path), in `root`. */
 export function latexBuild(root: HTMLElement, o: { text: string; docPath: string; files: ReadonlyMap<string, Uint8Array> }, deps: BuildDeps, workerUrl = new URL("sagebrush-latex-worker.js", import.meta.url)) {
-  const [, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] = deps;
+  const [, imageCandidates, imageRef, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] = deps;
   const box = document.createElement("div");
   box.className = "tex-page sb-build";
   box.style.cssText = "position:fixed;left:-30000px;top:0;width:900px";
@@ -64,7 +64,6 @@ export function latexBuild(root: HTMLElement, o: { text: string; docPath: string
   const bytesAt = (p: string): Uint8Array | "over" | undefined => { if (overlay.has(p)) { const v = overlay.get(p); return v === null ? undefined : v; } return o.files.get(p); };
   let inputBytes = 0, inputTexts = 0, imageBytes = 0, version = 0, inputsSent = -1;
   const sizes = new Map<string, number>(), inputSizes = new Map<string, number>();
-  const dirs = graphicsPathOf(o.text);
   const notFound = (searched: string[], name: string) => notFoundWhy(o.docPath, searched, [], false, name);
   /** the round's names looked up: whether anything new is known */
   const give = (imageRefs: string[], inputRefs: string[]) => {
@@ -82,11 +81,11 @@ export function latexBuild(root: HTMLElement, o: { text: string; docPath: string
       if (Object.hasOwn(images, name)) continue;
       more = true;
       if (Object.keys(images).length >= IMAGE_BOUNDS.perDocument) { images[name] = { why: "too many images" }; continue; }
-      const c = imageCandidates(name, o.docPath, dirs);
+      const { name: written, dirs } = imageRef(name), c = imageCandidates(written, o.docPath, dirs);
       if (!c.ok) { images[name] = { why: c.why }; continue; }
       looked.set(name, c.paths);
       const p = c.paths.find((x) => bytesAt(x) !== undefined);
-      if (!p) { images[name] = { why: notFound(c.searched, name) }; continue; }
+      if (!p) { images[name] = { why: notFound(c.searched, written) }; continue; }
       const u = bytesAt(p)!;
       if (u === "over") { images[name] = { why: OVER }; continue; }
       const why = admitImageBytes(u.length, u.length, imageBytes);

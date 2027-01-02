@@ -250,6 +250,11 @@ ${"many words ".repeat(14000)}
     const ci = (await run(w, "check", "ex/cv.tex", "--json")).json;
     const im = (n) => ci?.images.find((x) => x.name === n);
     check("images: same folder, parent (../), \\graphicspath and a link inside the folder: found", im("here.svg")?.found && im("../top.svg")?.found && im("../top.svg").path === "../top.svg" && im("deep")?.found && im("deep").path === "figs/deep.svg" && im("inlink.svg")?.found, ci?.images);
+    // (the same name under two \graphicspath, B6088 #19: each folder's own picture, in the page in order)
+    for (const [d, c] of [["red", "#c00"], ["blue", "#00c"]]) { mkdirSync(join(ex, d)); writeFileSync(join(ex, d, "plot.svg"), SVG.replace("#c00", c)); }
+    writeFileSync(join(ex, "two.tex"), "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\graphicspath{{red/}}\\includegraphics{plot}\n\n\\graphicspath{{blue/}}\\includegraphics{plot}\n\\end{document}\n");
+    const two = (await run(w, "check", "ex/two.tex", "--json")).json;
+    check("images: one name in two \\graphicspath folders: both files", JSON.stringify(two?.images.map((x) => [x.name, x.path])) === '[["plot","red/plot.svg"],["plot","blue/plot.svg"]]', two?.images);
     check("images: a file in a parent folder named without ../: where it is, and what to write", im("top.svg")?.found === false && im("top.svg").why === 'not found in this file\'s folder, "figs/"; it is in "../": write {../top.svg}, or move the file into this file\'s folder', im("top.svg"));
     check("images: a leading / is the folder the command runs in, never the computer's top, never above it", im("/ex/here.svg")?.found && im("/ex/here.svg").path === "here.svg" && im("/../top.svg")?.found === false && /above the workspace's top folder/.test(im("/../top.svg").why), [im("/ex/here.svg"), im("/../top.svg")]);
     check("images: missing everywhere: the folders searched, no suggestion", im("nowhere.png")?.found === false && im("nowhere.png").why === 'not found in this file\'s folder, "figs/"', im("nowhere.png"));

@@ -85,8 +85,8 @@ export function installAlgorithms(m) { algorithms = m; }
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
 export function installFigures(m) { m.install(Renderer.prototype, { esc, texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
-let exam;
-export function installExam(m) { exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
+export let exam;
+export function installExam(m) { if (!exam) addClassNames(m.CLASS_COMMANDS); exam = m.install({ alph, roman, cssDim, fitsBoxes }); }
 const boxCmds = {};
 export function installBoxes(m) {
   Machine.prototype.boxPackage = m.definitions({ CAT, mkChar, catOf, SPACE_TOK });
@@ -512,7 +512,7 @@ export const fitsBoxes = (used, add) => used + add <= BOX_MAX;
 // (cleveref's names, singular and plural, and \Cref's for its abbreviated ones)
 const GOBBLE = { index: [0, 1], glossary: [0, 1], markboth: [0, 2], markright: [0, 1], pagestyle: [0, 1], thispagestyle: [0, 1],
   hypersetup: [0, 1], lstset: [0, 1],
-  hyphenation: [0, 1], graphicspath: [0, 1], DeclareGraphicsExtensions: [0, 1],
+  hyphenation: [0, 1], DeclareGraphicsExtensions: [0, 1],
   DeclareGraphicsRule: [0, 4], lstdefinelanguage: [1, 1], lstdefinestyle: [0, 2], geometry: [0, 1], pgfplotsset: [0, 1],
   sisetup: [0, 1], captionsetup: [1, 1], setlist: [1, 1], newgeometry: [0, 1], titleformat: [1, 5], titlespacing: [0, 4], fancyhead: [1, 1], fancyfoot: [1, 1],
   fancyhf: [0, 1], linespread: [0, 1], setstretch: [0, 1], enlargethispage: [0, 1], includeonly: [0, 1], newsavebox: [0, 1], allowdisplaybreaks: [1, 0], restylefloat: [0, 1],
@@ -1320,6 +1320,27 @@ class Renderer {
     const ks = [...this.meta.thanks.keys()].slice(k0), tf = this.meta.tf;
     tf[field] = add ? (tf[field] ?? []).concat(ks) : ks;
   }
+  // (\graphicspath's folders; and those in force where the next \maketitle stands, else where the text begins)
+  folders(a) { const d = a.filter((k) => k.t === "g").map((k) => this.str(k.kids).trim()).filter(Boolean).slice(0, 16); return d.length ? d : undefined; }
+  titleFolders(ctx) {
+    if (!this.titlePaths) {
+      const at = this.titlePaths = [], open = []; let pre = true;
+      const scan = (nodes, g) => {
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i], c = this.csName(n);
+          if (n.t === "doc") { pre = false; at.start = g; }
+          else if (c === "graphicspath") { const [a, j] = this.arg(nodes, i); g = this.folders(a); i = j; }
+          else if (c === "begingroup" || c === "bgroup") open.push(g);
+          else if ((c === "endgroup" || c === "egroup") && open.length) g = open.pop();
+          else if (c === "maketitle" && !pre) at.push(g);
+          else if (n.kids) scan(n.kids, g);
+        }
+      };
+      scan(this.nodes);
+    }
+    const k = this.titlesPast ?? 0, P = this.titlePaths;
+    return k < P.length ? P[k] : this.inPreamble ? P.start : ctx.gpath;
+  }
   field(f, a, ctx) { this.fieldThanks(f, () => { [this.meta[f], this.metaSage[f]] = this.captured(() => this.inline(a, ctx)); }); }
   // (the notes \maketitle prints, each with its number, in TeX's order: those given outside the fields since the title
   //  before (from..to), then the fields', counted on from the footnotes before the title; a replaced field's are gone)
@@ -1417,6 +1438,7 @@ class Renderer {
     if (this.fm && !n.user && this.fmEnv(env, n, c2, flow)) return;
     if (MATH_ENVS.has(env)) return this.mathEnv(n, ctx, flow);
     if (n.exam) return this.exam.list(n, c2, flow);
+    if (this.exam && !n.user && this.exam.answer(n, c2, flow)) return;
     if (this.isList(env)) return this.list(n, c2, flow);
     if (env === "subequations" && !n.user) return this.subequations(n, c2, flow);
     if (Object.hasOwn(this.thms, env)) return this.ov && !this.noamsthm ? this.bblock(n, c2, flow, this.thms[env]) : this.theorem(n, c2, flow);
@@ -2127,7 +2149,7 @@ class Renderer {
     //  at the page's foot)
     // (inside a minipage, a break leaves the page's footnotes where they are: they are the page's, not the minipage's)
     flow.onBreak = (f) => { if (!this.inMini) this.flushFootnotes(f); };
-    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam }, flow);
+    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam, gpath: ctx.gpath }, flow);
     // (amsart's and amsproc's translators and author addresses: at the article's end, before the first page's notes and footnotes)
     if (this.ams() && this.cls !== "amsbook") { const { tr, info } = this.meta; if (tr) flow.block('<div class="p" style="text-align:right">Translated by ' + this.andList(tr) + "</div>"); if (info) flow.block(this.authorInfoHtml()); }
     this.flushFootnotes(flow);
@@ -2250,6 +2272,7 @@ const CMDS = {
   maketitle: function (nodes, i, ctx, flow) {
     // (in the preamble it is an argument of a command that isn't run here, \patchcmd{\maketitle}...: no title is printed)
     if (this.inPreamble) return i;
+    this.titlesPast = (this.titlesPast ?? 0) + 1;
     // (a second one: none where the first ends them, IEEEtran's and proc's too; elsewhere its title on a page of its own)
     if (this.titleOff() || (this.titleSeen && !this.titling() && /^(IEEEtran|proc)$/.test(this.cls))) return i;
     const tp = this.titlePage() && !flow.inline;
@@ -2284,11 +2307,11 @@ const CMDS = {
   ...Object.fromEntries(["captionof", "ContinuedFloat", "addcontentsline"].map((k) => [k, function (nodes, i) { this.needLists = true; return i; }])),
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, \tikzset's, beamer's colours and
   //  templates) is restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes, fk: this.floatKind }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, lens: ctx.lens, exam: ctx.exam, gpath: ctx.gpath, tpath: ctx.tpath, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes, fk: this.floatKind }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
     if (g) { this.groupTarget(g.target); this.tikzStyles = g.ts; this.tikzBytes = g.tb; this.floatKind = g.fk; }
-    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; }
+    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; ctx.lens = g.lens; ctx.exam = g.exam; ctx.gpath = g.gpath; ctx.tpath = g.tpath; }
     return i;
   },
   bgroup: function (...a) { return CMDS.begingroup.apply(this, a); }, egroup: function (...a) { return CMDS.endgroup.apply(this, a); },
@@ -2459,6 +2482,9 @@ const CMDS = {
   addtolength: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), nm = this.str(a).trim(); this.setLen(ctx, nm, b, true); return j2; },
   linethickness: function (nodes, i) { const [, j] = this.arg(nodes, i); return j; },
   thicklines: function (nodes, i) { return i; }, thinlines: function (nodes, i) { return i; },
+  graphicspath: function (nodes, i, ctx) {
+    const [a, j] = this.arg(nodes, i); const d = this.folders(a); if (this.inTF) ctx.tpath = { d, f: this.inTF }; else ctx.gpath = d; return j;
+  },
   includegraphics: function (nodes, i, ctx, flow) {
     const [, j0] = this.star(nodes, i); const [o, j1] = this.opt(nodes, j0); const [a, j2] = this.arg(nodes, o ? j1 : j0);
     const name = this.str(a).trim(); const opts = o ? this.str(o) : "";
@@ -2468,9 +2494,12 @@ const CMDS = {
     else if (hm) { const d = this.dim(hm[1], ctx); if (d) style += "height:" + (d.endsWith("vh") ? (parseFloat(d) / 2).toFixed(1) + "vh" : d) + ";"; }
     else if (sm) style += "width:" + Math.min(100, parseFloat(sm[1]) * 50).toFixed(0) + "%;";
     // (the site: the page resolves each name as written, and gives a blob: URL or a reason; recorded for it here)
-    if (this.imageRefs.size < 256) this.imageRefs.add(name);
+    // (with the folders of the \graphicspath in force, if any: the same name may be another picture under another one)
+    // (a title's: those it sets itself, else those in force at its \maketitle)
+    const gp = this.inTF ? (ctx.tpath?.f === this.inTF ? ctx.tpath.d : this.titleFolders(ctx)) : ctx.gpath, ref = [name, ...(gp ?? [])].join("\0");
+    if (this.imageRefs.size < 256) this.imageRefs.add(ref);
     const key = name.replace(/\.(pdf|png|jpe?g|eps|gif|svg)$/i, "");
-    const v = Object.hasOwn(this.images, name) ? this.images[name] : Object.hasOwn(this.images, key) ? this.images[key] : null;
+    const v = Object.hasOwn(this.images, ref) ? this.images[ref] : !gp && Object.hasOwn(this.images, key) ? this.images[key] : null;
     if (typeof v === "string") {
       // (the self-contained CLI export may name a placement separately, with its source position; the page uses v)
       const url = typeof this.opts.imageUrl === "function" ? this.opts.imageUrl(v, this.where()) : v;

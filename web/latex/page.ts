@@ -10,7 +10,7 @@
 import type { Workspace, Entry } from "../workspace/api";
 import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
-import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
+import { imageCandidates, imageRef, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
 import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
 import { AutoSaver, type DraftStore, errorText, type SaveState } from "./autosave";
 import { leaver } from "./leave";
@@ -38,7 +38,7 @@ export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
  *  the agent tools' chunk doesn't bundle them again (the hardening review's Q1 ruling). */
 //  (a list, in build.ts BuildDeps's order: what an object's names would cost every .tex open is kept out of the group)
-export const buildDeps = [PAGE_CSS, imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] as const;
+export const buildDeps = [PAGE_CSS, imageCandidates, imageRef, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, engineInputs, admitInput, safePreviewHtml] as const;
 import { viewOf } from "./component";
 noteOffline("/sagebrush-latex.js");
 // (comments on the preview: comments.ts, its own chunk, /sagebrush-latex-comments.js, fetched on the first call;
@@ -1016,7 +1016,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let resolving = false;
   // (a read that completes after this page was disposed of keeps nothing: E.destroy leaves the gate's document current)
   const alive = (tok: Token) => !life.signal.aborted && gate.sameDoc(tok);
-  // (\graphicspath, from the source: when it changes, every name is resolved again)
+  // (the folders of \graphicspath, in each name asked for: when they change, every name is resolved again)
   let gpKey = "";
   // (a name not found: the files of the same name elsewhere, from one listing of the workspace per resolution)
   let everywhere: Promise<Entry[]> | null = null;
@@ -1026,7 +1026,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     return (await everywhere).filter((e) => e.kind === "file" && !e.trashed && !e.path.startsWith("/Trash/") && want.includes(e.path.replace(/^.*\//, ""))).map((e) => e.path).slice(0, 3);
   };
   const resolveImages = async (refs: string[], tok: Token) => {
-    const dirs = graphicsPathOf(src.value), key = JSON.stringify(dirs);
+    const key = JSON.stringify([...new Set(refs.map((r) => imageRef(r).dirs.join("\0")))]);
     if (key !== gpKey) { gpKey = key; for (const n of Object.keys(images)) delete images[n]; dropImages(); imageBytes = 0; }
     for (const name of refs) if (!Object.hasOwn(images, name)) wanted.add(name);
     if (resolving) return;
@@ -1039,12 +1039,12 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         wanted.delete(name);
         if (Object.hasOwn(images, name)) continue;
         if (Object.keys(images).length >= IMAGE_BOUNDS.perDocument) { images[name] = { why: "too many images" }; changed = true; continue; }
-        const c = imageCandidates(name, where.path, dirs);
+        const { name: written, dirs } = imageRef(name), c = imageCandidates(written, where.path, dirs);
         if (!c.ok) { images[name] = { why: c.why }; changed = true; continue; }
         let found: Entry | undefined;
         for (const p of c.paths) { const e = await host.ws.stat(p).catch(() => undefined); if (e && e.kind === "file" && !e.trashed) { found = e; break; } }
         if (!alive(tok)) { wanted.clear(); return; }
-        if (!found) { const why = notFoundWhy(where.path, c.searched, await elsewhere(name), false, name); if (!alive(tok)) { wanted.clear(); return; } images[name] = { why }; changed = true; continue; }
+        if (!found) { const why = notFoundWhy(where.path, c.searched, await elsewhere(written), false, written); if (!alive(tok)) { wanted.clear(); return; } images[name] = { why }; changed = true; continue; }
         if ((found.size ?? 0) > IMAGE_BOUNDS.perImage || imageBytes + (found.size ?? 0) > IMAGE_BOUNDS.total) { images[name] = { why: "too large" }; changed = true; continue; }
         let r: { entry: Entry; content: Uint8Array };
         // (the test build only: the page test can hold an image read here; elsewhere this folds away)

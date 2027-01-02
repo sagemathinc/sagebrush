@@ -97,6 +97,8 @@ export const BIB_NAMES = 64;
 // (the commands a class defines and the renderer draws, for \ifdefined, \let and \providecommand as LaTeX has them: the
 //  astronomy classes' journals; a title block's, from the chunk that draws it (frontmatter.mjs), addClassNames)
 const CLASS_NAMES = [[/^(mnras|aastex[67]\d*)$/, JOURNAL_NAMES]];
+// (exam's answers: when printed, their title, \solutiontitle, goes before them, for engine/exam.mjs)
+const EXAM_ANSWERS = /^solution(or(box|lines|dottedlines|grid))?$/;
 export function addClassNames(rows) { CLASS_NAMES.push(...rows); }
 let POS_EPOCH = 0;
 export function setPosEpoch(n) { POS_EPOCH = n; }
@@ -1088,6 +1090,7 @@ export class Machine extends CoreMachine {
       if (env === "document") { this.setS("sb:indoc", 1, true); if (this.getS("sb:natbib")) natLab(this); for (const p of ["hyperref", "Cref"]) if (this.getS("own:@" + p)) this.loadOwned(p); for (const k of ["m:sb@bdlate", "m:sb@bdhook"]) { const h = this.getS(k); if (h) this.pushList(h.body); }
         // (beamer's \titlepage prints the date too; elsewhere the name is only an environment's)
         if (this.getS("sb:cls") === "beamer" && this.getS("m:titlepage") === undefined) this.letTo(this.csTok("titlepage"), this.csTok("sb@titlepage"), true); }
+      if (EXAM_ANSWERS.test(env) && this.getS("m:" + env) === undefined && this.getS("sb:cls") === "exam") this.pushList([mkChar(CAT.BGROUP, 123), ...(this.sameMeaning(this.csTok("ifprintanswers"), this.csTok("iftrue")) ? [this.csTok("solutiontitle")] : []), mkChar(CAT.EGROUP, 125)]);
       DOC_NAMES?.begun(this, env);
     });
     // (\today, as LaTeX's: from \month, \day and \year; in the language in force, babel's)
@@ -1195,8 +1198,11 @@ export class Machine extends CoreMachine {
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const rt = this.nextLong() ? this.readArgRaw() : this.shortArg(), raw = this.toks2str(rt), cls = raw.trim();
       { const o = opt ? this.toks2str(this.expanded(opt)) : ""; this.mark({ k: "cls", cls, opt: o, left: this.leftNums("cls", cls, o) }); } this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
-      for (const [re, names] of CLASS_NAMES) if (re.test(cls)) for (const nm of names)
-        if (this.unset(nm)) this.setS("m:" + nm, meaning("prim", { name: "cls:" + nm, fn() { this.emit(this.csTok(nm)); }, pkg: true }), false);
+      // (one with its own work, [name, fn]; begun: what the class does with its options)
+      for (const [re, names, begun] of CLASS_NAMES) if (re.test(cls)) {
+        for (const x of names) { const [nm, fn = function () { this.emit(this.csTok(nm)); }] = [].concat(x); if (this.unset(nm)) this.setS("m:" + nm, meaning("prim", { name: "cls:" + nm, fn, pkg: true }), false); }
+        begun?.(this, opt ? this.toks2str(this.expanded(opt)) : "");
+      }
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
       //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
       //  [authoryear], and it doesn't load natbib at all with [nonatbib])
@@ -1652,6 +1658,7 @@ export class Machine extends CoreMachine {
       P.prim("stepcounter", function (t) {
         const name = this.readCounterName();
         if (this.lineCounter(name, true, 1)) return;
+        if (name === "question" && this.getS("sb:cls") === "exam" && this.groups.some((g) => g.env === "questions") && this.counterReg(name) < 0) { this.mark({ k: "ctr", name, v: 1, add: true }); return; }
         // (a lazy-owned counter step must be diagnosed just as its set/add request, including in an input)
         if (name === LAZY_COUNTER) this.mark({ k: "ctrset", name });
         this.pushArg(name); f.call(this, t);
@@ -1689,8 +1696,8 @@ export class Machine extends CoreMachine {
       const f = core(nm);
       P.prim(nm, function (t) {
         const name = this.readCounterName(), r = this.counterReg(name), add = nm === "addtocounter";
-        if (nm === "setcounter" && name === "question" && this.getS("sb:cls") === "exam" && this.groups.at(-1)?.env === "questions" && this.counterReg(name) < 0) {
-          this.pushList(this.readArgRaw().concat(this.csTok("relax"))); this.mark({ k: "ctr", name, v: this.scanInt() }); return;
+        if (name === "question" && this.getS("sb:cls") === "exam" && this.groups.some((g) => g.env === "questions") && this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax"))); this.mark({ k: "ctr", name, v: this.scanInt(), add }); return;
         }
         if (this.lineCounter(name, add)) return;
         let raw = this.readArgShortRaw();

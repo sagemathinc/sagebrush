@@ -11,14 +11,14 @@
 //
 // LaTeX is read as TeX reads it: names relative to the main file's folder (TeX's working directory, for an \input
 // in an \input file too), \input{x} trying x.tex then x, \include{x} reading x.tex, \includegraphics through
-// \graphicspath (web/latex/images.ts: texCandidates, imageCandidates, graphicsPathOf, as the LaTeX editor
+// \graphicspath (web/latex/images.ts: texCandidates, imageCandidates, as the LaTeX editor
 // resolves them), \bibliography{a,b} naming a.bib and b.bib; in TeX's order (an \input file is read where it is
 // named, and a \graphicspath counts from where it is set, in any file). Comments (a % after an even run of
 // backslashes) and verbatim environments are skipped, and so are the code blocks' own texts (their code is fileDeps').
 import { fileDeps, type CellKind } from "./file-deps";
 import { fromFile } from "../notebook/ipynb.js";
 import { LANG, scanItems } from "../latex/cells";
-import { graphicsPathOf, imageCandidates, texCandidates } from "../latex/images";
+import { imageCandidates, texCandidates } from "../latex/images";
 import { isFlagMode } from "../../src/modes";
 
 export type DocKind = "ipynb" | "py" | "sage" | "m" | "mag" | "tex" | "md";
@@ -232,7 +232,7 @@ export async function dependencies(path: string, text: string, kind: DocKind, ct
       for (const m of skel.matchAll(TEX_REF)) {
         if (ctx.signal?.aborted) return;
         if (m[0].startsWith("\\graphicspath")) {
-          dirs = graphicsPathOf(m[0]);
+          dirs = [...m[0].slice(m[0].indexOf("{") + 1).matchAll(/\{([^{}]*)\}/g)].map((d) => d[1].trim()).filter(Boolean).slice(0, 16);
           continue;
         }
         const cmd = m[1] ?? "input", arg = (m[2] ?? m[3] ?? "").trim();

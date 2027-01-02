@@ -1,7 +1,7 @@
 // The demo pipeline: text -> D4 expansion (cold, or incremental from the previous version) -> events -> HTML chunks.
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
-import { render, installStale, algorithms, docNames, frontmatter } from "./render.mjs";
+import { render, installStale, algorithms, docNames, frontmatter, exam as examCode } from "./render.mjs";
 import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved, INTERNALS, hasInternals } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
@@ -256,6 +256,7 @@ export class Engine {
     // onwards. Invalidate this engine's checkpoints and results pass together.
     if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
     if (this.frontmatter !== frontmatter) { this.frontmatter = frontmatter; cold = true; this.rp = null; }
+    if (this.exam !== examCode) { this.exam = examCode; cold = true; this.rp = null; }
     if (this.algorithms !== algorithms) { this.algorithms = algorithms; cold = true; this.rp = null; }
     if (this.programming !== programming) { this.programming = programming; cold = true; this.rp = null; }
     if (sage !== undefined) this.opts = Object.assign({}, this.opts, { sage });

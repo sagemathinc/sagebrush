@@ -95,7 +95,7 @@ try {
     const hidden = await ask({ text: doc("\\B{questions}\\question A\\E{questions}", B) });
     check("exam-article", hidden?.ok && !self.examLoaded && probs(hidden).some((p) => p.name === "question"), hidden);
     const demand = await ask({ text: late });
-    check("exam-on-demand", demand?.ok && self.examLoaded && demand.stats.mode === "unchanged" && html(demand).includes('class="exam-question"'), demand);
+    check("exam-on-demand", demand?.ok && self.examLoaded && demand.stats.mode === "cold" && html(demand).includes('class="exam-question"'), demand);
     const failed = await ask({ text: late }, { fail: ["sagebrush-latex-exam.js"] });
     check("exam-notice", failed?.ok && /Exam questions could not be loaded \(HTTP 404\).*reload/.test(html(failed)) && probs(failed).filter((p) => p.kind === "exam").length === 1, failed);
     // (a table in a question: the exam's chunk, then the tables')

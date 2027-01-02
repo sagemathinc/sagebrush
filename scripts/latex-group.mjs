@@ -83,7 +83,8 @@ export const LATEX_LAZY_CAPS = {
   // (the names a document prints, redefined or in babel's languages, engine/docnames.mjs: fetched when one is used)
   DOCNAMES: kib("the LaTeX document names chunk", 19, 8),
   // (the exam class's questions, points and answer space: fetched when a document is of that class)
-  EXAM: kib("the LaTeX exam chunk", 7, 3),
+  // (its answers too: solution and the like, \printanswers, \ifprintanswers)
+  EXAM: kib("the LaTeX exam chunk", 8, 4),
   // (TikZ's drawing, engine/figures.mjs with tikz.mjs and tikz-plot.mjs: a document without pictures never pays for it)
   FIGURES: kib("the LaTeX figures chunk", 99, 39),
   // (the editor's own page, /tex-frame/, frame.ts with boot-place.ts: loaded only by the Agents page, for a .tex of a
