@@ -10,6 +10,9 @@ documentation cites for them, L. F. Shampine and M. W. Reichelt, "The MATLAB ODE
   differences with quasi-constant steps (the differences rescaled when the step changes), the implicit equation
   solved by a simplified Newton iteration that keeps its Jacobian while it converges.
 
+ode15s's _rescale takes the same steps as, and _NDF closely follows, scipy/integrate/_ivp/bdf.py of SciPy 1.18.1
+(BSD-3-Clause, Copyright SciPy Developers); both are treated as adapted from it.  NOTICE.md has the license.
+
 A constant mass matrix M (M y' = f(t, y)) is allowed for both, singular too (an index-1 differential-algebraic
 equation from consistent initial values).  The step size and order selection, the error norm (each component
 against max(RelTol*|y|, AbsTol), as the odeset page documents for the other solvers) and the starting step are
