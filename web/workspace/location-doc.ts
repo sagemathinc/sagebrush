@@ -719,6 +719,8 @@ export class LocationDoc {
       try { v = (await within(this.loc.versions([this.path]), READ_MS + (this.loc.takes?.(0) ?? 0), this.path))[0]; }
       catch (e) { if (this.alive && this.base === on && this.state().kind === "saving") this.failed(e); return; }
       if (!this.alive || this.state().kind !== "saving") return;
+      // (renamed or moved by now: it waits in line for its new name)
+      if (this.held) { void this.save(); return; }
       if (this.base !== on || !v || "missing" in v || v.version !== on.version) {
         await this.seek();
         // (a write of ours it was: this one goes over it now, in place of the save that read asked for)

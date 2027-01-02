@@ -1593,6 +1593,19 @@ for (const [what, there] of [["the same there", "abc\n\nd\n"], ["a line more the
   d.dispose();
 }
 {
+  // (…and renamed while it's looked for: what is typed goes under the new name, and nobody is asked)
+  const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
+  const write = L.writeIfUnchanged, versions = L.versions; let asked = false;
+  L.writeIfUnchanged = async () => { throw Object.assign(new Error("the line is gone"), { code: "offline" }); };
+  d.edit("ab"); await d.save(); L.writeIfUnchanged = write;
+  L.versions = async (p) => { const r = await versions(p); if (!asked) { asked = true; await sleep(300); } return r; };
+  const again = d.retry(); await until(() => asked); const held = await d.hold(1000);
+  await L.theirs("/v.txt", "a"); await L.theirs("/w.txt", null); await sleep(500); const then = d.state().kind;
+  await d.moved("/v.txt"); await again;
+  ok(held && then === "saving" && (await until(() => d.state().kind === "clean")) && L.now("/v.txt") === "ab" && L.now("/w.txt") === null, "renamed while the file is looked for after a save without an answer: saved under its new name, and nothing asked", { held, then, st: d.state(), v: L.now("/v.txt"), w: L.now("/w.txt") });
+  d.dispose();
+}
+{
   // (…and the file couldn't be read as it was looked for: again by itself)
   const L = stand({ "/w.txt": "a" }); L.quiet = true; const { d } = open(L, "/w.txt"); await d.ready();
   const write = L.writeIfUnchanged, off = () => Object.assign(new Error("the line is gone"), { code: "offline" });
