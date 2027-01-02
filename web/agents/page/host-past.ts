@@ -35,6 +35,8 @@ const sizeOf = (events: LogEvent[]) => events.reduce((n, e) => n + JSON.stringif
 const PIECE = 60_000;
 /** so long after one didn't come, the next is asked for */
 const AGAIN = 2500;
+/** the button over the start of what's here, while nothing is on its way */
+const MORE_UP = "Load earlier messages";
 /** at the end of the log's box, or as good as */
 const END = 80;
 const INTERNAL = -32603;
@@ -226,7 +228,7 @@ export function hostPast(g: PastGlue) {
     const by = holds(held.chat) ? null : movedBy(held.was);
     if (by === null) { hold(); return; }
     const gone = box.scrollTop - held.at;
-    if (Math.abs(by + gone) > 0.5) { box.scrollTop += by + gone; held.at = box.scrollTop - gone; }
+    if (Math.abs(by + gone) > 0.5) { box.scrollTop += by + gone; held.at = box.scrollTop - gone; byPage(); }
   }
 
   /** More above or below, as the edge comes near. */
@@ -270,6 +272,23 @@ export function hostPast(g: PastGlue) {
   }
 
   // ---- the live chat, of which only the end is here
+  // (nothing before what's here is read by itself, but for one piece as the chat is opened, and its newest message to where
+  //  that begins: further ones come as the person goes up in it, so many pieces for each move)
+  const MOVE = 8;
+  let may = { chat: "", n: 1, words: MOVE }, lastAt = { top: 0, high: 0 };
+  const mayRead = (chat: string) => (may.chat === chat ? may : (may = { chat, n: 1, words: MOVE }));
+  /** Of the chat's newest message only the end is here, and nothing else that was said: it's read to its beginning. */
+  const onlyItsEnd = () => { const e = drawnThread().entries.at(-1); return e?.kind === "turn" && !!e.above && e.parts[0]?.kind === "message" && !e.parts.some((p, i) => i && p.kind === "message"); };
+  /** The person goes up in what's shown, or tries to where there's nothing more above. */
+  function goesUp() { mayRead(state.current).n = MOVE; look(); }
+  /** Where the log is now is where the page put it: getting there was no move of the person's. */
+  function byPage() { const box = log(); lastAt = { top: box.scrollTop, high: box.scrollHeight }; }
+  /** The log was scrolled: up, and not by what's drawn in it having changed its height? */
+  function scrolled() {
+    const was = lastAt;
+    byPage();
+    if (lastAt.high === was.high && lastAt.top < was.top - 2) goesUp(); else look();
+  }
   let rising = "", piece = { chat: "", bytes: PIECE, row: 0 }, stuck: { chat: string; at: number; why: string } | null = null;
   const nearEnd = () => { const box = log(); return box.scrollHeight - box.scrollTop - box.clientHeight < END; };
   /** The next piece before what's here of it, as the person comes near that. */
@@ -281,11 +300,16 @@ export function hostPast(g: PastGlue) {
     if (box.scrollTop >= 2 * Math.max(1000, box.clientHeight)) { piece.row = 0; return; }
     // (what's here is still being drawn; or is shown a turn at a time, and not its first)
     if (elsewhere() || (t.entries.length && isAbove(idOf(t.entries[0])))) return;
+    const mine = mayRead(chat);
+    if (!mine.n && !(mine.words && onlyItsEnd())) return;
     rising = chat;
+    const by: "n" | "words" = mine.n ? "n" : "words";
+    mine[by]--;
     note();
     const t0 = performance.now();
     void g.earlier(chat, piece.bytes).then((no) => {
       stuck = no === null ? null : { chat, at: Date.now(), why: no };
+      if (stuck) mine[by]++;
       if (no === null && piece.chat === chat && (++piece.row > 1 || piece.bytes > PIECE)) piece.bytes = nextPiece(piece.bytes, performance.now() - t0);
     }).finally(() => { rising = ""; if (stuck) setTimeout(look, AGAIN + 100); look(); });
   }
@@ -300,11 +324,14 @@ export function hostPast(g: PastGlue) {
   }
   /** What's here of its end may be less than the window: it's at its foot, and stays there as more comes above it. */
   function atFoot() {
-    const box = log(), last = box.lastElementChild;
+    const box = log(), last = box.lastElementChild, top = box.scrollTop;
     if (box.style.paddingTop) box.style.paddingTop = "";
     if (shown() || stays(state.current) || !g.part(state.current) || !last || !box.clientHeight || box.scrollHeight > box.clientHeight) return;
     const s = getComputedStyle(box), by = box.getBoundingClientRect().bottom - parseFloat(s.paddingBottom) - last.getBoundingClientRect().bottom;
     if (by > 0) box.style.paddingTop = `${parseFloat(s.paddingTop) + Math.floor(by)}px`;
+    // (measured without that room, it may have been too short to stay where it was)
+    if (box.scrollTop !== top) box.scrollTop = top;
+    byPage();
   }
 
   // ---- back to the live chat
@@ -373,7 +400,8 @@ export function hostPast(g: PastGlue) {
         .past-over > * { position: absolute; left: 50%; transform: translateX(-50%); font: inherit; font-size: 13.5px; border-radius: 999px; background: var(--card, #fff); white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
         #past-jump button { bottom: 10px; padding: 7px 14px; border: 1px solid var(--line); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
         #past-jump button:disabled { color: var(--muted); cursor: progress; } #past-jump button:focus-visible { outline: 2px solid var(--accent2); }
-        #past-above span { top: 6px; padding: 2px 10px; color: var(--muted); font-size: 12px; }
+        #past-above button { top: 6px; padding: 2px 10px; border: 0; color: var(--ink); font-size: 12px; cursor: pointer; } #past-above button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+        @media (pointer: coarse) { #past-above button { min-height: 40px; padding: 2px 16px; } }
         body.past-shown .rd-toggle[hidden] { display: inline-flex !important; visibility: hidden; }
         body.past-shown .to-end-at { display: none; }`;
       document.head.append(s);
@@ -382,8 +410,9 @@ export function hostPast(g: PastGlue) {
       b.type = "button"; b.textContent = "↓ Jump to latest";
       b.onclick = () => void latest();
       log().after((jump = over("past-jump", b)));
-      const w = document.createElement("span");
-      w.setAttribute("role", "status");
+      const w = document.createElement("button");
+      w.type = "button"; w.append(document.createElement("span")); w.setAttribute("aria-live", "polite");
+      w.onclick = () => { if (w.getAttribute("aria-disabled") !== "true") goesUp(); };
       log().before((above = over("past-above", w)));
     }
     jump.hidden = !v;
@@ -398,8 +427,10 @@ export function hostPast(g: PastGlue) {
     if (above.hidden === at) above.hidden = !at;
     // (said till it has come, also while it's asked again)
     const no = v ? (v.busy.up ? undefined : v.failed?.why) : g.older(state.current) ? g.lacks(state.current) : stuck?.chat === state.current ? stuck.why : undefined;
-    const t = !at ? "" : no ? `Couldn't load earlier messages: ${no}` : "Loading earlier messages…";
-    if (above.firstChild!.textContent !== t) above.firstChild!.textContent = t;
+    const t = !at ? "" : no ? `Couldn't load earlier messages: ${no}` : v || rising || g.older(state.current) || mayRead(state.current).n ? "Loading earlier messages…" : MORE_UP;
+    const b = above.firstChild as HTMLButtonElement, s = b.firstChild!;
+    b.setAttribute("aria-disabled", String(t !== MORE_UP));
+    if (s.textContent !== t) s.textContent = t;
   }
 
   /** The words of the message that begins at an event, whole: each part of one a steer split. */
@@ -466,11 +497,11 @@ export function hostPast(g: PastGlue) {
   // (hosts' chats are in the next UI only: the classic page stays as it was)
   if (uiNext()) {
     hooks.threadInstead.push((t) => { const v = shown(); return v && v.chat === t.id ? drawnOf(v) : null; });
-    hooks.drewAbove.push(() => { if (!nearEnd()) hold(); });
+    hooks.drewAbove.push(() => { byPage(); if (!nearEnd()) hold(); });
     hooks.threadRender.push(() => { if (first && (first.chat !== state.current || stays(first.chat))) elseNow(); if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
     hooks.toStart.push(() => { const v = shown(); if (stays(state.current) || (v ? !v.from : !g.part(state.current))) return false; void start(); return true; });
     hooks.sent.push(() => void latest());
-    hooks.start.push(() => { $("#to-end").addEventListener("click", elseNow); log().addEventListener("scroll", () => { back(); look(); }, { passive: true }); addEventListener("resize", look); });
+    hooks.start.push(() => { $("#to-end").addEventListener("click", elseNow); log().addEventListener("scroll", () => { back(); scrolled(); }, { passive: true }); log().addEventListener("wheel", (e) => { if (e.deltaY < 0) goesUp(); }, { passive: true }); log().addEventListener("touchmove", goesUp, { passive: true }); addEventListener("keydown", (e) => { if (["PageUp", "ArrowUp", "Home"].includes(e.key) && (e.target === document.body || log().contains(e.target as Node) || above?.contains(e.target as Node)) && !(e.target as Element).closest("input, textarea, [contenteditable]")) goesUp(); }); addEventListener("resize", look); });
   }
 
   return {
@@ -515,6 +546,7 @@ export function hostPast(g: PastGlue) {
         if (end) scrollToEnd(true);
       });
     },
+    part: (chat: string) => g.part(chat),
     state: () => (view ? { chat: view.chat, from: view.from, to: view.to, last: view.last, latest: view.latest, shown: shown() === view } : null),
   };
 }
