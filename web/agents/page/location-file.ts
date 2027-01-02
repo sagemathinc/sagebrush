@@ -22,6 +22,7 @@ import { joinTexts } from "../../workspace/merge-both";
 import { placesIn } from "../../workspace/text-place";
 import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
+import { indentKeys } from "../../code/indent-keys";
 import { blockLang } from "../code-color";
 import { mountPlaceNotebook } from "../place-notebook";
 import { hostPlace } from "./host-kernel";
@@ -1040,6 +1041,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   // (Download: the text as it's shown here, what was typed with it, saved there or not)
   const dl = loc.readInParts ? Object.assign(document.createElement("button"), { type: "button", className: "host-dl", textContent: "Download", hidden: true }) : null;
   if (dl) { dl.onclick = () => saveBlob({ name, data: new Blob([doc.fileText()], { type: "application/octet-stream" }) }); head.head.append(" ", dl); }
+  ta.addEventListener("keydown", (e) => { indentKeys(ta, e, path); });
   ta.oninput = () => { paint(hl, ta.value + "\n"); fit(); edited(ta.value); };
   // (where it's found, if that isn't where its tab says; a look begun before its tab went may still answer with that)
   const found = () => { const at = own?.at(); return at && at !== path ? at : null; };

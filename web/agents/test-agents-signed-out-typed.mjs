@@ -144,11 +144,15 @@ try {
   // that came back to the box: that's the message typed)
   await T.ev(`((m) => { localStorage.setItem("sb-host-sent-v1", JSON.stringify([...JSON.parse(localStorage.getItem("sb-host-sent-v1") ?? "[]"), { ...m, id: "sent-1", text: "half a thought", doubt: m.at }, { ...m, id: "sent-2", text: "the rest" }])); return true; })({ of: "acct-1", host: ${JSON.stringify(H.transport.keys.id)}, chat: ${JSON.stringify(chat)}, at: Date.now() })`);
   asks.length = 0;
+  // (what the other open tabs write of these words from now on)
+  for (const X of [P, R]) await X.ev(`((set) => { window.__back = []; Storage.prototype.setItem = function (k, v) { if (/half a thought|Call it/.test(v)) window.__back.push(k); return set.call(this, k, v); }; return true; })(Storage.prototype.setItem)`);
   await T.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
   await seen(T, `!${NOTICE}`, 8000);
   const q = asks.filter((a) => /Remove the copies/.test(a));
   ok(q.length === 1 && /This goes too, not sent or saved yet: a message, a sent message with no answer yet, an answer and your changes to plan\.txt\./.test(q[0]), "Remove these chats from this browser: one question, which names the message, the one sent, the answer and the file", asks);
   ok(await T.ev(FILES) === 0 && !(await T.ev(`/half a thought|Call it/.test(JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "…then nothing of them is left", await T.ev(FILES));
+  for (const X of [P, R]) await seen(X, `!${NOTICE} && !localStorage.getItem("sb-hosts-v1")`, 8000);
+  ok(!(await P.ev("window.__back.join()")) && !(await R.ev("window.__back.join()")), "…and the other open tabs write none of it", [await P.ev("window.__back"), await R.ev("window.__back")]);
 
   // ---- another account, and a tab that was on another page meanwhile: with a host of its own, and with the same one
   const seed = (id) => `(() => { const put = (k, v) => sessionStorage.setItem(k, JSON.stringify(v));

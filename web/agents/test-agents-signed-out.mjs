@@ -23,13 +23,13 @@ const { ok, done } = check("agents-signed-out"), sleep = (ms) => new Promise((r)
 let dist, who = "acct-1", unanswered = 0, questions = 0;
 // (what the site answers next to a tab, once each, before `who`; one with `held` waits for it. `not`: never to that page of
 //  the tab (`page`), which is still there till the next one loads, and may ask by itself meanwhile; `all`: to every tab,
-//  each time)
+//  each time, except `but`)
 const next = [], by = {}; // (by: how often each tab has asked)
 const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "404" ? new Response("not found", { status: 404 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: who === "acct-2" ? "Ben" : "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
-  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => (x.all || x.tab === of) && x.not !== r.headers.get("x-page")), n = at < 0 ? undefined : next[at].all ? next[at] : next.splice(at, 1)[0]; n?.asked?.(); if (n?.held) await n.held; return says(n ? n.who : who); }
+  if (u.pathname === "/api/share/me") { questions++; const of = r.headers.get("x-tab"); of && (by[of] = (by[of] ?? 0) + 1); const at = next.findIndex((x) => (x.all || x.tab === of) && x.not !== r.headers.get("x-page") && x.but !== of), n = at < 0 ? undefined : next[at].all ? next[at] : next.splice(at, 1)[0]; n?.asked?.(); if (n?.held) await n.held; return says(n ? n.who : who); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -663,8 +663,13 @@ try {
   // (no answer about who is signed in, in a browser that knows its account from before, with nobody seen to sign out: with no
   //  network both open for that account, with what was typed; where the site stays silent, once its time is up, and the page
   //  says meanwhile what it waits for. An answer that it's somebody else: never)
+  // (they come back in the tab that has the account first: the others are answered once this one has it)
+  let goA; const heldA = new Promise((r) => { goA = r; });
+  next.push({ all: true, but: "N", who: "acct-1", held: heldA });
   who = "acct-1"; await N.go("&home");
-  ok(await seen(N, `${KEPT2} && !Object.keys({ ...sessionStorage, ...localStorage }).some((k) => k.startsWith("sb-host-aside-v1:"))`, 8000), "…and that account has them again as it's back", said);
+  const hasThem = await seen(N, `${KEPT2} && !Object.keys({ ...sessionStorage, ...localStorage }).some((k) => k.startsWith("sb-host-aside-v1:"))`, 8000);
+  ok(hasThem, "…and that account has them again as it's back", hasThem || { tabs: await Promise.all(tabs.map((T) => T.ev(`[localStorage.getItem("sb-hosts-owner"), ${KEPT2}]`).catch(() => null))), said });
+  next.length = 0; goA();
   await sleep(1500); await typed();
   const both = async (T, ms) => {
     const t0 = Date.now(), m = await seen(T, `document.readyState === "complete" && !document.querySelector("#side-memory").hidden`, 8000) && (await T.ev(`(window.__asks = 0, setInterval(() => { if (/Asking who is signed in here/.test(document.body.innerText)) window.__asks++; }, 30), true)`)) && await memory(T, ms);
@@ -694,7 +699,11 @@ try {
   const isOf = (id) => seen(N, `localStorage.getItem("sb-hosts-owner") === "${id}"`, 15_000), APARTS = `Object.keys({ ...localStorage, ...sessionStorage }).filter((k) => k.startsWith("sb-host-aside-v1:")).map((k) => JSON.parse(k.slice(17)).slice(0, 2).join()).sort().join()`;
   who = "acct-1"; await N.go("&home"); await isOf("acct-1"); await typed();
   let go8; const held8 = new Promise((r) => { go8 = r; });
-  next.push({ all: true, who: "acct-2", held: held8 }); who = "acct-2";
+  // (the other tab has asked before this page loads. It's answered first, and this page only once that tab has the account)
+  let goP, askedP; const heldP = new Promise((r) => { goP = r; }), outP = new Promise((r) => { askedP = r; }), go9 = go8;
+  go8 = async () => { who = "acct-2"; goP(); ok(await isOf("acct-2"), "(another tab has taken the account, before this one is answered)", said); go9(); };
+  next.push({ tab: "P", who: "acct-2", held: heldP, asked: askedP }, { all: true, not: await P.page(), who: "acct-2", held: held8 });
+  await P.look(); await Promise.race([outP, sleep(5000)]);
   const late8 = await inN(`(() => { const ask = LockManager.prototype.request, on = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, "onmessage"), add = window.addEventListener;
     LockManager.prototype.request = function (n, ...a) { return n !== "sb-hosts-owner" ? ask.call(this, n, ...a) : (async () => { for (let i = 0; i < 100 && localStorage.getItem(n) !== "acct-2"; i++) await new Promise((r) => setTimeout(r, 50)); window.__first ??= localStorage.getItem(n); return ask.call(this, n, ...a); })(); };
     Object.defineProperty(BroadcastChannel.prototype, "onmessage", { ...on, set(f) { on.set.call(this, this.name === "sagebrush-hosts-forget" ? (e) => setTimeout(() => f.call(this, e), 8000) : f); } });

@@ -151,8 +151,9 @@ const editor = (tab: boolean): Edit => (k, f, s = local) => {
   try {
     const was = s().getItem(k), v = was === null ? null : JSON.parse(was);
     if (!v || typeof v !== "object") return;
-    const now = JSON.stringify(f(v));
-    if (now !== was) s().setItem(k, now);
+    // (written only where something goes, by what it says: its text may end in marks, page/kept-together.ts)
+    const had = JSON.stringify(v), now = JSON.stringify(f(v));
+    if (now !== had) s().setItem(k, now);
   } catch {}
 };
 const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Object.entries(v).filter(([k]) => !gone(k)));
@@ -373,15 +374,22 @@ function typedGone({ of, stay, went, hash }: Removed): void {
   edit(DRAFTS_KEY, (v) => without(v, (k) => { const id = k.startsWith(DRAFT_OF) ? k.slice(DRAFT_OF.length) : k; return chat(id) && its1({ of: draftOwner(v, id) }); }));
   edit(HOST_ANSWERS, (v) => without(v, (k) => chat(k.split("/")[0]) && its1(v[k])));
   // (of a chat that wasn't made only those are known to be for a computer that were set apart)
-  edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !(x?.of === of && (chat(x.chat) || (x.chat === "" && x.page === APART && (!stay.length || its(x.host)))))) : v));
+  edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !(x?.of === of && chat(x.chat))) : v));
   edit(HOST_SENT, (v) => (Array.isArray(v) ? v.filter((x) => !(its(x?.host) && its1(x))) : v));
   try {
     for (const [s, prefix, is] of [[localStorage, FILE_KEPT_PREFIX, owner], [sessionStorage, UNSAVED_PREFIX, mine]] as const) if (is) for (const k of Object.keys(s)) if (k.startsWith(prefix)) { const t = typedIn(k, prefix, s); if (t.read && !t.of && (at(t.place) || at(t.from))) s.removeItem(k); }
-    for (const x of asideHere()) if (x.of === of && its(asideHost(x))) x.s.removeItem(x.k);
   } catch {}
+  apartGone({ of, stay });
   if (mine) try { window.dispatchEvent(new CustomEvent(TYPED_GONE, { detail: at })); } catch {}
   // (after what is open has let go of it: an editor may write what it has as it goes)
   if (Array.isArray(went)) void texTypedGone(went.filter((h) => its(h)), [...(hash ? [hash] : []), ...(owner ? [""] : [])]);
+}
+/** Of that what is set aside for the account, and words for a chat that wasn't made. Also as a page begins: a tab that hadn't heard of
+ *  the removal yet may have set it aside, and been closed before it did. */
+function apartGone({ of, stay }: Removed): void {
+  const its = (h: unknown) => typeof h === "string" && !!h && (h === EVERY_HOST ? !stay.length : !stay.includes(h));
+  editor(false)(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !(x?.of === of && x.chat === "" && x.page === APART && (!stay.length || its(x.host)))) : v));
+  try { for (const x of asideHere()) if (x.of === of && its(asideHost(x))) x.s.removeItem(x.k); } catch {}
 }
 /** Whose sign-out it is: the account's id, and its hash, by which the files say whose they are ("": not known). `until`: when it
  *  began, for a tab that hears of it later: what was typed since stays. */
@@ -544,7 +552,7 @@ export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 export type Whose = "in" | "out" | "none" | "unsure";
 /** The site's answer about who is signed in (../account.ts). */
 export type Answer = { state: "none" | "out" } | { state: "in"; id: string };
-type Links = { /** this module has begun in this page */ begun?: boolean; open: Set<() => void>; undo: ((over: boolean) => unknown)[]; undoNow: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
+type Links = { /** this module has begun in this page */ begun?: boolean; /** what is done once the storage's own word of a sign-out is here too (heard) */ again?: () => void; open: Set<() => void>; undo: ((over: boolean) => unknown)[]; undoNow: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
   /** whose hosts these are, asked or known; still being asked; the last answer, till hosts are forgotten; the account this tab knows itself to be; the storage's owner as the page loaded */
   owner?: Promise<Whose>; asking?: boolean; whose?: Whose; me?: string; loaded?: string;
   /** who the site last said is signed in, also while the hosts here can't be made theirs yet (the old key's deletion) */
@@ -614,12 +622,14 @@ function dropLinks(heard = false, why: "signed out" | "taken over" | "other" = "
   // (another account is in, as another tab says or the site: what all tabs share is done as its owner changes, and may be that
   //  account's by now)
   forgetKept(undefined, anew || why === "taken over" || (heard && why !== "signed out"), undefined, why === "signed out", why === "signed out" ? by : { of: tabOf() || by?.of || null, hash: accountsSeen().who }, heard ? "heard" : undefined);
+  // (the channel's word, and the storage is still seen as it was: once its own word of it has come, all that came before that is seen)
+  links.again = anew && links.ahead && why === "signed out" ? () => { try { if (localStorage.getItem(HOSTS_KEY) === null) forgetKept(undefined, false, undefined, true, by, "heard"); } catch {} } : undefined;
   setTabOf("");
 }
 
 /** Another tab forgot the hosts, and says why in `word` (forgetNow): a sign-out, or an account that is signed in now. */
 function heard(word: unknown) {
-  if (/^(other|forget|out) /.test(String(word))) { if (links.words.includes(String(word))) return; links.words = [...links.words.slice(-7), String(word)]; }
+  if (/^(other|forget|out) /.test(String(word))) { if (links.words.includes(String(word))) { const f = links.again; links.again = undefined; return f?.(); } links.words = [...links.words.slice(-7), String(word)]; }
   const done = /^out (\d+) (\S+) (.*)$/s.exec(String(word));
   if (done) return signedOut(done[3], Number(done[1]), parseInt(done[2]));
   const nth = /^forget \S*-(\d+) /.exec(String(word))?.[1];
@@ -976,6 +986,8 @@ if (typeof window !== "undefined") {
   if (!links.begun) {
     links.begun = true;
     missedOuts();
+    const gone = removedHere();
+    if (gone) apartGone(gone);
     if (tabOf() && tabOf() !== ownerNow()) { forgetKept(undefined, true); setTabOf(""); }
     tabNow();
     othersApart();

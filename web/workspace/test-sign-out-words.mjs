@@ -339,6 +339,8 @@ try {
     await owner(P, "ada"); const Q = await B.tab(); await load(Q); await owner(Q, "ada");
     await put(P, [["localStorage", "sb-hosts-v1", [{ id: "h1", name: "lab", key: "x", paired: 1 }, { id: "h2", name: "mine", key: "y", paired: 1 }]], A({ h1: { paired: 1, at: 1, by: "x" } }), ...mine, ...work, own]); await put(Q, [...SESSION, work[1]]);
     await P.ev(`(leaveAccount("ada", true), true)`); await Q.ev(`(forgetKept("h1"), true)`);
+    // (a tab that hadn't heard of it yet has just set its words aside: they go as it does)
+    for (const T of [P, Q]) await seen(T, `!aside().length`);
     const k = await kept(P), a = await P.ev(`aside()`), b = await Q.ev(`aside()`), rest = await P.ev(`[localStorage, sessionStorage].map((s) => JSON.stringify(Object.entries(s))).join()`), there = await Q.ev(`JSON.stringify(Object.entries(sessionStorage))`);
     ok(!a.length && !b.length && !/run\.sh|tab\.sh|my post|my new post|my note|my first words/.test(rest) && !/tab\.sh|my post|my note/.test(there), "V7: this browser was removed: what was typed for the account's computers is gone, in each tab", { a, b, rest, there });
     ok(k.length === 3 && k.some((x) => x.includes("own.sh")), "V7: …and the account's own files' text stays, and that of a computer of this browser alone", k);
@@ -351,6 +353,46 @@ try {
     await Q.send("Page.navigate", { url: "about:blank" });
   });
   const LISTED = [HOSTS, ["localStorage", "sb-hosts-account-v1", { account: "ada", hosts: { h1: { paired: 1, at: 1, by: "x" } }, not: [] }]], none = async (P) => J([await P.ev(`aside()`), await P.ev(`[sessionStorage.getItem("sb-host-board-drafts-v1"), sessionStorage.getItem("sb-host-note-drafts-v1")]`), await kept(P)]);
+  await row("V22", async (P) => {
+    // (a tab that is busy as another one reads the removal: it sets its words aside before it can know, and they go as it hears. One that is
+    //  closed before that leaves them: they go as the next page begins. What isn't of the account's computers stays)
+    const LIST = [["localStorage", "sb-hosts-v1", [{ id: "h1", name: "lab", key: "x", paired: 1 }, { id: "h2", name: "mine", key: "y", paired: 1 }]], ["localStorage", "sb-hosts-account-v1", { account: "ada", hosts: { h1: { paired: 1, at: 1, by: "x" } }, not: [] }]], until = (t) => `while (Date.now() < ${t}) {}`;
+    await owner(P, "ada"); const Q = await B.tab(); await load(Q); await owner(Q, "ada"); await put(P, LIST); await put(Q, [...SESSION, file("machine:h1", "/w/tab.sh", "d-dddddddddddd", {}, "sessionStorage")]);
+    const t = Date.now() + 1500, late = Q.ev(`(() => { ${until(t)} const knew = localStorage.getItem("sb-hosts-removed-v1") !== null; forgetKept("h1"); return [knew, aside().map((x) => x[1]).sort()]; })()`);
+    await sleep(300); await P.ev(`(leaveAccount("ada", true), true)`); const [knew, set] = await late;
+    const gone = await seen(Q, `!aside().length`) && await seen(P, `!aside().length`), left = [await none(P), await none(Q)];
+    ok(!knew && J(set) === J(["note", "post"]) && gone && left.every((x) => !/my post|my note|tab\.sh|ada/.test(x)), "V22: a tab sets its words aside before it can know that this browser was removed: they go as it hears", { knew, set, gone, left });
+    const apart = (of, what, name, v) => ["localStorage", "sb-host-aside-v1:" + J([of, what, name]), { at: Date.now(), v }], early = (of, text, host) => ({ chat: "", page: "apart", of, at: Date.now(), text, host });
+    await put(P, [apart("ada", "post", "p1", { "h1/t1/text": "left post" }), apart("ada", "note", "n1", { "new h2": { description: "note for mine", body: "" } }), apart("bob", "post", "p2", { "h1/t1/text": "his post" }), ["localStorage", "sb-host-early-v1", [early("ada", "left words", "h1"), early("ada", "words for mine", "h2"), early("bob", "his words", "h1")]],
+      ["sessionStorage", "sb-host-note-drafts-v1", { "new h2": { description: "typed since", body: "" } }]]);
+    await Q.send("Page.navigate", { url: "about:blank" }); const was = J(await P.ev(`Object.entries({ ...localStorage, ...sessionStorage })`)); await load(P); await owner(P, "ada");
+    const is = J(await P.ev(`Object.entries({ ...localStorage, ...sessionStorage })`));
+    ok(["left post", "left words"].every((x) => was.includes(x) && !is.includes(x)), "V22: …one that was closed before it heard: they go as the next page begins", is);
+    ok(["note for mine", "his post", "words for mine", "his words", "typed since"].every((x) => is.includes(x)), "V22: …what is another account's, or for a computer of this browser alone, stays", is);
+  });
+  await row("V23", async (P) => {
+    // (the chats are taken out of this browser in another tab, whose word comes here by the channel while the storage is still seen as it was;
+    //  then the storage's own words, one by one, and as the page does, a computer that is gone from the list is forgotten. In one record are
+    //  words that say whose they are and some of an older page that don't)
+    await owner(P, "ada"); const Q = await B.tab(); await load(Q); await owner(Q, "ada");
+    const { identifier } = await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const S = Storage.prototype, { getItem: get, setItem: set, removeItem: del } = S, add = window.addEventListener, hear = [], news = []; let old = null;
+      S.getItem = function (k) { return old && this === localStorage && old.has(k) ? old.get(k) : get.call(this, k); };
+      S.setItem = function (k, v) { if (this === localStorage) old?.delete(k); return set.call(this, k, v); };
+      S.removeItem = function (k) { if (this === localStorage) old?.delete(k); return del.call(this, k); };
+      window.addEventListener = function (t, f, o) { if (t !== "storage") return add.call(this, t, f, o); hear.push(f); };
+      add.call(window, "storage", (e) => { if (old && e.storageArea === localStorage) news.push(e); else for (const f of [...hear]) f.call(window, e); });
+      add.call(window, "sb-hosts-forgotten", () => { window.told = (window.told ?? 0) + 1; });
+      window.holdStorage = () => { old = new Map(Object.keys(localStorage).map((k) => [k, get.call(localStorage, k)])); return old.size; };
+      window.news = () => news.map((e) => e.key);
+      window.showStorage = () => { for (const e of news.splice(0)) { old.delete(e.key); for (const f of [...hear]) f.call(window, e); if (e.key === "sb-hosts-v1") forgetKept("h1"); } old = null; return true; }; })()` });
+    await load(Q); await owner(Q, "ada");
+    await put(P, [HOSTS, ["localStorage", "sb-host-chat-lists-v1", { h1: [{ id: CHAT }, { id: OTHER }] }], ["localStorage", "sagebrush-agents-drafts-v1", { [CHAT]: "my words", ["of:" + CHAT]: of("ada", "my words"), [OTHER]: "older words" }], ["localStorage", "sb-host-answers-v1", { [`${CHAT}/q1`]: { text: "my answer", picks: [], asked: "", at: 1, of: "ada" }, [`${OTHER}/q1`]: { text: "older answer", picks: [], asked: "", at: 1 } }]]);
+    await seen(Q, `/older answer/.test(localStorage.getItem("sb-host-answers-v1"))`); await Q.ev(`holdStorage()`); await P.ev(`forgetHosts().then(() => true)`);
+    const words = /my words|older words|my answer|older answer/, first = await seen(Q, `window.told > 0 && news().includes("sb-hosts-forget")`), before = J(await P.ev(`Object.entries({ ...localStorage })`)); await Q.ev(`showStorage()`);
+    await sleep(300); const after = [await P.ev(`Object.entries({ ...localStorage })`), await Q.ev(`Object.entries({ ...localStorage, ...sessionStorage })`)].map(J);
+    ok(first && !words.test(before) && after.every((x) => !words.test(x)), "V23: the chats are removed in another tab, and this one sees the storage late: nothing typed for them comes back, whoever's it says it is", { first, before, after });
+    await Q.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); await Q.send("Page.navigate", { url: "about:blank" });
+  });
   await row("V8", async (P) => {
     // (two tabs each read the removal, the second once the account's list of computers is gone here)
     await owner(P, "ada"); const Q = await B.tab(); await load(Q); await owner(Q, "ada"); await put(P, LISTED); await put(Q, SESSION);
