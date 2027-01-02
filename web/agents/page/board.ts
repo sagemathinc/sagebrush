@@ -55,7 +55,7 @@ async function load(): Promise<View | null> {
 function address(push: boolean) {
   if (over) return; // (as home.ts's: a document that is over no longer moves the address)
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "task", "new", "board", "bookmarks"]) q.delete(k);
+  for (const k of ["home", "chat", "file", "task", "new", "board", "bookmarks", "agents"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
   if (push) history.pushState(stateOfNew(), "", url); else history.replaceState(history.state, "", url);

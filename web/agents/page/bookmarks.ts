@@ -94,7 +94,7 @@ async function load(): Promise<View | null> {
 function address(push: boolean) {
   if (over) return;
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "msg", "file", "task", "new", "board", "bookmarks"]) q.delete(k);
+  for (const k of ["home", "chat", "msg", "file", "task", "new", "board", "bookmarks", "agents"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?bookmarks${at ? `=${at}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
   if (push) history.pushState(stateOfNew(), "", url); else history.replaceState(history.state, "", url);
