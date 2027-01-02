@@ -602,16 +602,24 @@ try {
     writeFileSync(at, "Revised report 42\n");
     ok("HC-file-again", first && await seen(`/Revised report 42/.test(${pane})`, 6000), "a file the agent wrote, open beside its chat, written again with other text: the pane shows the new text, without a reload", { first, pane: await ev(pane) });
     await until(turns(2), 20000);
-    // (on a phone: what the chat runs on is longer than its row; the button's arrow is by itself, as with a short name)
+    // (on a phone: what the chat runs on is longer than its row; it's cut before the button's arrow. By the places and styles of
+    //  the two, all read in one go: a header drawn anew meanwhile, or its look under the pointer, doesn't count)
     await ev(`(document.querySelector("#artifacts #close").click(), true)`);
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await until(`document.querySelector("#who")?.getClientRects().length && innerWidth === 390`, 5000);
-    await ev(`(window.__who = [...document.querySelector("#who").childNodes], document.querySelector("#who").firstChild.after("A name longer than any phone's row is, however narrow its letters "), document.activeElement?.blur(), true)`);
-    const arrow = async () => { const [x, y, h] = await ev(`(() => { const r = document.querySelector("#who").getBoundingClientRect(); return [r.right - 17, r.top, r.height]; })()`); return (await send("Page.captureScreenshot", { format: "png", clip: { x, y, width: 16, height: h, scale: 1 } })).data; };
-    const longName = await arrow();
-    await ev(`(() => { const w = document.querySelector("#who"); for (const n of [...w.childNodes]) if (!n.classList?.contains("conn")) n.remove(); return true; })()`);
-    ok("HC-phone-arrow", longName === (await arrow()), "on a phone, a long name in the header ends before the arrow, not under it");
-    await ev(`(document.querySelector("#who").replaceChildren(...window.__who), true)`);
+    const arrow = await ev(`(() => {
+      const w = document.querySelector("#who"), css = getComputedStyle, px = parseFloat, right = (e) => e.getBoundingClientRect().right, a = css(w, "::after");
+      const at = document.createTreeWalker(w, NodeFilter.SHOW_TEXT); let t; while ((t = at.nextNode()) && !t.data.trim());
+      const was = t.data; t.data = "A name longer than any phone's row is, however narrow its letters ";
+      // (the arrow is a square turned by 45 degrees; the name is cut by the nearest box around it that cuts)
+      const size = px(a.width) + (a.boxSizing === "border-box" ? 0 : px(a.borderRightWidth)), from = right(w) - px(css(w).borderRightWidth) - px(a.right) - size / 2 - size * Math.SQRT1_2;
+      let e = t.parentElement; while (e !== w && css(e).overflowX === "visible") e = e.parentElement;
+      const c = css(e), to = e === w ? right(w) - px(c.borderRightWidth) - px(c.paddingRight) : Math.max(...[...w.children].map(right));
+      const got = { from, to, shown: a.content !== "none" && a.display !== "none", cut: e.scrollWidth > e.clientWidth && c.overflowX !== "visible" && c.textOverflow === "ellipsis" && c.whiteSpace === "nowrap" };
+      t.data = was;
+      return got;
+    })()`);
+    ok("HC-phone-arrow", arrow.shown && arrow.cut && arrow.to <= arrow.from, "on a phone, a long name in the header ends before the arrow, not under it", arrow);
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     // (a word longer than the bubble)
     await say("long".repeat(80));
