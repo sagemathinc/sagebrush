@@ -297,6 +297,9 @@ export type PiRunOpts = Omit<RunOpts, "steer"> & {
   /** (with no step cap) the same tool call, identical arguments, REPEAT_PAUSE times in a row: asked before it runs
    *  again (true: go on, counted afresh; false: the call isn't run and the run ends, "aborted") */
   onRepeat?: (tool: string, times: number) => Promise<boolean>;
+  /** (the same) two, three or four calls going round, each with the same result every time, CIRCLE_STOP times over: asked
+   *  before they go round again, as onRepeat is */
+  onCircle?: (tools: string[], times: number) => Promise<boolean>;
   /** where the model is: waiting for its first token, streaming, or a tool running (the Working line's live figures) */
   onPhase?: (phase: "waiting" | "streaming" | "tool") => void;
   /** characters the model streamed (text, thinking or a tool call's arguments), as they come */
@@ -311,6 +314,25 @@ export type PiRunOpts = Omit<RunOpts, "steer"> & {
 export type Added = { text: string; pictures?: Pic[] };
 /** How many identical calls in a row pause a run with no step cap (William, Dec 20: one cheap guard, never a silent end). */
 export const REPEAT_PAUSE = 5;
+/** …and how many times over the same two, three or four calls, each with the same result every time (more than of one call:
+ *  the model may be waiting for something). */
+export const CIRCLE_STOP = 10;
+/** The last calls of a run, each with its result. `next`: the calls it goes round, if call `k` is the next of them. */
+function circling() {
+  let lately: { k: string; tool: string; r: string[] }[] = [];
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  return {
+    add(k: string, tool: string, r: string[]) { lately.push({ k, tool, r }); if (lately.length > 4 * CIRCLE_STOP) lately.shift(); },
+    next(k: string): string[] | null {
+      for (let p = 2; p <= 4; p++) {
+        const l = lately.slice(-p * CIRCLE_STOP);
+        if (l.length === p * CIRCLE_STOP && l[0].k === k && l.every((x, i) => x.k === l[i % p].k && same(x.r, l[i % p].r))) return l.slice(0, p).map((x) => x.tool);
+      }
+      return null;
+    },
+    clear() { lately = []; },
+  };
+}
 /** A run's Pi transcript (the system message aside): what the next turn of the same chat is given as `session`. */
 export type PiRunResult = RunResult & { session: AgentMessage[];
   /** its last reply ended at the longest it may be: with words so far, or with thinking alone */
@@ -334,6 +356,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   const callKey = (tool: string, args: unknown) => tool + " " + JSON.stringify(args ?? {}).replace(/\s+/g, " ");
   // (the calls in a row that are the same call, for onRepeat; the person's "Stop" there ends the run)
   let lastKey = "", streak = 0, repeatStopped = false;
+  const rounds = circling();
+  const notRun = () => { repeatStopped = true; agent.abort(); return { content: [{ type: "text" as const, text: "Not run: the person stopped the run." }], details: { images: [] as string[] }, isError: true }; };
   const agentTools: AgentTool<any>[] = o.specs.filter((t) => t.name !== "final").map((t) => ({
     name: t.name, label: t.name, description: t.doc, parameters: paramsOf(t), executionMode: "sequential",
     async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
@@ -342,10 +366,17 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (k === lastKey) streak++; else { lastKey = k; streak = 1; }
       if (o.onRepeat && streak >= REPEAT_PAUSE) {
         const go = await o.onRepeat(t.name, streak).catch(() => false);
-        if (!go || o.signal.aborted) { repeatStopped = true; agent.abort(); return { content: [{ type: "text", text: "Not run: the person stopped the run." }], details: { images: [] }, isError: true }; }
-        streak = 0;
+        if (!go || o.signal.aborted) return notRun();
+        streak = 0; rounds.clear();
+      }
+      const round = o.onCircle ? rounds.next(k) : null;
+      if (round) {
+        const go = await o.onCircle!(round, CIRCLE_STOP).catch(() => false);
+        if (!go || o.signal.aborted) return notRun();
+        rounds.clear();
       }
       const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e): ToolOut => ({ text: errText(e), isError: true }));
+      if (o.onCircle) rounds.add(k, t.name, [r.text, ...(r.images ?? [])]);
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
       const seen = r.images?.length && spec.model.input.includes("image") ? toolPictures(r.images, typeof params?.path === "string" ? params.path : undefined, r.kept) : [];
       return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }, ...seen], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
