@@ -518,6 +518,158 @@
    "decision": "internal",
    "why": "the output streams only (host:sys.*)"
   },
+  "builtin:%x%": {
+   "decision": "internal",
+   "why": "computes on R values; kronecker(FUN =) invokes only Rill callables in the session"
+  },
+  "builtin:La.svd": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.qr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:backsolve": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:col": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:colMeans": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:colSums": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:determinant": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:diag<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:eigen": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:forwardsolve": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.qr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:kappa": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:kronecker": {
+   "decision": "internal",
+   "why": "computes on R values; kronecker(FUN =) invokes only Rill callables in the session"
+  },
+  "builtin:lower.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:norm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.Q": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.R": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.X": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.coef": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.fitted": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.qty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.qy": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.resid": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qr.solve": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rcond": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:row": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rowMeans": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rowSums": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:slice.index": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:solve.qr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:svd": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:upper.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:weighted.mean": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "import:functools": {
+   "decision": "internal",
+   "why": "wraps and partial helpers inside the part, no host effect"
+  },
+  "import:operator": {
+   "decision": "internal",
+   "why": "itemgetter and mul: plain functions on numbers, no host effect"
+  },
   "import:time": {
    "decision": "internal",
    "why": "how old the last reading of the host's free memory is (mem.py); no program sees the clock through it"
@@ -970,10 +1122,6 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
-  "preflight:det": {
-   "decision": "internal",
-   "why": "det()'s duplicate logarithm = (R's error), checked before any argument is evaluated: no host effect"
-  },
   "preflight:attr": {
    "decision": "internal",
    "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
@@ -1252,7 +1400,7 @@
   },
   "import:random": {
    "decision": "gated",
-   "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown"
+   "why": "Sagebrush's random module (lib/random.py). For the session's stream only: 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown. And lib/_rill/parts/decomp/core.py: random.Random(n), a generator of its own with a fixed seed, for a shift when the iteration of general eigen() stops moving; it reads no entropy and doesn't touch the session's stream"
   },
   "builtin:sample": {
    "decision": "internal",
@@ -1389,6 +1537,586 @@
   "import:bisect": {
    "decision": "internal",
    "why": "finds places in a sorted list (spread.py): computes on values only, no host effect"
+  },
+  "import:unicodedata": {
+   "decision": "internal",
+   "why": "the class of a character, for the column names of a data frame that an operator returns (parts/rounding/edges.py): computes on values only, no host effect"
+  },
+  "builtin:xor": {
+   "decision": "internal",
+   "why": "exclusive or of truth values: computes on R values only"
+  },
+  "builtin:sign": {
+   "decision": "internal",
+   "why": "the sign of each number: computes on R values only"
+  },
+  "builtin:as.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cut.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:quarters": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:round.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:seq.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:trunc.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:units<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:!.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:!.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:!=.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:!=.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:%%.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:%%.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:%/%.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:%/%.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:&.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:&.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:*.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:*.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:+.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:+.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:-.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:-.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:/.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:/.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:<.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:<.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:<=.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:<=.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:==.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:==.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:>.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:>.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:>=.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:>=.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:[.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:[.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:[<-.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:[<-.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:[[.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:[[.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:[[<-.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:[[<-.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:^.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:^.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:abs.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:abs.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:acos.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:acos.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:all.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:all.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:any.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:any.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:as.character.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:as.double.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:as.list.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:as.list.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:as.numeric.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:asin.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:asin.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:atan.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:atan.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:c.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:c.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:ceiling.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:ceiling.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cos.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cos.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cosh.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cosh.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cummax.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cummax.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cummin.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cummin.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cumprod.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cumprod.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cumsum.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cumsum.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:cut.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:diff.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:diff.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:exp.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:exp.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:expm1.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:expm1.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:floor.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:floor.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:format.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:format.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:gamma.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:gamma.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:is.numeric.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:is.numeric.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:lgamma.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:lgamma.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:log.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:log.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:log10.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:log10.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:log1p.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:log1p.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:log2.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:log2.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:max.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:max.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:mean.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:mean.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:min.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:min.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:print.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:print.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:prod.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:prod.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:range.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:range.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:round.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:round.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:seq.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sign.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sign.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:signif.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:signif.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sin.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sin.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sinh.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sinh.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sort.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sort.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sqrt.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sqrt.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sum.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:sum.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:summary.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:summary.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:tan.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:tan.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:tanh.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:tanh.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:trunc.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:trunc.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:|.Date": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "method:|.difftime": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }

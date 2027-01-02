@@ -14,7 +14,7 @@ import math
 
 from . import collate, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, plain, sym
+from .values import MISSING, NULL, Lang, RVector, has_class, plain, sym, taken
 
 
 def is_factor(v):
@@ -63,11 +63,20 @@ def _flag(v, what):
     raise NotSupported("%s other than TRUE or FALSE" % what)
 
 
+def _is_date(v):
+    """A Date with at most names: factor() has its texts as levels, in the order of the days."""
+    return has_class(v, "Date") and taken(v) is not v and not set(taken(v).attrs or ()) - {"names"}
+
+
 def _strings(v, what):
     """An atomic vector's elements as R's as.character makes them (None: NA)."""
     from .base import coerce_elt
     if is_factor(v):
         return labels_of(v)
+    if _is_date(v):
+        from .dates import text_of
+        return text_of(v)
+    v = taken(v)
     if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and set(v.attrs) != {"names"}):
         raise NotSupported("%s of this kind of value" % what)
     return [coerce_elt(e, v.type, "character") for e in v.data]
@@ -77,6 +86,12 @@ def _sorted_unique(x, skey=collate.key):
     """x's distinct non-NA values in R's order (numbers by value, strings by R's collation, skey their key
     function: collate.Sorting's), as level strings."""
     from .base import coerce_elt
+    if _is_date(x):
+        # (two moments of one day are one level, R 4.5.3)
+        days = sorted({e for e in x.data if e is not None and math.isfinite(e)})
+        if any(e is not None and not math.isfinite(e) for e in x.data):
+            raise NotSupported("factor() of a date that isn't finite")
+        return list(dict.fromkeys(_strings(RVector(x.type, days, {"class": x.attrs["class"]}), "factor()")))
     seen = set()
     vals = []
     nan = False
@@ -109,7 +124,9 @@ def factor(sess, call, args, force_ordered=False):
     if not isinstance(x, RVector) or x.type == "complex":
         raise NotSupported("factor() of this kind of value")
     was_factor = is_factor(x)
-    if x.attrs and not was_factor and set(x.attrs) != {"names"}:
+    if not _is_date(x):
+        x = taken(x)
+    if x.attrs and not was_factor and not _is_date(x) and set(x.attrs) != {"names"}:
         raise NotSupported("factor() of a vector with attributes other than names")
     n = len(x.data)
     names = x.attrs.get("names") if x.attrs else None
@@ -256,6 +273,7 @@ def as_vector(sess, call, args):
         return NULL if to == "any" else RVector(to, [])
     if not isinstance(x, RVector):
         raise NotSupported("as.vector() of this kind of value")
+    x = taken(x)
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):

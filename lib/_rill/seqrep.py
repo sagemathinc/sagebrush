@@ -44,7 +44,7 @@ import math
 from . import mem
 from .eval import NotSupported, RError
 from .factors import is_factor
-from .values import NULL, Lang, RVector, has_class, sym
+from .values import NULL, Lang, RVector, has_class, sym, taken
 
 BY_FUZZ = 1e-10
 INT_MAX = 2147483647
@@ -113,13 +113,38 @@ def _length_out(sess, v, call):
     raise _seq_error("'length.out' must be a non-negative number", call)
 
 
+def _taken_ends(from_, to, by, n, mc):
+    """The ends of seq() as numbers, where one is a date or a time difference and R takes the numbers alone, or the start
+    n times, class and all (R 4.5.3, BASIS.md of the dates part, J12); refused with a step, between two units or kinds
+    with a length, and to or from a date with a length above two (between two dates R rounds the steps to days)."""
+    for v, what in ((from_, "from"), (to, "to")):
+        if v is NULL:
+            _scalar(RVector("integer", []), what, mc)  # (the error of no value)
+        if v is not None and not (isinstance(v, RVector) and v.type in ("logical", "integer", "double")):
+            raise NotSupported("seq() with a date or time difference here")
+    a, b = taken(from_), taken(to)
+    kinds = {tuple(v.attrs["class"].data) + tuple(v.attrs["units"].data if "units" in v.attrs else ())
+             for v, bare in ((from_, a), (to, b)) if v is not bare}
+    if by is None and n is None:
+        return a, b, None
+    if by is None and len(kinds) == 1 and (n < 3 or a is None or b is None):
+        return a, b, None
+    if by is None and len(kinds) == 1 and len(a.data) == len(b.data) == 1 and a.data[0] is not None and a.data[0] == b.data[0]:
+        if a is from_:
+            return a, b, None
+        names = _names(a)
+        with mem.reserve(n, a.type, *([(n, "character")] if names is not None else [])):
+            attrs = {k: v for k, v in from_.attrs.items() if k in ("class", "units")}
+            if names is not None:
+                attrs["names"] = RVector("character", list(names.data) * n)
+            return a, b, RVector(a.type, list(a.data) * n, attrs)
+    if by is None and len(kinds) == 1 and ("Date",) not in kinds:
+        return a, b, None
+    raise NotSupported("seq() with a date or time difference here")
+
+
 def seq(sess, call, args):
     from_, to, by = _arg(args, "from"), _arg(args, "to"), _arg(args, "by")
-    if has_class(from_ if from_ is not None else to, "Date"):
-        from . import dates
-        return dates.seq(sess, call, args)
-    if has_class(to, "Date") or has_class(from_, "difftime") or has_class(to, "difftime"):
-        raise NotSupported("seq() with these classed endpoints")
     lo, along = _arg(args, "length.out"), _arg(args, "along.with")
     for name, _ in args:
         if name not in ("from", "to", "by", "length.out", "along.with"):
@@ -131,6 +156,11 @@ def seq(sess, call, args):
             raise NotSupported("seq(along.with =) of this kind of value")
     elif lo is not None and lo is not NULL:
         n = _length_out(sess, lo, call)
+    if any(taken(v) is not v for v in (from_, to, by)):
+        # (a date or time difference that is the first argument has gone to its class's own seq(), if it has one)
+        from_, to, whole = _taken_ends(from_, to, by, n, _method_call(call, "seq.default"))
+        if whole is not None:
+            return whole
     given = [x is not None for x in (from_, to, by)]
     if all(given) and n is not None:
         raise _seq_error("too many arguments", call)

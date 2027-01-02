@@ -1,5 +1,5 @@
 """Rill's vector operations (design/rill.md A3): which, which.max, which.min, range, cumsum, cumprod, cummax,
-cummin, diff, unique, duplicated, any, all, %in%, match, sort and order, as R 4.5.3 gives them
+cummin, diff, unique, duplicated, %in%, match, sort and order, as R 4.5.3 gives them
 (rill-tests/vec/).
 
 What R does, observed:
@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, PartNA, RList, RVector, has_class
+from .values import NULL, PartNA, RList, RVector, has_class, taken
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -163,12 +163,16 @@ def range_(sess, call, args):
     data = [v for name, v in args if name not in ("na.rm", "finite")]
     values = [v for name, v in args if name not in ("na.rm", "finite", "use.names")]
     if not any(is_factor(v) for _, v in args):
+        if any(name == "recursive" for name, _ in args) and not classed(data[0]):
+            # (range.default gives c() a recursive of its own, R 4.5.3)
+            raise RError("repeated formal argument 'recursive'", None)
         if any(name == "use.names" for name, _ in args) and not values and not (data and classed(data[0])):
             # (use.names alone is no value: R 4.5.3 ranges nothing, with two warnings)
             raise NotSupported("range() with nothing to compare")
-        if any(name == "use.names" for name, _ in args) and values and not (classed(data[0]) or classed(values[0])):
+        if any(name == "use.names" for name, _ in args) and values and not (classed(data[0]) or has_class(values[0], "Date")):
             # (range.default, a plain value first, hands its values to c(), whose use.names is no value: R 4.5.3,
-            # range(1, 5, use.names = FALSE) is 1 5. Where taking it out would put a Date first, which changes the
+            # range(1, 5, use.names = FALSE) is 1 5, and range(use.names = FALSE, d) of time differences is that of
+            # their numbers. Where taking it out would put a Date first, which changes the
             # method, or a Date's method sees it, it stays a value)
             if sum(name == "use.names" for name, _ in args) > 1:
                 raise NotSupported("range() with use.names = given twice")
@@ -547,15 +551,23 @@ def _incomparable_keys(inc, t):
 
 
 def _labels(v):
-    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3)."""
+    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3), a Date and a time
+    difference are their texts (as.Date(0) %in% "1970-01-01" is TRUE, as.Date(0) %in% 0 is FALSE, R 4.5.3)."""
     from .factors import is_factor, labels_of
+    if has_class(v, "Date"):
+        from .dates import as_character
+        return as_character(v)
+    if has_class(v, "difftime"):
+        from .base import coerce
+        return RVector("character", coerce(v, "character"))
     return RVector("character", labels_of(v)) if is_factor(v) else v
 
 
 def _label_extra(*vs):
-    """The reservation for factor operands' labels (each a character vector as long as the factor)."""
+    """The reservation for the labels of factors and the texts of dates and time differences (each a character vector
+    as long as the operand)."""
     from .factors import is_factor
-    return [(len(v.data), "character") for v in vs if is_factor(v)]
+    return [(len(v.data), "character") for v in vs if is_factor(v) or has_class(v, "Date") or has_class(v, "difftime")]
 
 
 def match(sess, call, args):
@@ -655,50 +667,6 @@ def unique(sess, call, args):
             from .dates import restore
             return restore(out, x)
         return out
-
-
-# ---------------------------------------------------------------- any and all
-
-def _any_all(sess, call, args, which_):
-    from .summary import factor_summary
-    factor_summary(sess, call, args, which_)
-    with mem.reserve(1, "logical"):
-        return _any_all_(sess, call, args, which_)
-
-
-def _any_all_(sess, call, args, which_):
-    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
-    found_na = False
-    for name, v in args:
-        if name == "na.rm" or v is NULL:
-            continue
-        if not isinstance(v, RVector) or v.type == "complex":
-            raise NotSupported("%s() of this kind of value" % which_)
-        if v.type in ("double", "character"):
-            sess.warn("coercing argument of type '%s' to logical" % v.type, call)
-        for e in v.data:
-            if v.type == "character":
-                b = {"TRUE": True, "true": True, "T": True, "True": True, "FALSE": False, "false": False,
-                     "F": False, "False": False}.get(e)
-            elif _is_na(e):
-                b = None
-            else:
-                b = e != 0
-            if b is None:
-                found_na = True
-            elif b is (which_ == "any"):
-                return RVector("logical", [b])
-    if found_na and not na_rm:
-        return RVector("logical", [None])
-    return RVector("logical", [which_ == "all"])
-
-
-def any_(sess, call, args):
-    return _any_all(sess, call, args, "any")
-
-
-def all_(sess, call, args):
-    return _any_all(sess, call, args, "all")
 
 
 # ---------------------------------------------------------------- sort and order
@@ -1010,6 +978,7 @@ def rank(sess, call, args):
         return RVector(rtype, [])
     if not isinstance(x, RVector):
         raise NotSupported("rank() of this kind of value")
+    x = taken(x)
     extra = set(x.attrs or ()) - {"names", "dim", "dimnames"}
     if extra and not is_factor(x):
         raise NotSupported("rank() of a value with a class")

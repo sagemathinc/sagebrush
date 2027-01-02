@@ -44,8 +44,17 @@ def _named_list(pairs, cls=None):
 
 
 def _get(lst, name):
+    if "names" not in lst.attrs:
+        raise NotSupported("a fitted model whose elements have no names")
     names = lst.attrs["names"].data
     return lst.data[names.index(name)] if name in names else NULL
+
+
+def _need(lst, names, what):
+    """A refusal when an element was renamed or taken away: names(fit)[1] <- "z"; summary(fit)."""
+    for name in names.split():
+        if _get(lst, name) is NULL:
+            raise NotSupported("%s without its %s" % (what, name))
 
 
 # ---------------------------------------------------------------- the model frame (numeric main effects)
@@ -248,6 +257,8 @@ def print_lm(sess, v, digits=None):
     print.gap = 2."""
     write = sess.write_out
     coefs = _get(v, "coefficients")
+    if coefs is NULL:
+        raise NotSupported("printing a fitted model without its coefficients")
     d = max(3, sess.options["digits"] - 3) if digits is None else digits
     with mem.reserve(0, "character", (2 * len(coefs.data), "character")):
         write("\nCall:\n" + fmt.deparse(_get(v, "call")) + "\n\n")
@@ -294,6 +305,7 @@ def _div(a, b):
 def summary_lm(sess, obj, call=None):
     """summary.lm: the residuals, the coefficient table, sigma, R-squared and the F statistic, as a list of class
     "summary.lm"."""
+    _need(obj, "qr rank df.residual coefficients residuals fitted.values terms", "summary() of a fitted model")
     qrl = _get(obj, "qr")
     n, p = (_get(qrl, "qr").attrs["dim"].data)
     rank = _get(obj, "rank").data[0]
@@ -383,6 +395,7 @@ def print_summary_lm(sess, v, digits=None):
     """print.summary.lm, digits = max(3, digits - 3) by default, with the stars as options(show.signif.stars)."""
     from . import coefmat
     from .stats import quantile_values_bytes, quartiles, signif_digits, zapsmall
+    _need(v, "residuals coefficients aliased sigma df r.squared adj.r.squared", "printing the summary of a fitted model")
     write = sess.write_out
     d = max(3, sess.options["digits"] - 3) if digits is None else digits
     scipen = sess.options["scipen"]

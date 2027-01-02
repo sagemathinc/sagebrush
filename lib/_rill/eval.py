@@ -37,8 +37,8 @@ OPERATOR_ARITY = {**dict.fromkeys(("+", "-"), (1, 2)), "!": (1,),
 SYNTAX_CALLS = frozenset(("function", "return", "if", "for", "while", "repeat", "break", "next", "switch", "quote",
                           "~", "<-", "=", "<<-", "(", "{", "&&", "||"))
 # R's function kinds where FORMALS describes argument matching without describing the call context.
-PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
-                                    "rep", "round", "signif", "sum", "tcrossprod"}
+PRIMITIVES_WITH_CLOSURE_MATCHING = {"%*%", "all", "any", "crossprod", "is.matrix", "list", "log", "max", "min", "prod",
+                                    "range", "rep", "round", "signif", "sum", "tcrossprod"}
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # the calls through which a break or next in a for loop's sequence still reaches an enclosing loop (R 4.5.3:
 # for (i in 1:3) for (j in sqrt(break)) 0 leaves i at 1, and for (j in c(break)) 0 finds no loop), with unary
@@ -65,7 +65,7 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBU
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int"}
-LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot", "summary"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign"} | HELP_FORMS
@@ -790,11 +790,8 @@ class Session:
                                 continue
                         else:
                             y = self._flag(val, "y", op, e)
-                            if op == "&&":
-                                r = False if (left is False or y is False) else (None if (left is None or y is None) else True)
-                            else:
-                                r = True if (left is True or y is True) else (None if (left is None or y is None) else False)
-                            val = RVector("logical", [r])
+                            from .parts.arithmetic.vector_ops import both_sides
+                            val = RVector("logical", [both_sides(op, left, y)])
                         self.visible = True
                     self.depth -= 1
                 except _ReturnJump as jump:
@@ -850,7 +847,8 @@ class Session:
         if self.scopes and getattr(err, "passed", None) is not konts:
             # (once in each evaluation: a part's generator may raise again an error it caught)
             err.passed = konts
-            err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+            # (a part's call that has its frame already names itself: adapt._Turn)
+            err.pending = tuple(k[1] for k in konts if k[0] == "args" and getattr(k[-1], "under", None) is None) + (getattr(err, "pending", None) or ())
         if not err.contextualized:
             self._call_context(err, konts)
         stop, handler = 0, None
@@ -1615,6 +1613,10 @@ class Session:
             konts.append(("brace", e, 1))
             return "eval", args[0][1], None
         if name in ("&&", "||"):
+            if len(args) != 2:
+                if any(isinstance(x[1], Sym) and x[1].name == "..." for x in args):
+                    raise NotSupported("... as an operand of %s" % name)
+                raise RError("'%s' operator requires 2 arguments" % name)
             konts.append(("andand", e, 1, None))
             return "eval", args[0][1], None
         return self._find_function(e, self.frame, konts, None, False)
@@ -1886,19 +1888,11 @@ class Session:
                 self.warnings[before:] = [(_method_call(e, method) if c is e else c, m) for c, m in self.warnings[before:]]
 
     def _flag(self, v, which, op, call):
-        """&&'s and ||'s operand as True, False or None (NA), with R's errors."""
-        if isinstance(v, RVector) and v.type in ("logical", "integer", "double"):
-            if len(v.data) > 1:
-                raise RError("'length = %d' in coercion to 'logical(1)'" % len(v.data), call)
-            if len(v.data) == 0:
-                raise NotSupported("a zero-length operand of %s" % op)
-            x = v.data[0]
-            if x is None or x != x:
-                return None
-            return bool(x)
-        if which == "x":
-            raise RError("invalid 'x' type in 'x %s y'" % op, call)
-        raise NotSupported("this type as the second operand of %s" % op)
+        """An operand of && or || as True, False or None (NA)."""
+        if type(v) is RVector and v.type == "logical" and len(v.data) == 1:
+            return v.data[0]
+        from .parts.arithmetic.vector_ops import side
+        return side(v, which, op, call)
 
 
 def named_head(e):

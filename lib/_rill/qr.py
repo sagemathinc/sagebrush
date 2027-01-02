@@ -53,31 +53,39 @@ def decompose(cols, n, tol=1e-7):
             k -= 1
         if l >= k:
             break
-        if l == n - 1:
-            # (the last row: no reflection, as DQRDC leaves it)
-            qraux[l] = 0.0
-            l += 1
-            continue
-        col = x[l]
-        nrmxl = _norm(col, l)
-        if nrmxl != 0:
-            if col[l] != 0:
-                nrmxl = math.copysign(nrmxl, col[l])
-            for i in range(l, n):
-                col[i] /= nrmxl
-            col[l] += 1.0
-            for j in range(l + 1, p):
-                cj = x[j]
-                t = 0.0
-                for i in range(l, n):
-                    t -= col[i] * cj[i]
-                t /= col[l]
-                for i in range(l, n):
-                    cj[i] += t * col[i]
-            qraux[l] = col[l]
-            col[l] = -nrmxl
+        if l < n - 1:
+            _reflect(x, l, n, qraux)
         l += 1
+    # (the dependent columns get reflections of their own, not counted in the rank, so that Q R is the whole matrix; a
+    # column from the last row on has none, and qraux holds what stands there: rill-tests/basis/decomp/BASIS.md, rows 3
+    # and 67, from what R 4.5.3 prints for qr())
+    for l in range(k, min(n - 1, p)):
+        _reflect(x, l, n, qraux)
+    for l in range(n - 1, p):
+        qraux[l] = abs(x[l][n - 1])
     return QR(x, qraux, min(k, lup), pivot, n)
+
+
+def _reflect(x, l, n, qraux):
+    """Column l's Householder reflection, applied to the columns after it."""
+    col = x[l]
+    nrmxl = _norm(col, l)
+    if nrmxl != 0:
+        if col[l] != 0:
+            nrmxl = math.copysign(nrmxl, col[l])
+        for i in range(l, n):
+            col[i] /= nrmxl
+        col[l] += 1.0
+        for j in range(l + 1, len(x)):
+            cj = x[j]
+            t = 0.0
+            for i in range(l, n):
+                t -= col[i] * cj[i]
+            t /= col[l]
+            for i in range(l, n):
+                cj[i] += t * col[i]
+        qraux[l] = col[l]
+        col[l] = -nrmxl
 
 
 def qty(q, y):

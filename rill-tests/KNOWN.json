@@ -65,6 +65,11 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
+  "rill-tests/access/test_1.R#power-complex-big-exponents": {
+   "class": "own-arithmetic",
+   "reason": "complex powers rounded once: R's parts of about 1e-11 beside 1 are rounding, the exact ones round to 0",
+   "sha256": "b6b782c2468bb42f8a52cb630a893ffa1f8c68d162cc806d454525be4b5f22cb"
+  },
   "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
    "class": "not-implemented",
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
@@ -90,16 +95,6 @@
    "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
    "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
   },
-  "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
-   "class": "not-implemented",
-   "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
-   "sha256": "1a42f653b512d6a6396868032b295da9bf35e0b5c956b5947718159eafb994b0"
-  },
-  "rill-tests/arith/test_4.R#cx-pow-libm-17-digits": {
-   "class": "libm-rounding",
-   "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
-   "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
-  },
   "rill-tests/closures/test_1.R#apply-zero-extent": {
    "class": "not-implemented",
    "reason": "The zero-extent array callback rules (A3).",
@@ -109,11 +104,6 @@
    "class": "not-implemented",
    "reason": "Simplification of array-valued callback output (A3).",
    "sha256": "5014d2bd211fb19e5c605ca1f489cac54cb23f7440f486a0baf4efa626d9a521"
-  },
-  "rill-tests/closures/test_1.R#fh-043-apply": {
-   "class": "not-implemented",
-   "reason": "The apply calls are exact; rowSums and colMeans are A3 matrix summaries.",
-   "sha256": "c32b22a182e426bcb7666948616788d7761ad3d8de892b149e3375624a8aa44b"
   },
   "rill-tests/closures/test_1.R#trycatch-finally-handler": {
    "class": "not-implemented",
@@ -142,8 +132,8 @@
   },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
-   "reason": "colMeans() and sapply() (A3: apply family)",
-   "sha256": "6116c2852e6817d2488e5756dd6ae555498d3d7d60fc2082c14e66a11e913bb1"
+   "reason": "colMeans() of a data frame needs as.matrix() (A3)",
+   "sha256": "f8f64d67f40f21dadfa741a2a8792c4eecb1842a2c8153a0085f91195bcb366a"
   },
   "rill-tests/df/test_1.R#df-16": {
    "class": "not-implemented",
@@ -351,14 +341,14 @@
    "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
   },
   "rill-tests/vec/test_7.R#mean-trim-null": {
-   "class": "not-implemented",
-   "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
-   "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "7c85940d9b4999f86de6421b0341d9afcf1b935418f977717eb27dd53059098f"
   },
   "rill-tests/vec/test_7.R#mean-trim-list": {
-   "class": "not-implemented",
-   "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
-   "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "2966010e03f957fa6fdeeaacec790cf24de52496b5c979747c88e9454912ff24"
   },
   "rill-tests/vec/test_7.R#range-factor-not-first": {
    "class": "not-implemented",
@@ -439,6 +429,31 @@
    "class": "not-implemented",
    "reason": "range()'s na.rm other than TRUE or FALSE (its if (na.rm) and min()'s readings): refused, as track/r refuses it (B)",
    "sha256": "738685ffd895e6af9e6df6e7ad3cec3ec7a6fbe16f7ecfe086bbbf79d867d42f"
+  },
+  "rill-tests/vec/test_7.R#mean-factor": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "5494a0dc24ca6176c500754d1a8751e5342f93613a6942027da0b8df37e8a18d"
+  },
+  "rill-tests/vec/test_7.R#mean-factor-empty": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "c009408cbb370f8609059cb13022da7b0bcfc077c23ec5fc3a9ced77c760ac1e"
+  },
+  "rill-tests/vec/test_7.R#mean-factor-trim": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "7ed75024c9892469223b562768621932ec02dd6a5b16af125f64a39e4f7150b5"
+  },
+  "rill-tests/vec/test_7.R#mean-factor-trim-na": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "e09e944c28e2da4825b421e590729387410da5f25c4a5436308a22738cb0db6d"
+  },
+  "rill-tests/vec/test_7.R#mean-ordered": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "d12e18bb83aba656b70dfced93a660bf42f17842b6310ee352cdaa44cebd22ad"
   },
   "rill-tests/fac/test_1.R#fac-9": {
    "class": "not-implemented",
@@ -580,20 +595,80 @@
    "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
    "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
   },
-  "rill-tests/mat/test_3.R#det-lu-cancellation-blas": {
-   "class": "lapack-rounding",
-   "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
-   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  "rill-tests/mat/test_2.R#mat2-40": {
+   "class": "own-words",
+   "reason": "an error on both sides; ours names the range of a whole number, not the sign",
+   "sha256": "9694d3fe7f24a741d8c1c3d2d35eab3b279ae7b9e635d97469b7ab78485f05f8"
+  },
+  "rill-tests/mat/test_2.R#mat2-42": {
+   "class": "own-words",
+   "reason": "the same error on both sides; ours gives no warning about the conversion first",
+   "sha256": "cf43a8264d646201bc676e3907ab3f43da55de53c8b7cf365d7f2e2a2f7fdc81"
   },
   "rill-tests/mat/test_3.R#mat3-21": {
-   "class": "not-implemented",
-   "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
-   "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
+   "class": "own-arithmetic",
+   "reason": "solve() with NA in 'a': R prints -1 and 1 in the second row, ours is NA in all four places, since an unknown number makes the whole solution unknown",
+   "sha256": "c0f70bf04f320f2e57c69ea8713e48d4a7780e551bfd377e34ce1607698ece25"
+  },
+  "rill-tests/mat/test_3.R#det-finite-past-lu-overflow": {
+   "class": "own-arithmetic",
+   "reason": "only digits past the seventh differ; the determinant is the product of factors that are each rounded once",
+   "sha256": "726bec945bfd058c10e19a98c6dd3a82d8457d366ba6b46816f0b548fd25961f"
+  },
+  "rill-tests/mat/test_3.R#det-logarithm-twice": {
+   "class": "own-words",
+   "reason": "an error on both sides; only the call shown differs",
+   "sha256": "0d46e48341337edea0196413fe9f4684bc8d3cea19b6118de1786f37ca5a964d"
+  },
+  "rill-tests/mat/test_3.R#det-logarithm-twice-before-x": {
+   "class": "own-words",
+   "reason": "an error on both sides; only the call shown differs",
+   "sha256": "1efa89ad049f2d20b59f7fbb9906b75eae85ed239fa203e03015ec9496c6dfb0"
+  },
+  "rill-tests/mat/test_3.R#det-logarithm-twice-x-undefined": {
+   "class": "own-words",
+   "reason": "an error on both sides; only the call shown differs",
+   "sha256": "9b2141688ffc3825a94d13cb9df3d9cef28a00fcff31b415d7aa1d87a6aa4177"
+  },
+  "rill-tests/mat/test_3.R#mat3-10": {
+   "class": "own-words",
+   "reason": "an error on both sides; only the call shown differs",
+   "sha256": "3a97e0fb2d920d390fcdc4a01fe194930b76502606b4cb6adb749e56d13e5e67"
+  },
+  "rill-tests/mat/test_3.R#mat3-13": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "79e7d99289146056a0e835ff3367464f9306dcd3fa806d9dbc90d60ec86db501"
+  },
+  "rill-tests/mat/test_3.R#mat3-31": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "21007d300356b7ac25ab04fb0ca0de32e8677bdf5e1f4d3d4e7a8e45507bffed"
+  },
+  "rill-tests/mat/test_3.R#mat3-33": {
+   "class": "own-words",
+   "reason": "the same error on both sides; ours gives no warning about the conversion first",
+   "sha256": "afc7bd40229583bd8891cadf492de552238e97a26e64fba51aaa145d94ac58bf"
+  },
+  "rill-tests/mat/test_3.R#mat3-44": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "a7bb5604b829bcbe998619591650f241e3f7a1990d65110dceae241b05f8a883"
   },
   "rill-tests/mat/test_4.R#outer-matrix-refused": {
    "class": "not-implemented",
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
+  },
+  "rill-tests/mat/test_4.R#inf-power-warning": {
+   "class": "own-words",
+   "reason": "the same values; R warns of lost accuracy at (-Inf)^1e20, but every double beyond 2^53 is even, so Inf is right and ours has no warning",
+   "sha256": "3550d54ab3b06ecb184bca1d754c9edaacefd5e6025cc5835b3ad39b2bb5c14d"
+  },
+  "rill-tests/mat/test_4.R#outer-inf-power-warning": {
+   "class": "own-words",
+   "reason": "the same value; R warns of lost accuracy at (-Inf)^1e20, but every double beyond 2^53 is even, so Inf is right and ours has no warning",
+   "sha256": "7732b9f05764fe14dfb6f1f5c96c79f80ea12bf41b7f4be664650cc4fe0c5676"
   },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
@@ -641,64 +716,34 @@
    "sha256": "1718632543ce0437c7e737847aa4aa43e5b0cee995c37163f0d0779858644d76"
   },
   "rill-tests/dates/test_1.R#date-custom-incomplete": {
-   "class": "not-implemented",
-   "reason": "A3 Date parsing of incomplete formats can consult the current date, so it is refused.",
-   "sha256": "3fbe325908f6927d823d614545fa8c2d34a9812fb71b649e1f3a365238c7f190"
-  },
-  "rill-tests/dates/test_1.R#date-parse-unknown-format": {
-   "class": "not-implemented",
-   "reason": "A3 ISO week-year, week and weekday input directives are not fitted.",
-   "sha256": "2f7218b63efbe8abaeaf78f17f06039e02c7049b0bdb7cc3cccba3fc68a0d9cf"
+   "class": "refused",
+   "reason": "a text without a year, or without month and day, needs today's date, which is refused",
+   "sha256": "d93dad6913e08dc65376d0705a04387af5b231ef06d0733db1f1b701ae5cb297"
   },
   "rill-tests/dates/test_1.R#date-range-empty": {
-   "class": "not-implemented",
-   "reason": "A1.4 multiple warnings are not fitted. An empty Date range needs both min and max warnings.",
-   "sha256": "61e7574f2b1867b7f926a99b2c550e199695192e2c92612e408979a807c98347"
-  },
-  "rill-tests/dates/test_1.R#date-strftime-zone": {
-   "class": "not-implemented",
-   "reason": "A3 formatting Date values with named time zones outside UTC and GMT is not fitted.",
-   "sha256": "6d04183c376164edc5c8b6d3fe5ad0b0b366aa3415d0d8df644c8f158d8731bf"
-  },
-  "rill-tests/dates/test_1.R#date-c-use-names-refused": {
-   "class": "not-implemented",
-   "reason": "c.Date takes use.names as one more date; refused until c()'s dispatch passes it as data (B)",
-   "sha256": "42bb34e7e38008e20d65c6de1ceb0aea484c39ba2ce53640a8a66d323adc5d3d"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "4bf61d0e6d6c90bc3b157f8237a7fdd2a8e6af118778ce385a89a505d95f9716"
   },
   "rill-tests/dates/test_1.R#format-asis-date-refused": {
    "class": "not-implemented",
    "reason": "format() of I(d) is R's format.AsIs, which formats element by element with toString (R 4.5.3 gives the full dates and ignores format =); refused until that method is fitted (B)",
    "sha256": "080521ffe50102f16e9a1462642bdc50bb6f1a2c9cdf4667016c66e2b46ab15c"
   },
-  "rill-tests/dates/test_1.R#date-factor-arith-refused": {
-   "class": "not-implemented",
-   "reason": "R finds both -.Date and Ops.factor, warns of incompatible methods and does the internal arithmetic keeping both operands' attributes; refused until that is fitted (B)",
-   "sha256": "4a2cedf0893adb814eea46b47704ea617a005f155b9d73ed62da81103f079947"
-  },
   "rill-tests/dates/test_1.R#pretty-date-refused": {
    "class": "not-implemented",
    "reason": "pretty() of a Date is R's pretty.Date, calendar breaks returned as Dates; refused until fitted rather than answered in days (B)",
    "sha256": "0ed81343f3c5eee83de15549f8f81255440264205bf62d135533386e6b19cfcd"
-  },
-  "rill-tests/dates/test_1.R#date-print-max-refused": {
-   "class": "not-implemented",
-   "reason": "printing Dates beyond max.print: R prints the first max.print dates and counts the rest; refused rather than printed in full (B)",
-   "sha256": "2996540c8d6872687409ea797a598f632f83752147d0657c120ee55508e5fda3"
   },
   "rill-tests/dates/test_1.R#plot-date-refused": {
    "class": "not-implemented",
    "reason": "plot() of Dates: R labels the axis with calendar dates; refused rather than drawn with day numbers (B)",
    "sha256": "ded77d4543de5c4862402af31a0de1eb67491e9ae646b5f59e3cefb5272dc37d"
   },
-  "rill-tests/dates/test_1.R#date-named-array-refused": {
-   "class": "not-implemented",
-   "reason": "a Date array with element names: R keeps the names through + and julian() but not through -; refused in arithmetic and julian() until fitted (B)",
-   "sha256": "54c2daaf9f83da49926ba1cce0631bc782c6323cb891da110ca465c81e89f01d"
-  },
   "rill-tests/dates/test_1.R#range-difftime-date-refused": {
-   "class": "not-implemented",
-   "reason": "range() of time differences first with Dates: R 4.5.3's Summary.difftime rejects the mix (its error not fitted); refused rather than ranged as days (B)",
-   "sha256": "a2fdb86c025a257b9c0bed80a10776d4a3cb4879b4ddbeed290258b51bfe969b"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "32b4d1177ad4ff41152a25604ebfa39592f525a97116c238b770d09780b259fb"
   },
   "rill-tests/dates/test_1.R#range-use-names-twice-refused": {
    "class": "not-implemented",
@@ -706,9 +751,9 @@
    "sha256": "01789fcd8fa27a14d981a3aba7b3321a2258db75998cce190151f1003c7db0b7"
   },
   "rill-tests/dates/test_1.R#date-strings-error-window-refused": {
-   "class": "not-implemented",
-   "reason": "text of a Date in the years just past the last one R writes: R 4.5.3 errors (invalid format '%d'); refused rather than written as missing (B)",
-   "sha256": "fdd6429a012d36c56f6daee7793950ab883fdec681421dd738fd0f1ac06d5626"
+   "class": "refused",
+   "reason": "paste() of a date after the year 2147483647 is refused",
+   "sha256": "21b1962c9eb7831a3cc93b6cefb8636bda7f7d139d8217d1d59befc0a92ad146"
   },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
@@ -820,11 +865,6 @@
    "reason": "sort() of a table keeps it a table (A3: table methods; refused until checked)",
    "sha256": "68271ff45ab89e2c77a23b94bf8fec79924e1d5236ee2c990ef3230c6c73940f"
   },
-  "rill-tests/table/test_3.R#tabarith-refused-longer": {
-   "class": "not-implemented",
-   "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
-   "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
-  },
   "rill-tests/table/test_3.R#table-class-without-dim-arith": {
    "class": "not-implemented",
    "reason": "class<- is not implemented; pins R's arithmetic on a class-\"table\" vector without dim (plain arithmetic, class kept) for when it is (B)",
@@ -851,29 +891,224 @@
    "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
   },
   "rill-tests/dates/test_1.R#subassign-date-bad-string-refused": {
-   "class": "not-implemented",
-   "reason": "a string that isn't a date assigned into a Date: R 4.5.3's as.Date error under `[<-.Date`'s calls (not fitted); refused (B)",
-   "sha256": "c8f9c95fd5c8e5b7368cc2b7265a0fd58baa79b193828f8bcf7c1db82c686034"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "48c4dd34df64ac10551cc89daa8e8bfbefc883bb0b052acb0784b7301429b924"
   },
   "rill-tests/dates/test_1.R#subassign-date-unconvertible-refused": {
-   "class": "not-implemented",
-   "reason": "a value as.Date() can't convert (TRUE) assigned into a Date: R 4.5.3's as.Date.default error under `[<-.Date`'s calls (not fitted); refused (B)",
-   "sha256": "37c5249a3dc0e1cbd1b7bd98a900f6d3e8e05930f4e9cf230b9bb5ba3e0291ab"
-  },
-  "rill-tests/dates/test_1.R#subassign-difftime-string-refused": {
-   "class": "not-implemented",
-   "reason": "a string assigned into a time difference: R 4.5.3 makes a character difftime (its printing not fitted); refused, not stored classless (B)",
-   "sha256": "cfbe03ad0dcea04b74923f7648b6f0bd651f69e426f8fcdbd7a7dbd6fd284e5b"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "d2ee5d087050d4a784a6ec126fa274c1ce1f6f4d84818a7303119e9350b72158"
   },
   "rill-tests/dates/test_1.R#subassign2-date-string-refused": {
-   "class": "not-implemented",
-   "reason": "a string into a Date by [[<-: R 4.5.3 has no Date method there and coerces it (NA, with a POSIXlt warning; not fitted); refused (B)",
-   "sha256": "8c8105f2296b9a4cfdf69bc10c78d8d8b833d3f9621284586312d94a92d98631"
+   "class": "refused",
+   "reason": "a text put into a date with [[ ]] is refused",
+   "sha256": "9ab058a768988d39839e0bebc722ece953f1c5a7ba6a175456519e33806f2990"
   },
   "rill-tests/dates/test_1.R#subassign-date-by-name-refused": {
-   "class": "not-implemented",
-   "reason": "`[<-`(d, i, v) with the value unnamed: R 4.5.3's `[<-.Date` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
-   "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "95f90a7cab14b5ed273373edba33ff2e58ec715ef2fdbd6dffe4d98f33dead56"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-digits-once": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "82c4eb2725952ecc97c6b4899caec22cd566a46671f7b0e12d186eefd969cb4e"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-digits-partial-twice": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "62fa99c5b61d32b2c46829c9b7b6d935cb031f5c807cb0f003b2dcaecc98cfb4"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-digits-twice": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "62fa99c5b61d32b2c46829c9b7b6d935cb031f5c807cb0f003b2dcaecc98cfb4"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-digits-twice-dots": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "dd303b459513c652d7bcb1795adc3dbdf5f383b110f48ff7921aa1d4940ef226"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-format-warns": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "b29f8735eab95524a46e406b25a743872c35adcca67bcc59d420baf7a66bac6a"
+  },
+  "rill-tests/dates/test_1.R#as-character-date-outdec-twice": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "62fa99c5b61d32b2c46829c9b7b6d935cb031f5c807cb0f003b2dcaecc98cfb4"
+  },
+  "rill-tests/dates/test_1.R#date-add-date": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "d73172c702fe910c9808576b9085081f51885733f73a339ed19e41a1241e3b9b"
+  },
+  "rill-tests/dates/test_1.R#date-arith-recycling-warnings": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "f9757b2fe9d9028c4be2939d53d83f8b7065b5bac281809e52bcc3cfef51da28"
+  },
+  "rill-tests/dates/test_1.R#date-compare-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "d58a69a0bb1f2cb4c48c1fb1bd14c9187a5a75cc4f472e45f8aae70bd25d09f7"
+  },
+  "rill-tests/dates/test_1.R#date-compare-dims-error-right": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "d58a69a0bb1f2cb4c48c1fb1bd14c9187a5a75cc4f472e45f8aae70bd25d09f7"
+  },
+  "rill-tests/dates/test_1.R#date-compare-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "aea04fbefab2b7ba02018a84ca765572fa556912337095db834be19090ae5158"
+  },
+  "rill-tests/dates/test_1.R#date-compare-recycling-warning": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "8f49a757cf6bce185c957e68adef166554e4eb345cdaa52dd7bb7fe9b91adc7a"
+  },
+  "rill-tests/dates/test_1.R#date-difference-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "ceb77ac7df225ecd0291ecd394cc20cf58472649cef2a1f7098bd0db58e73b38"
+  },
+  "rill-tests/dates/test_1.R#date-difference-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "aea04fbefab2b7ba02018a84ca765572fa556912337095db834be19090ae5158"
+  },
+  "rill-tests/dates/test_1.R#date-intdiv-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "e68d6f1c811d8ce210455eb0de7a64ec4cb4c1ec328c415721d032fd83189717"
+  },
+  "rill-tests/dates/test_1.R#date-invalid-default": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "48c4dd34df64ac10551cc89daa8e8bfbefc883bb0b052acb0784b7301429b924"
+  },
+  "rill-tests/dates/test_1.R#date-julian-origin-length": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "246306d21c1116cf8d811c06b705ff37865f2b655e69ced301a3aecc2d751ad7"
+  },
+  "rill-tests/dates/test_1.R#date-minus-asis-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "89d2b74a51c8f406fe3dba167e39789e34bc6d77ff5233a55dc1a8b82645f4ea"
+  },
+  "rill-tests/dates/test_1.R#date-minus-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "ceb77ac7df225ecd0291ecd394cc20cf58472649cef2a1f7098bd0db58e73b38"
+  },
+  "rill-tests/dates/test_1.R#date-minus-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "aea04fbefab2b7ba02018a84ca765572fa556912337095db834be19090ae5158"
+  },
+  "rill-tests/dates/test_1.R#date-minus-table-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "ffec94fce192dadf3934998e0cce2b09a5ab6c171f26aaa7aeb142293b7b959b"
+  },
+  "rill-tests/dates/test_1.R#date-origin-invalid": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "48c4dd34df64ac10551cc89daa8e8bfbefc883bb0b052acb0784b7301429b924"
+  },
+  "rill-tests/dates/test_1.R#date-parse-yearday-warning": {
+   "class": "own-words",
+   "reason": "day 366 of a common year: one warning in our own words",
+   "sha256": "02ddeb9e69b368c88ffe2b993c20012a3d72a8023e12a1c33d49055fd6acf4cb"
+  },
+  "rill-tests/dates/test_1.R#date-plus-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "ceb77ac7df225ecd0291ecd394cc20cf58472649cef2a1f7098bd0db58e73b38"
+  },
+  "rill-tests/dates/test_1.R#date-plus-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "aea04fbefab2b7ba02018a84ca765572fa556912337095db834be19090ae5158"
+  },
+  "rill-tests/dates/test_1.R#date-recycled-cell-complex-names": {
+   "class": "refused",
+   "reason": "a date plus or minus a complex number is refused",
+   "sha256": "83221eaa01fbfb8bdc060fe41abca3a202ba4e62f404ea70f955bfbf9d569587"
+  },
+  "rill-tests/dates/test_1.R#date-recycled-cell-no-names": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "579d0ce01e6ebd9a00d8f202ebb59e5add8721fb27f3fecfbeb09e15d895993b"
+  },
+  "rill-tests/dates/test_1.R#date-recycling": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "57e098cdf33874acde1b8bc84c6e1f3d6ffb02107b1cef6f94cd74efb77d307b"
+  },
+  "rill-tests/dates/test_1.R#date-seq-alone": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "4feff4413be3bc25c313237dffe62b2225653d54baf1eb8618866481164e15a5"
+  },
+  "rill-tests/dates/test_1.R#date-seq-invalid-unit": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "2a6c745100256078cabb3fc4bfe3f7f5c7ae6c6312b81dd6e329c0ca016fc916"
+  },
+  "rill-tests/dates/test_1.R#date-seq-sign": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "f04e6dcc08d1c5b1fd383c6780a0bcf1312c558d2655151a6044f76487ab2342"
+  },
+  "rill-tests/dates/test_1.R#date-seq-step-past-integer": {
+   "class": "own-words",
+   "reason": "the same error, without the warning before it",
+   "sha256": "61a53b6d588583221e32bb8b5a635212c49927badedb06dd92fb8f6fb08ed10f"
+  },
+  "rill-tests/dates/test_1.R#date-seq-step-past-integer-weeks": {
+   "class": "own-words",
+   "reason": "the same error, without the warning before it",
+   "sha256": "61a53b6d588583221e32bb8b5a635212c49927badedb06dd92fb8f6fb08ed10f"
+  },
+  "rill-tests/dates/test_1.R#date-seq-weeks-overflow": {
+   "class": "own-words",
+   "reason": "the same error, without the warning before it",
+   "sha256": "61a53b6d588583221e32bb8b5a635212c49927badedb06dd92fb8f6fb08ed10f"
+  },
+  "rill-tests/dates/test_1.R#date-sub-reversed": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "246591e84a44a71e11ef754c1644e4153282c3b677becc0b212d0256a7c735b5"
+  },
+  "rill-tests/dates/test_1.R#date-times-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "aafd3e22824be322faf62f9b57b98ea32c9ad9802136a852378d0d7c9f819ce4"
+  },
+  "rill-tests/dates/test_1.R#date-times-error-left": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "aafd3e22824be322faf62f9b57b98ea32c9ad9802136a852378d0d7c9f819ce4"
+  },
+  "rill-tests/dates/test_1.R#difftime-assign-units-every-pair": {
+   "class": "own-arithmetic",
+   "reason": "a change of units is the exact value rounded once; the digits differ from the 16th on",
+   "sha256": "773a90d6c1afad422976cf16819476fc5a896b131159e6595ea6f25383403ccd"
+  },
+  "rill-tests/dates/test_1.R#difftime-dims-error": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "ceb77ac7df225ecd0291ecd394cc20cf58472649cef2a1f7098bd0db58e73b38"
+  },
+  "rill-tests/dates/test_1.R#difftime-non-conformable": {
+   "class": "own-words",
+   "reason": "an error or a warning in our own words, or under another call (the dates part, rill-tests/basis/dates/)",
+   "sha256": "aea04fbefab2b7ba02018a84ca765572fa556912337095db834be19090ae5158"
   },
   "rill-tests/fac/test_1.R#subassign-factor-by-name-refused": {
    "class": "not-implemented",
@@ -884,6 +1119,16 @@
    "class": "not-implemented",
    "reason": "m[k] <- v with k a matrix of coordinates (a column per dimension): R 4.5.3 writes those cells (not fitted); refused, not written elsewhere (B)",
    "sha256": "b215c53cdf4280bda2e1c7292dfbb147f17c44f23aea843f552dd801d46428f3"
+  },
+  "rill-tests/arr/test_1.R#arr-date-extremes-mixed": {
+   "class": "refused",
+   "reason": "a complex number as na.rm of max(), min() or range() of dates is refused",
+   "sha256": "22b910ccccf7e4c21db4c743840714606b71431884370aa62575b06308e74a89"
+  },
+  "rill-tests/arr/test_1.R#arr-date-extremes-names-and-empty": {
+   "class": "refused",
+   "reason": "complex numbers among the values of max(), min() or range() of dates are refused",
+   "sha256": "a38301873746e38ea2e5537d5cd781ee47c032fb705f9ab5e81ebee78a1f5a67"
   },
   "rill-tests/syntax-shadow/test_1.R#quote-formal-missing": {
    "class": "not-implemented",
@@ -925,6 +1170,11 @@
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "2f3832873b4a21de06dc17417f8608230e8a76a565e82847c09faa2f995ba963"
   },
+  "rill-tests/df/test_11.R#agg-warnings": {
+   "class": "own-words",
+   "reason": "the same values; the warning of mean() is in our own words",
+   "sha256": "2cba79e0c19cf52e0f555231f41bf78102ff858fc79e8a27fb446fe3b6f15ebc"
+  },
   "rill-tests/fac/test_9.R#fac-median-f": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
@@ -949,6 +1199,26 @@
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "e4c0c2147192a03ee3218446c6945b3a6d69b18650b139e5c5e083e5506d233f"
+  },
+  "rill-tests/fac/test_9.R#fac-df-column": {
+   "class": "own-words",
+   "reason": "NA and then an error on both sides; the warning of mean() is in our own words",
+   "sha256": "4610c1089b726f19b1ce6f9ed51208223c289f90f35b83ebec61d2bfdd938b75"
+  },
+  "rill-tests/fac/test_9.R#fac-mean-args": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "fef2098584db1b1b710f6dbfef2ac13b90bfeb0c208bc14a1af5ba1224e3e5be"
+  },
+  "rill-tests/fac/test_9.R#fac-mean-f": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "f7cf6c58a747ba1fdc1d046abdc3696fa2a8324c34d985c1fe824c0cfa98c0ed"
+  },
+  "rill-tests/fac/test_9.R#fac-mean-o": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "8350c2496c5a36a9b7538ac0ffc5e44d133ed4dc294eacfa6de69ed947e3b9c8"
   },
   "rill-tests/stats/test_2.R#iqr-missing-x": {
    "class": "own-words",
@@ -1095,6 +1365,16 @@
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "4c3bab9bed1b513d4f51d5ba08b17a55246304ed05b756b50fff5d5de0b7e893"
   },
+  "rill-tests/stats/test_2.R#fivenum-names-overflow": {
+   "class": "own-arithmetic",
+   "reason": "the sum of two values near 1.7e308 leaves the range of doubles in R, which prints Inf five times; ours are the exact values",
+   "sha256": "458b66444bd5e7e21bc10543ff11252cdbb2ee46cae135dc07851d2476d9ed07"
+  },
+  "rill-tests/stats/test_2.R#fivenum-strings": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words and the call are ours",
+   "sha256": "98330a30c5de8fea224e25900856c0c3df47f83fdcc47c882e602f22e204560b"
+  },
   "rill-tests/stats/test_3.R#cor-bad-method": {
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
@@ -1134,6 +1414,236 @@
    "class": "own-words",
    "reason": "an error on both sides; the words and the call are ours",
    "sha256": "7e7edb574cd8f2b56ed8821927d8fdad3fad7b659e9666187cfdd8183ed7f961"
+  },
+  "rill-tests/arith/test_2.R#intdiv-extended-precision": {
+   "class": "own-arithmetic",
+   "reason": "1e-300 %% -1 is -1, the exact remainder rounded once, where R gives 0; the other values are the same",
+   "sha256": "60005158af22ac14c08bfcd818e29507f677149c74bb1212e26dcf3462401b3a"
+  },
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63": {
+   "class": "own-arithmetic",
+   "reason": "a remainder of zero is +0, so 1/x is Inf where R has -Inf",
+   "sha256": "105cf2a349bf0415a4369bb7371d61dab6066def4b527be47ceb844b516a1a0d"
+  },
+  "rill-tests/arith/test_2.R#mod-divisor-past-2-63-dividend-larger": {
+   "class": "own-arithmetic",
+   "reason": "%% is the exact remainder, rounded once; the recorded lines test R's own rounding of large quotients",
+   "sha256": "d6c6462585c955089ca6a9d584573094c5a74bea5d41d90eabb734489cfe00e9"
+  },
+  "rill-tests/arith/test_2.R#mod-extended-ties-to-even": {
+   "class": "own-arithmetic",
+   "reason": "%% is the exact remainder, rounded once; R's last digits differ, at a large quotient and at quotients of 7,505 and 18,105",
+   "sha256": "afe14e2c9ee6615f8f4daa18d8dcb9450294415645fc99a1e12a4403b7252190"
+  },
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy": {
+   "class": "own-arithmetic",
+   "reason": "%% is the exact remainder: 8.963187e-301 where R gives 0 with the same warning",
+   "sha256": "c45233800f6245fe45336a4e01da52c2a5581b4819fa80d61092035a5b8fd416"
+  },
+  "rill-tests/arith/test_4.R#cx-div-inf": {
+   "class": "own-arithmetic",
+   "reason": "exact division: the real part stays in the doubles' range (-0.06293706), R's leaves it on the way and is NaN",
+   "sha256": "053c9b9e0a0c207959cb3045e3264ef607caa7f8bf58b598c9c24226be051fd4"
+  },
+  "rill-tests/arith/test_4.R#cx-div-overflow": {
+   "class": "own-arithmetic",
+   "reason": "exact division: 8.988466e+307 is in the doubles' range, R leaves it on the way and prints Inf",
+   "sha256": "656cd243b8779cc83d60e5224ce257dee07620079ff2cd40d7f4b9bf3727095c"
+  },
+  "rill-tests/arith/test_4.R#cx-div-smith": {
+   "class": "own-arithmetic",
+   "reason": "exact division, rounded once: only digits past the seventh differ",
+   "sha256": "ef128c8b8c76ec427b8cbb8e87d26dbd91afd64558dcf74492d5d826240111a9"
+  },
+  "rill-tests/arith/test_4.R#cx-na-nan-divide": {
+   "class": "refused",
+   "reason": "/ with a complex number that has one missing part: no source fixes the result",
+   "sha256": "7d49895bb8e5eb90ed25f5cab9692a3d64ba8667446b23db0e360412d6388250"
+  },
+  "rill-tests/arith/test_4.R#cx-na-nan-order": {
+   "class": "refused",
+   "reason": "/ with a complex number that has one missing part: no source fixes the result",
+   "sha256": "17e9f3eb7822500638ec83d575186d4ea14c4ed0bb14ab23b9e14ac25c68cbc2"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-inf": {
+   "class": "own-arithmetic",
+   "reason": "exact power: a zero part stays 0 beside one beyond the doubles' range, where R prints NaN",
+   "sha256": "f444acbd6ed521feee08a126fd1e018ea98f035c2690505c78f4ca85250c6513"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-integer": {
+   "class": "own-arithmetic",
+   "reason": "exact power: a zero part stays 0 beside one beyond the doubles' range, where R prints NaN",
+   "sha256": "88b6e68e902d24d9bc227c41d74852d80a5c2e838c6f619d4df4a79186da7ab9"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-na-general": {
+   "class": "refused",
+   "reason": "^ with a complex number that has one missing part: no source fixes the result",
+   "sha256": "91f392b535df69c6fd2f71efc922f12015b0ed9c918835ec4b49a564e196cdb8"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-precision": {
+   "class": "own-arithmetic",
+   "reason": "exact powers, rounded once: only digits past the seventh differ",
+   "sha256": "d65c2ebff77f6b415dc536eb8dd560c6adf005df7b0a865df71d4d8d9783df19"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-whole-from-one": {
+   "class": "own-arithmetic",
+   "reason": "exact power: the small part is given beside one beyond the doubles' range, where R prints NaN; a zero part keeps the side of z's zero: Im((-1+0i)^2) is -0, in R 0",
+   "sha256": "d3e07571e7de02fda1f7a88cecdffb545c3987522fc4dc3e056cf7f5967f97a3"
+  },
+  "rill-tests/arith/test_5.R#complex-after-warning-mod": {
+   "class": "own-words",
+   "reason": "the same error of %% for complex numbers; R shows before it a warning of the same call, which ours leaves out",
+   "sha256": "47cb5d8fc163478f9b3d4484ec63e39c95f6e1b683ab83cc0aea7d519fb76be0"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-mod-one-recycle": {
+   "class": "own-words",
+   "reason": "the same error of %% for complex numbers; R shows before it a warning of the same call, which ours leaves out",
+   "sha256": "685fdaf7f224c7c0704abc23da9467f3e1f57d900f582dd751f0f4876e331a35"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-mod-warn": {
+   "class": "own-words",
+   "reason": "the same error of %% for complex numbers; R shows before it a warning of the same call, which ours leaves out",
+   "sha256": "685fdaf7f224c7c0704abc23da9467f3e1f57d900f582dd751f0f4876e331a35"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-order-first": {
+   "class": "own-words",
+   "reason": "an error on both sides: a complex comparison with two faults, ours reports the lengths, R the complex values",
+   "sha256": "e680bb12b42270110fc6463f72d562bf69a1db94fdaf23a96f1d231ca953915c"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-order-warn": {
+   "class": "own-words",
+   "reason": "an error on both sides: a complex comparison with two faults, ours reports the lengths, R the complex values",
+   "sha256": "53ae29045ded666a4878c7e373370735f64df6be2b07d25956d125609ad29fc4"
+  },
+  "rill-tests/env/test_2.R#with-warning-generic": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning of mean() is in our own words",
+   "sha256": "7962b15c09579faac76adb13108ac857f386bb0afecc6878ea0d881f0eb57344"
+  },
+  "rill-tests/mat/test_6.R#chol-nonsquare": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "09c5c752d0cb24eb2077ad98709f2f3be90b43014d82cd2c4f67649ba282a299"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-after-dims": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "91d50df9f3b16a263396e4c77f93358bc5f07d491a907ba7202fcae5a1ab0308"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-after-shape": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "0bdbee23c90500fe7728fa98341eb5789daf6273efdec0cdb3a74793b1ef9edd"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-before-entries": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "f2684abe2b0c3549834364296a85c8998a4d0652ae9be31820e5e01d4c76d60d"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-complex-nan": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "23976d0c1964267000b23f7fb3ab89535d6377562335bee94cc4af26bb6819f1"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-integer-range": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "ee5aa9e73aa3ef84a918d7ac70f1878a9adeffbfa255237898c5f1393a0f5b2f"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-minus-one": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "18a13a0cc796761355d858cc4c60eb104212b5cef9745480dd4f99a0ac4ddec5"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-text-na": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "fd39a3a13756219d833539d3ac48dc7bdad9b354acbf96cf7baabc204912faaa"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-two": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "e2b0ca3e18b48482cf8921e90b67d00c853daf3418c47d154123386b9227c93e"
+  },
+  "rill-tests/mat/test_6.R#chol-pivot-two-complex": {
+   "class": "own-words",
+   "reason": "an error on both sides; the words are ours",
+   "sha256": "13e1bf61c8364e12fe2f29277be94f36249259d3bcecf3e3c87933ff1da17719"
+  },
+  "rill-tests/mat/test_6.R#chol2inv-size-integer-range": {
+   "class": "own-words",
+   "reason": "the same error on both sides; ours gives no warning about the conversion first",
+   "sha256": "3a4d159cae672ed9f17e3d6fea5f52d68eb24d2f45ca464765f2574ef2c89b04"
+  },
+  "rill-tests/mat/test_6.R#chol2inv-size-integer-range-complex": {
+   "class": "own-words",
+   "reason": "the same error on both sides; the warning beside it is about the imaginary part",
+   "sha256": "8e1cac4715f721cdba77abb0a8606435f300a4895fab67ec816d9a6456e199b9"
+  },
+  "rill-tests/mat/test_6.R#solve-zero-rows": {
+   "class": "own-words",
+   "reason": "an error on both sides: the program has two faults, and ours reports that the matrix isn't square",
+   "sha256": "750e8ce3ebd7ec2b6ac14a1c073cc186af20e24bd59c6f458d68418101623af6"
+  },
+  "rill-tests/mat/test_8.R#chol2inv-engine-extreme-scale": {
+   "class": "refused",
+   "reason": "chol2inv() where numbers leave the range of doubles and the order of the sums decides: refused",
+   "sha256": "ddfa9bc05bfddf4be7b584f0dd69e2963fb1e69ab1984295bd03497a857a050b"
+  },
+  "rill-tests/math/test_1.R#math-digits-beyond-integer-range": {
+   "class": "own-arithmetic",
+   "reason": "signif() with 17 and more digits leaves x as it is; from 2147483648 digits on R rounds to 1 digit",
+   "sha256": "54b6380cd409e55a64d11c93661e4f034dae68cbf6b04c766ae142c92ec35fb3"
+  },
+  "rill-tests/math/test_1.R#math-infinite-digits": {
+   "class": "own-arithmetic",
+   "reason": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
+   "sha256": "e0b724c7520a5cae00f6aa809fc845fe13f88f1799bd35ff81dd566d408e5172"
+  },
+  "rill-tests/math/test_1.R#math-round-large-digits": {
+   "class": "own-arithmetic",
+   "reason": "round() takes the nearer multiple, at an exact tie the even one: round(5e307, -308) is 1e308, R gives 0; it reaches ordinary numbers too: round(250000, -5) is 2e+05, R gives 3e+05",
+   "sha256": "059d25529177aadcc2fbd7feeda9a25789d6c56f4565532d1143dd0dd1313c75"
+  },
+  "rill-tests/math/test_1.R#math-round-scaling-underflow": {
+   "class": "own-arithmetic",
+   "reason": "round() of a negative x to 0 keeps the sign, so 1/x is -Inf where R has Inf",
+   "sha256": "f74c966895960f36380f0ae19b21e1c718a0a8991ff8b621bae02fe4afa811b0"
+  },
+  "rill-tests/print/test_2.R#number-hex-fraction-large-exponent": {
+   "class": "own-arithmetic",
+   "reason": "hexadecimal numbers are exact below the normal range too: 1.112537e-308 where R reads 0",
+   "sha256": "d53379222a538aaaccd5aa49a622e5cce5998656733b2db67c799e0f937e0c09"
+  },
+  "rill-tests/print/test_2.R#number-hex-range": {
+   "class": "own-arithmetic",
+   "reason": "hexadecimal numbers are exact below the normal range too: 5.562685e-309 where R reads 0",
+   "sha256": "36c6a91ea5ff4c56a4dbb5515f8871d9dc48b21dee722c71b064c91f0d6c6910"
+  },
+  "rill-tests/vec/test_3.R#mean-character": {
+   "class": "own-words",
+   "reason": "NA on both sides; the warning is in our own words",
+   "sha256": "7962b15c09579faac76adb13108ac857f386bb0afecc6878ea0d881f0eb57344"
+  },
+  "rill-tests/vec/test_3.R#mean-complex-correction-joint": {
+   "class": "own-arithmetic",
+   "reason": "the mean of 1e16, 1 and -1e16 in the imaginary part: R's sum has rounded; ours is the exact mean, 1/3",
+   "sha256": "befba8db3a90666fb0b475f8e417ae7411acc64fc5eee2635560abac1e4da590"
+  },
+  "rill-tests/vec/test_3.R#mean-complex-na": {
+   "class": "own-arithmetic",
+   "reason": "only the last mean differs, in digit 16 of both parts; ours is the exact one, 3000000000000000.5",
+   "sha256": "17c728336e90fbc4fec24147455075681ddd91619202c1f14437d814bc6e901a"
+  },
+  "rill-tests/vec/test_3.R#mean-integer-one-pass": {
+   "class": "own-arithmetic",
+   "reason": "the last mean, of 1e20, 1 and -1e20: R's sum has lost the 1 and gives 0; ours is the exact mean, 1/3",
+   "sha256": "2b84d525098b10bb584ccd95d9049e4ad24d417665c80dbbd529930912ee0c12"
+  },
+  "rill-tests/vec/test_3.R#mean-two-pass": {
+   "class": "own-arithmetic",
+   "reason": "the mean of 1e20, 1 and -1e20: R's sum has lost the 1 and gives 0; ours is the exact mean, 1/3; another differs in digit 16",
+   "sha256": "a112a8cf45c78a053e35d75f9ef20d682cdfe85a8c566c29819005df0270b5b6"
   }
  },
  "format": 1

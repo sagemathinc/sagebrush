@@ -1,12 +1,11 @@
-"""Descriptive statistics (design/rill.md A3): fivenum and summary of numeric vectors, as R 4.5.3 gives
-them (rill-tests/stats/test_2.R); imported at the first call (rill-more).  median, quantile, IQR, mad, var, sd, cov
-and cor are in median.py, quantiles.py, mad.py and spread.py, joined by statjoin.py; ENTRIES holds them too.
+"""Descriptive statistics (design/rill.md A3): summary() of data frames, factors and lm fits, and
+printing it, as R 4.5.3 gives them (rill-tests/stats/test_2.R); imported at the first call (rill-more).  summary() of
+numbers and logical values, mean, weighted.mean and fivenum are in parts/means; median, quantile, IQR, mad, var, sd,
+cov and cor in median.py, quantiles.py, mad.py and spread.py, joined by statjoin.py; ENTRIES holds them too.
 
 What R gives, observed:
 
-- fivenum: Tukey's hinges, 0.5 (x[floor(d)] + x[ceiling(d)]) for d = 1, floor((n + 3) / 2) / 2, (n + 1) / 2 and
-  their mirrors, in the sorted x with its names.
-- summary: a numeric vector's quartiles, mean and NA count (class summaryDefault), printed with digits =
+- summary: a numeric vector's (class summaryDefault) is printed with digits =
   max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest, an NA count
   among them (zapsmall), then a named numeric vector whose NA and NaN print blank, or with an NA count, each
   value formatted and the count apart; a logical vector's counts; anything else's length, class and mode.
@@ -20,7 +19,7 @@ import fractions
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, force_arg
 from .statjoin import JOINED, quantile_values_bytes
 from .summary import _ld_mean
 from .values import MISSING, NULL, Lang, RList, RVector, sym
@@ -62,21 +61,6 @@ def _number(v, what):
 def _numeric_elements(x):
     """A logical, integer or double vector's elements as floats (None for NA)."""
     return [None if e is None else float(e) for e in x.data]
-
-
-def _numeric(x, what):
-    """_numeric_elements of a plain (or named) logical, integer or double vector; anything else is refused."""
-    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double") or _is_factor(x):
-        raise NotSupported("%s of this kind of value" % what)
-    if x.attrs and set(x.attrs) - {"names"}:
-        raise NotSupported("%s of a value with attributes" % what)
-    return _numeric_elements(x)
-
-
-def _inner(text):
-    """A call of R's own code (its errors and warnings name it), parsed from its text."""
-    from .parse import parse
-    return parse(text)[0]
 
 
 def round_digits(x, d):
@@ -123,42 +107,6 @@ def zapsmall(vals, digits):
     return [v if v is None or v != v or v in (math.inf, -math.inf) else round_digits(v, d) for v in vals]
 
 
-# ---------------------------------------------------------------- fivenum
-
-def fivenum(sess, call, args):
-    x = _arg(args, "x")
-    na_rm = _arg(args, "na.rm")
-    na_rm = True if na_rm is MISSING else _flag(na_rm, "fivenum(na.rm =)")
-    if isinstance(x, RVector) and x.type == "character" and not _is_factor(x):
-        err = RError("non-numeric argument to binary operator", _inner("x[floor(d)] + x[ceiling(d)]"))
-        err.frames = ("fivenum",)
-        raise err
-    if x is NULL:
-        x = RVector("double", [])
-    vals = _numeric(x, "fivenum()")
-    names = x.attrs.get("names") if x.attrs else None
-    with mem.reserve(5, "double", (len(vals), "double"), *([(5, "character")] if names is not None else [])):
-        keep = [i for i, e in enumerate(vals) if not _missing(e)]
-        if len(keep) < len(vals) and not na_rm:
-            return RVector("double", [None] * 5)
-        order = sorted(keep, key=lambda i: vals[i])
-        n = len(order)
-        if n == 0:
-            return RVector("double", [None] * 5)
-        n4 = math.floor((n + 3) / 2) / 2
-        d = (1.0, n4, (n + 1) / 2, n + 1 - n4, float(n))
-        out = []
-        for di in d:
-            a, b = order[math.floor(di) - 1], order[math.ceil(di) - 1]
-            if x.type == "integer" and abs(vals[a] + vals[b]) > 2147483647:
-                raise NotSupported("fivenum() of integers whose hinge sum overflows")
-            out.append(0.5 * (vals[a] + vals[b]))
-        attrs = None
-        if names is not None:
-            attrs = {"names": RVector("character", [names.data[order[math.floor(di) - 1]] for di in d])}
-        return RVector("double", out, attrs)
-
-
 # ---------------------------------------------------------------- summary
 
 def quartiles(values, type):
@@ -180,6 +128,9 @@ def summary(sess, call, args):
         # then the unnamed arguments in order; the others go on in the dots)
         args = _match_method(args, ["maxsum", "digits"] if _is_data_frame(obj) else ["maxsum"],
                              "summary.data.frame" if _is_data_frame(obj) else "summary.factor", call)
+    if not (isinstance(obj, RVector) and obj.type in ("logical", "integer", "double") and not _is_factor(obj)):
+        # (summary() of numbers reads the arguments after x itself)
+        args = [(n, force_arg(sess, v)) for n, v in args]
     digits = _arg(args, "digits")
     qtype = _arg(args, "quantile.type")
     maxsum = _arg(args, "maxsum")
@@ -201,31 +152,8 @@ def summary(sess, call, args):
     if obj.type in ("character", "complex"):
         return RVector("character", [str(len(obj.data)), obj.type, obj.type],
                        {"names": RVector("character", ["Length", "Class", "Mode"]), "class": _summary_class()})
-    if obj.type == "logical":
-        counts = [("FALSE", sum(1 for e in obj.data if e is False)), ("TRUE", sum(1 for e in obj.data if e is True)),
-                  ("NA's", sum(1 for e in obj.data if e is None))]
-        shown = [(k, c) for k, c in counts if c]
-        return RVector("character", ["logical"] + [str(c) for _, c in shown],
-                       {"names": RVector("character", ["Mode"] + [k for k, _ in shown]), "class": _summary_class()})
-    from .quantiles import quantile_type
-    t = 7 if qtype is MISSING else quantile_type(qtype, call)
-    vals = _numeric_elements(obj)
-    with mem.reserve(7, "double", (len(vals), "double"), (7, "character"),
-                     extra_bytes=quantile_values_bytes(len(vals), 5)):
-        keep = [e for e in vals if not _missing(e)]
-        nas = len(vals) - len(keep)
-        q = quartiles(keep, t)
-        mean = _ld_mean(lambda: iter(keep), len(keep), obj.type == "double")
-        out = [q[0], q[1], q[2], mean, q[3], q[4]]
-        if digits is not MISSING:
-            d = _number(digits, "summary(digits =)")
-            d = int(min(22, max(1, round(d))))
-            out = [e if e is None else signif_digits(e, d) for e in out]
-        names = list(SUMMARY_NAMES)
-        if nas:
-            out.append(float(nas))
-            names.append("NA's")
-        return RVector("double", out, {"names": RVector("character", names), "class": _summary_class()})
+    from .parts.means.joined import summary_of_numbers
+    return summary_of_numbers(sess, call, args)
 
 
 def _match_method(args, formals, method, call):
@@ -509,7 +437,13 @@ def print_summary_default(sess, v, digits=None):
                 strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]
         else:
             raise NotSupported("printing this summary")
+        if "dim" in v.attrs:
+            # (t() of a summary: all numbers with the same decimals, R 4.5.3)
+            from .mat import print_matrix
+            shape = {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}
+            print_matrix(RVector("character", strs, shape), sess.write_out, opts, quote=False, left=v.type == "character")
+            return
         fmt._print_named(strs, names, sess.write_out, opts)
 
 
-ENTRIES = {"fivenum": fivenum, "summary": summary, **JOINED}
+ENTRIES = {"summary": summary, **JOINED}

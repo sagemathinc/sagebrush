@@ -332,7 +332,7 @@ For each case, the comparison covers three things, byte for byte:
 Three classes are for functions written from public documentation (`rill-tests/basis/`), and the test checks each entry against its class (`outsideClass` in `test/rill-corpus-run.ts`):
 
 - `own-words`: both sides are errors, or give the same value with a warning in other words.
-- `own-arithmetic`: the numbers agree to 7 digits, or the case is on a short list where R's numbers left the range of doubles.
+- `own-arithmetic`: the numbers agree to 7 digits (of a complex number each part), or the case is on a short list where R's numbers left the range of doubles, or on the closed list of cases where a rule of ours wants another value, each with its reason.
 - `refused`: Rill refuses the program. A wrong value is never entered.
 
 A listed case still runs, and the test checks two things:
@@ -609,8 +609,22 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Area | Example | R 4.5.3 | Rill |
 |---|---|---|---|
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
+| Hexadecimal literals and text below the normal range | `0x1p-1074` | `0` | `4.940656e-324` (correctly rounded) |
+| `%%` and `%/%` of doubles: the exact remainder and floor, rounded once | `641.421 %/% 0.171`; `641.421 %% 0.171` | `3751`; `0` | `3750`; `0.171` |
+| `signif`: a 5 behind the last figure wanted goes as in `round()`, as R's help page says | `signif(0.35, 1)` | `0.4` | `0.3` |
+| `signif` gives the double nearest to its decimal, at every size | `signif(1.380649e-23, 3) == 1.38e-23` | `FALSE` | `TRUE` |
+| `signif` with 17 or more digits: the number stays | `signif(2.5, 1e10)` | `2` | `2.5` |
+| `round` to hundred thousands and to some higher places: an exact tie goes to the even digit | `round(250000, -5)` | `3e+05` | `2e+05` |
+| `round` with digits below -308 or fractional digits | `round(1e308, -308.1)` | `0` | `1e+308` |
+| Division and powers of complex numbers: each part exact, rounded once | `(2+0i)^1024` | `Inf+NaNi` | `Inf+0i` |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
+| `seq` of dates whose end lies a tiny fraction beside a whole step: the page's margin of 1e-10 of the distance | `length(seq(as.Date(0), as.Date(10 - 5e-10), by = 2))` | `5` | `6` |
+| `quarters` of a missing date | `quarters(as.Date(NA))` | `"QNA"` | `NA` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(.999999999999999, 1e6, .9)` | `902336` | `902335` |
+
+The rows on `%%`, `signif`, `round` and complex numbers have all their cases in `rill-tests/basis/rounding/DIFFERENCES.md`.
+
+The other wanted differences of dates and time differences are in `rill-tests/basis/dates/DIFFERENCES.md`.
 
 In the last row, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
 

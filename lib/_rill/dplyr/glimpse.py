@@ -60,7 +60,8 @@ def _formatted(sess, col):
     v = format_(sess, Lang(sym("format"), []), [("x", col), ("trim", lgl([True]))])
     if not (isinstance(v, RVector) and v.type == "character"):
         raise NotSupported("glimpse() of a column of this type")
-    return list(v.data)
+    # (a missing date has no text of its own)
+    return ["NA" if s is None else s for s in v.data]
 
 
 def glimpse_(sess, call, args):

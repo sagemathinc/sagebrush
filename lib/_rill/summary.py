@@ -581,94 +581,6 @@ def max_(sess, call, args):
 
 # ---------------------------------------------------------------- mean
 
-def _method_call(call):
-    from .values import Lang, sym
-    return Lang(sym("mean.default"), call.args)
-
-
-def mean(sess, call, args):
-    x = None
-    trim, na_rm = 0.0, False
-    for name, v in args:
-        if name == "x":
-            x = v
-        elif name == "trim":
-            trim = v
-        elif name == "na.rm":
-            # (mean.default drops NAs only for one TRUE: any other na.rm, 1 and "TRUE" included, keeps them,
-            # R 4.5.3, unlike sum's coercion)
-            na_rm = isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is True
-        else:
-            raise NotSupported("mean() with other arguments")
-    from .factors import is_factor
-    # (a factor is not numeric only while its codes are integers: arithmetic between a factor and an ordered one
-    # leaves doubles, whose mean R takes, R 4.5.3; and the trim is read only after this check, so mean(factor("a"),
-    # trim = NA) is NA with the warning)
-    if not isinstance(x, RVector) or x.type == "character" or (is_factor(x) and x.type == "integer"):
-        if x is NULL or isinstance(x, RVector):
-            sess.warn("argument is not numeric or logical: returning NA", _method_call(call))
-            return RVector("double", [None])
-        raise NotSupported("mean() of this kind of value")
-    if not isinstance(trim, float):
-        if not (isinstance(trim, RVector) and trim.type in ("integer", "double") and len(trim.data) == 1
-                and trim.data[0] is not None):
-            raise NotSupported("mean(trim =) other than one number")
-        trim = float(trim.data[0])
-    if trim != trim:
-        raise NotSupported("mean(trim = NaN)")
-    # (a negative trim, -Inf included, trims nothing: mean(1:3, trim = -0.1) is 2, R 4.5.3)
-    trim = max(trim, 0.0)
-    data = x.data
-    cplx = x.type == "complex"
-    if cplx:
-        dropped = _complex_na if na_rm else (lambda e: False)
-    else:
-        dropped = _is_na if na_rm else (lambda e: False)
-    n = sum(1 for e in data if not dropped(e))
-    rtype = "complex" if cplx else "double"
-    trimmed = trim > 0 and n > 0
-    # (the whole peak: the result, and for a trimmed mean the sorted copy of x)
-    with mem.reserve(1, rtype, *([(n, "double")] if trimmed and not cplx else [])):
-        if trimmed and cplx:
-            raise RError("trimmed means are not defined for complex data", call)
-        if not cplx and any(e is None for e in data if not dropped(e)):
-            return RVector(rtype, [None])
-        if cplx:
-            # (a part's first missing value, as for sum(); the parts streamed, nothing proportional to x held)
-            miss_re = _first_missing(cplx_parts(e)[0] for e in data if not dropped(e))
-            miss_im = _first_missing(cplx_parts(e)[1] for e in data if not dropped(e))
-            def part(k):
-                return lambda: (cplx_parts(e)[k] for e in data if not dropped(e))
-            re, im = part(0), part(1)
-            # (a part with a missing value isn't summed; its mean is that value, and the other part's isn't
-            # corrected)
-            s_re = _ld_first(re, n) if miss_re is NOTHING else None
-            s_im = _ld_first(im, n) if miss_im is NOTHING else None
-            # (the correction only when both first means are finite: mean(complex(real = NaN, imaginary =
-            # c(1e16, 1, -1e16))) keeps the imaginary part's first mean, R 4.5.3)
-            if s_re is not None and s_im is not None and s_re.kind == "num" and s_im.kind == "num":
-                s_re, s_im = _ld_correct(re, n, s_re), _ld_correct(im, n, s_im)
-            return RVector("complex", [cplx_of(_ld_double(s_re) if miss_re is NOTHING else miss_re,
-                                               _ld_double(s_im) if miss_im is NOTHING else miss_im)])
-        # (integers and logicals: one pass, no correction, R 4.5.3)
-        exact = x.type in ("logical", "integer")
-        if trimmed:
-            xs = [e if exact else float(e) for e in data if not dropped(e)]
-            if any(e != e for e in xs):
-                # (a trimmed mean of an NaN is NA, R 4.5.3)
-                return RVector("double", [None])
-            xs.sort()
-            if trim >= 0.5:
-                if n % 2:
-                    # (an odd length's middle element, in x's own type: mean(c(FALSE, TRUE, TRUE), trim = 0.5) is
-                    # TRUE)
-                    return RVector(x.type, [xs[n // 2]])
-                return RVector("double", [_ld_mean(lambda: iter((float(xs[n // 2 - 1]), float(xs[n // 2]))), 2, not exact)])
-            lo = int(math.floor(n * trim))
-            return RVector("double", [_ld_mean(lambda: (float(xs[i]) for i in range(lo, n - lo)), n - 2 * lo, not exact)])
-        return RVector("double", [_ld_mean(lambda: (float(e) for e in data if not dropped(e)), n, not exact)])
-
-
 def _ld_first(values, n):
     """The extended-precision sum of the n values divided by n (None for none)."""
     if n == 0:
@@ -685,10 +597,6 @@ def _ld_correct(values, n, s):
     for x in values():
         t = t.add(_LD.of(x).add(s.neg_()))
     return s.add(t.div_int(n))
-
-
-def _ld_double(s):
-    return math.nan if s is None else s.to_double()
 
 
 def _ld_mean(values, n, correct=True):

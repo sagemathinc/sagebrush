@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym, taken
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -438,7 +438,8 @@ def _doubles(v):
 # without a warning)
 _LEAD_SPACE = " \t\n\v\f\r"
 _TRAIL_SPACE = _LEAD_SPACE + "\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
-_DECIMAL = re.compile(r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
+# (each string matches in one way: a number with a wrong end takes time by its length)
+_DECIMAL = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
 _HEX = re.compile(r"0[xX]([0-9a-fA-F]*)(\.[0-9a-fA-F]*)?(?:[pP]([+-]?[0-9]+))?\Z")
 _NAMED = {"inf": math.inf, "infinity": math.inf, "nan": math.nan}
 
@@ -455,60 +456,40 @@ def _parse_number(s):
     if body.lower() in _NAMED:
         x = _NAMED[body.lower()]
     elif _DECIMAL.match(body):
+        # (the double nearest the decimal, ties to even: IEEE 754-2019, section 5.12.2.  R 4.5.3 gives another
+        # double for a few decimals: design/rill.md section 14)
         x = float(body)
     else:
         m = _HEX.match(body)
         if not m or (not m.group(1) and m.group(2) is None and m.group(3) is None):
             return False
-        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], int(m.group(3) or 0))
+        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], _hex_exponent(m.group(3) or ""))
     return -x if neg else x
 
 
-def _ld(m, e):
-    """m * 2**e rounded to a 64-bit significand, ties to even (R reads hex digits in 80-bit extended precision)."""
-    b = m.bit_length()
-    if b <= 64:
-        return m, e
-    sh = b - 64
-    q, r = m >> sh, m & ((1 << sh) - 1)
-    half = 1 << (sh - 1)
-    if r > half or (r == half and q & 1):
-        q += 1
-    return q, e + sh
-
-
-def _ld_add(m, e, d, de):
-    """(m * 2**e) + (d * 2**de), rounded as _ld."""
-    if e > de:
-        m, e = m << (e - de), de
-    elif de > e:
-        d <<= de - e
-    return _ld(m + d, e)
+def _hex_exponent(text):
+    """A hex number's binary exponent from its digits; one of more than 18, which no length of digits before it makes
+    up for, as 10**18 or its negative."""
+    d = text.lstrip("+-").lstrip("0") or "0"
+    p = 10 ** 18 if len(d) > 18 else int(d)
+    return -p if text[:1] == "-" else p
 
 
 def _hex_value(ip, fp, p):
-    """A hex number's value, as R 4.5.3 gives it: the digits read one at a time in extended precision, each
-    fraction digit added as d / 16**k; then scaled by 2**p, exactly for p >= 0 (as.numeric("0x.8p1024") is 2^1023)
-    and as a division by the double 2**-p otherwise, which is infinite past 1023 (as.numeric("0x1p-1074") is 0, as R
-    gives it); rounded to a double once."""
-    m, e = 0, 0
-    for c in ip:
-        m, e = _ld_add(m, e + 4, int(c, 16), 0)
-    for k, c in enumerate(fp, 1):
-        m, e = _ld_add(m, e, int(c, 16), -4 * k)
-    if m == 0:
+    """The double nearest the hex number ip.fp times 2**p, ties to even (IEEE 754-2019, section 5.12.3): its digits
+    are a whole number, scaled by a power of two and rounded once.  R 4.5.3 gives some another value, 0 for
+    as.numeric("0x1p-1074") (design/rill.md section 14)."""
+    m, e = int(ip + fp or "0", 16), p - 4 * len(fp)
+    top = e + m.bit_length()  # (m * 2**e is less than 2**top, and at least half of that)
+    if not m or top < -1074:
         return 0.0
-    if p <= -1024:
-        return 0.0
-    e += p
-    if e + m.bit_length() > 1025:
-        return math.inf  # (past the double range, decided before any shift: "0x1p2147483647" is Inf)
-    if e >= 0:
-        try:
-            return float(m << e)
-        except OverflowError:
-            return math.inf
-    return m / (1 << -e)
+    if top > 1024:
+        return math.inf
+    try:
+        # (Python's quotient of two whole numbers, and a whole number as a float, are rounded to nearest, ties to even)
+        return float(m << e) if e >= 0 else m / (1 << -e)
+    except OverflowError:
+        return math.inf
 
 
 def _to(v, to, call, sess, warn_call=None):
@@ -599,8 +580,8 @@ def _coercion(to):
                 # such as form= is not: R 4.5.3)
                 sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?", method)
             return RVector("character", text_of(v))
-        if to == "character" and has_class(v, "difftime"):
-            raise NotSupported("as.character() of a difftime value")
+        if to == "character":
+            v = taken(v)
         from .factors import is_factor, labels_of
         if is_factor(v):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)

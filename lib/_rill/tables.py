@@ -14,7 +14,7 @@ import math
 
 from . import factors, fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, plain, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, plain, sym, taken
 
 USE_NA = ("no", "ifany", "always")
 # (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
@@ -78,6 +78,9 @@ def _levels(v, use_na, drop_nan, exclude):
     (unless excluded) and NA (under useNA "always", or "ifany" when there is one) in the order they first appear,
     an NA that doesn't appear last (R 4.5.3)."""
     from .base import coerce_elt
+    if factors._is_date(v):
+        v = factors.factor(None, None, [("x", v)])
+    v = taken(v)
     if factors.is_factor(v):
         if set(v.attrs) - {"names", "levels", "class"}:
             raise NotSupported("table() of a factor with attributes other than names")

@@ -27,17 +27,32 @@ Checked against R 4.5.3 with tibble 3.3.1 and pillar 1.11.1 as a black box (rill
 
 import math
 
-from .stats import round_digits, signif_digits
+from .stats import round_digits
 
 
 def _signif(x, d):
-    """R's signif(x, d) (its own rounding, not round()'s: signif(3.215, 3) is 3.22)."""
-    from .mathfn import _signif1
-    from .eval import NotSupported
-    try:
-        return _signif1(x, d)
-    except NotSupported:
-        return signif_digits(x, d)
+    """x >= 0 with d significant figures as a tibble shows it: those of the shortest decimal that reads back as x, which
+    is what print() and the program write, a 5 behind the last one to the even figure (3.215 is shown as 3.22).  signif()
+    goes by the number as it is held, 3.21 (S37 of rill-tests/basis/rounding/BASIS.md)."""
+    if x == 0 or x - x != 0 or d > 16:
+        return x
+    body, _, power = repr(x).partition("e")
+    whole, _, part = body.partition(".")
+    if part == "0":
+        part = ""
+    text = (whole + part).lstrip("0")
+    beyond = len(text.rstrip("0")) - d
+    if beyond <= 0:
+        return x
+    beyond = len(text) - d
+    unit = 10 ** beyond
+    k, rest = divmod(int(text), unit)
+    if 2 * rest > unit or 2 * rest == unit and k % 2:
+        k += 1
+    last = int(power or 0) - len(part) + beyond
+    shown = float("%de%d" % (k, last))
+    return shown if shown < math.inf else float("%de%d" % (k - 1, last))
+
 
 SIGFIG = 3            # pillar.sigfig
 MAX_DEC_WIDTH = 13    # pillar.max_dec_width
@@ -416,14 +431,6 @@ def is_tibble(v):
     return c is not None and "tbl_df" in c.data
 
 
-def _date_text(days):
-    from .dates import _parts
-    if days is None or days != days:
-        return None
-    d, year = _parts(days)
-    return "%04d-%02d-%02d" % (year, d.month, d.day) if 0 <= year <= 9999 else "%d-%02d-%02d" % (year, d.month, d.day)
-
-
 def type_sum(col):
     """pillar's type abbreviation of a column: dbl, int, chr, lgl, fct, ord, date, cpl, list."""
     from .values import RList, has_class
@@ -434,6 +441,8 @@ def type_sum(col):
         return "ord" if has_class(col, "ordered") else "fct"
     if has_class(col, "Date"):
         return "date"
+    if has_class(col, "difftime"):
+        return None
     return {"double": "dbl", "integer": "int", "character": "chr", "logical": "lgl", "complex": "cpl"}.get(col.type)
 
 
@@ -448,7 +457,7 @@ def _list_cell(v):
 
 def pillar_for(name, col, rows):
     """The pillar of column `col` (its first `rows` values) titled `name`."""
-    from .values import RList
+    from .values import RList, RVector
     from .factors import labels_of
     title = tick(name)
     t = type_sum(col)
@@ -468,7 +477,9 @@ def pillar_for(name, col, rows):
     if t == "lgl":
         return simple_pillar(title, t, ["NA" if v is None else ("TRUE" if v else "FALSE") for v in vals], 5)
     if t == "date":
-        return simple_pillar(title, t, [_date_text(v) or "NA" for v in vals], 10)
+        from .dates import date_texts
+        cells = [v or "NA" for v in date_texts(RVector(col.type, vals))]
+        return simple_pillar(title, t, cells, max([_extent(c) for c in cells] or [0]))
     from .eval import NotSupported
     raise NotSupported("printing a tibble column of type " + t)
 

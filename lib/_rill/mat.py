@@ -1,19 +1,18 @@
-"""Matrices (design/rill.md §4): matrix, t, %*%, crossprod, tcrossprod, cbind, rbind and their printing.
+"""Matrices (design/rill.md §4): cbind, rbind, outer and the printing of matrices.  parts/matrices/ has matrix(), t()
+and the products, parts/linear/ solve() and what goes with it, parts/decomp/ the decompositions.
 
 A matrix is an atomic vector with a "dim" attribute of two extents, its elements in column order, and an
 optional "dimnames" attribute, a list of the row names and the column names (each a character vector or
 NULL).  What each builtin returns, warns and refuses is R 4.5.3's (rill-tests/mat/).
 
-The products run on engine/nd's GEMM through the runtime's native _numpy.matmul: no numpy package is imported.
-R's NA is decided here, never by the kernel (a NaN's payload may not survive it): a cell of a product is NA when
-its row of the left operand or its column of the right one holds an NA, as R's own product gives (NA times 0 is
-NA).  Every result's size is reserved before it is built (§8.5).
+outer() uses engine/nd's kernels through the runtime's native modules: no numpy package is imported.
+Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
 from .access import INT_MAX
 from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
-from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym, taken
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -59,6 +58,22 @@ def dimnames(v):
     return (None if r is NULL else r), (None if c is NULL else c)
 
 
+def title_names(v):
+    """The names of a matrix's dimnames, or None."""
+    dn = v.attrs.get("dimnames") if v.attrs else None
+    return dn.attrs.get("names") if dn is not None and dn.attrs else None
+
+
+def titles(v):
+    """The names of a matrix's dimnames, as print() shows them above the columns and beside the rows, or None."""
+    names = title_names(v)
+    if names is None:
+        return None
+    if None in names.data:
+        raise NotSupported("printing dimnames with a missing name")
+    return [fmt.escape_string(s, "") for s in names.data]
+
+
 def _make(type, data, nr, nc, rn=None, cn=None, keep=False):
     attrs = {"dim": RVector("integer", [nr, nc])}
     # (keep: a dimnames attribute even when both parts are NULL, as matrix(dimnames = list(NULL, NULL)) has one in
@@ -73,243 +88,6 @@ def _atomic(v, what):
         raise NotSupported("%s of this kind of value" % what)
     if v.attrs and not set(v.attrs) <= {"names", "dim", "dimnames"}:
         raise NotSupported("%s of a value with attributes other than names, dim and dimnames" % what)
-
-
-# ---------------------------------------------------------------- matrix()
-
-def _extent(sess, v, which, call, fn="matrix"):
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
-        raise RError("non-numeric matrix extent", call)
-    if len(v.data) != 1:
-        raise NotSupported("%s(%s =) other than one number" % (fn, which))
-    x = v.data[0]
-    # (coerced to an integer as R does: NA and NaN are NA; a value whose truncation is outside the integer range,
-    # infinities included, is NA with a warning; otherwise truncated toward zero, so matrix(1, -0.5, 2) has no
-    # rows, before the sign is checked)
-    if x is not None and x == x and not -2147483648 < x < 2147483648:
-        sess.warn("NAs introduced by coercion to integer range", call)
-        x = None
-    if x is None or x != x:
-        raise RError("invalid '%s' value (too large or NA)" % which, call)
-    x = int(x)
-    if x < 0:
-        raise RError("invalid '%s' value (< 0)" % which, call)
-    return x
-
-
-def _dimnames_arg(v, nr, nc, call):
-    """The row and column names of matrix(dimnames =), and whether the matrix has a dimnames attribute: a list of
-    one or two parts gives one even when they are all NULL or empty (R 4.5.3), an empty list() does not."""
-    if v is NULL:
-        return None, None, False
-    if not isinstance(v, RList):
-        raise RError("'dimnames' must be a list", call)
-    if v.attrs:
-        raise NotSupported("matrix(dimnames =) with names")
-    if len(v.data) > 2:
-        raise RError("length of 'dimnames' [%d] must match that of 'dims' [2]" % len(v.data), call)
-    out = []
-    for k, (part, n) in enumerate(zip(list(v.data) + [NULL] * (2 - len(v.data)), (nr, nc))):
-        # (an empty part, list() included, is NULL, R 4.5.3)
-        if part is NULL or (isinstance(part, (RVector, RList)) and not part.data):
-            out.append(None)
-            continue
-        if not isinstance(part, RVector) or part.type != "character":
-            raise NotSupported("dimnames other than character vectors")
-        if len(part.data) != n:
-            raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
-        out.append(RVector("character", part.data))
-    return out[0], out[1], bool(v.data)
-
-
-def matrix(sess, call, args):
-    """matrix(data, nrow, ncol, byrow, dimnames): data recycled in column order (row order with byrow)."""
-    a = dict(args)
-    data = a.get("data", RVector("logical", [None]))
-    _atomic(data, "matrix()")
-    vals = data.data
-    n = len(vals)
-    has_r, has_c = "nrow" in a, "ncol" in a
-    nr = _extent(sess, a["nrow"], "nrow", call) if has_r else 1
-    nc = _extent(sess, a["ncol"], "ncol", call) if has_c else 1
-    byrow = a.get("byrow")
-    if byrow is not None:
-        if not isinstance(byrow, RVector) or byrow.type != "logical" or len(byrow.data) != 1 or byrow.data[0] is None:
-            raise NotSupported("matrix(byrow =) other than TRUE or FALSE")
-        byrow = byrow.data[0]
-    if not has_r and not has_c:
-        nr = n
-    elif not has_c or not has_r:
-        given = nr if has_r else nc
-        if given == 0 and n > 0:
-            raise RError("data is too long", call)
-        other = -(-n // given) if given else 0
-        if has_r:
-            nc = other
-        else:
-            nr = other
-    size = nr * nc
-    # (R's warnings, in R's order: the rows' extent, then the columns', then the whole size; a zero-extent
-    # matrix warns only of data longer than one element)
-    if n > 1 and size and size % n:
-        if (n > nr and (n // nr) * nr != n) or (n < nr and (nr // n) * n != nr):
-            sess.warn("data length [%d] is not a sub-multiple or multiple of the number of rows [%d]" % (n, nr), call)
-        elif (n > nc and (n // nc) * nc != n) or (n < nc and (nc // n) * n != nc):
-            sess.warn("data length [%d] is not a sub-multiple or multiple of the number of columns [%d]" % (n, nc), call)
-        else:
-            sess.warn("data length differs from size of matrix: [%d != %d x %d]" % (n, nr, nc), call)
-    elif n > 1 and size == 0:
-        sess.warn("non-empty data for zero-extent matrix", call)
-    rn, cn, keep = _dimnames_arg(a.get("dimnames", NULL), nr, nc, call)
-    with mem.reserve(size, data.type):
-        if n == 0:
-            out = [None] * size
-        elif byrow:
-            out = [vals[(i * nc + j) % n] for j in range(nc) for i in range(nr)]
-        else:
-            out = [vals[k % n] for k in range(size)]
-        return _make(data.type, out, nr, nc, rn, cn, keep)
-
-
-# ---------------------------------------------------------------- t()
-
-def t(sess, call, args):
-    x = args[0][1]
-    _atomic(x, "t()")
-    with mem.reserve(len(x.data), x.type):
-        if dims(x) is None:
-            names = x.attrs.get("names") if x.attrs else None
-            return _make(x.type, list(x.data), 1, len(x.data), None, names)
-        return _transposed(x)
-
-
-# ---------------------------------------------------------------- %*%, crossprod, tcrossprod
-
-def _operand(v, call):
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
-        if isinstance(v, RVector) and v.type == "complex":
-            raise NotSupported("complex matrix products")
-        raise RError("requires numeric/complex matrix/vector arguments", call)
-    _atomic(v, "%*%")
-    return v
-
-
-def _shapes(x, y, call):
-    """The two operands' (rows, columns), with R's rules for a vector operand."""
-    dx, dy = dims(x), dims(y)
-    lx, ly = len(x.data), len(y.data)
-    if dx is not None and dy is not None:
-        pass
-    elif dx is None and dy is not None:
-        # (a row when it fits, else a column; against a matrix of no rows an empty 0 x 0, R 4.5.3: 1:2 %*%
-        # matrix(0, 0, 2) is 0 x 2)
-        dx = (1, lx) if lx == dy[0] else (lx, 1) if dy[0] == 1 else (0, 0) if dy[0] == 0 else (lx, 1)
-    elif dx is not None and dy is None:
-        dy = (ly, 1) if dx[1] == ly else (1, ly) if dx[1] == 1 else (0, 0) if dx[1] == 0 else (1, ly)
-    elif lx == ly:
-        dx, dy = (1, lx), (ly, 1)
-    elif lx == 1:
-        dx, dy = (1, 1), (1, ly)
-    elif ly == 1:
-        dx, dy = (lx, 1), (1, 1)
-    else:
-        raise RError("non-conformable arguments", call)
-    if dx[1] != dy[0]:
-        raise RError("non-conformable arguments", call)
-    return dx, dy
-
-
-def _array(vals, nr, nc):
-    """A float64 array of a column-ordered R vector (NA as 0: NA is decided by the caller)."""
-    import array
-    import _numpy
-    buf = array.array("d", [0.0 if e is None else float(e) for e in vals])
-    return _numpy.frombuffer(buf.tobytes(), "float64").reshape((nc, nr)).T
-
-
-def _product(x, xs, y, ys, call, right_first=False):
-    (n, k), (_, m) = xs, ys
-    with mem.reserve(n * m, "double", (n * k, "double"), (k * m, "double")):
-        if n * m == 0:
-            out = []
-        elif k == 0:
-            out = [0.0] * (n * m)
-        else:
-            import _numpy
-            out = _numpy.matmul(_array(x.data, n, k), _array(y.data, k, m)).T.ravel().tolist()
-        xv, yv = x.data, y.data
-        na_rows = {i for i in range(n) for j in range(k) if xv[j * n + i] is None}
-        na_cols = {j for j in range(m) for i in range(k) if yv[j * k + i] is None}
-        if na_rows or na_cols:
-            for j in range(m):
-                for i in range(n):
-                    if i in na_rows or j in na_cols:
-                        out[j * n + i] = _missing_dot(xv, yv, n, k, i, j, right_first)
-        rn = dimnames(x)[0] if dims(x) else None
-        cn = dimnames(y)[1] if dims(y) else None
-        return _make("double", out, n, m, rn, cn)
-
-
-def _missing_dot(xv, yv, n, k, i, j, right_first=False):
-    """A product cell whose row or column holds an NA: NA or NaN, whichever R's sum meets first.  Each term is
-    the left factor's kind when it is NA or NaN, else the right one's (crossprod's the right factor's first:
-    crossprod(NA, NaN) is NaN, R 4.5.3); Inf times 0, and Inf plus -Inf in the running sum, are NaN; the first
-    missing value met is the result (R 4.5.3: c(NaN, 1) %*% c(NA, 0) is NaN, c(NA, 1) %*% c(NaN, 0) is NA)."""
-    acc = 0.0
-    for p in range(k):
-        a, b = xv[p * n + i], yv[j * k + p]
-        for f in ((b, a) if right_first else (a, b)):
-            if f is None:
-                return None
-            if f != f:
-                return NAN
-        acc += float(a) * float(b)
-        if acc != acc:
-            return NAN
-    return acc
-
-
-NAN = float("nan")
-
-
-def matprod(sess, call, args):
-    x, y = _operand(args[0][1], call), _operand(args[1][1], call)
-    xs, ys = _shapes(x, y, call)
-    return _product(x, xs, y, ys, call)
-
-
-def _transposed(v):
-    """v as a matrix, transposed (a vector is one column)."""
-    d = dims(v)
-    if d is None:
-        d = (len(v.data), 1)
-    nr, nc = d
-    shaped = dims(v) is not None
-    rn, cn = dimnames(v) if shaped else (None, None)
-    data = v.data
-    # (a matrix's dimnames are kept even when both parts are NULL, R 4.5.3: t(matrix(1:4, 2, dimnames = list(NULL))))
-    keep = shaped and "dimnames" in v.attrs
-    return _make(v.type, [data[j * nr + i] for i in range(nr) for j in range(nc)], nc, nr, cn, rn, keep)
-
-
-def cross(sess, call, args, left):
-    """crossprod (left: t(x) %*% y) or tcrossprod (x %*% t(y)), y defaulting to x."""
-    x = _operand(args[0][1], call)
-    y = _operand(args[1][1], call) if len(args) > 1 and args[1][1] is not NULL else x
-    # (the transposed operand is a vector taken as one column, so its transpose is one row; the other operand
-    # is promoted as %*% promotes it: crossprod(1, 1:3) is 1 by 3)
-    vector_left = left and dims(x) is None
-    with mem.reserve(len(x.data if left else y.data), "double"):
-        if left:
-            x = _transposed(x)
-        else:
-            y = _transposed(y)
-    if vector_left and dims(y) is not None and dims(y)[0] == 0 and len(x.data):
-        # (crossprod(v, m) with m of no rows: 0 x ncol(m), R 4.5.3)
-        return _make("double", [], 0, dims(y)[1], None, dimnames(y)[1])
-    # (R names no call for this one: "Error: non-conformable arguments")
-    xs, ys = _shapes(x, y, None)
-    return _product(x, xs, y, ys, call, right_first=left)
 
 
 # ---------------------------------------------------------------- cbind(), rbind()
@@ -331,6 +109,7 @@ def bind(sess, call, args, cols):
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
         if v is not NULL:
+            v = taken(v)
             _atomic(v, "cbind/rbind")
         if tag is None:
             e = call.args[i][1]
@@ -403,925 +182,7 @@ def bind(sess, call, args, cols):
         return _make(t, out, nr, nc, rn, cn)
 
 
-# ---------------------------------------------------------------- solve, det, chol, chol2inv
-
-def _method_error(message, call):
-    """An error R raises inside the method its generic dispatches to: the dispatch table (base.METHODS) names
-    the method in the header and lists the frames on Rscript's "Calls:" line."""
-    return RError(message, call)
-
-
-def _square(v, call, method, what="'a'", finite=True):
-    """v as a square numeric matrix's (n, data): a scalar is 1 x 1, as R's solve() takes it. NA, NaN and Inf
-    entries are refused, unless finite is False (the caller then refuses them with _finite)."""
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
-        if isinstance(v, RVector) and v.type == "complex":
-            raise NotSupported("complex matrices in solve, det and chol")
-        raise NotSupported("solve, det and chol of this kind of value")
-    _atomic(v, method)
-    d = dims(v) or (len(v.data), 1)
-    if method == "solve.default" and d[0] == 0:
-        # (R 4.5.3 checks for no rows before squareness: solve(matrix(0, 0, 2)) is "'a' is 0-diml")
-        raise _method_error("'a' is 0-diml", call)
-    if d[0] != d[1] and not (d == (1, 1)):
-        if method == "determinant.matrix":
-            raise RError("'x' must be a square matrix", call)
-        if method == "chol.default":
-            raise _method_error("'a' must be a square matrix", call)
-        raise _method_error("%s (%d x %d) must be square" % (what, d[0], d[1]), call)
-    if finite:
-        _finite(v, method)
-    return d[0], v.data
-
-
-def _finite(v, method):
-    if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in v.data):
-        # (R's answer then depends on its LAPACK's handling of NaN pivots: refused, not guessed)
-        raise NotSupported("%s of a matrix with NA, NaN or Inf" % method.split(".")[0])
-
-
-def _finite_upper(data, nr, k, method):
-    """_finite of the upper triangle (diagonal included) of the leading k x k block of a column-major matrix with
-    nr rows: chol() reads only it (as chol2inv() does), so R 4.5.3 ignores an NA, NaN or Inf below the diagonal."""
-    if any(e is None or e != e or e in (float("inf"), float("-inf"))
-           for e in (data[j * nr + i] for j in range(k) for i in range(j + 1))):
-        raise NotSupported("%s of a matrix with NA, NaN or Inf" % method)
-
-
-def _no_linpack(a, call, method=True):
-    """R's error for the LINPACK argument, defunct since R 3.1.0, whatever its value."""
-    if "LINPACK" in a:
-        msg = "the LINPACK argument has been defunct since R 3.1.0"
-        raise _method_error(msg, call) if method else RError(msg, call)
-
-
-def _first_zero_pivot(data, n, a=None):
-    """LAPACK's partial-pivoting LU (each column's pivot the first of largest magnitude, the column below it scaled
-    by the pivot's reciprocal, as dgetrf2 and _lapack_lu: R's solve(matrix(c(5, 3, 1, 0.6000000000000001), 2)) is
-    exactly singular at U[2,2], 3 * (1 / 5) cancelling where 3 / 5 doesn't, #6716): the first column whose pivot
-    is exactly 0 (1-based), or 0 when none is.  The engine's unblocked elimination (lu_factors, stopping at the
-    first zero pivot): the same pivots, scaling and row updates, natively.  From LU_ND_MIN rows engine/nd's blocked
-    LU, several times faster, comes first (#11119's review: the unblocked one on every system cost about 1 s at
-    1024 rows): it rounds within about n eps times the growth of the unblocked one, so where that has an exact
-    zero, this has a pivot of about n eps times U's largest entry; only one within 1e-8 of it (or a NaN or Inf in
-    U) is looked at exactly.  Below LU_ND_MIN the blocked call is the unblocked elimination itself.  (a: the data
-    as an array, when the caller has it already.)"""
-    import math
-    import _nplinalg
-    import _numpy
-    a = _array(data, n, n) if a is None else a
-    big = float(_numpy.amax(abs(a)))
-    # (the screen on a scaled by a power of 2 to a largest entry in [1, 2): U's largest entry is then the largest of
-    # the factors, L's multipliers being at most 1)
-    s = a * 2.0 ** (1 - math.frexp(big)[1]) if 0 < big < float("inf") else a
-    lu, _, _, info, blocked = _nplinalg.lu_factors(s, False, True, True, False)
-    if blocked:
-        big = float(_numpy.amax(abs(lu)))
-        if all(abs(lu.item(i, i)) > 1e-8 * big for i in range(n)):
-            return 0
-        info = _nplinalg.lu_factors(a, False, False, True, True)[3]
-    return max(0, int(info))
-
-
-def _norm1(data, n):
-    """The 1-norm of a column-ordered n x n matrix: its largest column sum of magnitudes."""
-    return max(sum(abs(float(data[j * n + i])) for i in range(n)) for j in range(n))
-
-
-def solve(sess, call, args):
-    """solve(a, b): the solution of a x = b (b a vector or a matrix), or a's inverse; on engine/nd's LU."""
-    import math
-    import _nplinalg
-    a = dict(args)
-    _no_linpack(a, call)
-    n, data = _square(a["a"], call, "solve.default")
-    if n == 0:
-        raise _method_error("'a' is 0-diml", call)
-    # (tol: the reciprocal condition number below which the system is refused, the machine epsilon by default;
-    # other arguments in ... are ignored, as R ignores them)
-    tol = 2.220446049250313e-16
-    if "tol" in a:
-        v = a["tol"]
-        if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1 and
-                v.data[0] is not None and v.data[0] == v.data[0]):
-            raise NotSupported("solve(tol =) other than one number")
-        tol = float(v.data[0])
-    b = a.get("b")
-    rn, cn = dimnames(a["a"]) if dims(a["a"]) else (None, None)
-    if b is not None:
-        if not isinstance(b, RVector) or b.type not in ("logical", "integer", "double"):
-            raise NotSupported("solve(b =) of this kind of value")
-        _atomic(b, "solve")
-        db = dims(b) or (len(b.data), 1)
-        if db[0] != n:
-            raise _method_error("'b' (%d x %d) must be compatible with 'a' (%d x %d)" % (db[0], db[1], n, n), call)
-        if db[1] == 0:
-            raise _method_error("no right-hand side in 'b'", call)
-        if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in b.data):
-            raise NotSupported("solve() with NA, NaN or Inf in b")
-    m = n if b is None else (dims(b) or (len(b.data), 1))[1]
-    exact = "Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0"
-
-    arrays = []
-
-    def a_array():
-        # (a as an array, made once: the zero-pivot check, the inverse and the solve share it)
-        if not arrays:
-            arrays.append(_array(data, n, n))
-        return arrays[0]
-
-    def lapack_lu():
-        # (R's dgesv refuses an exactly singular system before tol or b is looked at: a zero on the diagonal of
-        # LAPACK's LU, the first one named, where the engine's LU may not meet it, #6716; past _DGECON_MAX, R's
-        # blocked LU, whose updates round as the unblocked one's, by _first_zero_pivot at every size)
-        lu = _lapack_lu(data, n) if n <= _DGECON_MAX else None
-        k = next((j + 1 for j in range(n) if lu[j][j] == 0), 0) if lu is not None else _first_zero_pivot(data, n, a_array())
-        if k:
-            raise _method_error(exact % (k, k), call)
-        return lu
-
-    def engine_singular(lu, estimate, anorm):
-        # (the engine's LU, dividing by its pivots, met a zero that LAPACK's, scaling by their reciprocals,
-        # doesn't: R 4.3.3 on LAPACK 3.12 refuses solve(matrix(c(5, 7, 3, 4.2), 2)) with its estimate, and
-        # solves it with tol = 0, which is refused here)
-        if tol > 0 and estimate:
-            rcond = _dgecon(lu, n, anorm)
-            if rcond < tol:
-                raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond,
-                                    call)
-        raise NotSupported("solve() of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet")
-
-    if tol <= 0 and b is not None:
-        # (no reciprocal condition number is below a tol of 0 or less, so R checks only for an exactly singular
-        # system: engine/nd's solve alone, with no inverse; the result, a and b as arrays)
-        with mem.reserve(n * m, "double", (n * n, "double"), (n * m, "double")):
-            lu = lapack_lu()
-            try:
-                out = _nplinalg.solve(a_array(), _array(b.data, n, m)).T.ravel().tolist()
-            except ValueError:
-                engine_singular(lu, False, 0.0)
-            if dims(b) is None:
-                return RVector("double", out, {"names": cn} if cn is not None else None)
-            return _make("double", out, n, m, cn, dimnames(b)[1])
-    # (the result; a as an array, its inverse, which the condition check needs even with b, and b as an array)
-    with mem.reserve(n * m, "double", (n * n, "double"), (n * n, "double"), (n * m, "double")):
-        lu = lapack_lu()
-        anorm = _norm1(data, n)
-        # (R's estimate needs LAPACK's LU finite, or a whose 1-norm overflows)
-        estimate = lu is not None and (anorm > _DBL_MAX or all(math.isfinite(e) for row in lu for e in row[:n]))
-        try:
-            inv = _nplinalg.inv(a_array()).T.ravel().tolist()
-        except ValueError:
-            engine_singular(lu, estimate, anorm)
-        # (R refuses a system whose reciprocal condition number, in the 1-norm, is below tol: rill-tests/mat/)
-        # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
-        # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
-        if tol > 0 and estimate:
-            # (R's number: LAPACK's estimate on the LU, rill-tests/mat/: solve(diag(2.3e-308, 2)) is singular with 0,
-            # solve(diag(4.5e-308, 2)) solves; an inverse that overflows is singular unless tol is below the estimate)
-            rcond = _dgecon(lu, n, anorm)
-        else:
-            # (also where the reference LU of a finite matrix overflows: R's BLAS, adding in another order, can stay
-            # finite where it doesn't, and the estimate on an infinite U would be NaN, which passes any tol)
-            # (past _DGECON_MAX, the exact 1-norm product, as before: LAPACK's estimate there is tech-debt, #3540)
-            rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
-        if tol <= 0:
-            return _make("double", inv, n, n, cn, rn)
-        if rcond < tol:
-            raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
-        if b is None:
-            out = inv
-        else:
-            out = _nplinalg.solve(a_array(), _array(b.data, n, m)).T.ravel().tolist()
-        if b is None:
-            return _make("double", out, n, n, cn, rn)
-        if dims(b) is None:
-            return RVector("double", out, {"names": cn} if cn is not None else None)
-        return _make("double", out, n, m, cn, dimnames(b)[1])
-
-
-# ---------------------------------------------------------------- LAPACK's condition estimate
-# Ported from LAPACK 3.12.0 (Reference-LAPACK, modified BSD licence; Copyright (c) 1992-2023 The University of
-# Tennessee and The University of Tennessee Research Foundation, (c) 2000-2023 The University of California
-# Berkeley, (c) 2006-2023 The University of Colorado Denver; NOTICE.md): DGECON, DLACN2, DLATRS and DRSCL, and
-# DGETRF2 in _lapack_lu. R's solve() compares their estimate of the reciprocal condition number with tol, and
-# prints it. Where R's LAPACK predates 3.12's DGECON (an infinite 1-norm), Rill follows 3.12 (#3671).
-
-# (the size up to which solve() takes LAPACK's estimate, its LU in Python; past it the exact 1-norm of the inverse)
-_DGECON_MAX = 64
-_SFMIN = 2.0 ** -1022
-_EPS = 2.0 ** -52
-_DBL_MAX = 1.7976931348623157e308
-
-
-def _idamax(x, lo=0, hi=None):
-    """The index of the first largest |x[i]| for lo <= i < hi (IDAMAX; a NaN never wins after the first)."""
-    hi = len(x) if hi is None else hi
-    best, dmax = lo, abs(x[lo])
-    for i in range(lo + 1, hi):
-        if abs(x[i]) > dmax:
-            best, dmax = i, abs(x[i])
-    return best
-
-
-def _dscal(x, s):
-    for i in range(len(x)):
-        x[i] *= s
-
-
-def _drscl(x, sa):
-    """x / sa, by steps that neither overflow nor underflow (DRSCL)."""
-    small, big = _SFMIN, 1.0 / _SFMIN
-    cden, cnum = sa, 1.0
-    while True:
-        cden1, cnum1 = cden * small, cnum / big
-        if abs(cden1) > abs(cnum) and cnum != 0:
-            mul, done, cden = small, False, cden1
-        elif abs(cnum1) > abs(cden):
-            mul, done, cnum = big, False, cnum1
-        else:
-            mul, done = cnum / cden, True
-        _dscal(x, mul)
-        if done:
-            return
-
-
-def _dtrsv(a, n, upper, trans, unit, x):
-    if not trans:
-        order = range(n - 1, -1, -1) if upper else range(n)
-        for j in order:
-            if x[j] != 0:
-                if not unit:
-                    x[j] /= a[j][j]
-                t = x[j]
-                for i in (range(j - 1, -1, -1) if upper else range(j + 1, n)):
-                    x[i] -= t * a[i][j]
-    else:
-        order = range(n) if upper else range(n - 1, -1, -1)
-        for j in order:
-            t = x[j]
-            for i in (range(j) if upper else range(n - 1, j, -1)):
-                t -= a[i][j] * x[i]
-            if not unit:
-                t /= a[j][j]
-            x[j] = t
-
-
-def _dlatrs(a, n, upper, trans, unit, x, cnorm):
-    """Solves the triangular system in place, scaling to avoid overflow; returns the scale (DLATRS). cnorm holds
-    the columns' off-diagonal 1-norms (NORMIN = 'Y')."""
-    smlnum = _SFMIN / _EPS
-    bignum = 1.0 / smlnum
-    scale = 1.0
-    imax = _idamax(cnorm)
-    tmax = cnorm[imax]
-    if tmax <= bignum:
-        tscal = 1.0
-    elif tmax <= _DBL_MAX:
-        tscal = 1.0 / (smlnum * tmax)
-        _dscal(cnorm, tscal)
-    else:
-        # (a column norm overflowed: the largest off-diagonal entry instead, the overflowed norms summed again
-        # already scaled; an infinite entry leaves the solve to the BLAS, Inf and NaN propagating)
-        tmax = 0.0
-        for j in range(n):
-            for i in (range(j) if upper else range(j + 1, n)):
-                tmax = max(abs(a[i][j]), tmax)
-        if tmax > _DBL_MAX:
-            _dtrsv(a, n, upper, trans, unit, x)
-            return 1.0
-        tscal = 1.0 / (smlnum * tmax)
-        for j in range(n):
-            if cnorm[j] <= _DBL_MAX:
-                cnorm[j] *= tscal
-            else:
-                c = 0.0
-                for i in (range(j) if upper else range(j + 1, n)):
-                    c += tscal * abs(a[i][j])
-                cnorm[j] = c
-    xmax = abs(x[_idamax(x)])
-    xbnd = xmax
-    if not trans:
-        jorder = list(range(n - 1, -1, -1)) if upper else list(range(n))
-    else:
-        jorder = list(range(n)) if upper else list(range(n - 1, -1, -1))
-    if tscal != 1.0:
-        grow = 0.0
-    elif not trans:
-        if not unit:
-            grow = 1.0 / max(xbnd, smlnum)
-            xbnd = grow
-            for j in jorder:
-                if grow <= smlnum:
-                    break
-                tjj = abs(a[j][j])
-                xbnd = min(xbnd, min(1.0, tjj) * grow)
-                if tjj + cnorm[j] >= smlnum:
-                    grow = grow * (tjj / (tjj + cnorm[j]))
-                else:
-                    grow = 0.0
-            else:
-                grow = xbnd
-        else:
-            grow = min(1.0, 1.0 / max(xbnd, smlnum))
-            for j in jorder:
-                if grow <= smlnum:
-                    break
-                grow = grow * (1.0 / (1.0 + cnorm[j]))
-    else:
-        if not unit:
-            grow = 1.0 / max(xbnd, smlnum)
-            xbnd = grow
-            for j in jorder:
-                if grow <= smlnum:
-                    break
-                xj = 1.0 + cnorm[j]
-                grow = min(grow, xbnd / xj)
-                tjj = abs(a[j][j])
-                if xj > tjj:
-                    xbnd = xbnd * (tjj / xj)
-            else:
-                grow = min(grow, xbnd)
-        else:
-            grow = min(1.0, 1.0 / max(xbnd, smlnum))
-            for j in jorder:
-                if grow <= smlnum:
-                    break
-                grow = grow / (1.0 + cnorm[j])
-    if grow * tscal > smlnum:
-        _dtrsv(a, n, upper, trans, unit, x)
-    else:
-        if xmax > bignum:
-            scale = bignum / xmax
-            _dscal(x, scale)
-            xmax = bignum
-        if not trans:
-            for j in jorder:
-                xj = abs(x[j])
-                skip = False
-                if not unit:
-                    tjjs = a[j][j] * tscal
-                else:
-                    tjjs = tscal
-                    skip = tscal == 1.0
-                if not skip:
-                    tjj = abs(tjjs)
-                    if tjj > smlnum:
-                        if tjj < 1.0 and xj > tjj * bignum:
-                            rec = 1.0 / xj
-                            _dscal(x, rec)
-                            scale *= rec
-                            xmax *= rec
-                        x[j] = x[j] / tjjs
-                        xj = abs(x[j])
-                    elif tjj > 0.0:
-                        if xj > tjj * bignum:
-                            rec = (tjj * bignum) / xj
-                            if cnorm[j] > 1.0:
-                                rec = rec / cnorm[j]
-                            _dscal(x, rec)
-                            scale *= rec
-                            xmax *= rec
-                        x[j] = x[j] / tjjs
-                        xj = abs(x[j])
-                    else:
-                        for i in range(n):
-                            x[i] = 0.0
-                        x[j] = 1.0
-                        xj = 1.0
-                        scale = 0.0
-                        xmax = 0.0
-                if xj > 1.0:
-                    rec = 1.0 / xj
-                    if cnorm[j] > (bignum - xmax) * rec:
-                        rec *= 0.5
-                        _dscal(x, rec)
-                        scale *= rec
-                elif xj * cnorm[j] > bignum - xmax:
-                    _dscal(x, 0.5)
-                    scale *= 0.5
-                if upper:
-                    if j > 0:
-                        t = -x[j] * tscal
-                        for i in range(j):
-                            x[i] += t * a[i][j]
-                        xmax = abs(x[_idamax(x, 0, j)])
-                else:
-                    if j < n - 1:
-                        t = -x[j] * tscal
-                        for i in range(j + 1, n):
-                            x[i] += t * a[i][j]
-                        xmax = abs(x[_idamax(x, j + 1, n)])
-        else:
-            for j in jorder:
-                xj = abs(x[j])
-                uscal = tscal
-                rec = 1.0 / max(xmax, 1.0)
-                tjjs = None
-                if cnorm[j] > (bignum - xj) * rec:
-                    rec *= 0.5
-                    tjjs = a[j][j] * tscal if not unit else tscal
-                    tjj = abs(tjjs)
-                    if tjj > 1.0:
-                        rec = min(1.0, rec * tjj)
-                        uscal = uscal / tjjs
-                    if rec < 1.0:
-                        _dscal(x, rec)
-                        scale *= rec
-                        xmax *= rec
-                sumj = 0.0
-                rows = range(j) if upper else range(j + 1, n)
-                if uscal == 1.0:
-                    for i in rows:
-                        sumj += a[i][j] * x[i]
-                else:
-                    for i in rows:
-                        sumj += (a[i][j] * uscal) * x[i]
-                if uscal == tscal:
-                    x[j] = x[j] - sumj
-                    xj = abs(x[j])
-                    skip = False
-                    if not unit:
-                        tjjs = a[j][j] * tscal
-                    else:
-                        tjjs = tscal
-                        skip = tscal == 1.0
-                    if not skip:
-                        tjj = abs(tjjs)
-                        if tjj > smlnum:
-                            if tjj < 1.0 and xj > tjj * bignum:
-                                rec = 1.0 / xj
-                                _dscal(x, rec)
-                                scale *= rec
-                                xmax *= rec
-                            x[j] = x[j] / tjjs
-                        elif tjj > 0.0:
-                            if xj > tjj * bignum:
-                                rec = (tjj * bignum) / xj
-                                _dscal(x, rec)
-                                scale *= rec
-                                xmax *= rec
-                            x[j] = x[j] / tjjs
-                        else:
-                            for i in range(n):
-                                x[i] = 0.0
-                            x[j] = 1.0
-                            scale = 0.0
-                            xmax = 0.0
-                else:
-                    x[j] = x[j] / tjjs - sumj
-                xmax = max(xmax, abs(x[j]))
-        scale = scale / tscal
-    if tscal != 1.0:
-        _dscal(cnorm, 1.0 / tscal)
-    return scale
-
-
-def _dgecon(a, n, anorm):
-    """LAPACK's estimate of the reciprocal condition number in the 1-norm from the LU a (DGECON with DLACN2)."""
-    import math
-    if n == 0:
-        return 1.0
-    if anorm == 0 or anorm > _DBL_MAX:
-        return 0.0
-    smlnum = _SFMIN
-    # (the columns' off-diagonal 1-norms of L and U, computed once: NORMIN 'N' on the first calls)
-    cl = [sum(abs(a[i][j]) for i in range(j + 1, n)) for j in range(n)]
-    cu = [sum(abs(a[i][j]) for i in range(j)) for j in range(n)]
-    x = [1.0 / n] * n
-    v = [0.0] * n
-    isgn = [0] * n
-    est = 0.0
-    kase, state = 1, 1
-    jcur = iters = 0
-    ainvnm = 0.0
-    while True:
-        # (apply inv(A) for kase 1, inv(A**T) for kase 2, scaled)
-        if kase == 1:
-            sl = _dlatrs(a, n, False, False, True, x, cl)
-            su = _dlatrs(a, n, True, False, False, x, cu)
-        else:
-            su = _dlatrs(a, n, True, True, False, x, cu)
-            sl = _dlatrs(a, n, False, True, True, x, cl)
-        sc = sl * su
-        if sc != 1.0:
-            ix = _idamax(x)
-            if sc < abs(x[ix]) * smlnum or sc == 0.0:
-                return 0.0
-            _drscl(x, sc)
-        # (DLACN2's next step)
-        if state == 1:
-            if n == 1:
-                v[0] = x[0]
-                ainvnm = abs(v[0])
-                break
-            est = sum(abs(e) for e in x)
-            for i in range(n):
-                x[i] = 1.0 if x[i] >= 0 else -1.0
-                isgn[i] = int(x[i])
-            kase, state = 2, 2
-            continue
-        if state == 2:
-            jcur, iters = _idamax(x), 2
-        elif state == 3:
-            v[:] = x
-            estold = est
-            est = sum(abs(e) for e in v)
-            if all((1 if e >= 0 else -1) == isgn[i] for i, e in enumerate(x)) or est <= estold:
-                state = 120
-            else:
-                for i in range(n):
-                    x[i] = 1.0 if x[i] >= 0 else -1.0
-                    isgn[i] = int(x[i])
-                kase, state = 2, 4
-                continue
-        elif state == 4:
-            jlast = jcur
-            jcur = _idamax(x)
-            if x[jlast] != abs(x[jcur]) and iters < 5:
-                iters += 1
-                state = 2
-            else:
-                state = 120
-        elif state == 5:
-            temp = 2.0 * (sum(abs(e) for e in x) / (3 * n))
-            if temp > est:
-                v[:] = x
-                est = temp
-            ainvnm = est
-            break
-        if state == 2:
-            for i in range(n):
-                x[i] = 0.0
-            x[jcur] = 1.0
-            kase, state = 1, 3
-            continue
-        if state == 120:
-            alt = 1.0
-            for i in range(n):
-                x[i] = alt * (1.0 + i / (n - 1))
-                alt = -alt
-            kase, state = 1, 5
-            continue
-    if n == 1:
-        ainvnm = abs(v[0])
-    return (1.0 / ainvnm) / anorm if ainvnm != 0 else 0.0
-
-
-# (the size up to which a zero or overflowing LU determinant is recomputed by LAPACK's LU)
-_LAPACK_DET_MAX = 32
-
-
-def _lapack_lu(data, n):
-    """The LU of the n x n column-ordered data by LAPACK's recursive LU (dgetrf2: halves of the columns, the first
-    largest pivot, the column below scaled by the pivot's reciprocal): its rows, L below the diagonal and U on and
-    above it, each with the original row's index appended."""
-    a = [[float(data[j * n + i]) for j in range(n)] + [i] for i in range(n)]
-
-    def lu(r0, c0, m, k):
-        if m == 1 or k == 1:
-            if m == 1:
-                return
-            best = max(range(r0, r0 + m), key=lambda i: (abs(a[i][c0]), -i))
-            if a[best][c0] != 0:
-                a[r0], a[best] = a[best], a[r0]
-                p = a[r0][c0]
-                if abs(p) >= 2.2250738585072014e-308:
-                    rp = 1.0 / p
-                    for i in range(r0 + 1, r0 + m):
-                        a[i][c0] *= rp
-                else:
-                    for i in range(r0 + 1, r0 + m):
-                        a[i][c0] /= p
-            return
-        k1 = min(m, k) // 2
-        lu(r0, c0, m, k1)
-        for j in range(c0 + k1, c0 + k):
-            for i in range(r0, r0 + k1):
-                s = a[i][j]
-                for q in range(r0, i):
-                    s -= a[i][q] * a[q][j]
-                a[i][j] = s
-        for j in range(c0 + k1, c0 + k):
-            for q in range(r0, r0 + k1):
-                t = a[q][j]
-                if t:
-                    for i in range(r0 + k1, r0 + m):
-                        a[i][j] -= t * a[i][q]
-        lu(r0 + k1, c0 + k1, m - k1, k - k1)
-
-    lu(0, 0, n, n)
-    return a
-
-
-def _lapack_det(data, n):
-    """The determinant by LAPACK's recursive LU (_lapack_lu), its modulus summed in logs and exponentiated, as R's
-    det is defined: R 4.5.3's det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is
-    -2.337001075320916e+307 where dividing by the pivot overflows."""
-    import math
-    a = _lapack_lu(data, n)
-    sign, seen, perm = 1, [False] * n, [row[n] for row in a]
-    for start in range(n):
-        j, length = start, 0
-        while not seen[j]:
-            seen[j], j, length = True, perm[j], length + 1
-        if length and length % 2 == 0:
-            sign = -sign
-    logmod = 0.0
-    for i in range(n):
-        if a[i][i] == 0:
-            return 0.0
-        if a[i][i] < 0:
-            sign = -sign
-        logmod += math.log(abs(a[i][i]))
-    try:
-        return sign * math.exp(logmod)
-    except OverflowError:
-        return sign * float("inf")
-
-
-def preflight_det(call, plan):
-    """det(x, logarithm = ...): R's duplicate-argument error from determinant(), before x or any argument is
-    evaluated (R 4.5.3: det({ cat("forced"); matrix(1) }, logarithm = FALSE) prints nothing)."""
-    if any(formal is None and name == "logarithm" for (name, _), formal in zip(call.args, plan or [])):
-        err = RError('formal argument "logarithm" matched by multiple actual arguments',
-                     Lang(sym("determinant"), [(None, sym("x")), ("logarithm", RVector("logical", [True])),
-                                               (None, sym("..."))]))
-        err.frames = ["det"]
-        raise err
-
-
-def det(sess, call, args):
-    """det(x): sign times exp of the log modulus, as R computes it (determinant(x, logarithm = TRUE))."""
-    import math
-    import _nplinalg
-    # (det(x, ...) passes its dots to determinant(x, logarithm = TRUE, ...), which ignores them, never forced; a
-    # second logarithm is preflight_det's error)
-    x = dict(args)["x"]
-    head = Lang(sym("determinant.matrix"), [(None, sym("x")), ("logarithm", RVector("logical", [True])), (None, sym("..."))])
-    if isinstance(x, RVector) and dims(x) is not None and dims(x)[0] != dims(x)[1]:
-        raise RError("'x' must be a square matrix", head)
-    if dims(x) is None:
-        raise NotSupported("det() of a vector")
-    n, data = _square(x, head, "determinant.matrix")
-    if n == 0:
-        return RVector("double", [1.0])
-    # (x as an array, and the factorization's own copy of it)
-    with mem.reserve(1, "double", (n * n, "double"), (n * n, "double")):
-        sign, logdet = _nplinalg.slogdet(_array(data, n, n))
-        # (a modulus past the largest double is Inf, as R's exp() gives it)
-        try:
-            mod = math.exp(float(logdet)) if sign else 0.0
-        except OverflowError:
-            mod = float("inf")
-        if (not sign or mod == float("inf")) and n <= _LAPACK_DET_MAX:
-            # (an exact zero pivot or an overflowing modulus can come of the factorization's own rounding: then the
-            # LU as LAPACK orders it, R 4.5.3: det(t(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3))) is 1, not 0;
-            # the untransposed matrix is 1 in R only by OpenBLAS's order, and 0 here: a known difference)
-            return RVector("double", [_lapack_det(data, n)])
-        return RVector("double", [float(sign) * mod])
-
-
-def chol(sess, call, args):
-    """chol(x): the upper triangular R with t(R) %*% R == x, from x's upper triangle; engine/nd's Cholesky."""
-    import _nplinalg
-    a = dict(args)
-    x = a["x"]
-    _no_linpack(a, call)
-    if dims(x) is None:
-        raise NotSupported("chol() of a vector")
-    n, data = _square(x, call, "chol.default", finite=False)
-    if n == 0:
-        raise _method_error("'a' must have dims > 0", call)
-    if "pivot" in a:
-        # (read as as.integer reads it, after the shape checks and before the entries, R 4.5.3: "0.9", -0.5 and
-        # 0+1i are 0, false, the last with its warning; 1.9 is 1; NA, 2, -1, text that isn't a number and a value
-        # past the integer range are invalid)
-        from .base import _integer_scalar
-        e, warning = _integer_scalar(a["pivot"])
-        if warning:
-            sess.warn(warning, Lang(sym("chol.default"), call.args))
-        if e not in (0, 1):
-            raise _method_error("invalid 'pivot' value", call)
-        if e:
-            raise NotSupported("chol(pivot = TRUE)")
-    _finite_upper(data, n, n, "chol")
-    # (the result; the mirrored copy, its array and the factor)
-    with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (n * n, "double")):
-        # (the upper triangle, mirrored: R reads only it)
-        sym_ = [float(data[max(i, j) * n + min(i, j)]) for j in range(n) for i in range(n)]
-        lower, order = _nplinalg.cholesky(_array(sym_, n, n), True)
-        if order:
-            raise _method_error("the leading minor of order %d is not positive" % order, call)
-        # R = t(L): column-ordered R is L's row order
-        out = lower.ravel().tolist()
-        rn, cn = dimnames(x)
-        return _make("double", out, n, n, rn, cn)
-
-
-def chol2inv(sess, call, args):
-    """chol2inv(x, size): the inverse of t(R) %*% R, R the leading size x size block of x's upper triangle (size
-    ncol(x) by default; a vector is one column)."""
-    import _numpy
-    a = dict(args)
-    x = a["x"]
-    _no_linpack(a, call, method=False)
-    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
-        raise NotSupported("chol2inv() of this kind of value")
-    _atomic(x, "chol2inv")
-    nr, nc = dims(x) or (len(x.data), 1)
-    size = nc
-    if "size" in a:
-        # (as.integer of its first element, R 4.5.3: "1.9" is 1, 1+1i is 1 with its warning; a NaN part, text
-        # that isn't a number and a value past the integer range are NA, with as.integer's warnings)
-        from .base import _integer_scalar
-        e, warning = _integer_scalar(a["size"])
-        if warning:
-            sess.warn(warning, call)
-        size = 0 if e is None else e
-    if size <= 0:
-        raise RError("'size' argument must be a positive integer", call)
-    if size > nc:
-        raise RError("'size' cannot exceed ncol(x) = %d" % nc, call)
-    if size > nr:
-        raise RError("'size' cannot exceed nrow(x) = %d" % nr, call)
-    k = size
-    # (the result; the block's copy; R's inverse and its array; their product's.  Inverting R, not t(R) %*% R,
-    # keeps an ill-conditioned but nonsingular factor finite, as LAPACK's inverse from the factor does)
-    with mem.reserve(k * k, "double", (k * k, "double"), (k * k, "double"), (k * k, "double")):
-        block = [x.data[j * nr + i] for j in range(k) for i in range(k)]
-        # (only the upper triangle is R: what is below the diagonal is never read, NA included, R 4.5.3)
-        if any(e is None or e != e or e in (float("inf"), float("-inf"))
-               for j in range(k) for e in block[j * k:j * k + j + 1]):
-            raise NotSupported("chol2inv of a matrix with NA, NaN or Inf")
-        for i in range(k):
-            if block[i * k + i] == 0:
-                raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
-        if k >= CHOL2INV_ND and _nplinalg_upper_inverse() is not None:
-            w = _upper_inverse([float(block[j * k + i]) if i <= j else 0.0 for j in range(k) for i in range(k)], k)
-        else:
-            u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
-            inv = [[0.0] * k for _ in range(k)]
-            for c in range(k):
-                for i in range(c, -1, -1):
-                    acc = 1.0 if i == c else 0.0
-                    for j in range(i + 1, c + 1):
-                        acc -= u[i][j] * inv[j][c]
-                    inv[i][c] = acc / u[i][i]
-            w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
-        # (the inverse of t(R) %*% R is inv(R) %*% t(inv(R)))
-        p = _numpy.matmul(w, w.T).T
-        out = p.ravel().tolist()
-        if k <= 64 and not bool(_numpy.all(_numpy.u_isfinite(p))):
-            # (it overflowed: R's values are LAPACK's, whose order of operations decides where an Inf meets a zero
-            # and makes a NaN; that order, unblocked as R runs it up to 64 columns, LAPACK's block size.  Past it R's
-            # blocked order isn't fitted, and the product's values stand, as before.  The engine's route, from 64
-            # columns, has no rows of R yet)
-            u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
-            out = _lapack_chol2inv(u, k)
-        return _make("double", out, k, k)
-
-
-# (chol2inv of this many columns inverts its factor on the runtime's upper_inverse (engine/nd's trinv: the loops
-# above, unblocked, in the same order, so the same bits); below it the Python loops are as fast)
-CHOL2INV_ND = 64
-
-
-def _nplinalg_upper_inverse():
-    """The runtime's _nplinalg.upper_inverse; None on a host CPython (Rill's memory measurements), which has no
-    runtime: the Python loops then, the same bits."""
-    try:
-        import _nplinalg
-    except ImportError:
-        return None
-    return _nplinalg.upper_inverse
-
-
-def _upper_inverse(data, k):
-    """inv(R) for the k x k upper triangular R (column-major floats, zero below the diagonal, finite, no zero on the
-    diagonal: checked by the caller), as an array, on the runtime's upper_inverse.  Memory decides only whether it
-    runs: past the runtime's limit it is Rill's allocation error, never the Python loops."""
-    import _memguard
-    try:
-        w = _nplinalg_upper_inverse()(_array(data, k, k))
-    except _memguard.SagebrushMemoryError:
-        raise
-    except MemoryError as e:
-        err = _memguard.SagebrushMemoryError(str(e), "A %d x %d matrix" % (k, k), 32 * k * k, 0, "one array",
-                                             fixed=True)
-        err.r_bytes = 8 * k * k
-        raise err from None
-    if w is None:
-        # (an Inf, NaN or zero diagonal element, refused before: never reached)
-        raise NotSupported("chol2inv of this factor")
-    return w
-
-
-def _lapack_chol2inv(u, k):
-    """inv(R) %*% t(inv(R)) for an upper triangular R in LAPACK's reference order (dtrti2, then dlauu2, the BLAS
-    loops as R's own BLAS runs them), column-major: R's values where the result overflows."""
-    a = [row[:] for row in u]
-    for j in range(k):
-        a[j][j] = 1.0 / a[j][j]
-        ajj = -a[j][j]
-        for jj in range(j):
-            temp = a[jj][j]
-            for i in range(jj):
-                a[i][j] = a[i][j] + temp * a[i][jj]
-            a[jj][j] = a[jj][j] * a[jj][jj]
-        for i in range(j):
-            a[i][j] = ajj * a[i][j]
-    for i in range(k):
-        aii = a[i][i]
-        if i < k - 1:
-            s = 0.0
-            for c in range(i, k):
-                s = s + a[i][c] * a[i][c]
-            a[i][i] = s
-            for r in range(i):
-                a[r][i] = aii * a[r][i]
-            for c in range(i + 1, k):
-                temp = a[i][c]
-                for r in range(i):
-                    a[r][i] = a[r][i] + temp * a[r][c]
-        else:
-            for r in range(i + 1):
-                a[r][i] = aii * a[r][i]
-    return [a[min(i, j)][max(i, j)] for j in range(k) for i in range(k)]
-
-
-# ---------------------------------------------------------------- diag, outer
-
-def _names_flag(v):
-    """diag(names =) read as R's if (names) reads it where that succeeds: TRUE or FALSE, a number (nonzero is
-    true), or a string R reads as logical.  Where R's if () errors (NA, length 0 or more than 1, another string),
-    Rill refuses in words: it doesn't evaluate if () yet."""
-    if isinstance(v, RVector) and len(v.data) == 1 and v.data[0] is not None:
-        e = v.data[0]
-        if v.type in ("logical", "integer", "double") and e == e:
-            return bool(e)
-        if v.type == "character":
-            if e in ("TRUE", "true", "T", "True"):
-                return True
-            if e in ("FALSE", "false", "F", "False"):
-                return False
-    raise NotSupported("diag(names =) other than one TRUE, FALSE or number")
-
-
-def diag(sess, call, args):
-    """diag(x, nrow, ncol, names): a matrix's diagonal, an identity, or a matrix with x on its diagonal."""
-    a = dict(args)
-    x = a.get("x")
-    if x is NULL:
-        x = RVector("double", [])
-    if x is not None and dims(x) is not None:
-        _atomic(x, "diag()")
-        if "nrow" in a or "ncol" in a:
-            raise RError("'nrow' or 'ncol' cannot be specified when 'x' is a matrix", call)
-        nr, nc = dims(x)
-        m = min(nr, nc)
-        # (names from the dimnames when the row and column names agree along the diagonal, unless names is false;
-        # reserved whenever both exist, so the names are compared after admission)
-        keep = _names_flag(a["names"]) if "names" in a else True
-        rn, cn = dimnames(x)
-        maybe = keep and rn is not None and cn is not None
-        with mem.reserve(m, x.type, *([(m, "character")] if maybe else [])):
-            named = maybe and all(rn.data[i] == cn.data[i] for i in range(m))
-            names = RVector("character", [rn.data[i] for i in range(m)]) if named else None
-            return RVector(x.type, [x.data[i * nr + i] for i in range(m)], {"names": names} if named else None)
-    def extent(name):
-        # (coerced as matrix() coerces its extents: R's errors and warning for NA, NaN, infinite or negative)
-        return _extent(sess, a[name], name, call, "diag")
-    if x is None:
-        if "nrow" not in a:
-            raise RError('argument "nrow" is missing, with no default', call)
-        vals, t = [1.0], "double"
-        nr = extent("nrow")
-    else:
-        if not isinstance(x, RVector):
-            raise NotSupported("diag() of this kind of value")
-        _atomic(x, "diag()")
-        if len(x.data) == 1 and "nrow" not in a and "ncol" not in a:
-            if x.type == "complex":
-                raise NotSupported("diag() of a complex size")
-            # (diag(n): an n x n identity, n coerced as the rows' extent)
-            nr, vals, t = _extent(sess, x, "nrow", call, "diag"), [1.0], "double"
-        else:
-            vals, t = x.data, x.type
-            nr = extent("nrow") if "nrow" in a else len(vals)
-    nc = extent("ncol") if "ncol" in a else nr
-    k = min(nr, nc)
-    if not vals and k:
-        raise RError("'x' must have positive length", call)
-    zero = {"logical": False, "integer": 0, "double": 0.0, "complex": 0j}.get(t)
-    if zero is None:
-        raise NotSupported("diag() of this type")
-    with mem.reserve(nr * nc, t):
-        out = [zero] * (nr * nc)
-        for i in range(k):
-            out[i * nr + i] = vals[i % len(vals)]
-        return _make(t, out, nr, nc)
-
+# ---------------------------------------------------------------- outer
 
 # (the operators that take no further arguments, R 4.5.3: outer(1:2, 1:2, "+", 1) is "operator needs one or two
 # arguments")
@@ -1371,7 +232,8 @@ def outer(sess, call, args):
     nx, ny = len(xs.data), len(ys.data)
     xn, yn = _names_of(xs), _names_of(ys)
     if star:
-        return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
+        # (as.vector() takes a date's or a time difference's numbers, R 4.5.3)
+        return _outer_product(sess, taken(x), taken(y), xs, ys, nx, ny, xn, yn)
     name = _match_fun(sess, fun)
     f = sess.function(name, call)
     fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
@@ -1527,7 +389,7 @@ def _match_fun(sess, fun):
 def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
     """FUN = "*": tcrossprod(as.vector(X), as.vector(Y)), so a product is summed onto 0 (outer(0, -1) is 0, not
     -0), integers and logicals as doubles, complex as complex."""
-    from .base import _cplx_op
+    from .parts.arithmetic.vector_ops import ARITHMETIC, sum_by_parts
     for v in (x, y) if x is NULL or y is not NULL else (x,):
         cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
         if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None:
@@ -1554,7 +416,7 @@ def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
                 for i in range(nx):
                     a, b = _as_cplx(xs.data[i], xs.type), _as_cplx(ys.data[j], ys.type)
                     p = cplx_of(*_cmul(*cplx_parts(a), *cplx_parts(b), matrix=True))
-                    out[j * nx + i] = _cplx_op("+", zero, p)
+                    out[j * nx + i] = sum_by_parts(ARITHMETIC["+"], zero, p)
         else:
             for j in range(ny):
                 b = ys.data[j]
@@ -1579,18 +441,8 @@ def _as_cplx(e, t):
 
 # the builtins base.py registers, by R name (each reached through base._lazy at its first call)
 ENTRIES = {
-    "matrix": matrix,
-    "t": t,
-    "%*%": matprod,
-    "crossprod": lambda sess, call, args: cross(sess, call, args, True),
-    "tcrossprod": lambda sess, call, args: cross(sess, call, args, False),
     "cbind": lambda sess, call, args: bind(sess, call, args, True),
     "rbind": lambda sess, call, args: bind(sess, call, args, False),
-    "solve": solve,
-    "det": det,
-    "chol": chol,
-    "chol2inv": chol2inv,
-    "diag": diag,
     "outer": outer,
     # (X %o% Y is outer(X, Y))
     "%o%": lambda sess, call, args: _outer_op(sess, call, args),
@@ -1633,8 +485,13 @@ def print_need(x, row_padding=True):
         for s in rn.data:
             rw = max(rw, 4 if s is None else ESCAPE_BOUND * len(s))
     else:
-        rw = len("[%d,]" % nr)
+        rw = len("[%d,]" % (nr + 1))
     heads = widths = 0
+    named = titles(x)
+    if named is not None:
+        rows, columns = named
+        rw = max(rw + 2, len(rows))
+        heads += len(columns) * (nc + 1)
     for j in range(nc):
         s = cn.data[j] if cn is not None else None
         h = (4 if s is None else ESCAPE_BOUND * len(s)) if cn is not None else len("[,%d]" % (j + 1))
@@ -1645,9 +502,10 @@ def print_need(x, row_padding=True):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
-def print_matrix(x, write, opts, quote=True):
+def print_matrix(x, write, opts, quote=True, left=None):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
-    names (left-justified) or [i,] (right-justified); columns wrapped to opts.width."""
+    names (left-justified) or [i,] (right-justified); the names of the dimnames, if they have some, in a line of their
+    own and before the column names; columns wrapped so that each line is shorter than opts.width."""
     nr, nc = dims(x)
     if nr == 0 and nc == 0:
         write("<0 x 0 matrix>\n")
@@ -1661,36 +519,42 @@ def print_matrix(x, write, opts, quote=True):
     cols = _column_strings(x, nr, nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
-    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty)
+    # (a line of exactly width characters doesn't fit: R 4.5.3)
+    return print_columns(nr, rn, heads, cols, write, opts.width - 1, left=x.type == "character" if left is None else left, empty=empty,
+                         left_head=x.type == "character" and cn is None, named=titles(x))
 
 
-def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None):
-    """Print preformatted matrix columns, repeating row labels when they wrap."""
+def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None, named=None):
+    """Print preformatted matrix columns, repeating row labels when they wrap.  named: the titles of the rows and of the
+    columns: the first stands before the heads, the second in a line above them, and the row labels are set in."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
         rw = max([fmt.width(s) for s in rlab] + [0])
         rlab = [fmt._pad(s, rw, True) for s in rlab]
     else:
-        rw = len("[%d,]" % nr) if row_width is None else row_width
+        # (as wide as one row more would need: R 4.5.3 sets in the labels of 9 rows)
+        rw = len("[%d,]" % (nr + 1)) if row_width is None else row_width
         rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
+    top, corner = "", " " * rw
+    if named is not None:
+        inner, rw = rw, max(rw + 2, fmt.width(named[0]))
+        rlab = [" " * (rw - inner) + s for s in rlab]
+        top, corner = " " * rw + named[1] + "\n", fmt._pad(named[0], rw, True)
     widths = [max([fmt.width(heads[j]), empty] + [fmt.width(s) for s in cols[j]]) for j in range(nc)]
     if nc == 0:
-        write(" " * rw + "\n")
+        write(top + corner + "\n")
         for i in range(nr):
             write(rlab[i] + "\n")
         return True
     spacer = " " * gap
-    # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
-    # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
-    room = width - 1 if nr == 0 else width
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw
-        while j1 < nc and (j1 == j0 or w + widths[j1] + gap <= room):
+        while j1 < nc and (j1 == j0 or w + widths[j1] + gap <= width):
             w += widths[j1] + gap
             j1 += 1
-        write(" " * rw + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)
+        write(top + corner + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)
                                  for j in range(j0, j1)) + "\n")
         for i in range(nr):
             write(rlab[i] + "".join(spacer + fmt._pad(cols[j][i], widths[j], left) for j in range(j0, j1)) + "\n")

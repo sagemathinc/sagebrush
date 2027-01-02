@@ -515,6 +515,7 @@ test("while no part is there, nothing keeps a running call's arguments", { timeo
   // (once parts are joined their functions may ask for them, and this program needs the memory of all 190 vectors)
   const out = await own(`import _rill, sys
 from _rill import parts
+from _rill.parts import names       # (which fills the tables)
 parts.FUNCTIONS.clear()
 parts.METHODS.clear()
 _rill.run(${JSON.stringify(src)}, sys.stdout.write, sys.stdout.write)

@@ -2125,9 +2125,12 @@ including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
 DHGEQZ, ZHGEQZ, DLAG2, DLAGV2, ZLARTG, and TGSEN (IJOB = 0), TGEXC, TGEX2, GETC2 and GESC2, with the matrix that
 DTGSY2 builds, from the reference LAPACK 3.12.0 Fortran sources to TypeScript.
 
-`lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
-R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
-LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python.
+`lib/_rill/parts/linear` follows, in Python, what the reference LAPACK's Fortran sources
+(github.com/Reference-LAPACK/lapack) compute for `solve()`'s condition number (DGECON, ZGECON, DLACN2, ZLACN2,
+DLATRS, ZLATRS, DRSCL), for the LU factors (DGETRF2, ZGETRF2) and for the eigenvalues and vectors of small
+matrices (DGEEV, ZGEEV, ZHEEV and what they call: DGEBAL, ZGEBAL, DGEBAK, DGEHD2, DLAHQR, DLANV2, DTREVC3,
+ZTREVC3, DLALN2, DLADIV, DLAEV2, DLARFG, DLASCL, ZHETD2, ZSTEQR). `rill-tests/basis/linear/BASIS.md` says which step
+comes from which.
 
 `_negligible` in `lib/_matlab_matfun.py` follows the deflation test of LAPACK's ZLAHQR (M. Ahues and F. Tisseur, "A new
 deflation criterion for the QR algorithm", LAPACK Working Note 122).

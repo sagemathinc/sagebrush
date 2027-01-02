@@ -55,6 +55,22 @@ def plain(v):
     return not v.attrs or set(v.attrs) == {"names"}
 
 
+def taken(v):
+    """What R's functions without a method for them take from a Date or a time difference: its numbers with their names,
+    dim and dimnames, without class and units (rill-tests/basis/dates/BASIS.md, J12).  Any other value as it is; a
+    function that refuses attributes asks this first."""
+    if not isinstance(v, RVector) or not v.attrs or "class" not in v.attrs or v.type not in ("logical", "integer", "double") \
+            or list(v.attrs["class"].data) not in (["Date"], ["difftime"]):
+        return v
+    return RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k not in ("class", "units")} or None)
+
+
+def plain_days(v):
+    """taken(v) of a Date or a time difference with at most names; any other value is v itself."""
+    out = taken(v)
+    return v if out is v or set(out.attrs or ()) - {"names"} else out
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic
