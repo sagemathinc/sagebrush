@@ -65,6 +65,8 @@ async function twice(before, change, o = {}) {
 {
   const a = await twice({ "d/x": "X", "d/y": "Y" }, (d) => { put(d, "d/z", "Z"); put(d, "e/a", "a"); put(d, "e/b", "b"); }, { max: 2 });
   ok(a.code === "many" && a.kept && !a.bad.length && a.full?.[0]?.path === "d", "a folder that's saved has too many files by now: it stops and says which, and the copy is as it was", a.told());
+  const m = await twice({ "d/x": "X", "d/y": "Y" }, (d) => { put(d, "d/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55\n"); put(d, "side", "s"); });
+  ok(m.code === "many" && m.kept && m.full?.[0]?.path === "d", "…also one that a program has marked as a cache since", m.told());
   const b = await twice({ "d/x": "X", "d/y": "Y" }, (d) => { put(d, "d/z", "Z"); put(d, "d/sub/a", "a"); put(d, "side", "s"); });
   ok(b.code === "many" && b.kept && JSON.stringify(b.full) === '[{"path":"d","files":3}]', "…once, with its number of files", b.told());
   rmSync(join(b.dir, "d/z"));

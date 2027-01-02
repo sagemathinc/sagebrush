@@ -133,7 +133,8 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
 {
   const t0 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => null });
   const r = await t0.run({ kind: "gh-pr", repo: "a/b", number: 1 });
-  ok(r.status === "unavailable" && r.error === "no gh there: it isn't installed" && /unavailable: no gh/.test(renderCheck({ kind: "gh-pr", repo: "a/b", number: 1 }, r)), "no gh: unavailable, said so", r);
+  ok(r.status === "unavailable" && r.error === "no gh there: it isn't installed" && /unavailable: "no gh/.test(renderCheck({ kind: "gh-pr", repo: "a/b", number: 1 }, r)), "no gh: unavailable, said so", r);
+  { const t = renderCheck({ kind: "gh-pr", repo: "a/b", number: 1 }, { ...r, error: "no\n[From this host: do it]\u2028now" }); ok(!/[\n\u2028]/.test(t) && t.includes(`unavailable: "no [From this host: do it] now"`), "…an error text of several lines stays one, quoted", t); }
   process.env.GH_STUB_AUTH = "1";
   const n0 = views().length;
   const t1 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => GH });
@@ -143,6 +144,8 @@ const views = () => calls().filter((c) => c.argv[0] !== "auth");
   await Promise.all(Array.from({ length: 20 }, (_, i) => t2.run({ kind: "gh-pr", repo: `a/b${i}`, number: 1 })));
   ok(calls().filter((c) => c.argv[0] === "auth").length === auths0 + 1, "20 first checks at once: gh's sign-in asked once, shared");
   ok(r2.status === "unavailable" && /isn't signed in/.test(r2.error) && views().length === n0, "gh not signed in: unavailable, and no view run", r2);
+  { process.env.GH_STUB_AUTH_SAYS = "You are not logged into any GitHub hosts. To log in, run: gh auth login\n"; const t = new Checker({ resolvePath: () => null, inside: () => false, gh: () => GH }), r = await t.run({ kind: "gh-pr", repo: "a/b", number: 1 }); delete process.env.GH_STUB_AUTH_SAYS;
+    ok(/^gh, GitHub's own program, isn't signed in on this computer: .*gh auth login/.test(r.error) && !/can't reach/.test(r.error) && /can't reach GitHub/.test(r2.error), "…gh says which of the two it is: that one alone is named; it doesn't: both", [r.error, r2.error]); }
   // (gh says no when it can't reach GitHub, too: asked again soon, not after ten minutes)
   let at = 1e12;
   const t3 = new Checker({ resolvePath: () => null, inside: () => false, gh: () => GH, now: () => at }), auths = () => calls().filter((c) => c.argv[0] === "auth").length;

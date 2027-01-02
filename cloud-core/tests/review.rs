@@ -12,7 +12,7 @@ use rustic_core::{
     LsOptions, PathList, Repository, RepositoryBackends, RepositoryOptions, RestoreOptions,
     repofile::SnapshotFile,
 };
-use sagebrush_cloud_core::{Change, Error, Kdf, Key, Repo, Staged, hash};
+use sagebrush_cloud_core::{Change, Error, Kdf, Key, Pieces, Repo, Staged, hash};
 use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
@@ -105,6 +105,10 @@ fn change(path: &str, bytes: Option<Vec<u8>>) -> Change {
         mode: Some(0o640),
         from: None,
         of: None,
+        pieces: None,
+        link: None,
+        dir: None,
+        mark: None,
         folder: None,
         bytes,
     }
@@ -837,6 +841,10 @@ fn same_bytes_under_other_chunk_boundaries_is_no_change() {
         mode: Some(mode),
         from: None,
         of: None,
+        pieces: None,
+        link: None,
+        dir: None,
+        mark: None,
         folder: None,
     };
     let same = run(core.edit(Some(&id), vec![rewrite(data.clone())], "", 1, &mut fetch));
@@ -902,6 +910,10 @@ fn from_moves_without_the_contents() {
         mode: None,
         from: Some(from.into()),
         of: None,
+        pieces: None,
+        link: None,
+        dir: None,
+        mark: None,
         folder: None,
         bytes: None,
     };
@@ -1544,6 +1556,68 @@ fn the_packs_of_a_folders_files_are_told_from_one_reading() {
         assert_eq!(run(core.packs(one, &format!("c/f{i}"), &mut fetch)), None);
         assert_eq!(run(core.packs(two, &format!("{p}/x"), &mut fetch)), None);
     }
+}
+
+/// A file stored in parts, over several steps, is a file like any other to restic's readers.
+#[test]
+fn rustic_restores_a_file_stored_in_parts() {
+    let (mut core, config, file) = fresh_core(b"parts");
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("config"), config).unwrap();
+    fs::create_dir(root.join("keys")).unwrap();
+    fs::write(root.join("keys").join(hash(&file)), file).unwrap();
+    let mut fetch = async |key: String| disk(root, &key);
+    let large = pattern(70 * (1 << 20) + 3, 21);
+    let (mut ids, mut index) = (Vec::new(), Vec::new());
+    for part in large.chunks(16 << 20) {
+        let added = core.add(part).unwrap();
+        ids.extend(added.ids);
+        save(
+            root,
+            &Staged {
+                objects: added.objects,
+                ..Staged::default()
+            },
+        );
+        let step = core.step(&index).unwrap();
+        save(root, &step);
+        index = step.index;
+    }
+    let size = large.len() as u64;
+    let staged = run(core.edit(
+        None,
+        vec![Change {
+            pieces: Some(Pieces { ids, size }),
+            ..change("d/large", None)
+        }],
+        "",
+        1,
+        &mut fetch,
+    ));
+    save(root, &staged);
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password("parts"))
+        .unwrap();
+    repo.check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+    let repo = repo.to_indexed().unwrap();
+    let out = tempdir().unwrap();
+    let node = repo
+        .node_from_snapshot_path(&staged.snapshot, |_| true)
+        .unwrap();
+    let ls = repo.ls(&node, &LsOptions::default()).unwrap();
+    let dest = LocalDestination::new(out.path().to_str().unwrap(), true, false).unwrap();
+    let opts = RestoreOptions::default();
+    let plan = repo
+        .prepare_restore(&opts, ls.clone(), &dest, false)
+        .unwrap();
+    repo.restore(plan, &opts, ls, &dest).unwrap();
+    let back = files(&out.path().join("volume"));
+    assert!(back.len() == 1 && back["d/large"] == large);
 }
 
 fn folder(path: &str, there: bool) -> Change {

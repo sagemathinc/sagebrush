@@ -39,6 +39,10 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
     let want = inTurn(named.filter(lacks), (id) => id, w.waits), none = 0, some = false, more = false;
     // (it named more that it doesn't have, or that nobody takes, than any copy holds: not asked again on this connection)
     while (want.length && w.refused.size <= NAMED_MAX && none < IDLE) {
+      // (what came as new meanwhile is asked for next: a host that was away long has much to catch up on, and the person's
+      //  word that another is theirs again doesn't wait for all of it)
+      const fresh = w.again && w.news ? new Set([...w.news].filter((id) => lacks(id) && !w.waits.has(id))) : null;
+      if (fresh?.size) want = [...fresh, ...want.filter((id) => !fresh.has(id))];
       const ids = want.slice(0, CALL_MAX), r = await ask("global.take", { ids }), l: unknown[] = Array.isArray(r.records) ? r.records.slice(0, CALL_MAX) : [];
       let got: Gave;
       // (what couldn't be stored, as where there's no room: later, not at once again)

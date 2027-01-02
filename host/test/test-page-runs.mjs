@@ -112,6 +112,12 @@ for (const kind of Object.keys(WRITES)) {
   mkdirSync(join(h.home, "far")); symlinkSync(join(h.home, "far"), join(h.home, "near")); symlinkSync(join(h.home, "later"), join(h.home, "soon"));
   for (const [to, at, what] of [["near/w.html", "far/w.html", "a new page through a linked folder"], ["near/new/deep/w.html", "far/new/deep/w.html", "…in a new folder below it"], ["soon/w.html", "later/w.html", "…through a link that leads to nothing yet"]]) { R.wrote(held, join(h.home, to)); ok(is(R.of(page(h.home, at)), "press", HELD) && is(R.of(page(h.home, `${at}x.html`)), "at once"), `${what}: it waits by its real path`, [R.of(join(h.home, at)), JSON.parse(readFileSync(h.file, "utf8")).data.folders]); }
   { const k = made(), T = k.open(), c = page(k.home, "p/a.html"); symlinkSync(join(k.home, "l2"), join(k.home, "l1")); symlinkSync(join(k.home, "l1"), join(k.home, "l2")); T.wrote(held, join(k.home, "l1/w.html")); ok(is(T.of(c), "press", UNKNOWN) && k.logs.some((l) => /couldn't be noted/.test(l)), "where a path leads can't be told (links in a circle): every page waits"); }
+  // (links that lie in the folder it may write in anyway, and lead out of it: to a folder, to a page that's there, and to one that isn't yet)
+  { const k = made(), T = k.open(), own = k.held("q"); mkdirSync(join(k.home, "q")); T.begins(own); const there = page(k.home, "out/there.html"), beside = page(k.home, "out/beside.html");
+    symlinkSync(join(k.home, "out"), join(k.home, "q/folder")); symlinkSync(there, join(k.home, "q/file.html")); symlinkSync(join(k.home, "out/later.html"), join(k.home, "q/later.html"));
+    T.wrote(own, join(k.home, "q/plain.html")); ok(JSON.parse(readFileSync(k.file, "utf8")).data.folders.length === 2, "what it writes in its own folder needs no note of its own");
+    for (const [by, at, what] of [["q/folder/new.html", "out/new.html", "through a linked folder"], ["q/file.html", "out/there.html", "through a linked file"], ["q/later.html", "out/later.html", "through a link to a file that isn't there yet"]]) { T.wrote(own, join(k.home, by)); ok(is(T.of(page(k.home, at)), "press", HELD), `written by a path in its own folder, ${what}: the page there waits`, [T.of(join(k.home, at)), JSON.parse(readFileSync(k.file, "utf8")).data.folders]); }
+    ok(is(T.of(beside), "at once"), "…and the page beside them doesn't"); }
   ok(is(R.of(page(h.home, "Attachments/a.html")), "press", /attachment/), "what came into a chat as an attachment waits, whoever sent it");
 }
 { // ================= the list can't be written, or read

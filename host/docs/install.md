@@ -57,7 +57,8 @@ other things in it. Installs on the same folder at the same time run one after t
 
 | option | what |
 |---|---|
-| `--relay URL` | a relay (`wss://`) this host and your browsers can both reach; its sign-in token goes in the environment, `SB_RELAY_TOKEN` |
+| `--relay URL` | a relay (`wss://`) this host and your browsers can both reach; its sign-in token is asked for with `--relay-token` |
+| `--relay-token` | asks for the relay's sign-in token and shows nothing of it as you paste it; `--relay-token < FILE` reads it from a file. Without this option, `SB_RELAY_TOKEN` in the environment counts, for scripts |
 | `--site URL` | the site whose Agents page the pairing link opens: `https://` and a host, no path (default https://sagebrush.space) |
 | `--origin O` | a page origin (`https://` and a host, no path) that may connect to the host over loopback; repeat it for several (default sagebrush.space's) |
 | `--port N` | the loopback port (default: one the host picks at its first start) |
@@ -102,7 +103,7 @@ it removes nothing and says how to go on (`--force` removes it anyway). `config.
 is.
 
 Both restart the host whenever it exits, set `SB_HOST_SERVICE=1` (so the host knows a restart will happen), and give
-the host a private umask (077). A relay sign-in token (`SB_RELAY_TOKEN` in the installing shell) is kept in
+the host a private umask (077). A relay sign-in token (`install --relay-token`) is kept in
 `~/.sagebrush-host/state/relay-token` (0600), never in the unit or plist, which other processes of the user can read.
 
 **No user session.** In a shell from `su` or `sudo -u` there's no systemd session for the user, and `systemctl --user`
@@ -190,7 +191,7 @@ browser on that same computer. For a server, or any computer you use over ssh, e
   host's port (it's in the link, and `install` and `pair` print the whole command), then open the link there. The number
   must be the same on both sides, since the page looks for the host at that port of its own computer. The page reaches
   the host while that ssh is open; or
-- **use a relay** both computers can reach: `install --relay wss://RELAY`, with `SB_RELAY_TOKEN` set.
+- **use a relay** both computers can reach: `install --relay wss://RELAY --relay-token`.
   If the relay refuses the host (no token, or one it doesn't take) or can't be reached, `install` and `pair` say so with
   the link.
 

@@ -24,10 +24,10 @@ export type ToolEndpointOptions = {
 
 export function startToolEndpoint(o: ToolEndpointOptions) {
   const key = randomBytes(32);
-  const issued = new Map<string, string>();
+  const issued = new Map<string, string>(), made = new Map<string, string>();
   const tokenFor = (chat: string) => {
-    const t = createHmac("sha256", key).update(chat).digest("base64url");
-    issued.set(t, chat);
+    let t = made.get(chat);
+    if (!t) { t = createHmac("sha256", key).update(chat).digest("base64url"); made.set(chat, t); issued.set(t, chat); }
     return t;
   };
   const server = Bun.serve({
@@ -53,7 +53,7 @@ export function startToolEndpoint(o: ToolEndpointOptions) {
     port: server.port,
     tokenFor,
     /** a conversation removed: its token stops working at once */
-    forget(chat: string) { for (const [t, c] of issued) if (c === chat) issued.delete(t); },
+    forget(chat: string) { issued.delete(made.get(chat) ?? ""); made.delete(chat); },
     stop() { server.stop(true); },
   };
 }

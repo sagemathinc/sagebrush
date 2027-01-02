@@ -54,10 +54,12 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   logs: files("host.log"),
   // (a summary waiting for its clone's first turn, also half written)
   clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),
+  // (what agents asked of folders: drive/away-asks.ts)
+  "folder-requests": files("requests.json"),
   // (an agent's file being taken in, and what such an agent is told first: agentfile/take.ts INCOMING)
   incoming: (n, p) => (/^[a-z2-7]{16}$/.test(n) && isRealFolder(p)) || (/^\.?brief-[a-z2-7]{16}\.json(\.[0-9a-f]{12}\.tmp)?$|^(up|out)-[a-z2-7]{16}\.sbagent(\.part)?$/.test(n) && isFile(p)),
-  // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand)
-  drive: (n, p) => (/^(drive\.json|saved\.sqlite(-wal|-shm)?|start\.json(\.part)?)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && every(p, (c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
+  // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand; how fast that went, whether the disk is nearly full, and what takes its room)
+  drive: (n, p) => (/^(drive\.json|room\.json|saved\.sqlite(-wal|-shm)?|(start|speeds|disk|disk-free)\.json(\.part)?)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && every(p, (c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
 };
 const list = (p: string) => { try { return readdirSync(p); } catch { return []; } };
 /** Is it so for all that's in the folder `p`? Not when it can't be read: what's in there isn't known. (No folder: nothing in it) */

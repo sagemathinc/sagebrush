@@ -1,0 +1,54 @@
+{
+ "what": "a made-up volume, its key made up with it (test-cloud-core-vectors.mjs)",
+ "core": "wasm caff6283",
+ "config": "X3giX5eN1JfurrnkDPfLmrYtbHXYE/gdg8wovJH6+MQHSsHM4U9uATmK2DkrymN8YbExvxUenKim7Y4CiY09MsZTSEntKFrfj8rnL4DeuZvEsdzZZSk2NcMBcR1cwcbVaEOa48iIAHjoL28a5q0NtqvOUP1dJfSBmVMjnbBtVbqOdhUaskmQDFhS9cUJKn6/16WWSD7mtTzgAEU=",
+ "key": "9XvF7kVLig+rACPf3WOiOi/1GqyVdAwGkbUcE0jI17/RlgoTXyGXOIfpfJxk/RD/cwgBjHG2GqwVdezWopYezg==",
+ "snapshot": "2537b578700c25a68577da4afd4aca07a83efc81d71bd388b84d313825b6bd38",
+ "index": [
+  "192cafbd2d274f97d86fe3ee4734eb504ae81257409a00dcdec73fc7cd08b8f7"
+ ],
+ "files": {
+  "empty": {
+   "size": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "small": {
+   "size": 5,
+   "sha256": "f894d3d3f799cc7e1df265dda3d1f40a32c3f3135fd9fcf56e775c15d4549588"
+  },
+  "dir/one piece": {
+   "size": 1048576,
+   "sha256": "a9898d3b593509a6914820b69adb5f60d6f058ad59578d48fc461dc2428363a4"
+  },
+  "dir/ü one byte more": {
+   "size": 1048577,
+   "sha256": "de81f4600fd2b7835a0b7af3f88dcaa13fb1fb67ebf648bc12d0d9d62a4cd3c8"
+  }
+ },
+ "objects": [
+  {
+   "key": "data/63/635da6e1fec4b3190ac163f60f264e559360d97a387f9459ca25e1c3cdcd8dfe",
+   "at": 0,
+   "bytes": 2097470,
+   "sha256": "635da6e1fec4b3190ac163f60f264e559360d97a387f9459ca25e1c3cdcd8dfe"
+  },
+  {
+   "key": "data/d3/d3a753fe2cfb8b8c7a9a643386835a1cf5d0f0c3b9ce73af995410a61172e80d",
+   "at": 2097470,
+   "bytes": 1286,
+   "sha256": "d3a753fe2cfb8b8c7a9a643386835a1cf5d0f0c3b9ce73af995410a61172e80d"
+  },
+  {
+   "key": "index/192cafbd2d274f97d86fe3ee4734eb504ae81257409a00dcdec73fc7cd08b8f7",
+   "at": 2098756,
+   "bytes": 1018,
+   "sha256": "192cafbd2d274f97d86fe3ee4734eb504ae81257409a00dcdec73fc7cd08b8f7"
+  },
+  {
+   "key": "snapshots/2537b578700c25a68577da4afd4aca07a83efc81d71bd388b84d313825b6bd38",
+   "at": 2099774,
+   "bytes": 236,
+   "sha256": "2537b578700c25a68577da4afd4aca07a83efc81d71bd388b84d313825b6bd38"
+  }
+ ]
+}
