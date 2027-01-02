@@ -390,7 +390,7 @@ const STALL_GUARD = "a fetch that hangs is stopped, so that checkout tries again
   try {
     mkdirSync(join(d, "bin"));
     writeFileSync(join(d, "bin", "git"), `#!/bin/sh\nfor a in "$@"; do printf '[%s]' "$a"; done\necho\n[ "$3" = fetch ] || exit 7\necho >> "${d}/n"\ncase $(wc -l < "${d}/n") in *1) sleep 30;; *2) exit 128;; esac\n`, { mode: 0o755 });
-    const PATH = `${join(d, "bin")}:${process.env.PATH}`, short = guard.run.replace("timeout -k 10 150", "timeout -k 1 1");
+    const PATH = `${join(d, "bin")}:${process.env.PATH}`, short = guard.run.replace(/timeout -k 10 150(?= )/, "timeout -k 1 1");
     assert.notEqual(short, guard.run, "the limit is 150 s");
     const step = (env) => spawnSync("bash", ["-e", "-c", short], { env: { PATH, RUNNER_TEMP: d, ...env }, encoding: "utf8", timeout: 20000 });
     assert.ok(step({}).status === 0 && !existsSync(join(d, "stall-guard")), "without GITHUB_PATH (ci-local) git stays as it is");

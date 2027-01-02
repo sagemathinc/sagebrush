@@ -2023,6 +2023,27 @@ try {
     const at = (name, conclusion, m) => ({ name, conclusion, started_at: "2026-12-01T00:00:00Z", completed_at: new Date(Date.parse("2026-12-01T00:00:00Z") + m * 60000).toISOString() });
     const ds = D0.durations([{ id: 1, jobs: [at("m (1)", "success", 10), at("m (2)", "success", 21.5), at("m (3)", "failure", 40)] }, { id: 2, jobs: [at("m (1)", "success", 12)] }]);
     ok(ds.minutes.m === 12 && ds.slowest_seconds.m === 1290 && ds.samples.m === 3, `durations.json: each job's median and its slowest green run (${ds.minutes.m}, ${ds.slowest_seconds.m} s)`);
+    // (Codex on #26393 and #26647: a job split since weighs a raise against its parts' slowest run, not the undivided job's:
+    //  checks, 2,991 s in one, then five parts under 35 minutes, raised to 60.  The parts are counted in the runs' own job
+    //  lists: whatever the matrix was read from then, for a job of the long tier alone, and not by a pull request's few)
+    {
+      const run = (id, name, seconds, conclusion = "success") => ({ id, created_at: `2026-12-0${id}T00:00:00Z`, jobs: seconds.map((s, k) => at(seconds.length > 1 ? `${name} (${k + 1})` : name, conclusion, s / 60)) });
+      const slowest = (name, runs) => JSON.parse(JSON.stringify(D0.durations(runs, { timeouts: { [name]: 35 } })));
+      const each = (d, name, k, timeout) => C.planShards({ jobs: [{ name, runs: k, timeout_minutes: timeout }] }, 1, { durations: d, splits: {} })[0].weight / k;
+      const one = run(1, "checks", [2991]), five = run(2, "checks", [660, 780, 600, 610, 620]);
+      for (const [what, runs] of [["", [five, one]], [", the older run read first", [one, five]]]) {
+        const d = slowest("checks", runs);
+        ok(d.slowest_seconds.checks === 780 && d.samples.checks === 6 && each(d, "checks", 5, 60) === 45 && each(d, "checks", 5, 35) < 12, `a split job's slowest run is its parts' (${d.slowest_seconds.checks} s), so their timeout raised from 35 to 60 is seen${what}`);
+      }
+      const eight = slowest("node-tests", [run(1, "node-tests", Array(5).fill(1800)), run(2, "node-tests", Array(8).fill(900))]);
+      ok(eight.slowest_seconds["node-tests"] === 900, `... five shards, then eight: the eight's (${eight.slowest_seconds["node-tests"]} s)`);
+      const few = slowest("node-tests", [run(1, "node-tests", Array(8).fill(900)), run(2, "node-tests", [1500, 1400])]);
+      ok(few.slowest_seconds["node-tests"] === 900, `... a newer pull request's two of the eight say nothing (${few.slowest_seconds["node-tests"]} s)`);
+      const skipped = slowest("export-controls", [run(1, "export-controls", [3000]), run(2, "export-controls", [900, 780]), run(3, "export-controls", [0], "skipped")]);
+      ok(skipped.slowest_seconds["export-controls"] === 900, `... nor does a run that skipped it (${skipped.slowest_seconds["export-controls"]} s)`);
+      const none = slowest("checks", [run(2, "checks", [660, 780], "failure"), one]);
+      ok(none.slowest_seconds.checks === undefined && each(none, "checks", 5, 60) >= 45, "... and with no green run of the parts yet there is none, and no room");
+    }
     // (Codex round 1 #1 on #24755: to the second, as a tenth of a minute put a raise on the wrong side: 1799 s allow 47.97
     //  minutes, not 48; 1688 s allow 45.01, not 44.8)
     const edge = (last, timeout) => C.planShards({ jobs: [{ name: "m", runs: 1, timeout_minutes: timeout }] }, 1, { durations: JSON.parse(JSON.stringify(

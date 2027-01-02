@@ -197,7 +197,7 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   }
   // the branch: this pin commit, read back
   if (leasedPush({ git, branch: PIN_BRANCH, commit: pin, lease, stillHead }) === "superseded") return { action: "superseded", lines: [...lines, `${PIN_BRANCH} moved and master's head has another wasm source than ${sha.slice(0, 12)}: the newer run's write stays, superseded`] };
-  const remote = git(["ls-remote", "origin", `refs/heads/${PIN_BRANCH}`]).split(/\s/)[0];
+  const remote = remoteHead(git, PIN_BRANCH);
   if (remote !== pin) throw new Error(`wasm-pin-commit: ${PIN_BRANCH} reads ${remote || "nothing"} after the push, not the pin commit ${pin}`);
   const body = `${title}\n\nThe wasm-pins job's pin: exactly wasm/pins.json, recording source ${source} and this run's published build (design/wasm-artifacts.md section 13). The merge queue's run builds the modules again and checks them against these pins.`;
   pr = pr === null
