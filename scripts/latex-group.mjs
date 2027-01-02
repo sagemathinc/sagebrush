@@ -87,7 +87,7 @@ export const LATEX_LAZY_CAPS = {
   DOCNAMES: kib("the LaTeX document names chunk", 19, 8),
   // (the preview's chunks in the page, which of a long document's are drawn, drawn.ts, and its printing, print.ts: fetched
   //  with the engine as a file opens, never by latex_build)
-  DRAWN: kib("the LaTeX preview's drawing chunk", 16, 7),
+  DRAWN: kib("the LaTeX preview's drawing chunk", 17, 7),
   // (the exam class's questions, points and answer space: fetched when a document is of that class)
   EXAM: kib("the LaTeX exam chunk", 7, 3),
   // (TikZ's drawing, engine/figures.mjs with tikz.mjs and tikz-plot.mjs: a document without pictures never pays for it)
