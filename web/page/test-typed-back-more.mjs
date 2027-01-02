@@ -501,8 +501,9 @@ try {
     ok(none && await seen(P, `/theirs/.test(${TEXT(false)})`), "a .txt beside a chat that isn't there as the page is loaded: shown once it's made", { none, text: await P.ev(TEXT(false)) });
     await close(P);
   }
-  // (…a notebook, and a LaTeX file, each known by its id: the new file is another one, and what was typed stays kept; the
-  //  LaTeX file put back from Trash has it again)
+  const cellsOf = (f) => A.ev(`${W}.read(${J(f)}).then((r) => (typeof r.content === "string" ? JSON.parse(r.content) : r.content).cells.map((c) => [c.type ?? c.cell_type ?? "code", c.code ?? [].concat(c.source).join("")]), (e) => ["ERR " + e.message])`);
+  // (…a notebook, and a LaTeX file, each known by its id: the new file is another one, and what was typed stays kept, the
+  //  notebook's in a notebook of its own; the LaTeX file put back from Trash has it again)
   if (on("again")) for (const ext of [".ipynb", ".tex"]) {
     const f = `/m${++n}${ext}`, nb = ext === ".ipynb";
     const put = (t) => (nb ? A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: ${J(t)} }] } }).then(() => 1)`) : write(f, `\\documentclass{article}\n\\begin{document}\n${t}\n\\end{document}\n`));
@@ -519,7 +520,9 @@ try {
     await put("theirs");
     const back = await seen(P, `!!${has("theirs")}`, 15_000), mixed = await P.ev(`!!${has("abcmine")}`);
     await sleep(1000);
-    ok(went && said && none && back && !mixed && (await store()) === 1, `a ${nb ? "notebook" : ext} beside a chat, deleted elsewhere before ${nb ? "a cell is" : "it's"} saved, the page loaded again, and one of that name made: that one is shown, and what was typed is kept`, { went, said, none, back, mixed, store: await store(), text: (await P.ev(text)).slice(0, 300) });
+    // (a notebook's: the page loaded again has made one of it, and only then let go of what it kept)
+    const own = f.replace(".ipynb", " (your changes, not saved there).ipynb"), made = nb && await until(async () => J(await cellsOf(own)) === J([["code", "abcmine"]]) && (await store()) === 0, 20_000), its = nb && J(await cellsOf(f));
+    ok(went && said && none && back && !mixed && (nb ? made && its === J([["code", "theirs"]]) : (await store()) === 1), `a ${nb ? "notebook" : ext} beside a chat, deleted elsewhere before ${nb ? "a cell is" : "it's"} saved, the page loaded again, and one of that name made: that one is shown, and what was typed is kept${nb ? " in a notebook of its own" : ""}`, { went, said, none, back, mixed, made, its, store: await store(), text: (await P.ev(text)).slice(0, 300) });
     if (!nb) {
       const to = await A.ev(`${W}.restore(${J(trashed)}).then((e) => e.path)`);
       await P.until(`!!${row(to)}`, 15_000); await open(P, to, false);
@@ -670,7 +673,6 @@ try {
 
   // ---- a notebook on its own page
   const CELLS = `[...document.querySelectorAll("#cells .cell textarea")].map((t) => t.value)`, NBK = "window.sagebrush.notebook";
-  const cellsOf = (f) => A.ev(`${W}.read(${J(f)}).then((r) => (typeof r.content === "string" ? JSON.parse(r.content) : r.content).cells.map((c) => [c.type ?? c.cell_type ?? "code", c.code ?? [].concat(c.source).join("")]), (e) => ["ERR " + e.message])`);
   const keptNb = (ref) => A.ev(`Object.keys(localStorage).filter((k) => k.startsWith(${J(KEPT)}) && k.includes(${J(`notebook:${ref}`)})).map((k) => localStorage.getItem(k).length)`);
   const makeNb = async () => { const f = `/k${++n}.ipynb`, ref = await A.ev(`${W}.create(${J(f)}, { content: { name: "n", mode: "python", cells: [{ id: "c1", code: "abc" }, { id: "c2", code: "second" }] } }).then((e) => e.ref)`); return [f, ref]; };
   const show = async (P, ref) => { await go(P, "/?nb=" + encodeURIComponent(ref), `${CELLS}.length > 0`); await sleep(1500); };
