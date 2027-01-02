@@ -20,7 +20,7 @@ import type { Stamp } from "../../workspace/hostlink/signed-words";
 import { HOST_ANSWERS, notOthers, ownerNow, pairedAt, tabOwner, withWhose, wordsHiddenLong } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
-import { addUnsent } from "./drafts";
+import { addUnsent, onceStored } from "./drafts";
 import { hooks } from "./hooks";
 import { chatMd, md, renderedNode, typeset } from "./render";
 import { letGo } from "./read-place";
@@ -179,8 +179,19 @@ function drop(b: Box, box = false) {
   // (words taken out a moment ago: out of what's kept too)
   if (box && b.timer) keep(b, true);
   clearTimeout(b.timer); boxes.delete(b.key); b.el.remove();
-  if (!box) put(b.key, null);
-  for (const l of b.late.splice(0)) toMessage(b.chat, l);
+  const words = b.late.splice(0);
+  for (const l of words) toMessage(b.chat, l);
+  if (!box) toBox(b, words.join("\n\n"));
+}
+/** the ones whose words were given to the message box, which hasn't stored them yet: they have no box of their own any more */
+const moved = new Set<string>();
+/** What was kept for it goes once the message box has stored what it was given of it (`text`); till then that is kept here. */
+function toBox(b: Box, text: string) {
+  const gone = () => { moved.delete(b.key); if (!boxes.has(b.key)) put(b.key, null); };
+  if (!text || !A?.who(b.chat)) return gone();
+  put(b.key, { text, picks: [], asked: inShort(b.q), at: Date.now() });
+  moved.add(b.key);
+  onceStored(`answer ${b.key}`, b.chat, text, gone);
 }
 function toMessage(chat: string, text: string) { if (!A?.who(chat)) return; addUnsent(chat, text); }
 /** Whether the caret is nowhere else now: in this box, or on nothing (a button gone, a box out of use while it sends). */
@@ -244,7 +255,7 @@ function make(chat: string, q: Question, whole: boolean): Box {
   plus.setAttribute("aria-label", "Attach a file to this answer");
   const go = el("button", { type: "button", className: "primary ask-send", title: "Send this answer (Shift+Enter)", onclick: () => void send(b) });
   const no = el("button", { type: "button", className: "ask-dismiss", textContent: "Dismiss", title: "Close this question without an answer: the agent hears it with your next message", onclick: () => void dismiss(b) });
-  const move = el("button", { type: "button", className: "ask-move", textContent: "Put it in the message box", onclick: () => { const t = textOf(b); drop(b); toMessage(chat, t); A?.redraw(); composer.focus(); } });
+  const move = el("button", { type: "button", className: "ask-move", textContent: "Put it in the message box", onclick: () => { b.late.unshift(textOf(b)); drop(b); A?.redraw(); composer.focus(); } });
   const away = el("button", { type: "button", className: "ask-away", textContent: "Discard", onclick: () => { next(b, true); A?.redraw(); } });
   function buttons() {
     const t = textOf(b);
@@ -438,7 +449,7 @@ export function show(chat: string, question?: string) {
 const asked = new Map<string, number>();
 /** Words this browser has for the chat's questions that aren't open any more, and weren't sent. */
 const orphans = (chat: string, open: ShortQuestion[], all = kept()): [string, Kept][] =>
-  Object.entries(all).filter(([k, v]) => k.startsWith(`${chat}/`) && !open.some((q) => keyOf(chat, q.id) === k) && !done.has(k) && arrived(chat, answerText(v.picks, v.text), v.sent) === false);
+  Object.entries(all).filter(([k, v]) => k.startsWith(`${chat}/`) && !open.some((q) => keyOf(chat, q.id) === k) && !done.has(k) && !moved.has(k) && arrived(chat, answerText(v.picks, v.text), v.sent) === false);
 
 /** Whether something has been so for a few seconds (asked at each drawing): a chat's list, its events and the kept words
  *  don't change all at once. */
@@ -533,7 +544,7 @@ export function bar(chat: string): { text: string; button: string } | null {
 /** The words written for the chat's questions and not sent: in its boxes, and those kept that have none. */
 export function answersIn(chat: string): string[] {
   const its = [...boxes.values()].filter((b) => b.chat === chat), of = (text: string, sent?: Sent) => (A && arrived(chat, text, sent) ? "" : text);
-  return [...its.map((b) => of(textOf(b), b.sent)), ...Object.entries(kept()).filter(([k]) => k.startsWith(`${chat}/`) && !boxes.has(k)).map(([, v]) => of(answerText(v.picks, v.text), v.sent))].filter(Boolean);
+  return [...its.map((b) => of(textOf(b), b.sent)), ...Object.entries(kept()).filter(([k]) => k.startsWith(`${chat}/`) && !boxes.has(k) && !moved.has(k)).map(([, v]) => of(answerText(v.picks, v.text), v.sent))].filter(Boolean);
 }
 /** What's typed in its boxes a moment ago is written down now: the chat is about to go from this page. */
 export function writeAnswers(chat: string) { for (const b of boxes.values()) if (b.chat === chat && b.timer) keep(b, true); }

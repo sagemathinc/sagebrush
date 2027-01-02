@@ -73,6 +73,21 @@ function chatsChanged(ids: string[], removed: string[]) {
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
 export const agentName = () => (hostAgents?.label(current().id)?.agent ?? null) || (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (linuxFor(current().id) ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : goneHere(current()) ?? "Claude");
 
+/** The classic page's chats, written. */
+function write(s: typeof state) {
+  storeWaiting = false;
+  try {
+    localStorage.setItem(STORE, JSON.stringify(s));
+    storeFailed = keepsNothing(); // (stored in this page alone)
+  } catch {
+    storeFailed = true;
+    // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
+    if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
+  }
+}
+/** …now, where that waits still: a tab opened from here on has what was just sent in its chat, and not in its box. */
+export function writeWaiting() { if (storeWaiting && !over) { clearTimeout(saveTimer); write(state); } }
+
 export const session = new ChatSession({
   preface: (thread) => hooks.preface?.(thread) ?? null,
   prefaceEnd: (key, ok) => hooks.prefaceEnd?.(key, ok),
@@ -92,17 +107,7 @@ export const session = new ChatSession({
     if (chatStore) { chatStore.setLive(liveTurns(s.threads)); return chatStore.save(s); }
     clearTimeout(saveTimer);
     storeWaiting = true;
-    saveTimer = window.setTimeout(() => {
-      storeWaiting = false;
-      try {
-        localStorage.setItem(STORE, JSON.stringify(s));
-        storeFailed = keepsNothing(); // (stored in this page alone)
-      } catch {
-        storeFailed = true;
-        // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
-        if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
-      }
-    }, 300);
+    saveTimer = window.setTimeout(() => write(s), 300);
   },
   pairing: () => pairing,
   // (the next UI: a chat on one of the person's hosts is that host's)

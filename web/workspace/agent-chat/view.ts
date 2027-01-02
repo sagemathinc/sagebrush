@@ -123,7 +123,7 @@ export interface Unsent {
   remove?: () => void;
   /** one to a chat on a computer that got no answer: which computer, and what the person can do; `going`: it's
    *  being sent again just now */
-  doubt?: { host: string; back: () => void; again?: () => void; going?: boolean };
+  doubt?: { host: string; /** it wasn't sent: it waits for its host */ waits?: boolean; back: () => void; again?: () => void; going?: boolean };
   /** one its host keeps till it has updated: taken back; `off`: no update waits there any more, a turn does */
   update?: { back: () => void; off: boolean };
 }
@@ -142,7 +142,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     messageTags(e) +
-    (e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${e.receipt_reason === "update" && !un.update?.off ? "Goes once Sagebrush there has updated" : un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? un.goesTo ? `<span class="goes-to"><span>Queued: sent to </span><span class="name" title="${esc(un.goesTo)}">${esc(un.goesTo)}</span><span> when the current turn ends</span></span>` : "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
+    (e.doubt && un.doubt?.waits ? `<div class="tag" role="status">Not sent yet: it waits for ${esc(un.doubt.host)}</div>` : e.doubt ? `<div class="tag" role="status">No answer${un.doubt ? ` from ${esc(un.doubt.host)}` : ""} yet: it may have arrived</div>` : e.unsent && !(un.gone !== undefined && e.unsent_why === "page") ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run", "page", "turn"]) as "full"] ?? UNSENT.unknown}</div>` : e.steers && un.gone === undefined ? `<div class="tag">${STEERING}</div>` : e.mode === "queued" ? `<div class="tag">${e.receipt_reason === "update" && !un.update?.off ? "Goes once Sagebrush there has updated" : un.gone !== undefined ? `Queued: ${esc(un.gone)} can't be used here now` : un.waitsFor === undefined ? un.goesTo ? `<span class="goes-to"><span>Queued: sent to </span><span class="name" title="${esc(un.goesTo)}">${esc(un.goesTo)}</span><span> when the current turn ends</span></span>` : "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? e.receipt_reason === "stopped" ? `<div class="tag" role="status">Stopped before the agent received it</div>` : `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : e.mode === "sent" && e.receipt === "rejected" ? `<div class="tag">${undelivered(e)}</div>` : "") +
     disclosure(e);
@@ -152,7 +152,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
     row.className = "att-actions";
     // (Take back last: the row is aligned to the right, and it's where it was as Send again comes beside it, under a finger
     //  that's down on it too)
-    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([[doubt.going ? GOING : "Send again", doubt.going ? () => {} : doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([[doubt.going ? GOING : doubt.waits ? "Send" : "Send again", doubt.going ? () => {} : doubt.again], [doubt.waits ? "Don't send" : "Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";
