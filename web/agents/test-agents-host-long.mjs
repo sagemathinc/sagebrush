@@ -205,7 +205,10 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-big", await seen(`/Answer 4: all done/.test(${log}.textContent) && /Question 4: do all of it, please/.test(${log}.textContent) && !!document.querySelector("#log .turn .status.above")`, 8000), "a turn far longer than what's loaded: what was asked is there, and that steps between are still to come", await ev(`${log}.textContent.slice(0, 300)`));
   await pick(FEW);
   ok("LO-foot", await seen(`/Answer 40: short/.test(${log}.textContent)`, 8000) && await seen(`(() => { const a = [...document.querySelectorAll("#log .msg")].at(-1).getBoundingClientRect(), l = ${log}.getBoundingClientRect(); return l.bottom - a.bottom < 200; })()`, 3000), "one whose end is a few lines on the screen has them at the window's foot", await ev(`[...document.querySelectorAll("#log .msg")].at(-1).getBoundingClientRect().bottom`));
-  ok("LO-foot-more", await seen(`[...document.querySelectorAll("#log .msg")].some((m) => /^Answer 39:/.test(m.textContent))`, 15000) && await ev(atEnd), "…and what's before comes by itself, above them");
+  const more = `document.querySelector("#past-above:not([hidden]) button[aria-disabled=false]")`, before = `[...document.querySelectorAll("#log .msg")].some((m) => /^Answer 39:/.test(m.textContent))`;
+  const offered = await seen(`${more}?.textContent === "Load earlier messages"`, 8000);
+  for (let i = 0; i < 20 && !(await ev(before)); i++) { await seen(`!!${more} || ${before}`, 5000); await ev(`(${more}?.click(), true)`); await sleep(200); }
+  ok("LO-foot-more", offered && await seen(before, 5000) && await ev(atEnd), "…and a button over them brings what's before, above them");
 
   // ---- a host from before this
   older = true;
