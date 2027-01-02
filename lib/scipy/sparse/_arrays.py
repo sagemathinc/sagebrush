@@ -103,43 +103,13 @@ def _new(fmt, matrix, shape, dtype, entries, index=None, canonical=False, raw=Fa
     return obj
 
 
-class matrix:
-    """2-D result of a legacy sparse matrix reduction or dense conversion."""
-    def __init__(self, a):
-        if a.ndim > 2:
-            shape = tuple(n for n in a.shape if n > 1)
-            if len(shape) > 2:
-                raise ValueError("shape too large to be a matrix.")
-            a = a.reshape((1,) * (2 - len(shape)) + shape)
-        self.A = a
+def matrix(a):
+    """An array as numpy's own matrix, the dense result of a legacy sparse matrix. (numpy loads the class on first use)"""
+    return np._as_matrix(a)
 
-    def __array__(self, dtype=None, copy=None):
-        return self.A.astype(dtype) if dtype is not None else self.A
 
-    def __repr__(self):
-        return "matrix(" + repr(self.A)[6:].replace("\n", "\n ")
-
-    def __str__(self):
-        return str(self.A)
-
-    def __getitem__(self, key):
-        result = self.A[key]
-        if result.ndim == 1:
-            column = isinstance(key, tuple) and isinstance(key[0], slice)
-            result = result.reshape((-1, 1) if column else (1, -1))
-        return matrix(result) if result.ndim else result
-
-    @property
-    def T(self):
-        return matrix(self.A.T)
-
-    def astype(self, dtype, copy=True):
-        return matrix(self.A.astype(dtype, copy=copy))
-
-    def __getattr__(self, name):
-        if name in ("tolist", "shape", "dtype", "ndim", "size", "item"):
-            return getattr(self.A, name)
-        raise AttributeError(f"'matrix' object has no attribute '{name}'")
+def _is_matrix(x):
+    return isinstance(x, np._matrix_type)
 
 
 def _scalarlike(x):
@@ -151,7 +121,7 @@ def _scalarlike(x):
 
 def _operand(x):
     """An operand as an array, a scalar or a sparse array. NotImplemented leaves an unknown object to its own method."""
-    if isinstance(x, matrix):
+    if _is_matrix(x):
         return x.A
     if isinstance(x, np.ndarray) and not x.ndim:
         return x[()]
@@ -380,9 +350,18 @@ def _to_blocks(a, blocksize):
 
 class _Sparse:
     __array_priority__ = 10.1
+    _numpy_object = True  # (one object to a function of numpy's, which calls its methods and operators)
     _matrix = False
     _names = {"coo": "COOrdinate", "csr": "Compressed Sparse Row", "csc": "Compressed Sparse Column",
               "dia": "DIAgonal", "lil": "List of Lists", "dok": "Dictionary Of Keys", "bsr": "Block Sparse Row"}
+
+    @property
+    def shape(self):
+        return self._shape
+
+    def __setstate__(self, state):
+        # (an older pickle names the shape "shape")
+        self.__dict__.update({"_shape" if k == "shape" else k: v for k, v in state.items()})
 
     @property
     def dtype(self):
@@ -391,7 +370,7 @@ class _Sparse:
         return self._dtype
 
     def _setup(self, shape, dtype, index=None):
-        self.shape = _shape(shape)
+        self._shape = _shape(shape)
         self.ndim = len(shape)
         if self.ndim == 1 and (self._matrix or self.format not in ("csr", "coo", "dok")):
             if self.format == "csc" and not self._matrix:
@@ -431,7 +410,7 @@ class _Sparse:
             else:
                 self._store(list(arg1._entries()), arg1._canonical_coo())
             if shape is not None and self.format in ("csr", "csc"):
-                self.shape = _shape(shape)
+                self._shape = _shape(shape)
                 self.ndim = len(self.shape)
                 if len(self.indptr) != self._major() + 1:
                     raise ValueError("index pointer size %d should be %d" % (len(self.indptr), self._major() + 1))
@@ -805,7 +784,7 @@ class _Sparse:
                 return self.copy() if copy else self._with_data(self.data)
             other = self.copy() if copy else self
             result = self._with_data(other.data)
-            result.shape, result._canonical = shape, False
+            result._shape, result._canonical = shape, False
             result.row, result.col = ((other.row, other.col)[k] for k in axes)
             return result
         if self.ndim == 1 and (axes is None or self.format == "dok"):
@@ -1253,13 +1232,13 @@ class _Sparse:
             if shape[0] > self.shape[0]:
                 # Clear what the old shape hid.
                 self.data[self.offsets[:, None] + self.shape[0] <= np.arange(self.data.shape[1])] = 0
-            self.shape = shape
+            self._shape = shape
             return
         if len(shape) != self.ndim:
             _unsupported("sparse resize changing rank")
         entries = [(i, j, v) for i, j, v in self._entries()
                    if (self.ndim == 1 or i < shape[0]) and j < shape[-1]]
-        self.shape = shape
+        self._shape = shape
         self._store(entries, raw=self.format in ("csr", "csc"))
 
     def reshape(self, *shape, order="C", copy=False):
@@ -1398,8 +1377,12 @@ class _Sparse:
         return self._reduce_into(values, None, dtype, out)
 
     def _reduce_into(self, values, axis, dtype, out):
-        # NumPy's reduction checks and casts for out. SciPy's legacy matrices fail after it, on their own result.
-        values.sum(axis=axis, dtype=dtype, out=out, keepdims=self._matrix)
+        # NumPy's reduction checks and casts for out. SciPy's legacy matrices go on with it as numpy.matrix's sum does: a matrix is
+        # given back, its element where all is summed, and an array fails.
+        dense = _is_matrix(out)
+        values.sum(axis=axis, dtype=dtype, out=out.A if dense else out, keepdims=self._matrix)
+        if self._matrix and dense:
+            return out[0, 0] if axis is None else out
         if self._matrix:
             raise AttributeError("%r object has no attribute '_collapse'" % "numpy.ndarray")
         return out
@@ -1766,7 +1749,7 @@ class _Sparse:
 
     def multiply(self, other):
         """Multiply elementwise by a scalar, a dense array or a sparse one, broadcasting two dimensions."""
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             other = other.A
         if _scalarlike(other):
             return self._scale(other)
@@ -1864,7 +1847,7 @@ class _Sparse:
         return matrix(out) if self._matrix else out
 
     def __add__(self, other):
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             other = other.A
         if _scalarlike(other):
             if other == 0:
@@ -1883,7 +1866,7 @@ class _Sparse:
         return self.__add__(other)
 
     def __sub__(self, other):
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             other = other.A
         if _scalarlike(other):
             if other == 0:
@@ -1903,7 +1886,7 @@ class _Sparse:
         return matrix(a) if self._matrix else a
 
     def __rsub__(self, other):
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             other = other.A
         if _scalarlike(other):
             if other == 0:
@@ -1953,7 +1936,7 @@ class _Sparse:
                      np.array(ptr, dtype=np.int64), index)
 
     def _comparison(self, other, op):
-        dense = isinstance(other, matrix)
+        dense = _is_matrix(other)
         other = _operand(other)
         if other is NotImplemented:
             return other
@@ -2003,7 +1986,7 @@ class _Sparse:
         return self._comparison(other, operator.ge)
 
     def _extremum(self, other, op):
-        dense = isinstance(other, matrix)
+        dense = _is_matrix(other)
         other = _operand(other)
         if other is NotImplemented:
             raise NotImplementedError("maximum or minimum with an unrecognized array type is not supported")
@@ -2049,8 +2032,8 @@ class _Sparse:
                 raise ValueError("matmul: dimension mismatch with signature (n,k=%d),(k=%d,m)->(n,m)"
                                  % (n, other.shape[0]))
             return self._product(other)
-        wrap = isinstance(other, matrix) and self._matrix
-        other = other.A if isinstance(other, matrix) else np.asanyarray(other)
+        wrap = _is_matrix(other) and self._matrix
+        other = other.A if _is_matrix(other) else np.asanyarray(other)
         if other.ndim == 0 and other.dtype.kind == "O":
             return NotImplemented
         if other.ndim > 2:
@@ -2195,7 +2178,7 @@ class _Sparse:
     def _rmatmul(self, other):
         if _scalarlike(other):
             return self._scale(other)
-        if isinstance(other, matrix):
+        if _is_matrix(other):
             flipped = other.T
         else:
             flipped = other.transpose() if hasattr(other, "transpose") else np.asarray(other).transpose()
@@ -2268,9 +2251,12 @@ class _Numeric(_Data):
             if arg:
                 raise ValueError("Cannot apply arg%s to an empty matrix." % op)
             raise ValueError("zero-size array to reduction operation")
-        self.sum_duplicates()
+        # Duplicates are added up in the matrix that SciPy reduces: along an axis the one compressed for it, for the place among all
+        # elements the COO one. That is this matrix itself only where it has the format already.
+        a = self.asformat("csr" if axis else "csc") if axis is not None else self.tocoo() if arg else self
+        a.sum_duplicates()
         groups = {}
-        for i, j, v in self._entries():
+        for i, j, v in a._entries():
             key, pos = (0, i * width + j) if axis is None else ((i, j) if axis else (j, i))
             groups.setdefault(key, {})[pos] = v
         if axis is None:
@@ -2444,6 +2430,15 @@ class spmatrix:
     """Base class of sparse matrices."""
     _matrix = True
 
+    @property
+    def shape(self):
+        return self._shape
+
+    @shape.setter
+    def shape(self, shape):
+        # A reshape in place, of the entries too. (a sparse array's shape can't be set)
+        self.__dict__.update(self.reshape(shape).asformat(self.format).__dict__)
+
     def _get_line(self, index, row):
         n = self.shape[0 if row else 1]
         i = operator.index(index)
@@ -2533,7 +2528,7 @@ class _Dictionary(_Sparse):
 
     def __add__(self, other):
         # A dictionary keeps its format, whatever the other operand's.
-        dense = isinstance(other, matrix)
+        dense = _is_matrix(other)
         if dense:
             other = other.A
         if isinstance(other, np.ndarray) and other.ndim:

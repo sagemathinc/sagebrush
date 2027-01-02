@@ -196,8 +196,14 @@ export function e2eAccount(hash: string): string {
 export const FRESH_AUTH = "fresh_auth";
 /** The reason a browser that came in with a recovery code replaced since is refused a change (heldBack). */
 export const CODE_REPLACED = "code_replaced";
-/** The audience a deployment's chain is for. */
-export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "https://sagebrush.space");
+/** The name an account's key chain is signed for, one of the two that browsers and computers know (AUDIENCES): a deployment's
+ *  own, or the one it is set to (SYNC_CHAIN_SITE). Every entry has it, and a chain can't change it. */
+export function e2eAud(env: { SHARE_DEV?: string; SYNC_CHAIN_SITE?: string }): string {
+  const set = env.SYNC_CHAIN_SITE;
+  if (set === undefined) return env.SHARE_DEV === "1" ? E.AUDIENCES[1] : E.AUDIENCES[0];
+  if (!E.AUDIENCES.includes(set)) throw new Error("SYNC_CHAIN_SITE isn't a name that a key chain can have");
+  return set;
+}
 
 type Sql = { exec(q: string, ...b: unknown[]): { toArray(): unknown[] } };
 type Row = Record<string, ArrayBuffer | string | number | null>;
@@ -377,6 +383,9 @@ export class E2EStore {
       for (const s of E2E_SCHEMA) this.sql.exec(s);
       // (the head checked against is still the stored one: another append in between makes this one stale)
       if (this.storedSeq() !== at) this.stale();
+      // (a removal says which volumes' keys it brings, none too: one that doesn't say, where there are any, comes from a page that
+      //  knows nothing of them, and would leave them all in the epoch before)
+      if (op === "remove" && a.volume_keys === undefined && this.sql.exec("SELECT 1 FROM e2e_volume_wraps LIMIT 1").toArray().length) throw new SyncError("conflict", "load the page again", { reason: "volume_keys" });
       // (a genesis: the caller's own condition, decided here, in the same step as the append, so nothing the caller
       // checks can change between its check and the chain beginning)
       if (op === "genesis") charge.genesis?.();

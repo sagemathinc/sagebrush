@@ -7,10 +7,12 @@
 // the classic UI nothing here runs.
 import { placeNeeds } from "./host-live";
 import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, format, homeOf, HOME_MOVED, HomeUnknown, isHomePath, names, ofSameHome, OutsideHome, placeNames, resolve, resolveSoon, tryParse, type Address } from "../../workspace/address";
+import { parseKnown } from "../../workspace/address-text";
 import { locations, onLocations, type FileLocation, type LocationEntry } from "../../workspace/locations";
+import { markdownLink } from "../../safe-markup";
 import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
 import { highlightMarkdown } from "../../notebook/highlight.js";
-import { chipFor, chipify, chipHtml, chipQuoted, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
+import { chipFor, chipWords, pathIn, chipify, chipHtml, chipQuoted, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
 import { mountAtMenu, type AtFile } from "../at-menu";
 import { CLOSE_MENUS, toast } from "./dom";
 import { filesTree } from "./files";
@@ -113,6 +115,24 @@ function attached(root: ParentNode, chat: string) {
   }
 }
 
+/** A link to a file in what's said in a chat (chips.ts fileLinkHtml): a chip, as an address written there is, and a click
+ *  opens it as one. A path with no place is of the computer the chat is on. Any other stays words: never a link to the site. */
+function fileLinks(root: ParentNode, chat: string) {
+  const on = hostAgents?.about(chat)?.host, place = on ? locations().find((x) => x.id === `machine:${on}`)?.place?.name : undefined;
+  for (const s of root.querySelectorAll<HTMLElement>(".file-at[data-path]")) {
+    const path = pathIn(s.dataset.path!), words = s.textContent ?? "", bare = !!path && /^[~/]/.test(path);
+    const a = path && (!bare || place) ? parseKnown(bare ? `${place}:${path}` : path, chipPlaces.known) : null;
+    if (a && opens(a)) { s.replaceWith(chipFor(a, chipPlaces, undefined, chipWords(words, a.path.split("/").pop()!))); continue; }
+    // (an agent of this browser's own: a page of this site, as ever)
+    const page = hostAgents?.has(chat) || (path && !path.startsWith("/")) ? null : markdownLink(s.dataset.path!);
+    if (page) s.replaceWith(Object.assign(document.createElement("a"), { href: page, textContent: words }));
+    else if (path) s.title = path; // (its place may come)
+    else s.replaceWith(words);
+  }
+}
+/** The addresses and the links to files in what's said in a chat, as chips. */
+export function chipsIn(root: ParentNode, chat: string) { attached(root, chat); fileLinks(root, chat); chipify(root, chipPlaces); }
+
 /** A file's address and its parsed form, if it has one here that opens it. */
 function atFile(loc: FileLocation | undefined, path: string, dir: boolean, why?: AtFile["why"]): AtFile | null {
   if (!loc) return null;
@@ -186,7 +206,8 @@ function start() {
       was = now;
       for (const l of locations()) if (l.homes) restoreHostTabs(l);
       const log = document.getElementById("log");
-      if (log) { attached(log, current().id); for (const m of log.querySelectorAll(".marker")) chipQuoted(m, chipPlaces); chipify(log, chipPlaces); }
+      if (log) { for (const m of log.querySelectorAll(".marker")) chipQuoted(m, chipPlaces); chipsIn(log, current().id); }
+      for (const q of document.querySelectorAll("#ask-drawer .board-text")) chipsIn(q, current().id);
       paintChips(document, chipPlaces);
     });
   };
@@ -254,8 +275,7 @@ if (uiNext()) {
   // (each entry of the chat as it's drawn: its addresses made chips, the person's message, the agent's text and its tool
   //  rows alike)
   hooks.entryNode.push((node, t) => {
-    attached(node, t.id);
     for (const m of node.matches(".marker") ? [node] : node.querySelectorAll(".marker")) chipQuoted(m, chipPlaces);
-    chipify(node, chipPlaces);
+    chipsIn(node, t.id);
   });
 }

@@ -38,7 +38,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ARCHIVED, type Chats, type Priority, priorityOf } from "../chats/chats.ts";
+import { ARCHIVED, type Chats, type Priority, priorityOf, RoomFull } from "../chats/chats.ts";
 import { AWAY_ID } from "../chats/log.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
@@ -46,6 +46,7 @@ import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { freeName, nameFrom } from "../../../web/workspace/agent-name.ts";
 import { isLoops, LOOP, type Loops, openLoops, rests } from "./loop.ts";
 import { LOOSE, openAway, type Others } from "./away.ts";
+import { wakeWords } from "../chats/wake-cost.ts";
 import { type AgentNow, type Ends, filterHeld, MAX_WAIT_MIN, stateWords, type Wants } from "./ends.ts";
 import { openMore, WAIT, type Waiting } from "./more.ts";
 import type { Passed } from "../xchat/passed.ts";
@@ -84,7 +85,7 @@ export type Named = { handle: string; tags: string[]; /** there: which agent it 
  *  may have it again */
 type Retired = { handle: string; tags?: string[]; by?: string };
 /** `sent`: the hash of the message as sent (sendKey), where its text here may be masked */
-export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string; /** the addresses of the person's messages it names */ word?: string[]; /** it goes only while both are in this group */ tag?: string; /** how soon its sender wants it read */ priority?: Priority; /** the same words over and over (loop.ts): it goes from then on, and others may go before it */ notBefore?: number; /** on another host: its id (toConversation is ""), and its name then */ host?: string; place?: string; /** it was sent there, though it may not have come */ went?: true; /** …and is there: it waits, or its agent is about to be given it */ there?: true; /** it's over, and the person is still to be told this */ over?: string; /** …which agent there it's for (Named) */ is?: string; /** …why it's over, as its sender is told, and that this isn't known */ why?: string; unsure?: true };
+export type Held = { id: string; from: string; to: string; text: string; at: number; expires?: number; fromConversation: string; toConversation: string; sent?: string; /** the addresses of the person's messages it names */ word?: string[]; /** it goes only while both are in this group */ tag?: string; /** how soon its sender wants it read */ priority?: Priority; /** marked low: when it begins a turn all the same */ wakeAt?: number; /** the number of the task it's for */ task?: number; /** the same words over and over (loop.ts): it goes from then on, and others may go before it */ notBefore?: number; /** on another host: its id (toConversation is ""), and its name then */ host?: string; place?: string; /** it was sent there, though it may not have come */ went?: true; /** …and is there: it waits, or its agent is about to be given it */ there?: true; /** it's over, and the person is still to be told this */ over?: string; /** …which agent there it's for (Named) */ is?: string; /** …why it's over, as its sender is told, and that this isn't known */ why?: string; unsure?: true };
 /** retired: so that nothing meant for the old agent reaches a new one */
 type State = { agents: Record<string, AgentEntry>; paused: boolean; /** how many messages it takes in a day from each other host, where the person chose that */ hostDay?: number; held: Held[]; retired: Retired[]; /** recent deliveries kept here when rates.json could not be written */ sentAway?: Record<string, Send>; /** the agents on other hosts that share a tag with one here, as each host last said */ away?: Record<string, Named[]>; /** messages of other hosts' that a removed conversation's agent had: the latest */ had?: string[]; /** whose each name was as this host first ran with names that can change (by conversation): whom a handoff, or a post of the person's, from before is for */ was?: Record<string, string> };
 /** agents kept of each other host */
@@ -188,7 +189,7 @@ const RATES_STATE: StateFormat<Rates> = {
 };
 
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "fateOf" | "groupOf" | "paused" | "forUpdate" | "ids" | "archivedAt" | "stopHeld" | "backSoon">>;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "fateOf" | "groupOf" | "paused" | "forUpdate" | "ids" | "archivedAt" | "stopHeld" | "backSoon" | "stateOf" | "untimed">>;
 export type MessagesOptions = { dir: string; chats: ChatsLike; /** how long a minute's limits count (tests) */ minuteMs?: number; others?: Others; /** everything here is stopped (link/stopping.ts): nothing goes to another host, and what waits stays held */ halted?: () => boolean; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** an agent has another name now */ onRenamed?: () => void; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the person's own messages, by address, for both agents to be shown (xchat/word.ts) */
   word?: (link: string, from: string, to: string) => Word;
@@ -197,6 +198,8 @@ export type MessagesOptions = { dir: string; chats: ChatsLike; /** how long a mi
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
   known?: () => readonly string[];
+  /** the host's own word to an agent, which begins no turn */
+  tells?: (chat: string, text: string) => void;
   /** an agent's name or tags changed */
   changed?: () => void;
   /** a tag as it's told: a project's by its name (global/projects.ts told); any other as it is */
@@ -234,7 +237,9 @@ export type Core = {
   alertOnce(key: string, windowMs: number, conversation: string, text: string): boolean; alert(conversation: string, text: string, about: string, again: boolean): boolean;
   /** the person's words for an agent on another host, and those another host brought (MessagesOptions) */
   pass?: (link: string, from: string) => Passed | { no: string }; passed?: (host: string, x: unknown, to: string) => Word;
-  deliver(m: Held, away?: { host: string; until?: number; words?: Word[] }): { ok: true } | { ok: false; why: string }; chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
+  /** the sender of one to another computer hears that it lost its time there */
+  untimed(chat: string, to: string, at: number): void;
+  deliver(m: Held, away?: { host: string; until?: number; words?: Word[] }): { ok: true } | { ok: false; why: string; room?: true }; chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
   /** a tag as a sentence says it: project "Name", or group tag */
   group(tag: string): string;
   /** one isn't given to its agent after all */
@@ -255,6 +260,27 @@ export type Core = {
  *  another's there later); else its name. */
 export const thatOne = (host: string, handle: string, is?: string) => `${is ?? handle}@${host}`;
 type Who = { /** what it's counted under */ key: string; shown: string; /** …where both directions are looked at together (thatOne) */ both?: string };
+
+/** What send() says became of a message, in one word. */
+const whatOf = (say: string): "sent" | "held" | "no" => (/^Delivered to |already waits in its queue; it goes once\.$/.test(say) ? "sent" : /^Held: |is already held; it goes once\.$/.test(say) ? "held" : "no");
+export const isTask = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) > 0;
+/** how many may get a copy of one message */
+const COPIES_MAX = 20;
+/** The time that `by` names; undefined: none; else why it isn't taken. */
+export function byOf(w: Wants, now: number): number | string | undefined {
+  if (w.by === undefined) return undefined;
+  const at = typeof w.by === "string" && /T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/.test(w.by) ? Date.parse(w.by) : NaN;
+  if (!Number.isFinite(at)) return `by is a time with its zone, such as ${new Date(now + 3_600_000).toISOString().slice(0, 16)}Z.`;
+  if (w.priority === "urgent") return "an urgent message goes at once, so it takes no by.";
+  return at <= now ? "the time in by has passed." : at;
+}
+/** …and what its sender is told of one that begins no turn. */
+export const nextWords = (wakeAt?: number) => ` It begins no turn: it goes with that agent's next one${wakeAt === undefined ? "" : `, or begins one at ${new Date(wakeAt).toISOString().slice(0, 16).replace("T", " ")} UTC if there was none by then`}.`;
+
+/** Why one that waits for any turn has no end: it may be read long after it. */
+const LOW_WITHIN = "within_minutes ends with the delivery, and a message that begins no turn is delivered at once and may be read much later. Leave within_minutes out, or send it as normal.";
+/** What the sender is told of one whose time the person took away. */
+const untimedWords = (to: string, at: number, n: number, why: string) => `[messages] ${n === 1 ? `Your message to ${to}, sent at ${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC, doesn't begin a turn at its time any more` : `${n} of your messages to ${to} don't begin a turn at their times any more`}: the person ${why} since. ${n === 1 ? "It waits" : "They wait"} there and ${n === 1 ? "goes" : "go"} with that agent's next turn. There's nothing to do.`;
 
 export function openMessages(o: MessagesOptions) {
   const log = o.log ?? (() => {});
@@ -549,8 +575,9 @@ export function openMessages(o: MessagesOptions) {
     if (host && over((m) => m.host === host, (w) => w.host === host, WAIT.all * WAIT.share, WAIT.allBytes * WAIT.share)) return `as many wait for ${away.placeNow(host) ?? "that computer"} already as can (${n0(WAIT.all * WAIT.share)}, or ${(WAIT.allBytes * WAIT.share) >> 20} MB)`;
     return over(() => true, () => true, WAIT.all, WAIT.allBytes) ? `as many of all agents' wait already as can (${n0(WAIT.all)}, or ${WAIT.allBytes >> 20} MB)` : "";
   }
-  /** Whether the list has room for one more of an agent's to another. */
-  const inList = (from: string, pair: string, l: readonly Held[]) => (l.length < LIST && l.filter((m) => m.fromConversation === from).length < LIST_EACH) || l.filter((m) => pairOf(m) === pair).length < LIST_PAIR;
+  /** Whether the list has room for one more of an agent's to another. (Those marked low that wait on another host for a turn,
+   *  for days maybe, hold back none of its others, nor another agent's.) */
+  const inList = (from: string, pair: string, l: readonly Held[]) => { const its = l.filter((m) => !(m.there && m.priority === "low")); return (its.length < LIST && its.filter((m) => m.fromConversation === from).length < LIST_EACH) || l.filter((m) => pairOf(m) === pair).length < LIST_PAIR; };
   /** One that waits, on disk with the others. False: beside the list, as others go first. Throws if it can't be written. */
   function keep(m: Held, without?: Held): boolean {
     const held = without ? st.held.filter((x) => x !== without) : st.held, pair = pairOf(m);
@@ -639,10 +666,10 @@ export function openMessages(o: MessagesOptions) {
     (turn as any).unref?.();
   }
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
-  function deliver(held: Held, away?: { host: string; until?: number; /** what it brought of the person's, checked here */ words?: Word[] }): { ok: true; /** the host is about to update, and it isn't read before that; or only if the turn that runs takes it yet ("turn") */ later?: "update" | "turn" | "filter" } | { ok: false; why: string } {
+  function deliver(held: Held, away?: { host: string; until?: number; /** what it brought of the person's, checked here */ words?: Word[] }): { ok: true; /** the host is about to update, and it isn't read before that; or only if the turn that runs takes it yet ("turn") */ later?: "update" | "turn" | "filter" } | { ok: false; why: string; /** and it isn't tried again */ room?: true } {
     try {
       const m = mask(held);
-      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}), ...(away ? { away: { host: away.host, ...(away.until !== undefined ? { until: away.until } : {}) }, ...(away.words?.length ? { word: away.words } : {}) } : {}), ...(m.tag !== undefined ? { group: m.tag } : {}), ...(m.priority ? { priority: m.priority } : {}), ...(m.word && o.word ? { word: m.word.map((x) => o.word!(x, m.fromConversation, m.toConversation)) } : {}) });
+      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, wrote: m.at, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}), ...(away ? { away: { host: away.host, ...(away.until !== undefined ? { until: away.until } : {}) }, ...(away.words?.length ? { word: away.words } : {}) } : {}), ...(m.tag !== undefined ? { group: m.tag } : {}), ...(m.priority ? { priority: m.priority } : {}), ...(m.wakeAt !== undefined ? { wakeAt: m.wakeAt } : {}), ...(m.task !== undefined ? { task: m.task } : {}), ...(m.word && o.word ? { word: m.word.map((x) => o.word!(x, m.fromConversation, m.toConversation)) } : {}) });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
       // (and one that went into the running turn waits there until it's read, however long its tool takes)
       const was = r === "duplicate" || r === "delivered" ? o.chats.messageState(m.toConversation, m.id) : null;
@@ -651,7 +678,7 @@ export function openMessages(o: MessagesOptions) {
       if (queued && r !== "delivered" && o.chats.stopHeld?.(m.toConversation) && !o.chats.backSoon?.(m.toConversation)) { o.ends?.waits(m.toConversation, away ? undefined : m.id); return { ok: true, later: "filter" }; }
       return { ok: true, ...(queued && r !== "delivered" && o.chats.paused ? { later: o.chats.forUpdate?.(m.toConversation, m.id) === false ? "turn" as const : "update" as const } : {}) };
     }
-    catch (e) { return { ok: false, why: (e as Error).message.slice(0, 200) }; }
+    catch (e) { return { ok: false, why: (e as Error).message.slice(0, 300), ...(e instanceof RoomFull ? { room: true as const } : {}) }; }
   }
 
   /** The guards on a message from one agent to another: why it isn't taken (as its sender is told), or how it's counted once
@@ -693,6 +720,11 @@ export function openMessages(o: MessagesOptions) {
     if (wants.expects !== undefined && typeof wants.expects !== "boolean") return "Not sent: expect_reply is true or false.";
     if (wants.after !== undefined && !(typeof wants.after === "number" && wants.after > 0 && wants.after <= MAX_WAIT_MIN)) return `Not sent: tell_after_minutes is a number of minutes above 0 and at most ${MAX_WAIT_MIN.toLocaleString("en")} (7 days).`;
     if (wants.priority !== undefined && wants.priority !== "normal" && !priorityOf(wants.priority)) return "Not sent: priority is urgent, normal or low.";
+    if (wants.task !== undefined && !isTask(wants.task)) return "Not sent: task is the number of a task, a whole number above 0.";
+    const wake = byOf(wants, at);
+    if (typeof wake === "string") return `Not sent: ${wake}`;
+    if (wake !== undefined) wants = { ...wants, priority: "low" };
+    if (withinMinutes !== undefined && wants.priority === "low") return `Not sent: ${LOW_WITHIN}`;
     // (handle, or handle@host, taken apart once: anything else is nobody's)
     const whole = typeof toRaw === "string" ? toRaw.trim().replace(/^@/, "").toLowerCase() : "", [to, host, more] = whole.split("@");
     const mins = typeof withinMinutes === "number" ? withinMinutes : undefined, one = more === undefined && HANDLE_RE.test(to);
@@ -733,7 +765,7 @@ export function openMessages(o: MessagesOptions) {
     // (it's written to by that name: from here on the name is known)
     unknown.delete(toConv);
     const { count, rest } = g, before = st.held.some((x) => x !== same && !resting(x) && isPair(x, fromConversation, toConv)) || !!pile.find((w) => w.from === fromConversation && w.chat === toConv && !rests(w, t));
-    const m = mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(word.length ? { word, sent: key } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(priorityOf(wants.priority) ? { priority: priorityOf(wants.priority) } : {}), ...(mins ? { expires: t + mins * 60_000 } : {}), ...(rest ? { notBefore: rest.until } : {}) });
+    const m = mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(word.length ? { word, sent: key } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(priorityOf(wants.priority) ? { priority: priorityOf(wants.priority) } : {}), ...(wake !== undefined ? { wakeAt: wake } : {}), ...(isTask(wants.task) ? { task: wants.task } : {}), ...(mins ? { expires: t + mins * 60_000 } : {}), ...(rest ? { notBefore: rest.until } : {}) });
     const told = m.text === text ? "" : MASKED;
     const slowed = !st.paused && !ready(fromConversation, toConv);
     if (st.paused || before || slowed || rest) {
@@ -745,16 +777,34 @@ export function openMessages(o: MessagesOptions) {
       return `Held: ${rest && !st.paused ? `${restWhy(m)}.` : slowed ? `${slow(m)}.` : st.paused ? "the person paused messages between agents on this computer. It goes when they resume them." : `one you sent @${them.handle} before couldn't be given to it yet, and goes first.`}${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
     }
     try { noted(m, wants); } catch (e) { return `Not sent: it couldn't be written down (${(e as Error).message}).`; }
+    const does = o.chats.stateOf?.(toConv), cost = does && does.is !== "working" ? wakeWords(does.wake) : "";
     const r = deliver(m);
     if (r.ok) { count(); went(fromConversation, toConv); o.ends?.answered(fromConversation, { chat: toConv }); } else o.ends?.gone(m.id);
     if (r.ok && r.later === "filter") return `Held: ${filterHeld(`@${them.handle}`, "Your message waits")}${told}`;
-    return r.ok ? `Delivered to @${them.handle}.${r.later ? ` Sagebrush is about to update: it's read ${r.later === "turn" ? "in the turn that agent still runs, or, if that ends first, " : ""}once that's done. Don't send it again.` : ""}${told}` : `Not delivered: ${r.why}.`;
+    return r.ok ? `Delivered to @${them.handle}.${r.later ? ` Sagebrush is about to update: it's read ${r.later === "turn" ? "in the turn that agent still runs, or, if that ends first, " : ""}once that's done. Don't send it again.` : m.priority === "low" ? nextWords(m.wakeAt) : cost ? ` That begins a turn there: ${cost}.` : ""}${told}` : `Not delivered: ${r.why}.`;
   }
 
+  /** …and a copy of it to others, each of whom is told whose it is. A copy begins no turn: it goes with that agent's next one.
+   *  None goes out if the message itself wasn't taken. */
+  async function sendCopies(from: string, to: unknown, text: unknown, minutes: unknown, word: unknown, wants: Wants, copies?: unknown): Promise<string> {
+    if (copies !== undefined && !(Array.isArray(copies) && copies.length <= COPIES_MAX && copies.every((x) => typeof x === "string"))) return `Not sent: copy_to is a list of at most ${COPIES_MAX} agents' names.`;
+    // (one here may also be written with this computer's own name)
+    const place = o.others?.place, here = place?.toLowerCase(), name = (x: unknown) => { const n = String(x).trim().replace(/^@/, "").toLowerCase(), [who, at] = n.split("@"); return at && at === here ? who : n; }, whole = name(to);
+    if (copies !== undefined && (copies as string[]).length && minutes !== undefined) return `Not sent: a copy begins no turn. ${LOW_WITHIN[0].toUpperCase()}${LOW_WITHIN.slice(1)}`;
+    const all = [...new Set((copies as string[] ?? []).map(name))].filter((x) => x && x !== whole);
+    const said = await send(from, to, text, minutes, word, undefined, wants);
+    if (!all.length) return said;
+    if (whatOf(said) === "no") return `${said} The copies didn't go either.`;
+    // (an agent on another computer writes to one here as name@this one)
+    const [who, at] = whole.split("@");
+    // (side by side: a computer that doesn't answer keeps the others' waiting for none of them)
+    const out = await Promise.all(all.map(async (x) => `@${x}: ${await send(from, x, `(A copy, for you to know. The message is for @${x.split("@")[1] === at ? who : `${who}@${at ?? place}`}.)\n${String(text)}`, minutes, word, undefined, { priority: "low", task: wants.task })}`));
+    return `${said}\nCopies, which begin no turn:\n${out.join("\n")}`;
+  }
   /** …and which of three that is, for the board (board/tell.ts). It goes by the words above, which are this host's own. */
   async function sendOne(from: string, to: unknown, text: unknown, as: As): Promise<{ is: "sent" | "held" | "no"; say: string; /** it's on a host that may give it to an agent that has left its group by then */ loose?: true }> {
     const say = await send(from, to, text, undefined, undefined, as);
-    return { is: /^Delivered to |already waits in its queue; it goes once\.$/.test(say) ? "sent" : /^Held: |is already held; it goes once\.$/.test(say) ? "held" : "no", say, ...(say.includes(LOOSE) && /^Delivered to /.test(say) ? { loose: true as const } : {}) };
+    return { is: whatOf(say), say, ...(say.includes(LOOSE) && /^Delivered to /.test(say) ? { loose: true as const } : {}) };
   }
   const never = (id: string, why: string) => { try { o.never?.(id, why); } catch (e) { log(`[messages] ${(e as Error).message}`); } };
   /** …one for an agent here: its sender hears it. False: not now. */
@@ -786,7 +836,9 @@ export function openMessages(o: MessagesOptions) {
       // (nor is it given before its turn)
       if (!ready(m.fromConversation, m.toConversation)) { slow(m); keep.push(m); continue; }
       const r = deliver(m);
-      if (r.ok) { delivered++; went(m.fromConversation, m.toConversation); o.ends?.paid(m.fromConversation, m.toConversation); } else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
+      if (r.ok) { delivered++; went(m.fromConversation, m.toConversation); o.ends?.paid(m.fromConversation, m.toConversation); }
+      else if (r.room && neverHere(m.id, r.why)) { discarded++; log(`[messages] discarded, as there's no room for it: ${m.id} from @${m.from} to @${m.to}`); }
+      else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
     }
     keepRates();
     if (keep.length !== st.held.length) { try { commit({ ...st, held: keep }); } catch (e) { log(`[messages] what was delivered couldn't be recorded (${(e as Error).message})`); } }
@@ -795,7 +847,7 @@ export function openMessages(o: MessagesOptions) {
     return { delivered, discarded, kept: keep.length };
   }
 
-  const away = openAway({ state: () => st, waits: () => (o.halted?.() ? "everything on this computer is stopped" : st.paused ? "the person paused messages between agents on this computer" : ""), commit, entry, named, hadName, off, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, rests: resting, restWhy, full: (from, text, host) => full(from, text, host), keep: (m) => keep(m), beside: pile.find, dropBeside, refill, ready, slow, went, lasting, slowSince, hostDay, limit, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, pass: o.pass, passed: o.passed, listMs: o.listMs, never, group, ends: o.ends, noted, words, known1: (conversation) => { unknown.delete(conversation); }, takenOver: (conversation, handle) => st.retired.some((r) => r.handle === handle && r.by !== conversation) || (!!st.was && Object.hasOwn(st.was, handle) && st.was[handle] !== conversation) }, o.others);
+  const away = openAway({ state: () => st, waits: () => (o.halted?.() ? "everything on this computer is stopped" : st.paused ? "the person paused messages between agents on this computer" : ""), commit, entry, named, hadName, off, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, rests: resting, restWhy, full: (from, text, host) => full(from, text, host), keep: (m) => keep(m), beside: pile.find, dropBeside, refill, ready, slow, went, lasting, slowSince, hostDay, limit, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, untimed: (chat, to, at) => o.tells?.(chat, untimedWords(to, at, 1, "stopped that agent, or cleared its context,")), chats: o.chats, log, now, pass: o.pass, passed: o.passed, listMs: o.listMs, never, group, ends: o.ends, noted, words, known1: (conversation) => { unknown.delete(conversation); }, takenOver: (conversation, handle) => st.retired.some((r) => r.handle === handle && r.by !== conversation) || (!!st.was && Object.hasOwn(st.was, handle) && st.was[handle] !== conversation) }, o.others);
 
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   /** How many messages this host takes in a day from each other host (null: any number): the person's choice, never an agent's. What waits there for
@@ -820,10 +872,15 @@ export function openMessages(o: MessagesOptions) {
   refill();
 
   return {
-    setAgent, twoOf, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, setPaused, setHostDay, hostDay, taken: away.taken, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged, askAgain: away.askAgain, awayNamed: away.awayNamed,
+    setAgent, twoOf, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, sendCopies, setPaused, setHostDay, hostDay, taken: away.taken, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged, askAgain: away.askAgain, awayNamed: away.awayNamed,
     /** Everything here goes on after a stop: what waited goes. */
     goOn() { if (!st.paused) { flushHeld(); awaitTurn(); refill(); } void away.flush(true); },
     isPaused: () => st.paused,
+    /** Those of agents here that lost their time at this one: each sender is told, and no turn begins for that. */
+    untimed(chat: string, its: { id: string; from: string; at: number }[], why: "stopped" | "cleared") {
+      const to = `@${entry(chat)?.handle ?? "an agent"}`;
+      for (const from of new Set(its.map((x) => x.from))) { const l = its.filter((x) => x.from === from); if (entry(from)) o.tells?.(from, untimedWords(to, l[0].at, l.length, why === "stopped" ? "stopped that agent" : "cleared that agent's context")); }
+    },
     /** where a message still waits: held here, or in a queue on the host it went to */
     waits: (id: string): "here" | "there" | undefined => { const m = st.held.find((x) => x.id === id && !x.over); return m ? (m.there ? "there" : "here") : pile.find((w) => w.id === id) ? "here" : undefined; },
     brought: away.brought,

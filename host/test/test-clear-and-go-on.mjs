@@ -269,6 +269,19 @@ for (const [what, note] of [["with a note", "Mend the grey fence."], ["without o
     X.stop();
   }
 });
+for (const [what, note, all] of [["with a note", "Mend the green fence."], ["without one"], ["with a note, and nothing at all can be written", "Mend the old fence.", true]]) await part(`others' messages wait behind a going-on that lapses, ${what}`, async () => {
+  const dir = `lapse${note ? 1 : 0}${all ? 1 : 0}`, other = `the ${dir} elm is here`, H = start(dir), c = agent(H, dir), l = H.chats.get(c), append = l.append; let shut = false, full = false, tried = 0;
+  H.chats.times.blocked = 150; person(H, c, "do:filter one"); await ended(H, c, 1); const t = stopped(H, c).turn;
+  H.chats.send(c, { id: "am-other", text: other, from: "bob" });
+  l.append = (...a) => { if (shut && (full || a[0] === "chat.message")) { tried++; throw new Error("no space"); } return append.apply(l, a); };
+  const clearing = H.chats.clearAndGoOn(c, t, false, note ? { text: note } : undefined); shut = true; ok(await clearing, "cleared"); await until(() => tried > 2, 10_000);
+  const late = H.chats.times.late; full = !!all; H.chats.times.late = 1;
+  if (note) { await until(() => !H.chats.goesOnAt(c), 10_000); await sleep(400); ok(!H.chats.isRunning(c) && H.chats.waitingIds(c).join() === "am-other" && !of(other).length, "it lapsed while nothing could be written: what waited still does", H.chats.waitingIds(c)); }
+  shut = false; await until(() => of(other).length && !H.chats.isRunning(c), 10_000); H.chats.times.late = late; await sleep(300);
+  ok(of(other).length === 1 && !H.chats.waitingIds(c).length && !H.chats.goesOnAt(c), "what waited begins by itself, once", [log(H, c).slice(-6), told().slice(-2)]);
+  ok((!note || !of(note).length && log(H, c).filter((e) => e.params.id === `note-${t}`).map((e) => e.params.state ?? "said").join() === "said,dropped") && log(H, c).some((e) => e.method === "chat.notice" && e.params.lapsed === t), note ? "…and the note stands in the chat as not sent" : "…and the chat says that it lapsed", log(H, c).slice(-6));
+  H.stop();
+});
 await part("such a note, and the person stops, or clears once more", async () => {
   for (const [dir, how] of [["nstop", (H, c) => H.chats.interrupt(c)], ["nclear", (H, c) => H.chats.clear(c)]]) {
     const S = await noteShut(dir, `Wash the ${dir} windows.`), { H, c } = S;

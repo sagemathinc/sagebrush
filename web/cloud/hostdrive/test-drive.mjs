@@ -7,12 +7,14 @@
 //   SB_CLOUD_BIN=/path/to/sb-cloud bun web/cloud/hostdrive/test-drive.mjs
 // ci: checks.1 order=60 runner=bun
 import { execFileSync, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LARGE_FILES } from "../../../host/src/drive/core-module.ts";
 import { mergeIndexes, poly1305, RepoKey } from "../../../host/src/drive/repo-key.ts";
 import { Pace, sign } from "../../../host/src/drive/s3.ts";
+import { openWith } from "../../../host/src/drive/save.ts";
 import { settings } from "../../../host/src/drive/settings.ts";
 import { fileEntry, folderEntry, leaveOut, skipRule, walk } from "../../../host/src/drive/walk.ts";
 import { openCopy } from "../../workspace/copy-reader.ts";
@@ -83,7 +85,7 @@ const F = join(root, "folder");
   put(F, "notes/a.md", "alpha\n"); put(F, "notes/b.md", "beta\n"); put(F, "run.sh", "#!/bin/sh\n"); chmodSync(join(F, "run.sh"), 0o755);
   put(F, "empty.txt", ""); put(F, "naïve ü/日本.txt", "unicode\n"); put(F, "quo\"te\\.txt", "odd name\n");
   put(F, "big.bin", Buffer.alloc(3 << 20, 7));
-  put(F, "node_modules/x/index.js", "x"); put(F, "sub/__pycache__/m.pyc", "x"); put(F, "env/pyvenv.cfg", "x"); put(F, "env/lib/y.py", "x");
+  put(F, "node_modules/x/index.js", "x"); put(F, "sub/__pycache__/m.pyc", "x"); put(F, "env/pyvenv.cfg", "x"); put(F, "env/lib/python3.12/site-packages/y.py", "x");
   put(F, "build/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55\n"); put(F, "build/o.o", "x"); put(F, "kept/CACHEDIR.TAG", "not one"); put(F, "kept/k.txt", "k");
   put(F, ".git/HEAD", "ref: x"); put(F, ".gitignore", "dist\n"); put(F, ".DS_Store", "x"); put(F, "data/raw/r.csv", "1"); put(F, "data/clean.csv", "2"); put(F, "disk.iso", "3");
   put(F, "own/host-keys.json", "SECRET KEYS"); put(F, "notes/.sb-0123456789ab.tmp", "half");
@@ -121,6 +123,39 @@ const R = { rules: { skip: ["data/raw", "*.iso"], never: [join(F, "own")] } };
   ok((await walk(F, RULES, { max: 3 })).stopped === "files", "too many files: said, not half a list");
   const top = []; await walk(F, { ...RULES, skip: ["/notes", "/raw"] }, { file: (f) => top.push(f.path) });
   ok(!top.some((p) => p.startsWith("notes/")) && top.includes("data/raw/r.csv"), "a rule with a slash before it: that one at the folder's top, and none of the name below it", top);
+}
+{
+  // (a Python environment made in the midst of a person's own files: `python3 -m venv .`)
+  const V = join(root, "envs"), py = (d, ...own) => { for (const p of ["pyvenv.cfg", ".gitignore", "bin/activate", "bin/Activate.ps1", "bin/pip3", "lib/python3.12/site-packages/pip/a.py", "include/python3.12/greenlet/g.h", ...own]) put(V, `${d}/${p}`, "x"); symlinkSync("/usr/bin/python3", join(V, d, "bin/python")); symlinkSync("lib", join(V, d, "lib64")); };
+  const seen = async (d) => { const k = []; const w = await walk(V, RULES, { file: (f) => k.push(f.path) }); return { of: k.filter((p) => p.startsWith(`${d}/`)).map((p) => p.slice(d.length + 1)), made: (w.left.out.find((x) => x.why === "made")?.paths ?? []).filter((p) => p === d || p.startsWith(`${d}/`)) }; };
+  py("project", "work.ipynb", "data/deep/r.csv");
+  const a = await seen("project");
+  ok(["work.ipynb", "data/deep/r.csv"].every((p) => a.of.includes(p)) && a.of.includes("bin/pip3") && !a.of.some((p) => p.includes("site-packages")) && a.made.join() === "project/lib/python3.12/site-packages", "an environment made in a project: the person's files are saved, and its bin; its packages aren't, by name", a);
+  put(V, "win/pyvenv.cfg", "x"); put(V, "win/Lib/site-packages/a.py", "x"); put(V, "win/Scripts/python.exe", "x"); put(V, "win/mine.py", "x");
+  const w = await seen("win");
+  ok(w.of.includes("mine.py") && w.made.join() === "win/Lib/site-packages", "as Windows makes it too", w);
+  // (an ordinary one: whole, whatever it's called, with what packages put in it)
+  py("plain", "share/jupyter/kernels/python3/kernel.json", "share/man/man1/x.1", "etc/jupyter/j.json", "CACHEDIR.TAG", ".lock", "bin/__pycache__/x.pyc");
+  put(V, "plain/bin/black", `#!${V}/plain/bin/python\nimport sys\n`); put(V, "plain/bin/long", `#!/bin/sh\n'''exec' "/a long/path/bin/python3.12" "$0" "$@"\n' '''\n`); put(V, "plain/bin/ruff", Buffer.from([127, 69, 76, 70, 2, 1, 1, 0, 0]));
+  const b = await seen("plain");
+  ok(!b.of.length && b.made.join() === "plain", "one with nothing of the person's in it is left out whole", b);
+  // (the person's own folders with an environment's names)
+  for (const [i, own] of ["lib/mine.py", "lib/tool/m.py", "bin/run.sh", "bin/go", "bin/tools/t.py", "share/data.csv", "include/mine.h", "lib/python3.12/mine.py", "src/pkg/m.py"].entries()) {
+    py(`own${i}`); put(V, `own${i}/${own}`, own === "bin/go" ? "#!/usr/bin/python3\nprint(1)\n" : "echo mine\n");
+    const c = await seen(`own${i}`);
+    ok(c.of.includes(own) && !c.of.some((p) => p.includes("site-packages")), `the person's own ${own} beside an environment is saved`, c);
+  }
+  // (marked as a cache by the program that made it, around the person's files)
+  py("tagged", "notes.md"); put(V, "tagged/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55\n");
+  ok((await seen("tagged")).of.includes("notes.md"), "also when its program marks the folder as a cache");
+  for (const p of [".cargo/config.toml", ".cargo/credentials.toml", ".cargo/registry/r.crate", ".cargo/bin/tool", "src/main.rs"]) put(V, `rust/${p}`, "x");
+  const r = await seen("rust");
+  ok(r.of.sort().join() === ".cargo/bin/tool,.cargo/config.toml,src/main.rs", "a project's own settings for cargo are saved, its downloads and sign-in aren't", r);
+  // (saved before the environment was made, and after)
+  const v = await store.volume(), D = join(V, "later"), state = join(root, "later-state"); put(D, "p/work.ipynb", "mine"); put(D, "p/data/r.csv", "1"); put(D, "top.md", "t"); await saveIn(v, D, { state });
+  py("later/p"); const after = await saveIn(v, D, { state });
+  const kept = Object.keys((await copyOf(v)).files ?? {});
+  ok(kept.includes("p/work.ipynb") && kept.includes("p/data/r.csv") && !kept.some((p) => p.includes("site-packages")) && !after.error, "a save after it: nothing of the person's leaves the copy", [kept, String(after.error)]);
 }
 {
   // (which folders to leave out when there are more files than can be saved)
@@ -167,6 +202,8 @@ const R = { rules: { skip: ["data/raw", "*.iso"], never: [join(F, "own")] } };
 }
 
 // ---- saved, and read back
+// (the one over 64 MB was for the walk. A core with parts stores it once a minute has gone by without a change: test-drive-large.mjs)
+rmSync(join(F, "huge.dat"));
 const v = await store.volume();
 let state;
 {
@@ -174,6 +211,7 @@ let state;
   state = r.state;
   const c = await copyOf(v);
   ok(!r.error && same(c.files, WANT), "a first save: every file, its bytes", [r.error?.message, Object.keys(c.files)]);
+  ok((await c.repo.parts.missing([]).then(() => true, () => false)) === LARGE_FILES, "whether files over 64 MB are stored: what the person is told is what this core does", LARGE_FILES);
   ok(c.nodes["run.sh"].mode === 0o755 && c.nodes["notes/a.md"].mtime_ms === Math.floor(statSync(join(F, "notes/a.md")).mtimeMs), "its mode and its time");
   ok(r.files === Object.keys(WANT).length && r.bytes === Object.values(WANT).reduce((n, b) => n + Buffer.byteLength(b), 0) && c.head.generation === 1 && c.head.host === "hostA", "the count, and HEAD", [r.files, r.bytes, c.head]);
   const all = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(join(d, e.name)) : [readFileSync(join(d, e.name))]));
@@ -330,6 +368,26 @@ let state;
   ok((await saveIn(v, F, { ...R, state, password: "q".repeat(43) })).error?.code === "password", "nor with another password");
 }
 {
+  const v = await store.volume(), C = join(root, "costly"), state = join(root, "costly-state");
+  put(C, "one.txt", "one\n"); await saveIn(v, C, { state });
+  // (a key file whose numbers are over what the core gives any: 2 GiB. The volume's keys are looked through in the order of their names)
+  const st = await volumeStore(v), [ours] = await st.names("repo/keys/"), sum = (b) => createHash("sha256").update(b).digest("hex");
+  const costly = (first) => { for (;;) { const b = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(mine)), N: 2 ** 21, salt: randomBytes(64).toString("base64") })); if (!first || sum(b) < ours) return b; } };
+  const mine = (await st.get(`repo/keys/${ours}`)).body, big = costly(true);
+  await st.create(`repo/keys/${sum(big)}`, big);
+  put(C, "after a costly key.txt", "saved\n");
+  const past = await saveIn(v, C, { state });
+  ok((await st.names("repo/keys/"))[0] === sum(big) && !past.error && past.sent > 0, "a key file that asks for too much, before the one that opens: gone past", past.error);
+  const tried = async (names) => openWith({ names: async () => names, get: (k) => st.get(k) }, core, (await st.get("repo/config")).body, "q".repeat(43)).catch((e) => `${e.code}: ${e.message}`);
+  const said = [await tried([sum(big)]), await tried([sum(big), ours])];
+  ok(said.every((x) => /^costly: /.test(x) && /memory or work/.test(x) && !/another password|damaged|can't be read/.test(x)), "none opens, and one of them asked for too much: that's what is said", said);
+  // (the sum that's signed is the one taken as the bytes were made)
+  const body = randomBytes(5000), other = Buffer.from(body); other[77] ^= 1;
+  const no = await st.create(`repo/data/${sum(body).slice(0, 2)}/${sum(body)}`, other, sum(body)).catch((e) => e), at = `repo/data/${sum(body).slice(0, 2)}/${sum(body)}`;
+  ok(no?.status === 400 && (await st.get(at)) === null, "bytes that aren't those of the sum they go with: the store refuses them, and has nothing", no);
+  ok((await st.create(at, body, sum(body))) === true && Buffer.compare((await st.get(at)).body, body) === 0 && (await st.create(at, body, sum(body))) === false, "…and takes the right ones, once");
+}
+{
   // (the host's list lost, or older than HEAD: made again from HEAD, and nothing sent twice)
   await saveIn(v, F, { ...R, state });
   const r = await saveIn(v, F, R);
@@ -391,6 +449,13 @@ let state;
   const box = key.seal(Buffer.from("x")); box[17] ^= 1;
   let refused = false; try { key.unseal(box); } catch { refused = true; }
   ok(refused && mergeIndexes(key, [], 10).length === 0, "a sealed file that was changed is refused");
+}
+{
+  // (however many other key files are in it: saves that began beside each other leave one each)
+  const real = await volumeStore(v, "ro"), config = (await real.get("repo/config")).body, [k] = await real.names("repo/keys/"), other = Buffer.from("another");
+  const bad = { ...core, open: async (c, f, p) => { if (f === other) throw Object.assign(new Error("another password's"), { kind: "BadKey" }); return core.open(c, f, p); } };
+  const many = Array.from({ length: 25 }, (_, i) => String(i).padStart(64, "0")), its = { ...real, names: async () => [...many, k], get: async (p) => (many.includes(p.slice(10)) ? { body: other } : real.get(p)) };
+  ok(!!(await openWith(its, bad, config, PASS).catch(() => null))?.repo, "the key file that the password opens is found behind 25 others");
 }
 {
   // (something else moved HEAD between the read and the write)

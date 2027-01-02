@@ -1,0 +1,331 @@
+odd sum np.int64(13510798882111489) int64
+odd np.sum axis np.int64(13510798882111489) int64
+odd add.reduce np.int64(13510798882111489) int64
+odd nansum np.int64(13510798882111489) int64
+odd initial np.int64(13510798882111492) int64
+odd where np.int64(9007199254740991) int64
+odd where initial np.int64(9007199254740994) int64
+odd reversed np.int64(13510798882111489) int64
+odd two axes np.int64(40532396646334467) int64
+odd two axes named np.int64(40532396646334467) int64
+odd prod np.int64(-378302368699121712) int64
+odd prod w np.int64(13511898390593538) int64
+odd multiply.reduce np.int64(-162129586585337904) int64
+odd prod initial np.int64(-135107988821115000) int64
+odd prod where np.int64(-135107988821114904) int64
+odd dot np.int64(27021597764222969) int64
+odd np.dot np.int64(27021597764222969) int64
+odd matmul np.int64(27021597764222969) int64
+odd np.matmul np.int64(40532396646334476) int64
+odd vdot np.int64(27021597764222969) int64
+odd inner np.int64(27021597764222969) int64
+odd self dot np.int64(63050394783187001) int64
+odd tensordot np.int64(27021597764222969) int64
+odd tensordot 2 np.int64(54043195528445938) int64
+odd einsum np.int64(27021597764222969) int64
+odd einsum 1 np.int64(13510798882111489) int64
+odd einsum 3 np.int64(153122387330597065) int64
+odd einsum ij np.int64(135107988821114890) int64
+odd trace np.int64(13510798882111489) int64
+odd a.trace np.int64(13510798882111489) int64
+odd [()] np.int64(13510798882111489) int64
+odd into int64 np.int64(13510798882111489) int64
+odd into uint64 np.uint64(13510798882111489) uint64
+high sum np.int64(9223372036854774800) int64
+high np.sum axis np.int64(9223372036854774800) int64
+high add.reduce np.int64(9223372036854774800) int64
+high nansum np.int64(9223372036854774800) int64
+high initial np.int64(9223372036854774803) int64
+high where np.int64(4611686018427387920) int64
+high where initial np.int64(4611686018427386898) int64
+high reversed np.int64(9223372036854774800) int64
+high two axes np.int64(9223372036854772784) int64
+high two axes named np.int64(9223372036854772784) int64
+high prod np.int64(0) int64
+high prod w np.int64(1100585369600) int64
+high multiply.reduce np.int64(-4611686018427444224) int64
+high prod initial np.int64(275) int64
+high prod where np.int64(-4611686018427387904) int64
+high dot np.int64(-4611686018427389893) int64
+high np.dot np.int64(-4611686018427389893) int64
+high matmul np.int64(-4611686018427389893) int64
+high np.matmul np.int64(-4611686018427390955) int64
+high vdot np.int64(-4611686018427389893) int64
+high inner np.int64(-4611686018427389893) int64
+high self dot np.int64(1048722) int64
+high tensordot np.int64(-4611686018427389893) int64
+high tensordot 2 np.int64(9223372036854771830) int64
+high einsum np.int64(-4611686018427389893) int64
+high einsum 1 np.int64(9223372036854774800) int64
+high einsum 3 np.int64(2097711) int64
+high einsum ij np.int64(-10080) int64
+high trace np.int64(9223372036854774800) int64
+high a.trace np.int64(9223372036854774800) int64
+high [()] np.int64(9223372036854774800) int64
+high into int64 np.int64(9223372036854774800) int64
+high into uint64 np.uint64(9223372036854774800) uint64
+over sum np.int64(-9223372036854775801) int64
+over np.sum axis np.int64(-9223372036854775801) int64
+over add.reduce np.int64(-9223372036854775801) int64
+over nansum np.int64(-9223372036854775801) int64
+over initial np.int64(-9223372036854775798) int64
+over where np.int64(4611686018427387911) int64
+over where initial np.int64(4611686018427387913) int64
+over reversed np.int64(-9223372036854775801) int64
+over two axes np.int64(-9223372036854775787) int64
+over two axes named np.int64(-9223372036854775787) int64
+over prod np.int64(0) int64
+over prod w np.int64(1099511627776) int64
+over multiply.reduce np.int64(-4611686018427387904) int64
+over prod initial np.int64(-4611686018427387904) int64
+over prod where np.int64(-4611686018427387904) int64
+over dot np.int64(-4611686018427387883) int64
+over np.dot np.int64(-4611686018427387883) int64
+over matmul np.int64(-4611686018427387883) int64
+over np.matmul np.int64(4611686018427387911) int64
+over vdot np.int64(-4611686018427387883) int64
+over inner np.int64(-4611686018427387883) int64
+over self dot np.int64(49) int64
+over tensordot np.int64(-4611686018427387883) int64
+over tensordot 2 np.int64(-9223372036854775766) int64
+over einsum np.int64(-4611686018427387883) int64
+over einsum 1 np.int64(-9223372036854775801) int64
+over einsum 3 np.int64(147) int64
+over einsum ij np.int64(42) int64
+over trace np.int64(-9223372036854775801) int64
+over a.trace np.int64(-9223372036854775801) int64
+over [()] np.int64(-9223372036854775801) int64
+over into int64 np.int64(-9223372036854775801) int64
+over into uint64 np.uint64(9223372036854775815) uint64
+low sum np.int64(9223372036854775805) int64
+low np.sum axis np.int64(9223372036854775805) int64
+low add.reduce np.int64(9223372036854775805) int64
+low nansum np.int64(9223372036854775805) int64
+low initial np.int64(-9223372036854775808) int64
+low where np.int64(-4611686018427387907) int64
+low where initial np.int64(-4611686018427387905) int64
+low reversed np.int64(9223372036854775805) int64
+low two axes np.int64(9223372036854775799) int64
+low two axes named np.int64(9223372036854775799) int64
+low prod np.int64(0) int64
+low prod w np.int64(1099511627776) int64
+low multiply.reduce np.int64(-4611686018427387904) int64
+low prod initial np.int64(-4611686018427387904) int64
+low prod where np.int64(-4611686018427387904) int64
+low dot np.int64(4611686018427387895) int64
+low np.dot np.int64(4611686018427387895) int64
+low matmul np.int64(4611686018427387895) int64
+low np.matmul np.int64(-4611686018427387907) int64
+low vdot np.int64(4611686018427387895) int64
+low inner np.int64(4611686018427387895) int64
+low self dot np.int64(9) int64
+low tensordot np.int64(4611686018427387895) int64
+low tensordot 2 np.int64(9223372036854775790) int64
+low einsum np.int64(4611686018427387895) int64
+low einsum 1 np.int64(9223372036854775805) int64
+low einsum 3 np.int64(27) int64
+low einsum ij np.int64(-18) int64
+low trace np.int64(9223372036854775805) int64
+low a.trace np.int64(9223372036854775805) int64
+low [()] np.int64(9223372036854775805) int64
+low into int64 np.int64(9223372036854775805) int64
+low into uint64 np.uint64(9223372036854775805) uint64
+edge sum np.int64(-9223372036854775808) int64
+edge np.sum axis np.int64(-9223372036854775808) int64
+edge add.reduce np.int64(-9223372036854775808) int64
+edge nansum np.int64(-9223372036854775808) int64
+edge initial np.int64(-9223372036854775805) int64
+edge where np.int64(-4611686018427387904) int64
+edge where initial np.int64(-4611686018427387902) int64
+edge reversed np.int64(-9223372036854775808) int64
+edge two axes np.int64(-9223372036854775808) int64
+edge two axes named np.int64(-9223372036854775808) int64
+edge prod np.int64(0) int64
+edge prod w np.int64(1099511627776) int64
+edge multiply.reduce np.int64(-4611686018427387904) int64
+edge prod initial np.int64(0) int64
+edge prod where np.int64(-4611686018427387904) int64
+edge dot np.int64(4611686018427387904) int64
+edge np.dot np.int64(4611686018427387904) int64
+edge matmul np.int64(4611686018427387904) int64
+edge np.matmul np.int64(4611686018427387904) int64
+edge vdot np.int64(4611686018427387904) int64
+edge inner np.int64(4611686018427387904) int64
+edge self dot np.int64(0) int64
+edge tensordot np.int64(4611686018427387904) int64
+edge tensordot 2 np.int64(-9223372036854775808) int64
+edge einsum np.int64(4611686018427387904) int64
+edge einsum 1 np.int64(-9223372036854775808) int64
+edge einsum 3 np.int64(0) int64
+edge einsum ij np.int64(-9223372036854775808) int64
+edge trace np.int64(-9223372036854775808) int64
+edge a.trace np.int64(-9223372036854775808) int64
+edge [()] np.int64(-9223372036854775808) int64
+edge into int64 np.int64(-9223372036854775808) int64
+edge into uint64 np.uint64(9223372036854775808) uint64
+un sum np.uint64(18446744073709549577) uint64
+un np.sum axis np.uint64(18446744073709549577) uint64
+un add.reduce np.uint64(18446744073709549577) uint64
+un nansum np.uint64(18446744073709549577) uint64
+un initial np.uint64(18446744073709549580) uint64
+un where np.uint64(13835058055282161673) uint64
+un where initial np.uint64(9223372036854773771) uint64
+un reversed np.uint64(18446744073709549577) uint64
+un two axes np.uint64(18446744073709545499) uint64
+un two axes named np.uint64(18446744073709545499) uint64
+un prod np.uint64(0) uint64
+un prod w np.uint64(1099511627776) uint64
+un multiply.reduce np.uint64(0) uint64
+un prod initial np.uint64(4611686018427295744) uint64
+un prod where np.uint64(0) uint64
+un dot np.uint64(13835058055282157604) uint64
+un np.dot np.uint64(13835058055282157604) uint64
+un matmul np.uint64(13835058055282157604) uint64
+un np.matmul np.uint64(4611686018427383817) uint64
+un vdot np.uint64(13835058055282157604) uint64
+un inner np.uint64(13835058055282157604) uint64
+un self dot np.uint64(4194385) uint64
+un tensordot np.uint64(13835058055282157604) uint64
+un tensordot 2 np.uint64(9223372036854763592) uint64
+un einsum np.uint64(13835058055282157604) uint64
+un einsum 1 np.uint64(18446744073709549577) uint64
+un einsum 3 np.uint64(12583236) uint64
+un einsum ij np.uint64(18446744073709531226) uint64
+un trace np.uint64(18446744073709549577) uint64
+un a.trace np.uint64(18446744073709549577) uint64
+un [()] np.uint64(18446744073709549577) uint64
+un into int64 np.int64(-2039) int64
+un into uint64 np.uint64(18446744073709549577) uint64
+uover sum np.uint64(9007199254740995) uint64
+uover np.sum axis np.uint64(9007199254740995) uint64
+uover add.reduce np.uint64(9007199254740995) uint64
+uover nansum np.uint64(9007199254740995) uint64
+uover initial np.uint64(9007199254740998) uint64
+uover where np.uint64(9232379236109516803) uint64
+uover where initial np.uint64(9232379236109516805) uint64
+uover reversed np.uint64(9007199254740995) uint64
+uover two axes np.uint64(27021597764222985) uint64
+uover two axes named np.uint64(27021597764222985) uint64
+uover prod np.uint64(0) uint64
+uover prod w np.uint64(1099511627776) uint64
+uover multiply.reduce np.uint64(0) uint64
+uover prod initial np.uint64(180143985094819820) uint64
+uover prod where np.uint64(0) uint64
+uover dot np.uint64(9250393634618998797) uint64
+uover np.dot np.uint64(9250393634618998797) uint64
+uover matmul np.uint64(9250393634618998797) uint64
+uover np.matmul np.uint64(9241386435364257794) uint64
+uover vdot np.uint64(9250393634618998797) uint64
+uover inner np.uint64(9250393634618998797) uint64
+uover self dot np.uint64(18428729675200069649) uint64
+uover tensordot np.uint64(9250393634618998797) uint64
+uover tensordot 2 np.uint64(54043195528445978) uint64
+uover einsum np.uint64(9250393634618998797) uint64
+uover einsum 1 np.uint64(9007199254740995) uint64
+uover einsum 3 np.uint64(18392700878181105731) uint64
+uover einsum ij np.uint64(90071992547409950) uint64
+uover trace np.uint64(9007199254740995) uint64
+uover a.trace np.uint64(9007199254740995) uint64
+uover [()] np.uint64(9007199254740995) uint64
+uover into int64 np.int64(9007199254740995) int64
+uover into uint64 np.uint64(9007199254740995) uint64
+int8 sum np.int64(1400) int64
+int8 prod np.int64(-7447120818905624451) int64
+int8 prod dtype np.int8(125) int8
+int16 sum np.int64(360440) int64
+int16 prod np.int64(2323259096231346173) int64
+int16 prod dtype np.int16(32765) int16
+int32 sum np.int64(23622320120) int64
+int32 prod np.int64(-4611685947560427523) int64
+int32 prod dtype np.int32(2147483645) int32
+uint8 prod np.uint64(15608181238091423997) uint64
+uint16 prod np.uint64(139329404804333565) uint64
+uint32 prod np.uint64(141733920765) uint64
+int32 dtype int64 np.int64(4294967290) int64
+int32 with int64 dot np.int64(4611686019501129719) int64
+bool with int64 dot np.int64(4611686018427387911) int64
+int64 with uint64 np.float64(3.458764513820541e+18) float64
+int64 with float64 np.float64(1.351079888211149e+16) float64
+sum as float64 np.float64(1.351079888211149e+16) float64
+mean np.float64(3.0744573456182584e+18) float64
+empty sum np.int64(0) int64
+empty prod np.uint64(1) uint64
+empty dot np.int64(0) int64
+empty initial np.int64(1152921504606846976) int64
+0-d sum np.int64(1152921504606846976) int64
+2-d of one np.int64(1152921504606846976) int64
+factorial 25 np.int64(7034535277573963776) int64
+factorial 20 np.int64(2432902008176640000) int64
+cancels np.int64(1) int64
+cancels rows array([ 1, 15]) ndarray
+cancels matmul array([[5, 6]]) ndarray
+einsum of floats np.int64(3) int64
+einsum of one float operand np.int64(4) int64
+einsum of float32 and bool np.int64(5) int64
+einsum of three, floats and integers np.int64(-9007199254740977) int64
+einsum of floats, a table np.int64(36028797018963988) int64
+einsum of floats, a trace np.int64(-3) int64
+einsum of floats, same_kind TypeError Iterator operand 0 dtype could not be cast from dtype('float64') to dtype('int64') according to the rule 'same_kind'
+einsum of floats np.uint64(5) uint64
+einsum of one float operand np.uint64(6) uint64
+einsum of float32 and bool np.uint64(5) uint64
+einsum of three, floats and integers np.uint64(9007199254741001) uint64
+einsum of floats, a table np.uint64(54043195528445982) uint64
+einsum of floats, a trace np.uint64(5) uint64
+einsum of floats, same_kind TypeError Iterator operand 0 dtype could not be cast from dtype('float64') to dtype('uint64') according to the rule 'same_kind'
+int64 initial an object np.int64(4602678819172646916) int64
+int64 initial an object, prod np.int64(-4611686018427387889) int64
+int64 initial an object, reduce np.int64(4602678819172646916) int64
+int64 initial an object, where np.int64(4611686018427387908) int64
+int64 initial its own type np.int64(4602678819172646916) int64
+int64 initial its own type, prod np.int64(-4611686018427387889) int64
+int64 initial its own type, reduce np.int64(4602678819172646916) int64
+int64 initial its own type, where np.int64(4611686018427387908) int64
+int64 initial another type np.int64(4602678819172646916) int64
+int64 initial another type, prod np.int64(-4611686018427387889) int64
+int64 initial another type, reduce np.int64(4602678819172646916) int64
+int64 initial another type, where np.int64(4611686018427387908) int64
+int64 initial a float np.int64(1143914305352105987) int64
+int64 initial a float, prod np.int64(-1152921504606846976) int64
+int64 initial a float, reduce np.int64(1143914305352105987) int64
+int64 initial a float, where np.int64(1152921504606846979) int64
+int64 initial a bool np.int64(-9007199254740988) int64
+int64 initial a bool, prod np.int64(15) int64
+int64 initial a bool, reduce np.int64(-9007199254740988) int64
+int64 initial a bool, where np.int64(4) int64
+int64 initial a 0-d array np.int64(-9007199254740982) int64
+int64 initial a 0-d array, prod np.int64(105) int64
+int64 initial a 0-d array, reduce np.int64(-9007199254740982) int64
+int64 initial a 0-d array, where np.int64(10) int64
+int64 initial a NumPy float np.int64(-9007199254740986) int64
+int64 initial a NumPy float, prod np.int64(45) int64
+int64 initial a NumPy float, reduce np.int64(-9007199254740986) int64
+int64 initial a NumPy float, where np.int64(6) int64
+uint64 initial an object np.uint64(9214364837600034828) uint64
+uint64 initial an object, prod np.uint64(9223372036854775943) uint64
+uint64 initial an object, reduce np.uint64(9214364837600034828) uint64
+uint64 initial an object, where np.uint64(9223372036854775820) uint64
+uint64 initial its own type np.uint64(9214364837600034828) uint64
+uint64 initial its own type, prod np.uint64(9223372036854775943) uint64
+uint64 initial its own type, reduce np.uint64(9214364837600034828) uint64
+uint64 initial its own type, where np.uint64(9223372036854775820) uint64
+uint64 initial another type np.uint64(4602678819172646916) uint64
+uint64 initial another type, prod np.uint64(13835058055282163727) uint64
+uint64 initial another type, reduce np.uint64(4602678819172646916) uint64
+uint64 initial another type, where np.uint64(4611686018427387908) uint64
+uint64 initial a float np.uint64(1143914305352105987) uint64
+uint64 initial a float, prod np.uint64(17293822569102704640) uint64
+uint64 initial a float, reduce np.uint64(1143914305352105987) uint64
+uint64 initial a float, where np.uint64(1152921504606846979) uint64
+uint64 initial a bool np.uint64(18437736874454810628) uint64
+uint64 initial a bool, prod np.uint64(15) uint64
+uint64 initial a bool, reduce np.uint64(18437736874454810628) uint64
+uint64 initial a bool, where np.uint64(4) uint64
+uint64 initial a 0-d array np.uint64(18437736874454810634) uint64
+uint64 initial a 0-d array, prod np.uint64(105) uint64
+uint64 initial a 0-d array, reduce np.uint64(18437736874454810634) uint64
+uint64 initial a 0-d array, where np.uint64(10) uint64
+uint64 initial a NumPy float np.uint64(18437736874454810630) uint64
+uint64 initial a NumPy float, prod np.uint64(45) uint64
+uint64 initial a NumPy float, reduce np.uint64(18437736874454810630) uint64
+uint64 initial a NumPy float, where np.uint64(6) uint64

@@ -8,7 +8,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openAbout } from "../../../host/src/drive/about.ts";
-import { Drive, siteOrigin } from "../../../host/src/drive/drive.ts";
+import { Drive, RATE_DEFAULT, RESTORE_RATE, siteOrigin } from "../../../host/src/drive/drive.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
 import { startHost } from "../../../host/src/main.ts";
 import { ERR } from "../../../host/src/protocol.ts";
@@ -21,6 +21,12 @@ import { startSite, startStore, workshop } from "./drive-kit.mjs";
 const { ok, done } = check("drive-host");
 const root = mkdtempSync(join(tmpdir(), "sbdriveh-"));
 const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(root);
+/** What a host's own folder `drive` holds (folders too) besides the note of how much room the disk has, which the host makes as it starts; and which files there, that note among them, have one of `words` in them. Both [] where nothing of saving folders is kept */
+const keptBy = (dir, words) => {
+  const at = join(dir, "drive"), all = existsSync(at) ? readdirSync(at, { recursive: true }).map(String) : [], file = (n) => statSync(join(at, n)).isFile();
+  return { besides: all.filter((n) => n !== "disk-free.json" || !file(n)), told: all.filter((n) => file(n) && words.some((w) => w.length < 20 || readFileSync(join(at, n)).includes(w))) };
+};
+const nothing = (k) => !k.besides.length && !k.told.length;
 {
   const home = join(root, "home"), dir = join(home, ".sagebrush-host"), W = join(home, "work"), logs = [];
   mkdirSync(home); put(W, "one.txt", "one\n");
@@ -63,7 +69,8 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
     d.close();
   }
   const dead = await call("drive.on", { ...on, site: "http://127.0.0.1:1" }), ungiven = await call("drive.on", { ...on, grant: "hd_" + "z".repeat(43) });
-  ok(/can't reach http:\/\/127\.0\.0\.1:1/.test(dead.error?.message ?? "") && /refused/.test(ungiven.error?.message ?? "") && (await status()).state === "off" && !existsSync(join(dir, "drive")), "turned on for a site that isn't reached, or with a grant it doesn't take: said, nothing on and nothing kept", [dead, ungiven]);
+  const k1 = keptBy(dir, [on.grant, "z".repeat(43)]);
+  ok(/can't reach http:\/\/127\.0\.0\.1:1/.test(dead.error?.message ?? "") && /refused/.test(ungiven.error?.message ?? "") && (await status()).state === "off" && (await status()).on === false && nothing(k1), "turned on for a site that isn't reached, or with a grant it doesn't take: said, nothing on and nothing kept", [dead, ungiven, k1]);
   other.stop(true);
   await call("drive.on", on);
   const s1 = await state("saved");
@@ -139,7 +146,8 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
   const bs = async () => (await B.call("drive.status", {})).result;
   const r1 = await until(async () => { const x = (await bs())?.restore; return x && x.state !== "running" ? x : null; }, 20_000);
   ok(r1?.state === "done" && r1.done.files === 6 && r1.done.settings === 0 && readFileSync(join(into, "sub", "two.txt"), "utf8") === "two, again\n" && (await bs()).on === false, "a copy put back on another host: its files are there, and nothing is saved from there unasked", r1);
-  ok(!JSON.stringify(await bs()).includes(acc.password) && !JSON.stringify(await bs()).includes(rg) && !JSON.stringify(B.notes).includes(rg) && !readdirSync(join(dir2)).some((n) => n === "drive"), "neither what opens it nor the grant is told, or kept there");
+  const k2 = keptBy(dir2, [acc.password, rg]);
+  ok(!JSON.stringify(await bs()).includes(acc.password) && !JSON.stringify(await bs()).includes(rg) && !JSON.stringify(B.notes).includes(rg) && (await bs()).on === false && nothing(k2), "neither what opens it nor the grant is told, or kept there", k2);
   const last = (await call("drive.access")).result, now = (await copyOf(vol, acc.password)).snap.time_ms;
   ok(last.at === now && (await refusedR({ at: "now" }))?.code === ERR.BAD_PARAMS, "the host tells the time inside the version it saved last", [last.at, now]);
   await B.call("drive.restore", { ...order, folder: join(home, "older"), at: last.at + 1 });
@@ -703,6 +711,26 @@ if (process.getuid?.() !== 0) {
   const late = await next(() => d.saveNow(false));
   ok(off === "[true,true,true]" && soon === "[true,true,true]" && late === "[true,false,true]", "said while there's no network: it holds for a while, not for whatever is gone much later", [off, soon, late]);
   d.close();
+}
+{
+  // how fast (drive/line.ts): what the person asked for goes as fast as the line allows, what goes by itself is quiet, and a rate
+  // of their own is that one
+  const got = join(root, "way.txt"), fake = join(root, "way.mjs"), W = join(root, "way-work"); put(W, "a.txt", "a\n"); writeFileSync(got, "");
+  // (a save that is over once a file named go is there, and fails when that says so)
+  writeFileSync(fake, `import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs"; let b = ""; process.stdin.on("data", (d) => { b += d; for (let i; (i = b.indexOf("\\n")) >= 0; b = b.slice(i + 1)) { const m = JSON.parse(b.slice(0, i)); appendFileSync(${JSON.stringify(got)}, (m.hurry ? "hurry" : m.gently ? "gently" : (m.way ?? "none") + " " + m.rate) + "\\n"); } });
+setInterval(() => { if (!existsSync(${JSON.stringify(got + ".go")})) return; const no = readFileSync(${JSON.stringify(got + ".go")}, "utf8") === "fail"; rmSync(${JSON.stringify(got + ".go")}); process.stdout.write(JSON.stringify(no ? { failed: { message: "no line", status: 0 } } : { done: { time: 1, files: 1, bytes: 2, left: {}, folders: [], generation: 1 } }) + "\\n", () => process.exit(0)); }, 10);`);
+  const d = new Drive({ dir: join(root, "way-host"), host: "hostW", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 50, retry: 50 }, saver: { command: process.execPath, args: [fake] } });
+  const said = () => readFileSync(got, "utf8").trim().split("\n"), begun = (n) => until(() => said().filter(Boolean).length >= n, 20_000), go = async (how = "") => { writeFileSync(got + ".part", how); renameSync(got + ".part", got + ".go"); await until(() => !existsSync(got + ".go"), 20_000); };
+  d.on({ folder: W, site: "http://127.0.0.1:1", volume: "v_way", grant: "hd_" + "w".repeat(43), git: false, skip: [], rate: RATE_DEFAULT });
+  await begun(1); await go(); await until(() => d.status().state !== "saving", 20_000);
+  d.heard(); await begun(2); d.saveNow(false); await begun(3); await go(); await begun(4); await go(); await until(() => d.status().state !== "saving", 20_000);
+  d.saveNow(false); await begun(5); await go("fail"); await begun(6); await go(); await until(() => d.status().state !== "saving", 20_000);
+  d.set({ rate: 70_000 }); await begun(7);
+  const B = join(root, "way-back"), back = (rate) => d.restore({ folder: B, site: "http://127.0.0.1:1", volume: "v_other", grant: "hr_" + "w".repeat(43), password: "p".repeat(43), generation: 1, rate });
+  const none = (() => { try { d.restoreGently(); return "no word"; } catch (e) { return e.reason; } })();
+  back(RESTORE_RATE); await begun(8); const hard = d.status().restore, soft = d.restoreGently().restore; await begun(9); d.restoreStop(); await until(() => d.status().restore?.state !== "running", 20_000); back(80_000); await begun(10); const plain = d.restoreGently().restore; d.restoreStop(); d.close();
+  const all = said();
+  ok(JSON.stringify(all) === JSON.stringify(["wait 1000000", "quiet 1000000", "hurry", "wait 1000000", "wait 1000000", "quiet 1000000", "none 70000", "all 5000000", "gently", "none 80000"]) && none === "conflict" && hard?.gentle === false && soft?.gentle === true && plain && !("gentle" in plain), "how fast: what the person asked for, what goes by itself, one they begin to wait for, one tried again after a failure, a rate of their own, and a copy put back: with no brake, gently once they say so, or at a rate of their own", [all, none, hard, soft, plain]);
 }
 {
   // what the saving process is started with: nothing of the host's own environment, and none of what's secret

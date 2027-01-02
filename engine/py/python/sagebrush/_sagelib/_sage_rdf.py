@@ -1396,6 +1396,14 @@ def _np():
     return numpy
 
 
+def _linalg(name):
+    """numpy.linalg's det, inv or solve as Sage has them: the elimination's numbers, also where a matrix is singular as
+    stored. Sagebrush's own NumPy refuses such a matrix, and has these under private names; NumPy itself, which the
+    Python package runs on, has the one function."""
+    la = _np().linalg
+    return getattr(la, "_%s_rounded" % name, None) or getattr(la, name)
+
+
 def _is_complex_base(base):
     return base is CDF or type(base).__name__ in ("ComplexField_",) or repr(base).startswith("Complex")
 
@@ -1454,14 +1462,13 @@ def _det(M):
         return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
                 - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
                 + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
-    return _elt(M._base, np.linalg.det(_array(M)))
+    return _elt(M._base, _linalg("det")(_array(M)))
 
 
 def _inverse(M):
-    np = _np()
     if not M.is_square():
         raise ArithmeticError("self must be a square matrix")
-    return _from_array(M._base, np.linalg.inv(_array(M)))
+    return _from_array(M._base, _linalg("inv")(_array(M)))
 
 
 def _scalar_over(c, M):
@@ -1472,12 +1479,12 @@ def _scalar_over(c, M):
     A, I = _array(M).T, np.eye(M.nrows())
     import _sage_ffmat
     if _sage_ffmat._complex_kind(c) is None:
-        return _from_array(M._base, np.linalg.solve(A, float(c) * I).T)
+        return _from_array(M._base, _linalg("solve")(A, float(c) * I).T)
     # (a complex c over a real matrix: its real and imaginary parts solved
     # apart, as a complex solve of a real matrix does, the result in c's
     # field: CDF, or CC for CC(1, 2)/matrix(RDF, ...) as Sage)
     z = complex(c)
-    re, im = np.linalg.solve(A, z.real * I).T.tolist(), np.linalg.solve(A, z.imag * I).T.tolist()
+    re, im = _linalg("solve")(A, z.real * I).T.tolist(), _linalg("solve")(A, z.imag * I).T.tolist()
     return _from_array(c.parent(), np.array([[complex(a, b) for a, b in zip(r, s)] for r, s in zip(re, im)], dtype=complex))
 
 
@@ -1978,8 +1985,8 @@ def _solve_right(M, b):
     np = _np()
     import _sage_ffmat
     if isinstance(b, _sage_ffmat.FFMatrix):
-        return _from_array(M._base, np.linalg.solve(_array(M), _array(b)))
-    x = np.linalg.solve(_array(M), np.array([complex(t) if _is_complex_base(M._base) else float(t) for t in b]))
+        return _from_array(M._base, _linalg("solve")(_array(M), _array(b)))
+    x = _linalg("solve")(_array(M), np.array([complex(t) if _is_complex_base(M._base) else float(t) for t in b]))
     return _sa().vector(M._base, [_elt(M._base, t) for t in x.tolist()])
 
 

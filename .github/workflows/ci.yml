@@ -1555,13 +1555,14 @@ jobs:
     # (the full tier only: master pushes, the nightly schedule, a dispatch, and a pull request with the full-ci label or
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
-    # (on the long tier a second part, side by side, for the Numbl corpus and the Python tutorial: after the documents'
-    #  sync they began at about 19 minutes and were cut off at 25 on every night, Dec 26-29 2026.  The matrix keeps the
+    # (the documents' sync in two halves, side by side, dealt by their seconds (scripts/web-tests.mjs SECONDS): whole it took
+    #  22 to 24 minutes, and was cut off at 25 on master on Jan 1 2027.  On the long tier a third part for the Numbl corpus and
+    #  the Python tutorial: after the documents' sync they were cut off on every night, Dec 26-29 2026.  The matrix keeps the
     #  job's id: ci's needs.web-runner-sync.result is success only when every part's is)
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.changes.outputs.long == 'true' && '[1, 2]' || '[1]') }}
+        part: ${{ fromJSON(needs.changes.outputs.long == 'true' && '[1, 2, 3]' || '[1, 2]') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     steps:
@@ -1588,7 +1589,7 @@ jobs:
           python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the documents' sync
-        if: matrix.part == 1
+        if: matrix.part != 3
         run: |
           python3 web/serve.py 8765 &
           server_pid=$!
@@ -1601,10 +1602,10 @@ jobs:
           trap 'exit 143' TERM
           node scripts/wait-for-port.mjs 8765
           kill -0 "$server_pid"
-          node scripts/web-tests.mjs run web-runner-sync.1
+          node scripts/web-tests.mjs run web-runner-sync.1 --shard ${{ matrix.part }}/2
       # (the Numbl corpus ratchet, its target web-runner-sync.2: the long tier's)
       - name: the Numbl corpus
-        if: needs.changes.outputs.long == 'true' && matrix.part == 2
+        if: needs.changes.outputs.long == 'true' && matrix.part == 3
         run: node scripts/web-tests.mjs run web-runner-sync.2
 
   # The Agents page with the person's own computers (hosts), in Chrome against the assembled host: their own job, split from
@@ -2560,6 +2561,8 @@ jobs:
           bun-version: "1.4.4"
       - name: "cloud-core: the interface checks on the stand-in and the real core"
         run: bun web/workspace/test-cloud-core-mock.mjs --both
+      - name: "cloud-core: a file stored and brought back a part at a time, in memory that stays as it is"
+        run: bun web/workspace/test-cloud-core-parts.mjs
       # (the built .wasm against rustic_core both ways, through one directory: the .wasm writes, rustic checks and
       #  restores it and writes its own repositories, compression on and off, which the .wasm then reads)
       - name: "cloud-core: the .wasm and rustic_core read each other's repositories"

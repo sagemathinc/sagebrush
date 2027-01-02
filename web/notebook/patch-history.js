@@ -45,7 +45,7 @@ export class PatchHistory {
   /** @param store a patchflow PatchStore, with clear(); @param codec an immer-db codec (createImmerDbCodec) */
   constructor(store, codec) {
     this.store = store; this.codec = codec; this.session = null; this.listeners = new Set(); this.edits = null;
-    this.paused = false; this.pausedForDebt = null; this.refusedTime = null; this.tail = null; this.rebuilding = null; this.again = false; this.gen = 0;
+    this.paused = false; this.pausedForDebt = null; this.refusedTime = null; this.tail = null; this.rebuilding = null; this.reading = null; this.again = false; this.gen = 0;
     this.clientId = makeClientId(); this.lastMs = 0; this.version = 1;
     // (the store as the session sees it: its append noting a refusal, the rest as they are)
     this.guarded = new Proxy(store, { get: (t, k) => (k === "append" ? (env) => this.appendMade(env) : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
@@ -134,7 +134,12 @@ export class PatchHistory {
   }
   /** The pause's state, for tests: paused, a refused version still in the open session, an edit the session hasn't yet, a rebuild running. */
   pauseState() { return { paused: this.paused, refusedTime: this.refusedTime, tail: !!this.tail, rebuilding: !!this.rebuilding }; }
-  async init() {
+  /** Read from the store (again). `reading`: the latest such read, while it runs: there is no session meanwhile. */
+  init() {
+    const run = this.readSession().finally(() => { if (this.reading === run) this.reading = null; });
+    return (this.reading = run);
+  }
+  async readSession() {
     this.nextGen();
     const gen = this.gen;
     this.session?.close();

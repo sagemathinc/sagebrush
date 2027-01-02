@@ -25,10 +25,10 @@ export async function person(s, account) {
     secrets.set(n, S);
     return { n, S, ring, epoch: { n, suite: 1, commit: await E.epochCommit(S, ctx.account, n), keyring: ring && { hash: ring.hash } } };
   };
-  const append = async (entry, by, who, n, ring = null) => {
+  const append = async (entry, by, who, n, ring = null, more = {}) => {
     const next = (await E.applyChainEntry(state, entry, ctx)).state, wrappers = [];
     for (const recipient of who) wrappers.push(text(await E.wrapEpoch({ hpke, state: next, ctx, sender: by, recipient, n, S: secrets.get(n) })));
-    await store().append({ entry: text(entry), keyring: ring && b64(ring.bytes), wrappers, fresh: true });
+    await store().append({ entry: text(entry), keyring: ring && b64(ring.bytes), wrappers, fresh: true, ...more });
     state = next;
   };
   const recovery = { kind: "recovery", id: ctx.account }, to = (d) => ({ kind: "device", id: d.id });
@@ -42,11 +42,11 @@ export async function person(s, account) {
       await append(await E.sealEntry(me.signer, { ...draft, pop: { enc: b64(ch.enc), mac: b64(mac) } }, me.sign, { device: nd.sign }), me, [to(nd)], state.epoch.n);
       devices.push(nd); return nd;
     },
-    /** a browser removed: a new epoch, and (unless told not to) every volume's key sealed for it */
+    /** a browser removed: a new epoch, and (unless told not to) every volume's key sealed for it after: the removal says that it brings none */
     async remove(d, reseal = true) {
       devices = devices.filter((x) => x !== d);
       const e = await epoch();
-      await append(await E.sealEntry(me.signer, E.nextBody(state, ctx, "remove", { remove: d.id, epoch: e.epoch }), me.sign), me, [...devices.map(to), recovery], e.n, e.ring);
+      await append(await E.sealEntry(me.signer, E.nextBody(state, ctx, "remove", { remove: d.id, epoch: e.epoch }), me.sign), me, [...devices.map(to), recovery], e.n, e.ring, { volume_keys: [] });
       if (reseal) for (const v of volumes.keys()) await p.key(v);
     },
     async key(v) { await store().volumeKeyPut(v, await volumeKeyPut({ keys: await keysOf(state.epoch.n), vid: v, mk: volumes.get(v).mk, seen: seen(), chainGeneration: state.generation, signer: { id: me.id, sign: (m) => me.sign.sign(m) } })); },

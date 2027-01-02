@@ -167,6 +167,8 @@ A track gets current pins by merging master, whose CI alone commits them:
   the run before a Worker is deployed.  (A commit from before `d1-migrate.mjs` still promotes with nothing named, unchecked,
   and so does one whose own `d1-migrate.mjs` plans nothing for an empty input; with files named the first is refused.)
   The record of a deploy says `database_read: true` only if that run read every list, before and after, and found it right.
+  Its `versions`, in a failure's record too, say which version of each Worker the run put live (`prod-versions.mjs`): the id
+  and that Worker's own number, or `unknown`.  About a Worker that isn't there nothing was written down.
   Every database's pending list is checked before any is applied.  The pending-set check fails closed: each sha256 must be the file's own at the commit;
   PROD's pending list must be exactly the named files, or nothing is applied and nothing deployed; apply runs on a
   dir holding only the named files of that database (cf can't apply anything else), and not at all on a database

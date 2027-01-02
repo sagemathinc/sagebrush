@@ -279,6 +279,11 @@ assert laplacian(np.uint8(g), normed=True).tolist() == laplacian(np.array(g, flo
 assert log_softmax([True, False]).tolist() == log_softmax([1, 0]).tolist()
 assert norm(sparse.csr_array(np.zeros((0, 3))), np.inf) == np.linalg.norm(np.zeros((0, 3)), np.inf) == 0
 assert norm(sparse.csr_array([]), np.inf).tolist() == [0.0]
+b = [[True, False], [True, True]]
+assert abs(norm(sparse.csr_array(b), 2) - (1 + 5 ** .5) / 2) < 1e-14 and norm(sparse.csr_array([[True, False], [False, True]]), 2) == 1
+# (the harmonic sum of 3 and 0 is 0, and of 4 and 2 it is 4/3)
+low = norm(sparse.csr_array([[3, 4], [0, 2]]), -1, axis=0)
+assert low[0] == 0 and abs(low[1] - 4 / 3) < 1e-15
 x, r = optimize.ridder(lambda x: x - 3, 1, 9, maxiter=0, disp=False, full_output=True)
 assert not r.converged and 1 <= x <= 9
 `);

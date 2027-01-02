@@ -89,6 +89,10 @@ export type NotebookHost = {
   along(): void;
   /** …and it was, in another tab: whether it can (then `moved` is next). */
   goesAlong(): boolean;
+  /** Whether something typed in it is neither in its file nor in a copy saved from here. */
+  unsaved(): boolean;
+  /** Whether it stopped saving here: its file moved, went to the Trash or was replaced while it was shown. */
+  letGoOf(): boolean;
   /** It's at `path` now: the notebook goes on as it is there, with its kernel; false: it has none, or can't. */
   moved(path: string): boolean;
   /** Its kernel ended, its variables gone; the notebook stays as it is. */
@@ -395,7 +399,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     },
     stay() { moving = along = false; void check(); },
     along() { moving = along = true; },
+    unsaved: () => alive && (touched || unsaved),
     goesAlong() { if (!alive || !attached || !bound || frozen) return false; host.along(); return true; },
+    letGoOf: () => alive && attached && !bound && !releasing,
     moved(to) {
       if (!moving || !(along || host.kernel()) || !attached || !bound || frozen) { moving = along = false; return false; }
       path = to;
@@ -1097,6 +1103,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const gone = (why: string, to?: string, sure = true) => {
       if (!owned()) return;
       const all = !touched && sure;
+      if (touched) unsaved = true; // (till it's saved as a copy)
       askLeave(touched);
       bound = false; // (first: the pending save detach flushes is refused)
       endRuns(); // (an agent's run in it ends now, not when its cell does)
@@ -1115,6 +1122,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       try {
         const { name, but } = await keepCopy!(snap);
         copied = snap;
+        touched = unsaved = false;
         askLeave(false);
         typedCells?.end(true);
         if (alive) ui.bar({ kind: "readonly", text: `Saved as ${name}${but}.` });

@@ -275,7 +275,8 @@
       }
     ],
     "differs": [
-      "Uses dense work arrays for ordinary sizes. Last bits can differ from SciPy."
+      "Uses dense work arrays for ordinary sizes. Last bits can differ from SciPy.",
+      "A negative order along an axis is 0 for a vector with a zero, stored or not. SciPy counts the stored elements only."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",

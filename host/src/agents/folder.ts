@@ -16,6 +16,8 @@ const real = (p: string) => { try { return realpathSync(p); } catch { return res
 export type Folders = {
   /** the folder a conversation's agent works in while it's held to a mode, with what the person chose for it: its real path; throws, in plain words, when there is none that will do */
   at(chosen?: string): string;
+  /** why a folder won't do for that, by its real path, or null */
+  why(real: string): string | null;
   /** a folder the person names ("~/proj", or its whole path), as it's kept; throws why it won't do */
   check(path: string): string;
   /** where one works with nothing chosen (made when it's first needed), or null if nowhere will do */
@@ -52,6 +54,7 @@ export function agentFolders(o: { work: string; home: string; hidden: () => stri
     return check(own);
   };
   return {
+    why: no,
     check,
     at: (chosen) => (chosen === undefined ? usual(true) : check(chosen)),
     none: () => { try { return usual(false); } catch { return null; } },

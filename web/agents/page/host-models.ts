@@ -75,7 +75,7 @@ const MAY: Record<Switch, (host: string, m: HostModel) => string> = {
   web: () => "search the web",
   run: (host) => `run commands as you, which can read your keys on ${host}`,
   readChats: (host) => `read the other chats on ${host}, but for private ones`,
-  readNotes: (_, m) => `be given notes from your memory that fit a message, but for private ones, and your posts on the message board, all sent to ${goesTo(m)}`,
+  readNotes: (_, m) => `be given notes from your memory that fit a message, but none marked “Not for other people”, and your posts on the message board, all sent to ${goesTo(m)}`,
   readMarks: () => "look through your bookmarks and history",
   ghReads: (host) => `read GitHub as ${host} is signed in there`,
 };
@@ -131,7 +131,7 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
     sw("run", "Run commands", `as you, on ${host}: they can read what you can there`),
     sw("readChats", `Read the other chats on ${host}`, "but for private ones"),
     ...(m.readMarks === undefined ? [] : [sw("readMarks", "Look through your bookmarks and history", "from all your devices, when you ask for something")]),
-    ...(m.readNotes === undefined ? [] : [sw("readNotes", "Get notes from your memory, and your posts on the board", `those that fit a message, but for private notes; they're sent to ${goesTo(m)}`)]),
+    ...(m.readNotes === undefined ? [] : [sw("readNotes", "Get notes from your memory, and your posts on the board", `those that fit a message, but none marked “Not for other people”; they're sent to ${goesTo(m)}`)]),
     sw("ghReads", "Read GitHub", `as ${host} is signed in there, private repositories too`),
     ...(open.strict ? [el("p", { className: "muted small", textContent: `${host} was started so that no open model may do more than work in its chat's folder.` })] : m.warnings.map((w) => el("p", { className: "small hcs-warn", textContent: w }))),
     ...(list(true) ? [el("p", { className: "small hcs-warn hcs-new", textContent: `Not saved yet. With Save, it may ${list(true)}: in ${every}, not only this one.` })] : []),

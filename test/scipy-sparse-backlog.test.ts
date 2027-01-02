@@ -43,7 +43,7 @@ const mutants: [string, string][] = [
   ["repeated + dense", "A._Numeric.has_canonical_format = property(lambda a: True)"],
   ["repeated + sparse", "A._Compressed.has_canonical_format = property(lambda a: True)"],
   ["repeated uint8", "old = A._Sparse.sum; A._Sparse.sum = lambda a, axis=None, dtype=None: old(a, axis=axis).astype('uint8')"],
-  ["hidden entries", "A._Sparse.resize = lambda a, shape: setattr(a, 'shape', shape)"],
+  ["hidden entries", "A._Sparse.resize = lambda a, shape: setattr(a, '_shape', shape)"],
   ["explicit zeros", "old = A._Sparse._counts; A._Sparse._counts = lambda a, axis, nonzero: old(a, axis, False)"],
   ["times dense dia_array", "old = A._Sparse._dia_dense; A._Sparse._dia_dense = lambda a, b: old(a, b.T)"],
   ["nan maximum csr_array", "A._larger = np.maximum"],

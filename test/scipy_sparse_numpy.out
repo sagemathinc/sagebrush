@@ -1,0 +1,311 @@
+np.absolute(csr_array) -> csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.fabs(csr_array) -> TypeError loop of ufunc does not support argument 0 of type csr_array which has no callable fabs method
+np.sqrt(csr_array) -> csr_array float64 nnz3 [[0.5, 0.0, 0.707107], [0.0, 1.0, 0.0]]
+np.square(csr_array) -> csr_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]
+np.sin(csr_array) -> csr_array float64 nnz3 [[0.247404, 0.0, 0.479426], [0.0, 0.841471, 0.0]]
+np.cos(csr_array) -> TypeError loop of ufunc does not support argument 0 of type csr_array which has no callable cos method
+np.tan(csr_array) -> csr_array float64 nnz3 [[0.255342, 0.0, 0.546302], [0.0, 1.557408, 0.0]]
+np.arcsin(csr_array) -> csr_array float64 nnz3 [[0.25268, 0.0, 0.523599], [0.0, 1.570796, 0.0]]
+np.arctan(csr_array) -> csr_array float64 nnz3 [[0.244979, 0.0, 0.463648], [0.0, 0.785398, 0.0]]
+np.sinh(csr_array) -> csr_array float64 nnz3 [[0.252612, 0.0, 0.521095], [0.0, 1.175201, 0.0]]
+np.tanh(csr_array) -> csr_array float64 nnz3 [[0.244919, 0.0, 0.462117], [0.0, 0.761594, 0.0]]
+np.arcsinh(csr_array) -> csr_array float64 nnz3 [[0.247466, 0.0, 0.481212], [0.0, 0.881374, 0.0]]
+np.exp(csr_array) -> TypeError loop of ufunc does not support argument 0 of type csr_array which has no callable exp method
+np.expm1(csr_array) -> csr_array float64 nnz3 [[0.284025, 0.0, 0.648721], [0.0, 1.718282, 0.0]]
+np.log(csr_array) -> TypeError loop of ufunc does not support argument 0 of type csr_array which has no callable log method
+np.log1p(csr_array) -> csr_array float64 nnz3 [[0.223144, 0.0, 0.405465], [0.0, 0.693147, 0.0]]
+np.deg2rad(csr_array) -> csr_array float64 nnz3 [[0.004363, 0.0, 0.008727], [0.0, 0.017453, 0.0]]
+np.rad2deg(csr_array) -> csr_array float64 nnz3 [[14.323945, 0.0, 28.64789], [0.0, 57.29578, 0.0]]
+np.floor(csr_array) -> TypeError must be real number, not csr_array
+np.ceil(csr_array) -> TypeError must be real number, not csr_array
+np.rint(csr_array) -> csr_array float64 nnz3 [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+np.negative(csr_array) -> csr_array float64 nnz3 [[-0.25, 0.0, -0.5], [0.0, -1.0, 0.0]]
+np.conjugate(csr_array) -> csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.reciprocal(csr_array) -> TypeError unsupported operand type(s) for /: 'int' and 'csr_array'
+np.cbrt(csr_array) -> TypeError loop of ufunc does not support argument 0 of type csr_array which has no callable cbrt method
+np.isnan(csr_array) -> TypeError ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types accor
+np.isfinite(csr_array) -> TypeError ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types ac
+np.signbit(csr_array) -> TypeError ufunc 'signbit' not supported for the input types, and the inputs could not be safely coerced to any supported types acc
+np.logical_not(csr_array) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.invert(csr_array) -> TypeError bad operand type for unary ~: 'csr_array'
+np.absolute(coo_array) -> coo_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.fabs(coo_array) -> TypeError loop of ufunc does not support argument 0 of type coo_array which has no callable fabs method
+np.sqrt(coo_array) -> coo_array float64 nnz3 [[0.5, 0.0, 0.707107], [0.0, 1.0, 0.0]]
+np.square(coo_array) -> csr_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]
+np.sin(coo_array) -> coo_array float64 nnz3 [[0.247404, 0.0, 0.479426], [0.0, 0.841471, 0.0]]
+np.cos(coo_array) -> TypeError loop of ufunc does not support argument 0 of type coo_array which has no callable cos method
+np.tan(coo_array) -> coo_array float64 nnz3 [[0.255342, 0.0, 0.546302], [0.0, 1.557408, 0.0]]
+np.arcsin(coo_array) -> coo_array float64 nnz3 [[0.25268, 0.0, 0.523599], [0.0, 1.570796, 0.0]]
+np.arctan(coo_array) -> coo_array float64 nnz3 [[0.244979, 0.0, 0.463648], [0.0, 0.785398, 0.0]]
+np.sinh(coo_array) -> coo_array float64 nnz3 [[0.252612, 0.0, 0.521095], [0.0, 1.175201, 0.0]]
+np.tanh(coo_array) -> coo_array float64 nnz3 [[0.244919, 0.0, 0.462117], [0.0, 0.761594, 0.0]]
+np.arcsinh(coo_array) -> coo_array float64 nnz3 [[0.247466, 0.0, 0.481212], [0.0, 0.881374, 0.0]]
+np.exp(coo_array) -> TypeError loop of ufunc does not support argument 0 of type coo_array which has no callable exp method
+np.expm1(coo_array) -> coo_array float64 nnz3 [[0.284025, 0.0, 0.648721], [0.0, 1.718282, 0.0]]
+np.log(coo_array) -> TypeError loop of ufunc does not support argument 0 of type coo_array which has no callable log method
+np.log1p(coo_array) -> coo_array float64 nnz3 [[0.223144, 0.0, 0.405465], [0.0, 0.693147, 0.0]]
+np.deg2rad(coo_array) -> coo_array float64 nnz3 [[0.004363, 0.0, 0.008727], [0.0, 0.017453, 0.0]]
+np.rad2deg(coo_array) -> coo_array float64 nnz3 [[14.323945, 0.0, 28.64789], [0.0, 57.29578, 0.0]]
+np.floor(coo_array) -> TypeError must be real number, not coo_array
+np.ceil(coo_array) -> TypeError must be real number, not coo_array
+np.rint(coo_array) -> coo_array float64 nnz3 [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+np.negative(coo_array) -> coo_array float64 nnz3 [[-0.25, 0.0, -0.5], [0.0, -1.0, 0.0]]
+np.conjugate(coo_array) -> coo_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.reciprocal(coo_array) -> TypeError unsupported operand type(s) for /: 'int' and 'coo_array'
+np.cbrt(coo_array) -> TypeError loop of ufunc does not support argument 0 of type coo_array which has no callable cbrt method
+np.isnan(coo_array) -> TypeError ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types accor
+np.isfinite(coo_array) -> TypeError ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types ac
+np.signbit(coo_array) -> TypeError ufunc 'signbit' not supported for the input types, and the inputs could not be safely coerced to any supported types acc
+np.logical_not(coo_array) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.invert(coo_array) -> TypeError bad operand type for unary ~: 'coo_array'
+np.absolute(dok_array) -> csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.fabs(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable fabs method
+np.sqrt(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable sqrt method
+np.square(dok_array) -> csr_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]
+np.sin(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable sin method
+np.cos(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable cos method
+np.tan(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable tan method
+np.arcsin(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable arcsin method
+np.arctan(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable arctan method
+np.sinh(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable sinh method
+np.tanh(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable tanh method
+np.arcsinh(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable arcsinh method
+np.exp(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable exp method
+np.expm1(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable expm1 method
+np.log(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable log method
+np.log1p(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable log1p method
+np.deg2rad(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable deg2rad method
+np.rad2deg(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable rad2deg method
+np.floor(dok_array) -> TypeError must be real number, not dok_array
+np.ceil(dok_array) -> TypeError must be real number, not dok_array
+np.rint(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable rint method
+np.negative(dok_array) -> dok_array float64 nnz3 [[-0.25, 0.0, -0.5], [0.0, -1.0, 0.0]]
+np.conjugate(dok_array) -> dok_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.reciprocal(dok_array) -> TypeError unsupported operand type(s) for /: 'int' and 'dok_array'
+np.cbrt(dok_array) -> TypeError loop of ufunc does not support argument 0 of type dok_array which has no callable cbrt method
+np.isnan(dok_array) -> TypeError ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types accor
+np.isfinite(dok_array) -> TypeError ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types ac
+np.signbit(dok_array) -> TypeError ufunc 'signbit' not supported for the input types, and the inputs could not be safely coerced to any supported types acc
+np.logical_not(dok_array) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.invert(dok_array) -> TypeError bad operand type for unary ~: 'dok_array'
+np.absolute(lil_array) -> csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.fabs(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable fabs method
+np.sqrt(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable sqrt method
+np.square(lil_array) -> csr_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]
+np.sin(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable sin method
+np.cos(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable cos method
+np.tan(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable tan method
+np.arcsin(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable arcsin method
+np.arctan(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable arctan method
+np.sinh(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable sinh method
+np.tanh(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable tanh method
+np.arcsinh(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable arcsinh method
+np.exp(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable exp method
+np.expm1(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable expm1 method
+np.log(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable log method
+np.log1p(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable log1p method
+np.deg2rad(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable deg2rad method
+np.rad2deg(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable rad2deg method
+np.floor(lil_array) -> TypeError must be real number, not lil_array
+np.ceil(lil_array) -> TypeError must be real number, not lil_array
+np.rint(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable rint method
+np.negative(lil_array) -> csr_array float64 nnz3 [[-0.25, 0.0, -0.5], [0.0, -1.0, 0.0]]
+np.conjugate(lil_array) -> lil_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.reciprocal(lil_array) -> TypeError unsupported operand type(s) for /: 'int' and 'lil_array'
+np.cbrt(lil_array) -> TypeError loop of ufunc does not support argument 0 of type lil_array which has no callable cbrt method
+np.isnan(lil_array) -> TypeError ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types accor
+np.isfinite(lil_array) -> TypeError ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types ac
+np.signbit(lil_array) -> TypeError ufunc 'signbit' not supported for the input types, and the inputs could not be safely coerced to any supported types acc
+np.logical_not(lil_array) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.invert(lil_array) -> TypeError bad operand type for unary ~: 'lil_array'
+np.absolute(dia_array) -> dia_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.fabs(dia_array) -> TypeError loop of ufunc does not support argument 0 of type dia_array which has no callable fabs method
+np.sqrt(dia_array) -> dia_array float64 nnz3 [[0.5, 0.0, 0.707107], [0.0, 1.0, 0.0]]
+np.square(dia_array) -> dia_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]
+np.sin(dia_array) -> dia_array float64 nnz3 [[0.247404, 0.0, 0.479426], [0.0, 0.841471, 0.0]]
+np.cos(dia_array) -> TypeError loop of ufunc does not support argument 0 of type dia_array which has no callable cos method
+np.tan(dia_array) -> dia_array float64 nnz3 [[0.255342, 0.0, 0.546302], [0.0, 1.557408, 0.0]]
+np.arcsin(dia_array) -> dia_array float64 nnz3 [[0.25268, 0.0, 0.523599], [0.0, 1.570796, 0.0]]
+np.arctan(dia_array) -> dia_array float64 nnz3 [[0.244979, 0.0, 0.463648], [0.0, 0.785398, 0.0]]
+np.sinh(dia_array) -> dia_array float64 nnz3 [[0.252612, 0.0, 0.521095], [0.0, 1.175201, 0.0]]
+np.tanh(dia_array) -> dia_array float64 nnz3 [[0.244919, 0.0, 0.462117], [0.0, 0.761594, 0.0]]
+np.arcsinh(dia_array) -> dia_array float64 nnz3 [[0.247466, 0.0, 0.481212], [0.0, 0.881374, 0.0]]
+np.exp(dia_array) -> TypeError loop of ufunc does not support argument 0 of type dia_array which has no callable exp method
+np.expm1(dia_array) -> dia_array float64 nnz3 [[0.284025, 0.0, 0.648721], [0.0, 1.718282, 0.0]]
+np.log(dia_array) -> TypeError loop of ufunc does not support argument 0 of type dia_array which has no callable log method
+np.log1p(dia_array) -> dia_array float64 nnz3 [[0.223144, 0.0, 0.405465], [0.0, 0.693147, 0.0]]
+np.deg2rad(dia_array) -> dia_array float64 nnz3 [[0.004363, 0.0, 0.008727], [0.0, 0.017453, 0.0]]
+np.rad2deg(dia_array) -> dia_array float64 nnz3 [[14.323945, 0.0, 28.64789], [0.0, 57.29578, 0.0]]
+np.floor(dia_array) -> TypeError must be real number, not dia_array
+np.ceil(dia_array) -> TypeError must be real number, not dia_array
+np.rint(dia_array) -> dia_array float64 nnz3 [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+np.negative(dia_array) -> dia_array float64 nnz3 [[-0.25, 0.0, -0.5], [0.0, -1.0, 0.0]]
+np.conjugate(dia_array) -> dia_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.reciprocal(dia_array) -> TypeError unsupported operand type(s) for /: 'int' and 'dia_array'
+np.cbrt(dia_array) -> TypeError loop of ufunc does not support argument 0 of type dia_array which has no callable cbrt method
+np.isnan(dia_array) -> TypeError ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types accor
+np.isfinite(dia_array) -> TypeError ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types ac
+np.signbit(dia_array) -> TypeError ufunc 'signbit' not supported for the input types, and the inputs could not be safely coerced to any supported types acc
+np.logical_not(dia_array) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.invert(dia_array) -> TypeError bad operand type for unary ~: 'dia_array'
+np.absolute(csr_matrix) -> csr_matrix float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.fabs(csr_matrix) -> TypeError loop of ufunc does not support argument 0 of type csr_matrix which has no callable fabs method
+np.sqrt(csr_matrix) -> csr_matrix float64 nnz3 [[0.5, 0.0, 0.707107], [0.0, 1.0, 0.0]]
+np.square(csr_matrix) -> ValueError matmul: dimension mismatch with signature (n,k=3),(k=2,m)->(n,m)
+np.sin(csr_matrix) -> csr_matrix float64 nnz3 [[0.247404, 0.0, 0.479426], [0.0, 0.841471, 0.0]]
+np.cos(csr_matrix) -> TypeError loop of ufunc does not support argument 0 of type csr_matrix which has no callable cos method
+np.tan(csr_matrix) -> csr_matrix float64 nnz3 [[0.255342, 0.0, 0.546302], [0.0, 1.557408, 0.0]]
+np.arcsin(csr_matrix) -> csr_matrix float64 nnz3 [[0.25268, 0.0, 0.523599], [0.0, 1.570796, 0.0]]
+np.arctan(csr_matrix) -> csr_matrix float64 nnz3 [[0.244979, 0.0, 0.463648], [0.0, 0.785398, 0.0]]
+np.sinh(csr_matrix) -> csr_matrix float64 nnz3 [[0.252612, 0.0, 0.521095], [0.0, 1.175201, 0.0]]
+np.tanh(csr_matrix) -> csr_matrix float64 nnz3 [[0.244919, 0.0, 0.462117], [0.0, 0.761594, 0.0]]
+np.arcsinh(csr_matrix) -> csr_matrix float64 nnz3 [[0.247466, 0.0, 0.481212], [0.0, 0.881374, 0.0]]
+np.exp(csr_matrix) -> TypeError loop of ufunc does not support argument 0 of type csr_matrix which has no callable exp method
+np.expm1(csr_matrix) -> csr_matrix float64 nnz3 [[0.284025, 0.0, 0.648721], [0.0, 1.718282, 0.0]]
+np.log(csr_matrix) -> TypeError loop of ufunc does not support argument 0 of type csr_matrix which has no callable log method
+np.log1p(csr_matrix) -> csr_matrix float64 nnz3 [[0.223144, 0.0, 0.405465], [0.0, 0.693147, 0.0]]
+np.deg2rad(csr_matrix) -> csr_matrix float64 nnz3 [[0.004363, 0.0, 0.008727], [0.0, 0.017453, 0.0]]
+np.rad2deg(csr_matrix) -> csr_matrix float64 nnz3 [[14.323945, 0.0, 28.64789], [0.0, 57.29578, 0.0]]
+np.floor(csr_matrix) -> TypeError must be real number, not csr_matrix
+np.ceil(csr_matrix) -> TypeError must be real number, not csr_matrix
+np.rint(csr_matrix) -> csr_matrix float64 nnz3 [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+np.negative(csr_matrix) -> csr_matrix float64 nnz3 [[-0.25, 0.0, -0.5], [0.0, -1.0, 0.0]]
+np.conjugate(csr_matrix) -> csr_matrix float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.reciprocal(csr_matrix) -> TypeError unsupported operand type(s) for /: 'int' and 'csr_matrix'
+np.cbrt(csr_matrix) -> TypeError loop of ufunc does not support argument 0 of type csr_matrix which has no callable cbrt method
+np.isnan(csr_matrix) -> TypeError ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types accor
+np.isfinite(csr_matrix) -> TypeError ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced to any supported types ac
+np.signbit(csr_matrix) -> TypeError ufunc 'signbit' not supported for the input types, and the inputs could not be safely coerced to any supported types acc
+np.logical_not(csr_matrix) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.invert(csr_matrix) -> TypeError bad operand type for unary ~: 'csr_matrix'
+np.add(A,A) -> csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]
+np.add(A,2) -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.add(2,A) -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.add(A,float64) -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.add(float64,A) -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.add(A,dense) -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.add(dense,A) -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.add(M,2) -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.add(S,S) -> csr_array int64 nnz3 [[2, 4], [0, 6]]
+np.add(S,2) -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.subtract(A,A) -> csr_array float64 nnz0 [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+np.subtract(A,2) -> NotImplementedError subtracting a nonzero scalar from a sparse array is not supported
+np.subtract(2,A) -> NotImplementedError subtracting a sparse array from a nonzero scalar is not supported
+np.subtract(A,float64) -> NotImplementedError subtracting a nonzero scalar from a sparse array is not supported
+np.subtract(float64,A) -> NotImplementedError subtracting a sparse array from a nonzero scalar is not supported
+np.subtract(A,dense) -> NotImplementedError subtracting a nonzero scalar from a sparse array is not supported
+np.subtract(dense,A) -> NotImplementedError subtracting a sparse array from a nonzero scalar is not supported
+np.subtract(M,2) -> NotImplementedError subtracting a nonzero scalar from a sparse array is not supported
+np.subtract(S,S) -> csr_array int64 nnz0 [[0, 0], [0, 0]]
+np.subtract(S,2) -> NotImplementedError subtracting a nonzero scalar from a sparse array is not supported
+np.multiply(A,A) -> csr_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]
+np.multiply(A,2) -> csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]
+np.multiply(2,A) -> csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]
+np.multiply(A,float64) -> csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]
+np.multiply(float64,A) -> csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]
+np.multiply(A,dense) -> object (2, 3) [csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]; csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]; csr_array float64 nnz3 [[0.75, 0.0, 1.5], [0.0, 3.0, 0.0]]; csr_array float64 nnz3 [[1.0, 0.0, 2.0], [0.0, 4.0, 0.0]]; csr_array float64 nnz3 [[1.25, 0.0, 2.5], [0.0, 5.0, 0.0]]; csr_array float64 nnz3 [[1.5, 0.0, 3.0], [0.0, 6.0, 0.0]]]
+np.multiply(dense,A) -> object (2, 3) [csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]; csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]; csr_array float64 nnz3 [[0.75, 0.0, 1.5], [0.0, 3.0, 0.0]]; csr_array float64 nnz3 [[1.0, 0.0, 2.0], [0.0, 4.0, 0.0]]; csr_array float64 nnz3 [[1.25, 0.0, 2.5], [0.0, 5.0, 0.0]]; csr_array float64 nnz3 [[1.5, 0.0, 3.0], [0.0, 6.0, 0.0]]]
+np.multiply(M,2) -> csr_matrix float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]
+np.multiply(S,S) -> csr_array int64 nnz3 [[1, 4], [0, 9]]
+np.multiply(S,2) -> csr_array int64 nnz3 [[2, 4], [0, 6]]
+np.true_divide(A,A) -> ndarray float64 [[1.0, nan, 1.0], [nan, 1.0, nan]]
+np.true_divide(A,2) -> csr_array float64 nnz3 [[0.125, 0.0, 0.25], [0.0, 0.5, 0.0]]
+np.true_divide(2,A) -> TypeError unsupported operand type(s) for /: 'int' and 'csr_array'
+np.true_divide(A,float64) -> csr_array float64 nnz3 [[0.125, 0.0, 0.25], [0.0, 0.5, 0.0]]
+np.true_divide(float64,A) -> TypeError unsupported operand type(s) for /: 'float' and 'csr_array'
+np.true_divide(A,dense) -> object (2, 3) [csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]; csr_array float64 nnz3 [[0.125, 0.0, 0.25], [0.0, 0.5, 0.0]]; csr_array float64 nnz3 [[0.083333, 0.0, 0.166667], [0.0, 0.333333, 0.0]]; csr_array float64 nnz3 [[0.0625, 0.0, 0.125], [0.0, 0.25, 0.0]]; csr_array float64 nnz3 [[0.05, 0.0, 0.1], [0.0, 0.2, 0.0]]; csr_array float64 nnz3 [[0.041667, 0.0, 0.083333], [0.0, 0.166667, 0.0]]]
+np.true_divide(dense,A) -> TypeError unsupported operand type(s) for /: 'float' and 'csr_array'
+np.true_divide(M,2) -> csr_matrix float64 nnz3 [[0.125, 0.0, 0.25], [0.0, 0.5, 0.0]]
+np.true_divide(S,S) -> ndarray float64 [[1.0, 1.0], [nan, 1.0]]
+np.true_divide(S,2) -> csr_array float64 nnz3 [[0.5, 1.0], [0.0, 1.5]]
+np.power(A,A) -> NotImplementedError input is not scalar
+np.power(A,2) -> csr_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]
+np.power(2,A) -> TypeError unsupported operand type(s) for ** or pow(): 'int' and 'csr_array'
+np.power(A,float64) -> csr_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]
+np.power(float64,A) -> TypeError unsupported operand type(s) for ** or pow(): 'float' and 'csr_array'
+np.power(A,dense) -> object (2, 3) [csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]; csr_array float64 nnz3 [[0.0625, 0.0, 0.25], [0.0, 1.0, 0.0]]; csr_array float64 nnz3 [[0.015625, 0.0, 0.125], [0.0, 1.0, 0.0]]; csr_array float64 nnz3 [[0.003906, 0.0, 0.0625], [0.0, 1.0, 0.0]]; csr_array float64 nnz3 [[0.000977, 0.0, 0.03125], [0.0, 1.0, 0.0]]; csr_array float64 nnz3 [[0.000244, 0.0, 0.015625], [0.0, 1.0, 0.0]]]
+np.power(dense,A) -> TypeError unsupported operand type(s) for ** or pow(): 'float' and 'csr_array'
+np.power(M,2) -> TypeError sparse matrix is not square
+np.power(S,S) -> NotImplementedError input is not scalar
+np.power(S,2) -> csr_array int64 nnz3 [[1, 4], [0, 9]]
+np.maximum(A,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(A,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(2,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(A,float64) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(float64,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(A,dense) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(dense,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(M,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(S,S) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.maximum(S,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(A,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(A,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(2,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(A,float64) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(float64,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(A,dense) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(dense,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(M,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(S,S) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.minimum(S,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(A,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(A,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(2,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(A,float64) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(float64,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(A,dense) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(dense,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(M,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(S,S) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.greater(S,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(A,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(A,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(2,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(A,float64) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(float64,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(A,dense) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(dense,A) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(M,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(S,S) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.equal(S,2) -> ValueError The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().
+np.real(A) -> csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.real(S) -> csr_array int64 nnz3 [[1, 2], [0, 3]]
+np.imag(A) -> csr_array float64 nnz3 [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+np.imag(S) -> csr_array int64 nnz3 [[0, 0], [0, 0]]
+np.nonzero(A) -> (ndarray int32 [0, 0, 1], ndarray int32 [0, 2, 1])
+np.nonzero(S) -> (ndarray int32 [0, 0, 1], ndarray int32 [0, 1, 1])
+np.size(A) -> int 3
+np.size(S) -> int 3
+np.shape(A) -> (int 2, int 3)
+np.shape(S) -> (int 2, int 2)
+np.ndim(A) -> int 2
+np.ndim(S) -> int 2
+np.transpose(A) -> csc_array float64 nnz3 [[0.25, 0.0], [0.0, 1.0], [0.5, 0.0]]
+np.transpose(S) -> csc_array int64 nnz3 [[1, 0], [2, 3]]
+np.abs(A) -> csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.abs(S) -> csr_array int64 nnz3 [[1, 2], [0, 3]]
+np.round(A, 1) -> csr_array float64 nnz3 [[0.2, 0.0, 0.5], [0.0, 1.0, 0.0]]
+np.sqrt(A, where=True) -> csr_array float64 nnz3 [[0.5, 0.0, 0.707107], [0.0, 1.0, 0.0]]
+np.add(A, A, out=None) -> csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]
+np.reshape(A, (3, 2)) -> coo_array float64 nnz3 [[0.25, 0.0], [0.5, 0.0], [1.0, 0.0]]
+np.sqrt(sp.csr_array([1, 0, 4])) -> csr_array float64 nnz2 [1.0, 0.0, 2.0]
+hasattr(A, '__array_ufunc__') -> bool False
+np.asarray(A) -> object () [csr_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]]
+d * A -> coo_array float64 nnz3 [[0.25, 0.0, 1.5], [0.0, 5.0, 0.0]]
+d + A -> ndarray float64 [[1.25, 2.0, 3.5], [4.0, 6.0, 6.0]]
+d @ A.T -> ndarray float64 [[1.75, 2.0], [4.0, 5.0]]
+d > A -> ndarray bool [[True, True, True], [True, True, True]]
+np.float64(2) * A -> csr_array float64 nnz3 [[0.5, 0.0, 1.0], [0.0, 2.0, 0.0]]
+np.int8(2) + A -> NotImplementedError adding a nonzero scalar to a sparse array is not supported
+np.real(Z) -> coo_array float64 nnz2 [[1.0, 0.0], [0.0, 0.0]]
+np.imag(Z) -> coo_array float64 nnz2 [[2.0, 0.0], [0.0, -3.0]]
+np.absolute(Z) -> coo_array float64 nnz2 [[2.236068, 0.0], [0.0, 3.0]]
+np.size(A, 0) -> int 2
+np.size(A, 1) -> int 3
+np.size(K) -> int 3
+np.asarray(K) -> object () [dok_array float64 nnz3 [[0.25, 0.0, 0.5], [0.0, 1.0, 0.0]]]
+np.nonzero(K) -> (ndarray int32 [0, 0, 1], ndarray int32 [0, 2, 1])
+np.size([[1, 2, 3]]) -> int 3
+np.size([[1, 2, 3]], 1) -> int 3
+np.real([1 + 2j]).tolist() -> list [1.0]
+float(np.imag(2 + 3j)) -> float 3.0

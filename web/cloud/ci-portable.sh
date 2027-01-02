@@ -29,6 +29,8 @@ check bun $P/second-copy.ts "$out/second-copy"
 check bun $P/records-writer.ts
 check bun $P/sharing.ts "$out/sharing"
 check bun $P/migrate.ts "$out/migrate"
+# (the name that key chains are signed for: a site set to another one doesn't start)
+check bun $P/chain-site.ts "$out/chain-site"
 check bun $P/auth-units.ts
 check bun $P/auth-signup.ts "$out/auth-signup"
 check bun $P/auth-machine.ts "$out/auth-machine"
@@ -46,6 +48,8 @@ check env CHROME=google-chrome bun $P/site-browser.ts "$out/site-browser"
 # (the site's own relay: the hosted relay's suite on the portable server's objects, then the whole server with it on)
 check bun $P/relay-suite.ts "$out/relay-suite"
 check bun $P/relay.ts "$out/relay"
+# (the same site behind a front with a sign-in of its own: the paths of RUNBOOK.md's list, and a real host through them)
+check bun $P/relay-front.ts "$out/relay-front"
 # (the place for people's hosts' folders, with a host that saves there)
 check bun $P/host-drives.ts "$out/host-drives"
 check bun $P/drive-feed.ts "$out/drive-feed"
@@ -58,6 +62,7 @@ check bash $P/compare-controls.sh
 # round trip with its refusals, tampering, crash points and S3 on loopback)
 check bun $P/backup-tar.ts "$out/backup-tar"
 check bun $P/backup-vectors.ts
+check bun $P/earlier-names.ts "$out/earlier-names"
 check bun $P/backup-e2e.ts "$out/backup-e2e"
 if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
 echo "all portable checks passed"

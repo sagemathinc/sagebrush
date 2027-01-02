@@ -2055,9 +2055,9 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: each list kept alive 
     { input: src, encoding: "utf8", timeout: WALL(300000) });
   // (five lists kept alive at once.  At 800 points one list is charged 800 * (2 * 2048 + 24 * 800) bytes, about
   // 17.8 MiB: under the collection allowance for any load heap heap-budget.json admits (at its ceiling the
-  // allowance is 20 MiB), while the five together are charged more than the heap has free, so the heap-free check
-  // refuses at least one.  1100 points, charged 31.99 MiB, was admitted only while Magma mode's load heap rounded
-  // up to 64 MiB, and a little more loaded code refused it (#14398).)
+  // allowance is 26 MiB), while the five together are charged more than the heap has free, so the heap-free check
+  // refuses at least one.  One fits beside the fifth of the heap left free while the load heap is under 69.9 MiB.
+  // 1100 points, charged 31.99 MiB, would depend on how Magma mode's load heap rounds up (#14398).)
   const lists = ["A", "B", "C", "D", "E"].map((v) => `${v} := ConjugacyClasses(G); #${v};`).join(" ");
   for (const n of [400, 800, 1800]) {
     const r = run(`G := CyclicGroup(${n}); ${lists} print "done";\n`);
@@ -2097,27 +2097,54 @@ test("ConjugacyClasses of a cyclic group in a 96 MiB heap: refusals in a row nea
   assert.ok(counts >= 1 && refused >= 8, r.stdout);
 });
 
+test("ConjugacyClasses of a cyclic group in a 96 MiB heap: the lists let in leave a fifth of the heap free, as V8 needs (#14669)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // (read after the last: with more of the heap in use than four fifths, V8's own collections end the process now and
+  // then, by how the time falls. A reading between the lists, or what is thrown away as one is made, doesn't count)
+  const py = [
+    "import sys, _magma as m",
+    "G, kept, refused = m.CyclicGroup(800), [], 0",
+    "for _ in range(8):",
+    "    try:",
+    "        kept.append(m.ConjugacyClasses(G))",
+    "    except m.MagmaError as e:",
+    "        refused += 1",
+    "used, limit = sys._sagebrush_heap_used(), sys._sagebrush_heap_limit",
+    "print(len(kept) >= 1, len(kept) + refused, used <= limit * 4 // 5 or (len(kept), used, limit))",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "-c", py], { encoding: "utf8", timeout: WALL(300000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, "True 8 True\n", r.stderr);
+});
+
 test("ConjugacyClasses of a cyclic group: a list within the collection allowance must also fit the free heap", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   // Above the 1 MiB heap check threshold, below the 4 MiB collection allowance.
-  // Vary only the reported heap use: the list fits exactly, then the heap is one byte short.
-  const need = 160 * (4096 + 24 * 160);
+  // Vary only the reported heap: the list fits exactly, then the heap is one byte short. In the small heap what the
+  // list takes while it is made decides; in the larger one what stays of it, beside the fifth left free.
+  const need = 160 * (4096 + 24 * 160), stays = 160 * (10 * 160 + 1000), MiB = 2 ** 20;
+  const cases = [[4 * MiB, need], [64 * MiB, stays + Math.floor((64 * MiB) / 5)]];
+  assert.ok(need > stays + Math.floor((4 * MiB) / 5));
   const py = [
-    "import sys, _capacity, _magma as m",
+    "import sys, _magma as m",
     "m._COLLECT_MAX, m._COLLECT_COST = 4096, 1024",
     "G = m.CyclicGroup(160)",
-    `for free in [${need}, ${need - 1}]:`,
-    "    sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
-    "    try:",
-    "        print(len(m.ConjugacyClasses(G)))",
-    "    except m.MagmaError as e:",
-    "        print(e.what, e.need_bytes, e.limit_bytes)",
+    `for limit, needs in ${JSON.stringify(cases)}:`,
+    "    sys._sagebrush_heap_limit = limit",
+    "    for free in [needs, needs - 1]:",
+    "        sys._sagebrush_heap_used = lambda: limit - free",
+    "        try:",
+    "            print(len(m.ConjugacyClasses(G)))",
+    "        except m.MagmaError as e:",
+    "            print(e.what, e.need_bytes, e.limit_bytes)",
   ].join("\n");
   const r = spawnSync(process.execPath, [cli, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, `160\nA list of 160 conjugacy classes of a cyclic group of order 160 ${need} ${need - 1}\n`);
+  assert.equal(r.stdout, cases.map(([, n]) => `160\nA list of 160 conjugacy classes of a cyclic group of order 160 ${n} ${n - 1}\n`).join(""));
 });
 
 test("ConjugacyClasses in a 96 MiB heap: small lists after two large ones are admitted by the collection allowance alone, with no forced collection near the heap's limit", () => {
@@ -2125,11 +2152,21 @@ test("ConjugacyClasses in a 96 MiB heap: small lists after two large ones are ad
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   const r = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"], {
-    input: 'G := CyclicGroup(900); C := ConjugacyClasses(G); #C; D := ConjugacyClasses(G); #D; for n in [3, 4, 5, 6] do print #ConjugacyClasses(CyclicGroup(n)); end for; print "done";\n',
+    input: 'G := CyclicGroup(600); C := ConjugacyClasses(G); #C; D := ConjugacyClasses(G); #D; for n in [3, 4, 5, 6] do print #ConjugacyClasses(CyclicGroup(n)); end for; print "done";\n',
     encoding: "utf8", timeout: WALL(300000) });
   assert.equal(r.signal, null, r.stderr);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /\n3\n4\n5\n6\ndone\n$/, r.stdout + r.stderr);
+  assert.equal(r.stdout, "600\n600\n3\n4\n5\n6\ndone\n", r.stderr);
+  // (two lists of 900 don't fit beside the fifth of the heap left free: the second is refused in words, and the small
+  // ones after it are still made)
+  const big = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"], {
+    input: 'G := CyclicGroup(900); C := ConjugacyClasses(G); #C;\nD := ConjugacyClasses(G);\nfor n in [3, 4, 5, 6] do print #ConjugacyClasses(CyclicGroup(n)); end for; print "done";\n',
+    encoding: "utf8", timeout: WALL(300000) });
+  assert.equal(big.signal, null, big.stderr);
+  assert.equal(big.status, 0, big.stdout + big.stderr);
+  assert.match(big.stdout, /^900\n/, big.stderr);
+  assert.match(big.stdout.replace(/\s+/g, " "), /Not enough memory for this computation\. A list of 900 conjugacy classes of a cyclic group of order 900 needs about/);
+  assert.match(big.stdout, /\n3\n4\n5\n6\ndone\n$/);
 });
 
 test("a permutation group's own lists and its engine work are admitted by the memory guards, at their boundary (LIMIT-GRP-1)", () => {

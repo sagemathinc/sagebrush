@@ -132,6 +132,8 @@ try {
   await press("Close"); rmSync(join(home, "mine.sbagent.zip"), { force: true }); writeFileSync(join(home, "mine.sbagent.zip"), readFileSync(mine)); rmSync(mine);
   await menuOf(A); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg} .clq-tick")`); await tick("For someone else");
   ok("AF-export-knows", JSON.stringify(await on("Also what the agent knows")) === "[false,false]", "for someone else, what the agent knows only if it's ticked");
+  ok("AF-export-notes", /Notes from your memory and shared pages that Sagebrush sent it are taken out, but ones it read itself or repeated can still be there/.test(await ev(D)), "the box names the person's notes", await ev(D));
+  await shot("2b-knows");
   await press("Export"); await until(`/Downloaded /.test(${D})`);
   const their = await landed(), z2 = their && await unzip(their);
   ok("AF-export-other", z2 && !z2["context/claude.jsonl"] && !/tool_call/.test(z2["log.jsonl"]) && /Where do numbats live/.test(z2["log.jsonl"]) && /Read it through before you give it away/.test(await ev(D)), "for someone else: only what the two wrote, and it says to read it through", z2 && Object.keys(z2));

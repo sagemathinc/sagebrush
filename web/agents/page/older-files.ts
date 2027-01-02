@@ -6,6 +6,7 @@
 //   while they were closed, it's made only if the person says so.
 // - What was typed in a notebook and not saved before it was moved away or deleted elsewhere: a notebook of its own beside where
 //   it was (web/page/cells-kept.ts). One that's still here has it put back as it's opened.
+// - What was typed in an open note of a whiteboard and is kept apart from it: in the whiteboard (notes-left.ts).
 // - Notebooks and boards made while the files here were closed, an account's that wasn't signed in: kept apart from that
 //   account's, so they're listed only while its files are closed (listApart), never among them. With the account in, a line
 //   says where they are (apartLine).
@@ -24,6 +25,7 @@ import { toIpynb } from "../../notebook/ipynb.js";
 import { keptApart, keptNotebooks } from "../../page/cells-kept";
 import { typedKept } from "../../page/typed-kept";
 import type { toast, toastKept } from "./dom";
+import { notesLeft } from "./notes-left";
 
 /** What is the page's own: `open` shows one of the files */
 type Bring = { open: (e: Entry) => void; toast: typeof toast; toastKept: typeof toastKept };
@@ -38,6 +40,7 @@ export async function bringOlder(w: Workspace, page: Bring) {
   } catch (e) { console.warn("older files:", e); }
   if (!here()) return;
   void startMigrator(w);
+  await notesLeft(w, page).catch((e) => console.warn("typed in a note:", e));
   let said = false;
   await typedKept((doc, id) => keepTyped(w, doc, id, page), filesBound(),
     () => { if (!said) toastKept("What was typed in this tab while another account was signed in here isn't brought into these files. It's still kept."); said = true; },

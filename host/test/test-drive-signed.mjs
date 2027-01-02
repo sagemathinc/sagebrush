@@ -7,7 +7,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Drive } from "../src/drive/drive.ts";
-import { accessLine, removeOldLine } from "../src/drive/signed.ts";
+import { accessLine, removeOldLine, heldLine } from "../src/drive/signed.ts";
 import { loadKeys } from "../src/link/keys.ts";
 import { b64u, idOf, signer } from "../src/relay/wire.ts";
 import { check, tempHome, until } from "./kit.mjs";
@@ -26,6 +26,9 @@ const good = (pub, text, sig) => verify(null, Buffer.from(text), createPublicKey
   const look = { generation: 41, etag: "abcDEF_-0123", id: "c".repeat(64) }, r = removeOldLine(h, look, C);
   ok(r === `sb-drive/1 remove-old https://sagebrush.example ${h.host} ${h.volume} ${sum} 41 abcDEF_-0123 ${"c".repeat(64)} ${C}` && good(b64u(k.pub), r, k.sign(r)), "the line for old versions, to the letter", r);
   const no = (f) => { try { f(); return false; } catch (e) { return /not signed/.test(e.message); } };
+  const H = "0f".repeat(16), S = "a1".repeat(32), R = "b2".repeat(32), held = (step, o) => heldLine(step, h, { hold: H, ...o }, C), base = `https://sagebrush.example ${h.host} ${h.volume} ${sum} ${C} ${H}`;
+  ok(held("hold", { head: "abcDEF_-0123" }) === `sb-drive/1 held-hold ${base} abcDEF_-0123` && held("look") === `sb-drive/1 held-look ${base} -` && held("take") === `sb-drive/1 held-take ${base} -` && held("final", { read: R, sealed: { epoch: 3, sum: S } }) === `sb-drive/1 held-final ${base} ${R} 3:${S}`, "the lines for a copy that is held, to the letter", held("final", { read: R, sealed: { epoch: 3, sum: S } }));
+  ok([() => held("hold"), () => held("hold", { head: '"a"' }), () => held("final", { read: R }), () => held("final", { sealed: { epoch: 3, sum: S } }), () => held("final", { read: R, sealed: { epoch: -1, sum: S } }), () => held("final", { read: R, sealed: { epoch: 1.5, sum: S } }), () => held("final", { read: R, sealed: { epoch: 3, sum: S + "0" } }), () => heldLine("look", h, { hold: "x" }, C)].every(no), "…and none without all of its parts");
   const bad = [{ site: "https://sagebrush.example/" }, { site: "http://sagebrush.example" }, { site: "https://a b" }, { host: "x" }, { volume: "v b" }, { volume: "v\nb" }, { grant: "hr_" + "A".repeat(43) }, { grant: "hd_x" }].map((x) => no(() => accessLine({ ...h, ...x }, C)));
   const odd = ["", "1.2", C + " ", C + "\n", "x" + C, C.toUpperCase()].map((c) => no(() => accessLine(h, c)));
   const looks = [{ generation: -1 }, { generation: 1.5 }, { generation: NaN }, { generation: "01" }, { etag: "" }, { etag: '"a"' }, { etag: "a b" }, { etag: "a".repeat(201) }, { id: "C".repeat(64) }, { id: "c".repeat(63) }].map((x) => no(() => removeOldLine(h, { ...look, ...x }, C)));
@@ -71,6 +74,9 @@ const text = (c, site = at) => `sb-drive/1 access ${site} ${keys.id} ${V} ${hex(
   const d = open(), on = { folder: W, site: at, volume: V, grant, git: false, skip: [], rate: 0 };
   const key403 = (a) => (a.body.sig ? Response.json({ code: "key", site: "https://real.example" }, { status: 403 }) : sign(1));
   answer = key403; const said = (await d.turnOn(on).then(() => null, (e) => e))?.message ?? ""; ok(/another address of https:\/\/real\.example: open Sagebrush there/.test(said) && !d.status().on, "turned on by a second name: refused, and where to go", said);
+  const unset = { error: "this site's own address isn't set yet, so no computer can sign for its access" };
+  answer = () => Response.json({ ...unset, code: "unset" }, { status: 503 }); const known = (await d.turnOn(on).then(() => null, (e) => e))?.message ?? ""; answer = () => Response.json(unset, { status: 503 }); const plain = (await d.turnOn(on).then(() => null, (e) => e))?.message ?? "";
+  ok(/doesn't know its own address, .* has to set SITE_ORIGIN\. Nothing is saved$/.test(known) && /can't reach/.test(plain) && !d.status().on, "…a site whose own address isn't set: said as what it is, and who can help", [known, plain]);
   answer = () => new Response("", { status: 429 }); ok(/too often just now/.test((await d.turnOn(on).then(() => null, (e) => e))?.message ?? ""), "…asked too often: said");
   answer = key403; d.on(on);
   await until(() => d.status().why === "key", 15_000); const s = d.status(); ok(s.state === "stopped" && s.on && s.address === "https://real.example", "while it saves: it stops, says why, and stays on", s);

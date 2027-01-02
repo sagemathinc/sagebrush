@@ -8,7 +8,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { askSite, chainUrl } from "../src/link/account-chain.ts";
 import { channelText, voucherText } from "../src/link/vouch.ts";
-import { b64u } from "../src/relay/wire.ts";
+import { b64u, idOf, unb64u } from "../src/relay/wire.ts";
 import { openAdmission } from "../src/relay/admission.ts";
 import { startRelay } from "../src/relay/relay.ts";
 import { fingerprint } from "../src/sessions.ts";
@@ -46,6 +46,18 @@ function host(site, dir = `h${++n}`) {
 const siteOf = (x) => ({ x, t: 0, asked: 0, head: undefined, says(head) { return head === x.state.head ? { same: true } : { list: { site: x.of.site, account: x.of.account, entries: [...x.chain] } }; } });
 const silent = () => ({ silent: "the site can't be reached" });
 async function people(...names) { const x = await account(), l = []; for (const name of names) l.push(await x.dev(name)); await x.start(l[0]); for (const b of l.slice(1)) await x.add(l[0], b); return [x, ...l]; }
+
+// ---- what a browser signed is taken only from one that's on the list now, asked for anew
+{
+  const [x, A, P] = await people("Laptop", "Phone"), site = siteOf(x), h = host(site); await h.up(); await h.come(A, { code: true });
+  const chain = h.T.chain, says = (b, account = x.of.account) => { const t = (acc) => `proof ${acc}`; return chain.signed(t, b.sign(t(account))); }, before = site.asked;
+  ok((await says(A)) === true && (await says(P)) === true && site.asked >= before + 2, "signed by one of the account's browsers, also one that never came here: yes, and the list is asked for each time", site.asked - before);
+  ok((await says({ sign: (await people("Other"))[1].sign })) === false && (await says(A, "another")) === false, "by a browser of another account, or over another account's name: no");
+  const t = (acc) => `proof ${acc}`, n = x.state.epoch.n, named = (b, by) => chain.signed(t, b.sign(t(x.of.account)), by);
+  ok((await named(P, { signer: P.dev.id, epoch: n })) === true && (await named(P, { signer: A.dev.id, epoch: n })) === false && (await named(P, { signer: "nobody", epoch: n })) === false && (await named(P, { signer: P.dev.id, epoch: n + 1 })) === false, "it has to be the browser that it says, and the epoch that the list is in");
+  await x.remove(A, P); ok((await named(A, { signer: A.dev.id, epoch: n })) === false && (await named(A, { signer: A.dev.id, epoch: x.state.epoch.n })) === true && x.state.epoch.n > n, "…and an epoch that's over is none"); ok((await says(P)) === false && (await says(A)) === true, "removed a moment ago: no, at once");
+  const real = site.says; site.says = silent; ok((await says(A)) === null, "the site doesn't answer: not known"); site.says = real; h.T.stop?.();
+}
 
 // ---- a phone that was removed while the host was off
 {
@@ -299,6 +311,34 @@ for (const [what, wrong] of [
   ok((await h.come(A)).in === "known", "…and once it has its first, at once: it's asked again before one is refused for it");
   h.T.stop();
 }
+// ---- the relay says that the list has changed
+{
+  let ws = null, reg = null; const lines = [], R = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (q, s) => (s.upgrade(q) ? undefined : new Response("no", { status: 400 })), websocket: { open(w) { w.send(JSON.stringify({ t: "challenge", nonce: "n" })); }, message(w, m) { reg = JSON.parse(String(m)); ws = w; w.send(JSON.stringify({ t: "ok", id: idOf(unb64u(reg.pub, 32)) })); } } });
+  const [x, A, B] = await people("A", "B"), C = await x.dev("C"), began = []; let t = 0, hold = null, fails = false;
+  const T = startTransport({ stateDir: join(home, `h${++n}`), verbs: new VerbTable(), host: { name: "h" }, loopback: { port: 0, origins: [] }, log: (l) => lines.push(l), relay: { url: `ws://127.0.0.1:${R.port}`, chain: { token: "one", waitMs: 300, now: () => Date.now() + t, ask: async (head) => { began.push(head); const was = [...x.chain], state = x.state; if (hold) await hold.p; if (fails) return silent(); return head === state.head ? { same: true } : { list: { site: x.of.site, account: x.of.account, entries: was } }; } } } });
+  const look = (k = 1) => { for (let i = 0; i < k; i++) ws.send(JSON.stringify({ t: "look" })); }, gate = () => { let go; const p = new Promise((r) => { go = r; }); hold = { p, go: () => { hold = null; go(); } }; };
+  ok(await until(() => began.length === 1 && T.chain.state().state === "ok", 5000) && reg.look === 1, "the host tells the relay that it listens for changes, and asks as it connects", [reg && Object.keys(reg), began.length]);
+  await x.remove(A, B); look();
+  ok(await until(() => began.length === 2, 2000) && await until(() => T.chain.known()?.head === x.state.head, 2000), "the relay says so: asked at once, and the new list is the one to go by", began.length);
+  look(50); await sleep(300);
+  ok(began.length === 2, "said fifty times more: not asked again within ten seconds", began.length);
+  t += 11_000; look(); ok(await until(() => began.length === 3, 2000), "…and after them at once", began.length);
+  // (said while a question is under way, whose answer is from before: once more, not once for each)
+  t += 11_000; gate(); void T.chain.ask(); await until(() => began.length === 4, 2000); await x.add(A, C); look(5); await sleep(100);
+  const during = began.length; hold.go();
+  ok(during === 4 && await until(() => began.length === 5, 2000) && await until(() => T.chain.known()?.head === x.state.head, 2000), "said while it asks: one at a time, and once more after it", [during, began.length]);
+  await sleep(200); ok(began.length === 5, "…only once", began.length);
+  // (said within the ten seconds: kept, though a browser that comes sets the next question to a later time)
+  look(); await sleep(100); T.chain.later(60_000); const wait = T.chain.next - (Date.now() + t);
+  ok(began.length === 5 && wait > 0 && wait <= 10_000, "said too soon: it's asked when the ten seconds are over, and nothing puts that off", wait);
+  // (connected again while it asks: what changed before the relay knew this host again, nobody tells it)
+  t += 11_000; await until(() => !T.chain.asking, 2000); gate(); const b0 = began.length; void T.chain.ask(); await until(() => began.length === b0 + 1, 2000); T.chain.relay(false); T.chain.relay(true); await sleep(50); const one = began.length; t += 11_000; hold.go();
+  ok(one === b0 + 1 && await until(() => began.length === b0 + 2, 2000), "connected again while it asks: once more after it", [b0, one, began.length]);
+  await until(() => !T.chain.asking, 2000); began.length = 5;
+  t += 11_000; fails = true; look(); ok(await until(() => began.length === 6 && T.chain.state().state === "silent", 2000), "no answer then: said, and asked again as ever", [began.length, T.chain.state()]);
+  T.stop(); look(); await sleep(100); ok(began.length === 6, "stopped: nothing more is asked", began.length);
+  R.stop(true);
+}
 // ---- the question itself
 {
   ok(chainUrl("wss://sagebrush.space/relay") === "https://sagebrush.space/api/relay/v1/chain" && chainUrl("wss://relay.example") === null && chainUrl("ws://127.0.0.1:9/relay") === "http://127.0.0.1:9/api/relay/v1/chain", "asked of the site whose relay it is; a relay run by itself has none");
@@ -311,6 +351,8 @@ for (const [what, wrong] of [
     ["500", () => new Response("no", { status: 500 }), (a) => /500/.test(a.silent) && !a.fault], ["401", () => new Response("{}", { status: 401 }), (a) => /401/.test(a.silent) && a.fault === "token"], ["403", () => new Response("{}", { status: 403 }), (a) => /403/.test(a.silent) && a.fault === "token"], ["a page of somebody else's", () => new Response("<html>sign in"), (a) => !!a.silent && a.fault === "answer"], ["other JSON", () => ({ ok: true }), (a) => !!a.silent],
     ["a redirect", () => new Response(null, { status: 302, headers: { location: "https://example.com/" } }), (a) => !!a.silent], ["begun anew between two pages", (b) => ({ chain: 1, account: "a", aud: "s", base: b.from ? 4 : 0, from: b.from, entries: ["e"], head: { seq: 5, hash: "h" } }), (a) => /changed/.test(a.silent)]];
   for (const [what, f, good] of cases) { how = f; const a = await ask("x"); ok(good(a), `the site says: ${what}`, a); }
+  const full = Array.from({ length: 2112 }, (_, i) => `e${i}`); how = (b) => ({ chain: 1, account: "a", aud: "s", base: 0, from: b.from, entries: full.slice(b.from, b.from + 500), head: { seq: 2111, hash: "h" } });
+  ok((await ask("x")).list?.entries.length === 2112, "a list of 2,112 entries, as long as one may be at the site, is read whole");
   how = () => ({ chain: 1, same: true }); ok(!!(await ask(undefined)).silent, "\"nothing new\" to one that has none is no answer");
   how = () => "never"; const t0 = performance.now(), a = await ask("x", 300); ok(/in time/.test(a.silent) && performance.now() - t0 < 3000, "no answer: given up", a);
   // (longer than any list: read no further than that, though it never ends)
