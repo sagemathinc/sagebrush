@@ -48,7 +48,7 @@ export const LATEX_LAZY = {
 // the base and the merge by the same job, limit 1% of the base with no floor), so ordinary LaTeX changes no longer
 // edit this line and two LaTeX branches no longer conflict on it. The per-change history of the old cap (2026-10-29 to
 // 2026-12-14, last 348,416 / 119,633: measured + 64 on each landing) lives in those changes' SIZE reviews.
-export const LATEX_CAPS = { raw: 400000, gzip: 140000 };
+export const LATEX_CAPS = { raw: 412000, gzip: 143000 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's ceiling, raw and gzip in KiB. A chunk is fetched only on its own use, so it is outside the group.

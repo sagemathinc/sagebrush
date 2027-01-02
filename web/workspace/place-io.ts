@@ -23,7 +23,7 @@
 // the same gate as the agents' own file tools (web/agents/om/file-tools.ts). The person's own changes (no `by`) go
 // wherever the location is writable.
 import { addressOf } from "./address";
-import type { ChangeBy, FileLocation, LocationEntry } from "./locations";
+import type { ChangeBy, FileLocation, ListAsk, LocationEntry } from "./locations";
 import type { Entry, PlaceIO, TrashItem } from "./files-tree";
 import { download } from "./place-download";
 
@@ -75,6 +75,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       const l = loc.listing ? await loc.listing(path) : { entries: await loc.list(path) };
       return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), ...(l.truncated ? { truncated: true } : {}) };
     },
+    ...(loc.listPage ? { listPage: async (path: string, x: ListAsk) => { const l = await loc.listPage!(path, x); return "full" in l ? { ...l, entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry) } : { ...l, entries: l.entries.map(treeEntry) }; } } : {}),
     ...(loc.listWhole ? { listWhole: async (path: string, x?: { live?: boolean }) => { const l = await loc.listWhole!(path, x); return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), left: l.left, links: l.links }; } } : {}),
     async read(path, x) {
       const r = await loc.read(path, x);

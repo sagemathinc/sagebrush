@@ -53,13 +53,25 @@ export interface TreeHooks {
   writes?(): { into(a: TreeAddr): void; not(): void };
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
   moving?(a: TreeAddr, to: TreeAddr): Promise<(() => void) | undefined>;
+  /** a file or folder about to be deleted: nothing more can be typed in what's open of it till `release`. `saved`: what was
+   *  typed is saved, or can't be */
+  deleting?(a: TreeAddr): { saved: Promise<unknown>; release(): void };
+  /** A file or folder is back out of the Trash, where it was: what's still open of it goes on with it. */
+  back?(at: TreeAddr): void;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
   /** The rows hidden while the move to Trash is in progress. */
   trashing?(items: TreeAddr[], work: Promise<void>): void;
   /** After each successful move to Trash, including a partially successful selection. */
   trashed?(at: TreeAddr): void;
-  toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
+  /** files dragged from the tree (null: that drag is over), for the page's own places that take one */
+  carries?(files: TreeAddr[] | null): void;
+  /** what letting go here would do, said beside the pointer */
+  dragSays?(e: DragEvent, text: string): void;
+  /** a file opened beside an agent the person picks */
+  beside?(a: TreeAddr): void;
+  /** something said for a moment; answers whether that very notice is still there (not closed, replaced or over) */
+  toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): () => boolean;
   copyText(text: string): void;
   /** a deleted file shown, read only, in `box` (a notebook as a notebook, Markdown drawn, text as text) */
   preview?(box: HTMLElement, name: string, bytes: Uint8Array): void;
@@ -536,7 +548,16 @@ function dragItems(v: unknown, places: string[]): Clip["items"] | null {
   return out;
 }
 
-export function createFiles(hooks: TreeHooks) {
+export function createFiles(page: TreeHooks) {
+  // (the Undo of the last thing said here, while that shows: Ctrl+Z in the list is a press on it)
+  let undoing: { run: () => unknown; shown: () => boolean } | null = null;
+  const hooks: TreeHooks = Object.create(page, { toast: { value: ((text, o) => {
+    let done = false;
+    const run = o?.undo && (() => { if (done) return; done = true; undoing = null; return o.undo!(); });
+    const shown = page.toast(text, run ? { ...o, undo: run } : o);
+    undoing = run ? { run, shown } : null;
+    return shown;
+  }) satisfies TreeHooks["toast"] } });
   /** A place by its key: its files, how it's doing. */
   function placeOf(name: string): { io: PlaceIO; pl: TreePlace } | null {
     const pl = hooks.places().find((p) => p.place === name);
@@ -652,13 +673,22 @@ export function createFiles(hooks: TreeHooks) {
       const names = [...(reveal ? [reveal] : []), ...[...pendingNew.values()].filter((pn) => pn.place === place && pn.dir === path).map((pn) => pn.entry.name),
         ...[...movingAway.keys()].filter((mk) => mk.startsWith(pre) && !mk.slice(pre.length).includes("/")).map((mk) => mk.slice(pre.length))];
       let r: Listing, has: (name: string) => boolean;
-      const first = p.io.listPage ? await p.io.listPage(path, { offset: 0, limit: PAGE, hidden: showHidden, find: names.slice(0, 50) }) : null;
+      const hidden = showHidden, first = p.io.listPage ? await p.io.listPage(path, { offset: 0, limit: PAGE, hidden, find: names.slice(0, 50) }) : null;
       if (late()) return true;
       if (first && !("full" in first) && first.total > first.entries.length) {
         // (a large folder: its first page now, the rest as it's scrolled to; the pages on screen now asked for again)
-        const pg: Pages = { total: first.total, version: first.version, hidden: showHidden, slots: new Array(first.total), asked: new Set([0]) };
+        const pg: Pages = { total: first.total, version: first.version, hidden, slots: new Array(first.total), asked: new Set([0]) };
         first.entries.forEach((e, i) => { pg.slots[first.offset + i] = e; });
-        r = { entries: first.entries.slice(), paged: pg };
+        // (listed before: with it the pages of what's selected, focused or open there, so that those rows stay)
+        const held = pagesHeld(key, first.total);
+        for (let j = 0; j < held.length; j += 4) await Promise.all(held.slice(j, j + 4).map(async (i) => {
+          const x = await p.io.listPage!(path, { offset: i * PAGE, limit: PAGE, hidden }).catch(() => null);
+          if (x && !("full" in x) && x.version === pg.version && x.total === pg.total) { pg.asked.add(i); x.entries.forEach((e, n) => { pg.slots[x.offset + n] = e; }); }
+        }));
+        if (late()) return true;
+        // (hidden files shown or hidden meanwhile: this is the other list)
+        if (hidden !== showHidden) return load(place, path, reveal, again);
+        r = { entries: pg.slots.filter((e): e is Entry => !!e), paged: pg };
         const found = first.found ?? {};
         has = (n) => n in found || r.entries.some((e) => e.name === n);
         const shownNow = pagesShown(key);
@@ -693,16 +723,23 @@ export function createFiles(hooks: TreeHooks) {
       const r = await io.listPage(path, { offset: i * PAGE, limit: PAGE, hidden: pg.hidden });
       const l = lists.get(key);
       if (!l || typeof l !== "object" || !("entries" in l) || l.paged !== pg) return;
-      if ("full" in r || r.version !== pg.version || r.total !== pg.total) { relist(place, path); return; }
+      if ("full" in r || r.version !== pg.version || r.total !== pg.total) { if (reach) reach.changed++; relist(place, path); return; }
       r.entries.forEach((e, j) => { pg.slots[r.offset + j] = e; });
       l.entries = pg.slots.filter((e): e is Entry => !!e);
       // (a row focused before its entry came: the entry focused)
       if (focusKey?.startsWith(key + "\u0001slot")) {
         const at = Number(focusKey.slice(key.length + 5)), e = pg.slots[at];
-        if (e) { const nk = k(place, joinPath(path, e.name)); if (selected.delete(focusKey)) selected.add(nk); if (anchorKey === focusKey) anchorKey = nk; focusKey = nk; }
+        if (e) { const nk = k(place, joinPath(path, e.name)); if (selected.delete(focusKey)) selected.add(nk); if (anchorKey === focusKey) anchorKey = nk; if (offKey === focusKey) offKey = nk; if (reach?.from === focusKey) reach.from = nk; if (reach?.to === focusKey) reach.to = nk; focusKey = nk; }
       }
       drawSoon();
-    } catch { pg.asked.delete(i); }
+    } catch { pg.asked.delete(i); if (reach) { reach.failed = true; drawSoon(); } }
+  }
+  /** The pages, of a folder listed by pages, that what's selected, focused or open in it is on; and, with another number
+   *  of files in it now, where those rows moved to if all that's new or gone comes before them. The first is always there. */
+  function pagesHeld(key: string, total: number): number[] {
+    const by = total - (pagedOf(key)?.total ?? total), at = new Set<number>();
+    for (const r of rows) if (r.at !== undefined && r.kind !== "slot" && k(r.place, parentOf(r.path)) === key && (selected.has(r.key) || r.key === focusKey || r.key === anchorKey || open.has(r.key))) for (const i of [r.at, r.at + by]) at.add(Math.floor(i / PAGE));
+    return [...at].filter((i) => i > 0 && i * PAGE < total);
   }
   // (listings the tree asks for by itself (a host connecting, the page loading): one at a time, once the page has
   //  settled, so they never hold up what the person is doing, and one that
@@ -780,6 +817,8 @@ export function createFiles(hooks: TreeHooks) {
   let renamings = 0;
   /** how often the person has gone to a row, changed what's selected or asked for a rename (`placing`: the tree itself moves the focus) */
   let picks = 0, placing = false;
+  /** rows to be selected once the pages between them are here (selectTo); `changed`: how often the folder did meanwhile */
+  let reach: { from: string; to: string; since: number; changed: number; failed: boolean } | null = null;
   const within = (key: string, of: string) => key === of || key.startsWith(`${of}/`);
   const renamedKey = (r: Renaming, key: string) => { const of = within(key, r.own) ? r.own : within(key, r.was) ? r.was : null; return of === null ? key : r.now + key.slice(of.length); };
   /** Whether the focus is on `key`, or on what is being renamed to it. */
@@ -852,6 +891,11 @@ export function createFiles(hooks: TreeHooks) {
     }
     return true;
   }
+  /** Whether `key` may be on a page of its folder that isn't here. */
+  function unread(key: string): boolean {
+    const at = key.indexOf("\u0000"), l = lists.get(k(key.slice(0, at), parentOf(key.slice(at + 1))));
+    return !!l && typeof l === "object" && "entries" in l && !!l.paged && l.entries.length < l.paged.total;
+  }
   /** The rows changed: the focus and the selection on the same files, under their new names; what's gone from the tree
    *  no longer in them (what's selected is what's shown selected). */
   function followRows() {
@@ -862,9 +906,11 @@ export function createFiles(hooks: TreeHooks) {
     if (f.shut) { selected.clear(); if (some) selected.add(f.key!); else offKey = f.key; anchorKey = f.key; }
     else {
       // (some no longer listed as their place is offline: none of them stays selected, never a part of what was; said)
-      let away = "", at = true;
-      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) { if (another(was.get(key), rowOf(key))) { selected.delete(key); lose(key); if (key === f.key) at = false; } continue; } selected.delete(key); if (to.key && !to.shut) { selected.add(to.key); moveNoted(key, to.key); } else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) lose(key); } }
+      // (or as they may be on pages not read again: none either)
+      let away = "", at = true, part = false;
+      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) { if (another(was.get(key), rowOf(key))) { selected.delete(key); lose(key); if (key === f.key) at = false; } continue; } selected.delete(key); if (to.key && !to.shut) { selected.add(to.key); moveNoted(key, to.key); } else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) { if (unread(key)) part = true; else lose(key); } } }
       if (away && selected.size) { selected.clear(); offKey = f.key; hooks.toast(`Nothing is selected any more: ${away} is offline`, { ms: 4000 }); }
+      if (part) { chooseAnew(); offKey = f.key; hooks.toast("Nothing is selected any more: the folder changed", { ms: 4000 }); }
       // (the focused one isn't what was selected, others are: the focus goes to one of them, as when it's gone)
       if (!at && selected.size) f.key = null;
     }
@@ -1018,6 +1064,7 @@ export function createFiles(hooks: TreeHooks) {
       // (no action means the row that comes instead, but after a delete made here: the next Delete is about the next row)
       if (!others.length && g && !movingAway.has(g.key)) offKey = focusKey;
     }
+    goOn();
     // (a name to type: its row scrolled into view first; a row asked for, once it's there)
     const ed = editing ? rows.findIndex((r) => r.editing) : -1;
     if (ed >= 0) scrollToIndex(ed);
@@ -1593,10 +1640,19 @@ export function createFiles(hooks: TreeHooks) {
     const going = new Set(rs.map((r) => r.key));
     for (const key of [...selected]) for (let x = key; x; x = x.slice(0, Math.max(0, x.lastIndexOf("/")))) if (going.has(x)) { selected.delete(key); break; }
     draw();
-    const undos: (() => Promise<unknown>)[] = [];
+    const undos: { r: Row; undo: () => Promise<unknown> }[] = [];
+    // (what's typed in it and not saved yet goes into it first, so that it's there if this is undone; one that can't be saved,
+    //  or not soon, is deleted as it is)
+    const trashOne = async (io: PlaceIO, r: Row) => {
+      const its = hooks.deleting?.(addrOf(r));
+      try {
+        await Promise.race([its?.saved, new Promise((ok) => setTimeout(ok, 3000))]).catch(() => {});
+        undos.push({ r, undo: await io.trash(r.path, expecting(r.entry?.id)) });
+      } finally { its?.release(); }
+    };
     const work = (async () => {
       for (let i = 0; i < rs.length; i++) {
-        undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id)));
+        await trashOne(ios[i]!, rs[i]);
         hooks.trashed?.(addrOf(rs[i]));
       }
     })();
@@ -1608,7 +1664,7 @@ export function createFiles(hooks: TreeHooks) {
     // (each put back on its own: one that can't be never keeps the others in the Trash)
     const putBack = async () => {
       const back = undos.splice(0).reverse(), wrong: string[] = [];
-      for (const u of back) try { await u(); } catch (e) { wrong.push(errText(e)); }
+      for (const { r, undo } of back) try { await undo(); hooks.back?.(addrOf(r)); } catch (e) { wrong.push(errText(e)); }
       hooks.toast(!wrong.length ? "Put back" : `Not put back${back.length > 1 ? ` (${wrong.length} of ${back.length})` : ""}: ${wrong[0]}`, { ms: wrong.length ? 5000 : 2000 });
       for (const r of rs) movingAway.delete(r.key);
       draw(); relistAll();
@@ -1963,7 +2019,7 @@ export function createFiles(hooks: TreeHooks) {
     const nb3d = v3 && isFile && /\.ipynb$/i.test(r.path), dir3d = v3 && (r.kind === "dir" || r.kind === "place") && !!r.path;
     hooks.warm?.();
     popMenu(x, y, [
-      ...(isFile ? [["Open", () => openFile(r, { pin: true }), "Enter"] as Item, ...(nb3d ? [["View in 3D", () => v3!(addrOf(r), "notebook"), "", false, "", "This notebook as a space in 3D: its cells laid out by what each one reads from another"] as Item] : []), null] : []),
+      ...(isFile ? [["Open", () => openFile(r, { pin: true }), "Enter"] as Item, ...(nb3d ? [["View in 3D", () => v3!(addrOf(r), "notebook"), "", false, "", "This notebook as a space in 3D: its cells laid out by what each one reads from another"] as Item] : []), ...(hooks.beside ? [["Open beside an agent…", () => { elOf(r.key)?.focus({ preventScroll: true }); hooks.beside!(addrOf(r)); }] as Item] : []), null] : []),
       ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
       ...newItems(r),
       ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
@@ -1977,7 +2033,7 @@ export function createFiles(hooks: TreeHooks) {
       ...(r.kind === "file" && sel.length < 2 ? (hooks.acts?.(addrOf(r), "file") ?? []).map((a) => [a.label, a.run] as Item) : []),
       ["Copy address", () => copyAddress(r), "", !p?.io.address?.(r.path || "/")],
       ...(isFile && sel.length < 2 && !r.off && hooks.earlier?.(addrOf(r)) ? [["Earlier versions…", hooks.earlier(addrOf(r))!, "", false, "", "What this file was before: look at it, or bring it back"] as Item] : []),
-      ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => void trashRows(take(sel)), "Delete", ro] as Item] : []),
+      ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => { focusRow(r.key, true); void trashRows(take(sel)); }, "Delete", ro] as Item] : []),
       ...(r.kind === "place" || r.kind === "dir" ? [["Refresh", () => void refreshFolder(r)] as Item] : []),
       ...(r.kind === "place" ? [
         null,
@@ -2057,12 +2113,31 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** the focused row, when it was just taken out of the selection and nothing else is in it: no action means it */
   let offKey: string | null = null;
-  /** The rows from the anchor to `key` selected, and only those. */
+  /** The rows from the anchor to `key` selected, and only those; `key` focused. With pages between that aren't here yet,
+   *  nothing is selected till all of them are (`reach`), and no key acts on a part. */
   function selectTo(key: string) {
-    const b = indexOfKey(key), a = indexOfKey(anchorKey);
-    if (a < 0) anchorKey = key;
+    if (indexOfKey(anchorKey) < 0) anchorKey = key;
     chooseAnew();
-    for (const x of rows.slice(Math.min(a < 0 ? b : a, b), Math.max(a, b) + 1)) if (x.kind !== "note" && x.kind !== "slot") choose(x.key);
+    const rs = between(anchorKey!, key), wait = rs.some((x) => x.kind === "slot");
+    if (!wait) for (const x of rs) if (x.kind !== "note") choose(x.key);
+    focusRow(key, true);
+    if (!wait) return;
+    offKey = key;
+    reach = { from: anchorKey!, to: key, since: picks, changed: 0, failed: false };
+    goOn();
+  }
+  const between = (x: string, y: string) => { const a = indexOfKey(x), b = indexOfKey(y); return a < 0 || b < 0 ? [] : rows.slice(Math.min(a, b), Math.max(a, b) + 1); };
+  /** The pages of `reach` asked for, a few at a time; once they're all here, its rows selected. */
+  function goOn() {
+    if (!reach) return;
+    if (reach.since !== picks) { reach = null; return; }
+    const rs = between(reach.from, reach.to), gaps = new Map<string, Row>();
+    for (const x of rs) if (x.kind === "slot") gaps.set(`${x.place}\u0000${x.path}\u0000${Math.floor(x.at! / PAGE)}`, x);
+    const live = [...gaps.values()].every((x) => placeOf(x.place)?.io.live());
+    if (!rs.length || focusKey !== reach.to || reach.failed || reach.changed > 5 || !live) { reach = null; offKey = focusKey; hooks.toast("Nothing is selected: not all the files in between could be read", { ms: 6000 }); return; }
+    if (gaps.size) { for (const x of [...gaps.values()].slice(0, 4)) void loadPage(x.place, x.path, Math.floor(x.at! / PAGE)); return; }
+    reach = null; offKey = null;
+    for (const x of rs) if (x.kind !== "note") choose(x.key);
   }
   function focusRow(key: string | null, extend = false, scroll = true) {
     if (!root || !key) return;
@@ -2126,7 +2201,7 @@ export function createFiles(hooks: TreeHooks) {
         } else { choose(r.key); anchorKey = r.key; focusRow(r.key, true); }
         return;
       }
-      if (e.shiftKey && anchorKey) { selectTo(r.key); focusRow(r.key, true); return; }
+      if (e.shiftKey && anchorKey) { selectTo(r.key); return; }
       focusRow(r.key);
       // (a file: a single click opens it in the preview tab; the click of a double click, nothing more: its dblclick
       //  keeps it)
@@ -2170,7 +2245,7 @@ export function createFiles(hooks: TreeHooks) {
       if (!r) return;
       const i = rows.indexOf(r);
       const mod = e.ctrlKey || e.metaKey;
-      const go = (j: number) => { const dir = j > i ? 1 : -1; j = Math.max(0, Math.min(rows.length - 1, j)); let n = j; while (rows[n] && rows[n].kind === "note") n += dir; if (!rows[n]) for (n = j; rows[n] && rows[n].kind === "note"; ) n -= dir; if (!rows[n] || n === i) return; if (e.shiftKey) { if (indexOfKey(anchorKey) < 0) anchorKey = r.key; selectTo(rows[n].key); } focusRow(rows[n].key, e.shiftKey); };
+      const go = (j: number) => { const dir = j > i ? 1 : -1; j = Math.max(0, Math.min(rows.length - 1, j)); let n = j; while (rows[n] && rows[n].kind === "note") n += dir; if (!rows[n]) for (n = j; rows[n] && rows[n].kind === "note"; ) n -= dir; if (!rows[n] || n === i) return; if (e.shiftKey) { if (indexOfKey(anchorKey) < 0) anchorKey = r.key; selectTo(rows[n].key); } else focusRow(rows[n].key); };
       // (a page: as many rows as the scroller shows)
       const pageRows = () => Math.max(1, Math.floor(scroller().clientHeight / rowH) - 1);
       if (e.key === "ArrowDown") { e.preventDefault(); go(i + 1); }
@@ -2190,6 +2265,8 @@ export function createFiles(hooks: TreeHooks) {
       else if (e.key === "Enter") { e.preventDefault(); if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, { pin: true }); }
       else if (e.key === "F2" && r.kind !== "place" && r.kind !== "note" && r.kind !== "trash" && r.kind !== "slot") { e.preventDefault(); void rename(r); }
       else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void trashRows(take(selection(r))); } // (held down: once, as the next row has the focus by then)
+      // (never the browser's own Undo, which would take back what was typed last in an editor beside)
+      else if (mod && e.key.toLowerCase() === "z" && !e.altKey) { e.preventDefault(); const u = undoing; if (u && !e.shiftKey && !e.repeat && u.shown()) void u.run(); }
       else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); if (!e.repeat) setClip(false, take(selection(r))); }
       else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); if (!e.repeat) setClip(true, take(selection(r))); }
       else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); if (!e.repeat) void paste(r); }
@@ -2299,13 +2376,15 @@ export function createFiles(hooks: TreeHooks) {
       if (!sel.length) return e.preventDefault();
       dragging = sel.map(itemOf);
       dragKeys.clear(); for (const x of sel) dragKeys.add(x.key);
+      const files = sel.filter((x) => x.kind !== "dir").map(addrOf);
+      hooks.carries?.(files.length ? files : null);
       e.dataTransfer.effectAllowed = "copyMove";
       e.dataTransfer.setData(DND, JSON.stringify({ mark: (myMark = dragMark()), items: dragging }));
       e.dataTransfer.setData("text/plain", dragging.map((x) => shownAddress({ place: x.place, path: x.path })).join("\n"));
       for (const x of sel) elOf(x.key)?.classList.add("dragging");
     });
     // (its mark gone with it: at once if it went nowhere; dropped, perhaps in another tab that hasn't got to it yet, soon)
-    root.addEventListener("dragend", (e) => { dragging = null; const m = myMark; if (e.dataTransfer?.dropEffect === "none") takeDragMark(m); else setTimeout(() => takeDragMark(m), 5000); clearDrop(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); if (dragKeys.size) { dragKeys.clear(); paint(); } });
+    root.addEventListener("dragend", (e) => { dragging = null; hooks.carries?.(null); const m = myMark; if (e.dataTransfer?.dropEffect === "none") takeDragMark(m); else setTimeout(() => takeDragMark(m), 5000); clearDrop(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); if (dragKeys.size) { dragKeys.clear(); paint(); } });
     root.addEventListener("dragover", (e) => {
       const dt = e.dataTransfer;
       if (!dt) return;
@@ -2316,6 +2395,7 @@ export function createFiles(hooks: TreeHooks) {
       e.preventDefault();
       dt.dropEffect = outside || e.ctrlKey || e.altKey ? "copy" : "move";
       lightDrop(d);
+      if (mine && placeOf(d.row.place)?.pl.writable !== false) { const dir = dirOf(d.row); hooks.dragSays?.(e, `${dt.dropEffect === "copy" ? "Copy" : "Move"} to ${dir === "/" ? labelOf(d.row.place) : baseOf(dir)}`); }
     });
     // (dragging near the list's top or bottom edge, or past it, scrolls the list, as file managers do (William, Dec 19: a
     //  file dragged up from far down the list couldn't reach Cloud at the top). Faster the closer to (or further past) the
@@ -2448,6 +2528,8 @@ export function createFiles(hooks: TreeHooks) {
 
   return {
     mount, refresh, placeOf, placeNames, search, download,
+    /** a file opened as a double click on its row opens it (its row needn't be there) */
+    openFile: (a: TreeAddr) => openFile(rowOf(k(a.place, a.path)) ?? { key: k(a.place, a.path), ...a, kind: "file", depth: 0, name: baseOf(a.path), off: false }, { pin: true }),
     /** A notice at the top of Files (null: none) */
     notice(n: HTMLElement | null) { noticeSlot.replaceChildren(...(n ? [n] : [])); },
     /** Files and folders copied into a place's folder (made if it isn't there), by reading and writing: how many. */

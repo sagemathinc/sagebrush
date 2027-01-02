@@ -61,6 +61,29 @@ try {
   })()`);
   ok(r.n === 3 && r.first === "1 + 1" && r.id0 === "remote1" && r.edited === "factor(2^32 + 1)  # from elsewhere", "a change from elsewhere adds, edits and deletes cells by id: " + JSON.stringify(r));
   ok(r.sameEl && r.focused && r.caret === 3 && r.outKept, "...in place: the cell being edited keeps its focus, caret and output");
+  // (a cell made here and not saved yet, written in as a change comes from elsewhere: the caret stays, wherever it goes)
+  const press = async (key, text) => { const e = { key, windowsVirtualKeyCode: { Escape: 27, Enter: 13 }[key] ?? key.toUpperCase().charCodeAt(0) }; await a.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...(text ? { text } : {}), ...e }); await a.send("Input.dispatchKeyEvent", { type: "keyUp", ...e }); };
+  for (const [how, above, old] of [["nothing new", false], ["a new cell above it", true], ["a new cell above it, in a browser without moveBefore", true, true]]) for (const md of [false, true]) {
+    if (old) await a.ev("(delete Element.prototype.moveBefore, 1)");
+    await a.ev("(window.__was = demo.nb.snapshot(), demo.nb.cells()[0].el.focus(), 1)");
+    await press("b", "b"); if (md) await press("m", "m"); await press("Enter", "\r");
+    await a.until("(() => { const e = document.activeElement; window.__made = demo.nb.cells()[1]; return __made.el.contains(e) && (e.isContentEditable || e.tagName === 'TEXTAREA'); })()");
+    for (const c of "new") await press(c, c);
+    const on = await a.ev(`(() => { const c = structuredClone(__was.cells); demo.store.push({ ...structuredClone(__was), cells: [c[0], ${above ? '{ id: "remoteN", code: "3 + 3" }, ' : ""}...c.slice(1)] }); return __made.el.contains(document.activeElement); })()`);
+    for (const c of "more") await press(c, c);
+    await a.until("__made.ta.value === 'newmore'", 3000).catch(() => {});
+    const now = await a.ev("demo.nb.cells().slice(0, 3).map((x) => x.ta.value)");
+    ok(on && now[1] === "newmore", `...a ${md ? "Markdown" : "code"} cell just made here and written in keeps its caret through a change from elsewhere with ${how}: ${JSON.stringify({ on, now })}`);
+    await a.ev("demo.nb.applyEdits({ remove: [__made.id, 'remoteN'] }, { run: false }).then(() => { demo.nb.flush(); return 1; })"); await sleep(300);
+  }
+  // (a deleted cell that came back by itself, changed elsewhere, and Z: both, each with an id of its own)
+  {
+    await a.ev("(window.__was = demo.nb.snapshot(), demo.store.push({ ...__was, cells: [{ id: 'one', code: 'first' }, { id: 'two', code: 'second' }] }), demo.nb.cells()[0].el.focus(), 1)");
+    await press("d", "d"); await press("d", "d"); await a.ev("(demo.store.push({ ...__was, cells: [{ id: 'one', code: 'changed' }, { id: 'two', code: 'second' }] }), 1)"); await press("z", "z");
+    const now = await a.ev("demo.nb.cells().map((c) => [c.id, c.ta.value])");
+    ok(now.some((c) => c[1] === "first") && now.some((c) => c[0] === "one" && c[1] === "changed") && new Set(now.map((c) => c[0])).size === now.length, "...a cell deleted here and changed elsewhere, then Z: both are there, with two ids: " + JSON.stringify(now));
+    await a.ev("(demo.nb.flush(), demo.store.push(__was), 1)"); await sleep(700); await a.ev("(demo.store.push({ ...demo.nb.snapshot(), cells: __was.cells }), 1)"); await sleep(700);
+  }
   // the component's own state after it: no echo back to the store
   await sleep(800);
   ok(await a.ev("demo.store.doc.cells[0].id === 'remote1' && demo.store.doc.cells.length === 3"), "the store and the notebook agree after the change");

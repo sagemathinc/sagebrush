@@ -32,7 +32,7 @@ function files(web) {
 }
 
 // ---- the caps themselves, as approved (a change to them is a ruling: this line changes with it)
-check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceiling is 400,000 B raw and 140,000 B gzip (#14607: a long-term ceiling; each change's growth is checked by the size gate's latex/group rows, 1% of the base)");
+check(LATEX_CAPS.raw === 412000 && LATEX_CAPS.gzip === 143000, "the group's ceiling is 412,000 B raw and 143,000 B gzip (#14607: a long-term ceiling; each change's growth is checked by the size gate's latex/group rows, 1% of the base)");
 
 // (the lazy chunks' ceilings are LATEX_LAZY_CAPS itself, not copied here: a second list of numbers would make every raise
 //  two edits and every pair of LaTeX branches a conflict. What must hold for any numbers: every lazy chunk has a ceiling

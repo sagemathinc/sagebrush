@@ -51,8 +51,8 @@ try {
     for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   };
   const say = async (t, now = false) => {
-    if (!(await P.ev(`!!document.querySelector("#editor textarea")`))) { await press("#editor .mb-block"); await P.until(`!!document.querySelector("#editor textarea")`); }
-    await P.ev(`(document.querySelector("#editor textarea").focus(), true)`);
+    // (found and focused in one step: a page just opened may draw the box anew between two)
+    await P.until(`(() => { const q = (s) => document.querySelector("#editor " + s); if (!q("textarea")) q(".mb-block")?.click(); const t = q("textarea"); t?.focus(); return !!t && document.activeElement === t; })()`);
     await P.send("Input.insertText", { text: t }); await sleep(80);
     if (now) return P.ev(`(document.querySelector("#send-now").click(), true)`);
     for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
