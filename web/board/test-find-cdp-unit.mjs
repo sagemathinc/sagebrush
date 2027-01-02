@@ -88,6 +88,19 @@ test("protocol errors reject as CDPError instead of looking like evaluation resu
     await assert.rejects(call, (error) => error instanceof CDPError && /document replacement: Runtime.evaluate: CDP error.*context destroyed/.test(error.message));
   } finally { cdp.close(); }
 });
+test("only a page that was going elsewhere as it was asked can be asked again", async () => {
+  const { cdp, ws } = await connected();
+  const refused = async (message, expression = "1") => {
+    const call = cdp.send("Runtime.evaluate", { expression });
+    ws.message({ id: ws.sent.at(-1).id, error: { code: -32000, message } });
+    return call.then(() => assert.fail("not refused"), (error) => { assert.ok(error instanceof CDPError); return error.away; });
+  };
+  for (const message of ["Inspected target navigated or closed", "Execution context was destroyed.", "Cannot find context with specified id", "Cannot find default execution context"]) assert.equal(await refused(message), true, message);
+  assert.equal(await refused("Object reference chain is too long", "'navigated or closed'"), false, "the question's own words don't count");
+  const last = cdp.send("Runtime.evaluate");
+  cdp.close();
+  await assert.rejects(last, (error) => error instanceof CDPError && error.away === false);
+});
 test("successful replies clear deadlines; runtime events are still delivered", async () => {
   const events = [];
   const { cdp, ws } = await connected({ onEvent: (event) => events.push(event) });

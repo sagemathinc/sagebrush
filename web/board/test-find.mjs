@@ -22,7 +22,7 @@ const errors = [];
 const stage = (name) => { phase = name; console.log(`test-find: ${name}`); };
 const send = (method, params = {}) => cdp.send(method, params, phase);
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result.value; };
-const until = async (expr, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch((error) => { if (error instanceof CDPError) throw error; return false; })) return true; await sleep(50); } return false; };
+const until = async (expr, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch((error) => { if (error instanceof CDPError && !error.away) throw error; return false; })) return true; await sleep(50); } return false; };
 const fails = [];
 let checks = 0;
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); };

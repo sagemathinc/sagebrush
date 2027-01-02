@@ -167,7 +167,8 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const other = await connectCDP(target.webSocketDebuggerUrl);
   const there = async (expression) => (await other.send("Runtime.evaluate", { expression, returnByValue: true })).result?.value;
   const visible = async (expr) => {
-    for (let i = 0; i < 100; i++) { if (await there(expr)) return true; await K.sleep(100); }
+    // (asked while it loads again, the browser refuses the question: not yet)
+    for (let i = 0; i < 100; i++) { if (await there(expr).catch((e) => { if (!e.away) throw e; return false; })) return true; await K.sleep(100); }
     return false;
   };
   try {
