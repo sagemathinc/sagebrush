@@ -18,7 +18,7 @@ import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
 import { fileCache } from "../file-cache.ts";
-import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
+import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX, WRITE_MAX } from "./host-location.ts";
 import { NotDevice } from "./drive-ask.ts";
 import { LocationDoc } from "../location-doc.ts";
 import { spaceFilesOf } from "../../agents/page/space-view.ts";
@@ -240,6 +240,28 @@ try {
   ok(back.path === "/proj/moved (restored).txt" && readFileSync(join(home, "proj", "moved.txt"), "utf8") === "someone else's\n", "restore beside a newer file of the name: neither lost", back.path);
   ok((await reason(L.restore("/proj/a.txt"))) !== "ok", "restore of something not in the Trash: refused");
   ok((await reason(L.unlink(t.path))) === "refused", "emptying the Trash isn't offered: refused in words, nothing lost");
+
+  // ---- a notebook that has grown past what can be saved there at once
+  {
+    const file = join(home, "plots.ipynb"), saved = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [] });
+    writeFileSync(file, saved);
+    let writes = 0;
+    const place = hostLocation({ ...conn, online: () => conn.online(), call(m, ...args) { if (m === "fs.write") writes++; return conn.call(m, ...args); } }, { id: "plots", label: "Lab", place: "lab" });
+    const doc = new LocationDoc(place, "/plots.ipynb", { text() {}, state() {} });
+    await doc.ready();
+    // (fewer characters than the limit, more bytes)
+    const mine = JSON.stringify({ ...JSON.parse(saved), cells: [{ id: "note", cell_type: "markdown", metadata: {}, source: ["π".repeat(WRITE_MAX / 2) + " last edit"] }] });
+    doc.edit(mine);
+    await doc.save();
+    const st = doc.state(), useful = (w) => !!w?.includes(`over the ${WRITE_MAX >> 20} MB that can be saved on Lab`) && w.includes("File → Download → .ipynb before you close or reload it");
+    ok(st.kind === "failed" && useful(st.why) && doc.unsaved(), "a notebook too large to save on a computer: says so, and how to download it first", st);
+    const kept = await doc.close();
+    ok(useful(kept?.why) && kept.text === mine && !writes && readFileSync(file, "utf8") === saved, "…closed: said again, all of its text given back, nothing sent or changed there", [kept?.why, writes]);
+    const other = await place.create("/big.txt", new Uint8Array(WRITE_MAX + 1)).catch((e) => e);
+    ok(/over the 8 MB/.test(other.message) && !/Download/.test(other.message), "…any other file: no word of a notebook's menu", other.message);
+    doc.dispose();
+    place.close();
+  }
 
   // ---- changes told
   told = 0;

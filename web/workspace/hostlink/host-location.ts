@@ -379,6 +379,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   /** the files found too large to open, with the version that was */
   const large = new Map<string, string>();
   const tooLarge = (size: number) => new HostFileError(`too large to open here (${sizeText(size)})`, "too_large");
+  /** …and too large to be saved there: said with what a person can do about it */
+  const tooLargeToSave = (p: string) => new HostFileError(`the file is over the ${sizeText(WRITE_MAX)} that can be saved on ${o.label} at once${/\.ipynb$/i.test(p) ? ". If the notebook is open here, use File → Download → .ipynb before you close or reload it" : ""}`, "too_large");
   const keep = (p: string, bytes: Uint8Array, etag: string) => { if (!closed) o.cache?.put(o.id, pathOf(p) ?? p, { bytes, version: etag, sha256: etag }); };
   const unkeep = (p: string) => o.cache?.drop(o.id, pathOf(p) ?? p);
 
@@ -560,7 +562,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     },
 
     async writeIfUnchanged(p, bytes, baseSha): Promise<WriteResult> {
-      if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a computer in one go (${bytes.length} bytes; ${WRITE_MAX} at most)`, "too_large");
+      if (bytes.length > WRITE_MAX) throw tooLargeToSave(p);
       const path = await abs(p);
       let r: { etag?: string; conflict?: boolean };
       try { r = await call("fs.write", { path, data: b64(bytes), etag: baseSha }); }
@@ -574,7 +576,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     },
 
     async create(p, bytes) {
-      if (bytes.length > WRITE_MAX) throw new HostFileError(`too big to save to a computer in one go (${bytes.length} bytes)`, "too_large");
+      if (bytes.length > WRITE_MAX) throw tooLargeToSave(p);
       const w = await call<{ etag?: string }>("fs.write", { path: await abs(p), data: b64(bytes), create: true });
       if (typeof w?.etag === "string" && w.etag) keep(p, bytes, w.etag);
       tell();
