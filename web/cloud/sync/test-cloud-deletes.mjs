@@ -62,7 +62,7 @@ export async function round(seed, count) {
     const v = versionOf(b, e);
     v.gone = true;
     // (by a page that hasn't synced to its end with the record of before: it can't say so, and the file may come back)
-    b.dropped.add(v);
+    b.dropped.add(v), b.droppedAt.set(v, e.path.slice(1));
     if (b.unsure) v.back = true;
     // (one of the volume's with that very text, which this browser has read of and the person not: which they meant, who can say)
     for (const t of b.read) { const w = trees.get(t).get(e.path.slice(1)); if (w && root(w) !== v && root(w).text === v.text) root(w).either = true; }
@@ -75,7 +75,7 @@ export async function round(seed, count) {
     // (half of those begin with the record of before, in the store, and have pages with this one from some moment on, also in the
     //  middle of a sync: record-store.ts reads the other then)
     b.old = b.older = sure && !only.includes(name) && own() < 0.5;
-    b.turn = Math.floor(own() * 14), b.due = false, b.dropped = new Set(), b.missing = new Map(), b.unsure = false;
+    b.turn = Math.floor(own() * 14), b.due = false, b.dropped = new Set(), b.droppedAt = new Map(), b.missing = new Map(), b.unsure = false;
     return b;
   };
   const browsers = []; for (const n of names) browsers.push(await browser(n));
@@ -149,13 +149,21 @@ export async function round(seed, count) {
   };
 
   // ---- its syncs
+  /** `b`'s tab is closed in the middle of a pull that was to write a file where the person had deleted one with just that text,
+   *  which isn't sent yet: the next tab can't tell whether that was written and deleted then. Only there, and only then */
+  const cut = (b, t) => {
+    for (const v of b.dropped) {
+      const p = b.droppedAt.get(v), w = t.got.get("/" + p);
+      if (w && root(w) !== root(v) && w.text === v.text && !b.ws.entries.has("/" + p) && t.sync.journal.did.get(p)?.includes(M.shaOf(enc.encode(v.text)))) root(w).either = true;
+    }
+  };
   const wait = async (b, t) => {
     if (quiet || left <= 0) return;
     if (flying.length && chance(0.1)) await flying.shift()();
     if (chance(busy)) { left--; await step(chance(0.7) ? b : pick(browsers)); }
     if (chance(others) && depth < 1) { depth++; left--; const x = pick(browsers.filter((x) => x !== b)); if (chance(0.5)) await step(x); await sync(x); depth--; }
-    if (b.due && own() < 0.1) { say("closed, and a newer page", `${b.name}'s older tab is closed`); b.tab = null; t.close(); await new Promise(() => {}); }
-    if (chance(closes)) { left--; say("closed", `${b.name}'s tab is closed`); b.tab = null; t.close(); await new Promise(() => {}); }
+    if (b.due && own() < 0.1) { say("closed, and a newer page", `${b.name}'s older tab is closed`); b.tab = null; cut(b, t); t.close(); await new Promise(() => {}); }
+    if (chance(closes)) { left--; say("closed", `${b.name}'s tab is closed`); b.tab = null; cut(b, t); t.close(); await new Promise(() => {}); }
   };
   const waits = (b, t, at, methods) => {
     for (const m of methods) {
@@ -188,7 +196,7 @@ export async function round(seed, count) {
   };
   const open = async (b) => {
     if (b.tab) return b.tab;
-    const t = {}, { ws } = b, got = new Map(), sent = new Map();
+    const got = new Map(), t = { got }, { ws } = b, sent = new Map();
     if (b.due) turned(b);
     // (now and then an older page again, for a while, once one of this version has synced)
     const sure = !!b.idb && !b.older && !(b.old && (b.again || (!b.unsure && own() < 0.6)));

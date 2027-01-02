@@ -103,7 +103,7 @@ export interface Files {
   // expected: nothing changed, and they say so. Without `expect`, write and remove change whatever is there.)
   /** false if what's there isn't `expect`; "unread": these bytes can't be shown here (a document of a later format, say):
    *  nothing was written, and they stay the volume's only; "full": as little, for want of room (`fits`). A new file is made
-   *  as `ident`, where that is given. `is`: false too if what's there isn't that very file (`version`).
+   *  as `ident`, where that is given; over one there: false too if that is another file than `ident`. `is`: false too if what's there isn't that very file (`version`).
    *  `copy`: My files checks that this other file still has the bytes about to be replaced, just before writing. */
   write(path: string, bytes: Bytes, expect?: string | null, ident?: string, is?: string, copy?: string): Promise<boolean | "unread" | "full">;
   /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together, or this side's of it kept
@@ -1901,8 +1901,16 @@ export class VolumeSync {
       //  it was moved to and fro while syncs ran: with the one name taken off here and the other there, it would be at
       //  neither. Nor where it was listed at the other name, and came to this one since: it is gone from there too, though
       //  that isn't known yet. Not where the volume itself has it at the other name no more: what became of each was done there)
-      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return [...at, ...beganAt(id)].some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && q in baseFiles && !offThere.has(q));
+      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return [...at, ...beganAt(id)].some((q) => q !== p && (ours.has(q) || whose.get(q)?.[1] === id) && q in baseFiles && !offThere.has(q)) ||
+        // (nor where the record has those very contents at another name, but not which file they were in, and nothing is there)
+        (alike().get(baseFiles[p]) ?? []).some((q) => q !== p && ours.get(q) === null && !offThere.has(q));
       return other(at);
+    };
+    // (the record's names whose file it doesn't know, by their contents. Made once it is asked for)
+    let likes: Map<string, string[]> | null = null;
+    const alike = () => {
+      if (!likes) { likes = new Map(); for (const q in baseFiles) if (!base?.idents?.[q]?.[1]) { const l = likes.get(baseFiles[q]); if (l) l.push(q); else likes.set(baseFiles[q], [q]); } }
+      return likes;
     };
     // (the names it was listed at as this began: the record may not know which file it has there)
     let sorted: Map<string, string[]> | null = null;
@@ -2740,8 +2748,10 @@ export class VolumeSync {
           const absentOnDrive = now === null && !this.files.ident;
           if (absentOnDrive && journal.did.get(p)?.some((x) => x !== null && x !== sha)) journal.settle(p, [null], []);
           const ident = now === null ? journal.identFor(p) ?? this.files.ident?.(p) : undefined;
+          // (over the file looked at above, not over another with the same contents moved there since)
+          const over = now !== null && this.files.which && ids.length === 1 ? ids[0] : ident;
           // (one that was to be removed: only as it was then. Saved again since, as it was too, it is looked at anew)
-          const put = await journal.change(p, absentOnDrive ? [null] : known(p), sha, () => this.files.write(p, bytes!, now, ident, now === null ? undefined : meant.get(p)), (r) => r === true, ident !== undefined, ident);
+          const put = await journal.change(p, absentOnDrive ? [null] : known(p), sha, () => this.files.write(p, bytes!, now, over, now === null ? undefined : meant.get(p)), (r) => r === true, ident !== undefined, ident);
           // (no room for it here, where only some files are listed anyway)
           if (put === "full" && now === null && this.o.listOnly) { pass(p, (await this.files.full?.(EVERY)) ? "all" : "full"); break; }
           // (not taken here: only in the volume, and what this device had there is still what it agreed on)
