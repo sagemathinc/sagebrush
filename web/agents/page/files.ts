@@ -306,7 +306,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         fileLinks(box, () => locations().find((l) => l.id === "browser"), () => path);
         named = () => pictures.again();
         // (`tried`: its editor was waited for: as it is now, whichever is here)
-        const show = (focus = false, tried = false) => {
+        const show = (focus: boolean | "blank" = false, tried = false) => {
           const wait = mode === "edit" && !tried ? mdComing() : null;
           const was = ed;
           ed = null;
@@ -334,7 +334,10 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         latest = () => ed?.value ?? text;
         draw = (t) => { if (ed) ed.follow(t); else show(); };
         destroyEditor = () => { ed?.destroy(); pictures.end(); };
-        show();
+        // (an empty one has nothing to look at: it's there to be written in)
+        const blank = !text.trim();
+        if (blank) mode = "edit";
+        show(blank && "blank");
       } else if (a.kind === "markdown") {
         let shown = text;
         const ed = new BlockEditor(text, { render: md, typeset: (el) => typeset(el), onChange: changed });
@@ -830,7 +833,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     open: (a, o) => {
       const loc = locations().find((l) => l.id === a.place);
       if (!loc) return;
-      const tab = { ...(o?.preview ? { preview: true } : {}), ...(o?.pin ? { pin: true } : {}) };
+      const tab = { ...(o?.preview ? { preview: true } : {}), ...(o?.pin ? { pin: true } : {}), ...(o?.made ? { made: true } : {}) };
       // (into the chat clicked in: another may be shown once the file is looked up)
       const into = openInto();
       const asPlace = (l: FileLocation) => how.openLocation(l, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" }, tab, into);

@@ -7,14 +7,15 @@ import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { Released } from "./files";
 import { fileOpened } from "./hooks";
 import { FILES, fileMode, goHome, paneOf, saveHome } from "./home";
+import { caretIn } from "./new-file";
 import { goesOn, hostKey, renderArtifacts } from "./pane";
 import { save, session } from "./session";
 import { delegateUi, hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** How a file is opened: a preview tab (the tree's single click), or kept (`pin`: a double click); `agent`: by the chat's
- *  agent, not the person. */
-export type TabHow = { preview?: boolean; pin?: boolean; agent?: boolean };
+ *  agent, not the person; `made`: just made by the person, so the caret goes in it (new-file.ts). */
+export type TabHow = { preview?: boolean; pin?: boolean; agent?: boolean; made?: boolean };
 /** Where a file the person opened goes: the chat (or Home's tabs) it was opened from. */
 export type OpenInto = Thread;
 const taskShown = () => uiNext() && !fileMode && delegateUi.showing() !== null;
@@ -84,6 +85,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   setHeadKey("");
   renderArtifacts();
   if (uiNext()) document.body.classList.remove("nav-open");
+  if (how.made) void caretIn(thread, a);
 }
 
 /** The preview tab, let go for the next one: its view saved and closed, the tab gone (an agent's artifact stays, as a

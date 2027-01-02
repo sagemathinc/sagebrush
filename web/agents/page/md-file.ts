@@ -102,14 +102,15 @@ export function turned(ed: () => MdFile | null, turn: () => void) {
   if (wait) void wait.then(() => { if (ed() === f) turn(); }); else turn();
 }
 /** `el` in `box`, which scrolls it, in place of what was there (`was`: its editor, which is let go); `f`: the editor it is
- *  of, written in if `focus`: what is read stays where it is. */
-export function inPlace(box: HTMLElement, el: HTMLElement, was: MdFile | null, f: MdFile | null = null, focus = false) {
+ *  of, written in if `focus` ("blank", an empty file opened: only if nothing else has the keys): what is read stays where
+ *  it is. */
+export function inPlace(box: HTMLElement, el: HTMLElement, was: MdFile | null, f: MdFile | null = null, focus: boolean | "blank" = false) {
   if (!f) was?.looks?.();
-  const y = box.scrollTop;
+  const y = box.scrollTop, idle = document.activeElement === document.body;
   box.replaceChildren(el);
   box.scrollTop = y;
   was?.destroy();
-  if (focus) f?.focus(box);
+  if (focus === true || (focus && idle && box.getClientRects().length)) f?.focus(box);
   f?.settled?.();
 }
 /** The buttons beside `toggle` (Edit, View) while it's edited: its Markdown itself, one click either way, and its menu of

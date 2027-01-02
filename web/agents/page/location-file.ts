@@ -987,7 +987,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const letGo = () => { gone = true; page?.end(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
-  function show(focus = true, tried = false) {
+  function show(focus: boolean | "blank" = true, tried = false) {
     // (too large, or shown as it is: that stays; and never a field whose text the doc wouldn't keep)
     if (large || shownAsIs) return;
     if (bd) { if (bd.el.parentNode !== box) box.replaceChildren(bd.el); if (doc.holds() && !bd.show(doc.text()) && !doc.unsaved()) doc.cantShow(); return; }
@@ -1005,7 +1005,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
       ed = f;
       inPlace(box, f.el, was, f, focus);
       format.show();
-    } else if (mode === "edit") { ta.value = doc.text(); paint(hl, ta.value + "\n"); box.replaceChildren(wrap); fit(); if (focus) ta.focus(); }
+    } else if (mode === "edit") { ta.value = doc.text(); paint(hl, ta.value + "\n"); box.replaceChildren(wrap); fit(); if (focus === true) ta.focus(); }
     else { drawView(doc.text()); inPlace(box, view, was); }
     if (sourceB) sourceB.hidden = mode === "edit" || !doc.holds();
   }
@@ -1081,6 +1081,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     guardLeave(); // (at once: leaving while the file is still being read asks too)
     void doc.ready().then(() => { if (!carry?.edit || mode !== "edit") back(carry?.focus ?? false); });
   } else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
+  // (an empty one has nothing to look at: it's there to be written in)
+  else if (isMd && !carry) void doc.ready().then(() => { if (!gone && !closing && !shownAsIs && mode === "view" && doc.writable() && doc.holds() && !doc.text().trim()) { mode = "edit"; show("blank"); } }, () => {});
   show(false);
   paintState();
   // (it goes on from a view that the person may be typing in: the same text, in its editor at once)
