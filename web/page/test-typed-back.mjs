@@ -213,11 +213,14 @@ try {
       // (31 days old, in the browser's store and the tab's)
       {
         const f = await make(), P = await B.tab();
-        await typeIn(P, f, false); await HOW["a link"](P);
-        await P.ev(`(() => { for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.includes(${J(f)})) { const v = JSON.parse(s.getItem(k)); if (v?.at) { v.at -= 31 * 86400000; s.setItem(k, JSON.stringify(v)); } } return 1; })()`);
+        // (not saved before the page is left, however long that takes: the workspace is held by the other tab till then)
+        const hold = async () => { await A.ev(`(navigator.locks.request("sagebrush-workspace", () => new Promise((r) => (window.__release = r))), 1)`); await A.until("!!window.__release", 10_000); };
+        await typeIn(P, f, false, hold); await HOW["a link"](P);
+        await A.ev("(window.__release(), window.__release = null, 1)");
+        const aged = await P.ev(`[localStorage, sessionStorage].map((s) => { let n = 0; for (const k of Object.keys(s)) if (k.includes(${J(f)})) { const v = JSON.parse(s.getItem(k)); if (v?.at && v.text === "firstzqzq") { v.at -= 31 * 86400000; s.setItem(k, JSON.stringify(v)); n++; } } return n; })`), unsaved = await read(f);
         await open(P, f, page); await sleep(2000);
-        const got = [await read(f), (await P.ev(TEXT(page))).trim()];
-        ok(got[0] === "first" && got[1] === "first", `${name}: a text typed more than 30 days ago isn't put back, from the tab's own storage neither`, got);
+        const got = [await read(f), (await P.ev(TEXT(page))).trim(), unsaved, aged];
+        ok(got[0] === "first" && got[1] === "first" && unsaved === "first" && J(aged) === "[1,1]", `${name}: a text typed more than 30 days ago isn't put back, from the tab's own storage neither`, got);
         await P.send("Page.close").catch(() => {});
       }
     }
