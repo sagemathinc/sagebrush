@@ -41,25 +41,31 @@ const device = newDevice();
 // (a connection as the page's link gives it: the client may drop, and ensure() opens a new one with the same device)
 let client = (await pairedClient({ ...at, device }, { kind: "browser", code: H.pairingLink().code })).client;
 const notifyCbs = new Set(), stateCbs = new Set();
-let canReconnect = true, fed = 0;
+let canReconnect = true, fed = 0, opening = null;
 const pump = setInterval(() => { if (!client) return; for (; fed < client.notes.length; fed++) { const n = client.notes[fed]; for (const f of notifyCbs) f(n.method, n.params); } }, 10);
 const conn = {
   call: (m, p, ms) => (client ? client.call(m, p, ms) : Promise.resolve({ closed: { code: 1006, reason: "not connected" } })),
   online: () => !!client && !client.closeInfo,
+  // (one opening at a time, whoever asks: a location tries again by itself too, and a second client that came after the first
+  //  was closed would be a host that's there again)
   async ensure() {
     if (conn.online()) return true;
     if (!canReconnect) return false;
-    const r = await pairedClient({ ...at, device }, { kind: "browser" });
-    if (!r.client || r.reply.error) return false;
-    client = r.client; fed = 0;
-    for (const f of stateCbs) f();
-    return true;
+    return opening ??= (async () => {
+      const r = await pairedClient({ ...at, device }, { kind: "browser" });
+      if (!r.client || r.reply.error) return false;
+      client = r.client; fed = 0;
+      for (const f of stateCbs) f();
+      return true;
+    })().finally(() => { opening = null; });
   },
   onNotify(cb) { notifyCbs.add(cb); return () => notifyCbs.delete(cb); },
   onState(cb) { stateCbs.add(cb); return () => stateCbs.delete(cb); },
 };
 /** The connection as if gone, at once, and there again (`on` false). */
 const { online, ensure } = conn;
+/** The connection closed, and none opened again till canReconnect: one that is being opened is closed too. */
+const shut = async () => { canReconnect = false; await opening?.catch(() => {}); client.close(); };
 const away = (on) => { conn.online = on ? () => false : online; conn.ensure = on ? async () => false : ensure; for (const f of [...stateCbs]) f(); };
 const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
 /** Another connection of this browser to the host (its own watches), with its own notifications. */
@@ -346,8 +352,7 @@ try {
   writeFileSync(join(home, "o.md"), "orig");
   const dO = new LocationDoc(L, "/o.md", { text() {}, state() {} });
   await until(() => dO.state().kind === "clean", 5000);
-  canReconnect = false;
-  client.close();
+  await shut();
   await until(() => !conn.online(), 3000);
   for (const f of stateCbs) f();
   ok(L.status() === "offline" && !L.writable(), "the connection gone: offline, not writable");
@@ -367,7 +372,7 @@ try {
   ok(await until(() => told > 0, 5000), "after the connection came back its folders are watched again");
   // (written while the host was away, and once more the moment that is shown)
   {
-    canReconnect = false; client.close(); await until(() => !conn.online(), 3000); for (const f of stateCbs) f();
+    await shut(); await until(() => !conn.online(), 3000); for (const f of stateCbs) f();
     writeFileSync(join(home, "unlisted", "report.md"), "While it was away");
     let next = false; const text = () => { if (!next && dU.text() === "While it was away") { next = true; writeFileSync(join(home, "unlisted", "report.md"), "Right after that"); } return dU.text(); };
     canReconnect = true; void L.list("/proj"); const t0 = Date.now(); while (Date.now() - t0 < 5000 && text() !== "Right after that") await new Promise((r) => setTimeout(r, 1));
@@ -441,7 +446,7 @@ try {
 
   // ---- its folder saved in Cloud (host-copy.ts, a stand-in here): what's listed and read while the host is off
   {
-    const drop = async () => { canReconnect = false; client.close(); await until(() => !conn.online(), 3000); for (const f of [...stateCbs]) f(); };
+    const drop = async () => { await shut(); await until(() => !conn.online(), 3000); for (const f of [...stateCbs]) f(); };
     const wake = async () => { canReconnect = true; await conn.ensure(); };
     if (!conn.online()) await wake();
     const files = { "/cc/a.txt": "a, saved\n", "/cc/b.txt": "b, saved\n" };
@@ -536,7 +541,13 @@ try {
       copy.asks = () => ({ snapshot: "s1" }); copy.yes = () => { copy.look = async () => { throw new NotDevice(); }; };
       const why = await C.openOlder("s1").then(String, (x) => x.message);
       ok(/isn't one of your account's devices\. Approve it from another one first/.test(why), "the older copy is to be opened, and the site gives this browser nothing any more: told why", why);
-      copy.look = was; delete copy.asks; delete copy.yes; C.copyChanged(); await until(() => C.notShown() === "older", 3000);
+      copy.look = was; C.copyChanged(); await until(() => C.notShown() === "older", 3000);
+      // (and just then the host is there again: its own files are what's shown, and nothing went wrong)
+      copy.yes = () => { conn.online = () => true; };
+      const back = await C.openOlder("s1").catch((x) => x.message);
+      conn.online = online;
+      ok(back === true, "the older copy is to be opened, and the host is connected again: no error, its own files are there", back);
+      delete copy.asks; delete copy.yes; C.copyChanged(); await until(() => C.notShown() === "older", 3000);
     }
     await wake();
     dA.close(); dB.close(); C.close();
