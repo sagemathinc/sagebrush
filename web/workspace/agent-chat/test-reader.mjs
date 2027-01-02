@@ -340,6 +340,25 @@ check(M.findItem([1, 2, 3, 4].map((n) => ({ n })), 0, 1, (x) => x.n % 2 === 0) =
   check(items.every((it) => M.isRead(it, st)) && performance.now() - t1 < 4000, "…each opened in order: all read", { ms: (performance.now() - t1).toFixed(0), o: Object.keys(st.o ?? {}).length });
 }
 
+// ---- only a chat's latest turns are here
+{
+  const turns = (a, b) => Array.from({ length: b - a }, (_, i) => [user(`p${a + i}`, `q${a + i}`, { time: (a + i) * 100 }), done(`w${a + i}`, ["r"], (a + i) * 100 + 1)]).flat();
+  const all = M.readerItems(thread(turns(1, 21))), late = M.readerItems(thread(turns(16, 21)));
+  let st = { w: all[9].last };
+  const unread = (l) => l.filter((it) => !M.isRead(it, st)).length;
+  check(unread(all) === 10 && unread(late) === 5 && !M.allUnreadHere(late, st), "ten of twenty unread, five of them here: that isn't all", [unread(all), unread(late)]);
+  for (const it of late) st = M.markRead(late, it, st, true);
+  check(unread(late) === 0 && unread(all) === 5 && st.w === all[9].last, "those here read: the five before them stay unread", { left: unread(all), w: st.w });
+  for (const it of all.slice(10, 15)) st = M.markRead(all, it, st);
+  check(unread(all) === 0 && st.w === all[19].last && M.allUnreadHere(late, st), "the others read, too, with all here: the watermark at the newest", st);
+  st = { w: late[0].last }; st = M.markRead(late, late[1], st, true);
+  check(st.w === M.markRead(all, late[1], { w: late[0].last }).w && unread(late) === 3 && M.allUnreadHere(late, st), "all before those here read: the watermark moves as ever", st);
+  for (const it of late.slice(2)) st = M.markRead(late, it, st, true);
+  check(st.w === all[19].last, "…to the newest, once all of them are read", st);
+  st = M.markUnread(all[2], st);
+  check(!M.allUnreadHere(late, st) && M.allUnreadHere(all, st) && !M.allUnreadHere([], st), "one before them marked unread: not all are here", st);
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(`${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

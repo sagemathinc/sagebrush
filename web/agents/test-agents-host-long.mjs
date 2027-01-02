@@ -195,8 +195,28 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   await ev(`([...document.querySelectorAll("header button, .top button")].find((b) => /^Turns/.test(b.textContent.trim())).click(), true)`);
   const count = `document.querySelector("#reader-list .rl-count").textContent`;
   ok("LO-turns", await seen(`/^Latest \\d+ turns$/.test(${count}) && !document.querySelector("#reader-list .rl-before").hidden`, 5000), "the Turns view says that these are the latest, and that earlier ones aren't loaded", await ev(count));
+  const words = `document.querySelector("#reader-list .rl-unread").textContent`, nums = `[...document.querySelectorAll("#reader-list .rl-num")].map((n) => n.textContent).join("")`;
+  const first0 = await ev(`[${words}, ${nums}]`);
+  ok("LO-turns-unnumbered", first0[1] === "" && first0[0] === "No unread", "no row has a number while the chat's first turn isn't here; all before them read: the count is of the whole chat", first0);
   await ev(`(document.querySelector("#reader-list .rl-all").click(), true)`);
   ok("LO-turns-all", await seen(`${count} === "${TURNS + 1} turns" && document.querySelector("#reader-list .rl-before").hidden`, 20000), "…Load all: all of them", await ev(count));
+  // (read long ago, in another tab: its marks as that page left them, and nothing else of the chat kept here)
+  await ev(`(async () => { for (const d of await indexedDB.databases()) if (/chat/i.test(d.name)) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; }); return true; })()`);
+  await ev(`(localStorage.setItem("sb-host-reader-v1", JSON.stringify([{ host: ${JSON.stringify(H.transport.keys.id)}, chat: ${JSON.stringify(LONG)}, page: "another", base: {}, mine: { w: 1 } }])), true)`);
+  await go(`${origin}/agents/?speed=62&chat=${LONG}`); await until(`/Answer ${TURNS}:/.test(${log}.textContent)`, 8000);
+  await ev(`(document.body.classList.contains("reader-list") || [...document.querySelectorAll("header button, .top button")].find((b) => /^Turns/.test(b.textContent.trim())).click(), true)`);
+  const of = await seen(`/^(\\d+) unread in the latest \\1 turns$/.test(${words})`, 10000), once = await ev(`document.querySelector("#reader-list .rl-count").hidden`), tip = await ev(`document.querySelector('.rd-toggle [data-view="turns"]').title`);
+  ok("LO-turns-of", of && once && / unread in the latest \d+ turns/.test(tip), "others before these may be unread: the count says that it is of the latest turns, in the list and on the Turns button, and how many these are is said once", { now: await ev(`[${words}, ${count}]`), tip });
+  // (one of them read: those before them aren't taken for read)
+  await ev(`(document.querySelector("#reader-list .rl-row.unread").click(), true)`); await until(`!document.querySelector("#reader-bar").hidden`, 5000); await ev(`(document.querySelector("#reader-bar .rb-back").click(), true)`);
+  ok("LO-turns-read", await seen(`((m) => m && Number(m[2]) === Number(m[1]) + 1)(/^(\\d+) unread in the latest (\\d+) turns$/.exec(${words}))`, 5000), "…one read: one fewer, still of the latest", await ev(words));
+  const pos = await ev(`document.querySelector("#reader-bar .rb-pos").textContent`);
+  ok("LO-turns-pos", /^Turn \d+ of the latest \d+$/.test(pos), "…and an open turn says which of the latest it is", pos);
+  // (all of these read; then a message of their own, sent from an older one: nothing before the latest is read by that)
+  for (let i = 0; i < 400 && await ev(`((r) => (r?.click(), !!r))(document.querySelector("#reader-list .rl-row.unread"))`); i++) { await until(`!document.querySelector("#reader-bar").hidden`, 5000); await ev(`(document.querySelector("#reader-bar .rb-back").click(), true)`); await until(`!document.querySelector("#reader-list").hidden`, 5000); }
+  const none = await ev(words); await ev(`([...document.querySelectorAll("#reader-list .rl-row")].at(-3).click(), true)`); await until(`!document.querySelector("#reader-bar").hidden`, 5000);
+  await K.say("from further up"); for (let i = 0; i < 100 && !H.chats.get(LONG).after(TURNS, 100_000).some((e) => e.method === "chat.message" && e.params.text === "from further up"); i++) await sleep(100); await sleep(300); await ev(`(document.querySelector("#reader-bar .rb-back").click(), true)`);
+  ok("LO-turns-sent", /^No unread in the latest \d+ turns$/.test(none) && await seen(`/ in the latest \\d+ turns$/.test(${words})`, 5000), "…all of these read, and a message sent from an older one: the count is still of the latest, as those before them may be unread", [none, await ev(words)]);
 
   // ---- Copy, of a chat that isn't all here
   await ev(`(() => { window.copied = null; navigator.clipboard.write = async (l) => { window.copied = await (await l[0].getType("text/plain")).text(); }; navigator.clipboard.writeText = async (t) => { window.copied = t; }; return true; })()`);
