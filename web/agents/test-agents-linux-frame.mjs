@@ -145,7 +145,7 @@ try {
     const tap = async (sel) => { const [x, y] = await ev(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(450); };
     const shut = await until(slim, 5000) && await ev(`${two}.map((e) => e.checkVisibility())`);
     // (the list beside the chat has slid away)
-    const free = await until(`(() => { const e = document.querySelector('#editor'), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`, 5000).catch(() => false);
+    const free = await until(`(() => { const e = document.querySelector('#editor'), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`, 5000).catch(notYet);
     if (!free) console.log("over the box:", await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).outerHTML.slice(0, 200) + document.body.className; })()`));
     await tap("#editor");
     const open = await ev(`({ slim: ${slim}, two: ${two}.map((e) => { const r = e.getBoundingClientRect(), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(e).font; return { words: e.selectedOptions[0].text, w: Math.round(r.width), need: Math.round(c.measureText(e.selectedOptions[0].text).width), in: r.left >= 0 && r.right <= innerWidth, hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e }; }) })`);

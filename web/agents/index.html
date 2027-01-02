@@ -653,6 +653,7 @@
   body.ui-classic .composer .row:has(#agent-opts:not([hidden])) { flex-wrap: wrap; } body.ui-classic #agent-opts { order: 98; flex: 1 0 100%; flex-wrap: wrap; }
   .composer .row #agent-opts .om-line { min-height: 32px; } .composer .row #agent-opts .om-line .om-l-text { flex: 0 1000 auto; } .composer .row #agent-opts .om-line .om-l-warn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   body:not(.ui-classic) #agent-opts:not([data-word=""])::before { content: attr(data-word); flex: none; }
+  body:not(.ui-classic) #agent-opts[data-word]:not([data-word=""])::before { padding-right: 6px; }
   body:not(.ui-classic) .composer .row #agent-opts:not([hidden]) + #send-mode { font-size: 0; padding: 9px 7px; }
   @container sb-model (max-width: 130px) { #agent-opts .om-line :is(.om-l-where, .om-l-bit) { display: none; } }
   @container sb-model (max-width: 72px) { #agent-opts .om-line .om-l-text { display: none; } .composer .row #agent-opts .om-line { padding: 0 3px; } #agent-opts .om-line .om-l-gear { margin-left: 0; } }
@@ -1597,14 +1598,14 @@
   body.ui-next .top #arts-top { white-space: nowrap; font-variant-numeric: tabular-nums; }
   /* (whom a message goes to: the agent's name, then its computer, in every width. With too little room the computer is cut
      first, but never away above 360 px: two agents of one name on two computers can be told apart) */
-  body.ui-next .top #who[data-named] { min-height: calc(1lh + 8px); padding-right: 19px; display: flex; align-items: baseline; gap: 6px; text-align: left; font-weight: 400; color: var(--ink); }
+  body.ui-next .top #who[data-named] { min-height: calc(1lh + 8px); height: calc(1lh + 8px); padding-right: 19px; display: flex; align-items: baseline; gap: 6px; text-align: left; font-weight: 400; color: var(--ink); }
   body.ui-next .top #who[data-named] > .conn { position: static; flex: none; align-self: center; margin: 0 2px 0 0; }
   body.ui-next .top #who[data-named] > :is(b, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.ui-next .top #who[data-named] > b { flex: 0 1 auto; font-size: 16px; line-height: 1.45; font-weight: 650; }
   body.ui-next .top #who[data-named] > small { position: static; flex: 0 100000 auto; width: auto; height: auto; min-width: 3.6em; clip-path: none; font-size: 15px; color: var(--muted); }
   /* (on a phone a short name is whole, its computer giving way; a longer one still leaves the computer its room, without "on") */
   @media (min-width: 361px) and (max-width: 480px) { body.ui-next .top #who[data-named] > small { min-width: 1.2em; } body.ui-next .top #who[data-named] > b { max-width: max(6.5em, 100% - 70px); } #who .on-word { display: none; } }
-  @media (max-width: 360px) { body.ui-next .top #who[data-named] > small { min-width: 0; } }
+  @media (max-width: 360px) { body.ui-next .top #who[data-named] > small { min-width: 0; } body.ui-next .top #who[data-named] { padding-inline: 2px; gap: 4px; } body.ui-next .top #who[data-named]::after { display: none; } }
   /* (the narrowest: the name alone; the box under it says both) */
   @media (max-width: 280px) { body.ui-next .top #who[data-named] > small { display: none; } }
   @media (min-width: 481px) {
@@ -1686,7 +1687,7 @@
     body.ui-next.asks-wait .top #menu::after { top: 7px; right: 5px; }
     #chat-more.asks::after { content: ""; position: absolute; top: 9px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
     body.ui-next main > .top #who, body.ui-next.chat-on-host main > .top #who { flex: 1 1 0; min-width: 0; height: 44px; order: 1; }
-    body.ui-next main > .top #who[data-named] { display: flex; align-items: center; } body.ui-next main > .top #who[data-named] > small { font-size: 13px; }
+    body.ui-next main > .top #who[data-named] { display: flex; align-items: center; height: 44px; } body.ui-next main > .top #who[data-named] > small { font-size: 13px; }
     body.ui-next main > .top :is(.top-actions, .top-tools) { order: 3; flex: none; margin: 0; gap: 0 !important; }
     @media (max-width: 360px) { body.ui-next main > .top #who[data-named] { padding-inline: 2px; gap: 4px; } body.ui-next main > .top #who::after { display: none; } }
     /* (as small as its words, and as high to press as the row) */

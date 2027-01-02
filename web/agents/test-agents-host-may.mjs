@@ -151,8 +151,8 @@ try {
       // (a phone's empty box is one row: a mark on the model's sign says it there; the words stand in the open box)
       if (width <= 480) {
         await ev(`(document.activeElement?.blur(), true)`);
-        const mark = await seen(`document.querySelector(".composer.slim") && (() => { const l = document.querySelector("#agent-opts .om-line"), a = getComputedStyle(l, "::after"); return l.checkVisibility() && a.content === '""' && parseFloat(a.width) >= 8 && a.backgroundColor !== "rgba(0, 0, 0, 0)"; })()`, 3000);
-        ok(`HM-first-mark-${font}-${width}`, mark, "an empty box of one row: the model's sign is marked", await ev(box1));
+        const mark = await seen(`document.querySelector(".composer.slim") && (() => { const l = document.querySelector("#agent-opts .om-line"), a = getComputedStyle(l, "::after"); return l.checkVisibility() && a.content === '""' && parseFloat(a.width) >= 8 && /Doesn't ask first$/.test(l.getAttribute("aria-label")) && a.backgroundColor !== "rgba(0, 0, 0, 0)"; })()`, 3000);
+        ok(`HM-first-mark-${font}-${width}`, mark, "an empty box of one row: the model's sign is marked, and its name says it", await ev(box1));
         await ev(`(document.querySelector("${warning}").focus(), true)`);
         ok(`HM-first-open-${font}-${width}`, await seen(`!document.querySelector(".composer.slim") && document.activeElement?.matches(".no-ask")`, 3000), "…and the box opens for what it says", await ev(box1));
       }

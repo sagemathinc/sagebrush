@@ -141,10 +141,11 @@ export function mountPhone(arrows: () => void) {
   at?.append(where);
   $("#log").addEventListener("scroll", wakeArrows, { passive: true });
   $("#log").addEventListener("pointerup", wakeArrows, { passive: true });
-  // (a press in the box is finished before the box changes: what's pressed doesn't move away under the finger)
+  // (a press anywhere is finished before the box changes: one in the chat takes the focus out of the box, which would be one
+  //  row at once, and what's pressed would move away under the finger before its click)
   const box = $(".composer"), later = () => { setTimeout(slimBox, 60); }, ed = $("#editor");
   let over = 0;
-  box.addEventListener("pointerdown", () => { clearTimeout(over); pressed = true; }, true);
+  addEventListener("pointerdown", () => { clearTimeout(over); pressed = true; }, true);
   for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { clearTimeout(over); over = window.setTimeout(() => { pressed = false; slimBox(); }, 60); }, true);
   box.addEventListener("focusin", slimBox);
   box.addEventListener("focusout", later); box.addEventListener("input", slimBox);

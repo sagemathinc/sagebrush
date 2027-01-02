@@ -56,6 +56,13 @@ await hostPage("agents-whom", { ms: 5 }, async (K) => {
     if (phone(w)) { await go(b); const o = await now(); ok(`WH-two-${w}`, starts(x, "hub") && starts(o, "sagebrush-dev") && o.letters !== x.letters && o.nameW >= Math.min(o.needs, 104) - 1, "two agents of one name: what is drawn of their computers tells them apart", { hub: x.letters, other: o.letters, x, o }); }
   }
 
+  // (a name and its computer are of two sizes on one line: in some fonts that is a pixel more than the line)
+  for (const w of [1280, 600]) {
+    await size(w); await go(a);
+    const high = await ev(`(() => { const w = document.querySelector("#who"), top = () => document.querySelector("main > .top").getBoundingClientRect().height, was = document.body.style.fontFamily, kept = [...w.childNodes], all = []; for (const f of ["", "DejaVu Sans", "Liberation Sans"]) { document.body.style.fontFamily = f; const named = top(); w.replaceChildren(); w.removeAttribute("data-named"); all.push([f, named, top()]); w.replaceChildren(...kept); w.setAttribute("data-named", ""); } document.body.style.fontFamily = was; return all; })()`);
+    ok(`WH-height-${w}`, high.every(([, named, empty]) => Math.abs(named - empty) < 0.1), "the header is as high before the name is there as with it, whatever the font", high);
+  }
+
   await size(1280); await go(a);
   ok("WH-box", await seen(`document.querySelector("#editor [data-placeholder]")?.dataset.placeholder.startsWith("Message @")`) && (await now()).hint === "Message @sagebrush on hub… Shift+Enter to send", "the empty box says it too", (await now()).hint);
   await go(bare); ok("WH-box-title", (await now()).hint === "Message “Elliptic curves over number fields” on hub… Shift+Enter to send", "…and for one without a name, its chat's title", (await now()).hint);
@@ -77,8 +84,8 @@ await hostPage("agents-whom", { ms: 5 }, async (K) => {
   for (const [w, touch] of [[1280], [600], [390, true], [320, true]]) {
     await size(w, 800, 1, touch); await go(b); const at = `(() => { const r = document.querySelector("#agent-opts .om-line").getBoundingClientRect(); return Math.round(r.right); })()`, before = await ev(at);
     B.chats.send(b, { id: `m-slow-${w}`, text: "slow, please" }); await until(`!document.querySelector("#stop").hidden`, 8000); await sleep(200);
-    const x = await now(), r = await ev(at), word = await ev(`getComputedStyle(document.querySelector("#agent-opts"), "::before").content`), stop = await ev(`(() => { const s = document.querySelector("#stop").getBoundingClientRect(), n = document.querySelector("#send").getBoundingClientRect(); return s.top < n.bottom && s.bottom > n.top && s.width > 20; })()`);
-    ok(`WH-running-${w}`, stop && x.oneRow && x.before && x.inBox && r === before && /Queue|Steer|Send now/.test(word), `${w} px, a turn running: Stop, the way Send goes, the model and Send on one row, and the model hasn't moved`, { stop, before, r, word, x });
+    const x = await now(), r = await ev(at), word = await ev(`getComputedStyle(document.querySelector("#agent-opts"), "::before").content`), apart = await ev(`parseFloat(getComputedStyle(document.querySelector("#agent-opts"), "::before").paddingRight)`), stop = await ev(`(() => { const s = document.querySelector("#stop").getBoundingClientRect(), n = document.querySelector("#send").getBoundingClientRect(); return s.top < n.bottom && s.bottom > n.top && s.width > 20; })()`);
+    ok(`WH-running-${w}`, stop && x.oneRow && x.before && x.inBox && r === before && /Queue|Steer|Send now/.test(word) && apart >= 5, `${w} px, a turn running: Stop, the way Send goes, the model and Send on one row, and the model hasn't moved`, { stop, before, r, word, apart, x });
     await shot(`whom-running-${w}`); await until(`document.querySelector("#stop").hidden`, 15000);
   }
   if (process.env.SHOTS) {

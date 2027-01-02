@@ -108,6 +108,12 @@ await hostPage("agents-phone-room", { ms: 5 }, async (K) => {
       ok(`PR-msg-${k}`, b[0] >= 44 && b[1] >= 43.5 && b[2] >= 0 && b[3] <= 402 && m.length >= all && ["Copy", "Copy link", "Bookmark"].every((x) => m.includes(x)) && (k === "mine" ? m.includes("Remember") : /Claude Code.*low.*hub/.test(says)) && box?.every((x) => x >= 0), "a message's “…” has its buttons, and an answer's what it was made with", { b, m, says, box });
       if (k === "answer") await shot("room-msg"); await tap("#who"); await ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector("#chat-more-menu")?.remove(), true)`);
     }
+    // (the box open and empty, then a button in the chat: the box folds once that press has done what it does)
+    await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await tap("#editor");
+    const wide1 = await ev(`!document.querySelector(".composer.slim")`);
+    await tap("#log .turn:nth-last-child(1 of .turn) > .msg-more");
+    ok("PR-tap-open", wide1 && await ev(`!!document.querySelector("#chat-more-menu")`), "the empty box open, then “…” in the chat pressed: its menu opens at the first tap", { wide1 });
+    await ev(`(document.querySelector("#chat-more-menu")?.remove(), true)`); await tap("#who"); await ev(`(document.querySelector("dialog[open]")?.close(), true)`); await sleep(200);
     // (a part of a message selected, then its "…", whose press may take the selection away in a phone's browser: Remember takes that part)
     await ev(`(() => { const e = [...document.querySelectorAll("#log .user:has(> .msg-more)")].find((x) => /Which one is left/.test(x.textContent)); e.dataset.part1 = ""; const w = document.createTreeWalker(e.querySelector(".bubble"), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.data.includes("Which one")); const r = document.createRange(); r.setStart(n, n.data.indexOf("one")); r.setEnd(n, n.data.indexOf("one") + 3); getSelection().removeAllRanges(); getSelection().addRange(r); })()`);
     await tap("#log .user[data-part1] > .msg-more"); await ev(`(getSelection().removeAllRanges(), true)`);
