@@ -8,7 +8,7 @@ import { hostKey, idbStore, KeyLost, type DeviceKey, type KeyStore } from "./dev
 import { b64u, connectHost, hello, portOf, type ConnectOptions, type HostAddress, type HostClient, type Reply, type Way } from "./host-client";
 import { blockedHere, loopbackState, onThisDevice, unanswered, UNANSWERED, whyNot, type Failure, type LoopbackState } from "./loopback";
 import { allowedRelay, HOST_ID, NOISE_KEY, relayAddress, type Pairing } from "./pair-url";
-import { HOSTS_ACCOUNT, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
+import { HOSTS_ACCOUNT, HOSTS_KEY, linkEpoch, pairedSince, undoOnForget } from "./sign-out";
 
 export type HostRecord = { id: string; name: string; key: string; relay?: string; port?: number; paired: number };
 const KEY = HOSTS_KEY;
@@ -40,6 +40,7 @@ export function keepHost(r: HostRecord, storage: Storage = localStorage): boolea
   const had = list.find((x) => x.id === r.id);
   if (had && had.key !== r.key) return false;
   put([...list.filter((x) => x.id !== r.id), r], storage);
+  if (!had) pairedSince(r.id);
   return true;
 }
 /** Keep the port the host says it listens on, on its own device: it's paired from a link without one, or it moved. (Only a

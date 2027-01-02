@@ -451,9 +451,11 @@ try {
   await ev(`(window.__set = Storage.prototype.setItem, Storage.prototype.setItem = function (k, v) { if (k === ${JSON.stringify(KEY)}) throw new Error("full"); return window.__set.call(this, k, v); }, true)`);
   await into(a, "no room");
   ok("HQ-full", await seen(`/isn't kept if you reload/.test(${text(ask(a))})`, 3000), "words that can't be kept say so", await ev(text(ask(a))));
+  const only = () => ev(`window.__sbAccountHooks.words().answers`), full = await only();
   await ev(`(Storage.prototype.setItem = window.__set, true)`);
   await send("Input.insertText", { text: " but now" });
   ok("HQ-full-over", await seen(`!/isn't kept if you reload/.test(${text(ask(a))})`, 3000), "…and no longer once they are");
+  ok("HQ-full-named", full === 1 && (await only()) === 0, "a sign-out is told of an answer that only the page has, and not once it's kept", [full, await only()]);
   await clear();
 
   // (a question open again: its answer never reached the agent)

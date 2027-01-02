@@ -53,7 +53,10 @@ export type Notice = { key: string; text: string; acts: { label: string; run(): 
 
 type Kids = (Node | string)[];
 /** What a removal does to the account's other sign-ins (end-sign-ins.ts), before it's pressed: nothing where the site can't do it. */
-const outWords = (can: boolean) => (can ? [p("Your other browsers are signed out too: sign in there again to go on. What you typed there stays, and your computers stay connected."), p("If somebody else may have that device, secure your email first: whoever reads it could sign in again.")] : []);
+/** …of a browser that is removed (`one`), or of some: what was typed there for the computers is out of sight once it reads the
+ *  removal itself. Whether it's deleted then or waits there isn't known here (e2e/removed-by.ts). */
+const typedGoes = (one: boolean) => `Once ${one ? "it hears" : "they hear"} of this, ${one ? "it no longer shows" : "they no longer show"} what was typed there for your computers, in chats or files, and isn't sent or saved yet. That text may still be on ${one ? "that device" : "those devices"}.`;
+const outWords = (can: boolean) => (can ? [p("Your other browsers are signed out too: sign in there again to go on. What you typed in those stays, and your computers stay connected."), p("If somebody else may have that device, secure your email first: whoever reads it could sign in again.")] : []);
 /** What waits, once somebody is removed and that failed. */
 const stillIn = (names: string[]) => `${and(names.map((n) => `“${n}”`))} ${names.length === 1 ? "is" : "are"} removed, and in at most 15 minutes ${names.length === 1 ? "it" : "they"} can't open your files any more. But ${names.length === 1 ? "it is" : "they are"} still signed in, like your other browsers.`;
 const h = (tag: string, props: Record<string, unknown> = {}, ...kids: Kids): HTMLElement => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -785,7 +788,7 @@ export class KeysUI {
         const who = letIn(await keys.devices({ removed: true, asLoaded: true }));
         const ticks = others.map((d) => ({ d, box: h("input", { type: "checkbox", checked: go.has(d.device.id) }) as HTMLInputElement }));
         const list = h("div", { className: "mfk-list" }, ...ticks.map(({ d, box }) => h("label", { className: "mfk-tick" }, box, h("span", {}, h("b", { textContent: d.device.name }), " ", h("small", { textContent: [about(d), who.by(d.device.id)].filter(Boolean).join(" · ") })))));
-        const did = await b.ask([p("Which of these do you no longer have? Remove them now. They may still read your files for up to 15 minutes. After that they can't open anything new; what they could open before, they may still be able to open. This browser stays."), ...(can ? [p("If you remove one, all of them are signed out: sign in there again to go on. What you typed there stays.")] : []), list, ...(waits ? [p(FINISHER, "mfk-bad")] : []), ...(why ? [p(why, "mfk-bad")] : [])], [{ label: KEEP }, { label: REMOVE }], { escape: false });
+        const did = await b.ask([p("Which of these do you no longer have? Remove them now. They may still read your files for up to 15 minutes. After that they can't open anything new; what they could open before, they may still be able to open. This browser stays."), ...(this.hosts?.names().length ? [p(typedGoes(false))] : []), ...(can ? [p("If you remove one, all of them are signed out: sign in again in the others to go on. What you typed in those stays.")] : []), list, ...(waits ? [p(FINISHER, "mfk-bad")] : []), ...(why ? [p(why, "mfk-bad")] : [])], [{ label: KEEP }, { label: REMOVE }], { escape: false });
         if (did === KEEP) return { asked, removed, kept: others.map((d) => d.device.name) };
         for (const t of ticks) if (t.box.checked) go.add(t.d.device.id); else go.delete(t.d.device.id);
         if (!ticks.some((t) => t.box.checked)) { why = "Tick the ones to remove first."; continue; }
@@ -1148,7 +1151,7 @@ export class KeysUI {
     // (named so only with the question itself)
     b.name(`Remove “${x.name}”?`);
     const its = ticks(this.hosts?.addedBy(x.id) ?? []), added = its.n ? [p("It added these computers. The ticked ones are forgotten in all your browsers:"), its.list] : [];
-    if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p(`It may still read your files for up to 15 minutes. After that it can't open anything new${this.hosts?.names().length ? ", or use your computers" : ""}. What it could open before, it may still be able to open, and files already on that device stay there.${turns ? " What you save in My files from now on it can't read." : ""}`), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : []), ...outWords(can), ...added], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") return null;
+    if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p(`It may still read your files for up to 15 minutes. After that it can't open anything new${this.hosts?.names().length ? ", or use your computers" : ""}. What it could open before, it may still be able to open, and files already on that device stay there.${this.hosts?.names().length ? ` ${typedGoes(true)}` : ""}${turns ? " What you save in My files from now on it can't read." : ""}`), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : []), ...outWords(can), ...added], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") return null;
     const sure = this.hosts?.knownAt(x.id);
     // (as the computers have it before: whom it let in is seen by its code there)
     b.say([p("One moment…", "mfk-small")]);
@@ -1539,6 +1542,8 @@ export class KeysUI {
 
   /** Whether something begun here may still make this browser one of the account's (a sign-out doesn't wait long for it). */
   begun(): Promise<boolean> { return Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]); }
+  /** This browser was forgotten for a sign-out that isn't through yet: it has to be approved again. */
+  forgotten = false;
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
    *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). `more`: what else is told. */
   async signOut(unsent: number | null, leave?: () => Promise<boolean>, more = ""): Promise<boolean> {
@@ -1571,7 +1576,7 @@ export class KeysUI {
       // (a removal that was only begun, and nothing to be signed out for it: the names go too)
       if (cleared) { const id = await this.keys.id().catch(() => null); if (id && !owed(id)?.gone) settled(id); }
       // (its copies stay: what opens Cloud's files here may be needed to put them right, so it's forgotten only if that's said again)
-      const forgetIt = async () => { await this.hosts?.leave().catch(failed); return this.keys.forget().then(() => true, failed); }, asksAgain = forgets && !cleared;
+      const forgetIt = async () => { await this.hosts?.leave().catch(failed); return (this.forgotten = await this.keys.forget().then(() => true, failed)); }, asksAgain = forgets && !cleared;
       const forgot = !forgets || (!asksAgain && (await forgetIt()));
       // (the files that stay here although the rest was deleted, and why: said also where the browser wasn't forgotten)
       const stay = !cleared ? [] : [...(open.length ? [p(`${open.length === 1 ? "This file is" : "These files are"} still open in a tab. What was typed there last and isn't saved yet is deleted. To keep it, stay, and save it there: on a whiteboard, click outside the note.`), ...names(open)] : []),
@@ -1592,7 +1597,7 @@ export class KeysUI {
         }
         if (did === both && !(await forgetIt()) && (await b.ask([p("This browser wasn't forgotten: its keys are still here.")], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") { location.reload(); return; }
       }
-      else if (stay.length && (await b.ask(stay, [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
+      else if (stay.length && (await b.ask([...stay, ...(this.forgotten ? [p("This browser was forgotten already: if you stay, it has to be approved again.")] : [])], [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
       // (whoever signs in here next is asked afresh)
       try { for (const n of ["setup", "approve", "safe"]) sessionStorage.removeItem(ASKED + n); } catch {}
       out = true;
