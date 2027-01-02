@@ -35,14 +35,16 @@
   if (typeof window === "undefined" || window.SagebrushViewer3d) return;
 
   // The main program: lit triangles (smooth, or flat from screen-space
-  // derivatives), unlit lines, and points (discs, or shaded as spheres).
-  const VS = "attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 M;uniform mat4 P;uniform float ps;uniform float psScale;" +
-    "varying vec3 vn;varying vec3 vc;varying vec3 vp;" +
-    "void main(){vec4 q=M*vec4(p,1.0);vp=q.xyz;vn=(M*vec4(n,0.0)).xyz;vc=c;gl_Position=P*q;" +
-    "gl_PointSize=psScale>0.0?max(1.0,ps*psScale/max(-q.z,0.01)):ps;}";
-  const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;" +
+  // derivatives), unlit lines, and points (discs, or shaded as spheres):
+  // two triangles each, a square of ps pixels facing the viewer, whose
+  // corner is in n (vpx: the viewport, in pixels).
+  const VS = "attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 M;uniform mat4 P;uniform float ps;uniform float psScale;uniform float pt;uniform vec2 vpx;" +
+    "varying vec3 vn;varying vec3 vc;varying vec3 vp;varying vec2 at;" +
+    "void main(){vec4 q=M*vec4(p,1.0);vp=q.xyz;vn=(M*vec4(n,0.0)).xyz;vc=c;gl_Position=P*q;at=n.xy*0.5;" +
+    "if(pt>0.5)gl_Position.xy+=n.xy*max(1.0,psScale>0.0?ps*psScale/max(-q.z,0.01):ps)/vpx*gl_Position.w;}";
+  const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;varying vec2 at;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;" +
     "void main(){vec3 col=vc;" +
-    "if(pt>0.5){vec2 d=gl_PointCoord-0.5;float r2=dot(d,d);if(r2>0.25)discard;" +
+    "if(pt>0.5){float r2=dot(at,at);if(r2>0.25)discard;" +
     "if(pt>1.5){float z=sqrt(max(0.25-r2,0.0))*2.0;col=vc*(0.35+0.65*z)+vec3(0.25*pow(z,24.0));}}" +
     "if(lit>0.5){vec3 N=normalize(vn);\n#if FLATOK\nif(flatN>0.5)N=normalize(cross(dFdx(vp),dFdy(vp)));\n#endif\n" +
     "vec3 V=normalize(-vp);if(dot(N,V)<0.0)N=-N;" +
@@ -488,6 +490,7 @@
     // every array build makes is charged before it is made, in vertices (a
     // position, with the normal and color build gives it) and indices:
     vertices: 4e6, // vertices built, all objects: an object's own, and those its drawing expands to
+    // (a point counts as one, though it is drawn as a square's six)
     plainVertices: 2e6, // of those, built in plain arrays (version 1 objects, tubes, isosurfaces)
     indices: 32e6, // indices drawn (meshes of version 2 and isosurfaces; a wireframe's edges twice again;
     // WebGL1's 16-bit copies, for meshes of at most 65535 vertices, are half their bytes)
@@ -833,15 +836,38 @@
     const buf = (data, target = gl.ARRAY_BUFFER) => {
       const b = gl.createBuffer();
       gl.bindBuffer(target, b);
-      gl.bufferData(target, data instanceof Float32Array || data instanceof Uint32Array || data instanceof Uint16Array ? data : new Float32Array(data), gl.STATIC_DRAW);
+      gl.bufferData(target, ArrayBuffer.isView(data) ? data : new Float32Array(data), gl.STATIC_DRAW);
       return b;
     };
     const draws = [];
     for (const t of geo.tris) draws.push({ mode: gl.TRIANGLES, n: t.pos.length / 3, p: buf(t.pos), nn: buf(t.nor), c: buf(t.col), lit: t.lit ?? 1, alpha: t.alpha, offset: t.offset });
     for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: 1 });
+    // (points of one size, shading and opacity that follow each other are one draw: the order of all stays, which decides
+    //  between two at the same place)
+    const sets = [];
     for (const q of geo.points) {
-      draws.push({ mode: gl.POINTS, n: q.pos.length / 3, p: buf(q.pos), nn: null, c: buf(q.col), lit: 0, alpha: q.alpha ?? 1,
-        size: q.size, world: q.worldSize, pt: q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
+      const alpha = q.alpha ?? 1, pt = q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1;
+      const key = [q.size, q.worldSize, pt, alpha].join(), last = sets[sets.length - 1];
+      if (last && last.key === key) last.of.push(q);
+      else sets.push({ key, of: [q], alpha, size: q.size, world: q.worldSize, pt });
+    }
+    // (a square's six vertices, each with the point's position and colour, and its corner; written out rather than drawn as
+    //  instances, which software renderers draw ten times slower. In bytes but for the position: 120 for a point)
+    const SQUARE = [-1, -1, 0, 0, 1, -1, 0, 0, 1, 1, 0, 0, -1, -1, 0, 0, 1, 1, 0, 0, -1, 1, 0, 0];
+    // (in draws of at most this many points, so that what is made ready for the graphics at one time stays small)
+    const MOST = 2 ** 16;
+    for (const { of, alpha, size, world, pt } of sets) {
+      let left = of.reduce((a, q) => a + q.pos.length / 3, 0), room = 0, pos, col, corner, i, j;
+      const drawn = () => draws.push({ mode: gl.TRIANGLES, n: i / 3, p: buf(pos), nn: buf(corner), c: buf(col), bytes: true, lit: 0, alpha, size, world, pt });
+      for (const q of of) for (let v = 0; v + 2 < q.pos.length; v += 3) {
+        if (!room) {
+          room = Math.min(MOST, left); left -= room; i = j = 0;
+          pos = new Float32Array(18 * room); col = new Uint8ClampedArray(24 * room); corner = new Int8Array(24 * room);
+        }
+        corner.set(SQUARE, j);
+        for (let k = 0; k < 6; k++, i += 3, j += 4) for (let x = 0; x < 3; x++) { pos[i + x] = q.pos[v + x]; col[j + x] = 255 * q.col[v + x]; }
+        if (!--room) drawn();
+      }
     }
     for (const m of geo.meshes) {
       let idx = m.idx;
@@ -1146,22 +1172,23 @@
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const { eye, M, d } = camera(), P = projection();
-      drawWith({ M, P, eye, height: canvas.height, dir: d });
+      drawWith({ M, P, eye, width: canvas.width, height: canvas.height, dir: d });
       placeLabels(M, P);
       snapshot();
     }
 
     // The scene's draws for one view: M (display coordinates to the view's), P (its projection), eye (the eye, in
-    // display coordinates: the volumes' rays start there), height (the viewport's, in pixels: world-sized points scale
-    // with it), dir (towards the eye, unit: which walls a MATLAB box draws), and, from a headset, dpr (pixels per CSS
-    // pixel for fixed-size points) and ink (the frame's colour, [r, g, b], instead of the page's), into whatever
-    // framebuffer and viewport are bound. The page's view (draw, above) and a headset's two eyes (web/viewer3d-xr.js)
+    // display coordinates: the volumes' rays start there), width and height (the viewport's, in pixels: points are squares
+    // of pixels, and world-sized ones scale with the height), dir (towards the eye, unit: which walls a MATLAB box draws),
+    // and, from a headset, dpr (pixels per CSS pixel for fixed-size points) and ink (the frame's colour, [r, g, b], instead
+    // of the page's), into whatever framebuffer and viewport are bound. The page's view (draw, above) and a headset's two eyes (web/viewer3d-xr.js)
     // both come here.
-    function drawWith({ M, P, eye, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null }) {
+    function drawWith({ M, P, eye, width, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null }) {
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.M, false, new Float32Array(M));
       gl.uniformMatrix4fv(prog.P, false, new Float32Array(P));
+      gl.uniform2f(prog.vpx, width, height);
       // (pixels per display unit at distance 1: P[5] is 1/tan(fov/2) for the perspective, 1/halfH for the orthographic;
       //  times M's scale, 1 for the page's view, the plot's size in a headset)
       const pixPerUnit = (height / 2) * P[5] * Math.hypot(M[0], M[1], M[2]);
@@ -1169,14 +1196,14 @@
         gl.bindBuffer(gl.ARRAY_BUFFER, d.p);
         gl.vertexAttribPointer(prog.ap, 3, gl.FLOAT, false, 0, 0);
         gl.enableVertexAttribArray(prog.ap);
-        if (d.nn) { gl.bindBuffer(gl.ARRAY_BUFFER, d.nn); gl.vertexAttribPointer(prog.an, 3, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(prog.an); }
+        if (d.nn) { gl.bindBuffer(gl.ARRAY_BUFFER, d.nn); gl.vertexAttribPointer(prog.an, 3, d.bytes ? gl.BYTE : gl.FLOAT, false, d.bytes ? 4 : 0, 0); gl.enableVertexAttribArray(prog.an); }
         else { gl.disableVertexAttribArray(prog.an); gl.vertexAttrib3f(prog.an, 0, 0, 1); }
         gl.bindBuffer(gl.ARRAY_BUFFER, d.c);
-        gl.vertexAttribPointer(prog.ac, 3, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribPointer(prog.ac, 3, d.bytes ? gl.UNSIGNED_BYTE : gl.FLOAT, !!d.bytes, d.bytes ? 4 : 0, 0);
         gl.enableVertexAttribArray(prog.ac);
         gl.uniform1f(prog.lit, d.lit);
         gl.uniform1f(prog.alpha, d.alpha);
-        gl.uniform1f(prog.pt, d.mode === gl.POINTS ? d.pt || 1 : 0);
+        gl.uniform1f(prog.pt, d.pt || 0);
         gl.uniform1f(prog.flatN, d.flat || (d.lit && !d.nn) ? 1 : 0);
         if (d.world) {
           gl.uniform1f(prog.ps, d.world);
@@ -1759,7 +1786,7 @@
     if (!p) return null;
     const u = (n) => gl.getUniformLocation(p, n);
     return { p, ap: gl.getAttribLocation(p, "p"), an: gl.getAttribLocation(p, "n"), ac: gl.getAttribLocation(p, "c"),
-      M: u("M"), P: u("P"), ps: u("ps"), psScale: u("psScale"), lit: u("lit"), alpha: u("alpha"), pt: u("pt"), flatN: u("flatN") };
+      M: u("M"), P: u("P"), ps: u("ps"), psScale: u("psScale"), lit: u("lit"), alpha: u("alpha"), pt: u("pt"), vpx: u("vpx"), flatN: u("flatN") };
   }
 
   function volumeProgram(gl) {

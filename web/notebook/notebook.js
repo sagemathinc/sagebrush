@@ -1156,6 +1156,46 @@ export function createNotebook(root, opts = {}) {
   // (how a run ended, as the reactive notebook's scheduler says it (its outcome): kept with the interpreter, not the
   // cell shown, so the notebook switched away from and back, or a run that ended meanwhile, still says so)
   const ending = (info) => (info?.interrupted ? "stopped" : info?.error ? "exception" : "ok");
+  // What the cell that waits says while its interpreter's files come and it starts (issue #28140): the running cell, else
+  // the first one queued; the download's line, its bar and, when it stopped, Try again; then "Starting…"; then the run's
+  // own clock.  The parts are changed in place: a button drawn anew under the pointer would lose its click.
+  let waitCell = null;
+  const endWait = (cell) => {
+    if (!cell.wait) return;
+    cell.wait = null;
+    cell.time.replaceChildren();
+  };
+  function showWait(k) {
+    const all = cells().filter((c) => c.type === "code"), run = all.find((c) => c.el.classList.contains("running")), d = k.download;
+    const first = run ?? all.find((c) => c.el.classList.contains("queued")), lib = k.libName;
+    if (waitCell && waitCell !== first) endWait(waitCell);
+    waitCell = first ?? null;
+    if (!d && lib && !k.stepped) {
+      for (const c of all) if (c.el.classList.contains("queued")) { c.time.textContent = `loading ${lib}…`; c.wait = {}; }
+      return;
+    }
+    for (const c of all) if (c !== first) endWait(c);
+    if (!first) return;
+    if (!d) {
+      if (run) return endWait(run); // (its clock goes on: execCell)
+      endWait(first);
+      if (k.stepped) { first.time.textContent = lib ? `Starting ${lib}…` : "Starting…"; first.wait = {}; }
+      return;
+    }
+    let w = first.wait;
+    if (!w?.line || w.line.parentNode !== first.time) {
+      first.time.title = "";
+      w = first.wait = { line: h("span", "dl-line"), bar: h("span", "dl-bar"), fill: h("span", "dl-fill"), again: h("button", "dl-again", { type: "button", textContent: "Try again" }) };
+      w.bar.append(w.fill);
+      w.bar.setAttribute("aria-hidden", "true"); // (the line says the same)
+      w.again.addEventListener("click", (e) => { e.stopPropagation(); k.retryDownload(); });
+      first.time.replaceChildren(w.line, w.bar, w.again);
+    }
+    if (w.line.textContent !== d.line) w.line.textContent = d.line;
+    w.bar.hidden = d.total === null;
+    if (d.total !== null) w.fill.style.width = `${Math.min(100, (100 * d.got) / Math.max(1, d.total)).toFixed(1)}%`;
+    w.again.hidden = !d.stalled;
+  }
   function bindKernel(k) {
     kernel = k;
     if (!k) return;
@@ -1181,10 +1221,9 @@ export function createNotebook(root, opts = {}) {
       });
       // (a mode's library being fetched before its first run, web/lib-lazy.ts:
       // said where the user is looking, on the cells waiting for it)
-      k.on("loading", (what) => {
-        if (k !== kernel) return;
-        for (const c of cells()) if (c.el.classList.contains("queued")) c.time.textContent = what ? `loading ${what}…` : "";
-      });
+      k.on("loading", () => { if (k === kernel) showWait(k); });
+      // (what its interpreter waits for, on its way: web/notebook/download.js)
+      k.on("download", () => { if (k === kernel) showWait(k); });
     }
   }
   bindKernel(kernel);
@@ -2016,8 +2055,9 @@ export function createNotebook(root, opts = {}) {
       start() {
         const t0 = performance.now();
         if (ours()) {
+          endWait(own);
           own.el.classList.replace("queued", "running");
-          const tick = () => { own.time.textContent = `running… ${((performance.now() - t0) / 1000).toFixed(1)} s`; };
+          const tick = () => { if (!ik?.download) own.time.textContent = `running… ${(Math.max(0, performance.now() - t0 - (ik?.downloadMs?.(t0) ?? 0)) / 1000).toFixed(1)} s`; };
           tick();
           it.timer = setInterval(tick, 250);
         }
@@ -2036,6 +2076,7 @@ export function createNotebook(root, opts = {}) {
       clear: () => { forgetInteracts(box()); box().replaceChildren(); },
       input: (prompt, reply) => askInput(box(), prompt, reply),
       done(ms, info) {
+        ms = Math.max(0, ms - (ik?.downloadMs?.(performance.now() - ms) ?? 0));
         if (it.superseded) {
           it.superseded = false;
           it.buffer = null;
@@ -2085,6 +2126,7 @@ export function createNotebook(root, opts = {}) {
   //  run starts and clears them (execCell, the scheduler's queued status), as Jupyter keeps a queued cell's count)
   const countText = (c) => (c.n.textContent === "[*]" && c.nBefore !== undefined ? c.nBefore : c.n.textContent);
   function settle(cell) {
+    endWait(cell);
     cell.el.style.minHeight = "";
     clearInterval(cell.timer);
     disarmStop(cell);
@@ -2402,6 +2444,7 @@ export function createNotebook(root, opts = {}) {
     armStop(cell);
     let failed = false;
     let waited = 0, waitFrom = null;
+    const downloads = () => (cell.t0 == null || !started ? 0 : runK?.downloadMs?.(cell.t0) ?? 0);
     // (the language it runs in, as the page's was when it was sent: an R run's error marks its cell failed (done))
     const runMode = mode, executed = { code: source, mode, numbered: reactive(), token: Symbol() };
     const k = runK;
@@ -2452,10 +2495,12 @@ export function createNotebook(root, opts = {}) {
         if (!keep && !grouped) keepResult(cell); // (asked for again while an earlier run of it was under way: that one's result)
         if (deferClear && !replay) swapClear = setTimeout(replaceOutput, INTERACT_SWAP_MS);
         else if (!keep) replaceOutput();
+        endWait(cell);
         cell.el.classList.replace("queued", "running");
         const t0 = (cell.t0 = performance.now());
         cell.timer = setInterval(() => {
-          if (waitFrom === null) cell.time.textContent = `running… ${((performance.now() - t0 - waited) / 1000).toFixed(1)} s`;
+          // (what it downloads meanwhile is said instead, and isn't its code's time)
+          if (waitFrom === null && !k.download) cell.time.textContent = `running… ${(Math.max(0, performance.now() - t0 - waited - downloads()) / 1000).toFixed(1)} s`;
         }, 250);
       },
       // (while input() waits for a person, the timer stops and says so; the
@@ -2477,7 +2522,8 @@ export function createNotebook(root, opts = {}) {
         if (keep) clear();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         input?.run(cell, failed || info?.error, { mode: runMode, source: code, typed: source });
-        ms = Math.max(0, ms - waited);
+        // (`ms` counts from the code, once its language was loaded: only what was waited for since then is in it)
+        ms = Math.max(0, ms - waited - (k.downloadMs?.(performance.now() - ms) ?? 0));
         settle(cell);
         // The interpreter ran the submitted code even if its output is no longer eligible.
         if (runMode === "gnur" && !executed.numbered) invalidateBelow(k, owner, docAtStart, cell.id, below);
@@ -2567,7 +2613,7 @@ export function createNotebook(root, opts = {}) {
         // (less any wait for a person at input(), as for a finished run)
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         waitFrom = null;
-        const ran = cell.el.classList.contains("running") && cell.t0 != null ? Math.max(0, performance.now() - cell.t0 - waited) : null;
+        const ran = cell.el.classList.contains("running") && cell.t0 != null ? Math.max(0, performance.now() - cell.t0 - waited - downloads()) : null;
         if (message) clear();
         settle(cell);
         setPrompt(cell, "[ ]");

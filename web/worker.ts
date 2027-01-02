@@ -505,7 +505,9 @@ const fetchBytes = async (url: string): Promise<ArrayBuffer | Uint8Array> => {
   // (bounded between pieces of data: a request that stops never holds a run, web/stall-fetch.js)
   return fetchMoving(url);
 };
-const libLoading = (what: string | null) => postMessage({ libLoading: what });
+// (`libFiles`: what that fetches, and the engine, which its first computation asks for: the page fetches them together and
+// knows from the start how much there is to come, web/notebook/runner-worker.js plan)
+const libLoading = (what: string | null, files?: string[]) => postMessage({ libLoading: what, ...(BROKERED && files?.length ? { libFiles: [...files, (globalThis as any).__SAGEBRUSH_ENGINE_URL__] } : {}) });
 onChunkInstalled((file) => postMessage({ libChunk: file }));
 onOfflineMissing((m) => postMessage({ offlineMissing: m }));
 

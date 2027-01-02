@@ -5,6 +5,7 @@
 // stall or a caller's abort is said at once; after three passing failures, the last one is said.
 //   bun web/test-stall-fetch-retry.mjs
 import { readFileSync } from "node:fs";
+import { Downloads } from "./notebook/download.js";
 import { retriedFetch, swControlled } from "./notebook/runner-worker.js";
 import { RETRY_DELAYS_MS, abortableSleep, fetchMovingRetried, stalledError, transientFetch } from "./stall-fetch.js";
 
@@ -206,10 +207,12 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
 // (the page's fetch for the runner goes through it, with its options as before, and its fetches end with the runner)
 {
   const src = readFileSync(new URL("./notebook/runner-worker.js", import.meta.url), "utf8");
-  // (the one other fetch: library files read ahead, never a package file, as `allowed` has none)
-  const EARLY = 'if (!urls.every((u) => this.allowed.has(u))) return false;\n    for (const u of urls) if (!this.ahead.has(u)) this.ahead.set(u, fetchMovingRetried(u, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal })';
-  ok(src.split(EARLY).length === 2, "web/notebook/runner-worker.js early fetches allowed files only, with the same options");
-  ok(/import \{ fetchMoving, fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /const get = !reload && retriedFetch\(raw, swControlled\(\)\) \? fetchMovingRetried : fetchMoving;\n[^]*?u = await get\(raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this\.fetches\.signal, \.\.\.\(reload \? \{ cache: "reload" \} : \{\}\) \}\)/.test(src) && !/\bfetchMoving(Retried)?\(/.test(src.replace(EARLY, "")), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried (once for the service worker's package files), credentials omitted, no redirect, with the runner's signal; a file asked for again, one fetch past the browser's cache");
+  // (the one other fetch: library files fetched ahead, never a package file, as `allowed` has none; every fetch is made in
+  // `counted`, which ends it with the runner's, below)
+  const AHEAD = 'const p = this.counted(fetchMovingRetried, u, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" }).catch(';
+  const COUNTED = "get === fetchMoving ? fetchMoving(raw, own, undefined, got) : get(raw, own, { moved: got })";
+  ok(src.split(AHEAD).length === 2 && src.split("this.fetchAhead(u").length === 3 && /if \(!urls\.every\(\(u\) => this\.allowed\.has\(u\)\)\) return false;\n    for \(const u of urls\) if \(!this\.ahead\.has\(u\)\) this\.ahead\.set\(u, this\.fetchAhead\(u\)\);/.test(src) && /const todo = .*\.filter\(\(u\) => typeof u === "string" && this\.allowed\.has\(u\)/.test(src), "web/notebook/runner-worker.js early and plan fetch allowed files only, with the same options");
+  ok(/import \{ fetchMoving, fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /const get = !reload && retriedFetch\(raw, swControlled\(\)\) \? fetchMovingRetried : fetchMoving;\n[^]*?u = await this\.counted\(get, raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", \.\.\.\(reload \? \{ cache: "reload" \} : \{\}\) \}, /.test(src) && !/\bfetchMoving(Retried)?\(/.test(src.replace(COUNTED, "")), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried (once for the service worker's package files), credentials omitted, no redirect; a file asked for again, one fetch past the browser's cache");
   ok(/const giveUp = \(\) => \{ try \{ navigator\.serviceWorker\.controller\?\.postMessage\(\{ pkgGiveUp: raw \}\); \} catch \{\} \};\n\s*if \(get === fetchMoving\) this\.fetches\.signal\.addEventListener\("abort", giveUp, \{ once: true \}\);/.test(src) && /\} finally \{\n\s*this\.fetches\.signal\.removeEventListener\("abort", giveUp\);/.test(src), "…and when the runner's fetches end, it tells the service worker of a package file it fetches once ({pkgGiveUp}), while that fetch is in flight");
   ok(/\} catch \(e\) \{\n\s*if \(get === fetchMoving\) giveUp\(\);\n\s*throw e;/.test(src), "…and when its once-only fetch failed (its stall bound, say), it tells the service worker too");
   ok(/terminate\(\) \{\n    this\.closed = true;\n    this\.fetches\.abort\(/.test(src), "…and terminate() aborts the runner's fetches");
@@ -223,7 +226,7 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
   const had = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { serviceWorker: { controller: { postMessage: (m) => posted.push(m) } } } });
   const pkg = "https://h.example/pkgset/" + "f".repeat(64) + ".json", lib = "https://h.example/lib/a.json";
-  const runner = () => Object.assign(Object.create(RunnerWorker.prototype), { base: "https://h.example/", indexes: new Map(), allowed: new Set([pkg, lib]), zones: new Set(), mounted: new Set(), ahead: new Map(), fetches: new AbortController(), closed: false, port: { postMessage: () => {} } });
+  const runner = () => Object.assign(Object.create(RunnerWorker.prototype), { base: "https://h.example/", indexes: new Map(), allowed: new Set([pkg, lib]), zones: new Set(), mounted: new Set(), ahead: new Map(), fetches: new AbortController(), down: new Downloads(() => {}), sizes: new Map(), given: new Set(), closed: false, port: { postMessage: () => {} } });
   globalThis.fetch = async () => { throw stalledError(20000); };
   const w = runner();
   await w.fetchFor(1, pkg);
@@ -233,6 +236,39 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
   globalThis.fetch = async () => new Response(BYTES);
   await w.fetchFor(3, pkg);
   const got = posted.splice(0);
+  // (a fetch under way ends with the runner's; one begun anew by the person is a second request, whose bytes are the answer)
+  {
+    const signals = [], answer = [];
+    globalThis.fetch = (_u, init) => new Promise((res, rej) => { signals.push(init.signal); answer.push(res); init.signal.addEventListener("abort", () => rej(init.signal.reason)); });
+    const x = runner(), sent = [];
+    x.port = { postMessage: (m) => sent.push(m) };
+    const p = x.fetchFor(4, lib);
+    await new Promise((r) => setTimeout(r, 5));
+    x.retryDownload();
+    await new Promise((r) => setTimeout(r, 5));
+    answer[1]?.(new Response(BYTES));
+    await p;
+    ok(signals.length === 2 && signals[0].aborted && !signals[1].aborted && sent.length === 1 && same(new Uint8Array(sent[0].bytes)), "a download tried again: the first request ended, the second one's bytes the answer");
+    const q = x.fetchFor(5, lib);
+    await new Promise((r) => setTimeout(r, 5));
+    x.fetches.abort(new Error("the runner was closed"));
+    await q;
+    // (a planned file: failed before it is waited for, it is asked for again; failed while it is waited for, that is the answer)
+    const y = runner(), told = [];
+    y.port = { postMessage: (m) => told.push(m) };
+    let calls = 0;
+    globalThis.fetch = async () => (calls++ ? new Response(BYTES) : new Response("", { status: 404 }));
+    y.plan("Sage", [lib]);
+    await new Promise((r) => setTimeout(r, 5));
+    const clock = performance.now; performance.now = () => 1;
+    await y.fetchFor(6, lib);
+    performance.now = clock;
+    ok(calls === 2 && same(new Uint8Array(told[0].bytes ?? [])), "a planned file that had failed before it was asked for: fetched again");
+    calls = 0; y.plan("Sage", [pkg]);
+    await y.fetchFor(7, pkg);
+    ok(calls === 1 && told[1].bytes === null && told[1].why === "HTTP 404", "one that fails while it is waited for: that failure is the answer");
+    ok(signals.length === 3 && signals[2].aborted && sent.at(-1).bytes === null, "a fetch under way ends with the runner's, and isn't begun again");
+  }
   if (had) Object.defineProperty(globalThis, "navigator", had); else delete globalThis.navigator;
   ok(failed.length === 1 && failed[0].pkgGiveUp === pkg && w.fetches.signal.aborted === false && libFailed.length === 0 && got.length === 0,
     `fetchFor: a failed fetch of a package file the service worker answers tells it ({pkgGiveUp}); nothing for one that was served or one tried here (${JSON.stringify([failed, libFailed, got])})`);

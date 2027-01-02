@@ -441,20 +441,20 @@ const MODE_NAMES: Record<string, string> = { sage: "Sage", matlab: "MATLAB", mag
 const MODE_GROUPS: Record<string, string> = { r: "rill" };
 const pending = new Map<string, Promise<void>>();
 /** Fetch the groups mode `mode` starts with, if not here yet; `loading` is
- * told when that has to fetch something (with the mode's name), and when it
- * is done (null).  What failed is fetched again, synchronously, when a module
+ * told when that has to fetch something (with the mode's name, and the files'
+ * URLs), and when it is done (null).  What failed is fetched again, synchronously, when a module
  * needs it (and that says why it can't be), except sources whose fetch stalled
  * twice (web/stall-fetch.js: no data for its bound, then again on one retry):
  * that rejects, naming the chunk, as a synchronous fetch of it could hang the
  * run, and the next call starts afresh.  Compiled code that stalled twice is
  * done without: its modules compile from their sources. */
-export function prefetchMode(mode: string, fetchBytes: (url: string) => Promise<ArrayBuffer | Uint8Array>, loading: (what: string | null) => void): Promise<void> {
+export function prefetchMode(mode: string, fetchBytes: (url: string) => Promise<ArrayBuffer | Uint8Array>, loading: (what: string | null, files?: string[]) => void): Promise<void> {
   const todo = (M.modes[MODE_GROUPS[mode] ?? mode] ?? []).flatMap((group) => (["src", "pre"] as Kind[]).filter((k) => M.chunks[group]?.[k] && !installed.has(group + "." + k)).map((k) => [group, k] as [string, Kind]));
   if (!todo.length) return Promise.resolve();
   const p =
     pending.get(mode) ??
     (async () => {
-      loading(MODE_NAMES[mode] ?? mode);
+      loading(MODE_NAMES[mode] ?? mode, todo.flatMap(([group, kind]) => chunkUrl(M.chunks[group][kind]!.file) ?? []));
       const stalled: string[] = [];
       try {
         await Promise.all(

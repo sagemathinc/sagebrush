@@ -568,7 +568,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   globalThis.Worker = class { constructor() { made.workers++; throw new Error("a plain worker was made"); } };
   const frameMode = { fetchOk: false, answers: false };
   // (answered after the frame has loaded, as on a network: the runner is waiting for it by then)
-  globalThis.fetch = async (u) => (await new Promise((r) => setTimeout(r, 10)), frameMode.fetchOk ? { ok: true, status: 200, text: async () => "// the worker" } : { ok: false, status: 404, text: async () => "" });
+  globalThis.fetch = async (u) => (await new Promise((r) => setTimeout(r, 10)), frameMode.fetchOk ? new Response("// the worker") : new Response("", { status: 404 }));
   globalThis.document = {
     body: { appendChild(f) { setTimeout(() => f.fire("load"), 1); } },
     createElement() {

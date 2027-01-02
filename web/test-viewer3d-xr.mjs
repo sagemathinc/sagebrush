@@ -72,11 +72,11 @@ async function browser(withXR) {
   return { ev, until, send, errors, requested, close };
 }
 
-// A Sage plot3d in a new cell; resolves once its view (a canvas) is up.
-async function plot(b) {
+// A Sage plot3d (or what else `code` plots) in a new cell; resolves once its view (a canvas) is up.
+async function plot(b, code = "y = var('y')\nplot3d(sin(x*y), (x, -3, 3), (y, -3, 3))") {
   await b.until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000);
   await b.ev("(() => { window.confirm = () => true; const m = document.querySelector('#mode'); m.value = 'sage'; m.dispatchEvent(new Event('change')); return true; })()");
-  await b.ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify("y = var('y')\nplot3d(sin(x*y), (x, -3, 3), (y, -3, 3))")}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); return true; })()`);
+  await b.ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); return true; })()`);
   return b.until("!!document.querySelector('figure.plot3d canvas')", 90000);
 }
 const vrButton = "[...document.querySelectorAll('figure.plot3d .sb3d-buttons button')].find((b) => /VR/.test(b.textContent))";
@@ -160,6 +160,21 @@ const xr = "window.__canvas.sagebrush.xr";
       return new Promise((r) => setTimeout(() => { const has = [...d.querySelectorAll('.sb3d-buttons button')].some((x) => /VR/.test(x.textContent)); const mounted = !!d.querySelector('canvas'); d.remove(); r({ mounted, has }); }, 1500)); })()`);
     ok(v2.mounted && !v2.has, "a version 2 scene shows its 3D view but offers no Enter VR", v2);
     ok(b.errors.length === 0, "no page errors", b.errors.slice(0, 3));
+  } finally {
+    b.close();
+  }
+}
+
+// ---- points alone, no frame: they are what the headset sees (drawn as triangles: the browser's own points draw nothing here)
+{
+  const b = await browser(true);
+  try {
+    await b.ev("(() => { const p = WebGL2RenderingContext.prototype, f = p.drawArrays; p.drawArrays = function (mode, ...a) { if (mode !== 0) f.call(this, mode, ...a); }; return true; })()");
+    ok(await plot(b, "sum(point3d((i, j, 0), size=200, color='red') for i in range(4) for j in range(4)).show(frame=False)") && await b.until(`!!${vrButton}`, 10000), "a plot of points offers Enter VR");
+    await b.ev(`(window.__canvas = document.querySelector('figure.plot3d canvas'), ${vrButton}.click(), true)`);
+    ok(await b.until(`(${xr})?.state.frames > 5`, 15000), "and is drawn in the headset");
+    const px = await b.ev(`(${xr}).probe()`);
+    ok(px && px.covered > 0.002 && px.covered < 0.5, "its points are seen there", px);
   } finally {
     b.close();
   }

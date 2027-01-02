@@ -7,6 +7,7 @@
 //   const kernel = new WorkerKernel({ createWorker: () => new Worker("sagebrush-worker.js", { type: "module" }) });
 //   kernel.on("status", (text) => ...);
 //   kernel.on("loading", (what) => ...);  // a mode's library is being fetched ("Sage"), or done (null)
+//   kernel.on("download", (d) => ...);   // files its interpreter waits for are on their way (web/notebook/download.js), or here (null)
 //   kernel.start();
 
 const STOPPED = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
@@ -247,7 +248,7 @@ export class WorkerKernel {
     // clear(), done(ms), stopped(message), skipped()} for running code, or
     // {reply(message)} for a question
     this.pending = new Map();
-    this.listeners = { status: [], restart: [], ready: [], run: [], execute: [], loading: [] };
+    this.listeners = { status: [], restart: [], ready: [], run: [], execute: [], loading: [], download: [] };
     // TimeTravel's journal: id -> what a run is ({kind, code, ...}), its
     // output hash and timing; reported by the "run" event when it is done
     this.runs = new Map();
@@ -298,6 +299,34 @@ export class WorkerKernel {
     h.then(() => { if (this.held === h) this.held = null; });
   }
 
+  /** The status line's step: what is downloaded, else the language loading, else ready, else starting. */
+  sayStep() {
+    const d = this.download;
+    const text = d ? d.step : this.libName ? `${this.stepped ? "Starting" : "loading"} ${this.libName}…` : this.ready ? this.readyText : this.stepped ? "Starting…" : "loading…";
+    // (said again only when it changes: it is read aloud)
+    if (text !== this.saidStep || !d) this.emit("status", text);
+    this.saidStep = text;
+  }
+  /** What its interpreter waits for, on its way (`d`), or here (null): web/notebook/runner-worker.js. */
+  downloaded(d) {
+    if (!d) this.endDownload();
+    else {
+      this.stepped = true; // (until a run starts: what comes between is said to be starting)
+      this.download = d;
+    }
+    this.sayStep();
+    this.emit("download", d);
+  }
+  endDownload() {
+    if (this.download) this.saidStep = null;
+    this.download = null;
+  }
+  /** How many of the milliseconds since `t0` its interpreter waited for its files: not its code's time. (The one before
+   * it too: a run that a restart ended is told so once the next interpreter is there.) */
+  downloadMs(t0) { return (this.fetchers ?? []).reduce((n, w) => n + w.downloadMs(t0), 0); }
+  /** The download that stopped, tried again. */
+  retryDownload() { this.worker?.retryDownload?.(); }
+
   on(event, f) { (this.listeners[event] ??= []).push(f); return () => { this.listeners[event] = this.listeners[event].filter((g) => g !== f); }; }
   emit(event, ...args) { for (const f of this.listeners[event] ?? []) f(...args); }
 
@@ -306,6 +335,9 @@ export class WorkerKernel {
     this.context = null;
     clearTimeout(this.libTimer);
     this.libShown = false;
+    this.libName = null;
+    this.stepped = false;
+    this.endDownload();
     this.emit("status", "loading…");
     this.generation++;
     this.aheadOn = this.aheadGot = false;
@@ -313,6 +345,10 @@ export class WorkerKernel {
     this.modeClaims.clear();
     const t0 = performance.now();
     const w = (this.worker = this.createWorker());
+    if ("ondownload" in w) {
+      w.ondownload = (d) => { if (w === this.worker) this.downloaded(d); };
+      this.fetchers = [...(this.fetchers ?? []).slice(-1), w];
+    }
     // (the worker's first message: its limits, web/worker.ts's init gate)
     try {
       w.postMessage({ init: { limits: this.limits } });
@@ -388,7 +424,7 @@ export class WorkerKernel {
         this.context = m.context ?? null;
         this.ready = true;
         this.readyText = `ready (sagebrush ${this.version}, ${Math.round(performance.now() - t0)} ms)`;
-        this.emit("status", this.readyText);
+        this.sayStep();
         this.emit("ready");
         return;
       }
@@ -411,8 +447,8 @@ export class WorkerKernel {
       if (m.pkgsetError !== undefined) return this.emit("status", `optional packages are off: ${String(m.pkgsetError).slice(0, 300)}`);
       if (m.libLoading !== undefined) {
         clearTimeout(this.libTimer);
-        if (m.libLoading) this.libTimer = setTimeout(() => { this.libShown = true; this.emit("status", `loading ${m.libLoading}…`); this.emit("loading", m.libLoading); }, 300);
-        else if (this.libShown) { this.libShown = false; this.emit("status", this.readyText); this.emit("loading", null); }
+        if (m.libLoading) this.libTimer = setTimeout(() => { this.libShown = true; this.libName = m.libLoading; this.sayStep(); this.emit("loading", m.libLoading); }, 300);
+        else if (this.libShown) { this.libShown = false; this.libName = null; this.sayStep(); this.emit("loading", null); }
         return;
       }
       const p = this.pending.get(m.id);
@@ -442,7 +478,7 @@ export class WorkerKernel {
         //  order of their keys (their timing, which coalescing changes, is not))
         if (m.update?.controls && typeof m.update.controls === "object") for (const [name, c] of Object.entries(m.update.controls)) (r.updates ??= new Map()).set(`${m.update.id}\u0000${name}`, canon(unkeptControl(c)));
       }
-      if (m.start) { this.startedId = m.id; p.start?.(); }
+      if (m.start) { this.stepped = false; this.startedId = m.id; p.start?.(); }
       // (a widget changed from Python: its drawn controls redrawn, wherever they are: the page's interactUpdate)
       if (m.update) this.interactUpdate?.(m.update);
       // output of an @interact's function goes to that interact's area

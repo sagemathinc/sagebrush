@@ -112,6 +112,8 @@ const algosDir = join(dist, "lib", "algos"), algosFile = readdirSync(algosDir).f
   const want = { files: [`sagebrush-engine.wasm?h=${engine.slice(0, 16)}`, `sagebrush-raster.wasm?h=${raster.slice(0, 16)}`, `sagebrush-nd.wasm?h=${nd.slice(0, 16)}`, `sagebrush-mp.wasm?h=${mp.slice(0, 16)}`, `sagebrush-skltree.wasm?h=${skltree.slice(0, 16)}`, ...chunks], tzIndex: { file: `lib/tzdata/${indexFile}`, sha256: sha(join(tzDir, indexFile)) }, algosIndex: { file: `lib/algos/${algosFile}`, sha256: sha(join(algosDir, algosFile)) } };
   const same = (a, b) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
   ok(same(list.files, want.files) && list.tzIndex?.file === want.tzIndex.file && list.tzIndex?.sha256 === want.tzIndex.sha256 && JSON.stringify(list.algosIndex) === JSON.stringify(want.algosIndex), `G9: dist/runner-fetch.json is exactly the built worker's files (${list.files.length} URLs and the two indexes)`);
+  const size = (f) => readFileSync(join(dist, f.split("?")[0])).length;
+  ok(list.sizes.length === list.files.length && list.files.every((f, i) => list.sizes[i] === size(f)), "G9: …and each file's bytes, as they are in dist");
   // (the bundles that contain runner-worker.js: those with its NOT_RUN text; each must carry every URL of the list,
   // and no chunk name outside it)
   const marker = "the sandboxed runner didn't start";

@@ -234,7 +234,7 @@ return exports.deflate;
   const jit = await jitChunk();
   library.manifest.jit = jit.ref;
   library.chunks.set(jit.ref.file, jit.bytes);
-  const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, library.chunks.keys(), tz.ref, packs.ref);
+  const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, library.chunks.keys(), tz.ref, packs.ref, (f) => library.chunks.get(f)?.length ?? statSync(join(here, "..", "wasm", f)).size);
   writeFileSync(join(DIST, "runner-fetch.json"), JSON.stringify(list) + "\n");
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
   // hosted form one directory per environment's own site, web/dist-output-shell/<env>, never this site's dist; the

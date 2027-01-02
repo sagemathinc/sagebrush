@@ -124,7 +124,7 @@ export async function enter({ gl, drawWith, half, onEnd }) {
       const n = Math.hypot(eye[0], eye[1], eye[2]) || 1;
       // (the plot's own draws, as the page's view draws them; a headset's pixels are not the page's: points sized in
       //  pixels scale with the view's height, and the frame is light, over the headset's dark backdrop)
-      drawWith({ M: Array.from(mul(V, model)), P: Array.from(P), eye, height: vp.height, dir: eye.map((v) => v / n), dpr: vp.height / 1000, ink: [0.82, 0.85, 0.9] });
+      drawWith({ M: Array.from(mul(V, model)), P: Array.from(P), eye, width: vp.width, height: vp.height, dir: eye.map((v) => v / n), dpr: vp.height / 1000, ink: [0.82, 0.85, 0.9] });
       if (stick) {
         gl.useProgram(stick.p);
         gl.bindBuffer(gl.ARRAY_BUFFER, stick.b);

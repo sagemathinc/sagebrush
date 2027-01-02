@@ -6,12 +6,13 @@
 // checked (parseTzIndex), and the packs' files the same way (web/algos-chunk.mts, parseAlgosIndex). The same list is written to dist/runner-fetch.json.
 
 type Index = { file: string; sha256: string };
-export type RunnerFetch = { files: string[]; tzIndex: Index | null; algosIndex: Index | null };
+/** `sizes`: each file's bytes, in the order of `files` (what is still to come of a download: web/notebook/download.js) */
+export type RunnerFetch = { files: string[]; sizes: number[]; tzIndex: Index | null; algosIndex: Index | null };
 
-export function runnerFetchList(engineSha256: string, rasterSha256: string, ndSha256: string, mpSha256: string, skltreeSha256: string, chunkFiles: Iterable<string>, tz: Index | null, algos: Index | null): RunnerFetch {
+export function runnerFetchList(engineSha256: string, rasterSha256: string, ndSha256: string, mpSha256: string, skltreeSha256: string, chunkFiles: Iterable<string>, tz: Index | null, algos: Index | null, sizeOf: (file: string) => number): RunnerFetch {
   const files = [`sagebrush-engine.wasm?h=${engineSha256.slice(0, 16)}`, `sagebrush-raster.wasm?h=${rasterSha256.slice(0, 16)}`, `sagebrush-nd.wasm?h=${ndSha256.slice(0, 16)}`, `sagebrush-mp.wasm?h=${mpSha256.slice(0, 16)}`, `sagebrush-skltree.wasm?h=${skltreeSha256.slice(0, 16)}`, ...[...chunkFiles].filter((f) => !f.startsWith("lib/tzdata/")).sort()];
   const index = (x: Index | null) => (x ? { file: x.file, sha256: x.sha256 } : null);
-  return { files, tzIndex: index(tz), algosIndex: index(algos) };
+  return { files, sizes: files.map((f) => sizeOf(f.split("?")[0])), tzIndex: index(tz), algosIndex: index(algos) };
 }
 
 /** The build fails for a bundle that contains runner-worker.js but not the list: its broker would allow nothing,
