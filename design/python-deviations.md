@@ -757,6 +757,15 @@ The reference is SciPy 1.18.1, whose digits here depend on the machine.
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/packs/nonlinear_sqp_filter.py`.
 
+## NumPy: which value stays for a repeated index
+
+| Program | NumPy 2.5.1 | Sagebrush | Why |
+| --- | --- | --- | --- |
+| `a = np.zeros(4)`, `a[np.asfortranarray([[0, 1], [1, 2]])] = np.asfortranarray([[1., 2.], [3., 4.]])` | `[1., 2., 4., 0.]` | `[1., 3., 4., 0.]`, as for the same arrays in C order | NumPy's documentation says that the last value stays; where the index and the value both lie in Fortran order (or two index arrays and the value are all reversed) NumPy takes the last in its own memory order |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
 ## Matplotlib: categories of an axis shared after something was drawn
 
 Matplotlib gives an Axes that joins an axis with `sharex` after strings were drawn on it (or draws its first strings after
