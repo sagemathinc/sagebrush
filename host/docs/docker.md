@@ -9,7 +9,8 @@ container, and reach of the computer what the person chose. No image is publishe
 >
 > Agents in the container can also act as this computer in Sagebrush, and read what Sagebrush keeps there, its chats included.
 
-The first part is for a container with none of the four words below: with one of them it isn't said. Its last sentence is the one most people would miss: a git hook, a Makefile or a build script that an agent wrote runs with all of the
+The first sentence is for a container with none of the four words below: with one of them it isn't said. The rest holds for every one. The last
+sentence of the first part is the one most people would miss: a git hook, a Makefile or a build script that an agent wrote runs with all of the
 person's rights once they use it outside, and `git status` can be enough.
 
 ## The line
@@ -26,8 +27,9 @@ A `--mount` for each folder: after `src=` where it is on this computer, after `d
 folders can't have the same one. `,readonly` after it is for one that agents may only read. The host's
 options go after the image. `SB_ADDRESSES` names this computer's own addresses, so that they're closed too: a container can't learn them by
 itself. With no `--mount` at all agents reach no folder of this computer, and work in the volume. For a Sagebrush site of your own add
-`--site https://SITE` after the image: the pairing link opens there. `--direct off`: a browser on this same computer or network goes through
-the relay too, and without the relay it can't reach the container. Direct connections weren't tried with a container yet.
+`--site https://SITE` after the image: the pairing link opens there. `--direct off`: every browser reaches the container through the relay,
+also one on this same computer or network, and none without it. What they say is encrypted between the browser and Sagebrush, and the relay
+can't read it. Direct connections weren't tried with a container yet.
 The second half waits for Sagebrush and prints the pairing link; if the container doesn't start, it says why.
 
 ## What's open is the person's choice
@@ -42,6 +44,9 @@ The second half waits for Sagebrush and prints the pairing link; if the containe
 
 Each is supported. Without its word, what it's for is refused at the start, in one sentence that names the word, so nothing opens by a
 slip. With any of the first three, agents are still an ordinary user inside; a mounted socket or a single device is theirs to use by its group.
+
+A whole home folder on a disk of its own, with no `.ssh` and no shell history in it, isn't recognised as one: what you name after `src=` is
+what agents get.
 
 **If this computer has a public address of its own, as rented servers often do, and the line doesn't name it, agents can reach its services by
 that address, also those that only your provider's firewall hides from the internet.** `hostname -I` names it on most Linuxes. Where it
@@ -102,14 +107,17 @@ paste: from inside, where a folder lies on the computer isn't known for sure.
 **To update:** Sagebrush updates itself inside. For a newer image, which brings Debian's part, do the same with the new image on the line:
 
 ```
-docker stop sagebrush && docker rename sagebrush sagebrush-before
+docker rename sagebrush sagebrush-before && docker stop sagebrush-before
 ```
 
 then the line, and `docker rm sagebrush-before` when the new one runs. **To go back** as long as the one before is there:
 
 ```
-docker rm -f sagebrush && docker rename sagebrush-before sagebrush && docker start sagebrush
+docker container inspect sagebrush-before >/dev/null && { docker stop sagebrush; docker rm sagebrush; docker rename sagebrush-before sagebrush && docker start sagebrush; }
 ```
+
+It looks first whether the one before is there, and does nothing if it isn't. If the new line failed before there was a container, Docker
+says "No such container" twice, and the rest still works.
 
 What lies in the volumes stays as it is then, Sagebrush's own newer version too. The two never run at once, as they share the volumes.
 

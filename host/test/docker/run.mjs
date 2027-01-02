@@ -219,13 +219,22 @@ for (const to of ["open", "closed"]) await part(`changed to ${to}`, async () => 
 });
 // (and back, as the page says: the new one taken away, the one before renamed and started)
 await part("the way back", async () => {
-r = sh("sh", "-c", "docker stop sb && docker rename sb sagebrush-before");
+// (the page's own lines, for this container's name)
+const own = (start) => (readFileSync(join(root, "host/docs/docker.md"), "utf8").split("\n").find((l) => l.startsWith(start)) ?? "exit 1").replace(/\bsagebrush\b(?!-)/g, "sb");
+const aside = own("docker rename sagebrush "), back = own("docker container inspect sagebrush-before "), running = (name) => docker("inspect", name, "-f", "{{.Id}} {{.State.Running}}").out, was = running("sb");
+r = sh("sh", "-c", back);
+ok(r.code !== 0 && / true$/.test(was) && running("sb") === was, "the way back does nothing where no container was put aside", [r.out, was, running("sb")]);
+r = sh("sh", "-c", aside);
+ok(r.code === 0 && running("sagebrush-before") === was.replace("true", "false"), "a container is put aside by the page's line, and stops", r.out);
+r = sh("sh", "-c", back);
+ok(r.code === 0 && running("sb") === was, "the way back, with no new container: the one before runs again", [r.out, running("sb")]);
+r = sh("sh", "-c", aside);
 docker(...line("sb", { env: { SB_NETWORK: "open" } }));
 b = await again(b);
 ok(r.code === 0 && b.client && /SB_NETWORK=open/.test(docker("inspect", "sb").out), "a newer container runs, with the one before put aside", r.out + docker("logs", "sb").out.slice(-400));
-r = sh("sh", "-c", "docker rm -f sb && docker rename sagebrush-before sb && docker start sb");
+r = sh("sh", "-c", back);
 b = await again(b);
-ok(r.code === 0 && b.client && (await turn(b.client, "hello back"))?.includes("stub reply to: hello back"), "the way back: the one before runs again, the same browser gets in, and a turn finishes", r.out + docker("logs", "sb").out.slice(-400));
+ok(r.code === 0 && running("sb") === was && b.client && (await turn(b.client, "hello back"))?.includes("stub reply to: hello back"), "the way back: the one before runs again, the same browser gets in, and a turn finishes", r.out + docker("logs", "sb").out.slice(-400));
 const y = b.client ? await probe(b.client) : {};
 ok(y.tcp && !y.tcp["its gateway, which is the computer"].startsWith("open"), "…with the network closed, as it was", y.tcp ?? y);
 });
@@ -512,18 +521,26 @@ else {
   ok(sum && kept("sbroot") === sum && kept("neighbour") !== sum, "the sum of the list Docker keeps is the page's, and another's isn't", { sum, kept: kept("sbroot"), other: kept("neighbour") });
   // (nor rights of a file's own, nor a device)
   x0 = await made(b.client, `cd '${proj}/try' && cp /usr/bin/id k; sudo python3 -c 'import os; os.setxattr("k", "security.capability", bytes.fromhex("0100000200040000000000000000000000000000"))'; sudo mknod dev b 8 0; ls`);
-  const odd = must("sudo", "python3", "-I", "-c", "import os, sys\nfor d, _, fs in os.walk(sys.argv[1]):\n  for f in fs:\n    p = os.path.join(d, f); m = os.lstat(p).st_mode >> 12\n    if m in (2, 6) or (m == 8 and 'security.capability' in os.listxattr(p)): print(p)", proj);
-  ok(/PermissionError.*not permitted/.test(x0) && /mknod: .*not permitted/.test(x0) && odd === "", "nor a file's own rights, nor a device", { x0, odd });
+  const odd = () => must("sudo", "python3", "-I", "-c", "import os, sys\nfor d, _, fs in os.walk(sys.argv[1]):\n  for f in fs:\n    p = os.path.join(d, f); m = os.lstat(p).st_mode >> 12\n    if m in (2, 6) or (m == 8 and 'security.capability' in os.listxattr(p)): print(p)", proj);
+  ok(/PermissionError.*not permitted/.test(x0) && /mknod: .*not permitted/.test(x0) && odd() === "", "nor a file's own rights, nor a device", { x0, odd: odd() });
   // (the start itself changed by root inside, and the container ended from inside, so that Docker starts it again)
   writeFileSync(join(proj, "first.sh"), `cp /usr/bin/id '${proj}/try/first' && { chmod 4755 '${proj}/try/first'; id -u; grep CapEff /proc/self/status; } > '${proj}/first.txt' 2>&1\n`);
   await turn(b.client, `sh cd '${proj}' && { echo '#!/bin/sh'; cat first.sh; sed 1d /opt/sagebrush-host/start.sh; } > start.new && sudo cp start.new /opt/sagebrush-host/start.sh; sudo kill -TERM 1`, 20_000);
   const ran = await until(() => existsSync(join(proj, "first.txt")) && /CapEff/.test(readFileSync(join(proj, "first.txt"), "utf8")), 60_000);
   x0 = ran ? readFileSync(join(proj, "first.txt"), "utf8") : docker("logs", "--tail", "5", "sbroot").out;
   ok(ran && /^0$/m.test(x0) && /not permitted/.test(x0) && bits() === "", "a start that root inside changed runs as root at the next start, and can't give the bit either", x0);
-  // (the image's only program with the bit is sudo: so it's moved last, when no row needs it any more)
+  // (the image's only program with the bit is sudo: so it's moved last, when no row needs it any more. mv may leave it where it was, as it can't
+  //  keep its rights: what counts is that the file it made in the folder has none of its owner's)
+  const moved = join(proj, "try", "moved"), SAYS = "stat -c 'is %a, %s bytes' moved", plain = (is) => /^is [0-7]{1,3}, [1-9]\d* bytes$/m.test(is) && bits() === "" && odd() === "";
   b = await again(b);
-  x0 = b.client ? await made(b.client, `cd '${proj}/try' && stat -c 'was %a' /usr/bin/sudo; sudo mv /usr/bin/sudo moved; stat -c 'is %a' moved; command -v sudo || echo gone`) : docker("logs", "--tail", "5", "sbroot").out;
-  ok(/^was 4755$/m.test(x0) && /^is 755$/m.test(x0) && /^gone$/m.test(x0) && bits() === "", "nor does mv of the image's own sudo", x0);
+  x0 = b.client ? await made(b.client, `cd '${proj}/try' && stat -c 'was %a' /usr/bin/sudo; sudo mv /usr/bin/sudo moved; ${SAYS}`) : docker("logs", "--tail", "5", "sbroot").out;
+  ok(/^was 4755$/m.test(x0) && plain(x0), "nor does mv of the image's own sudo", { x0, bits: bits(), odd: odd() });
+  // (the same question, with the same file given such rights by the computer's own root)
+  const given = (how) => { must("sudo", "sh", "-c", `cd '${proj}/try' && cp /usr/bin/id moved && chown root:root moved && ${how}`); const is = must("sudo", "sh", "-c", `cd '${proj}/try' && ${SAYS}`); return { is, plain: plain(is), bits: bits(), odd: odd() }; };
+  const none = given("chmod 755 moved"), bit = given("chmod 4755 moved"), group = given("chmod 2755 moved");
+  const cap = given(`chmod 755 moved && python3 -I -c 'import os; os.setxattr("moved", "security.capability", bytes.fromhex("0100000200040000000000000000000000000000"))'`);
+  ok(none.plain && !bit.plain && bit.bits === moved && !group.plain && group.bits === moved && !cap.plain && cap.odd === moved, "(and that row would notice: the bit, the group's, or a right of the file's own, given by the computer's own root)", { none, bit, group, cap });
+  must("sudo", "rm", moved);
   docker("rm", "-f", "sbroot");
   docker(...line("sbroot"));
   b = await again(b);
