@@ -72,6 +72,6 @@ T('(x^2*x^y).subs({x:z,z^(y+2):5})', lambda: (x^2*x^y).subs({x:z,z^(y+2):5}))
 T('(((2*I*x+2*I)/(4*x+4)).numerator_denominator(), (1/(x+I)+1/(x-I)).numerator_denominator(), ((x*I+1)/(x-I)).numerator_denominator())', lambda: (((2*I*x+2*I)/(4*x+4)).numerator_denominator(), (1/(x+I)+1/(x-I)).numerator_denominator(), ((x*I+1)/(x-I)).numerator_denominator()))
 T('((1/((x-1)*(x-2))+1/((x-2)*(x-3))).numerator_denominator(), (1/(x*y-x)+1/(y-1)).numerator_denominator(), ((x^2-1)^10/(x-1)^8).numerator_denominator())', lambda: ((1/((x-1)*(x-2))+1/((x-2)*(x-3))).numerator_denominator(), (1/(x*y-x)+1/(y-1)).numerator_denominator(), ((x^2-1)^10/(x-1)^8).numerator_denominator()))
 
-# every digit is right (Sage's last ones aren't)
+# 17 digits cancel: the value is worked out with more, and every digit shown is right (Sage's last ones aren't)
 T('real(x+10^17*gamma(1+I)).subs(x=-49801566811835604).n(150)', lambda: real(x+10^17*gamma(1+I)).subs(x=-49801566811835604).n(150))
 T('gamma(-5+I/10^20).n(100)', lambda: gamma(-5+I/10^20).n(100))

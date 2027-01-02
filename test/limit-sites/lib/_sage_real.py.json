@@ -293,5 +293,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "complex gamma, zeta and erf past 53 bits are mpmath's; without that package they are refused, as before"
+ },
+ "lib/_sage_real.py :: N :: except NotImplementedError as e: #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the refusal of the enclosure is kept, and raised again if the evaluation with error bounds has no value either"
  }
 }

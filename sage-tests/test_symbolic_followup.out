@@ -1,0 +1,130 @@
+(2*x+1).coefficient(2*x) -> 0
+(2*x+1).coefficient(x), (2*x*y+1).coefficient(2*y), (2*x+1).coefficient(-x), (3*x^2+x).coefficient(3*x^2) -> (2, 0, 0, 0)
+(2*x+1).coefficient(2*x,1), (2*x+1).coefficient(x*y), (x*y+1).coefficient(x*y), (2*x*y).coefficient(x*y) -> (0, 0, 1, 2)
+(sin(x)*2+1).coefficient(2*sin(x)), (x/2+1).coefficient(x/2), (I*x+1).coefficient(I*x) -> (0, 0, 0)
+(x+1).coefficient(1), (2*x+2).coefficient(2), (x+2).coefficient(0) -> (0, 0, 0)
+(2*x).coefficient(2*x), (x/2).coefficient(x/2), (2*x*y).coefficient(2*x*y), (2*x*y).coefficient(2*x) -> (0, 0, 0, 0)
+SR(2).coefficient(2), SR(1).coefficient(1), (x+1).coefficient(1,1), (2*x).coefficient(2), (3*x+3*y).coefficient(3) -> (0, 0, 0, 0, 0)
+(I*x).coefficient(I), (I*x).coefficient(I*x), (pi*x+1).coefficient(pi), (sqrt(2)*x+1).coefficient(sqrt(2)), (sqrt(2)*x).coefficient(sqrt(2)*x) -> (0, 0, x, x, 1)
+(3*x^2*y+y).coefficient(3*x^2), (3*x^2).coefficient(3*x^2), (x*y+x).coefficient(1*x) -> (0, 0, y + 1)
+(x+1).subs({x:1,1:2}) -> 2
+(x+1).subs({1:2}), (x+2).subs({2:3}), (2*x).subs({2:3}), (x^2).subs({2:3}), (x+1).subs({x:1}) -> (x + 1, x + 2, 2*x, x^3, 2)
+(x+1).subs({1:2,x:1}), (x+1).subs({x:1,1:2}) -> (2, 2)
+(x+1/2).subs({1/2:5}), (x+1/2).subs({x:1/2}), (x+1/2).subs({x:1/2,1/2:5}), (x+1/2).subs({x:1,1/2:5}) -> (x + 1/2, 1, 11/2, 6)
+(x+2).subs({2:5}), (x+3).subs({3:5}), (x-1).subs({-1:5}), (x+I).subs({I:5}), (x+1.5).subs({1.5:5}), (x+3/2).subs({3/2:7}) -> (x + 2, x + 3, x - 1, x + I, x + 1.50000000000000, x + 3/2)
+(3*x).subs({3:5}), (3/2*x).subs({3/2:5}), (I*x).subs({I:5}), (-x).subs({-1:5}), (x/2).subs({1/2:5}), (1.5*x).subs({1.5:5}) -> (3*x, 3/2*x, I*x, -x, 1/2*x, 1.50000000000000*x)
+(x*y*3+2).subs({2:5}), (x*y*3+2).subs({3:5}), (x+y+7).subs({7:5}) -> (3*x*y + 2, 5*x*y + 2, x + y + 7)
+(sin(x)+1).subs({1:2}), sin(x+1).subs({1:2}), sin(SR(1)).subs({1:2}), (x^3+3*x).subs({3:4}) -> (sin(x) + 1, sin(x + 1), sin(1), x^4 + 4*x)
+(2*x+2).subs({2:3}), (2*(x+2)^2).subs({2:3}), (x/y).subs({-1:3}), (1/x).subs({-1:2}), sqrt(x).subs({1/2:3}) -> (3*x + 3, 3*(x + 2)^3, x/y, 1/x, x^3)
+SR(1).subs({1:2}), (x+pi).subs({pi:3}), (pi*x).subs({pi:3}), (x+sqrt(2)).subs({2:3}) -> (1, x + 3, 3*x, x + sqrt(3))
+(x^2+1).subs({1:3,x:2}), (x+y+2).subs({x:1,2:7}), (x+y+2).subs({2:7}) -> (5, y + 8, x + y + 2)
+(x+1).subs(SR(1)==2), (x*2).subs(SR(2)==5) -> (x + 1, 2*x)
+(3*x*y).subs({3:5}), sin(3*x).subs({3:5}), (3*x+1).subs({3:5}), (3*x+y).subs({3:5}), (3*x+3).subs({3:5}), (3*x+4).subs({4:5}) -> (3*x*y, sin(3*x), 5*x + 1, 5*x + y, 5*x + 5, 3*x + 4)
+(3*x)^2, ((3*x+1)^2).subs({3:5}), (3*x*sin(y)).subs({3:5}), (3*x*(y+1)).subs({3:5}), exp(3*x).subs({3:5}) -> (9*x^2, (5*x + 1)^2, 3*x*sin(y), 3*x*(y + 1), e^(3*x))
+(3*x+4).subs({3:5,4:6}), (3*x+4).subs({x:y,4:6}), (3*x+4).subs({y:1,4:6}), (3*x).subs({x:y,3:6}), (3*x).subs({x:2,3:6}), (3*x).subs({x:2,6:7}) -> (5*x + 6, 3*y + 6, 3*x + 4, 6*y, 12, 6)
+(x^-2).subs({-2:3}), (y*x^-2).subs({-2:3}), (x^-1).subs({-1:3}), (x^(1/2)).subs({1/2:3}), (y*sqrt(x)).subs({1/2:3}), (x^2*y).subs({2:3}), (x^2*y^2).subs({2:3}) -> (x^3, x^3*y, 1/x, x^3, x^3*y, x^3*y, x^3*y^3)
+(-x+y).subs({-1:3}), (x-y).subs({-1:3}), (x+y).subs({1:3}), (x*y).subs({1:3}), (2*x-2).subs({-2:3}), (2*x-2).subs({2:3}) -> (-x + y, x - y, x + y, x*y, 2*x - 2, 3*x - 2)
+SR(3).subs({3:5}), SR(0).subs({0:5}), SR(3/2).subs({3/2:5}), SR(I).subs({I:5}), SR(-1).subs({-1:4}), x.subs({0:5}), (x+1).subs({0:5}) -> (5, 0, 5, 5, -1, x, x + 1)
+sin(SR(3)).subs({3:5}), sin(x+3).subs({3:5}), sin(x+3).subs({x:y,3:5}), sqrt(SR(3)).subs({3:5}), (x*sqrt(3)).subs({3:5}), (x+sqrt(3)).subs({3:5}), (x+sqrt(3)+3).subs({3:5}) -> (sin(5), sin(x + 3), sin(y + 5), sqrt(5), sqrt(5)*x, x + sqrt(5), x + sqrt(5) + 5)
+(I*x+1).subs({I:5}), (2*I*x+1).subs({2*I:5}), (I*x*y).subs({I:5}), exp(I*x).subs({I:2}), (x+I*y).subs({I:1}) -> (5*x + 1, 5*x + 1, I*x*y, e^(I*x), x + y)
+(3*x+4).subs({3:0}), (3*x+4+y).subs({3:0}), (x+4).subs({x:0,4:6}), (3*x==4).subs({4:5}), (3*x==4).subs({3:5}), (x==4).subs({4:5}) -> (4, y + 4, 6, 3*x == 5, 3*x == 4, x == 5)
+(x/3+1).subs({3:5}), (x/3+1).subs({1/3:5}), (2*x/3+1).subs({2/3:5}), (x*(y+3)).subs({3:5}), (x*(y+3)).subs({y:1,3:5}), ((y+3)^2).subs({y:x,3:5}) -> (1/3*x + 1, 5*x + 1, 5*x + 1, x*(y + 3), 6*x, (x + 5)^2)
+(3.0*x+1).subs({3:5}), (3*x+1).subs({3.0:5}), (3.0*x+1).subs({3.0:5}), (x+3.0).subs({x:y,3:5}) -> (5*x + 1, 5*x + 1, 5*x + 1, y + 5)
+(0.5*x+1).subs({1/2:5}), (x/2+1).subs({0.5:5}), (x^0.5).subs({1/2:3}), sqrt(x).subs({0.5:3}) -> (5*x + 1, 5*x + 1, x^3, x^3)
+(1.0*x+y).subs({1.0:5}), (x+1.0).subs({1:5,x:y}), (x+1).subs({1.0:5,x:y}), (x^1.0).subs({1.0:3}) -> (5*x + y, y + 5, y + 1, x^3)
+(x+0.1).subs({1/10:5,x:y}), (0.1*x+y).subs({1/10:5}), (x/10+y).subs({0.1:5}) -> (y + 5, 5*x + y, 5*x + y)
+sin(2.0*x).subs({2:3}), sin(2*x).subs({2.0:3}), sin(x+3.0).subs({x:y,3:5}) -> (sin(2.00000000000000*x), sin(2*x), sin(y + 5))
+(3*x+1).subs({3.0:5.0}), (3*x+1).subs({RDF(3):5}), (3.0*x+1).subs({RDF(3):5}) -> (5.00000000000000*x + 1, 5*x + 1, 5*x + 1)
+(2.0*x^2+3).subs({2:7}), (2*x^2.0+3).subs({2:7}) -> (7*x^7 + 3, 7*x^7 + 3)
+((3*x+4).subs({3:5,x:2})) -> 14
+2*real(gamma(1+I)), (2*real(gamma(1+I))).n(150) -> (2*real_part(gamma(I + 1)), 0.99603133623671208542738223492439618390592594)
+(real(gamma(1+I))+real(gamma(1+I))).n(150) -> 0.99603133623671208542738223492439618390592594
+(real(gamma(1+I))^2+pi).n(150) -> 3.3896122592811657898244423653435540554778507
+real(gamma(1+I))+x, (real(gamma(1+I))+x).subs(x=1).n(100) -> (x + real_part(gamma(I + 1)), 1.4980156681183560427136911175)
+sin(real(gamma(1+I))).n(100) -> 0.47768318080447135206338737018
+real(gamma(1/3+I)).n(200) -> 0.17470931444983324775748808160023141464328994668583666152064
+RealField(100)(imag(gamma(1+I))) -> -0.15494982830181068512495513048
+zeta(3).real_part(), gamma(1+I).real_part(), zeta(3).imag_part() -> (zeta(3), real_part(gamma(I + 1)), 0)
+real(gamma(1+I)), imag(gamma(1+I)) -> (real_part(gamma(I + 1)), imag_part(gamma(I + 1)))
+floor(100*real(gamma(1+I))) -> floor(100*real_part(gamma(I + 1)))
+float(real(gamma(1+I))), CC(imag(gamma(1+I))) -> (0.49801566811835607, -0.154949828301811)
+real(I*gamma(1+I)), imag(I*gamma(1+I)), real((2+3*I)*gamma(1+I)), imag(real(gamma(1+I))+I*imag(gamma(1+I))), real(I*imag(gamma(1+I))), real(pi*gamma(1+I)) -> (-imag_part(gamma(I + 1)), real_part(gamma(I + 1)), -3*imag_part(gamma(I + 1)) + 2*real_part(gamma(I + 1)), imag_part(gamma(I + 1)), 0, pi*real_part(gamma(I + 1)))
+complex(imag(gamma(1+I))), RDF(real(gamma(1+I))), CDF(real(gamma(1+I))), '%.3f' % real(gamma(1+I)) -> ((-0.15494982830181067+0j), 0.49801566811835607, 0.49801566811835607, '0.498')
+find_root(x-real(gamma(1+I)),0,1), find_root(cos(x)-real(gamma(1+I)),0,2) -> (0.49801566811835607, 1.0494873487167018)
+desolve_rk4(real(gamma(1+I))*x,var('y'),ics=[0,1],end_points=1,step=0.5)[-1] -> [1.0, 1.249007834059178]
+plot(real(gamma(1+I))*x,(x,0,1)).xmax(), plot(x,(x,imag(gamma(1+I)),real(gamma(1+I)))).xmin(), point((real(gamma(1+I)),1)).get_minmax_data()['xmin'] -> (1.0, -0.15494982830181067, -0.5019843318816439)
+integrate(real(gamma(1+I))*x,x,0,1).n(), (real(gamma(1+I))*x+1)(x=2).n(), srange(0,real(gamma(1+I)),0.1)[-1] -> (0.249007834059178, 1.99603133623671, 0.400000000000000)
+((x-0.5)/(0.5-x)).numerator_denominator(), ((x-1.5)/(3.0-2*x)).numerator_denominator() -> ((-1, 1), (-x + 1.50000000000000, 2*x - 3.00000000000000))
+(-(1/2*x + 1/4)*(1/2*x - 1)/((x + y)*(1/4*x + y))).numerator_denominator() -> (-(2*x + 1)*(x - 2), 2*(x + 4*y)*(x + y))
+(-(2*x + 3/2)*(2*x - 1)/((x + y)*(1/3*y - 1/2))).numerator_denominator() -> (-3*(4*x + 3)*(2*x - 1), (x + y)*(2*y - 3))
+((4*x + 8/3*y)*(1/4*y + 1)/((1/2*x - 2*y)*(y - 1))).numerator_denominator() -> (2*(3*x + 2*y)*(y + 4), 3*(x - 4*y)*(y - 1))
+((3/4*x - 2/3*y)*(8/3*y + 6)/((4/3*x + 1/3*y)*(4/3*x + 4))).numerator_denominator() -> ((9*x - 8*y)*(4*y + 9), 8*(4*x + y)*(x + 3))
+((2*x+2)*(y+1)/(4*(x+3))).numerator_denominator(), ((2*x+2)^2*(y+1)/(4*(x+3))).numerator_denominator(), ((2*x+2)^2*(y+1)/(2*(x+3))).numerator_denominator() -> (((x + 1)*(y + 1), 2*x + 6), ((x + 1)^2*(y + 1), x + 3), (2*(x + 1)^2*(y + 1), x + 3))
+((x-0.5)/(0.5-x)).numerator_denominator(), ((x-0.5)^2/(0.5-x)).numerator_denominator(), ((x-0.5)/(0.5-x)^2).numerator_denominator() -> ((-1, 1), (-x + 0.500000000000000, 1), (1, x - 0.500000000000000))
+((x-0.5)^3/(0.5-x)^2).numerator_denominator(), ((x-0.5)*(x+1)/(0.5-x)).numerator_denominator(), (y*(x-0.5)/(0.5-x)).numerator_denominator() -> ((x - 0.500000000000000, 1), (-x - 1, 1), (-y, 1))
+((x-0.5)/(0.5-x)).simplify_rational(), ((x-0.5)/(0.5-x)).factor(), ((x-0.5)/(0.5-x)).simplify_full() -> (-1, -1, -1)
+((x-0.5*y)/(0.5*y-x)).numerator_denominator(), (x/(0.5-x)-0.5/(0.5-x)).numerator_denominator() -> ((-1, 1), (-x + 0.500000000000000, x - 0.500000000000000))
+0.1 in ZZ['t'].fraction_field(), SR(0.1) in ZZ['t'].fraction_field(), SR(0.5) in ZZ['t'].fraction_field(), SR(1/2) in ZZ['t'].fraction_field() -> (False, False, False, True)
+arctan2(QQbar(2).sqrt(),2), arccot(AA(3).sqrt()/2).n() -> (arctan(0.7071067811865475?), 0.857071947850131)
+bool(gamma(AA(2).sqrt())<gamma(-AA(2).sqrt())), bool(arccsc(AA(2).sqrt())>0) -> (True, True)
+sin(g), sin(g)(3), sin(g).diff(x) -> (x |--> sin(x), sin(3), x |--> cos(x))
+tan(arctan(f)), tan(arctan(f))(3), cosh(arccosh(f)), cos(f+pi) -> (x |--> a*x, 3*a, x |--> a*x, x |--> cos(pi + a*x))
+arctan2(AA(2).sqrt(),2).n(100,digits=5), real(gamma(1+I)).n(100,digits=5) -> (0.61547970867038734106746458912, 0.49801566811835604271369111746)
+solve(x*(exp(x)-2)*sqrt(x-1)==0,x,explicit_solutions=True) -> [x == 0, x == 1, x == log(2)]
+solve(x*(exp(x)-1)/(x-2*pi*I)==0,x,explicit_solutions=True) -> [x == 0]
+sorted(map(str,solve((x-1)*(exp(1/x)-2)==0,x,explicit_solutions=True))) -> ['x == (1/log(2))', 'x == 1']
+assume(abs(a)<1) ;; limit(a^x,x=-oo) -> ValueError
+assume(abs(a)<1) ;; limit(a^x,x=oo) -> 0
+assume(abs(a)<1) ;; limit(a^(-x),x=oo), limit((-a)^x,x=-oo) -> ValueError
+assume(abs(a)<1) ;; limit(a^(2*x),x=-oo) -> ValueError
+assume(abs(a)<1) ;; limit(a^x+3,x=-oo) -> ValueError
+assume(abs(a)<1) ;; limit(abs(a)^x,x=-oo) -> ValueError
+assume(abs(a)<1, abs(b)<1) ;; limit(a^x+b^x,x=-oo) -> ValueError
+assume(a<1) ;; limit(a^x,x=oo) -> ValueError
+assume(a>1) ;; limit(a^x,x=oo), limit(a^(-x),x=oo), limit(a^x,x=-oo), limit(a^(-x),x=-oo) -> (+Infinity, 0, 0, +Infinity)
+assume(a>0, a<1) ;; limit(a^x,x=oo), limit(a^(-x),x=oo), limit(a^x,x=-oo), limit(a^(-x),x=-oo) -> (0, +Infinity, +Infinity, 0)
+assume(a>1) ;; limit((1/a)^x,x=oo), limit((1/a)^x,x=-oo) -> (0, +Infinity)
+assume(a>1, b<0) ;; limit(b*a^x+3,x=oo) -> -Infinity
+assume(a<-1) ;; limit((-a)^x,x=oo) -> +Infinity
+RIF(zeta(2+3*I)) -> TypeError
+RIF(zeta(1/2+I)) -> TypeError
+(10^36*(arctan(AA(3).sqrt())-pi/3)).n(100), arctan(AA(3).sqrt()).n(100), arcsin(QQbar(2).sqrt()).n() -> (0.00000000000000000000000000000, 1.0471975511965977461542144611, 1.57079632679490 - 0.881373587019543*I)
+zeta(AA(2).sqrt()).n(100), zeta(AA(2).sqrt()).n(), erf(AA(2).sqrt()).n(), arcsec(AA(3).sqrt()).n(100) -> (3.0207376794860326682709922837, 3.02073767948603, 0.954499736103642, 0.95531661812450927816385710252)
+RealField(120)((10^250*(zeta(3)-zeta(3+10^-250))).n(1500)) -> 0.19812624288563685333068182150328580
+RealField(100)(gamma(zeta(3)-zeta(3+10^-30)).n(300)) -> 5.0472869491459726395120526837e30
+RealField(100)(gamma(-1+10^-400).n(1800)), RealField(100)(zeta(1+10^-400).n(1800)) -> (-1.0000000000000000000000000000e400, 1.0000000000000000000000000000e400)
+(gamma(I)+gamma(-I)).n(100), (zeta(1/2+14*I)-zeta(1/2-14*I)).n(100), (gamma(1/3+I)*gamma(1/3-I)).n(100) -> (-0.30989965660362137024991026097, -0.20651624653290011580472619111*I, 0.27541857168824364734485746640)
+sin(arccot(x)).subs(x=0), cos(arccot(x)).subs(x=0), csc(arccot(x)).subs(x=0) -> (1, 0, 1)
+sin(arccot(y*(x-1))).subs(x=1), tan(arccot(x)), cot(arccot(x)) -> (1, 1/x, x)
+sin(x+2).subs({x:3,sin(x+2):9,2:5}), (2*x+1).subs({x:y,2*x:9,2:5}), sin(x+2).subs({sin(x+2):9,2:5}) -> (sin(8), 5*y + 1, 9)
+(2*x*y+3*x).subs({x*y:5,3:7}), (2*x*y+3*x).subs({2*x*y:5,3:7}), (2*x*y+3*x).subs({2:5,3:7}) -> (2*x*y + 3*x, 3*x + 5, 5*x*y + 7*x)
+(2*x+3).subs({2*x+3:9,2:5}), (2*x*y).subs({x:3,2*x*y:9,2:5}), (-x*y+y).subs({x*y:3,7:5}) -> (5*x + 3, 15*y, -x*y + y)
+sin(10^400).subs({10^400:2}), (10^400*x).subs({10^400:2,x:1}), sin(3*x).subs({2.0:3,x:1}) -> (sin(2), 2, sin(3))
+(x+1+y^2).subs({x:1,1:2,y^2:5}), (x+1.0).subs({1:5,x:y}) -> (7, y + 5)
+SR(RDF(0.5)) in ZZ['t'].fraction_field(), SR(RealField(100)(1/2)) in ZZ['t'].fraction_field(), SR(3) in ZZ['t'].fraction_field() -> (False, False, True)
+QQ(SR(1e-20)) == QQ(1e-20), QQ(SR(3.3e-300)) == QQ(3.3e-300), QQ(SR(RDF(1e-20))) == QQ(RDF(1e-20)), QQ(SR(1e-20)) -> (True, True, True, 1/99999999999999990439)
+log(1,hold=True), gamma(3,hold=True), log(1,hold=True).unhold(), gamma(3,hold=True).unhold() -> (log(1), gamma(3), 0, 2)
+sin(arcsin(x),hold=True), sin(arcsin(x),hold=True).unhold(), sin(arcsin(x),hold=True).simplify() -> (sin(arcsin(x)), x, x)
+sin(0,hold=True)*2+x, (sin(0,hold=True)*2+x).unhold(), exp(0,hold=True), exp(0,hold=True).unhold(), exp(1,hold=True) -> (x + 2*sin(0), x, e^0, 1, e)
+zeta(2,hold=True), zeta(2,hold=True).unhold(), sin(cos(0,hold=True)), arctan2(1,1,hold=True), log(1.0,hold=True)+1 -> (zeta(2), 1/6*pi^2, sin(cos(0)), arctan2(1, 1), log(1.00000000000000) + 1)
+bool(gamma(3,hold=True)==2), log(1,hold=True).n(100), erf(0,hold=True).n(), sin(pi,hold=True).simplify() -> (True, 0.00000000000000000000000000000, 0.000000000000000, 0)
+factorial(3,hold=True), factorial(3,hold=True).unhold(), log(e^x,hold=True), log(AA(1),hold=True) -> (factorial(3), 6, log(e^x), log(1))
+(sin(zero)+square).arguments(), (sin(zero)+square)(2,3), (sin(zero)+square).gradient()(2,3) -> ((x, y), 9, (0, 6))
+(log(one)+square).arguments(), (log(one)+square)(2,3), (log(one)+square).gradient()(2,3) -> ((x, y), 9, (0, 6))
+(cos(right)+square).arguments(), (cos(right)+square)(2,3), (cos(right)+square).gradient()(2,3) -> ((x, y), 9, (0, 6))
+(zeta(even)+square).arguments(), (zeta(even)+square)(2,3), (zeta(even)+square).gradient()(2,3) -> ((x, y), 9, (0, 6))
+(log_gamma(one)+square).arguments(), (log_gamma(one)+square)(2,3), (log_gamma(one)+square).gradient()(2,3) -> ((x, y), 9, (0, 6))
+sin(zero), log(one), cos(right), zeta(even), sin(sin(zero)), sin(zero).arguments(), bool(sin(zero)) -> (x |--> 0, x |--> 0, x |--> 0, x |--> 0, x |--> 0, (x,), False)
+(sin(zero)*square+cos(right)).arguments(), (sin(zero)-square)(2,3), (abs(log(one))+square)(2,3) -> ((x, y), -9, 9)
+assume(abs(a)>1) ;; limit(a^(-x),x=oo), limit(a^x,x=-oo), limit((-a)^(-x),x=oo), limit(a^(-x)+3,x=oo), limit(x*a^(-x),x=oo) -> (0, 0, 0, 3, 0)
+assume(a<-1) ;; limit(a^(-x),x=oo), limit(a^x,x=-oo), limit((2*a)^(-x),x=oo) -> (0, 0, 0)
+assume(abs(a)>=1) ;; limit(a^(-x),x=oo) -> ValueError
+assume(abs(a)>1) ;; limit(a^(-x)*exp(x),x=oo) -> ValueError
+log(exp(5*I)), log(exp(2+7*I)) -> (log(e^(5*I)), log(e^(7*I + 2)))
+[assume(abs(a)<1), bool(a<3), forget(abs(a)<1), assume(abs(a)<5), bool(a<3), bool(a<6)] -> [None, True, None, None, False, True]
+RealField(100)(zeta(-20000/3).n(300)), RealField(100)(zeta(-6001/3).n(200)), ComplexField(80)(zeta(-1001/3+I).n(200)) -> (9.5653686408934236957171531814e17277, -1.5742205901728840919212478971e4139, 1.7297832239343552433369e432 + 3.0904066028423256283518e431*I)
+f(x).diff(x).subs({x:2,3:4}), f(x,2).diff(x).subs({2:3}), f(x).diff(x).subs({3:4}) -> (D[0](f)(2), D[0](f)(x, 3), diff(f(x), x))
+f(x,y).diff(x,y,y).subs({x:3,y:5,7:8}), f(x,y,7).diff(x,y).subs({7:8}), f(g(x)).diff(x).subs({x:2,3:4}) -> (D[0, 1, 1](f)(3, 5), D[0, 1](f)(x, y, 8), D[0](f)(g(2))*D[0](g)(2))
+integrate(sin(sin(x)),x,0,2).subs({x:5,2:3}), abs(integrate(sin(sin(x)),x,0,2).subs({2:3}).n()-1.77649660350838) < 1e-10 -> (integrate(sin(sin(x)), x, 0, 3), True)
+integrate(sin(y*sin(x)),x,0,2).subs({y:4,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,2:3}) -> (integrate(sin(4*sin(x)), x, 0, 3), integrate(sin(x*sin(x1)), x1, 0, 3))
+integrate(sin(sin(x)),x,0,2).subs({x:5,x1:0,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,sin(x1):0,2:3}), integrate(sin(x1*sin(x)),x,0,2).subs({x:5,x1:x,2:3}) -> (integrate(sin(sin(x)), x, 0, 3), integrate(sin(x*sin(x2)), x2, 0, 3), integrate(sin(x*sin(x2)), x2, 0, 3))

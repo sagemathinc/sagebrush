@@ -1004,14 +1004,13 @@ one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned
 
 ## Real and imaginary parts of constants
 
-`real_part()` and `imag_part()` of a constant are written out where there is a closed form that serves as well as a double: it is known to be real, `float()` is right to 2e-15, `RIF()` encloses it, and comparisons with the doubles beside it are decided. Otherwise the part is a double, rounded from an enclosure where there is one; Sage keeps `real_part(...)`.
+`real_part()` and `imag_part()` of a constant are written out where there is a closed form that serves as well as a double: it is known to be real, `float()` is right to 2e-15, `RIF()` encloses it, and comparisons with the doubles beside it are decided. Otherwise it stays `real_part(...)` or `imag_part(...)`, as in Sage, and its sign, its order among other numbers and its value to any number of digits are known all the same.
 
 | Input | Sage 10.10 | Sagebrush | Why |
 |---|---|---|---|
 | `arctan(1+I).real_part()` | `real_part(arctan(I + 1))` | `-1/2*arctan(2) + 1/2*pi` | The same number, written out |
 | `arcsin(1/3).real_part()` | `real_part(arcsin(1/3))` | `arcsin(1/3)` | A real number is its own real part |
 | `sqrt(1-sqrt(2)).real_part()` | `sqrt(abs(-sqrt(2) + 1))*cos(1/2*arctan2(0, -sqrt(2) + 1))`, whose `float()` is `3.94...e-17` | `0` | The square root of a negative number is imaginary |
-| `zeta(3).real_part()`, `gamma(1+I).real_part()` | `zeta(3)`, `real_part(gamma(I + 1))` | `1.20205690315959`, `0.498015668118356` | Doubles: these functions have no enclosure here yet |
 | `float((10^16*arctanh(1/10^16)).real_part())` | `1.1102230246251563` | `1.0` | The value is $1 + 3.3 \cdot 10^{-33}$ |
 | `float(log(1+1/10^20).real_part())`, `float(sin(pi+1/10^20).real_part())` | `0.0`, `1.2246467991473532e-16` | `1e-20`, `-1e-20` | $\log(1+t) = t + O(t^2)$ and $\sin(\pi+t) = -t + O(t^3)$ |
 | `arcsin(1/3).is_real()`, `arccosh(2).is_real()` | `False` | `True` | $\lvert 1/3 \rvert \le 1$ and $2 \ge 1$; Sage gives `True` for `real_part(...)` of them |
@@ -1300,6 +1299,40 @@ Sage 10.10 leaves both sums as they are: the sum of $1/k^s$ diverges for every r
 `assume(x, 'rational')`, `solve(x == pi + e, x)` is `[x == pi + e]` (Sage: `[]`): nobody knows whether $\pi + e$ is
 rational. `(log(1/4)/log(2)).is_integer()` is `True` (Sage: `False`), since it is $-2$. The rows are in
 `sage-tests/test_symbolic_answers_own.sage`.
+
+## Functions of inverse functions
+
+`sin(arccos(x))` is `sqrt(-x^2 + 1)` and `cos(arctan(x))` is `1/sqrt(x^2 + 1)`, as in Sage 10.10. Of `arccot(x)`,
+`arcsec(x)` and `arccsc(x)` Sage's forms have the wrong sign for a negative `x`: it gives `tan(arcsec(-2))` as `sqrt(3)`,
+where arcsec(-2) is $2\pi/3$ and the tangent is $-\sqrt3$. Sagebrush writes `x*sqrt(-1/x^2 + 1)`, right for every `x`,
+and Sage's `sqrt(x^2 - 1)` with `assume(x > 0)`. `sin(arccot(x))` and `cos(arccot(x))` stay as they are, because
+`1/(x*sqrt(1/x^2 + 1))` has no value at 0, where they are 1 and 0. Sage's `csch(arcsinh(x))`, `1/sqrt(x^2 - 1)`, is wrong everywhere: it is
+`1/x`. On the cuts of `arccosh` and `arctanh`, where the number that `arccosh(-2).n()` gives isn't the principal value,
+`sinh(arccosh(-2))` stays as it is. The rows are in `sage-tests/test_symbolic_identities_own.sage`.
+
+## Equations and sums without a value
+
+`solve(abs(x - a)/sqrt(x - a) == 0, x)` is `[]`: at `x == a`, which Sage gives, the left side is 0/0. The sum of
+`1/k^(1 - abs(x)^2)` over all positive integers `k` is a `ValueError`, since it diverges for every complex `x`; Sage
+gives it back. The rows are in `sage-tests/test_symbolic_followup_own.sage`.
+
+## Gamma and zeta beside a pole
+
+`gamma(-1 + 1/10^20).n(100)` is `-1.0000000000000000000042278434e20` ($-1/h - (1 - \gamma)$ for $h = 10^{-20}$). Sage
+10.10 rounds the argument to the precision asked for, which loses its distance to the pole: `-1.00000000002226...e20`,
+and `NaN` at 53 bits. An exact argument is evaluated here with the bits that this distance takes.
+
+Sums, products, integer powers and parts of `gamma` and `zeta` of exact arguments, and exp, sin, cos, arctan and log of
+such real numbers, are evaluated at more than 53 bits with an error bound, in more and more bits until the bound proves the
+digits asked for. `(10^250*(zeta(3) - zeta(3 + 10^-250))).n(100)` is `0.19812624288563685333068182150` (Sage: 0). Where no
+precision settles it, as for `gamma(1/3)*gamma(2/3) - 2*pi/sqrt(3)`, which is 0, the answer is a `NotImplementedError`
+(Sage: `-3.155...e-30`). If only one part of a complex number stays undecided, it is shown as it came out. The other
+functions without an enclosure (erf) have no such bound.
+
+## Limits of a power whose base can be negative
+
+With `assume(abs(a) < 1)`, `limit(a^x, x=oo)` is 0. At `-oo` there is no limit for a negative `a` or for 0: a `ValueError`, as
+in Sage. With `assume(a > -1, a < 0)` Sage gives the unsigned `Infinity` at `-oo`; Sagebrush refuses that too.
 
 ## Geometric series with a variable in the ratio: the formula, for a ratio below 1 in size
 

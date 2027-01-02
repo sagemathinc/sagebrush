@@ -325,6 +325,8 @@ class _Ring:
                 return bool(v == x.upper()) and v in self
             import _sage_ffsub
             return _sage_ffsub.prime_value(x) is not None
+        elif type(x).__name__ == "Expression" and isinstance(getattr(x, "_value", 0.0), float) and x._s[:1] in "dfghm":
+            return x.pyobject() in self  # (SR(1.0), though ZZ(SR(1.0)) is refused)
         return _member(self, x)
 
     def is_field(self):

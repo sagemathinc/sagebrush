@@ -1884,7 +1884,7 @@ def _sr_written_denominator(x, den, roots=False):
             else:
                 if raw._op()[0] == "add":
                     den = raw / scale
-                if isinstance(scale, int):
+                if isinstance(scale, int) and scale != -1:
                     # An integer in a product does not cancel against a sum.
                     numerator = (fraction * raw).factor().expand()
                     if numerator._op()[0] == "add" and raw._op()[0] != "add":

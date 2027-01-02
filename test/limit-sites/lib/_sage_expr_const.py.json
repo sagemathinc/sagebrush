@@ -18,5 +18,35 @@
  "lib/_sage_expr_const.py :: order_sign :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage kernel"
+ },
+ "lib/_sage_expr_const.py :: part :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a handler of a refusal: the enclosure by doubles is tried next; refuses nothing"
+ },
+ "lib/_sage_expr_const.py :: part :: raise NotImplementedError(\"no certified enclosure of %s\" % e) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a constant that isn't known to be real and has no enclosure: refused, as before; not a resource cap"
+ },
+ "lib/_sage_expr_const.py :: part :: raise NotImplementedError(\"no finite value of %s\" % e) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the double of a part overflows: refused; not a resource cap"
+ },
+ "lib/_sage_expr_const.py :: part :: raise NotImplementedError(\"the value of %s: its argument is not known well enough\" % e) from err #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a function of an argument whose digits have cancelled has no sign or enclosure: refused rather than guessed; not a resource cap"
+ },
+ "lib/_sage_expr_const.py :: proved :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a handler of a refusal: the evaluation without an error bound is tried next, as before; refuses nothing"
+ },
+ "lib/_sage_expr_const.py :: proved :: raise NotImplementedError(\"the value of %s at %d bits: its terms cancel\" % (x, prec)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a value whose terms cancel at every precision that was tried (16 times the bits asked for, 2000 more, and those of the numbers in it): refused rather than given with wrong digits; not a resource cap"
  }
 }
