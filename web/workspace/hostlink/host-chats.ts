@@ -178,7 +178,7 @@ const TURN_OVER = "the turn it was for has ended";
 /** A conversation as this browser keeps it: its thread, and the last event in it. */
 export type KeptChat = { thread: Thread; last: number; turnSeq: number; /** its messages say which turn they ran in (UserEntry.ran): not in one kept by a page from before they did */ named?: boolean;
   /** only a part of it is here: what came after event `from`, and that part's events, with those before it that it's about (chat.events' lead) */ from?: number; events?: LogEvent[]; lead?: LogEvent[] };
-type Conv = { /** as in KeptChat; from: 0 or none: it's here from its beginning */ from?: number; events?: LogEvent[]; lead?: LogEvent[]; /** its agent's files were asked for; true: and are here */ files?: boolean; /** more of it is on its way; all of it */ up?: Promise<string | null>; wholly?: Promise<string | null>; /** …with what was left out of it */ filling?: Promise<string | null>; named?: boolean; naming?: boolean; resting?: boolean; thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
+type Conv = { /** as in KeptChat; from: 0 or none: it's here from its beginning */ from?: number; events?: LogEvent[]; lead?: LogEvent[]; /** its agent's files were asked for; true: and are here */ files?: boolean; /** more of it is on its way; all of it */ up?: Promise<string | null>; wholly?: Promise<string | null>; /** …with what was left out of it */ filling?: Promise<string | null>; named?: boolean; naming?: boolean; resting?: boolean; thread: Thread; last: number; turnSeq: number; /** the last beginning or end of a turn read here, by its number in the log */ edge?: { seq: number; runs: boolean }; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
 
 const EVENTS_PAGE = 500;
 /** Why a chat couldn't all be read, without saying that it couldn't. */
@@ -471,7 +471,7 @@ export class HostChats {
     // (a file opened beside it meanwhile stays)
     const files = c.thread.artifacts.filter((a) => !a.turn_id && !k.thread.artifacts.some((x) => x.id === a.id));
     c.thread.artifacts = [...k.thread.artifacts, ...files]; c.thread.closed = k.thread.closed; c.thread.applied_seq = k.thread.applied_seq; c.thread.asked = k.thread.asked; c.thread.given = k.thread.given;
-    c.last = k.last; c.turnSeq = k.turnSeq; c.named = k.named; c.from = k.from; c.events = k.events; c.lead = k.lead;
+    c.last = k.last; c.turnSeq = k.turnSeq; delete c.edge; c.named = k.named; c.from = k.from; c.events = k.events; c.lead = k.lead;
   }
   /** Take the cached file tabs without replaying any earlier messages into a live thread. */
   adoptFiles(conversation: string, k: KeptChat) {
@@ -592,7 +592,7 @@ export class HostChats {
   }
   /** The host's record is shorter than what's here: it isn't the one this was read from. Read again. */
   private readAnew(c: Conv) {
-    c.last = 0; c.turnSeq = 0; c.named = true; c.from = 0; delete c.events; delete c.lead; delete c.files;
+    c.last = 0; c.turnSeq = 0; delete c.edge; c.named = true; c.from = 0; delete c.events; delete c.lead; delete c.files;
     c.thread.entries.splice(0, c.thread.entries.length, ...c.thread.entries.filter((x) => x.kind === "user" && c.sending?.has(x.id)));
     c.thread.artifacts.splice(0, c.thread.artifacts.length, ...c.thread.artifacts.filter((a) => !a.turn_id)); // (the files the person opened beside it stay)
     c.thread.applied_seq = 0; delete c.thread.asked; delete c.thread.given;
@@ -673,7 +673,7 @@ export class HostChats {
     t.applied_seq = n.thread.applied_seq;
     if (n.thread.asked) t.asked = { ...t.asked, ...n.thread.asked };
     if (n.thread.given) t.given = { ...t.given, ...n.thread.given };
-    c.asking = n.asking; c.turnSeq = n.turnSeq; c.last = events.at(-1)?.seq ?? from; c.from = from; c.named = true;
+    c.asking = n.asking; c.turnSeq = n.turnSeq; c.edge = n.edge; c.last = events.at(-1)?.seq ?? from; c.from = from; c.named = true;
     if (from) { c.events = events; c.lead = lead; } else { delete c.events; delete c.lead; }
     if (news) delete c.files;
   }
@@ -1043,6 +1043,12 @@ export class HostChats {
   }
   /** The turn that runs in a conversation, as far as it's read here. */
   turnIn(conversation: string): string | undefined { const t = this.convs.get(conversation)?.thread; return t && runningTurn(t, "agent")?.turn_id; }
+  /** Whether a turn runs in a conversation: as the host's list says, or the log read here, if a turn began or ended in it
+   *  since that list (each row says how far its log went; the list may come a while after). */
+  runs(conversation: string): boolean {
+    const s = this.chats.find((x) => x.id === conversation), edge = this.convs.get(conversation)?.edge;
+    return s?.last !== undefined && edge && edge.seq > s.last ? edge.runs : !!s?.running;
+  }
   /** Guidance whose turn isn't the one that runs: it's for no other. */
   private over(p: Sent): boolean { return !!p.steer && (!p.turn || p.turn !== this.turnIn(p.conversation)); }
   private entry(p: Sent): UserEntry | undefined { return this.convs.get(p.conversation)?.thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); }
@@ -1542,6 +1548,7 @@ export class HostChats {
       case "turn.event": {
         const ev = p.event as Record<string, unknown> | undefined;
         if (!ev || typeof ev.type !== "string" || typeof p.turn_id !== "string") break;
+        if (ev.type === "turn_started" || ev.type === "turn_finished") c.edge = { seq: e.seq, runs: ev.type === "turn_started" };
         if (ev.type === "turn_started") {
           // (a turn the host never finished (it stopped while the turn ran) isn't running any more)
           for (const x of t.entries) if (x.kind === "turn" && !x.outcome && x.turn_id !== p.turn_id) unfinished(x, e.t);

@@ -1582,8 +1582,8 @@ function remote(id: string): RemoteChat | null {
       const l = hostOf(id);
       // (not connected: nothing here can stop it or go on in it)
       if (l && away(l)) return false;
-      // (the host says whether a turn runs; till it's been asked, the chat's last turn)
-      return l?.link.client && l.listed ? !!summaryOf(id)?.running : !!(l?.chats.thread(id) && runningTurn(l.chats.thread(id)!));
+      // (the host says whether a turn runs, by its list or the chat's log; till it's been asked, the chat's last turn)
+      return l?.link.client && l.listed ? l.chats.runs(id) : !!(l?.chats.thread(id) && runningTurn(l.chats.thread(id)!));
     },
     submit: (text, mode) => submit(id, text, mode),
     interrupt() { const l = hostOf(id), turn = l?.chats.turnIn(id); if (l) void ensure(l).then(async (ok) => { const e = ok ? await l.chats.interrupt(id, turn) : null; if (e) toast(e, 4000); else if (ok) for (const f of hooks.stopped) f(id); }); },
