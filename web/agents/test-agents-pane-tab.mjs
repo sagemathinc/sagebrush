@@ -166,8 +166,9 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
   const target = await (await fetch(`http://127.0.0.1:${K.cdpPort}/json/new?about:blank`, { method: "PUT" })).json();
   const other = await connectCDP(target.webSocketDebuggerUrl);
   const there = async (expression) => (await other.send("Runtime.evaluate", { expression, returnByValue: true })).result?.value;
+  // (asked as the page reloads, the browser answers that it went: then it's asked again)
   const visible = async (expr) => {
-    for (let i = 0; i < 100; i++) { if (await there(expr)) return true; await K.sleep(100); }
+    for (let i = 0; i < 100; i++) { if (await there(expr).catch((e) => { if (!/navigated or closed/.test(e.message)) throw e; })) return true; await K.sleep(100); }
     return false;
   };
   try {
