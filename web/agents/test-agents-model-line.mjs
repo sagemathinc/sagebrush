@@ -1,5 +1,5 @@
 // ci: web-artifacts.2 order=35 runner=bun chrome
-// The line under the message box of a chat on a host, and its menu (page/host-agents.ts, om/settings.ts lineMenu), in
+// The line in the message box of a chat on a host, and its menu (page/host-agents.ts, om/settings.ts lineMenu), in
 // headless Chromium against an assembled host and a stand-in for OpenRouter: another open model in the middle of a chat, a
 // third added, by mouse, by keyboard and on a phone; "Model settings…", the window it was; Claude's and Codex's models and
 // thinking levels; a new chat's, before its first message.
@@ -139,9 +139,9 @@ try {
 
   // ---- the line, and another model in the middle of a chat, by mouse
   await show(chat);
-  ok("ML-line", await lineIs("/^Big 9B/"), "a chat on an open model there: what it runs on stands under the message box", await line());
-  const at0 = await ev(`(() => { const b = document.querySelector(".composer").getBoundingClientRect(), r = document.querySelector("${LINE}").getBoundingClientRect(); return [r.top - b.bottom, r.right - b.right, innerHeight - r.bottom]; })()`);
-  ok("ML-place", at0[0] >= 0 && at0[0] < 14 && Math.abs(at0[1]) < 14 && at0[2] >= 0, "just under it, at its right", at0);
+  ok("ML-line", await lineIs("/^Big 9B/"), "a chat on an open model there: what it runs on stands in the message box", await line());
+  const at0 = await ev(`(() => { const b = document.querySelector(".composer").getBoundingClientRect(), r = document.querySelector("${LINE}").getBoundingClientRect(), s = document.querySelector("#send").getBoundingClientRect(); return [r.top - b.top, b.bottom - r.bottom, s.left - r.right, innerHeight - b.bottom]; })()`);
+  ok("ML-place", at0[0] > 0 && at0[1] > 0 && at0[2] >= 0 && at0[2] < 60 && at0[3] >= 0 && at0[3] < 20, "in it, before Send, and nothing under it", at0);
   await turn(chat, "What are primes?");
   await openMenu();
   const m1 = await menu();

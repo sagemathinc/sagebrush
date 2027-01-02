@@ -185,7 +185,7 @@ try {
   await until(`!document.querySelector('.om-dlg') && /Agent 1B · OpenRouter/.test(document.getElementById('who').textContent)`);
   ok("OM-header", /in your browser/.test(await ev(`document.getElementById('who').textContent`)), "the header names the chat's model, in your browser");
   await until(`!!document.querySelector('#agent-opts .om-line')`);
-  ok("OM-line", /temp 0/.test(await ev(`document.querySelector('#agent-opts .om-line').textContent`)), "the quiet line under the composer: the model's settings");
+  ok("OM-line", /temp 0/.test(await ev(`document.querySelector('#agent-opts .om-line').textContent`)), "the quiet line in the message box: the model's settings");
   ok("OM-placeholder", /Message Agent 1B/.test(await ev(`[...document.querySelectorAll('#editor [data-placeholder]')].map((x) => x.dataset.placeholder).join(' ') + ' ' + (document.querySelector('#editor textarea')?.placeholder ?? '')`)) || /Message Agent 1B/.test(await ev(`document.getElementById('stop').textContent + ' ' + document.querySelector('#editor').innerHTML`)), "the composer's placeholder names it");
 
   // ---- a turn: streamed, from the stand-in, with the key in the Authorization header only
