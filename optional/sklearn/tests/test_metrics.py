@@ -99,6 +99,8 @@ case("cm.labels-none-in-true", lambda: confusion_matrix(a, b, labels=[7]))
 case("cm.labels-empty", lambda: confusion_matrix(a, b, labels=[]))
 case("cm.weighted", lambda: hx(confusion_matrix(a, b, sample_weight=wc)))
 case("cm.int-weights", lambda: hx(confusion_matrix(a, b, sample_weight=[1, 2, 3, 1, 1, 1, 1, 1, 1, 2])))
+# (a running sum past 2**53, whose total fits)
+case("cm.int-weights-running-sum-past-2**53", lambda: confusion_matrix([0, 0, 0], [0, 0, 0], sample_weight=np.array([2**53 - 1, 2, -2], np.int64)))
 for norm in ("true", "pred", "all"):
     case("cm.normalize-" + norm, lambda: hx(confusion_matrix(a, b, normalize=norm)))
 case("cm.normalize-zero-row", lambda: hx(confusion_matrix([0, 0, 1], [0, 0, 0], labels=[0, 1, 2], normalize="true")))

@@ -47,6 +47,14 @@
   "owner": "the E2E key chain and enrollment mailbox on the sync server",
   "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
  },
+ "web/sync/e2e-chain.ts :: kept :: if (op === \"remove\" && a.volume_keys === undefined && this.sql.exec(\"SELECT 1 FROM e2e_volume_wraps LIMIT 1\").toArray().length) throw new SyncError(\"conflict\", \"load the page again\", { reason: \"volume_keys\" }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and its volume-key store on the sync server (the auth lane)",
+  "reason": "E2E key chain on the account's sync object: whether any volume's key is stored, one row. Never membership."
+ },
  "web/sync/e2e-chain.ts :: sessions :: if (live >= E2E.cliCodes) throw new SyncError(\"limit\", \"too many open codes: cancel one, or wait\", { max: E2E.cliCodes }); #0": {
   "class": "1",
   "disposition": {

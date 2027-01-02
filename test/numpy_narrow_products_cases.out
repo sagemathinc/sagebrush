@@ -1,0 +1,56 @@
+uint16 dot uint16 18803
+uint16 method uint16 28159
+uint16 @ uint16 28159
+uint16 vdot uint16 28159
+uint16 inner uint16 28159
+uint16 tensordot uint16 28159
+uint16 vecdot uint16 28159
+uint16 einsum uint16 28159
+uint16 steps uint16 38
+uint16 column uint16 [[28159]]
+uint16 rows uint16 [28159, 28159]
+uint16 row uint16 [28159, 18803]
+int16 dot int16 10165
+int16 method int16 89
+int16 @ int16 89
+int16 vdot int16 89
+int16 inner int16 89
+int16 tensordot int16 89
+int16 vecdot int16 89
+int16 einsum int16 89
+int16 steps int16 124
+int16 column int16 [[89]]
+int16 rows int16 [89, 89]
+int16 row int16 [89, 10165]
+int16 signs int16 -10165
+int16 lowest int16 0
+int16 mixed int16 -2176
+uint32 dot uint32 105479
+uint32 method uint32 15623
+uint32 @ uint32 15623
+uint32 vdot uint32 15623
+uint32 inner uint32 15623
+uint32 tensordot uint32 15623
+uint32 vecdot uint32 15623
+uint32 einsum uint32 15623
+uint32 steps uint32 18130
+uint32 column uint32 [[15623]]
+uint32 rows uint32 [15623, 15623]
+uint32 row uint32 [15623, 105479]
+int32 dot int32 261867
+int32 method int32 40175
+int32 @ int32 40175
+int32 vdot int32 40175
+int32 inner int32 40175
+int32 tensordot int32 40175
+int32 vecdot int32 40175
+int32 einsum int32 40175
+int32 steps int32 40138
+int32 column int32 [[40175]]
+int32 rows int32 [40175, 40175]
+int32 row int32 [40175, 261867]
+int32 signs int32 -261867
+int32 lowest int32 0
+int32 mixed int32 2294400
+matrix product uint16 [[9, 19, 9], [19, 49, 19], [9, 19, 9]]
+small uint16 65525

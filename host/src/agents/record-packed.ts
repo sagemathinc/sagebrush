@@ -11,6 +11,7 @@
 // (all little-endian.) Without the end, with anything after it, or with a piece that isn't what its sum says, the whole file
 // counts as not there: it's never half of a conversation.
 
+import { settled } from "./record-add.ts";
 import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { zstdDecompressSync } from "node:zlib";
@@ -29,7 +30,7 @@ export const plainName = (file: string) => (isPacked(file) ? file.slice(0, -PACK
 /** The copy there is under this name, plain or packed; of two, the one of the newer record (the plain one if they're of the
  *  same: nothing has to be unpacked). Null: none. */
 export function recordCopy(plain: string): string | null {
-  const at = (f: string) => { try { const s = statSync(f); return s.isFile() ? s.mtimeMs : null; } catch { return null; } };
+  const at = (f: string) => { try { if (!settled(f)) return null; const s = statSync(f); return s.isFile() ? s.mtimeMs : null; } catch { return null; } };
   const a = at(plain), b = at(plain + PACKED);
   return a === null && b === null ? null : b !== null && (a === null || b > a) ? plain + PACKED : plain;
 }

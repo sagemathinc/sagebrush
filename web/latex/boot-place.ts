@@ -60,10 +60,11 @@ export function inPane(leave?: string) {
 
 /** `s`, which finds the drafts kept under the id `was` too. The version each names isn't one of the file's own numbers, so
  *  the editor asks before one is written (autosave.ts recover: made on another revision). */
-const draftsAlsoOf = (s: DraftStore, was: string): DraftStore => ({
+export const draftsAlsoOf = (s: DraftStore, was: string): DraftStore => ({
   put: (d) => s.put(d),
   drop: async (fid, w, upTo) => { await Promise.all([s.drop(fid, w, upTo), s.drop(was, w, upTo)]); },
   all: async (fid) => (await s.all(fid)).concat(await s.all(was)),
+  ending: (fid, w) => s.ending?.(fid, w) ?? null,
 });
 
 /** A file of another place in the editor, its workspace the page around this frame's (place-ws.ts): the same page as

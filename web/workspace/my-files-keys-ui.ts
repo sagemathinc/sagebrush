@@ -218,6 +218,7 @@ function wrong(e: unknown): string {
     case "older_epoch_unseen": case "no_row_for_epoch": return "Removing a browser wasn't finished, so this can't go on yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed here, and your code stays good.";
     case "keys_left": return keysLeft(e as unknown as Left);
     case "unconfirmed": return "It isn't known yet whether that worked. Reload this page to see.";
+    case "key_lost": return "This browser's key for your files can't be read. Reload the page: Files says what you can do.";
     case "no_crypto": return `This browser can't keep keys safely${failedTests(e)}. Update it, or use another.`;
     case "other_account": return "Another account is signed in to this browser now. Reload this page.";
     case "forked": case "chain_fork": case "chain_reset": case "chain_unanchored": case "unsupported_op": return "This browser can't check your keys. Reload the page, and try again.";
@@ -326,6 +327,7 @@ export class KeysUI {
       case "unseen": return say("unseen", "Open Sagebrush in a browser that has your files: it has to finish removing one." + kept, act("Try again", () => void this.mf.unlock()), { label: "I have none", run: () => void this.older() });
       case "gone": return say("gone", "The keys of your files are gone from the server, so nothing is synced. Every file here is kept.");
       case "refused": return say("refused", "This browser can't check your keys, so nothing is synced. Every file here is kept.", act("Reload", () => location.reload()));
+      case "lost": return say("lost", "This browser can't read its key for your files, so nothing is synced in this tab. Every file here is kept." + kept, act("What now?", () => void this.forgetLost()));
     }
     if (v.state === "other-sync") return say("other", !v.other?.on ? "This browser has files of an earlier sync." : v.other.otherAccount ? "This browser's files are synced with another account, and only while it is signed in." : "This browser's files are synced by the notebook page.", act("Use My files here instead…", () => void this.useHere()));
     const d = this.keys.current;
@@ -529,7 +531,7 @@ export class KeysUI {
       // (Later, or Close: said at the top of Files until there is a saved one)
       const sure = clearsItself() && made.keys.alone;
       if (sure) once("safe"); // (not asked again in this visit)
-      if (await this.showCode(b, made.recoveryCode, sure ? "Close" : "Later")) await this.saved(made.keys, made.confirm);
+      if (await this.showCode(b, made.recoveryCode, sure ? "Close" : "Later", made.keys.boxed)) await this.saved(made.keys, made.confirm);
       b.say([p("Opening My files…")]);
       await opened;
     }, how);
@@ -540,7 +542,7 @@ export class KeysUI {
     await this.codeSaved(d);
   }
   /** The kit with the code, for the person to print or save: whether they did. */
-  private async showCode(b: Box, code: string, no = "Later"): Promise<boolean> {
+  private async showCode(b: Box, code: string, no = "Later", only = false): Promise<boolean> {
     b.name("Your recovery kit");
     const sheet: Sheet = { code, site: location.host, account: this.email, mail: docSyncOrigin(location.origin), date: new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) };
     this.sheet = true;
@@ -559,6 +561,7 @@ export class KeysUI {
         said.textContent = "";
         if ((await b.ask([p(kitNeeds(sheet)), p("Print this kit, or save it somewhere else than here: the code is shown only now, but you can make a new one later."), p(NOTE), pre,
         p([sheet.account, sheet.site, sheet.date].filter(Boolean).join(" · "), "mfk-small"), h("p", {}, button("Print", () => printSheet(sheet)), " ", save, " ", copy, " ", said),
+        ...(only ? [p("This is the only browser that can open your files so far. Approve another one too.")] : []),
         p(kitLost(sheet))], [{ label: no }, { label: "I saved it", primary: true }], { escape: false })) !== "I saved it") return false;
         if (await this.typedBack(b, code)) return true;
       }
@@ -591,7 +594,8 @@ export class KeysUI {
   }
 
   // ---- this browser, approved from another one
-  approve(how: How = "chosen"): Promise<void> {
+  approve(how: How = "chosen", old = false): Promise<void> {
+    let list = false;
     return this.flow("Approve this browser", async (b) => {
       b.say([p("One moment…", "mfk-small")], [{ label: "Cancel", run: () => b.close() }]);
       const m = await this.keys.chunk(), id = await this.keys.id();
@@ -618,8 +622,9 @@ export class KeysUI {
         await this.keys.undecide(false); // (a recovery begun here before that came to nothing)
         b.say([p("Opening My files…")], [], true);
         await this.mf.unlock();
+        if (old) list = (await b.ask([p("This browser is added. Its old entry is still in the list of your browsers: remove the older one.")], [{ label: "Later" }, { label: "Show the list", primary: true }])) === "Show the list";
       } finally { if (!last) await en.cancel().catch(() => {}); }
-    }, how);
+    }, how).then(() => { if (list) void this.browsers(); });
   }
   private startOver(): Promise<void> {
     return this.flow("Start over?", async (b) => {
@@ -627,6 +632,28 @@ export class KeysUI {
       await (await this.keys.chunk()).startOverEnrollment(await this.keys.id());
       await this.mf.unlock();
     });
+  }
+
+  /** This browser's key can't be read: forgotten at the person's word, and this browser approved again. */
+  private forgetLost(): Promise<void> {
+    let again = false;
+    // (the one the person is asked about)
+    const lost = this.keys.lost;
+    return this.flow("This browser's key can't be read", async (b) => {
+      b.say([p("One moment…", "mfk-small")], [{ label: "Cancel", run: () => b.close() }]);
+      // (said before anything goes: here it may be for good)
+      const can = await this.keys.canBeAdded();
+      if ((await b.ask(can
+        ? [p("Forget it, then approve this browser again: you need another browser that opens your files, or your recovery code."), p("Your files here stay, and changes not yet sent are kept."), p("Afterwards remove this browser's old entry in the list of your browsers. If two have the same name, the older one goes.")]
+        : [p("This browser can't keep a key for your files, so it can't be added again here. Your files here stay. Use another browser to open those in Cloud.")],
+        can ? [{ label: "Cancel" }, { label: "Forget the key", primary: true }] : [{ label: "Close", primary: true }])) !== "Forget the key") return;
+      // (it may be readable by now, or another tab has added this browser again: then nothing goes, and it just opens)
+      again = !!lost && (await this.keys.forgetLost(lost));
+      b.say([p("One moment…", "mfk-small")]);
+      const open = await this.mf.unlock(false, again);
+      if (!again && open) await b.ask([p("This browser can read its key again, so it wasn't forgotten.")], [{ label: "Close", primary: true }]);
+      again &&= this.mf.view.need === "approve";
+    }).then(() => { if (again) void this.approve("chosen", true); });
   }
 
   private async recover(b: Box) {

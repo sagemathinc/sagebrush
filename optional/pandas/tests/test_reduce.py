@@ -30,6 +30,10 @@ for name, s in [("int", pd.Series([1, 2, 3])), ("float", pd.Series([1.5, np.nan,
     case("%s.mean-noskip" % name, lambda s=s: typed(s.mean(skipna=False)))
     case("%s.min-noskip" % name, lambda s=s: typed(s.min(skipna=False)))
 
+# (a total of int64 values past 2**53, which no float64 holds)
+case("past-2-53.sum", lambda: typed(pd.Series([2 ** 52, 2 ** 52, 1]).sum()))
+case("past-2-53.sum-negative", lambda: typed(pd.Series([-2 ** 52, -2 ** 52, -1]).sum()))
+
 case("df.sum", lambda: df.sum())
 case("df.sum-numeric", lambda: df.sum(numeric_only=True))
 case("df.mean", lambda: df.mean())

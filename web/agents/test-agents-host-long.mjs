@@ -40,6 +40,8 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   const pick = async (id) => { await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${id}"`, 5000); };
   const answers = () => ev(`[...document.querySelectorAll("#log .msg")].map((m) => Number(/^Answer (\\d+):/.exec(m.textContent)?.[1])).filter(Boolean)`);
   const gapless = (l) => l.every((n, i) => !i || n === l[i - 1] + 1);
+  // (all that came is drawn: what's far from the screen holds its place first, as an empty box, and is drawn while the page is idle)
+  const drawn = () => seen(`!${log}.querySelector(".not-yet")`, 20000);
   const places = () => ev(`(() => { const l = ${log}.getBoundingClientRect(); return [...document.querySelectorAll("#log .msg, #log .bubble")].map((m) => [m.textContent.replace(/\\s+/g, " ").slice(0, 24), m.getBoundingClientRect()]).filter(([, r]) => r.top >= l.top && r.top < l.bottom).map(([t, r]) => [t, Math.round(r.top)]); })()`);
   const stayed = (a, b, by = 2) => { const m = new Map(b); return a.length > 0 && a.every(([t, y]) => Math.abs((m.get(t) ?? 1e9) - y) <= by); };
   await pick(SMALL);
@@ -78,12 +80,12 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
     const y = await places();
     if (!stayed(x, y)) { still = false; moved ??= { x, y }; }
   }
-  const l1 = await answers();
-  ok("LO-up", gapless(l1) && l1[0] < first && l1.at(-1) === TURNS, "scrolling up brings what's before, without a gap", { from: first, to: l1[0], n: l1.length });
+  const all1 = await drawn(), l1 = await answers();
+  ok("LO-up", all1 && gapless(l1) && l1[0] < first && l1.at(-1) === TURNS, "scrolling up brings what's before, without a gap", { from: first, to: l1[0], n: l1.length });
   ok("LO-up-still", still, "…with equations and tools among it: what's on the screen stays where it is", moved);
 
   // (a picture far above that gets its height only now)
-  await ev(`(${log}.scrollTop = 5000, true)`); await sleep(300);
+  await ev(`(${log}.scrollTop = 5000, true)`); await sleep(300); await drawn();
   const x2 = await places(), n9 = (await answers()).length;
   await ev(`(document.querySelectorAll("#log .msg")[0].style.paddingBottom = "180px", true)`); await sleep(200);
   ok("LO-late-height", stayed(x2, await places()) && (await answers()).length === n9, "…nor does it move as something above gets its height later", { x2, now: await places() });
@@ -101,17 +103,21 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-output", await seen(`/the end of it/.test([...document.querySelectorAll("#log .turn")].find((t) => t.textContent.includes("Answer 895:")).textContent)`, 5000) && calls.slice(n1).some(([m]) => m === "chat.body"), "a tool's row opened: its output comes from the host", calls.slice(n1).map(([m]) => m));
 
   // ---- it stops by itself: what's far enough above isn't asked for
-  const n8 = calls.length, a8 = (await answers())[0]; await sleep(900);
+  // (what has come already may still be drawn, on a slow computer for a while: once that has ended)
+  let n8, a8; for (let t = 0; t < 30; t++) { n8 = calls.length; a8 = (await answers())[0]; await sleep(900); if (asked(LONG, n8).length === 0 && (await answers())[0] === a8) break; }
   ok("LO-stops", asked(LONG, n8).length === 0 && a8 > 100 && (await answers())[0] === a8, "with enough above what's on the screen, nothing more is asked for", { a8, more: asked(LONG, n8) });
 
   // ---- loaded again: what was kept, and a page from before this has nothing of it
   await sleep(1500);
   const rows = await ev(`(async () => { const d = (await indexedDB.databases()).find((x) => /host-chats/.test(x.name)); const db = await new Promise((r) => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); }); const l = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").getAll(); q.onsuccess = () => r(q.result); }); db.close(); return l.map((x) => ({ chat: x.chat, last: x.last ?? null, part: !!x.part })); })()`);
   ok("LO-kept", rows.some((r) => r.chat === LONG && r.part && r.last === null), "a chat of which a part is here is kept as one, and without the number that an older page goes by", rows);
-  await ev(`(${log}.scrollTop = 1e9, true)`); await sleep(400);
+  await ev(`(${log}.scrollTop = 1e9, true)`);
+  // (what's above gets its height just after one has scrolled there, twice)
+  await ev(`(async () => { const frame = () => new Promise((r) => requestAnimationFrame(r)), l = [...document.querySelectorAll("#log .msg")]; for (const k of [12, 9]) { await frame(); await frame(); l.at(-k).style.paddingBottom = "80px"; } await frame(); return true; })()`); await sleep(400);
+  ok("LO-late-end", await ev(atEnd), "at the chat's end, scrolled to: it stays there as something above gets its height later", await ev(`${log}.scrollHeight - ${log}.scrollTop - ${log}.clientHeight`));
   const n2 = calls.length;
   await go(`${origin}/agents/?speed=61&chat=${LONG}`);
-  ok("LO-again", await seen(`/stub reply to: written at once/.test(${log}.textContent) && ${atEnd}`, 8000) && gapless(await answers()), "loaded again: at its end, from what was kept", asked(LONG, n2));
+  ok("LO-again", await seen(`/stub reply to: written at once/.test(${log}.textContent) && ${atEnd}`, 8000) && await drawn() && await ev(atEnd) && gapless(await answers()), "loaded again: at its end, from what was kept", asked(LONG, n2));
 
   // ---- find: early in it, and in an output that isn't here
   const find = async (q) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "f", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 2 }); await until(`!!document.querySelector(".sb-find input")?.getClientRects().length`, 4000); await ev(`(() => { const i = document.querySelector(".sb-find input"); i.focus(); i.value = ${J(q)}; i.dispatchEvent(new Event("input")); return true; })()`); };
@@ -205,7 +211,10 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-big", await seen(`/Answer 4: all done/.test(${log}.textContent) && /Question 4: do all of it, please/.test(${log}.textContent) && !!document.querySelector("#log .turn .status.above")`, 8000), "a turn far longer than what's loaded: what was asked is there, and that steps between are still to come", await ev(`${log}.textContent.slice(0, 300)`));
   await pick(FEW);
   ok("LO-foot", await seen(`/Answer 40: short/.test(${log}.textContent)`, 8000) && await seen(`(() => { const a = [...document.querySelectorAll("#log .msg")].at(-1).getBoundingClientRect(), l = ${log}.getBoundingClientRect(); return l.bottom - a.bottom < 200; })()`, 3000), "one whose end is a few lines on the screen has them at the window's foot", await ev(`[...document.querySelectorAll("#log .msg")].at(-1).getBoundingClientRect().bottom`));
-  ok("LO-foot-more", await seen(`[...document.querySelectorAll("#log .msg")].some((m) => /^Answer 39:/.test(m.textContent))`, 15000) && await ev(atEnd), "…and what's before comes by itself, above them");
+  const more = `document.querySelector("#past-above:not([hidden]) button[aria-disabled=false]")`, before = `[...document.querySelectorAll("#log .msg")].some((m) => /^Answer 39:/.test(m.textContent))`;
+  const offered = await seen(`${more}?.textContent === "Load earlier messages"`, 8000);
+  for (let i = 0; i < 20 && !(await ev(before)); i++) { await seen(`!!${more} || ${before}`, 5000); await ev(`(${more}?.click(), true)`); await sleep(200); }
+  ok("LO-foot-more", offered && await seen(before, 5000) && await ev(atEnd), "…and a button over them brings what's before, above them");
 
   // ---- a host from before this
   older = true;

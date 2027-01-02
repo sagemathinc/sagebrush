@@ -683,6 +683,24 @@ try {
   const kept7 = await N.ev(KEPT2); go7(); const gone7 = await seen(N, `!(${KEPT2})`, 10_000); next.length = 0;
   await memory(N, 10_000); await sleep(700);
   ok(kept7 && gone7 && await N.ev("window.__saw") === 0, "…and as it answers that somebody else is signed in: what was typed was never shown, and is gone", { kept7, gone7, saw: await N.ev("window.__saw") });
+  // (four tabs, in an order that a busy machine may give: another tab takes the account first, and its word comes here only
+  //  after this tab's own turn)
+  const inN = async (source, run) => { const { identifier } = await N.send("Page.addScriptToEvaluateOnNewDocument", { source }); try { return await run(); } finally { await N.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); } };
+  const isOf = (id) => seen(N, `localStorage.getItem("sb-hosts-owner") === "${id}"`, 15_000);
+  who = "acct-1"; await N.go("&home"); await isOf("acct-1"); await typed();
+  let go8; const held8 = new Promise((r) => { go8 = r; });
+  next.push({ all: true, who: "acct-2", held: held8 }); who = "acct-2";
+  const late8 = await inN(`(() => { const ask = LockManager.prototype.request, on = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, "onmessage"), add = window.addEventListener;
+    LockManager.prototype.request = function (n, ...a) { return n !== "sb-hosts-owner" ? ask.call(this, n, ...a) : (async () => { for (let i = 0; i < 100 && localStorage.getItem(n) !== "acct-2"; i++) await new Promise((r) => setTimeout(r, 50)); window.__first ??= localStorage.getItem(n); return ask.call(this, n, ...a); })(); };
+    Object.defineProperty(BroadcastChannel.prototype, "onmessage", { ...on, set(f) { on.set.call(this, this.name === "sagebrush-hosts-forget" ? (e) => setTimeout(() => f.call(this, e), 8000) : f); } });
+    window.addEventListener = function (t, f, o) { return add.call(this, t, t === "storage" ? (e) => (e.key === "sb-hosts-forget" ? setTimeout(() => f(e), 8000) : f(e)) : f, o); }; })()`, async () => {
+    await N.go("&home"); await N.ev(WATCH); await seen(N, `!document.querySelector("#side-memory").hidden`, 8000);
+    for (const q of ["memory", "board"]) { await N.ev(`(document.querySelector("#side-${q}").click(), true)`); await sleep(500); }
+    const had = await N.ev(KEPT2); go8(); await seen(N, `window.__first && !(${KEPT2})`, 12_000); await sleep(1500);
+    return { had, first: await N.ev("window.__first"), saw: await N.ev("window.__saw"), gone: !(await N.ev(KEPT2)), at: await N.ev(`sessionStorage.getItem("sb-tab-of")`) };
+  });
+  next.length = 0;
+  ok(late8.had && late8.first === "acct-2" && late8.saw === 0 && late8.gone && late8.at === "acct-2", "a tab takes over the account that another tab has taken, also where that one's word comes late", late8);
   // (the board's address opened signed out, and then signed in, as after the sign-in's own page)
   who = null; await N.go("&board");
   const asks2 = await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000) && (await sleep(700), await N.ev(`document.body.classList.contains("board-on") && document.querySelector("#board-page").checkVisibility()`)), n7 = N.loads;

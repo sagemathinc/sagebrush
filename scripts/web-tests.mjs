@@ -335,6 +335,27 @@ export const SECONDS = {
     "web/notebook/test-file-versions.mjs": 27, "web/test-runner.mjs": 27, "web/test-catalog.mjs": 26,
     "web/notebook/test-journal.mjs": 26, "web/board/test-submit.mjs": 25,
   } },
+  // (measured in three full runs of Jan 2 2027, 01:45 to 03:05 UTC; until then every second suite: 32 and 24 minutes of work)
+  "web-hosts.1": { other: 8, suites: {
+    "web/agents/test-agents-phone-steps.mjs": 190, "web/agents/test-agents-phone-new.mjs": 164, "web/agents/test-agents-host-term.mjs": 142,
+    "web/agents/test-agents-host-may.mjs": 125, "web/agents/test-agents-turns-stay.mjs": 123, "web/agents/test-agents-notices.mjs": 121,
+    "web/agents/test-agents-host-more.mjs": 110, "web/agents/test-agents-host-chats.mjs": 108, "web/agents/test-html-page.mjs": 108,
+    "web/agents/test-agents-usage.mjs": 99, "web/agents/test-agents-hosts-owner.mjs": 98, "web/agents/test-agents-box-kept.mjs": 81,
+    "web/agents/test-agents-signed-out-open.mjs": 78, "web/agents/test-agents-host-direct-public.mjs": 72, "web/agents/test-agents-host-typed.mjs": 67,
+    "web/agents/test-agents-host-questions.mjs": 65, "web/agents/test-agents-pane-tab.mjs": 65, "web/agents/test-agents-phone-chosen.mjs": 65,
+    "web/agents/test-agents-board.mjs": 64, "web/agents/test-agents-host-clone.mjs": 64, "web/agents/test-agents-host-frozen-tabs.mjs": 62,
+    "web/agents/test-agents-host-moves.mjs": 59, "web/agents/test-agents-host-signed-words.mjs": 58, "web/agents/test-agents-host-ahead.mjs": 57,
+    "web/agents/test-agents-host-still.mjs": 57, "web/agents/test-agents-host-way.mjs": 53, "web/agents/test-agents-signed-out-typed.mjs": 52,
+    "web/agents/test-agents-pane-shut.mjs": 50, "web/agents/test-html-page-ahead.mjs": 46, "web/agents/test-agents-tex-theirs.mjs": 41,
+    "web/agents/test-agents-new-browser.mjs": 40, "web/agents/test-agents-host-direct.mjs": 39, "web/agents/test-agents-host-signin.mjs": 38,
+    "web/agents/test-put-away.mjs": 38, "web/agents/test-agents-host-links.mjs": 36, "web/agents/test-agents-host-resumed.mjs": 35,
+    "web/agents/test-agents-host-kept.mjs": 34, "web/agents/test-agents-agent-order.mjs": 33, "web/agents/test-agents-host-accounts.mjs": 33,
+    "web/agents/test-agents-phone-list.mjs": 33, "web/agents/test-agents-host-frozen-back.mjs": 32, "web/agents/test-agents-usage-rate.mjs": 31,
+    "web/agents/test-agents-tex-page.mjs": 30, "web/agents/test-agents-project-window.mjs": 26, "web/agents/test-first-save.mjs": 24,
+    "web/agents/test-agents-host-archive.mjs": 23, "web/agents/test-agents-turn-ended.mjs": 23, "web/agents/test-agents-hosts-together.mjs": 22,
+    "web/agents/test-agents-pair-link.mjs": 21, "web/agents/test-agents-board-kept.mjs": 20, "web/agents/test-agents-board-merge.mjs": 20,
+    "web/agents/test-agents-project-drag.mjs": 20, "web/agents/test-away-browser.mjs": 20,
+  } },
   // (measured in a full run of Jan 1 2027, 21:08 UTC)
   "web-runner-sync.1": { other: 15, suites: {
     "web/agents/test-agents-host-again.mjs": 384, "web/workspace/test-doc-sync.mjs": 242, "web/agents/om/test-om-page.mjs": 167,

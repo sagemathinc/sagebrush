@@ -212,12 +212,25 @@ await rig("agents-turn-ended", async (K) => {
       ok(await seen(`!${last}.querySelector("[data-now]") && !!${last}.querySelector("details[open]")`, 3000), `TP-live-${what}: the line of a running step opens it, also when the turn has ended meanwhile`, await P.ev(`${last}.innerHTML.slice(0, 900)`));
     }
     // (another turn meanwhile: this one is as it was, and so is where the keyboard is)
-    const id = await fresh(), more = "#log .turn .code-more", focus = `document.activeElement?.textContent ?? ""`;
+    const id = await fresh(), more = "#log .turn .code-more", focus = `(document.activeElement?.textContent ?? "")`;
     await say(H1, id, `Code\n\`\`\`\n${Array.from({ length: 24 }, (_, i) => `line ${i}`).join("\n")}\n\`\`\``);
     await P.until(`!!document.querySelector(${js(more)})`); await P.ev(`(document.querySelector(${js(more)}).click(), true)`);
     await DOWN.space(null, more); await say(H1, id, "Another"); await sleep(300); await UP.space();
     const folded = await seen(`/^Show all/.test(${focus})`, 2000); await DOWN.space(null, more); await UP.space();
     ok(folded && await seen(`${focus} === "Show less"`, 2000), "TP-focus: another turn meanwhile leaves the keyboard where it is", await P.ev(focus));
+    // (its own turn drawn anew: between coming to the button and the press, and while it's pressed)
+    {
+      const id = await fresh(), g1 = gate(), g2 = gate(), words = (n) => `${last}.innerText.split("what comes next").length > ${n}`;
+      send(id, `do:say-50,${g1.name},say-50,${g2.name},say-5000 Words`); await P.until(`!!${last} && ${words(1)}`);
+      H1.chats.send(id, { id: `late${++k}`, text: `Code\n\`\`\`\n${Array.from({ length: 24 }, (_, i) => `line ${i}`).join("\n")}\n\`\`\``, steer: true });
+      await P.until(`!!document.querySelector(${js(more)})`); await P.ev(`(document.querySelector(${js(more)}).focus({ preventScroll: true }), window.__more = document.activeElement, true)`);
+      g1.open(); const anew = await seen(`${words(2)} && !window.__more.isConnected`, 5000), on = await P.ev(focus);
+      await key("keyDown", " ", "Space", 32, { text: " " }); await UP.space(); const open = await seen(`${focus} === "Show less"`, 2000);
+      await key("keyDown", " ", "Space", 32, { text: " " }); await P.ev(`(window.__more = document.activeElement, true)`); g2.open(); await sleep(400); const still = await P.ev(focus); await UP.space();
+      const shut = await seen(`!window.__more.isConnected && ${focus} === "Show all 24 lines"`, 3000);
+      ok(anew && on === "Show all 24 lines" && open && still === "Show less" && shut, "TP-fold: a turn drawn anew leaves the keyboard on the button that opens a long code block, and a press there counts once", { anew, on: on.slice(0, 40), open, still: still.slice(0, 40), shut, now: (await P.ev(focus)).slice(0, 40) });
+      H1.chats.interrupt?.(id);
+    }
     // (what follows is looked at in the chat that was shown before)
     await shown(docs);
   }

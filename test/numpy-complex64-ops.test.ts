@@ -44,3 +44,12 @@ test("explicit dtype leaves scalar square cold on either side of the cast block 
     assert.equal(got, want);
   }
 });
+
+// (the zeros' signs, infinite and NaN parts, small numbers, views, out=, where= and dtype= too)
+test("sign of complex numbers is z / |z|, as NumPy 2.5.1's to the bit", () => {
+  const name = "numpy_complex_sign_cases";
+  const want = readFileSync(TEST + name + ".out", "utf8").trimEnd().split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name + ".py"], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `complex sign row ${i + 1}`);
+});

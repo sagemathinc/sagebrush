@@ -495,33 +495,40 @@ try {
   await until(`${place} !== ${JSON.stringify(id)}`);
   await say("a second chat");
   await until(turns(1), 20000);
+  // (a chat is deleted once its agent is done. Its host says that in two: the turn's end in the chat, then the list, whose
+  //  row shows it at work till then, and which is what Delete goes by)
+  const atRest = async (c) => { for (let i = 0; i < 400 && H.chats.isRunning(c); i++) await sleep(50); await until(`((r) => !!r && !r.querySelector(".dot"))(document.querySelector('#threads .thread[data-thread="${c}"]'))`); };
+  // (what the page says, for a row that's red: the notices since here, each gone again after some seconds; the chats in the list)
+  await ev(`(() => { const t = document.querySelector("#toast"), said = window.__notices = []; new MutationObserver(() => { if (!t.hidden && t.textContent && said.at(-1) !== t.textContent) said.push(t.textContent); }).observe(t, { attributes: true, childList: true, characterData: true, subtree: true }); return true; })()`);
+  const saidNow = async () => ({ place: await ev(place), who: await ev(who), notices: await ev("window.__notices"), asked: await ev(`[...document.querySelectorAll("dialog[open]")].map((d) => d.innerText.replace(/\\s+/g, " "))`), list: await ev(`[...document.querySelectorAll("#threads .thread[data-thread]")].map((x) => x.dataset.thread + ": " + x.innerText.replace(/\\s+/g, " ") + (x.querySelector(".dot") ? " (works)" : ""))`), there: H.chats.list().map((c) => `${c.id}: ${c.title}${H.chats.isRunning(c.id) ? " (works)" : ""}`) });
   const second = await ev(place), rowOf = `document.querySelector('#threads .thread[data-thread="${second}"]')`;
+  await atRest(second);
   await ev(`(${rowOf}.closest(".trow").querySelector(".thread-more").click(), true)`);
   await until(`!!document.querySelector(".tmenu")`);
   await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`);
   await sleep(300); await ev(sure);
-  ok("HC-deleted-next", (await seen(`!${rowOf} && ${place} === ${JSON.stringify(id)} && /hello host/.test(${log}) && /on lab box/.test(${who})`, 8000)), "a chat deleted while it's shown: the host's chat beside it is shown, not one of another place", { place: await ev(place), who: await ev(who) });
+  ok("HC-deleted-next", (await seen(`!${rowOf} && ${place} === ${JSON.stringify(id)} && /hello host/.test(${log}) && /on lab box/.test(${who})`, 8000)), "a chat deleted while it's shown: the host's chat beside it is shown, not one of another place", { deleted: second, ...await saidNow() });
   // (from Home: Home stays; the list changed elsewhere while it's being deleted: on to one that is there still; and
   //  another one deleted meanwhile changes nothing of that)
   const add = async (t) => { await click("#threads .thost .tnew-host"); await until(`!document.querySelector("#log .turn")`); await say(t); await until(turns(1), 20000); await sleep(300); return ev(place); };
-  const drop = async (c) => { await ev(`(document.querySelector('#threads .thread[data-thread="${c}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); };
+  const drop = async (c) => { await atRest(c); await ev(`(document.querySelector('#threads .thread[data-thread="${c}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); };
   const inList = (c) => `!!document.querySelector('#threads .thread[data-thread="${c}"]')`;
   const third = await add("a third chat");
   await click("#brand"); await until(`document.body.classList.contains("file-main")`);
   await drop(third);
-  ok("HC-deleted-home", await seen(`!${inList(third)}`, 8000) && await ev(`document.body.classList.contains("file-main")`), "deleted while Home is shown: Home stays");
+  ok("HC-deleted-home", await seen(`!${inList(third)}`, 8000) && await ev(`document.body.classList.contains("file-main")`), "deleted while Home is shown: Home stays", { deleted: third, ...await saidNow() });
   await click(`#threads .thread[data-thread="${id}"]`); await until(`${place} === ${JSON.stringify(id)}`);
   const fourth = await add("a fourth chat"), fifth = await add("a fifth chat"), real = H.chats.remove;
   await ev(`(document.querySelector('#threads .thread[data-thread="${fifth}"]').click(), true)`); await until(`${place} === ${JSON.stringify(fifth)}`);
   // (as the host begins to delete the fifth, another client deletes the fourth, the one beside it)
   H.chats.remove = function (c) { H.chats.remove = real; real.call(this, fourth); return real.call(this, c); };
   await drop(fifth);
-  ok("HC-deleted-beside-gone", await seen(`!${inList(fifth)} && !${inList(fourth)} && ${place} === ${JSON.stringify(id)}`, 8000), "the one beside it deleted elsewhere meanwhile: on to the next that is there", await ev(place));
+  ok("HC-deleted-beside-gone", await seen(`!${inList(fifth)} && !${inList(fourth)} && ${place} === ${JSON.stringify(id)}`, 8000), "the one beside it deleted elsewhere meanwhile: on to the next that is there", { deleted: [fourth, fifth], next: id, ...await saidNow() });
   const steps = await ev("history.length");
   await more("Delete");
   await sleep(300);
   await ev(sure);
-  ok("HC-deleted-last", await seen(`/on lab box/.test(${who}) && ${place} !== ${JSON.stringify(id)} && !document.querySelector("#log .turn")`, 8000), "…the last one: a new chat on the same host", await ev(who));
+  ok("HC-deleted-last", await seen(`/on lab box/.test(${who}) && ${place} !== ${JSON.stringify(id)} && !document.querySelector("#log .turn")`, 8000), "…the last one: a new chat on the same host", { deleted: id, ...await saidNow() });
   await sleep(500);
   ok("HC-deleted-step", (await ev("history.length")) <= steps + 1, "…one step for Back, with no other chat between", [steps, await ev("history.length")]);
   ok("HC-deleted", (await seen(`!/Renamed there/.test(${side})`, 8000)) && !onHost(), "deleted: gone from the list and from the host", { side: await ev(side), there: onHost() });
@@ -602,16 +609,24 @@ try {
     writeFileSync(at, "Revised report 42\n");
     ok("HC-file-again", first && await seen(`/Revised report 42/.test(${pane})`, 6000), "a file the agent wrote, open beside its chat, written again with other text: the pane shows the new text, without a reload", { first, pane: await ev(pane) });
     await until(turns(2), 20000);
-    // (on a phone: what the chat runs on is longer than its row; the button's arrow is by itself, as with a short name)
+    // (on a phone: what the chat runs on is longer than its row; it's cut before the button's arrow. By the places and styles of
+    //  the two, all read in one go: a header drawn anew meanwhile, or its look under the pointer, doesn't count)
     await ev(`(document.querySelector("#artifacts #close").click(), true)`);
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await until(`document.querySelector("#who")?.getClientRects().length && innerWidth === 390`, 5000);
-    await ev(`(window.__who = [...document.querySelector("#who").childNodes], document.querySelector("#who").firstChild.after("A name longer than any phone's row is, however narrow its letters "), document.activeElement?.blur(), true)`);
-    const arrow = async () => { const [x, y, h] = await ev(`(() => { const r = document.querySelector("#who").getBoundingClientRect(); return [r.right - 17, r.top, r.height]; })()`); return (await send("Page.captureScreenshot", { format: "png", clip: { x, y, width: 16, height: h, scale: 1 } })).data; };
-    const longName = await arrow();
-    await ev(`(() => { const w = document.querySelector("#who"); for (const n of [...w.childNodes]) if (!n.classList?.contains("conn")) n.remove(); return true; })()`);
-    ok("HC-phone-arrow", longName === (await arrow()), "on a phone, a long name in the header ends before the arrow, not under it");
-    await ev(`(document.querySelector("#who").replaceChildren(...window.__who), true)`);
+    const arrow = await ev(`(() => {
+      const w = document.querySelector("#who"), css = getComputedStyle, px = parseFloat, right = (e) => e.getBoundingClientRect().right, a = css(w, "::after");
+      const at = document.createTreeWalker(w, NodeFilter.SHOW_TEXT); let t; while ((t = at.nextNode()) && !t.data.trim());
+      const was = t.data; t.data = "A name longer than any phone's row is, however narrow its letters ";
+      // (the arrow is a square turned by 45 degrees; the name is cut by the nearest box around it that cuts)
+      const size = px(a.width) + (a.boxSizing === "border-box" ? 0 : px(a.borderRightWidth)), from = right(w) - px(css(w).borderRightWidth) - px(a.right) - size / 2 - size * Math.SQRT1_2;
+      let e = t.parentElement; while (e !== w && css(e).overflowX === "visible") e = e.parentElement;
+      const c = css(e), to = e === w ? right(w) - px(c.borderRightWidth) - px(c.paddingRight) : Math.max(...[...w.children].map(right));
+      const got = { from, to, shown: a.content !== "none" && a.display !== "none", cut: e.scrollWidth > e.clientWidth && c.overflowX !== "visible" && c.textOverflow === "ellipsis" && c.whiteSpace === "nowrap" };
+      t.data = was;
+      return got;
+    })()`);
+    ok("HC-phone-arrow", arrow.shown && arrow.cut && arrow.to <= arrow.from, "on a phone, a long name in the header ends before the arrow, not under it", arrow);
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     // (a word longer than the bubble)
     await say("long".repeat(80));

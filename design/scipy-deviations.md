@@ -44,6 +44,42 @@ Two more results that SciPy leaves undefined:
 
 Pinned by `test/scipy-deviations.test.ts`.
 
+## scipy.signal: convolving booleans by FFT
+
+`convolve` and `correlate` of boolean arrays with `method='fft'` return whether any product is True, as `method='direct'`
+does. SciPy 1.18.1 casts the transform's rounding error to bool, and is True at places where every product is False.
+
+Proof. The number of True products at a place is an integer, reckoned in integers in the test.
+
+Pinned by `test/scipy-signal.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.
+
+## scipy.signal: lags, bands and grouped poles
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `correlation_lags(3, 2, mode='same')` | `[0, 1, 2]` | `[-1, 0, 1]` |
+| `envelope(z, (-3, 0), residual=None)`, `z = exp(-2j*pi*2*arange(8)/8)` | all `0.0` | all `1.0` |
+| `envelope(x, (0, 5), residual='all')[1]`, `x = cos(2*pi*6*arange(16)/16)` | all `0.0` | `x` |
+| `invres([1, 1], [1, 1.0005], [], rtype='max')[1]` | `[1.0, -2.0, 1.0]` | `[1.0, -2.001, 1.00100025]` |
+
+- `correlation_lags` with mode `same` returns the lags of the values that `correlate` returns. SciPy's are one too large
+  where the first length is odd and the second even. Proof: `correlate([a, b, c], [d, e], mode='same')` is
+  `[a*e, a*d + b*e, b*d + c*e]`, and the lag of `a*e` is $0 - 1$.
+- `envelope` with a band that ends at 0 takes no frequency at all in SciPy. The signal `z` has the frequency $-2$ only, inside
+  the band, and the size 1.
+- `envelope` with a band that begins at 0 and `residual='all'` loses in SciPy what lies above the band. The signal `x` has
+  the frequency 6 only, outside the band, and so it is its own residual.
+- `invres` and `invresz` take poles within `tol` as one: the mean, the least or the greatest of them, as `rtype` says. SciPy keeps the first pole
+  whatever `rtype` is. Proof: the greatest of the two poles is $1.0005$, and $(s - 1.0005)^2 = s^2 - 2.001s + 1.00100025$.
+- `invres` and `invresz` refuse `r` and `p` of different lengths with a `ValueError`. SciPy leaves out
+  residues without a pole, and takes 0 for a pole's missing residue, without a word.
+
+Pinned by `test/scipy-signal-more.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.
+
 ## `BPoly.construct_fast` evaluates in the Bernstein basis
 
 `BPoly(c, x)` and `BPoly.construct_fast(c, x)` are documented as the same object, the second without checks of its arguments. In SciPy 1.18.1 the object that `construct_fast` returns reads its coefficients as powers of $x - x_i$, although it is a `BPoly`. Its derivative, antiderivative and integrals follow the same wrong reading.
@@ -137,6 +173,20 @@ Pinned by `test/scipy-deviations.test.ts`.
 
 Ruling: under the general rule of December 21, 2026. Complex arguments are refused in words.
 
+## sparse.linalg.norm: a negative order along an axis
+
+The norm of order $p$ is $(\sum |x_i|^p)^{1/p}$; for a negative $p$ it is 0 as soon as one $x_i$ is 0. SciPy 1.18.1 adds up only the
+elements that a sparse matrix stores, so that its zeros count or not by whether they are stored. Sagebrush gives the norm of the vector,
+as `numpy.linalg.norm` of the dense array does in both.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `sparse.linalg.norm(csr_array([[3, 4], [0, 2]]), -1, axis=0)` | `[3., 1.33333333]` | `[0., 1.33333333]` |
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+Ruling: under the general rule of December 21, 2026.
+
 ## Results where SciPy stops for the dtype or the shape alone
 
 | Input | SciPy 1.18.1 | Sagebrush |
@@ -144,9 +194,10 @@ Ruling: under the general rule of December 21, 2026. Complex arguments are refus
 | `csgraph.laplacian(np.uint8([[0, 1], [1, 0]]), normed=True)` | `UFuncTypeError` | `[[1., -1.], [-1., 1.]]`, as for `int8` and doubles |
 | `special.log_softmax([True])` | `TypeError` | `[0.]`, as for `[1]` |
 | `sparse.linalg.norm(csr_array(np.zeros((0, 3))), np.inf)` | `ValueError` | `0.0`, as `numpy.linalg.norm` of the dense array |
+| `sparse.linalg.norm(csr_array([[True, False], [False, True]]), 2)` | `ValueError` | `1.0`, as for `[[1, 0], [0, 1]]` |
 | `optimize.ridder(lambda x: x - 3, 1, 9, maxiter=0, disp=False)` | `0.0`, outside the bracket | `1.0`, the bracket's end |
 
-The first three have a value, which SciPy itself gives for the same numbers in another dtype or form. In the last no step was taken and both report that nothing converged; SciPy returns a variable it has not set.
+The first four have a value, which SciPy itself gives for the same numbers in another dtype or form. In the last no step was taken and both report that nothing converged; SciPy returns a variable it has not set.
 
 Pinned by `test/scipy-deviations.test.ts`.
 

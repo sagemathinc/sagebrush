@@ -689,7 +689,9 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
   // (the mark a T2 of `doc` (its hash `hash`) writes, the history's head read now, after its version step (§2))
   async markOf(doc, hash) {
     // (a version just refused is in the head until the session's rebuild without it is done: read after it)
-    while (this.history.rebuilding) await this.history.rebuilding.catch(() => {});
+    // (and one being read again, as another device's change comes or the document is loaded again, has no head till then)
+    for (let p; (p = this.history.rebuilding ?? this.history.reading); ) await p.catch(() => {});
+    if (!this.history.session) throw new Error("its history couldn't be read again");
     if ((await this.headHash()) === hash) return false;
     return neverFits(this.textOf(doc)) ? "too-large" : true;
   }

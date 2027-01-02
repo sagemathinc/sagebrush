@@ -135,7 +135,7 @@ async function folders(name) {
   r = await a.save(); ok(r.steps === 0 && r.sent === 0, "nothing changed: nothing is sent", [r.steps, r.sent]);
   let b = await a.back(); ok(b.files === 2 && same(a, "sub/film.mov", film) && Math.floor(statSync(join(b.to, "sub/film.mov")).mtimeMs) === 1.7e12 && !readdirSync(join(b.to, "sub")).some((n) => n.startsWith(".sb-")), "put back: the same bytes and time, and nothing beside it", b);
   b = await a.back(); ok(b.had === 2 && b.files === 0, "there already: compared, and left", b);
-  { const w = openSync(join(b.to, "sub/film.mov"), "r+"); writeSync(w, Buffer.from("x"), 0, 1, 5 * M); closeSync(w); utimesSync(join(b.to, "sub/film.mov"), 1.7e9, 1.7e9); }
+  { const w = openSync(join(b.to, "sub/film.mov"), "r+"); writeSync(w, Buffer.from([film[5 * M] ^ 0xff]), 0, 1, 5 * M); closeSync(w); utimesSync(join(b.to, "sub/film.mov"), 1.7e9, 1.7e9); }
   b = await a.back(); ok(b.kept === 1 && b.had === 1 && b.missing === 0, "of the same size and time, and other bytes: another file, which stays", b);
 
   // (one place in it changed, and it got a new name)

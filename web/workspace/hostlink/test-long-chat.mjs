@@ -4,6 +4,8 @@
 // and in the end, all of it read, it is that thread. On a host from before a chat's end could be asked for, too.
 //   bun web/workspace/hostlink/test-long-chat.mjs   (SEED=n: that one alone; RUNS=n: so many)
 // ci: web-runner order=611 runner=bun
+import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { ConversationLog } from "../../../host/src/chats/log.ts";
 import { registerChatVerbs } from "../../../host/src/verbs/chat.ts";
@@ -154,4 +156,22 @@ await Promise.all(Array.from({ length: 8 }, async () => { for (let s; (s = seeds
 if (process.env.SHOW) for (const b of bad) console.log(b.seed, J(b.wrong[0]).slice(0, 700), J(b.steps.slice(-4)));
 ok(!bad.length, "however it goes, what's here of a chat is as in all of it, and in the end it's all of it", { of: bad.length, first: bad.sort((a, b) => a.seed - b.seed)[0] });
 ok(process.env.SEED || parts > 100, `(looked at ${parts} times with only a part of it here)`);
+// ---- a log that has no events for some numbers: all the others are here, and it goes on
+for (const old of [false, true]) for (const gone of [0, 1, 2]) for (const most of [2, 5, 400]) {
+  const was = newLog(), id = was.meta.id, say = (l, t) => l.append("chat.message", { id: t, author: "person", agent: "claude", text: t });
+  for (let k = 0; k < 3; k++) { for (let i = 0; i < 4; i++) say(was, `m${k * 4 + i + 1}`); was.close(); }
+  for (const t of ["m13", "m14"]) say(was, t);
+  was.meta.session = randomUUID(); was.saveMeta(); rmSync(was.chunks[gone].file);
+  const l = new ConversationLog(was.dir), left = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].filter((n) => Math.ceil(n / 4) !== gone + 1).map((n) => `m${n}`), verbs = new VerbTable();
+  const list = () => [{ id, title: "made up", agent: "claude", running: false, last: l.last, updated: 1 }];
+  registerChatVerbs(verbs, { get: (c) => (c === id ? l : undefined), list, waitingIds: () => [], openQuestions: () => [], knows: () => false, unreadLog: () => false });
+  const call = async (m, p) => (m === "chat.list" ? { result: { chats: list(), ...(old ? {} : { can: ["end"] }) } } : old && m !== "chat.events" ? { error: { code: -32601, message: "unknown" } }
+    : structuredClone(await verbs.call(m, old ? { conversation: p.conversation, after: p.after, max: Math.min(p.max, most) } : { ...p, max: Math.min(p.max, most) }, ctx)));
+  const P = new HostChats({ call }), here = () => P.thread(id).entries.map((e) => e.id), row = `none in part ${gone + 1} of 3, ${most} at a time${old ? ", an older host" : ""}`;
+  await P.refresh(); await P.open(id);
+  const end = here().at(-1);
+  P.notify("chat.event", { event: structuredClone(say(l, "m15")) }); await P.catchUp(id);
+  const no = await P.whole(id), all = here().join();
+  ok(end === "m14" && no === null && all === [...left, "m15"].join() && !P.isPart(id), row, { end, no, all });
+}
 done();

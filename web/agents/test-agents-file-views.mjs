@@ -227,18 +227,29 @@ try {
   await until(`__heard.includes("shown") && !!${shown}?.querySelector(".html-page iframe")`, 10000);
   const htm = () => ev(`(() => { const h = ${shown}, b = [...h.querySelectorAll("button")].filter((x) => x.checkVisibility()).map((x) => x.textContent), f = h.querySelector(".html-page iframe"), r = f?.getBoundingClientRect(); return { b, bar: h.querySelector(".html-page-bar")?.innerText, sandbox: f?.getAttribute("sandbox"), high: r && Math.round(r.height), code: !!h.querySelector("pre.code-view") }; })()`);
   let page = await htm();
-  ok("FV-html", page.sandbox === "allow-scripts" && page.high > 300 && /A page from this file, not from Sagebrush/.test(page.bar) && page.b.includes("Source") && !page.code, "an .html of a place's: the page it is, under a bar that says whose", page);
+  ok("FV-html", page.sandbox === "allow-scripts" && page.high > 300 && /^\s*Run Scripts\s+Security\s*$/.test(page.bar) && page.b.includes("Source") && !page.code, "an .html of a place's: the page it is, under a bar with Run Scripts and Security", page);
   await shot("12h-html-page");
   await ev(`(__heard.length = 0, window.__testLoc.theirs("/report.html", "<h1>Newer</h1>"), true)`);
   ok("FV-html-newer", await until(`__heard.includes("shown")`, 8000), "…changed there: drawn anew");
   const byHand = async (x) => { await until(`!!${x}`, 8000); for (let i = 0; i < 20; i++) { const [px, py] = await ev(`(window.__had = 0, window.__hears ??= (addEventListener("pointerdown", () => { window.__had = 1; }, true), 1), ((r) => [r.x + r.width / 2, r.y + r.height / 2])(${x}.getBoundingClientRect()))`); for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: px, y: py, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 }); if (await ev("window.__had")) return; await sleep(50); } throw new Error("the press never came: " + x); };
   // (its scripts: by one press, for exactly this text; in a Cloud folder, which others may write to, there's none)
   {
-  const its = (n) => `<h1>Report</h1><script>parent.parent.postMessage('ran ${n}', '*')</script>`, ranNow = (n) => `(window.__said ?? []).includes("ran ${n}")`, BTN = `[...${shown}.querySelectorAll(".html-page-bar button")].find((b) => b.checkVisibility())`, said = async () => { await sleep(400); return ev(`${BTN}?.textContent ?? ""`); };
+  const its = (n) => `<h1>Report</h1><script>parent.parent.postMessage('ran ${n}', '*')</script>`, ranNow = (n) => `(window.__said ?? []).includes("ran ${n}")`, BTN = `[...${shown}.querySelectorAll(".html-page-run")].find((b) => b.checkVisibility())`, said = async () => { await sleep(400); return ev(`${BTN}?.textContent ?? ""`); };
   const put = async (n) => { await ev(`(window.__said ??= [], window.__listens ??= (addEventListener("message", (e) => { if (typeof e.data === "string") __said.push(e.data); }), 1), __heard.length = 0, window.__testLoc.theirs("/report.html", ${JSON.stringify(its(n))}), true)`); await until(`__heard.includes("shown")`, 8000); return said(); };
   const off1 = await put(1), still = !(await ev(ranNow(1))); await byHand(BTN); const ran = await until(ranNow(1), 5000), on = await said(), off2 = await put(2);
-  ok("FV-html-run", off1 === "Run its scripts" && still && ran && on === "Stop its scripts", "its scripts run by one press, not before", { off1, still, ran, on });
-  ok("FV-html-run-newer", off2 === "Run its scripts" && !(await ev(ranNow(2))), "…changed since: off again", off2);
+  ok("FV-html-run", off1 === "Run Scripts" && still && ran && on === "Stop Scripts", "its scripts run by one press, not before", { off1, still, ran, on });
+  ok("FV-html-run-newer", off2 === "Run Scripts" && !(await ev(ranNow(2))), "…changed since: off again", off2);
+  // (at a phone's size, under a finger: what the finger meets in the middle of the button is the button, and a tap runs them)
+  const phone = [];
+  for (const [n, width] of [[4, 390], [5, 320]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 700, deviceScaleFactor: 2, mobile: true }); await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await put(n);
+    const at = await ev(`(() => { const b = ${BTN}, sec = ${shown}.querySelector(".html-page-sec"); if (!b) return null; const r = b.getBoundingClientRect(), s = sec.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, met: b.contains(document.elementFromPoint(x, y)), sec: sec.contains(document.elementFromPoint(s.x + s.width / 2, s.y + s.height / 2)), high: Math.round(r.height), whole: r.left >= 0 && r.right <= s.left && s.right <= innerWidth && r.bottom <= innerHeight }; })()`);
+    await shot("12h-html-phone-" + width);
+    if (at) { await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+    phone.push({ width, ...at, ran: await until(ranNow(n), 5000).catch(() => false) });
+  }
+  ok("FV-html-phone", phone.every((p) => p.met && p.sec && p.whole && p.high >= 40 && p.ran), "on a phone: Run Scripts and Security whole in the bar, under the finger, and a tap runs the scripts", phone);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await size(1440);
   const CLOUD = "cloud:team";
   await ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], bytes = new TextEncoder().encode(${JSON.stringify(its(3))}), mine = R.registered.get("machine:test"), file = { path: "/report.html", kind: "file", size: bytes.length, mtime_ms: 0, version: "1" }, no = async () => { throw new Error("no"); };
     R.registered.set(${JSON.stringify(CLOUD)}, { ...mine, id: ${JSON.stringify(CLOUD)}, label: "Team", kind: ${JSON.stringify(CLOUD_KIND)}, place: undefined, recent: async () => null, list: async (d) => (d === "/" ? [file] : []), read: async () => ({ bytes, version: "1", sha256: "1" }), versions: async (ps) => ps.map((path) => ({ path, version: "1" })), writeIfUnchanged: no, create: no, rename: no }); for (const f of [...R.watchers]) f(); __heard.length = 0; return true; })()`);
@@ -872,8 +883,8 @@ try {
   const first = await runsNow(); await dbl(row("runs.ipynb")); await press(row("plan.board.json")); await until(`!!${shown}?.querySelector('iframe.board-frame')`, 8000); await dbl(row("plan.board.json"));
   for (let i = 0; i < 100 && !(await answers("/frame/board")); i++) await sleep(100);
   const before = await beside();
-  await press(row("loop.html")); await byHand(button("Run its scripts")); await until(`!!${button("Stop its scripts")}`, 5000); await sleep(1500);
-  const during = await beside(); await byHand(button("Stop its scripts")); await until(`!${button("Stop its scripts")}`, 5000); await sleep(500);
+  await press(row("loop.html")); await byHand(button("Run Scripts")); await until(`!!${button("Stop Scripts")}`, 5000); await sleep(1500);
+  const during = await beside(); await byHand(button("Stop Scripts")); await until(`!${button("Stop Scripts")}`, 5000); await sleep(500);
   const after = await beside(), again = await runsNow(), all = { first, before, during, after, again };
   ok("FV-html-loop", first && again && [before, during, after].every((x) => x.notebook && x.board), "an .html's script without an end: a notebook and a whiteboard beside it answer while it runs and after Stop, and the notebook runs", all);
   }

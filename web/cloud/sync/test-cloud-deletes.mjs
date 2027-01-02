@@ -5,6 +5,9 @@
 // (now and then with contents that another has), edited, renamed (often to a name just deleted), deleted, put back from
 // Trash; a push that is lost before it lands, or whose answer is, or that lands later; another browser's whole sync; the tab
 // closed for good, and opened again; and, between syncs, up to fifty commits of another browser that change one file.
+// Some browsers begin with the record as older pages keep it, in the store, and have pages with the one of this version from
+// some moment on, also after a sync cut short; files may be missing then by nobody's doing, and must come back; and now and
+// then an older page is open again for a while.
 //
 // Each file a person makes, edits or renames is a version of its own, whatever is in it: which one the volume and each
 // browser have at a path is known here by who put it there, never by its bytes. At the end, at rest: all browsers and the
@@ -30,6 +33,9 @@ export async function round(seed, count) {
   const chance = (p) => random() < p, pick = (l) => l[Math.floor(random() * l.length)];
   const PATHS = chance(0.7) ? ["x", "y", "z"] : ["x", "y", "d/x", "d/y"];
   const busy = pick([0, 0.01, 0.05]), others = pick([0, 0.02, 0.05]), closes = pick([0, 0.02, 0.05]), lost = pick([0.1, 0.3, 0.6]), many = pick([0, 0, 0.1]), most = pick([0, 0, 0, 1]);
+  // (random numbers of its own: the others stay those of their seed)
+  let mine = (seed ^ 0x5bd1e995) >>> 0;
+  const own = () => { mine = (mine + 0x6d2b79f5) >>> 0; let t = Math.imul(mine ^ (mine >>> 15), 1 | mine); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
   const names = chance(0.3) ? ["a", "b", "c"] : ["a", "b"], only = names.filter(() => chance(0.4)), sure = chance(0.5);
   const log = (round.log = []), flying = [], settings = { busy, others, closes, lost, many, most, only, sure };
   const say = (what, line) => { count[what] = (count[what] ?? 0) + 1; log.push(line); };
@@ -55,6 +61,9 @@ export async function round(seed, count) {
   const drop = (b, e) => {
     const v = versionOf(b, e);
     v.gone = true;
+    // (by a page that hasn't synced to its end with the record of before: it can't say so, and the file may come back)
+    b.dropped.add(v), b.droppedAt.set(v, e.path.slice(1));
+    if (b.unsure) v.back = true;
     // (one of the volume's with that very text, which this browser has read of and the person not: which they meant, who can say)
     for (const t of b.read) { const w = trees.get(t).get(e.path.slice(1)); if (w && root(w) !== v && root(w).text === v.text) root(w).either = true; }
     return v;
@@ -63,17 +72,24 @@ export async function round(seed, count) {
   const browser = async (name) => {
     const m = new Map(), b = { name, ws: memWorkspace(M, name), map: m, store: { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, has: new Map(), names: new Map(), last: null, read: new Set(), tab: null, running: false };
     if (sure) b.idb = fakeIndexedDB({ full: () => false });
+    // (half of those begin with the record of before, in the store, and have pages with this one from some moment on, also in the
+    //  middle of a sync: record-store.ts reads the other then)
+    b.old = b.older = sure && !only.includes(name) && own() < 0.5;
+    b.turn = Math.floor(own() * 14), b.due = false, b.dropped = new Set(), b.droppedAt = new Map(), b.missing = new Map(), b.unsure = false;
     return b;
   };
   const browsers = []; for (const n of names) browsers.push(await browser(n));
 
   // ---- what a person does
-  const put = async (b, p, text) => { const e = await b.ws.create("/" + p, { content: enc.encode(text) }); is(b, e, version(text)); };
+  // (another file at a name whose own is missing, `turned`, takes its place, as far as anybody can tell)
+  const over = (b, p) => { const v = b.missing.get(p); if (v) root(v).either = true; };
+  const put = async (b, p, text) => { over(b, p); const e = await b.ws.create("/" + p, { content: enc.encode(text) }); is(b, e, version(text)); };
   const remove = async (b, e) => { drop(b, e); return b.ws.remove(e.path); };
   // (one that comes back to a name it had: to the volume it may never have been away)
   const rename = async (b, e, to) => {
     const v = drop(b, e), had = b.names.get(e.ident) ?? new Map(), n = await b.ws.rename(e.path, to), back = had.get(to);
     if (back) root(back).either = true;
+    over(b, to.slice(1));
     is(b, n, version(v.text, { either: v.either || !!back, from: v }));
     b.names.set(e.ident, had.set(e.path, v));
   };
@@ -133,12 +149,21 @@ export async function round(seed, count) {
   };
 
   // ---- its syncs
+  /** `b`'s tab is closed in the middle of a pull that was to write a file where the person had deleted one with just that text,
+   *  which isn't sent yet: the next tab can't tell whether that was written and deleted then. Only there, and only then */
+  const cut = (b, t) => {
+    for (const v of b.dropped) {
+      const p = b.droppedAt.get(v), w = t.got.get("/" + p);
+      if (w && root(w) !== root(v) && w.text === v.text && !b.ws.entries.has("/" + p) && t.sync.journal.did.get(p)?.includes(M.shaOf(enc.encode(v.text)))) root(w).either = true;
+    }
+  };
   const wait = async (b, t) => {
     if (quiet || left <= 0) return;
     if (flying.length && chance(0.1)) await flying.shift()();
     if (chance(busy)) { left--; await step(chance(0.7) ? b : pick(browsers)); }
     if (chance(others) && depth < 1) { depth++; left--; const x = pick(browsers.filter((x) => x !== b)); if (chance(0.5)) await step(x); await sync(x); depth--; }
-    if (chance(closes)) { left--; say("closed", `${b.name}'s tab is closed`); b.tab = null; t.close(); await new Promise(() => {}); }
+    if (b.due && own() < 0.1) { say("closed, and a newer page", `${b.name}'s older tab is closed`); b.tab = null; cut(b, t); t.close(); await new Promise(() => {}); }
+    if (chance(closes)) { left--; say("closed", `${b.name}'s tab is closed`); b.tab = null; cut(b, t); t.close(); await new Promise(() => {}); }
   };
   const waits = (b, t, at, methods) => {
     for (const m of methods) {
@@ -155,9 +180,37 @@ export async function round(seed, count) {
     }
     return at;
   };
+  /** what `b` has deleted and not sent may come back, until a sync of a page with this record has come to its end */
+  const doubted = (b) => { b.unsure = true; for (const v of b.dropped) root(v).back = true; };
+  /** the record of before, as `b` has it now */
+  const recordOf = (b) => { const text = [...b.map].find(([k]) => k.startsWith("sagebrush-cloud-folder:") && k.endsWith("]"))?.[1]; return text ? JSON.parse(text) : null; };
+  /** from here on `b` has pages with the record of this version. Files that are missing then, by nobody's doing, aren't deleted */
+  const turned = (b) => {
+    b.due = b.older = false, b.unsure = true;
+    const x = recordOf(b);
+    if (!x || own() < 0.4) return;
+    for (const [p, sha] of Object.entries(x.files)) {
+      const e = b.ws.entries.get("/" + p), v = e?.bytes && e.sha256 === sha && trees.get(x.snapshot)?.get(p);
+      if (v && root(v) === versionOf(b, e) && own() < 0.5) { b.ws.entries.delete("/" + p); b.missing.set(p, v); say("missing", `${b.name} has ${p} no more (${v.text}, ${v.n}), by nobody's doing`); }
+    }
+  };
   const open = async (b) => {
     if (b.tab) return b.tab;
-    const t = {}, { ws } = b, got = new Map(), sent = new Map();
+    const got = new Map(), t = { got }, { ws } = b, sent = new Map();
+    if (b.due) turned(b);
+    // (now and then an older page again, for a while, once one of this version has synced)
+    const sure = !!b.idb && !b.older && !(b.old && (b.again || (!b.unsure && own() < 0.6)));
+    b.again = false;
+    if (b.old && !b.older) say(sure ? "a newer page" : "an older page again", `${b.name} opens ${sure ? "a newer page" : "an older page again"}`);
+    // (nor does an older page know what was sent by one of this version)
+    if (b.old && !b.older && b.kind !== sure) doubted(b);
+    b.kind = sure;
+    // (of a file that its record has otherwise, or not at all, it can't say that nobody changed it here)
+    if (b.old && !b.older && !sure) { const x = recordOf(b)?.files ?? {}; for (const e of b.ws.files()) if (x[e.path.slice(1)] !== e.sha256) versionOf(b, e).back = true; }
+    // (and what such a page had brought as it was closed in the middle of a sync, no other can tell from what was made here)
+    if (b.beside && sure) for (const e of b.ws.files()) { const v = versionOf(b, e); if (b.brought.has(v)) v.back = true; }
+    if (!b.beside || sure) b.brought = new Set();
+    b.beside = !!b.old && !b.older && !sure;
     t.closed = new Promise((r) => (t.close = r));
     const commit = async (...args) => {
       if (quiet || !chance(lost)) return base.commit(...args);
@@ -171,8 +224,8 @@ export async function round(seed, count) {
     // (what the sync writes is the version it has just read, or lists)
     const view = ws.view(), C = await ws.cloudFiles();
     const { create, write, contents } = view, { place, mark } = C;
-    view.create = async (p, o) => { const e = await create(p, o); is(b, e, got.get(p)); return e; };
-    view.write = async (p, content, o) => { const r = await write(p, content, o); is(b, r.entry, got.get(p)); return r; };
+    view.create = async (p, o) => { const e = await create(p, o); is(b, e, got.get(p)); b.brought?.add(root(got.get(p))); return e; };
+    view.write = async (p, content, o) => { const r = await write(p, content, o); is(b, r.entry, got.get(p)); b.brought?.add(root(got.get(p))); return r; };
     view.contents = async (e) => { sent.set(e.path, versionOf(b, e)); return contents(e); };
     waits(b, t, view, ["stat", "list", "contents", "mkdir", "write", "create", "remove", "rename"]);
     // (sent, it is still the version it was, wherever it is by now)
@@ -217,7 +270,7 @@ export async function round(seed, count) {
       trees.set(staged.snapshot, tree);
       return staged;
     };
-    t.sync = new VolumeSync(files, { vid, client, repo, listOnly: only.includes(b.name), device: "dev-" + b.name, store: b.store, now: () => ++clock, ...(sure ? { record: (key) => new RecordStore(key, null, b.idb.page({})) } : {}) });
+    t.sync = new VolumeSync(files, { vid, client, repo, listOnly: only.includes(b.name), device: "dev-" + b.name, store: b.store, now: () => ++clock, ...(sure ? { record: (key) => new RecordStore(key, b.store, b.idb.page({})) } : {}) });
     b.last = t.sync;
     // (noted as agreed on before that is: which of the two a deletion elsewhere then means, nobody can say)
     const { journal } = t.sync, settle = journal.settle.bind(journal);
@@ -228,6 +281,7 @@ export async function round(seed, count) {
     record.keep = (x) => {
       const tree = trees.get(x?.snapshot ?? null);
       if (x?.snapshot) for (const [p, sha] of Object.entries(x.files)) {
+        if (p in (x.unread ?? {})) continue; // (what the volume has there waits: here is still what was before, and not taken for that)
         const e = ws.entries.get("/" + p);
         if (e?.bytes && e.sha256 === sha && tree?.get(p) && (x.idents?.[p]?.[1] ?? e.ident) === e.ident) agreed.push([versionOf(b, e), tree.get(p)]);
       }
@@ -241,16 +295,44 @@ export async function round(seed, count) {
   const sync = async (b) => {
     if (b.running) return null;
     b.running = true;
-    const t = await open(b), r = await Promise.race([t.sync.sync(), t.closed]);
+    const t = await open(b), before = [...b.dropped], r = await Promise.race([t.sync.sync(), t.closed]);
     b.running = false;
+    if (r?.state === "idle") { for (const v of before) b.dropped.delete(v); b.unsure = b.beside = false; if (b.kind && !b.older) for (const p of [...b.missing.keys()]) if (b.ws.entries.has("/" + p)) b.missing.delete(p); }
     if (r) log.push(`${b.name} synced: ${r.state} ${r.message ?? r.generation}: ${b.ws.files().map((e) => e.path.slice(1) + (e.remote ? "*" : "")).join(" ")}`);
     return r;
   };
   const fail = (what) => ({ what, seed, log, settings });
 
+  /** a file deleted by a newer page, known everywhere, and put back elsewhere with the same text: an older page opened then leaves
+   *  it there */
+  const putBackThere = async (b) => {
+    quiet = true;
+    while (flying.length) await flying.shift()();
+    const all = async () => { for (let i = 0; i < 3; i++) for (const x of browsers) await sync(x); }, other = browsers.find((x) => x !== b && !only.includes(x.name)) ?? browsers.find((x) => x !== b);
+    b.unsure = true; // (none but newer pages until then)
+    await all(); await all();
+    const e = b.ws.files().find((x) => x.bytes && x.path !== "/w"), p = e?.path.slice(1), text = e && versionOf(b, e).text;
+    let wrong = null;
+    if (e) {
+      await remove(b, e); await all();
+      if (!other.ws.entries.has("/" + p) && !trees.get((await base.head()).snapshot).has(p)) {
+        await put(other, p, text); await sync(other);
+        say("put back beside an older page", `${other.name} makes ${p} again: ${text}; ${b.name} opens an older page again`);
+        b.tab?.close(); b.tab = null; b.again = true;
+        await sync(b);
+        if (!trees.get((await base.head()).snapshot).has(p)) wrong = `an older page deleted ${p} ("${text}"), which was put back elsewhere`;
+        b.tab?.close(); b.tab = null;
+      }
+    }
+    b.unsure = false; quiet = false;
+    return wrong;
+  };
+
   quiet = false;
   for (let i = 0; i < 14; i++) {
+    for (const b of browsers) if (b.old && !b.older && !b.due && !b.running && own() < 0.1) { const wrong = await putBackThere(b); if (wrong) return fail(wrong); }
     for (let n = Math.floor(random() * 4); n > 0; n--) await step(pick(browsers));
+    for (const b of browsers) if (b.older && i >= b.turn) { if (b.due || own() < 0.5) { b.tab?.close(); b.tab = null; } b.due = true; }
     if (chance(many)) {
       // (nothing is lost of these)
       const b = pick(browsers), n = 1 + Math.floor(random() * 50);

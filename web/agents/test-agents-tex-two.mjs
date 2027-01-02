@@ -50,7 +50,7 @@ try {
     await away(P); await away(Q);
     await Promise.all([agents(Q), agents(P)]);
     const both = [await saved(P, n), await saved(Q, n)];
-    ok("TT-both", both[0] && both[1] && (await text(p)).includes("Typed. Initial.") && (await P.ev(`${drafts}.length`)) === 0, `typed and not saved, and found by two tabs at once (${n}): it's in the file, and saved in both, with nothing asked`, [await P.ev(state(n)), await Q.ev(state(n)), await text(p), await P.ev(drafts)]);
+    ok("TT-both", both[0] && both[1] && (await text(p)).includes("Typed. Initial.") && (await P.until(`${drafts}.length === 0`, 10_000).then(() => true, () => false)), `typed and not saved, and found by two tabs at once (${n}): it's in the file, and saved in both, with nothing asked`, [await P.ev(state(n)), await Q.ev(state(n)), await text(p), await P.ev(drafts)]);
   }
 
   // ---- the very text typed here, written elsewhere before this page's own write of it

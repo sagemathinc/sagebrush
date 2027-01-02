@@ -8,7 +8,7 @@
 // ci: checks.1 order=65 runner=bun
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
 import { ConversationLog, validOption } from "../src/chats/log.ts";
@@ -416,6 +416,40 @@ C.stopAll();
     ok(intact, "a read-only cut line in a writable folder leaves the complete bytes and can be followed by a new message", error);
   });
 
+  await part("the file as it was is on the disk first", async () => {
+    const { mock } = await import("bun:test"), fs = { ...await import("node:fs") };
+    const names = ["a line in the middle", "numbers that don't follow", "its end cut short"], made = names.map((_, k) => {
+      const { ld, L } = mk(`aaaaaaaaaaaaaec${"abc"[k]}`), live = join(ld, "live.jsonl"), add = (n) => { for (let i = 0; i < n; i++) L.append("chat.message", { id: `s${L.last + 1}`, text: "x" }); };
+      add(3); L.close(); add(3); L.close(); add(5);
+      if (k === 0) { const l = readFileSync(live, "utf8").split("\n"); l[2] = l[2].slice(0, 20); writeFileSync(live, l.join("\n")); }
+      if (k === 1) rmSync(join(ld, "chunks", readdirSync(join(ld, "chunks")).sort()[1]));
+      if (k === 2) truncateSync(live, statSync(live).size - 9);
+      return { ld, live, was: readFileSync(live, "utf8"), is: ["1,2,3,4,5,6,7,8,10,11", "1,2,3,7,8,9,10,11", "1,2,3,4,5,6,7,8,9,10"][k] };
+    });
+    // (the folder as it is after each step, as if the host was killed there; and what was synced by the time the file changed)
+    let on = null, n = 0, full = false, synced = new Set(), late = [], at = [];
+    const files = new Map(), step = () => { if (on) { const to = `${on.ld}-at${n++}`; cpSync(on.ld, to, { recursive: true }); at.push(to); } };
+    const changes = () => { if (!on) return; const k = fs.readdirSync(on.ld).find((f) => f.startsWith("live.kept-")); if (!(k && synced.has("kept") && synced.has("folder"))) late.push("changed first"); };
+    mock.module("node:fs", () => ({ ...fs,
+      openSync(path, ...a) { const fd = fs.openSync(path, ...a); files.set(fd, path); return fd; },
+      fsyncSync(fd) { const p = files.get(fd); fs.fsyncSync(fd); if (on && p === on.ld) synced.add("folder"); if (on && (p === on.live || p.includes("live.kept-"))) synced.add("kept"); },
+      renameSync(a, b) { if (on && a === on.live && !synced.has("kept")) late.push("renamed first"); fs.renameSync(a, b); step(); },
+      truncateSync(p, ...a) { if (on && p === on.live) changes(); fs.truncateSync(p, ...a); step(); },
+      writeFileSync(p, ...a) { if (on && full) throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" }); fs.writeFileSync(p, ...a); step(); },
+      writeSync(...a) { if (on && full) throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" }); return fs.writeSync(...a); },
+    }));
+    for (const [k, x] of made.entries()) {
+      on = x; full = true;
+      const F = new ConversationLog(x.ld), left = readFileSync(x.live, "utf8") === x.was && seqs(F) === x.is && /no space left/.test(F.stuck ?? "") && !F.kept?.length;
+      full = false; synced = new Set(); at = []; late = [];
+      const G = new ConversationLog(x.ld), twice = new ConversationLog(x.ld).kept; on = null;
+      const each = at.map((d) => { const C = new ConversationLog(d), all = [join(d, "live.jsonl"), ...(C.kept ?? []).map((f) => join(d, f))].some((f) => existsSync(f) && readFileSync(f, "utf8") === x.was); return all && seqs(C) === x.is; });
+      ok(left, `${names[k]}, on a full disk: all of it is read, the file is as it was, and the log says why`, [seqs(F), F.stuck]);
+      ok(!late.length && seqs(G) === x.is && twice?.length === 1 && readFileSync(join(x.ld, twice[0]), "utf8") === x.was, "…else it's kept and synced before anything is changed, once however often it's opened", [late, seqs(G), twice]);
+      ok(each.length > 1 && each.every(Boolean), "…and killed after any step, the next start has every whole line, and the file as it was", each);
+    }
+  });
+
   await part("sync before retiring the live log", async () => {
     const { mock } = await import("bun:test");
     const fs = { ...await import("node:fs") };
@@ -527,6 +561,68 @@ C.stopAll();
     ok(seqs(K) === Array.from({ length: 15 }, (_, i) => i + 1).join() && seqs(R2) === seqs(K) && R2.last === 15, "…and another chunk closed before reopening: 1..15 once each, in memory and reopened (no event twice)", seqs(R2));
   }
 
+  // (a2) a log with something in it that can't be read: every whole line stays, with its number, and the file is kept as it was
+  {
+    let n = 0;
+    const live = (ld) => join(ld, "live.jsonl"), chunks = (ld) => readdirSync(join(ld, "chunks")).sort(), files = (ld) => JSON.stringify([...readdirSync(ld).filter((f) => f.startsWith("live")), ...chunks(ld).map((f) => `chunks/${f}`)].sort().map((f) => [f, readFileSync(join(ld, f), "latin1")]));
+    const line = (f, i, as = (l) => l.slice(0, 30)) => { const l = readFileSync(f, "utf8").split("\n"); l[i] = as(l[i]); writeFileSync(f, l.join("\n")); };
+    const up = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+    // (what a host from before this opens: closed chunks whose every line can be read, and a live.jsonl that it needn't cut)
+    const older = (ld) => {
+      const out = []; let last = 0;
+      for (const f of chunks(ld)) { for (const l of readFileSync(join(ld, "chunks", f), "utf8").split("\n")) if (l.trim()) out.push(JSON.parse(l).seq); last = Number(f.slice(13, 25)); }
+      if (existsSync(live(ld))) for (const l of readFileSync(live(ld), "utf8").split("\n")) if (l.trim()) { const q = JSON.parse(l).seq; if (q <= last) continue; if (q !== last + 1) return `cut at ${q}`; out.push(last = q); }
+      return out.join();
+    };
+    // `is`: the numbers that stay; `next`: the next event's; `same`: nothing is written anew; `closed`: what can't be read is in a closed chunk, which stays as it is
+    const row = (what, harm, { is, next = 21, same = false, closed = false }) => {
+      const { ld, L } = mk(`aaaaaaaaaaaaaad${"abcdefghijklmnopqrstuvwxyz"[n++]}`), add = (l, k) => { for (let i = 0; i < k; i++) l.append("chat.message", { id: `g${l.last + 1}`, text: `words ${l.last + 1}` }); };
+      add(L, 5); L.close(); add(L, 5); L.close(); add(L, 10);
+      harm(ld);
+      const was = readFileSync(live(ld), "latin1"), before = files(ld), G = new ConversationLog(ld), got = seqs(G), once = files(ld), kept = G.kept ?? [];
+      const whole = same ? once === before : kept.length === 1 && readFileSync(join(ld, kept[0]), "latin1") === was;
+      const gaps = up(1, next - 1).filter((q) => !is.includes(q)).join(), said = (G.gaps?.() ?? []).flatMap(([a, b]) => up(a, b)).join(), picks = (() => { try { return G.pick(is).map((e) => e.params.text).join() === is.map((q) => `words ${q}`).join(); } catch (e) { return e.message; } })();
+      const end = G.end(0, 1000, 1e9).map((e) => e.seq).join(), having = [...G.having(0, ["words"])].flatMap((x) => x.events.map((e) => e.seq)).join(), before12 = G.end(0, 1000, 1e9, 12).map((e) => e.seq).join();
+      ok(got === is.join() && whole && said === gaps && picks === true && end === got && having === got && before12 === is.filter((q) => q < 12).join(), `${what}: every whole line is read, however it's asked for, the numbers that aren't there are named, and ${same ? "nothing is written anew" : "the file is kept as it was"}`, { got, kept, said, picks, end, having, before12 });
+      const H = new ConversationLog(ld);
+      ok(seqs(H) === got && files(ld) === once, "…opened again: the same, and no file is another one", [seqs(H), chunks(ld)]);
+      if (!closed) ok(older(ld) === got, "…and so for a host from before this", older(ld));
+      const e = H.append("chat.message", { id: "new", text: "new" }); H.close(); add(H, 1);
+      ok(e.seq === next && seqs(new ConversationLog(ld)) === [...is, next, next + 1].join() && (same || readFileSync(join(ld, kept[0] ?? "-"), "latin1") === was), "…the next event has the next number, and all of it stays when that closes", [e.seq, seqs(new ConversationLog(ld))]);
+    };
+    const all = up(1, 20), but = (...x) => all.filter((q) => !x.includes(q));
+    const closed = (ld, k) => join(ld, "chunks", chunks(ld)[k]);
+    row("a line in the middle of live.jsonl", (ld) => line(live(ld), 3), { is: but(14) });
+    row("no closed chunk before live.jsonl", (ld) => rmSync(closed(ld, 1)), { is: but(6, 7, 8, 9, 10) });
+    row("a line of a closed chunk", (ld) => line(closed(ld, 0), 2), { is: but(3), same: true, closed: true });
+    row("a closed chunk of zero bytes", (ld) => writeFileSync(closed(ld, 1), Buffer.alloc(400)), { is: but(6, 7, 8, 9, 10), same: true, closed: true });
+    row("both: a line in live.jsonl, and no closed chunk before it", (ld) => { line(live(ld), 3); rmSync(closed(ld, 1)); }, { is: but(6, 7, 8, 9, 10, 14) });
+    row("both: a line in live.jsonl, and one of a closed chunk", (ld) => { line(live(ld), 3); line(closed(ld, 0), 2); }, { is: but(3, 14), closed: true });
+    row("two lines in live.jsonl, the last one too", (ld) => { line(live(ld), 3); line(live(ld), 9); }, { is: but(14, 20) });
+    row("a line of live.jsonl with another number", (ld) => line(live(ld), 3, (l) => l.replace('"seq":14', '"seq":914')), { is: but(14) });
+    row("bytes of live.jsonl that are no text", (ld) => { const b = readFileSync(live(ld)); b.fill(0, 200, 320); writeFileSync(live(ld), b); }, { is: but(12, 13) });
+    row("live.jsonl's end, cut in the middle of a line", (ld) => truncateSync(live(ld), statSync(live(ld)).size - 20), { is: but(20), next: 20 });
+    row("live.jsonl's last line without its end", (ld) => truncateSync(live(ld), statSync(live(ld)).size - 1), { is: all });
+
+    // (what a chunk can't give, live.jsonl still has: it's kept when the next chunk closes)
+    {
+      const { ld, L } = mk("aaaaaaaaaaaaaaea"); for (let i = 1; i <= 4; i++) L.append("chat.message", { id: `t${i}`, text: `words ${i}` });
+      const was = readFileSync(live(ld), "utf8"); L.close(); writeFileSync(live(ld), was); line(closed(ld, 0), 1);
+      const G = new ConversationLog(ld); G.append("chat.message", { id: "t5", text: "words 5" }); G.close();
+      ok(G.kept?.length === 1 && readFileSync(join(ld, G.kept[0]), "utf8") === was && seqs(new ConversationLog(ld)) === "1,3,4,5", "a line that only live.jsonl still has whole: that file is kept when the next chunk closes", [G.kept, seqs(G)]);
+    }
+    // (nothing can be written: it's read all the same, and the file is as it was until that can be done)
+    {
+      const { ld, L } = mk("aaaaaaaaaaaaaaeb"); for (let i = 1; i <= 6; i++) L.append("chat.message", { id: `t${i}`, text: `words ${i}` });
+      line(live(ld), 2); const was = readFileSync(live(ld), "utf8");
+      chmodSync(join(ld, "chunks"), 0o500);
+      const G = new ConversationLog(ld), got = seqs(G), gaps = JSON.stringify(G.gaps?.()); let no = null; try { G.append("chat.message", { id: "t7", text: "words 7" }); } catch (e) { no = e; }
+      const same = readFileSync(live(ld), "utf8") === was && /can't be kept aside now/.test(G.stuck ?? "") && no?.message === G.stuck; chmodSync(join(ld, "chunks"), 0o700);
+      const e = G.append("chat.message", { id: "t7", text: "words 7" });
+      ok(got === "1,2,4,5,6" && gaps === "[[3,3]]" && no && same && G.stuck === null && e.seq === 7 && seqs(new ConversationLog(ld)) === "1,2,4,5,6,7", "while nothing can be written there: all of it is read, the file is as it was, and the log says why; then it goes on", [got, gaps, String(no), same, e.seq]);
+    }
+  }
+
   // (b) an event fills a chunk that can't close: the event stands, the caller goes on, and the chunk closes later
   {
     const { ld, L } = mk("aaaaaaaaaaaaaaae");
@@ -564,6 +660,19 @@ C.stopAll();
   const ranAgain = (l, id, text) => { const ev = l.after(0, 1e9); const i = ev.findLastIndex((e) => e.method === "chat.message" && e.params.id === id); return i >= 0 && ev.slice(i + 1).some((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)); };
   const firstTurn = async (Q, c) => { Q.send(c.id, { id: "w0", text: "hello" }); return await until(() => finishedTurns(Q.get(c.id)).length === 1 && !Q.isRunning(c.id)); };
   const receipts = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
+  await part("a message whose end the log doesn't have", async () => {
+    const dir = join(home, "chats-gap"), turn = (id) => [["turn.event", { turn_id: id, agent: "claude", event: { type: "turn_started" }, messages: ["q"] }], ["turn.event", { turn_id: id, agent: "claude", event: { type: "turn_finished", outcome: "completed" } }]];
+    for (const [id, lost] of [["aaaaaaaaaaaaaafa", false], ["aaaaaaaaaaaaaafb", true]]) {
+      const now = Date.now(), L = new ConversationLog(join(dir, id), { id, title: "gap", agent: "claude", created: now, updated: now, log: 1, session: randomUUID(), started: false });
+      const all = [["chat.message", { id: "q", author: "person", text: "do that" }], ["chat.receipt", { id: "q", state: "queued" }], ["chat.receipt", { id: "q", state: "started", turn_id: "t1" }], ...turn("t1"), ["chat.message", { id: "r", author: "person", text: "another" }], ["chat.receipt", { id: "r", state: "queued" }]];
+      for (const [m, p] of all) L.append(m, p); L.close();
+      const f = join(dir, id, "chunks", readdirSync(join(dir, id, "chunks"))[0]), l = readFileSync(f, "utf8").split("\n");
+      if (lost) { for (const i of [2, 3, 4]) l[i] = l[i].slice(0, 20); writeFileSync(f, l.join("\n")); }
+    }
+    const Q = R(dir), of = (id) => [receipts(Q.get(id), "q").at(-1), Q.list().find((x) => x.id === id)?.queued];
+    ok(JSON.stringify([of("aaaaaaaaaaaaaafa"), of("aaaaaaaaaaaaaafb")]) === JSON.stringify([["started", 1], ["possibly_delivered:restart", 1]]), "it isn't given to its agent again by itself, and that's said; one that came after waits as before", [of("aaaaaaaaaaaaaafa"), of("aaaaaaaaaaaaaafb")]);
+    Q.stopAll();
+  });
   // (g) the list's order after a reopen follows the last event, even one whose meta wasn't written after it (Codex
   //     round 2, item 10: B updated, then an event in A, reopened: A first)
   await part("round 2: the list's order", async () => {

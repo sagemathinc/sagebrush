@@ -317,6 +317,8 @@ try {
     },
     async typeWhileMoving() {
       await press("code.py"); await editText("# a\n"); await until(`/# a/.test(window.__t.text("/code.py"))`, 5000);
+      // (cut once the list shows the saved file: its row says the size. A file cut by an older listing isn't moved)
+      await until(`${row("code.py")}?.title.startsWith("code.py · " + window.__t.files.get("/code.py").b.length + " ")`, 5000);
       await T(`const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), w = l.trash; l.trash = async (p) => { await new Promise((r) => setTimeout(r, 1500)); return w(p); }`);
       await ev(`(${row("code.py")}.focus(), true)`); await key("x", "KeyX", 88, 2); await ev(`(${place("browser")}.focus(), true)`); await key("v", "KeyV", 86, 2); await sleep(700);
       const still = await file("/code.py") !== null; await ev(`(${area}?.focus(), true)`); await send("Input.insertText", { text: "# late\n" }); await sleep(100); const took = await ev(`/late/.test(${area}?.value ?? "")`);

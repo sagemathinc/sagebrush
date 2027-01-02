@@ -149,7 +149,7 @@ try {
   // ---- typed and not saved, its file changed since: asked about at every opening, whatever is done meanwhile, and never
   // written nor dropped till it's answered
   const NEWER = tex("The newer."), MINE = `[...(${D}?.querySelectorAll("button") ?? [])].find((b) => b.className === "tex-mine" && b.offsetParent)`;
-  const kept = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).map((k) => JSON.parse(localStorage.getItem(k)).text).filter((t) => t.includes("Draft. "))`);
+  const kept = () => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:")).map((k) => JSON.parse(localStorage.getItem(k)).text).filter((t) => t?.includes("Draft. "))`);
   /** whether `p`, opened, asks about the draft; and a while later its text is still the newer one, the draft there */
   const asks = async (p) => {
     await open(p);
