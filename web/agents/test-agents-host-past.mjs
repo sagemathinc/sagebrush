@@ -434,7 +434,7 @@ try {
   await until(`/^Answer 1:/.test(document.querySelector("#log .msg")?.textContent ?? "") || (document.querySelector("#log").scrollTop = 0, false)`, 60000);
   await ev(`(document.querySelector("#log").scrollTop = 1e9, window.IDLE = [], window.requestIdleCallback = (f) => IDLE.push(f), true)`);
   /** The chat shown anew, with only its end drawn so far. */
-  const anew = async () => { await pick(PLAIN); await ev(`(IDLE.length = 0, true)`); await sleep(600); await pick(OFF); await until(`/Answer 1200:/.test(${log})`, 5000); await sleep(200); };
+  const anew = async () => { await pick(PLAIN); await ev(`(() => { while (IDLE.length) IDLE.shift()({ timeRemaining: () => 0 }); return true; })()`); await sleep(600); await pick(OFF); await until(`/Answer 1200:/.test(${log})`, 5000); await sleep(200); };
   /** The page is idle, `n` times or till all is drawn: how far the message watched moved at most, and how often it was. */
   const idle = (n = 3000) => ev(`(async () => { const l = document.querySelector("#log"), top = l.getBoundingClientRect().top, m = [...l.querySelectorAll(".msg")].find((x) => x.getBoundingClientRect().bottom > top + 5), y = m.getBoundingClientRect().top; let by = 0, k = 0; while (IDLE.length && k < ${n}) { IDLE.shift()({ timeRemaining: () => 20 }); k++; if (k % 5 === 0) await new Promise(requestAnimationFrame); by = Math.max(by, Math.abs(m.getBoundingClientRect().top - y)); } return { by, k }; })()`);
   await anew();
@@ -465,6 +465,34 @@ try {
   ok("HP-end-link", await seen(`(() => { const l = document.querySelector("#log").getBoundingClientRect(), m = [...document.querySelectorAll("#log .msg")].find((x) => /^Answer 200:/.test(x.textContent))?.getBoundingClientRect(); return !!m && m.top > l.top && m.top < l.bottom; })()`, 5000), "a link to a message far up in it goes there", (await places()).slice(0, 2));
   await anew();
   const at0 = await ev(`(() => { const r = document.querySelector("#log").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at0[0], y: at0[1], button: "left", clickCount: 1 });
+  await key("Home", "Home", 36);
+  // (left far up, and shown again there: what's near it is drawn, not everything from there to the end in one go, which
+  //  stopped the page for a second)
+  for (let k = 0; k < 300 && (await ev(`IDLE.length`)); k++) await idle(50);
+  const wheel = `document.querySelector("#log").dispatchEvent(new WheelEvent("wheel"))`;
+  const frames = `await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);`;
+  const seeing = () => ev(`(() => { const r = document.querySelector("#log").getBoundingClientRect(); return [...document.querySelectorAll("#log > *")].filter((x) => { const b = x.getBoundingClientRect(); return b.height && b.bottom > r.top && b.top < r.bottom; }).map((x) => x.className); })()`);
+  await until(`(async () => { ${wheel}; const l = document.querySelector("#log"), m = [...l.querySelectorAll(".msg")].find((x) => /^Answer 310:/.test(x.textContent)), d = m.getBoundingClientRect().top - l.getBoundingClientRect().top - 40; l.scrollTop += d; ${frames} return Math.abs(d) < 2; })()`, 5000);
+  await sleep(400);
+  const x14 = await places();
+  await anew();
+  const l14 = await answers(), y14 = await places();
+  ok("HP-far-few", l14.length < 300 && l14.includes(310) && l14.at(-1) === 1200, "left far up and shown again: what's near is drawn at first, and its end", l14.length);
+  ok("HP-far-place", x14.some(([t]) => /^Answer 310:/.test(t)) && stayed(x14, y14), "…where it was read", { x14, y14 });
+  const jump = await ev(`(async () => { ${wheel}; const l = document.querySelector("#log"); l.scrollTop = l.scrollHeight * .6;
+    const r = l.getBoundingClientRect(), at = () => { const all = [...l.children], k = all.findIndex((x) => x.getBoundingClientRect().bottom > r.top); return { k, y: all[k].getBoundingClientRect().top - r.top, empty: all[k].className === "not-yet" }; }, was = at(); ${frames}
+    return { ...was, now: l.children[was.k].getBoundingClientRect().top - r.top }; })()`), v14 = await seeing(), n14 = await answers();
+  ok("HP-far-jump", v14.length > 0 && !v14.includes("not-yet") && n14.length < 400, "moved to what isn't drawn yet: it is, by the next frame", { jump, v14, n: n14.length });
+  ok("HP-far-lands", jump.empty && Math.abs(jump.now - jump.y) < 2, "…and it stays at the entry it landed on, however high those below turn out", jump);
+  // (a computer so slow that looking for the nearest takes all the time there is)
+  const slowly = await ev(`(async () => { const p = performance, real = p.now.bind(p), count = () => document.querySelectorAll("#log .not-yet").length, was = count(); let t = real(); p.now = () => (t += 1000); try { for (const f of IDLE.splice(0)) f({ didTimeout: true, timeRemaining: () => 0 }); } finally { delete p.now; } return { was, now: count(), waits: IDLE.length }; })()`);
+  ok("HP-far-slow", slowly.now === slowly.was - 1 && slowly.waits > 0, "each time the page is idle at least one more is drawn", slowly);
+  const w14 = await places(), i14 = await idle(), l15 = await answers();
+  ok("HP-far-rest", l15.length === 1198 && l15.every((n, i) => !i || n > l15[i - 1]) && !(await ev(`!!document.querySelector("#log .not-yet")`)), "…the rest of it as the page is idle, in order", { ...i14, n: l15.length });
+  ok("HP-far-still", i14.by < 1 && stayed(w14, await places()), "…and what's being read stays where it is", { ...i14, w14, now: await places() });
+  await ev(`(document.querySelector("#log").scrollTop = document.querySelector("#log").scrollHeight, true)`); await sleep(400);
+  await anew();
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at0[0], y: at0[1], button: "left", clickCount: 1 });
   await key("Home", "Home", 36);
   ok("HP-end-home", await seen(`document.querySelector("#log").scrollTop === 0 && /^Answer 1:/.test(document.querySelector("#log .msg").textContent)`, 5000), "Home goes to its very start", await ev(`document.querySelector("#log").scrollTop`));

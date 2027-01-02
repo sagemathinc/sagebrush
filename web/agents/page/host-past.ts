@@ -220,13 +220,14 @@ export function hostPast(g: PastGlue) {
     nodes.observe(box, { childList: true });
     for (const n of box.children) sizes.observe(n);
     // (where the person has gone since; what they stop at is what's held then)
-    box.addEventListener("scroll", () => { clearTimeout(rest); rest = window.setTimeout(() => { if (held) hold(); }, 100); }, { passive: true });
+    //  (far from there already: at once, or what grows meanwhile above what's in view now would move it)
+    box.addEventListener("scroll", () => { if (held && Math.abs(box.scrollTop - held.at) > box.clientHeight) hold(); clearTimeout(rest); rest = window.setTimeout(() => { if (held) hold(); }, 100); }, { passive: true });
   }
   function settle() {
     const box = log();
     if (!held || !box.clientHeight) return;
-    // (another chat, or its end, which the page keeps in view itself)
-    if (held.chat !== state.current || nearEnd()) { held = null; return; }
+    // (another chat, or its end where the page keeps that in view itself: not where one has only scrolled there)
+    if (held.chat !== state.current || (nearEnd() && holds(held.chat))) { held = null; return; }
     // (…nor what it holds where it was left (read-place.ts): put right already, and not once more here)
     const by = holds(held.chat) ? null : movedBy(held.was);
     if (by === null) { hold(); return; }
@@ -519,7 +520,8 @@ export function hostPast(g: PastGlue) {
   // (hosts' chats are in the next UI only: the classic page stays as it was)
   if (uiNext()) {
     hooks.threadInstead.push((t) => { const v = shown(); return v && v.chat === t.id ? drawnOf(v) : null; });
-    hooks.drewAbove.push(() => { byPage(); if (!nearEnd()) hold(); });
+    hooks.drawsAbove.push(settle);
+    hooks.drewAbove.push(() => { byPage(); hold(); });
     hooks.threadRender.push(() => { if (first && (first.chat !== state.current || stays(first.chat))) elseNow(); if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
     hooks.toStart.push(() => { const v = shown(); if (stays(state.current) || (v ? !v.from : !g.part(state.current))) return false; void start(); return true; });
     hooks.sent.push(() => void latest());
