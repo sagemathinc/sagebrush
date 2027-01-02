@@ -81,6 +81,9 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 const ref = new ReferenceServer(), chain = chainRoutes(ref);
 // (a browser's network cut at the front: its session's requests refused and its socket closed, as offline)
 const cut = new Set(), holdChanged = new Set();
+// (…and what the server answers a browser that pulls a notebook: held back here while asked, and given to it after, in order)
+const holdPulled = new Map();
+const letPulled = (session) => { const held = holdPulled.get(session) ?? []; holdPulled.delete(session); for (const give of held) give(); };
 const sockets = new Set();
 const sessionOf = (req) => (req.headers.get("cookie") ?? "").split(/;\s*/).find((c) => c.startsWith(SESSION_COOKIE + "="))?.slice(SESSION_COOKIE.length + 1) ?? null;
 const front = Bun.serve({
@@ -122,7 +125,7 @@ const front = Bun.serve({
       ws.data.s = s;
       sockets.add(ws);
       // (a browser's `changed` held back here while asked: it lists another device's notebook, but has none of its history)
-      s.onmessage = (text) => { if (holdChanged.has(ws.data.session) && /^\{"t":"changed"/.test(text)) return; try { ws.send(text); } catch {} };
+      s.onmessage = (text) => { if (holdChanged.has(ws.data.session) && /^\{"t":"changed"/.test(text)) return; const held = holdPulled.get(ws.data.session); if (held && JSON.parse(text).t === "batches") return void held.push(() => { try { ws.send(text); } catch {} }); try { ws.send(text); } catch {} };
       s.onclose = (code) => { try { ws.close(code === 1005 ? 1000 : code); } catch {} };
       for (const m of ws.data.early ?? []) s.send(m);
     },
@@ -335,6 +338,7 @@ try {
   const hasRecord = (b) => b.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { try { const g = r.result.transaction("notebooks").objectStore("notebooks").get(${J(ref3)}); g.onsuccess = () => { ok(g.result ? { cells: (g.result.cells ?? []).length, j: g.result.j ?? null } : null); r.result.close(); }; g.onerror = () => ok("error"); } catch (e) { ok(String(e)); } }; r.onerror = () => ok("no db"); })`);
   const clickRow = (b) => b.ev(`[...document.querySelectorAll("#wssidebar .frow")].find((r) => r.dataset.path === ${J(path3)})?.click()`);
   const nameB = await B.ev(`document.querySelector("#nbname")?.value`);
+  holdPulled.set(B.session, []); // (its history is here only once it's let through below)
   await clickRow(B);
   const name3 = path3.slice(path3.lastIndexOf("/") + 1).replace(/\.ipynb$/, "");
   const said = await B.until(`(document.querySelector("#wssidebar .ftoast")?.textContent ?? "").includes(${J(`Downloading ${name3}…`)})`, 10_000);
@@ -344,6 +348,7 @@ try {
   // asked for the pull itself (DOC_SYNC.pull), and asks again while it waits; B opens it once its history is here,
   // with no second click: William's B3)
   holdChanged.delete(B.session);
+  letPulled(B.session);
   const opened = await B.until(`document.querySelector("#nbname")?.value === "SyncTest"`, 30_000);
   // (where the notebook's history is: the server's documents, and each browser's history rows that name it)
   const histKeys = (b) => b.ev(`(async () => { const out = {}; for (const { name } of await indexedDB.databases()) { const db = await new Promise((ok) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); if (!db) continue; for (const s of db.objectStoreNames) { if (!/history/.test(s)) continue; const keys = await new Promise((ok) => { const g = db.transaction(s).objectStore(s).getAllKeys(); g.onsuccess = () => ok(g.result); g.onerror = () => ok([]); }); const mine = keys.filter((k) => JSON.stringify(k).includes(${J(ref3)})); if (mine.length) out[name + "/" + s] = { n: mine.length, first: mine.slice(0, 3).map((k) => JSON.stringify(k).slice(0, 80)) }; } db.close(); } return out; })()`);
@@ -493,6 +498,8 @@ try {
   check(await B2.until(row(path7), 20_000), `B2's Files list ${path7}`);
   check(await onServer(ref7), "A's w = 7 is on the server before B2 asks for the notebook (within 20 s)");
   const click7 = () => B2.ev(`[...document.querySelectorAll("#wssidebar .frow")].find((r) => r.dataset.path === ${J(path7)})?.click()`);
+  // (its history is here only once it's let through below: the page looks for it twice a second)
+  holdPulled.set(B.session, []);
   await click7();
   check(await B2.until(`/Downloading .*…/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 10_000), "B2, with none of its history: \"Downloading…\" said (and clicked again while it waits, below: one wait)");
   // (the correctness review's B3-ARRIVAL-1, refused attach: an open of another notebook that fails to attach doesn't end the wait)
@@ -504,6 +511,7 @@ try {
   // go it attaches nothing, and the other stays)
   await B2.ev(`(() => { window.__heldRead = null; window.sagebrush.shareTest.afterRead = (id) => (id === ${J(ref7)} && !window.__heldRead ? new Promise((r) => { window.__heldRead = r; }) : undefined); return 1; })()`);
   holdChanged.delete(B.session);
+  letPulled(B.session);
   check(await B2.until(`!!window.__heldRead`, 30_000), "B2: …the wait outlived it: its automatic open reached its read once the history arrived (held there)");
   const okOther = other ? await B2.ev(`window.sagebrush.open(${J(other)}).then((x) => x === true, () => false)`) : false;
   const otherName = await B2.ev(`document.querySelector("#nbname")?.value`);

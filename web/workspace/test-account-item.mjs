@@ -151,6 +151,8 @@ try {
   // ---- signed in: the initial, its menu, Sync and storage, Sign out
   mode = "in";
   check(await load(), "signed in: loaded");
+  // (the notebook's name takes no keys, and there is no Storage panel, till this browser's files are open)
+  check(await until(`!!window.sagebrush?.workspace && !document.body.classList.contains("opening")`, 30000), "signed in: its files are open, and a notebook is shown");
   check(await until(shown(SLOT + " .sbacct-btn"), 8000), "signed in: the account's button in the bar");
   const btn = await ev(`(() => { const b = document.querySelector("${SLOT} .sbacct-btn"); return { text: b.textContent, title: b.title, label: b.getAttribute("aria-label"), popup: b.getAttribute("aria-haspopup") }; })()`);
   check(btn.text === "A" && btn.title === "Ada Lovelace (ada@example.org)" && btn.label === "Account: Ada Lovelace (ada@example.org)" && btn.popup === "menu", "…its initial, the name and email its title", btn);

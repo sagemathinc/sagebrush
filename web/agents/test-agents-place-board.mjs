@@ -390,6 +390,7 @@ try {
   await send("Input.insertText", { text: " And closed." });
   await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
   ok("PB-close", await inFile(`/Typed now\\. And closed\\./.test(d.nodes.find((n) => n.id === "b").text)`), "the tab closed in the middle of a note: its words are in the file", (await file()).nodes);
+  await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`, 12000);
 
   // (a note being written as the file is, for a moment, no board: half of what an agent is writing, read; then whole)
   const write = async (id, words, then = () => sleep(700)) => {
@@ -444,6 +445,8 @@ try {
     await sleep(600); await editable();
     await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
     ok("PB-half", began && await inFile(`d.nodes.find((n) => n.id === "b").text.includes(${JSON.stringify(words.trim())})`), `${what} while a note is written: its words are kept`, { began, file: (await file()).nodes.map((n) => n.text), line: await line() });
+    // (the tab gone before the file is opened again: it closes once its save is answered, a moment after the file has the words)
+    await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`, 12000);
   }
 
   // (drawn on while the file is no board: asked, never written over what's there)
