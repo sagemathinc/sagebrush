@@ -887,7 +887,7 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   // (the owner, the panel's sync section and the rows' icons resolved to a stub: their every use is behind
   // __SB_NO_SYNC__, never reached, and the stub keeps the modules themselves, and the client behind them, out of
   // this copy)
-  const noSync = { name: "no-sync", setup(b: any) { b.onResolve({ filter: /(^|\/)sync-(owner|panel|rows)(\.ts)?$/ }, () => ({ path: join(here, "board", "no-sync-stub.ts") })); } };
+  const noSync = { name: "no-sync", setup(b: any) { b.onResolve({ filter: /(^|\/)(sync-(owner|panel|rows)|notes-kept)(\.ts)?$/ }, () => ({ path: join(here, "board", "no-sync-stub.ts") })); } };
   const ns = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: nosyncDir, naming: "board.js", target: "browser", format: "esm", minify: true, plugins: [noSync], define: { __SB_LATEX__: "false", __SB_TEX_EDITOR__: BOARD_TEX, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "true", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
   if (!ns.success) { for (const l of ns.logs) console.error(l); process.exit(1); }
   boardMystClosure("the board without sync (the frame, exports)", ns);

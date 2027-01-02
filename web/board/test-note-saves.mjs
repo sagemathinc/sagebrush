@@ -1,7 +1,8 @@
 // ci: web-runner order=491 runner=bun chrome
 // What is typed in a whiteboard's open item is kept a moment after the last key, and as the page goes, and the item stays open
 // (web/board/inplace.ts: keep): the caret, the selection and an input method's letters stay as they are, a visit is one step to
-// undo and one version, code waits until the item is left, and so does an item that someone else has changed meanwhile.
+// undo and one version, code waits until the item is left, and so does an item that someone else has changed meanwhile; what waits
+// is given to the page to keep apart (BoardHost.typed), till the board with it is saved.
 // The board alone, mounted in a page of this test's with a store of its own, in headless Chrome.
 //   CHROME=google-chrome bun web/board/test-note-saves.mjs     (no build; ONLY=word: the parts whose name has it)
 import { join } from "node:path";
@@ -30,7 +31,9 @@ const store = {
   subscribe: (f) => { window.elsewhere = async (change) => { const d = JSON.parse(J(M.agent.snapshot().doc)); new Function("d", change)(d); await f(d); sessionStorage.setItem(KEY, J(d)); return 1; }; return () => {}; },
 };
 const history = async () => ({ record: (d) => { versions.push(J(d)); }, versions: () => [], docAt: () => null, on: () => () => {} });
-window.M = mountBoard(document.getElementById("b"), { store, images, history, mdEditor: location.search === "?md" ? () => import("/md.js") : undefined, mode: { start: true, toggled() {} } });
+window.apart = []; window.held = true;
+const typed = window.typed0 = { keep: (t) => { apart.push(t === null ? null : JSON.parse(t)); }, saved: async () => held };
+window.M = mountBoard(document.getElementById("b"), { store, typed, images, history, mdEditor: location.search === "?md" ? () => import("/md.js") : undefined, mode: { start: true, toggled() {} } });
 </script>`;
 const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => (/\.js$/.test(new URL(r.url).pathname) ? new Response(r.url.endsWith("/md.js") ? mdCode : code, { headers: { "content-type": "text/javascript" } }) : new Response(PAGE, { headers: { "content-type": "text/html" } })) });
 const B = await browser(), until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(30)) if (await Promise.resolve().then(f).catch(() => false)) return true; return false; };
@@ -129,6 +132,59 @@ await part("code", async () => {
   ok(await until(async () => (await stored("c"))?.title === "Sums") && (await node("c")).code === "1+1", "code half typed isn't in the board while its item is open; its title is", await node("c"));
   await leave(); ok(await until(async () => (await stored("c")).code === "1+1+"), "…it is once the item is left", await stored("c"));
   await undo(); ok(await until(async () => { const c = await node("c"); return c.code === "1+1" && c.title === "Sum"; }), "…and both are one step", await node("c"));
+});
+
+await part("apart", async () => {
+  const last = () => P.ev("apart.at(-1) ?? null"), none = async () => await P.ev("apart.length") > 0 && await last() === null;
+  await fresh(); await write("c", ".be-code"); await type("+5");
+  ok(await until(async () => (await last())?.[0]?.now.code === "1+1+5", 3000) && (await node("c")).code === "1+1", "code being typed is kept apart a moment after the last key, and isn't in the board", await last());
+  const r = (await last())?.[0]; ok(r && r.id === "c" && r.page.at === 0 && r.node.code === "1+1" && r.was.code === "1+1" && J(Object.keys(r.now)) === J(["code"]), "...as what was typed in which item, and what it said before", r);
+  await type("-5"); await P.ev(`(() => { const t = ${E}.querySelector(".be-code"); t.value = "1+1"; t.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
+  ok(await until(none), "typed back to what it was: nothing is kept", await last());
+  await P.ev(`(${E}.querySelector(".be-code").setSelectionRange(3, 3), 1)`); await type("+6"); await until(async () => (await last())?.[0]?.now.code === "1+1+6");
+  await P.ev("(held = false, 1)"); await leave(); await sleep(300);
+  ok((await node("c")).code === "1+1+6" && (await last())?.[0]?.now.code === "1+1+6", "left, and the board not kept yet: still kept apart", await last());
+  await P.ev("(held = true, 1)"); await write("a"); await type("!");
+  ok(await until(none), "...till a board with it is", await last());
+  await leave(); await write("c", ".be-code"); await type("+7"); await until(async () => (await last())?.[0]?.now.code === "1+1+6+7");
+  await P.ev("(held = false, 1)"); await leave(); await sleep(300); const waits = (await last())?.[0]?.now.code; await P.ev("(held = true, 1)");
+  ok(waits === "1+1+6+7" && await until(none, 8000), "...or the board is kept at last, with nothing more written", [waits, await last()]);
+  await P.ev("(apart.length = 0, 1)"); await write("b"); await type(" x"); await until(async () => (await stored("b"))?.title === "Other x"); await sleep(700);
+  ok(await P.ev("apart.every((t) => t === null)"), "a title, saved as it is typed, isn't kept apart", await P.ev("apart"));
+  // (given up on purpose, while nothing is saved yet: not kept any more, and gone before the board is saved)
+  const typedIn = async () => { await fresh(); await write("c", ".be-code"); await type("+8"); await until(async () => (await last())?.[0]?.now.code === "1+1+8"); };
+  await typedIn(); await P.ev("(held = false, 1)"); await leave(); await sleep(200);
+  const before = (await last())?.[0]?.now.code; await undo();
+  ok(before === "1+1+8" && (await node("c")).code === "1+1" && await last() === null, "left and undone at once, the board not saved yet: no longer kept apart", [before, await last(), await node("c")]);
+  await typedIn(); await P.ev("(held = false, 1)"); await leave(); await sleep(200);
+  const at = await P.ev(`(() => { const r = M.board.clientRect("c"); return { x: r.left + 30, y: r.top + 14 }; })()`);
+  await mouse("mousePressed", at.x, at.y); await mouse("mouseReleased", at.x, at.y); await sleep(100);
+  await P.ev(`(document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })), 1)`);
+  ok(await until(async () => !(await node("c")), 3000) && await last() === null, "left and its note deleted: no longer kept apart", [await last(), await node("c")]);
+  await typedIn(); await P.ev("(held = false, 1)"); await P.ev(`(document.querySelector(".ip-delete").click(), 1)`);
+  ok(await until(async () => !(await node("c")), 3000) && await last() === null, "its note deleted as it is written in: no longer kept apart", [await last(), await node("c")]);
+  // (an id is its page's own: a note of another page with the same one is another note)
+  await P.ev(`(() => { const d = ${J(BOARD)}, { nodes, edges, ...rest } = d; sessionStorage.setItem("doc", JSON.stringify({ ...rest, pages: [{ id: "one", nodes, edges }, { id: "two", nodes: [{ id: "c", title: "Three", code: "3", x: 0, y: 0, w: 300 }], edges: [] }] })); return 1; })()`);
+  await open(); await write("c", ".be-code"); await type("+8"); const two = await until(async () => (await last())?.[0]?.page.id === "one" && (await last())[0].now.code === "1+1+8");
+  await P.ev("(held = false, 1)"); await P.ev(`(document.querySelector(".ip-delete").click(), 1)`);
+  const left2 = () => P.ev(`M.agent.snapshot().doc.pages.map((p) => p.nodes.filter((n) => n.id === "c").length).join()`);
+  ok(two && await until(async () => await left2() === "0,1", 3000) && await last() === null, "...also where another page has a note of the same id", [two, await left2(), await last()]);
+  // (many left while nothing can be saved: one wait for all of them, and each let go at last)
+  await typedIn(); await P.ev(`(held = false, window.asks = 0, typed0.saved = async () => { asks++; return held; }, 1)`); await leave();
+  for (const more of ["+1", "+2", "+3"]) { await write("c", ".be-code"); await type(more); await sleep(700); await leave(); }
+  await sleep(3500); await P.ev("(asks = 0, 1)"); await sleep(9500); const asks = await P.ev("asks");
+  ok(asks <= 4 * 4, "several left while nothing can be saved: asked for each once in three seconds, no more with time", asks);
+  await P.ev("(held = true, 1)"); ok(await until(none, 5000), "...and let go once it is", await last());
+  // (changed elsewhere meanwhile)
+  await fresh(); await write("a", "text"); await type(" MINE"); await until(async () => (await stored("a"))?.text === "first MINE");
+  await P.ev(`elsewhere("d.nodes[0].text = 'THEIRS'")`); await type(" too");
+  ok(await until(async () => (await last())?.[0]?.now.text === "first MINE too", 3000) && (await node("a")).text === "THEIRS", "a note someone else changed meanwhile: what is typed is kept apart", [await last(), await node("a")]);
+  // (then put together with theirs as the page is hidden for good, say, and typed on: both texts are in what is kept)
+  await P.ev(`(window.dispatchEvent(new Event("pagehide")), 1)`); await until(async () => /THEIRS/.test((await stored("a"))?.text) && /MINE too/.test((await stored("a"))?.text));
+  const joined = (await node("a")).text; ok(await until(none), "saved with the other's as the page goes: nothing is kept apart", [joined, await last()]);
+  await type(" MORE");
+  ok(await until(async () => { const t = (await last())?.[0]; return t && t.was.text === joined && t.now.text.includes("first MINE too MORE") && t.now.text.split("THEIRS").length === 2; }, 3000), "typed on after that: what is kept has both texts, each once", [joined, await last()]);
+  await leave(); ok(await until(none) && (await node("a")).text.split("THEIRS").length === 2, "...and nothing once the note is left", [await last(), await node("a")]);
 });
 
 await part("dragged", async () => {

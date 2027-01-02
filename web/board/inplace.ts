@@ -25,6 +25,11 @@ import { mdWanted } from "../mdedit/option";
 import { TEXT_FIELDS } from "./merge";
 import { typedOver } from "./take";
 
+/** What is typed in an item that is open and isn't in the document yet, as the host keeps it apart (BoardHost.typed in
+ *  mount.ts) and agents/page/notes-left.ts puts it back: the item as the document has it, and the fields typed in, what they
+ *  said then and what they say now (null: nothing). */
+export interface TypedNote { id: string; page: { at: number; id?: string }; node: any; was: Record<string, unknown>; now: Record<string, unknown> }
+
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
  *  the whole editor into the board's stricter type check. */
 interface MdText {
@@ -82,6 +87,10 @@ export interface InPlaceHost {
   bringing<T>(p: Promise<T>): Promise<T>;
   /** this item being written where it is, by whoever (also as that ends: not `active` then) */
   writing(id: string): InPlace | null;
+  /** the page shown */
+  pageNow(): TypedNote["page"];
+  /** what is typed in `item` and isn't in the document, to be kept apart; null: it is there now, or let go */
+  keepApart(item: object, t: TypedNote | null): void;
   /** which document is on the board, by number */
   which(): number;
   /** said on the board */
@@ -178,6 +187,7 @@ export class InPlace {
     this.fit();
     if (!(this.text instanceof BlockEditor)) this.text.settled();
     this.known(n, false);
+    this.page = this.host.pageNow();
     // the field to write in: the one double-clicked, where it was; else a
     // code item's code, a new or untitled note's title, or the end of its text
     let first: HTMLElement;
@@ -1042,13 +1052,28 @@ export class InPlace {
     try {
       const r = await p;
       if (r !== null) this.stepped = r;
+      this.tell();
     } catch (e) {
       // (not drawn, so not in the board: it's still to be kept)
       Object.assign(this, { had, said, apart });
+      this.tell();
       throw e;
     } finally { if (this.saving === done) this.saving = null; }
   }
   private saving: Promise<void> | null = null;
+  private page: TypedNote["page"] = { at: 0 };
+  // What the document doesn't have of what is typed: code, till the item is left; what someone else changed meanwhile; and
+  // what couldn't be saved. Of a text that was put together with another's already, both are in it.
+  private tell() {
+    const now = this.fields(), { children: _, ...node } = this.had, t: TypedNote = { id: this.id, page: this.page, node, was: {}, now: {} };
+    for (const k of FIELDS) {
+      if (k === "image" || JSON.stringify(now[k]) === JSON.stringify(this.said[k])) continue;
+      const a = this.apart.get(k), both = a && typeof now[k] === "string" && typeof a.other === "string" && TEXT_FIELDS.includes(k);
+      t.was[k] = (a ? this.had : this.said)[k] ?? null;
+      t.now[k] = (both ? typedOver(k, typeof a.was === "string" ? a.was : "", now[k], a.other) : now[k]) ?? null;
+    }
+    this.host.keepApart(this, Object.keys(t.now).length ? t : null);
+  }
   private timer = 0;
   /** Whether anything was typed or changed in this visit, kept by now or not. */
   wrote = false;
@@ -1057,14 +1082,16 @@ export class InPlace {
     if (!this.ended) this.timer = window.setTimeout(() => this.keep(), PAUSE_MS);
   }
   /** Keep what is typed and go on writing. `all`: the page goes, so its code too. Where someone else changed this item
-   * meanwhile it waits for the end: both texts kept at each pause would be put together again and again. */
+   * meanwhile it waits for the end: both texts kept at each pause would be put together again and again. What waits is kept
+   * apart from the board till then. */
   keep(all = false) {
     clearTimeout(this.timer);
-    if (this.ended || !this.typed) return;
+    if (this.ended) return;
+    if (!this.typed) return this.tell();
     // (a save draws the board, which would end a drag)
     if (!all && (this.composing || this.saving || this.host.moving())) return this.soon();
     const d = this.host.doc(), n: any = d && this.host.node(d, this.id);
-    if (!n || (!all && (this.apart.size || FIELDS.some((k) => n[k] !== this.had[k])))) return;
+    if (!n || (!all && (this.apart.size || FIELDS.some((k) => n[k] !== this.had[k])))) return this.tell();
     this.wrote = true;
     void this.save(!all).catch((e) => console.warn("board: what is typed isn't kept yet:", e));
   }
@@ -1119,6 +1146,7 @@ export class InPlace {
   private finish() {
     if (this.host.board.editingElement === this.el) this.host.board.editElement(null);
     if (!(this.text instanceof BlockEditor)) this.text.destroy();
+    this.host.keepApart(this, null);
     this.onEnd();
   }
 }

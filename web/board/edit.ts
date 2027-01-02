@@ -335,6 +335,9 @@ export class Editor {
   }
   /** What is typed in the open item, kept now (`all`: its code too); it stays open. */
   keepTyped(all = false) { this.inplace?.keep(all); }
+  /** what is typed in an open item and isn't in the document, and the page shown, for that (inplace.ts, mount.ts) */
+  keepApart: InPlaceHost["keepApart"] = () => {};
+  pageNow: InPlaceHost["pageNow"] = () => ({ at: 0 });
   /** an item written in was left */
   onWritten: (() => void) | null = null;
   /** Whether something is being written where it is. */
@@ -1406,6 +1409,8 @@ export class Editor {
       bringing: (p) => this.bringing(p),
       writing: (id) => (this.inplace?.id === id ? this.inplace : null),
       which: () => this.which(),
+      pageNow: () => this.pageNow(),
+      keepApart: (item, t) => this.keepApart(item, t),
       say: (text) => this.say(text),
       mdEditor: this.mdEditor,
       typeset: this.typeset,

@@ -55,6 +55,7 @@ import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
 import { Editor, type EditSource, menuKey, tidy } from "./edit";
+import type { TypedNote } from "./inplace";
 import { deployedText, lastDeploy } from "../deploys";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
@@ -135,6 +136,14 @@ export interface BoardTimeTravel {
   close?(): void;
 }
 export interface BoardHost {
+  /** What is typed in an open item and isn't in the document (its code, or what someone else changed meanwhile: inplace.ts),
+   * kept apart as a text, so that a page that crashes loses none of it; none: it is lost then */
+  typed?: {
+    /** it is this now; null: the document has all of it */
+    keep(text: string | null): void;
+    /** whether all that was given to `store.save` is kept by now, waited for */
+    saved(): Promise<boolean>;
+  };
   /** Whether what is typed now is no version of this board either (its files are another account's). */
   noVersions?(): boolean;
   store?: BoardStore;
@@ -1624,7 +1633,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (destroyed && g === loadGen) {
         // (and a version of it: recorded before the history is closed, CORR-54B-2)
         const kept = cleanDoc(d);
-        try { host.store?.save(kept); } catch {}
+        if (by !== "elsewhere") giveUp(prev, kept);
+        try { host.store?.save(kept); } catch (e) { unkept = e; }
         if (host.noVersions?.()) return;
         if (!remembered && prev && prev !== replaced) toRecord.push(prev);
         remembered = true;
@@ -1635,12 +1645,51 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     }
     // (the document as shown: its pictures' bytes are kept apart, by the
     // host's images; not kept, said, HARD-7F9-1)
+    if (by !== "elsewhere") giveUp(prev, doc!);
     try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); }
     if (!unkept && (prev?.title ?? "") !== (doc!.title ?? "")) host.titleEdited?.(doc!.title ?? "");
+    if (!unkept) for (const item of left) letGo(item);
     remember(prev, undefined, typing);
   }, (d) => pageOf(d, pageIx));
   editor.isActive = mine;
   editor.which = () => loadGen;
+  editor.pageNow = () => { const id = doc?.pages?.[pageIx]?.id; return { at: pageIx, ...(id === undefined ? {} : { id }) }; };
+  // (kept apart till the document that has it is kept: asked again now and then, and at each save, while it isn't)
+  const apart = new Map<object, TypedNote>(), left = new Set<object>();
+  let apartText: string | null = null, again = 0, letting: Promise<void> = Promise.resolve();
+  const sayApart = () => { const text = apart.size ? JSON.stringify([...apart.values()]) : null; if (text !== apartText) host.typed!.keep((apartText = text)); };
+  const letGo = (item: object) => {
+    const t = apart.get(item);
+    left.add(item);
+    const one = host.typed!.saved().catch(() => false).then((ok) => {
+      if (apart.get(item) !== t || !left.has(item)) return;
+      if (ok && !unkept) { apart.delete(item); left.delete(item); sayApart(); }
+      // (one wait for all of them)
+      else if (!destroyed && !again) again = window.setTimeout(() => { again = 0; for (const i of [...left]) letGo(i); }, 3000);
+    });
+    letting = Promise.all([letting, one]).then(() => {});
+  };
+  // What the person gave up by the change about to be saved, `was` the board before it: the note deleted, or what was typed in
+  // it, left since, undone or written over. It goes first, so that no crash in between puts it back.
+  const giveUp = (was: BoardDoc | null, now: BoardDoc) => {
+    if (!apart.size || !was) return;
+    const find = (l: any[], id: string): any => { for (const n of l) { const f = n.id === id ? n : n.children && find(n.children, id); if (f) return f; } };
+    // (an id is its page's own: looked for there, or on the page that has it since, it having been moved)
+    const pages = (d: BoardDoc): any[] => (d.pages?.length ? d.pages : [d]), at = (l: any[], id: unknown, i: number) => (id === undefined || l[0]?.id === undefined ? l[i] : l.find((p) => p.id === id));
+    const on = (p: any, t: TypedNote) => find(p?.nodes ?? [], t.id), before = pages(was), after = pages(now);
+    for (const [item, t] of [...apart]) {
+      const a = on(at(before, t.page.id, t.page.at), t);
+      const b = on(at(after, t.page.id, t.page.at), t) ?? on(after.find((p, i) => on(p, t) && !on(at(before, p.id, i), t)), t);
+      // (being written in again: what is typed there now rests on it)
+      const more = [...apart].some(([i, o]) => i !== item && !left.has(i) && o.id === t.id && o.page.at === t.page.at && o.page.id === t.page.id);
+      if (a && (!b || (left.has(item) && !more && Object.keys(t.now).some((k) => (a[k] ?? null) !== (b[k] ?? null) && (b[k] ?? null) !== t.now[k])))) { apart.delete(item); left.delete(item); }
+    }
+    sayApart();
+  };
+  editor.keepApart = (item, t) => {
+    if (!host.typed) return;
+    if (t) { apart.set(item, t); left.delete(item); sayApart(); } else if (apart.has(item)) letGo(item);
+  };
   // a document from elsewhere (the store's: another person's change, or the
   // remote's, newer than the copy shown first): shown in place, the same
   // document (its camera, outputs and history kept), once the first is; the
@@ -2947,6 +2996,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
     noteChanged: () => editor.noteChanged,
+    /** What was kept apart of items left by now, let go if the document is kept. */
+    typedSaved: () => letting,
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),

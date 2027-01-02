@@ -99,6 +99,7 @@ import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dia
 import { SyncOwner } from "../workspace/sync-owner";
 import { DocSync } from "../workspace/doc-sync";
 import { pageDocKeys } from "../workspace/doc-keys";
+import { keepNotes } from "../page/notes-kept";
 import { answerPresence, TAB } from "../shell/presence";
 import { docSyncAllowed, followDocSync, docSyncChannel } from "../workspace/doc-sync-switch";
 // (the frame other sites embed and exported boards: built with __SB_NO_SYNC__, so no sync owner, and with it no
@@ -764,10 +765,16 @@ if (fromParent) {
               if (ev.data?.sagebrush === "enginePart" && ev.data.version === 1) return parts.get(ev.data.id)?.(ev.data.bytes instanceof ArrayBuffer ? ev.data.bytes : null);
               if (p?.receive(ev.data)) return;
               // (the host about to close the frame: what is being written kept, and all of it sent, before it answers)
-              if (ev.data?.sagebrush === "settle" && ev.data.version === 1 && typeof ev.data.id === "string") return void settleEdits(ch).then((ok) => { sayWriting(); port.postMessage({ sagebrush: "settled", version: 1, id: ev.data.id, ok }); });
+              if (ev.data?.sagebrush === "settle" && ev.data.version === 1 && typeof ev.data.id === "string") return void settleEdits(ch).then(async (ok) => { if (ok && mountedYet) await mounted.typedSaved(); sayWriting(); port.postMessage({ sagebrush: "settled", version: 1, id: ev.data.id, ok }); });
               ch.receive(ev.data);
             });
             setInterval(sayWriting, 300);
+            // (what is typed in an open note and is no edit yet: kept by a host that says it does, for a frame has no storage. An
+            //  edit refused, or made as editing ended, is here alone, to download: the host goes on keeping what was typed)
+            if (m.typing === true) host.typed = {
+              keep: (text) => port.postMessage({ sagebrush: "typing", version: 1, text }),
+              saved: async () => { for (const end = Date.now() + 30_000; ch.pending && !ch.isEnded && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50)); return !ch.pending && !ch.isEnded && !unsavedKept(ch); },
+            };
             port.start();
             (window as any).sagebrushEdit = ch;
             (window as any).sagebrushImages = host.images;
@@ -1489,6 +1496,15 @@ let storageHere: (() => void) | null = null;
 const fallbackPage = file ? "" : new URL("../fallback/", import.meta.url).href;
 let fallbackAvailable: Promise<boolean> | undefined;
 const host: BoardHost = {
+  // (kept: in the copy a page that goes leaves, written at once, or in the files)
+  ...(!NO_SYNC && local && ws ? { typed: {
+    keep: (text: string | null) => keepNotes(source, text),
+    saved: async () => {
+      const held = () => { try { return !!localStorage.getItem(PENDING + source.slice(6))?.startsWith(`${SESSION}:${wsSeq}:`); } catch { return false; } };
+      if (!wsRefused && !held()) await wsFlush();
+      return !wsRefused;
+    },
+  } } : {}),
   ...(framedPane || paneHere ? { titleOf: (d: BoardDoc) => (!d.title || /^untitled( board)?$/i.test(d.title) ? fileTitle || undefined : undefined) } : {}),
   fallbacks: !NO_SYNC && !file && !TAURI && window === top && window.isSecureContext ? {
     enabled: fallbackMenus(),

@@ -25,6 +25,7 @@ const BOARD = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Ed
   { id: "b", text: "other", x: 300, y: 0, w: 200, h: 80 },
 ] });
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const BOARD_CODE = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Editing", nodes: [{ id: "k", title: "Sum", code: "1+1", x: 0, y: 0, w: 300 }] });
 const BOARD_PIC = JSON.stringify({ format: "sagebrush-board", version: 1, title: "Editing", images: { pic: { w: 1, h: 1, src: PNG } }, nodes: [
   { id: "a", text: "with a picture", image: "pic", x: 0, y: 0, w: 200, h: 120 },
   { id: "b", text: "b0", x: 300, y: 0, w: 200, h: 120 },
@@ -50,7 +51,7 @@ const parent = createServer((req, res) => {
 import { editState } from "/edit-state.js";
 window.got = []; window.mode = "save";
 const ref = location.search.includes("ref=1");
-const text = ref ? ${JSON.stringify(BOARD_REF)} : location.search.includes("pic=1") ? ${JSON.stringify(BOARD_PIC)} : ${JSON.stringify(BOARD)}, grant = !location.search.includes("edit=0");
+const text = location.search.includes("code=1") ? ${JSON.stringify(BOARD_CODE)} : ref ? ${JSON.stringify(BOARD_REF)} : location.search.includes("pic=1") ? ${JSON.stringify(BOARD_PIC)} : ${JSON.stringify(BOARD)}, grant = !location.search.includes("edit=0");
 // (the host's pictures, and those this channel may name: the board's as posted, and those put and checked)
 const pictures = new Map(), allowed = new Set();
 if (ref) { pictures.set(${JSON.stringify(REF_NAME)}, { type: "image/png", bytes: Uint8Array.from(atob(${JSON.stringify(PNG_REF)}), (c) => c.charCodeAt(0)).buffer }); allowed.add(${JSON.stringify(REF_NAME)}); }
@@ -86,6 +87,8 @@ window.answer = async (m) => {
   }
   if (m.sagebrush === "resync") return post({ sagebrush: "replace", version: 1, revision: "r" + ++rev, text: JSON.stringify(st.board()), answered: [] });
   if (m.sagebrush !== "edit" || mode === "hold") return;
+  if (mode === "refuse") return post({ sagebrush: "refused", version: 1, id: m.id, message: "No room." });
+  if (mode === "replace") return post({ sagebrush: "replace", version: 1, revision: "r" + ++rev, text: JSON.stringify(st.board()), answered: [{ id: m.id, outcome: "refused", message: "No room." }] });
   const a = st.apply(m, Date.now());
   if (!a.ok) return post({ sagebrush: "refused", version: 1, id: m.id, message: a.message, ...(a.retryAfter ? { retryAfter: a.retryAfter } : {}) });
   const base = "r" + rev;
@@ -99,7 +102,7 @@ addEventListener("message", (e) => {
   const ch = new MessageChannel();
   port = ch.port1;
   port.onmessage = (ev) => { got.push({ port: ev.data }); answer(ev.data); };
-  f.contentWindow.postMessage({ sagebrush: "board", version: 1, text, name: "e.board.json", revision: "r0", ...(grant ? { edit: true } : {}), ...(ref ? { pictures: "by-reference" } : {}) }, "*", [ch.port2]);
+  f.contentWindow.postMessage({ sagebrush: "board", version: 1, text, name: "e.board.json", revision: "r0", ...(grant ? { edit: true } : {}), ...(location.search.includes("code=1") ? { typing: true } : {}), ...(ref ? { pictures: "by-reference" } : {}) }, "*", [ch.port2]);
 });
 </script></body>`);
 }).listen(0, "127.0.0.1");
@@ -206,6 +209,32 @@ try {
   check(!!(await until(() => frame(`__revoked.includes(__blobs[1][0])`), 5000)), "...and the last one revoked once handed over");
   await frame(`${$("unsaved-discard")}.click()`);
   check(!!(await until(() => frame(`!document.getElementById("sbb-unsaved") && sagebrushEdit.totals().bytes === 0`))), "Discard: the bar gone, nothing held");
+  // code typed in an open note is no edit yet: the host keeps it (typing), and goes on till an edit with it is saved; refused,
+  // it's in this frame alone, to download, though nothing waits for an answer any more
+  for (const how of ["refuse", "replace", "save"]) {
+    contexts.clear();
+    await send("Page.navigate", { url: parentUrl + "?code=1" });
+    frame = await frameEval();
+    await until(() => frame("!!window.sagebrushEdit && !!window.sagebrush?.board?.snapshot()?.doc"));
+    await top(`mode = ${JSON.stringify(how)}`);
+    await frame(`(sagebrush.board.editing(true), board.setCamera({ x: -200, y: -200, z: 1 }), board.render(), 1)`);
+    const r = await frame(`(() => { const r = board.clientRect("k"); return { x: r.left + 30, y: r.top + 14 }; })()`);
+    const press = async (x, y, clickCount) => { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount }); };
+    await press(r.x, r.y, 1); await press(r.x, r.y, 2);
+    await until(() => frame(`!!document.querySelector(".board-editing .be-code")`));
+    await frame(`(() => { const t = document.querySelector(".board-editing .be-code"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return 1; })()`);
+    await send("Input.insertText", { text: "+5" });
+    const typed = `got.filter((x) => x.port?.sagebrush === "typing").map((x) => x.port.text)`, last = async () => { const l = await top(typed); return l.length ? JSON.parse(l.at(-1) ?? "null")?.[0].now.code ?? null : "nothing said"; };
+    check(!!(await until(async () => (await last()) === "1+1+5", 8000)), `${how}: code being typed is given to the host to keep: ${JSON.stringify(await last())}`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    check(!!(await until(async () => (await edits()).length > 0, 8000)), `${how}: the note left: an edit`);
+    if (how === "save") { check(!!(await until(async () => (await last()) === null, 8000)) && (await top(`st.board().nodes[0].code`)) === "1+1+5", "saved: nothing more to keep"); continue; }
+    await until(() => frame(`sagebrushEdit.pending === 0 && sagebrushEdit.copies().length === 1`), 8000);
+    await sleep(4000);
+    check((await last()) === "1+1+5" && await frame(`sagebrushEdit.pending === 0`), `${how}: refused, and nothing waits for an answer: the host still keeps it: ${JSON.stringify(await last())}`);
+    await frame(`${$("unsaved-discard")}.click()`);
+    check(!!(await until(async () => (await last()) === null, 8000)), `${how}: discarded by the person: nothing more to keep`);
+  }
   // a board with a picture, kept inline by the host: an edit sends it with its bytes, and the host's board keeps them
   contexts.clear();
   await send("Page.navigate", { url: parentUrl + "?pic=1" });

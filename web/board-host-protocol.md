@@ -421,6 +421,15 @@ The host grants editing in the `board` message it posts with the port:
   `false`. The host uses it to ask before its page is left, and doesn't
   load the frame again while `kept` is `true`: they would go with it. It
   says nothing of what is written, and nothing is answered.
+- `{ sagebrush: "typing", version: 1, text }`: only to a host whose `board`
+  message said `typing: true`. What the user has typed in an open note and
+  is no edit until they leave it (its code, or a text someone else changed
+  meanwhile), a moment after the last key, for the host to keep where the
+  frame can't: it has no storage. `text` is a JSON list of `{ id, page:
+  { at, id? }, node, was, now }`: the note, its page (from 0), the note as
+  the board has it, and the fields typed in, before and now (`null`:
+  nothing). `null` once the edits that came of it are answered, or nothing
+  is left of it. Nothing is answered.
 - `{ sagebrush: "settled", version: 1, id, ok }`: the answer to the host's
   `settle` with that `id` (below).
 
@@ -1134,7 +1143,7 @@ function openChannel(me) {
   editing offers no Edit.
   CoCalc's host side (step 2, which saves edits made in the card to the
   file) is built apart, with `editState`.
-- `settle`, `settled`, `writing`, `shown`, `engineGet`, `enginePart` and
+- `settle`, `settled`, `writing`, `typing`, `shown`, `engineGet`, `enginePart` and
   `?pane=1`: built in the frame (web/board/page.ts, web/board/engine.ts)
   and used by the Agents page for a board on one of the user's hosts
   (web/agents/page/place-board.ts).

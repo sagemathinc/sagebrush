@@ -419,7 +419,7 @@ export function openingOver(frame: HTMLIFrameElement): { el: HTMLElement; done: 
 }
 
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */
-export function boardFrame(o: { file: string; name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** what writing() or kept() says has changed */ holds?: () => void }): BoardFrame {
+export function boardFrame(o: { file: string; name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** what writing() or kept() says has changed */ holds?: () => void; /** what is typed in an open note and is no edit yet, to be kept; null: it is an edit by now, or nothing */ typing?: (text: string | null) => void }): BoardFrame {
   // Only this tab, by file and page id. An insertion can change the
   // page's number while the board is closed.
   const places = (): Record<string, string> => {
@@ -491,7 +491,7 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
       port.onmessage = (e) => { if (f === frame) from(e.data); };
       // (as it is by now: what came while the frame was loading is in it)
       waiting = []; last = Date.now();
-      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, page, revision: `r${++rev}`, edit: true, pictures: "by-reference" }, "*", [ch.port2]);
+      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, page, revision: `r${++rev}`, edit: true, pictures: "by-reference", ...(o.typing ? { typing: true } : {}) }, "*", [ch.port2]);
     };
     cover?.done(); cover = openingOver(f);
     el.replaceChildren(f, cover.el);
@@ -529,6 +529,7 @@ export function boardFrame(o: { file: string; name: string; edited: (text: strin
     // (and one that no longer can: what's kept there of its last edits)
     if (m.sagebrush === "settled") { settling.get(id)?.(m.ok === true); settling.delete(id); return; }
     if (m.sagebrush === "writing") { writing = m.on === true; changed = writing && m.changed === true; kept = m.kept === true; if (!kept && stale) load(); o.holds?.(); return; }
+    if (m.sagebrush === "typing") { if (m.text === null || (typeof m.text === "string" && m.text.length <= 2 ** 20)) o.typing?.(m.text); return; }
     if (!board) return;
     switch (m.sagebrush) {
       case "edit": {

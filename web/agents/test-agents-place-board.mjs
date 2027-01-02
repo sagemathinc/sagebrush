@@ -170,7 +170,7 @@ try {
     const tell = () => { for (const f of [...subs]) f(); }, up = () => { if (away) throw Object.assign(new Error("the host is away"), { code: "offline" }); };
     const entry = (p, f) => ({ path: p, kind: "file", size: f.b.length, mtime_ms: 0, version: String(f.v) });
     const make = () => ({
-      id: "machine:test", label: "Test host", kind: "machine", caps: {}, place: { name: "testbox" },
+      id: "machine:testtesttesttesttesttestte", label: "Test host", kind: "machine", caps: {}, place: { name: "testbox" },
       writable: () => !away && !ro, status: () => (away ? "offline" : "online"), onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(dir) { up(); return dir === "/" ? [...files].map(([p, f]) => entry(p, f)) : []; },
       async read(p) { up(); const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; },
@@ -179,7 +179,7 @@ try {
       async create(p, bytes) { up(); if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return entry(p, files.get(p)); },
       async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, mkdir: async () => { throw new Error("no"); }, async unlink() {},
     });
-    const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], put = () => { R.registered.set("machine:test", make()); for (const f of [...R.watchers]) f(); };
+    const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], put = () => { R.registered.set("machine:testtesttesttesttesttestte", make()); for (const f of [...R.watchers]) f(); };
     window.__host = { writes: 0, text: (p) => files.has(p) ? new TextDecoder().decode(files.get(p).b) : null, put: (p, t) => { files.set(p, { b: enc.encode(t), v: ++gen }); tell(); }, theirs: (p, t, quiet) => { const f = files.get(p); f.b = enc.encode(t); f.v = ++gen; if (!quiet) tell(); },
       cut: (p, t) => { const f = files.get(p), b = enc.encode(t); f.b = b.slice(0, b.findIndex((x) => x > 0xbf) + 1); f.v = ++gen; tell(); },
       // (away and back: registered anew, as a host that reconnects is)
@@ -197,7 +197,7 @@ try {
     await sleep(300);
     await register();
   };
-  const row = (name) => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "machine:test" && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${JSON.stringify(name)})`;
+  const row = (name) => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "machine:testtesttesttesttesttestte" && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${JSON.stringify(name)})`;
   const press = (sel) => ev(`(${sel}.click(), true)`);
   const dbl = async (name) => { await need(`!!${row(name)}`, 10000); await press(row(name)); await ev(`(${row(name)}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })), true)`); };
   const shown = `[...document.querySelectorAll('#artifacts .pane-host')].find((h) => !h.hidden)`;
@@ -388,7 +388,7 @@ try {
   ok("PB-saved-open", await until(`${shown}.querySelector(".place-head .saved").textContent === "Saved"`, 4000), "…and the header says Saved", await line());
   await shot("3-typing");
   await send("Input.insertText", { text: " And closed." });
-  await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
+  await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`);
   ok("PB-close", await inFile(`/Typed now\\. And closed\\./.test(d.nodes.find((n) => n.id === "b").text)`), "the tab closed in the middle of a note: its words are in the file", (await file()).nodes);
 
   // (a note being written as the file is, for a moment, no board: half of what an agent is writing, read; then whole)
@@ -419,8 +419,8 @@ try {
     const both = await inFile(`d.nodes.find((n) => n.id === "b").text.includes(${JSON.stringify(words.trim())}) && d.nodes.find((n) => n.id === "c").text === ${JSON.stringify(theirs)}`);
     bars.push(await ev(`document.querySelector('.pane-bar')?.innerText ?? ""`), await inBoard(`!!document.querySelector(".board-editing")`));
     ok("PB-two-pieces", began && both && !bars[0] && bars[1], `an agent writes the file in two pieces ${what}: its change and the note's words are in the file, nothing is asked, and the note stays open`, { began, met, both, bars, file: await ev(`window.__host.text("/plan.board.json").slice(0, 900)`) });
-    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
-    await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`, 12000);
+    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`);
+    await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`, 12000);
   }
   {
     await dbl("plan.board.json"); await sleep(500); await editable();
@@ -430,8 +430,31 @@ try {
     const shut = (await file()).nodes.find((n) => n.id === "b").text;
     await ev(`(() => { const d = JSON.parse(window.__host.text("/plan.board.json")); d.nodes.find((n) => n.id === "c").text = "An agent, meanwhile."; window.__host.theirs("/plan.board.json", JSON.stringify(d, null, 2)); window.__host.readOnly(false); return true; })()`);
     ok("PB-shut", began && (await inFile(`d.nodes.find((n) => n.id === "b").text.includes("Shut under way.") && d.nodes.find((n) => n.id === "c").text === "An agent, meanwhile."`)), "the place takes no changes as a note's save is on its way, and an agent changes the file meanwhile: both are in it", { began, shut, file: (await file()).nodes.map((n) => n.text), bar: await ev(`document.querySelector('.pane-bar')?.innerText ?? ""`) });
-    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
-    await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`, 12000);
+    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`);
+    await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`, 12000);
+  }
+  {
+    // (code being typed is no edit till its note is left: the page keeps it meanwhile, as the frame can't)
+    // (kept for a computer this browser is paired with only, as the stand-in is for this one)
+    await ev(`(localStorage.setItem("sb-hosts-v1", JSON.stringify([{ id: "testtesttesttesttesttestte", name: "Test host", key: "${"A".repeat(43)}", port: 9, paired: 1 }])), true)`);
+    await ev(`(() => { const d = JSON.parse(window.__host.text("/plan.board.json")); window.__before = JSON.stringify(d, null, 2); (d.pages?.[0] ?? d).nodes.push({ id: "k", title: "Sum", code: "1+1", x: 0, y: 900, w: 300 }); window.__host.theirs("/plan.board.json", JSON.stringify(d, null, 2)); return true; })()`);
+    await dbl("plan.board.json"); await sleep(500); await editable();
+    await until(`${node("k")}?.code`, 8000, inBoard);
+    if (!(await inBoard(`document.querySelector('[data-sbb="edit"]').getAttribute("aria-pressed") === "true"`))) await inBoard(`(document.querySelector('[data-sbb="edit"]').click(), true)`);
+    await sleep(500);
+    const at = await inBoard(`(() => { window.board.setCamera({ x: -100, y: 800, z: 1 }); window.board.render(); const r = window.board.clientRect("k"); return [r.left + 30, r.top + 14]; })()`), f = await ev(`(() => { const r = ${shown}.querySelector('iframe.board-frame').getBoundingClientRect(); return [r.left, r.top]; })()`);
+    for (const c of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0] + f[0], y: at[1] + f[1], button: "left", clickCount: c });
+    const open = await until(`!!document.querySelector(".board-editing .be-code")`, 5000, inBoard);
+    await inBoard(`(() => { const t = document.querySelector(".board-editing .be-code"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return 1; })()`);
+    await send("Input.insertText", { text: "+5" });
+    const rec = `Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("/plan.board.json/a whiteboard's note")).map((k) => JSON.parse(JSON.parse(localStorage.getItem(k)).text)[0].now.code)`;
+    const kept = await until(`${rec}[0] === "1+1+5"`, 5000), still = (await file()).nodes?.find((n) => n.id === "k")?.code;
+    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`);
+    const inIt = await inFile(`d.nodes.find((n) => n.id === "k").code === "1+1+5"`), gone = await until(`!${rec}.length`, 5000);
+    ok("PB-code-kept", kept && still === "1+1" && inIt && gone, "code being typed in a note is kept by the page, not yet in the file; the tab closed, it's in the file and no longer kept apart", { open, kept, still, inIt, gone, rec: await ev(rec), file: (await file()).nodes });
+    await ev(`(localStorage.removeItem("sb-hosts-v1"), true)`);
+    await until(`!document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`, 12000);
+    await ev(`(window.__host.theirs("/plan.board.json", window.__before), true)`);
   }
   for (const [what, words, off, on] of [["the file no board for a moment", " Half read.", `window.__host.theirs("/plan.board.json", window.__whole.slice(0, 80))`, `window.__host.theirs("/plan.board.json", window.__whole)`],
     ["the place taking no changes for a moment", " Shut out.", `window.__host.readOnly(true)`, `window.__host.readOnly(false)`]]) {
@@ -442,7 +465,7 @@ try {
     await sleep(600);
     await ev(`(${on}, true)`);
     await sleep(600); await editable();
-    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
+    await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`);
     ok("PB-half", began && await inFile(`d.nodes.find((n) => n.id === "b").text.includes(${JSON.stringify(words.trim())})`), `${what} while a note is written: its words are kept`, { began, file: (await file()).nodes.map((n) => n.text), line: await line() });
   }
 
@@ -471,12 +494,12 @@ try {
   await sleep(300);
   ok("PB-words", await inBoard(`document.querySelector('[data-sbb="edit"]').getAttribute("aria-pressed") === "true" && !/not in the file/.test(document.body.innerText)`), "Edit turned on: it isn't said that changes stay out of the file");
   ok("PB-opened", await ev(`!${shown}.querySelector(".frame-opening")`), "the board drawn: no Opening… over it");
-  await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
+  await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/plan.board.json"]')`);
 
   // (changes that can't be saved here (the board too large with them), kept in the frame to download: neither the tab
   //  closed nor the file renamed takes them away unasked; once discarded, both go on)
   {
-    const tab = `document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/large.board.json"]')`, keptBar = `document.getElementById("sbb-unsaved")`, bar = () => ev(`document.querySelector('.pane-bar:not([hidden])')?.innerText ?? ""`);
+    const tab = `document.querySelector('#artifacts .tab-x[data-close="loc:machine:testtesttesttesttesttestte:/large.board.json"]')`, keptBar = `document.getElementById("sbb-unsaved")`, bar = () => ev(`document.querySelector('.pane-bar:not([hidden])')?.innerText ?? ""`);
     await ev(`(window.__host.put("/large.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "Large", nodes: [{ id: "n0", text: "Large.", x: 0, y: 0 }], edges: [], images: { logo: { w: 8, h: 6, src: "data:image/png;base64," + "A".repeat(8 * 2 ** 20 - 3000) } } })), true)`);
     await dbl("large.board.json"); await sleep(500); await editable(60000);
     await until(`${node("n0")}?.text`, 30000, inBoard);
@@ -504,7 +527,7 @@ try {
   }
 
   // (New whiteboard on the host: named by its file, ready to be drawn on)
-  await ev(`([...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === "machine:test").querySelector('.ft-plus').click(), true)`);
+  await ev(`([...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === "machine:testtesttesttesttesttestte").querySelector('.ft-plus').click(), true)`);
   await need(`[...document.querySelectorAll('.ft-menu button')].some((b) => /New whiteboard/.test(b.textContent))`, 5000);
   await press(`[...document.querySelectorAll('.ft-menu button')].find((b) => /New whiteboard/.test(b.textContent))`);
   await need(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);

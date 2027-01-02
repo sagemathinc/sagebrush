@@ -2,7 +2,8 @@
 // What was typed in an open note of a whiteboard and is kept in this browser apart from it (page/notes-left.ts), on the Agents
 // page, in headless Chrome on the built page, with records made here: it's in its note as the page is opened, or in a note
 // beside one that was changed since; a note that's gone is there again; the record goes once the whiteboard with it is stored,
-// and stays where that can't be, or where it's another account's or doesn't say whose it is; a computer's whiteboard too.
+// and stays where that can't be, or where it's another account's or doesn't say whose it is; a computer's whiteboard too. And one
+// the whiteboard's own page made: code being typed there as the page crashes (board/inplace.ts).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-notes-left.mjs
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -129,6 +130,35 @@ try {
   const after = await P.ev(`/typed in this tab/.test(document.querySelector("#kept-said")?.textContent ?? "") || sessionStorage.getItem("sagebrush-typed") === null`), lists = await P.ev(`(async () => { let n = 0; const w = ${W}, l = w.list; w.list = function (...a) { n++; return l.apply(this, a); }; await new Promise((r) => setTimeout(r, 1500)); w.list = l; return n; })()`);
   ok("NL12", after && lists < 20 && (await left("d-trash")) === 1 && (await left("d-trash2")) === 1, "two of a whiteboard that isn't there: both stay, looked at once, and what comes after them has its turn", { after, lists });
   ok("NL13", (await nodes("/three.board.json"))[0].text === "abc typed" && !(await left("d-three")) && (await left("d-three1")) === 1 && (await left("d-three2")) === 1, "two that don't say whose they are, and an older one that does: that one is put in, the two stay", await nodes("/three.board.json"));
+
+  // ---- made by the whiteboard's own page: code isn't in the whiteboard till its note is left
+  refs.code = await board("/code.board.json", { title: "B", nodes: [{ id: "k", title: "Sum", code: "1+1", x: 0, y: 0, w: 300 }, { id: "n2", text: "second", x: 400, y: 0, w: 300 }] });
+  const records = (x) => P.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes(${J(J(at(x)))})).length`);
+  const typing = async (words) => {
+    const Q = await B.tab();
+    await Q.send("Page.navigate", { url: `${origin}/board/?doc=local:${refs.code}` });
+    await Q.until(`window.sagebrush?.board?.snapshot?.()?.doc?.nodes.length === 2`, 60_000);
+    await Q.ev(`(window.sagebrush.board.editing(true), window.board.setCamera({ x: -200, y: -200, z: 1 }), window.board.render(), 1)`);
+    await Q.send("Page.bringToFront");
+    const r = await Q.ev(`(() => { const r = window.board.clientRect("k"); return { x: r.left + 30, y: r.top + 14 }; })()`);
+    for (const c of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await Q.send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: c });
+    await Q.until(`window.board.editing === "k"`, 10_000);
+    await Q.ev(`(() => { const t = document.querySelector(".board-editing .be-code"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return 1; })()`);
+    await Q.send("Input.insertText", { text: words });
+    return Q;
+  };
+  let Q = await typing("+5");
+  const apart = await until(async () => (await records("code")) === 1), inBoard = (await Q.ev(`window.sagebrush.board.snapshot().doc.nodes[0].code`));
+  await Promise.race([Q.send("Page.crash").catch(() => {}), sleep(1500)]); await B.send("Target.closeTarget", { targetId: Q.targetId }).catch(() => {});
+  await P.send("Page.bringToFront");
+  await agents(); const back = await until(async () => !(await records("code")));
+  ok("NL14", apart && inBoard === "1+1" && back && (await nodes("/code.board.json"))[0].code === "1+1+5" && (await nodes("/code.board.json")).length === 2, "code being typed in a note as the whiteboard's page crashes: it's in its note once the Agents page is opened", { apart, inBoard, back, nodes: await nodes("/code.board.json") });
+  Q = await typing("+6");
+  const again = await until(async () => (await records("code")) === 1);
+  for (const type of ["mousePressed", "mouseReleased"]) await Q.send("Input.dispatchMouseEvent", { type, x: 1100, y: 750, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+  const gone2 = await until(async () => !(await records("code")));
+  ok("NL15", again && gone2 && await until(async () => (await nodes("/code.board.json"))[0].code === "1+1+5+6"), "...and the note left: the code is in the whiteboard, and nothing is kept apart any more", { again, gone2, nodes: await nodes("/code.board.json") });
+  await B.send("Target.closeTarget", { targetId: Q.targetId }).catch(() => {}); await P.send("Page.bringToFront");
 
   // ---- a computer's whiteboard: once the computer is there, and only if it's written
   const FILE = J({ title: "M", nodes: [{ id: "n1", text: "abc" }], more: 1 }, null, 2) + "\n";

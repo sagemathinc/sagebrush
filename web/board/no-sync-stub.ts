@@ -17,4 +17,6 @@ export const readNotebooks = (): never => never("readNotebooks");
 export const NB_AGAIN_MS = 0;
 export const syncSection = (): never => never("syncSection");
 export const rowIcons = (): never => never("rowIcons");
+// (nor the keeper of what is typed in this browser: a frame has no storage, and the page it is in keeps it)
+export const keepNotes = (): never => never("keepNotes");
 export const ROWICON = { max: 0, minGapMs: 0 };

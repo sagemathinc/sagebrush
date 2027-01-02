@@ -840,6 +840,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     put(v);
     // (saved, or given up for the file's: no text of a host's is left)
     if (!v && restored && st.kind === "clean") ownNow(key);
+    noteIn();
     guardLeave();
   };
   // (whether what's in the code editor is in the doc: only then can it be in the file)
@@ -880,7 +881,13 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   //  once for its place, as code first runs)
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
-  const bd = isBoard ? boardFrame({ file: loc.id + "\u0000" + path, name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => { guardLeave(); if (!gone) paintState(); } }) : null;
+  // (what is typed in an open note of it and is no edit yet, its code say: kept beside the file's text, under the file's name, and
+  //  put into the file by the page after this one: notes-left.ts. Let go once the edit it became is in the file, or kept)
+  const noteKey = keptKey(loc.id, `${path}/a whiteboard's note`);
+  let noteDone = false;
+  const noteIn = () => { if (noteDone && (!doc.unsaved() || isKept(key))) { noteDone = false; keepFile(noteKey, null); } };
+  const typing = (t: string | null) => { noteDone = t === null; if (t === null) noteIn(); else { keepFile(noteKey, { text: t, base: null, place: loc.label, name }); flush(); } };
+  const bd = isBoard ? boardFrame({ typing, file: loc.id + "\u0000" + path, name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => { guardLeave(); if (!gone) paintState(); } }) : null;
   // (which of this browser's files it is: what is typed goes by that)
   let fid: string | undefined;
   const here = loc.kind === "browser", known = here ? workspace?.stat(path).then((e) => { fid = e?.fid ?? undefined; }, () => {}) : undefined;
