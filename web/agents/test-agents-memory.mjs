@@ -348,8 +348,12 @@ try {
   await noTouch(false);
   const phone = async (on) => { await send("Emulation.setTouchEmulationEnabled", on ? { enabled: true, maxTouchPoints: 1 } : { enabled: false }); if (on) await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); else await wide(); await sleep(300); };
   await phone(true);
-  const touch = await places(); await fonts(20); const touch20 = await places(); await fonts(24); const touch24 = await places(); await fonts(0);
-  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.n === 4 && x.shown.every((o) => o > 0.7) && !x.over), "on a phone, where they always show, neither, with larger letters too", [touch, touch20, touch24]);
+  // (there they are in the message's "…": in sight, at a finger's size, over none of its words, and with all four)
+  const dots = () => ev(`(() => { const u = document.querySelector("#log .user"), b = u.querySelector(":scope > .msg-more"), r = b.getBoundingClientRect(), w = document.createRange(); w.selectNodeContents(u.querySelector(".bubble")); return { size: [r.width, r.height], shown: b.checkVisibility() && r.left >= 0 && r.right <= innerWidth, loose: [...u.querySelectorAll(":scope > .copy-msg")].filter((x) => x.checkVisibility()).length, over: [...w.getClientRects()].some((c) => c.left < r.right - 0.5 && r.left < c.right - 0.5 && c.top < r.bottom - 0.5 && r.top < c.bottom - 0.5) }; })()`);
+  const touch = await dots(); await fonts(20); const touch20 = await dots(); await fonts(24); const touch24 = await dots(); await fonts(0);
+  await ev(`(document.querySelector("#log .user > .msg-more").click(), true)`); const its = await ev(`[...document.querySelectorAll("#chat-more-menu button")].map((b) => b.textContent)`);
+  await shot("remember-phone-more", 390, 780, true); await ev(`(document.querySelector("#log .user > .msg-more").click(), true)`);
+  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.shown && x.size.every((n) => n >= 43.5) && !x.loose && !x.over) && ["Copy", "Copy link", "Remember", "Bookmark"].every((t) => its.includes(t)) && !(await ev(`!!document.querySelector("#chat-more-menu")`)), "on a phone they're in the message's “…”, which covers none of its words either, with larger letters too", [touch, touch20, touch24, its]);
   await shot("remember-phone", 390, 780, true);
   await phone(false);
   await mouse("#log .user .remember-msg");

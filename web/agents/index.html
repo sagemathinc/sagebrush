@@ -1681,15 +1681,19 @@
   body #chat-more, #turn-at, .msg-more { display: none; }
   @media (max-width: 480px) {
     body.ui-next main > .top { flex-wrap: nowrap; gap: 0; column-gap: 0; padding: 0 4px; height: 44px; min-height: 0 !important; box-sizing: border-box; border-bottom: 0; box-shadow: inset 0 -1px var(--line); }
-    body.ui-next main > .top > :not(#menu, #who, #who-info, .top-actions, .top-tools, #chat-more, .vh), body.ui-next main > .top .top-actions > :not(.top-tools, .rd-toggle), body.ui-next main > .top .top-tools > :not(.rd-toggle) { display: none !important; }
+    body.ui-next main > .top > :not(#menu, #who, #who-info, #new-top, .top-actions, .top-tools, #chat-more, .vh), body.ui-next main > .top .top-actions > :not(.top-tools, .rd-toggle), body.ui-next main > .top .top-tools > :not(.rd-toggle) { display: none !important; }
     body.ui-next main > .top :is(#menu, #chat-more) { display: grid; place-items: center; order: 0; flex: none; width: 44px; height: 44px; min-width: 44px; padding: 0; margin: 0; border: 0; background: none; color: var(--ink); cursor: pointer; position: relative; }
     body.ui-next main > .top #chat-more { order: 5; width: 40px; min-width: 40px; }
+    body.ui-next main > .top #new-top { order: 2; width: 44px; min-width: 44px; height: 44px; margin: 0; }
     body.ui-next.asks-wait .top #menu::after { top: 7px; right: 5px; }
     #chat-more.asks::after { content: ""; position: absolute; top: 9px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-    body.ui-next main > .top #who, body.ui-next.chat-on-host main > .top #who { flex: 1 1 0; min-width: 0; height: 44px; order: 1; }
+    body.ui-next main > .top #who, body.ui-next.chat-on-host main > .top #who { flex: 1 1 0; min-width: 0; height: 44px; order: 1; margin-left: 0; }
     body.ui-next main > .top #who[data-named] { display: flex; align-items: center; height: 44px; } body.ui-next main > .top #who[data-named] > small { font-size: 13px; }
     body.ui-next main > .top :is(.top-actions, .top-tools) { order: 3; flex: none; margin: 0; gap: 0 !important; }
-    @media (max-width: 360px) { body.ui-next main > .top #who[data-named] { padding-inline: 2px; gap: 4px; } body.ui-next main > .top #who::after { display: none; } }
+    @media (max-width: 400px) { body.ui-next main > .top #who[data-named] { padding-inline: 2px 12px; gap: 4px; } body.ui-next main > .top #who::after { right: 3px; } }
+    @media (max-width: 380px) { body.ui-next main > .top #who[data-named] { padding-inline: 2px; } body.ui-next main > .top #who::after { display: none; } }
+    /* (no room for both beside New chat: Turns and Chat are in the header's "…") */
+    @media (max-width: 280px) { body.ui-next main > .top .rd-toggle { display: none !important; } }
     /* (as small as its words, and as high to press as the row) */
     body.ui-next main > .top .rd-toggle { border: 0; border-radius: 0; overflow: visible; }
     body.ui-next main > .top .rd-toggle button { height: 44px; min-width: 40px; padding: 0 6px; font-size: 12.5px; background: none; border: 0; justify-content: center; }

@@ -308,8 +308,8 @@
     // (the chat shown already, or New chat again: on with what's typed)
     // (at Home there's no box in sight: a new chat's words wait in it all the same, out of sight till the page is there)
     const on = () => {
-      // (nor in an empty one on a phone: one row till it's tapped)
-      if (over() || (home ? row : phone && !ta.value.trim())) return;
+      // (nor in an empty one on a phone, one row till it's tapped, but for New chat: what's typed next is its own)
+      if (over() || (row && (home || (phone && !ta.value.trim())))) return;
       if (home && ta.parentElement !== root) { root.append(ta); ta.style.cssText = "position: fixed; top: 0; left: 0; width: 50%; opacity: 0; pointer-events: none; z-index: -1"; }
       ta.focus({ preventScroll: true });
     };

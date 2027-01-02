@@ -1,5 +1,5 @@
 // The next UI on a phone (a window at most 480 px wide): nearly all of the screen is the chat's (#28150). Above it one row:
-// the list, whom a message goes to, Turns | Chat, and "…" for every other button of the bars. An open turn has no bar of
+// the list, whom a message goes to, New chat, Turns | Chat, and "…" for every other button of the bars. An open turn has no bar of
 // its own: the two round arrows go up and down in it and on to the next, with its number beside them. Under it the message
 // box is one row while there's nothing in it. (The looks: index.html, "a phone:". A wider window has none of this.)
 import { $ } from "./dom";
@@ -45,10 +45,13 @@ function items(): Item[][] {
     if (star) turn.push({ t: star.getAttribute("aria-pressed") === "true" ? "Remove this turn's star" : "Star this turn", run: () => star.click() });
     if (mark) turn.push({ t: "Mark this turn unread", run: () => mark.click() });
   }
+  const sw = document.querySelector<HTMLElement>("main > .top .rd-toggle");
+  // (a header too narrow for both has the other of Turns and Chat here; in an open turn, the way back to the list)
+  const views: Item[] = sw && !sw.hidden && !sw.getClientRects().length ? [...sw.querySelectorAll<HTMLButtonElement>("button[data-view]")].filter((b) => b.getAttribute("aria-pressed") !== "true" || (b.dataset.view === "turns" && !!phoneTurn())).map((b) => ({ t: b.dataset.view === "turns" ? "Turns" : "Chat", run: () => b.click() })) : [];
   // (what the chat's first line has in a wide window)
   const copy = document.getElementById("copychat"), log = document.getElementById("log-tools");
   const whole: Item[] = copy && log && !log.hidden && !document.body.classList.contains("reader-list") ? [{ t: "Copy chat", run: () => copy.click() }] : [];
-  return [turn, [...all("main > .top .top-actions button:not(.rd-toggle button, #howto)"), ...whole], all("main > .top > button:not(#menu, #who, #in-project, #chat-more, #chat-close)"), [{ t: "Close this chat", run: () => $("#chat-close").click() }]].filter((g) => g.length);
+  return [views, turn, [...all("main > .top .top-actions button:not(.rd-toggle button, #howto)"), ...whole], all("main > .top > button:not(#menu, #who, #in-project, #new-top, #chat-more, #chat-close)"), [{ t: "Close this chat", run: () => $("#chat-close").click() }]].filter((g) => g.length);
 }
 /** The menu of a "…" button: `says`, if given, is its first line, which isn't a choice. */
 function openMore(b: HTMLElement, name: string, groups: Item[][], says = "") {

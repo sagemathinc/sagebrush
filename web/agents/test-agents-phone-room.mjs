@@ -126,6 +126,16 @@ await hostPage("agents-phone-room", { ms: 5 }, async (K) => {
     ok("PR-msg-marked", await seen(`(() => { const e = document.querySelector('#log .user > .mark-msg[aria-pressed="true"]'); return !!e && e.checkVisibility(); })()`, 4000), "a bookmarked message shows that it is");
     await size(1280, 800); ok("PR-wide", await ev(`!document.querySelector(".msg-more")?.checkVisibility() && document.querySelector("#log .user > .copy-msg").checkVisibility() && document.querySelectorAll("#log .turn > .who")[1].getBoundingClientRect().height > 10 && !document.querySelector("#chat-more").checkVisibility()`), "a wide window: as it was"); await size(402, PAGE);
   }
+  if (!PLAIN) {
+    // (the header's "…": a second press shuts it; New chat isn't in it, being on the row)
+    await size(390, 684); await go(long); const list = () => ev(`[...document.querySelectorAll("#chat-more-menu button")].map((b) => b.textContent)`);
+    await tap("#chat-more"); const l = await list(); await tap("#chat-more");
+    ok("PR-more-shut", l.length > 2 && !(await list()).length && !l.includes("New chat") && await ev(`(() => { const r = document.querySelector("#new-top").getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })()`), "the header's “…” opens, and the same press again shuts it; New chat is on the row, not in it", l);
+    // (too narrow for Turns and Chat beside New chat: the other of the two is in "…", and in an open turn the way back to their list too)
+    await size(223, 684); await go(long); x = await now(); const at = () => ev(`["list", "item"].find((v) => document.body.classList.contains("reader-" + v)) ?? "chat"`), views = [await at()], seenIn = [];
+    for (const t of ["Turns", "Turns", "Chat"]) { await tap("#chat-more"); seenIn.push((await list()).filter((n) => n === "Turns" || n === "Chat").join()); await ev(`[...document.querySelectorAll("#chat-more-menu button")].find((b) => b.textContent === ${js(t)})?.click()`); await sleep(400); views.push(await at()); }
+    ok("PR-narrow", x.rows === 1 && !x.wide && !x.small.length && !x.out.length && !(await ev(`document.querySelector("main > .top .rd-toggle").checkVisibility()`)) && js(seenIn) === js(["Turns", "Turns,Chat", "Chat"]) && js(views) === js(["chat", "item", "list", "chat"]), "223 px: one row, every button whole, and Turns and Chat in the header's “…”", { x, seenIn, views });
+  }
   for (const [w, h] of [[390, 684], [360, 640], [320, 568]]) {
     await size(w, h);
     for (const [n, id] of [["short", short], ["long", long], ["name", longName]]) { await go(id); x = await now(); row(`PR-row-${w}-${n}`, x, `${w} px: one row over it and one under it, every button whole, big enough to press and named`, x.slim); }
