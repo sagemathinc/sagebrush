@@ -3,7 +3,7 @@
 // browser, one record a chat, each file by a hash of its id: no name or path is in it.
 import { sha256Hex } from "../../../src/runtime/sha256";
 import type { Artifact, Thread, Turn } from "../../workspace/agent-chat/events";
-import { ART_OPENED } from "../../workspace/hostlink/sign-out";
+import { ART_MARKS, ART_OPENED } from "../../workspace/hostlink/sign-out";
 import { hooks } from "./hooks";
 
 /** how many of a chat's are kept, those opened last */
@@ -23,13 +23,13 @@ hooks.fileOpened.push((t, id) => {
   // (no room: the order is then that of what was written)
   try { localStorage.setItem(ART_OPENED + t.id, JSON.stringify(Object.fromEntries(l))); } catch {}
 });
-/** A chat is gone; with `to`, it has another id (a new one, which its host named). */
+/** What is kept of a chat's files, when each was opened and its marks (art-marks.ts). The chat is gone; with `to`, it has another id (a new one, which its host named). */
 export function moveOpened(chat: string, to?: string) {
-  try {
-    const raw = localStorage.getItem(ART_OPENED + chat);
-    if (raw === null) return;
-    localStorage.removeItem(ART_OPENED + chat);
-    if (to !== undefined) localStorage.setItem(ART_OPENED + to, raw);
+  for (const kind of [ART_OPENED, ART_MARKS]) try {
+    const raw = localStorage.getItem(kind + chat);
+    if (raw === null) continue;
+    localStorage.removeItem(kind + chat);
+    if (to !== undefined) localStorage.setItem(kind + to, raw);
   } catch {}
 }
 

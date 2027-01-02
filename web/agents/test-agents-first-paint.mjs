@@ -107,7 +107,7 @@ try {
     const look = () => { requestAnimationFrame(look); if (!document.body || !document.querySelector("#first-note") || F.length > 900) return;
       const log = document.querySelector("#log"), R = log.getBoundingClientRect(), msgs = [...log.querySelectorAll(":scope > .user, :scope > .turn")].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > R.top && r.top < R.bottom; });
       F.push({ t: Math.round(performance.now()), first: !!document.querySelector("#first-box"), who: document.querySelector("#who")?.innerText ?? "", words: document.body.innerText, bars: !!box(document.querySelector("#first-log")),
-        at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")), start: [...document.querySelectorAll("#home > *, #home .start > *")].map((e) => [(e.id || e.textContent).slice(0, 20), box(e)]).filter((x) => x[1]) },
+        at: { more: box(document.querySelector("#chat-more")), side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")), start: [...document.querySelectorAll("#home > *, #home .start > *")].map((e) => [(e.id || e.textContent).slice(0, 20), box(e)]).filter((x) => x[1]) },
         rows: [...document.querySelectorAll("#threads > *")].map((e) => [(e.querySelector(".thread, .thost-name") ?? e).textContent.replace("\\u200b", ""), ...box(e) ?? []]),
         msgs: msgs.map((e) => [e.className, e.textContent.replace(/\\s+/g, " ").slice(0, 30), ...box(e)]),
         // (formulas shown as their TeX; where the words in the last answer's cells are)
@@ -196,9 +196,17 @@ try {
     await B.ev(`(window.__asked = 0, window.__ch = new BroadcastChannel("sb-agents-live"), window.__ch.onmessage = (e) => { if (e.data === "live?") window.__asked++; }, true)`);
     const f1 = await reload(A, { path: URL_("gamma") }), asked = await B.ev("window.__asked"), said = await who();
     ok("FP-unknown-tab", asked > 0 && late(f1) > 5 && !none(f1).length, "another tab may have the agent: no frame names one till it has answered", { asked, late: late(f1), said, bad: none(f1).slice(0, 1).map((f) => [f.t, f.who]) });
-    // (a narrow window's header, two rows once its buttons are there: its first one stays at the top till it's known)
-    const inNarrow = async () => { const at = (width) => A.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false }); await at(800); await sleep(200); const x = await A.ev(`getComputedStyle(document.querySelector("main > .top")).alignContent`); await at(1400); await sleep(200); return x; };
-    const waits = await inNarrow(), top = (x) => /^(flex|flow)-start$/.test(x); // (Chrome 159 says flow-start for flex-start)
+    // (where the header's first button is, and how tall the header is: one row in every width)
+    const inNarrow = async () => {
+      const at = (width) => A.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false }), is = [];
+      for (const width of [800, 390]) {
+        await at(width); await sleep(200);
+        is.push(await A.ev(`(() => { const top = document.querySelector("main > .top").getBoundingClientRect(), menu = document.querySelector("#menu"); return menu.getClientRects().length ? [menu.getBoundingClientRect().top - top.top, top.height] : null; })()`));
+      }
+      await at(1400); await sleep(200);
+      return is;
+    };
+    const waits = await inNarrow();
     // (a message sent meanwhile waits, and no demo answers it)
     const turns = `document.querySelectorAll("#log > .turn, #log > .user").length`, n = await A.ev(turns);
     if (!(await A.ev(`!!document.querySelector("#editor textarea")`))) await A.click("#editor .mb-block, #editor .mb");
@@ -225,7 +233,7 @@ try {
     ok("FP-unknown-agent-known", await A.until(`!!document.querySelector("#who").innerText.trim()`, 8000), "…it isn't there: the header says how it is", await who());
     await A.until(`!document.body.classList.contains("first-head")`, 8000);
     const over = await inNarrow();
-    ok("FP-unknown-narrow", top(waits) && !top(over), "a narrow window's header keeps its first row in its place till it's known, and no longer", { waits, over });
+    ok("FP-unknown-narrow", waits.every((x, i) => x && over[i] && x.every((n, k) => Math.abs(n - over[i][k]) < 1)), "a narrow window's header is as tall, and its first button where it is, before it's known what it says as after", { waits, over });
     await seed(A, CHATS, WIDE); await A.go(URL_("gamma"), REAL); await sleep(1500);
     await A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => { const tx = q.result.transaction("meta", "readwrite"); tx.objectStore("meta").delete("grant:first"); tx.oncomplete = () => { q.result.close(); r(true); }; }; })`);
     await reload(A);
@@ -291,7 +299,7 @@ try {
     const fr = await reload(A, { meanwhile: () => shot(A, "phone-first") });
     await shot(A, "phone-page");
     ok("FP-phone", fr[0].msgs.length && fr[0].at.composer?.[2] > 300, "at a phone's width: the chat and the box from the first frame", fr[0].at);
-    for (const k of ["top", "menu", "close", "composer", "send", "msgs"]) { const s = still(k === "close" ? fr.filter((f) => f.at.close) : fr, (f) => (k === "msgs" ? f.msgs.map((m) => m.slice(2)) : f.at[k])); ok(`FP-phone-${k}`, s.same, `…not a pixel's move: ${k}`, s.was); }
+    for (const k of ["top", "menu", "more", "composer", "send", "msgs"]) { const s = still(fr, (f) => (k === "msgs" ? f.msgs.map((m) => m.slice(2)) : f.at[k])); ok(`FP-phone-${k}`, s.same, `…not a pixel's move: ${k}`, s.was); }
     await A.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     await A.go(URL_("gamma"), REAL); await sleep(1500);
     await reload(A, { meanwhile: () => shot(A, "wide-first") });

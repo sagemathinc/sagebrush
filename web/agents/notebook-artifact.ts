@@ -323,6 +323,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   // (under sync's journal: the journal's store, the focus takeover with the page's other tabs, the page's controls for
   // the store, and whether the takeover's reload is under way)
   let typedCells: ReturnType<typeof keepCells> | null = null;
+  // (something typed is in no file, and this notebook's is gone: leaving the page asks)
+  const leaving = (ev: BeforeUnloadEvent) => { ev.preventDefault(); ev.returnValue = ""; };
+  const askLeave = (on: boolean) => (on ? addEventListener : removeEventListener)("beforeunload", leaving as EventListener);
   let jstore: any = null, handover: ReturnType<typeof writerHandover> | null = null, takingOver = false;
   let controlsOf: (st: any) => { readOnly: boolean; bar: string | null } = () => ({ readOnly: false, bar: null });
   let marked: { cells: string; by: { author: Author; step: "after" } } | null = null; // (an agent's edit just made here, till its save)
@@ -807,6 +810,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const comp = nb;
     if (letGo) typedCells?.end(true); else typedCells?.wait();
     alive = false;
+    askLeave(false);
     closed();
     bound = false;
     if (comp) {
@@ -1100,6 +1104,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!owned()) return;
       const all = !touched && sure;
       if (touched) unsaved = true; // (till it's saved as a copy)
+      askLeave(touched);
       bound = false; // (first: the pending save detach flushes is refused)
       endRuns(); // (an agent's run in it ends now, not when its cell does)
       comp.detach();
@@ -1118,6 +1123,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         const { name, but } = await keepCopy!(snap);
         copied = snap;
         touched = unsaved = false;
+        askLeave(false);
         typedCells?.end(true);
         if (alive) ui.bar({ kind: "readonly", text: `Saved as ${name}${but}.` });
         else ui.notice(`Saved as ${name}${but}.`);
@@ -1125,14 +1131,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         if (alive) ui.bar({ kind: "refused", text: `Couldn't save a copy: ${(e as Error).message}`, actions: [{ label: "Save as a copy…", run: () => void saveCopy() }] });
       }
     };
-    /** The one notebook that came since this was opened with the cells this one's file had when it was put in the Trash. */
-    const like = async (): Promise<string | null> => {
+    /** The one notebook that came since this was opened with the cells this one's file had when it was put in the Trash, and
+     *  whether that's all that is shown here. */
+    const like = async (): Promise<{ path: string; all: () => boolean } | null> => {
       const cells = (d: any) => { const l = (d?.cells ?? []).map((c: any) => [c.type ?? "code", c.code ?? ""]); return l.some(([, code]: string[]) => code.trim()) ? JSON.stringify(l) : null; };
       const was = (await ws.list(TRASH, { recursive: true })).find((x: any) => x.kind === "notebook" && x.ref === ref), had = was ? cells(await ws.contents(was)) : null;
       if (had === null) return null;
       const out: string[] = [];
       for (const x of (await ws.list("/", { recursive: true })) as any[]) if (x.kind === "notebook" && !x.trashed && !x.remote && x.created >= opened && cells(await ws.contents(x).catch(() => null)) === had) out.push(x.path);
-      return out.length === 1 ? out[0] : null;
+      return out.length === 1 ? { path: out[0], all: () => cells(comp.snapshot()) === had } : null;
     };
     check = async () => {
       if (!owned() || moving) return;
@@ -1159,7 +1166,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!e || (e as any).trashed) {
         const why = e ? "This notebook went to Trash." : "This notebook was moved or removed.", other = await like().catch(() => null);
         if (!owned() || moving || at !== path) return;
-        if (other) return gone(`${why} ${other.split("/").pop()} has the same cells.`, other, false);
+        if (other) return gone(`${why} ${other.path.split("/").pop()} has ${other.all() ? "the same cells" : "its cells as they were last saved, not what you typed after that"}.`, other.path, false);
       }
       if (!e) return gone("This notebook was moved or removed.");
       if ((e as any).trashed) return gone("This notebook went to Trash.");
@@ -1170,7 +1177,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     await check();
 
     // (what's typed here and not saved as the page goes, back when the notebook is opened again: page/cells-kept.ts)
-    typedCells = keepCells(comp, { ref, name: () => path, shown: owned, back: () => ui.notice(`${path}: what you typed here before, and wasn't saved, is back.`), ask: (b) => nbRoot.before(b) });
+    typedCells = keepCells(comp, { ref, name: () => path, file: () => path, shown: owned, back: () => ui.notice(`${path}: what you typed here before, and wasn't saved, is back.`), ask: (b) => nbRoot.before(b) });
 
     // Written by the agent: a text label on each cell it wrote, while the cell still has that source and hasn't run.
     // (not awaited by the mount: a slow read here never holds the notebook or its closing)

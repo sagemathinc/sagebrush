@@ -118,7 +118,7 @@ try {
   await click("dialog[open] .sb-yes");
   ok("HC-section", await seen(`/On lab box/.test(${side}) && !!document.querySelector("#threads .thost .conn.on")`, 15000), "paired: a section for the host, connected", await ev(side));
   ok("HC-here", await ev(`/In this browser/.test(${side})`), "…and one for this browser's own chats", await ev(side));
-  ok("HC-new", await seen(`/Claude Code/.test(${who}) && /on lab box/.test(${who})`), "…and on to a new chat there", await ev(who));
+  ok("HC-new", await seen(`/^New chat\\s+on lab box$/.test(${who}) && /^Message Claude Code on lab box…/.test(document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder ?? "")`), "…and on to a new chat there", await ev(who));
   ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "Connect a computer"`), "…and Connect a computer by the Files heading");
 
   // ---- its first message
@@ -153,7 +153,7 @@ try {
   ok("HC-choice", await seen(`document.querySelectorAll("dialog.host-chat-dlg[open] select").length >= 2`), "the header opens the chat's agent and model", await ev(text("dialog.host-chat-dlg")));
   await ev(`(() => { const s = document.querySelectorAll("dialog.host-chat-dlg select")[1]; s.selectedIndex = s.options.length - 1; window.__picked = s.options[s.selectedIndex].text; s.dispatchEvent(new Event("change")); return true; })()`);
   await click("dialog.host-chat-dlg .primary");
-  ok("HC-model", await seen(`!document.querySelector("dialog.host-chat-dlg") && ${who}.includes(window.__picked)`), "…a model chosen is the chat's, said in the header", { who: await ev(who), picked: await ev("window.__picked") });
+  ok("HC-model", await seen(`!document.querySelector("dialog.host-chat-dlg") && (document.querySelector("#agent-opts")?.innerText ?? "").includes(window.__picked) && !${who}.includes(window.__picked)`), "…a model chosen is the chat's, said in the message box and not in the header", { who: await ev(who), line: await ev(text("#agent-opts")), picked: await ev("window.__picked") });
 
   // ---- ＋ New chat asks where; a chat in this browser, and back
   await click("#new");
@@ -253,7 +253,7 @@ try {
   ok("HC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   const hint = `(document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder ?? "")`;
-  ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box… Shift+Enter to send"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
+  ok("HC-box-host", await seen(`${hint} === "Message @hello-host on lab box… Shift+Enter to send"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
 
   // ---- where it was being read, after a reload: also when this browser kept nothing of the chat, and the host sends it
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 360, deviceScaleFactor: 1, mobile: false });
@@ -264,7 +264,7 @@ try {
   await send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await go(await ev("location.href"));
   const first = await backAt();
-  ok("HC-box-touch", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000), "a touch screen omits the keyboard shortcut", await ev(hint));
+  ok("HC-box-touch", await seen(`${hint} === "Message @hello-host on lab box…"`, 3000), "a touch screen omits the keyboard shortcut", await ev(hint));
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   ok("HC-read-place", readWas[2] && first === true, "loaded again: the chat is where it was being read", [readWas, first]);
   await ev(`(async () => { for (const d of await indexedDB.databases()) if (/host-chats/.test(d.name)) indexedDB.deleteDatabase(d.name); return true; })()`);
@@ -290,7 +290,7 @@ try {
   H.stop();
   ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /not connected/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
   ok("HC-told-off", await seen(`${told}.endsWith("lab box: not connected.")`, 3000), "…and a screen reader is told so", await ev(told));
-  ok("HC-box-off", await seen(`${hint} === "Message Claude Code on lab box (not connected)…"`, 5000), "…and that it isn't connected", await ev(hint));
+  ok("HC-box-off", await seen(`${hint} === "Message @hello-host on lab box (not connected)…"`, 5000), "…and that it isn't connected", await ev(hint));
   await sleep(100); cut.push(await ev(clipped));
   await wideBox("150px"); await sleep(300); cut.push(await ev(clipped));
   await wideBox("");
@@ -408,7 +408,7 @@ try {
   await send("Page.setBypassCSP", { enabled: true });
   await ev(`(localStorage.setItem("lp-linux-origin", "http://localhost:${linux.port}"), localStorage.setItem("lp-agent", "codex"), true)`);
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
-  await until(`/Claude Code[^]*on lab box/.test(${who}) && !!document.querySelector("#lp-term-btn")`, 15000);
+  await until(`/Claude Code[^]*on lab box$/.test(document.querySelector("#who").title) && !!document.querySelector("#lp-term-btn")`, 15000);
   ok("HC-menus-none", (await ev(own)) && !/Codex 0/.test(await ev(row)), "a host's chat: its own line, no menus of the agent last chosen in this tab", await ev(row));
   await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000);
   await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);

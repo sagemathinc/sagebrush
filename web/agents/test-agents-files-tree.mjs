@@ -318,7 +318,14 @@ try {
   await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
   await until(`!!${row("/same.ipynb", "machine:test")}`, 10000);
   const sameTabs = () => ev(`[...document.querySelectorAll("#artifacts .tabs button.tab")].map((t) => t.dataset.tab).filter((t) => /same\\.ipynb/.test(t))`);
-  const pinned = async (sel) => { await click(sel); await until(`!!document.querySelector("#artifacts .pane-host:not([hidden]) .cell")`, 15000); await ev(`[...document.querySelectorAll("#artifacts .tab")].filter((t) => /same\\.ipynb/.test(t.dataset.tab ?? "")).forEach((t) => t.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))), true`); };
+  // (the tab shown is that file's own: till it is, the one before is shown, its cells too; then kept, no preview any more)
+  const pinned = async (sel) => {
+    const on = `document.querySelector("#artifacts .tab-wrap.on [data-tab]")`, was = await ev(`${on}?.dataset.tab ?? ""`);
+    await click(sel);
+    await until(`/same\\.ipynb/.test(${on}?.dataset.tab ?? "") && ${on}.dataset.tab !== ${JSON.stringify(was)} && !!document.querySelector("#artifacts .pane-host:not([hidden]) .cell")`, 15000);
+    await ev(`(${on}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`);
+    await until(`!${on}.classList.contains("preview")`, 5000);
+  };
   await pinned(row("/same.ipynb", "machine:test"));
   await pinned(row("/same.ipynb"));
   const open2 = (await sameTabs()).length;

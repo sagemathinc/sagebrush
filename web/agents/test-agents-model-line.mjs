@@ -1,5 +1,5 @@
 // ci: web-artifacts.2 order=35 runner=bun chrome
-// The line under the message box of a chat on a host, and its menu (page/host-agents.ts, om/settings.ts lineMenu), in
+// The line in the message box of a chat on a host, and its menu (page/host-agents.ts, om/settings.ts lineMenu), in
 // headless Chromium against an assembled host and a stand-in for OpenRouter: another open model in the middle of a chat, a
 // third added, by mouse, by keyboard and on a phone; "Model settings…", the window it was; Claude's and Codex's models and
 // thinking levels; a new chat's, before its first message.
@@ -139,9 +139,9 @@ try {
 
   // ---- the line, and another model in the middle of a chat, by mouse
   await show(chat);
-  ok("ML-line", await lineIs("/^Big 9B/"), "a chat on an open model there: what it runs on stands under the message box", await line());
-  const at0 = await ev(`(() => { const b = document.querySelector(".composer").getBoundingClientRect(), r = document.querySelector("${LINE}").getBoundingClientRect(); return [r.top - b.bottom, r.right - b.right, innerHeight - r.bottom]; })()`);
-  ok("ML-place", at0[0] >= 0 && at0[0] < 14 && Math.abs(at0[1]) < 14 && at0[2] >= 0, "just under it, at its right", at0);
+  ok("ML-line", await lineIs("/^Big 9B/"), "a chat on an open model there: what it runs on stands in the message box", await line());
+  const at0 = await ev(`(() => { const b = document.querySelector(".composer").getBoundingClientRect(), r = document.querySelector("${LINE}").getBoundingClientRect(), s = document.querySelector("#send").getBoundingClientRect(); return [r.top - b.top, b.bottom - r.bottom, s.left - r.right, innerHeight - b.bottom]; })()`);
+  ok("ML-place", at0[0] > 0 && at0[1] > 0 && at0[2] >= 0 && at0[2] < 60 && at0[3] >= 0 && at0[3] < 20, "in it, before Send, and nothing under it", at0);
   await turn(chat, "What are primes?");
   await openMenu();
   const m1 = await menu();
@@ -318,10 +318,10 @@ try {
 
   // ---- a phone
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }); phone = true;
-  await go(`${origin}/agents/?ui=next&n=phone&chat=${chat}`); await until(`!!document.querySelector("${LINE}")`, 15000); await lineIs("/Agent 1B/", 15000);
+  await go(`${origin}/agents/?ui=next&n=phone&chat=${chat}`); await until(`!!document.querySelector("${LINE}")`, 15000); await until(`/Agent 1B/.test(document.querySelector("${LINE}")?.getAttribute("aria-label") ?? "")`, 15000);
   const opened = await openMenu(), fits = await ev(`(() => { const r = document.querySelector(".om-menu")?.getBoundingClientRect(), b = document.querySelector(".om-menu button")?.getBoundingClientRect(); return r && [r.left >= 0, r.right <= innerWidth, r.top >= 0, r.bottom <= innerHeight, b.height >= 40, document.documentElement.scrollWidth <= innerWidth]; })()`);
   await shot("open-phone", 390, 780, true);
-  await item("Small 2B"); ok("ML-phone", opened && fits?.every(Boolean) && await lineIs("/^Small 2B/") && meta().model === small, "on a phone: the menu is on the screen, and a touch chooses", [opened, fits, await line()]);
+  await item("Small 2B"); ok("ML-phone", opened && fits?.every(Boolean) && await seen(`/: Small 2B/.test(document.querySelector("${LINE}")?.getAttribute("aria-label") ?? "")`) && meta().model === small, "on a phone, where the empty box has only the sign: the menu is on the screen, and a touch chooses", [opened, fits, await ev(`document.querySelector("${LINE}")?.getAttribute("aria-label")`)]);
   await openMenu(); await item("Model settings…"); ok("ML-phone-settings", await seen(`(() => { const r = document.querySelector('${D} [data-k="Model"]')?.getBoundingClientRect(); return r && r.width > 0 && r.right <= innerWidth; })()`, 5000), "and its settings"); await button("Cancel"); await closed();
   phone = false; await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await wide();
 

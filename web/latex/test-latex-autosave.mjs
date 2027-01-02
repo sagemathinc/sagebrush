@@ -9,6 +9,8 @@
 import { AutoSaver, DEBOUNCE_MS } from "./autosave.ts";
 import { leaver } from "./leave.ts";
 import { browserDrafts, LS_PREFIX } from "./drafts.ts";
+import { draftsAlsoOf } from "./boot-place.ts";
+import { texNotSaved } from "../workspace/export/kept.ts";
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 600)); };
@@ -735,6 +737,181 @@ for (const edited of [false, true]) {
   f.outside("B"); e.page.savedText = e.text = f.text; e.page.docRev = f.rev; e.saver.settled();
   go(); const got = await r; await settle();
   check("recover-followed-meanwhile", got.recovered === 0 && got.kept === 0 && e.stale === 0 && e.saver.state.k === "saved" && !d.m.size && f.writes === 0, { got, stale: e.stale, st: e.saver.state, d: [...d.m.values()] });
+}
+
+// ---- drafts.ts's two stores together: a storage of `cap` characters, and a database whose transactions end one after another
+globalThis.IDBKeyRange ??= { bound: (a, b) => ({ a, b }) };
+function fakeDb() {
+  const rows = new Map(), key = (k) => JSON.stringify(k), D = { rows, n: 0, stopAt: 0, stuck: false, get drafts() { return [...rows.values()].filter((x) => x.text !== undefined); } };
+  let last = Promise.resolve();
+  const transaction = () => {
+    const t = { error: null }, todo = [], i = ++D.n; // (the `stopAt`th is stopped)
+    const ask = (f) => { const q = {}; todo.push(() => { q.result = f(); q.onsuccess?.(); }); return q; };
+    t.objectStore = () => ({
+      openCursor: () => { const l = [...rows.values()], q = {}; let i = 0; const next = () => todo.push(() => { q.result = i < l.length ? { value: structuredClone(l[i++]), continue: next } : null; q.onsuccess?.(); }); next(); return q; },
+      get: (k) => ask(() => structuredClone(rows.get(key(k)))), getAll: (r) => ask(() => [...rows.values()].filter((x) => x.fid === r.a[0]).map((x) => structuredClone(x))),
+      put: (v) => ask(() => void rows.set(key([v.fid, v.writerId]), structuredClone(v))), delete: (k) => ask(() => void rows.delete(key(k))),
+    });
+    last = last.then(async () => { await tick(); if (D.stuck) await new Promise(() => {}); await D.hold; if (D.abort || i === D.stopAt) return t.onabort?.(); while (todo.length) todo.shift()(); t.oncomplete?.(); });
+    return t;
+  };
+  D.open = () => { const q = { result: { transaction, close() {} } }; queueMicrotask(() => q.onsuccess?.()); return q; };
+  return D;
+}
+// (no room in the storage: the database has it, nothing is said to have failed, and the next page offers it: whether it was over
+//  couldn't have been noted there either)
+{
+  const f = fakeFile("A"), ls = storage(40), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t);
+  a.type("typed with no room"); await settle(); const st = a.saver.state; t.q = []; a.saver.disposed = true;
+  const d = browserDrafts(ls, db), e = editor(f, d, t); await e.saver.recover(f.text); const back = e.text; t.fire(); await settle();
+  check("no-room-in-storage", ls.length === 0 && st.k === "edited" && back === "typed with no room" && e.stale === 1 && f.writes === 0 && db.drafts.length === 1, { ls: ls.length, st, back, f: f.text, rows: db.drafts.length });
+}
+// (the browser ended as a whole: the storage is as it was some seconds before, or has nothing of it: the last text is offered)
+for (const had of [false, true]) {
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t), k = LS_PREFIX + "F:" + a.writerId;
+  a.type("first"); const then = ls.getItem(k); a.type("first and more"); await settle(); t.q = []; a.saver.disposed = true;
+  if (had) ls.setItem(k, then); else ls.removeItem(k);
+  const e = editor(f, browserDrafts(ls, db), t); await e.saver.recover(f.text); t.fire(); await settle();
+  check("browser-ended-" + (had ? "older-in-storage" : "none-in-storage"), e.text === "first and more" && e.stale === 1 && f.writes === 0 && db.drafts.length === 1, { t: e.text, f: f.text, rows: db.drafts.length, ls: ls.length });
+}
+// (saved, and the page gone before the database let go of the draft: it's over, also once the file has changed since)
+{
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t);
+  a.type("B"); await settle(); db.stuck = true; t.fire(); await settle(); const left = db.drafts.map((x) => x.text), at = f.text;
+  a.saver.disposed = true; f.outside("C");
+  const db2 = fakeDb(); for (const [k, v] of db.rows) db2.rows.set(k, v);
+  const e = editor(f, browserDrafts(ls, db2), t), r = await e.saver.recover(f.text); t.fire(); await settle();
+  check("over-before-the-database-knows", at === "B" && left.join() === "B" && r.recovered === 0 && e.stale === 0 && e.text === "C" && f.text === "C", { at, left, r, stale: e.stale, text: e.text });
+}
+// (typed, and undone before it was saved: that text is never put back by itself, the file's version being the one it was typed on)
+const undone = async (cap, f, ls, db, t) => {
+  const a = editor(f, browserDrafts(ls, db), t); ls.cap = cap;
+  a.type("B".repeat(160)); await settle(); const was = [...Array(ls.length).keys()].map((i) => [ls.key(i), ls.getItem(ls.key(i))]), there = db.drafts.length;
+  return { a, was, there };
+};
+const again = async (f, ls, db, t) => { const e = editor(f, browserDrafts(ls, db), t), r = await e.saver.recover(f.text); t.fire(); await settle(); return { ok: r.recovered === 0 && e.stale === 0 && e.text === "A" && f.text === "A" && f.writes === 0 && f.rev === 1, r, text: e.text.slice(0, 5), writes: f.writes }; };
+const later = (db) => { const n = fakeDb(); for (const [k, v] of db.rows) n.rows.set(k, v); return n; };
+{
+  // (room for the note, none for the draft; the page gone before the database let go of it)
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), { a, was, there } = await undone(128, f, ls, db, t);
+  db.stuck = true; a.type("A"); await settle(); const st = a.saver.state.k; t.q = []; a.saver.disposed = true;
+  const r = await again(f, ls, later(db), t);
+  check("undone-draft-only-in-the-database", there === 1 && was.length === 0 && st === "saved" && r.ok, { there, was: was.length, st, r });
+}
+for (const late of [0, 40 * 86_400_000]) {
+  // (undone for good in both; then the browser ended as a whole, its storage as it was before that; opened again at once, or weeks after
+  //  with another file used first)
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), { a, was } = await undone(Infinity, f, ls, db, t);
+  a.type("A"); await settle(); const none = db.drafts.length === 0 && ls.length === 0; t.q = []; a.saver.disposed = true;
+  for (const [k, v] of was) ls.setItem(k, v);
+  const now = Date.now; if (late) Date.now = () => now() + late;
+  try {
+    if (late) { await browserDrafts(ls, db).drop("other", "b".repeat(32), 1); await settle(); }
+    const r = await again(f, ls, db, t);
+    check("undone-then-browser-ended" + (late ? "-weeks-ago" : ""), none && was.length === 1 && r.ok, { none, was: was.length, r });
+  } finally { Date.now = now; }
+}
+{
+  // (no room for the note either: Saved is said, and leaving is free, only once the database has let go of it)
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), { a, there } = await undone(10, f, ls, db, t);
+  let go; db.hold = new Promise((ok) => (go = ok)); a.type("A"); await settle(); const before = a.saver.state.k;
+  let left = null; void a.saver.settle().then((x) => (left = x)); await settle(); const waits = left === null;
+  go(); db.hold = null; await settle(); const after = a.saver.state.k, r = await again(f, ls, db, t);
+  check("undone-no-room-for-the-note", there === 1 && before === "saving" && waits && left === true && after === "saved" && r.ok, { there, before, waits, left, after, r });
+  // (…typed on meanwhile: that is what it says, and it's saved)
+  const g = fakeFile("A"), x = await undone(10, g, storage(Infinity), fakeDb(), t); x.a.type("A"); x.a.type("C"); await settle(); t.fire(); await settle(); await settle();
+  check("undone-no-room-typed-on", g.text === "C" && x.a.saver.state.k === "saved", { f: g.text, st: x.a.saver.state });
+}
+{
+  // (what the database says of drafts that are over goes after a day, where the storage has nothing of them)
+  const ls = storage(Infinity), db = fakeDb(), d = browserDrafts(ls, db), W = (c) => c.repeat(32);
+  await d.drop("F", W("1"), 2); await d.drop("F", W("2"), 2); const two = db.rows.size, now = Date.now; ls.setItem(LS_PREFIX + "F:" + W("2"), "{}");
+  Date.now = () => now() + 2 * 86_400_000; try { await d.drop("F", W("3"), 1); } finally { Date.now = now; }
+  check("over-notes-swept", two === 2 && [...db.rows.values()].map((r) => r.writerId[2]).sort().join() === "2,3", [...db.rows.values()]);
+}
+// (a page's exports look at this browser's own stores: these, for as long as `f` runs)
+const notSaved = async (f, ls, db) => {
+  const had = ["localStorage", "indexedDB"].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  Object.defineProperty(globalThis, "localStorage", { value: ls, configurable: true }); Object.defineProperty(globalThis, "indexedDB", { value: db, configurable: true });
+  try { return (await texNotSaved({ pathOfFile: async () => ({ ok: true, path: "/a.tex" }), stat: async () => ({ kind: "file", rev: f.rev }), contents: async () => f.text }, async () => "")).files.map((x) => x.path + " " + x.how).join(); }
+  finally { for (const [k, d] of had) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+};
+{
+  // (what an export says isn't in its file: the draft while it's typed text, not once it's undone, also with the storage as it was)
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), { a, was } = await undone(Infinity, f, ls, db, t);
+  const typed = await notSaved(f, ls, db); a.type("A"); await settle(); for (const [k, v] of was) ls.setItem(k, v);
+  const over = await notSaved(f, ls, db);
+  check("undone-not-in-an-export", typed === "/a.tex open" && over === "", { typed, over });
+}
+// (found on opening and undone there, no version to be had: on record, so offered at the next opening, and an export names it)
+for (const cap of [Infinity, 10]) {
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t);
+  a.type("B".repeat(160)); await settle(); t.q = []; a.saver.disposed = true;
+  const b = editor(f, browserDrafts(ls, db), t); await b.saver.recover(f.text); await settle(); ls.cap = cap; f.keepFail = new Error("full"); b.type("A"); await settle();
+  const ok = await b.saver.settle(), st = b.saver.state.k; t.q = []; b.saver.disposed = true; await settle();
+  const names = await notSaved(f, ls, db), c = editor(f, browserDrafts(ls, db), t), r = await c.saver.recover(f.text); t.fire(); await settle();
+  check("turned-down-no-version-offered-again" + (cap === 10 ? "-no-room" : ""), ok && st === "saved" && r.recovered === 1 && c.stale === 1 && c.text[0] === "B" && f.writes === 0 && names === "/a.tex ask", { ok, st, r, stale: c.stale, writes: f.writes, names });
+}
+// (undone with no room for the note, in the plain store and as the Agents page has a file of its own; the page left, by whichever way,
+//  before the database has let go of it: offered at the next opening, never written by itself. Nor is it Saved when that fails)
+for (const [name, as] of [["", (s) => s], ["-own-file", (s) => draftsAlsoOf(s, "named")]]) for (const end of ["left", "failed"]) {
+  const f = fakeFile("A"), ls = storage(10), db = fakeDb(), t = fakeTimers(), a = editor(f, as(browserDrafts(ls, db)), t);
+  a.type("B".repeat(160)); await settle(); let go; db.hold = new Promise((ok) => (go = ok)); a.type("A"); await settle();
+  let left = null; void a.saver.settle().then((x) => (left = x)); await settle(); const st = a.saver.state.k, waits = left === null;
+  let after = "", db2 = later(db);
+  if (end === "failed") { db.abort = true; go(); await settle(); after = a.saver.state.k; db.abort = false; db.hold = null; db2 = later(db); }
+  t.q = []; a.saver.disposed = true;
+  const names = await notSaved(f, ls, db2), c = editor(f, as(browserDrafts(ls, db2)), t), r = await c.saver.recover(f.text); t.fire(); await settle();
+  check("undone-no-room-page-" + end + name, st === "saving" && waits && (end === "left" || (after === "failed" && left === false)) && r.recovered === 1 && c.stale === 1 && f.writes === 0 && f.text === "A" && names === "/a.tex ask", { st, waits, after, left, r, stale: c.stale, writes: f.writes, names });
+}
+// (saved, and the page left: nothing of it stays, no note either. Left before the database had let go: the next opening sees to that)
+{
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t);
+  a.type("B"); await settle(); t.fire(); await settle(); await settle(); const saved = ls.length; db.stuck = true;
+  void a.saver.flush(); void a.saver.flush(); await settle(); a.saver.disposed = true;
+  check("left-saved-no-note", f.text === "B" && saved === 0 && ls.length === 0, { f: f.text, saved, ls: ls.length });
+  const g = fakeFile("A"), db2 = fakeDb(), b = editor(g, browserDrafts(ls, db2), t);
+  b.type("C"); await settle(); t.fire(); await tick(); db2.stuck = true; await settle(); b.saver.disposed = true; const note = ls.length, db3 = later(db2);
+  const e = editor(g, browserDrafts(ls, db3), t), r = await e.saver.recover(g.text); await settle();
+  check("left-over-note-cleared-at-the-next-opening", g.text === "C" && note === 1 && r.recovered === 0 && ls.length === 0 && db3.drafts.length === 0, { g: g.text, note, r, ls: ls.length, rows: db3.drafts.length });
+}
+// (…and a text turned down just as another tab clears such a note, which read it unmarked: it stays, to be asked about)
+for (const room of [true, false]) {
+  const ls = storage(Infinity), db = fakeDb(), W = "a".repeat(32), k = LS_PREFIX + "F:" + W, rec = { fid: "F", writerId: W, gen: 1, path: "/a.tex", baseRev: 1, text: "B".repeat(160), t: 5 };
+  const one = browserDrafts(ls, db); one.put(rec); await settle(); ls.setItem(k, JSON.stringify({ over: 1 })); if (!room) ls.cap = ls.used?.() ?? k.length + 10;
+  let go; db.hold = new Promise((ok) => (go = ok)); const read = browserDrafts(ls, db).all("F"); await settle();
+  const put = one.put({ ...rec, t: 0, down: 1 }); go(); db.hold = null; await put; await read; await settle(); await settle();
+  const l = await browserDrafts(ls, db).all("F"), again = await browserDrafts(ls, db).all("F"); await settle();
+  check("turned-down-as-a-note-is-cleared" + (room ? "" : "-no-room"), [l, again].every((x) => x.length === 1 && x[0].text === rec.text && x[0].down) && (await browserDrafts(ls, db).all("F")).length === 1, { l: l.length, again: again.length, ls: ls.length });
+}
+// (…the same with editors: the text found in one tab is undone there, no version to be had, as another tab opens the file; the
+//  removal before that hadn't come through)
+for (const reader of [false, true]) {
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t), B = "B".repeat(160);
+  a.type(B); await settle(); a.saver.disposed = true; t.q = []; let used = 0; for (let i = 0; i < ls.length; i++) used += ls.key(i).length + ls.getItem(ls.key(i)).length; ls.cap = used;
+  // (its writes: the draft; the read on opening, the new draft, the old one's removal)
+  db.stopAt = 4; const b = editor(f, browserDrafts(ls, db), t), first = await b.saver.recover(f.text); await settle();
+  f.keepFail = new Error("full"); let go; db.hold = new Promise((ok) => (go = ok));
+  const c = editor(f, browserDrafts(ls, db), t), opening = reader ? c.saver.recover(f.text) : null; await settle();
+  b.type("A"); go(); db.hold = null; await opening; await settle(); const ok = await b.saver.settle(); await settle();
+  const d = editor(f, browserDrafts(ls, db), t), again = await d.saver.recover(f.text); await settle();
+  check("turned-down-as-another-tab-opens" + (reader ? "" : "-alone"), first.recovered === 1 && ok && again.recovered === 1 && d.stale === 1 && d.text === B && f.writes === 0, { first, ok, again, bar: d.stale, writes: f.writes });
+}
+// (typed fast: the database has the last text, and after the save neither store has any)
+{
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), a = editor(f, browserDrafts(ls, db), t);
+  for (let i = 1; i <= 30; i++) { a.type("x".repeat(i)); if (i % 7 === 0) await tick(); }
+  await settle(); await settle(); const last = db.drafts.map((x) => x.text.length).join();
+  t.fire(); await settle(); await settle();
+  check("typed-fast", last === "30" && f.text.length === 30 && db.drafts.length === 0 && ls.length === 0, { last, rows: db.drafts.length, ls: ls.length });
+}
+// (turned down with no room in the storage to say so: the database says it, and it's asked about, not put in the file)
+{
+  const f = fakeFile("A"), ls = storage(Infinity), db = fakeDb(), t = fakeTimers(), W = "a".repeat(32);
+  const d = browserDrafts(ls, db), rec = { fid: "F", writerId: W, gen: 1, path: "/a.tex", baseRev: 1, text: "B", t: 5 };
+  d.put(rec); await settle(); ls.cap = 1; await (async () => d.put({ ...rec, t: 0, down: 1 }))().catch(() => {});
+  const e = editor(f, browserDrafts(ls, db), t); await e.saver.recover(f.text); t.fire(); await settle();
+  check("turned-down-said-in-the-database", e.stale === 1 && f.text === "A", { stale: e.stale, f: f.text });
 }
 
 const failed = results.filter(([, ok]) => !ok);

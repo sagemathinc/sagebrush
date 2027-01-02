@@ -230,7 +230,8 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // Dec 30 2026, a file renamed or moved while it is typed in keeps what is typed (#28097): 191,539 / 70,154
 // measured by CI on the shipped build of the merge with master, + 64 each
 // Dec 31 2026, Keep mine keeps the other version as a copy beside the file: 191,883 / 70,286 on the shipped build, + 64 each
-const AGG_RAW = 191947, AGG_GZIP = 70350;
+// Jan 2 2027, what is typed is kept in both of the browser's stores: 194,321 / 71,208 on the shipped build of the merge with master, + 64 each
+const AGG_RAW = 194385, AGG_GZIP = 71272;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

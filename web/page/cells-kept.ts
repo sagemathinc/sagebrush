@@ -10,10 +10,10 @@
 import { type DraftRef, type LeftText, draftsOf, flush, inTab, keepFile, keepInTab, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { typedOf, typedMade } from "./typed-kept";
-import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
+import { FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
 
 type Cell = { id: string; type?: string; code: string };
-type Typed = { cells: Cell[]; /** as last saved */ was: Cell[]; /** what saves on their way as the page went have of them, where that's another text: a cell of each */ sent?: Cell[]; /** cells deleted here, whose going isn't saved: their ids */ gone?: string[] };
+type Typed = { cells: Cell[]; /** as last saved */ was: Cell[]; /** what saves on their way as the page went have of them, where that's another text: a cell of each */ sent?: Cell[]; /** cells deleted here, whose going isn't saved: their ids */ gone?: string[]; /** the notebook's path, where it was typed in as one of this browser's files, open then */ file?: string };
 /** the notebook component's part used here (notebook/notebook.js) */
 type Nb = {
   cells(): { id: string; type: string; ta: { value: string }; attachments?: object | null }[];
@@ -47,6 +47,41 @@ export function backIn(t: Typed, now: Cell[]): { set: Cell[]; insert: { type?: s
   return set.length || insert.length || remove.length ? { set, insert, ...(remove.length ? { remove } : {}) } : null;
 }
 
+const typedIn = (text: string): (Typed & { file: string }) | null => { try { const t = JSON.parse(text); return Array.isArray(t?.cells) && Array.isArray(t.was) && typeof t.file === "string" ? t : null; } catch { return null; } };
+/** The notebooks among this browser's files with cells typed and not saved that a page keeps: each one's `ref`. (Not one typed in
+ *  while the files were closed: that's asked about, page/typed-kept.ts.) */
+export function keptNotebooks(): string[] {
+  const at = (s: Storage, prefix: string) => Object.keys(s).filter((k) => k.startsWith(prefix)).flatMap((k) => { try { const [place, path] = JSON.parse(k.slice(prefix.length)); return place === "browser" && path.startsWith("notebook:") && typedIn(JSON.parse(s.getItem(k)!).text) ? [path.slice("notebook:".length)] : []; } catch { return []; } });
+  return [...new Set([...at(localStorage, FILE_KEPT_PREFIX), ...at(sessionStorage, UNSAVED_PREFIX)])];
+}
+/** The cells typed in the notebook `ref`, which isn't here any more, each given to `make` with the path it had and an id of its
+ *  own: this account's only, those no open page has, the tab's own first. Each is let go of once `make` has resolved; one that
+ *  couldn't be made stays kept. `cells`: the notebook's as it was last stored ([]: not known, and then only what was typed). */
+export async function keptApart<C extends Cell>(ref: string, cells: C[], make: (cells: (C | Cell)[], path: string, id: string) => Promise<unknown>) {
+  const k = UNSAVED_PREFIX + JSON.stringify(["browser", `notebook:${ref}`]);
+  await settling();
+  for (let its; (its = takeTab(k, "notebook") ?? await takeLeft(k, "notebook")); ) {
+    const t = typedIn(its.text);
+    // (one that can't be read, or isn't known to be of these files, stays kept)
+    if (!t) return;
+    const edits = backIn(t, cells), [d] = draftsOf(k), pictures = new Set(cells.filter((c) => Object.keys((c as { attachments?: object | null }).attachments ?? {}).length).map((c) => c.id));
+    // (only a cell deleted: no words to keep)
+    if (edits && (edits.set.length || edits.insert.length)) await make(edited(cells, { ...edits, remove: its.old ? [] : (edits.remove ?? []).filter((id) => !pictures.has(id)) }), t.file, `${d.id}-${d.at}`);
+    keepFile(k, null);
+    // (let go of by now, or it would be taken again)
+    if (inTab(k, "notebook")) return;
+  }
+}
+/** `cells` with `e` made in them: a cell that has another text now is without its results. Pure. */
+export function edited<C extends Cell>(cells: C[], e: NonNullable<ReturnType<typeof backIn>>): (C | Cell)[] {
+  const set = byId(e.set), out: (C | Cell)[] = cells.filter((c) => !e.remove?.includes(c.id)).map((c) => { const s = set.get(c.id); if (!s) return c; const { outputs: _, ...rest } = c as C & { outputs?: unknown }; return { ...rest, ...s } as C; });
+  for (const { after, ...c } of e.insert) {
+    const id = c.id && !out.some((x) => x.id === c.id) ? c.id : crypto.randomUUID().slice(0, 8), i = after === null ? -1 : out.findIndex((x) => x.id === after);
+    out.splice(after !== null && i < 0 ? out.length : i + 1, 0, { ...c, id });
+  }
+  return out;
+}
+
 /** An earlier text, offered over the notebook: put in, or let go of. */
 export function askBar(name: string, answer: (put: boolean) => void): HTMLElement {
   const el = document.createElement("div"), say = document.createElement("span");
@@ -61,7 +96,7 @@ export function askBar(name: string, answer: (put: boolean) => void): HTMLElemen
  *  person, and puts back what a page gone before this one left of it. `end(true)`: nothing of it is kept any more; `wait()`: over, and what isn't
  *  saved is for the notebook's next view, in this page or a later one. `drafts()`: the page goes and its text is kept for a notebook of its
  *  own too (typed-kept.ts): what is kept here of it, to be let go of once that notebook is stored; `again()`: that was taken back. */
-export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void; wait: () => void; drafts: () => DraftRef[]; again: () => void } {
+export function keepCells(nb: Nb, o: { ref: string; name: () => string; /** its path, where it's one of this browser's files, and they're open */ file?: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void; wait: () => void; drafts: () => DraftRef[]; again: () => void } {
   const k = UNSAVED_PREFIX + JSON.stringify(["browser", `notebook:${o.ref}`]);
   let on = true, sent: Cell[][] = [], last: Kept | null = null, asking: HTMLElement | null = null;
   // (the cells this page has shown: one that another tab has just added isn't one deleted here)
@@ -83,7 +118,7 @@ export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: (
     // (only what differs, and where it is: a long notebook's other cells by their ids)
     const w = byId(was), same = new Set(cells.filter((c) => eq(w.get(c.id), c) && !out.some((x) => x.id === c.id)).map((c) => c.id));
     const few = (l: Cell[]) => l.map((c) => (same.has(c.id) ? { id: c.id, code: "" } : c));
-    const t: Typed = { cells: few(cells), was: few(only(was)), ...(out.length ? { sent: out } : {}), ...(gone.length ? { gone } : {}) };
+    const t: Typed = { cells: few(cells), was: few(only(was)), ...(out.length ? { sent: out } : {}), ...(gone.length ? { gone } : {}), ...(o.file ? { file: o.file() } : {}) };
     return { text: JSON.stringify(t), base: null, as: "notebook" as const, name: o.name() };
   };
   const keep = () => { see(); if (on && o.shown()) keepFile(k, typed); };

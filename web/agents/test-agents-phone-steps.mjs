@@ -230,12 +230,12 @@ await rig("agents-phone-steps", async (K) => {
   // ---- the chat's name in the narrow header, first, in one line that is as tall before it is known
   const long = "A long talk about elliptic curves and what they are good for";
   const talk = K.chat(H1, long); await say(talk, "hello");
-  const HEAD = `(() => { const w = document.querySelector("#who"), b = getComputedStyle(w, "::before"), t = document.querySelector("main > .top").getBoundingClientRect(), r = w.getBoundingClientRect(), chat = w.dataset.chat; delete w.dataset.chat; const bare = Math.round(document.querySelector("main > .top").getBoundingClientRect().height); if (chat !== undefined) w.dataset.chat = chat; return { name: b.content, shown: b.display !== "none" && b.position === "static", cut: w.scrollWidth > w.clientWidth, h: Math.round(r.height), top: Math.round(t.height), bare, words: w.textContent.trim() }; })()`;
+  const HEAD = `(() => { const w = document.querySelector("#who"), b = getComputedStyle(w, "::before"), t = document.querySelector("main > .top").getBoundingClientRect(), r = w.getBoundingClientRect(), chat = w.dataset.chat; delete w.dataset.chat; const bare = Math.round(document.querySelector("main > .top").getBoundingClientRect().height); if (chat !== undefined) w.dataset.chat = chat; const n = w.querySelector("b"); return { name: n?.textContent, twice: b.display !== "none" && b.content !== "none", cut: !!n && n.scrollWidth > n.clientWidth, h: Math.round(r.height), top: Math.round(t.height), bare, words: w.textContent.trim() }; })()`;
   const head = () => P.ev(HEAD);
   for (const width of [390, 360]) {
     await K.size(width, 844, true); await load(relay); await K.shot(`phone-name-${width}`);
     const a = await head(); await load(talk); await K.shot(`phone-name-long-${width}`); const b = await head();
-    ok(a.name === '"Relay tests"' && a.shown && /^Claude Code/.test(a.words) && b.name === js(long) && b.cut && a.h === b.h && a.top === a.bare && b.top === b.bare, `ST-name-${width}: the chat's name first in the header, then what it runs on; a long one is cut, the line as tall, and the header as tall as without it  ${js([a, b])}`);
+    ok(a.name === "Relay tests" && !a.twice && /^Relay tests on /.test(a.words) && b.name === long && b.cut && a.h === b.h && a.top === a.bare && b.top === b.bare, `ST-name-${width}: the chat's name first in the header, then its computer; a long one is cut, the line as tall, and the header as tall as without it  ${js([a, b])}`);
   }
   // (from a chat without an agent to one whose line is written otherwise: a long name has the whole line again)
   await load("plain");
@@ -247,7 +247,7 @@ await rig("agents-phone-steps", async (K) => {
   for (const [k, id] of [["browser", "plain"], ["host", talk]]) { await load(id); await load(id); const h = await P.ev("window.__h"); ok(h.length === 1, `ST-name-still-${k}: nothing in the header or under it moves as the name comes  ${js(h)}`); }
   await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.identifier });
   await K.size(1400, 900); await load(relay);
-  ok((await head()).name === "none", `ST-name-wide: a wide header is as it was  ${js(await head())}`);
+  ok((await head()).name === "Relay tests", `ST-name-wide: and in a wide one  ${js(await head())}`);
 
   // ---- somebody waits for the person: in sight as the list is opened, wherever the chat shown is in it
   for (let i = 0; i < 25; i++) { const id = K.chat(H1, `Chat ${i}`); await say(id, "hello"); }
