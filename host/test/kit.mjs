@@ -3,6 +3,7 @@
 //     exits 1 if any row failed. part() runs a section of a suite beside its others, in a process of its own; once()
 //     makes what they share.
 //   - tempHome(): a fresh HOME for one suite (never the real one), removed at exit unless KEEP=1.
+//     (in the run's own folder: web/run-folder.mjs)
 //   - freePort(): a port nothing listens on, from the OS.
 //   - spawnTracked(): a child process in a process group of its own, which the kit kills (by its id) at exit, even
 //     after the child itself has exited, so a failed or killed suite leaves nothing running; children also get SB_EXIT_WITH_PARENT=1, the host's own "exit when my
@@ -18,6 +19,7 @@ import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFi
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runFolder } from "../../web/run-folder.mjs";
 
 // (a suite run in a terminal or by an agent of a host has what that host's service and starter set for it: a host of the
 //  suite's own would take itself for theirs, and restart or update as they do)
@@ -228,6 +230,8 @@ export function cleanup() {
   if (process.env.KEEP !== "1") for (const d of homes) remove(d);
 }
 process.on("exit", cleanup);
+// (the run's own folder goes after what the kit itself ends and removes)
+runFolder();
 process.on("SIGINT", () => { cleanup(); process.exit(130); });
 process.on("SIGTERM", () => { cleanup(); process.exit(143); });
 

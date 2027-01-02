@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
+import { runFolder } from "./run-folder.mjs";
 
 // (the first process's id, for the one it starts, which takes the file away: a suite started by that one has the same
 //  environment, even what was deleted from it, as Bun gives a new process the one it started with itself)
@@ -20,8 +21,10 @@ if (!env.SB_TEST_OWN_HOME || env.HOME !== env.SB_TEST_OWN_HOME) {
   // (stopped: passed on, and the home removed once the other has ended, which may not have come to doing that itself. From
   //  before there is a home: a stop until the other runs is told once it does)
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => run.kill(sig));
-  // (in /tmp, however long $TMPDIR is: a host may keep a socket in its home, whose path has at most 103 bytes)
-  const home = mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "sb-home-"));
+  // (in the run's folder; in /tmp if that one's path is long: a host may keep a socket in its home, whose path has at most
+  //  103 bytes)
+  runFolder();
+  const home = mkdtempSync(join(process.platform === "win32" || tmpdir().length < 30 ? tmpdir() : "/tmp", "sb-home-"));
   process.on("exit", () => remove(home));
   writeFileSync(join(home, FIRST), String(process.pid));
   const run = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit", env: { ...env, HOME: home, SB_TEST_OWN_HOME: home } });
