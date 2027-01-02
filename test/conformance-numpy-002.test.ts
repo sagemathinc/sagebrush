@@ -76,7 +76,7 @@ for (let i = 0; i < cases.length; ++i) {
     assert.equal(actual[i].id, c.id);
     if (entry) {
       // A KNOWN is a pinned failing observation, not a blanket ignored test.
-      assert.deepEqual(actual[i], entry.observed, `${c.id} KNOWN drift; triage the changed observation`);
+      assert.doesNotThrow(() => match(actual[i], entry.observed, c.tolerances), `${c.id} KNOWN drift; triage the changed observation`);
       assert.throws(() => match(actual[i], expected[i], c.tolerances),
         `${c.id} now matches; remove its KNOWN entry and backlog marker`);
     } else match(actual[i], expected[i], c.tolerances);

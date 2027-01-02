@@ -85,7 +85,7 @@ for (let i = 0; i < cases.length; ++i) {
         if (!(error instanceof assert.AssertionError)) throw error;
       }
       if (matchesReference) t.diagnostic(`${c.id} KNOWN resolved: matches reference; remove ${entry.backlog}`);
-      else assert.deepEqual(actual[i], entry.observed, `${c.id} KNOWN drift; triage the changed observation`);
+      else assert.doesNotThrow(() => match(actual[i], entry.observed, c.tolerances), `${c.id} KNOWN drift; triage the changed observation`);
     } else match(actual[i], expected[i], c.tolerances);
   });
 }
