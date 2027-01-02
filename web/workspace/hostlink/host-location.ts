@@ -18,7 +18,7 @@
 //   the host is back; `copied` says so. The status stays "offline": nothing is written anywhere, and what's typed waits.
 //   What a file shown came from is kept by path: only one read from the copy is compared with it, so a file read from
 //   the host itself, maybe a newer one, is never replaced by the copy's.
-import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
+import type { FileLocation, ListAsk, ListedPage, LocationEntry, LocationStatus, WriteResult } from "../locations";
 import { HOME_MOVED } from "../address";
 import type { FileCache } from "../file-cache";
 import { NotDevice } from "./drive-ask";
@@ -300,15 +300,32 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     const folder = s.kind === "dir" || s.target === "dir";
     return { path: p, kind: folder ? "folder" : "file", size: folder ? 0 : s.size, mtime_ms: s.mtime, version: version(s) };
   }
-  /** a folder as the host lists it now, and watched */
-  async function listLive(dir: string, wanted?: string): Promise<{ entries: LocationEntry[]; truncated?: boolean }> {
-    const r = await call<{ entries: HostEntry[]; truncated?: boolean }>("fs.list", { path: await abs(dir) });
+  /** A folder was listed: it's watched from now on. */
+  function looked(dir: string) {
     const at = listed.indexOf(dir);
     if (at >= 0) listed.splice(at, 1);
     listed.push(dir);
     if (listed.length > WATCH_MAX) listed.shift();
     if (watched.has(dir)) void ask(dir);
     settle();
+  }
+  /** the folders that hold more than the host lists at once: asked for by pages from then on */
+  const long = new Set<string>();
+  /** A page of such a folder. Each entry keeps its place in the host's order, so a link that leads nowhere is there too. */
+  async function pageLive(dir: string, x: ListAsk): Promise<ListedPage> {
+    const r = await call<{ entries: HostEntry[]; offset?: number; total?: number; version?: string; truncated?: boolean; found?: Record<string, number> }>("fs.list", { path: await abs(dir), ...x });
+    // (a host before pages, or more than even its pages hold: as `listing` has it, which says it's cut short)
+    if (typeof r?.total !== "number" || typeof r.version !== "string" || !Array.isArray(r.entries) || r.truncated) return { full: true, ...(await listLive(dir)) };
+    // (it fits in a page, maybe but for its hidden files: given with them, so they're there to be shown)
+    if (r.total <= x.limit) { long.delete(dir); const { entries } = await wholeLive(dir); looked(dir); return { full: true, entries }; }
+    if (!x.offset) looked(dir);
+    return { offset: r.offset ?? x.offset, total: r.total, version: r.version, ...(r.found ? { found: r.found } : {}),
+      entries: r.entries.map((e) => shownIn(dir, [e])[0] ?? { path: join(dir, String(e.name)), kind: "file" as const, size: 0, mtime_ms: e.mtime, version: version(e) }) };
+  }
+  /** a folder as the host lists it now, and watched */
+  async function listLive(dir: string, wanted?: string): Promise<{ entries: LocationEntry[]; truncated?: boolean }> {
+    const r = await call<{ entries: HostEntry[]; truncated?: boolean }>("fs.list", { path: await abs(dir) });
+    looked(dir);
     const out = shownIn(dir, Array.isArray(r?.entries) ? r.entries : []);
     // A link may name an entry beyond the end of the listing.
     if (r.truncated && wanted && (wanted.replace(/\/[^/]*$/, "") || "/") === dir && !out.some((e) => e.path === wanted)) {
@@ -454,6 +471,16 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
 
     list: async (dir, wanted) => (await listingOf(dir, wanted)).entries,
     listing: listingOf,
+    async listPage(given, x) {
+      const dir = pathOf(given) ?? given;
+      // (one that isn't known to be long is listed as ever, in one answer)
+      if (!x.offset && !long.has(dir)) {
+        const l = await listingOf(dir);
+        if (!l.truncated) return { full: true, ...l };
+        long.add(dir);
+      }
+      return orCopy(() => pageLive(dir, x), async () => ({ full: true as const, entries: await listCopy(dir) }));
+    },
     async listWhole(dir, x) {
       const at = pathOf(dir) ?? dir;
       return x?.live ? wholeLive(at) : orCopy(() => wholeLive(at), async () => ({ entries: await listCopy(at), left: 0 }));

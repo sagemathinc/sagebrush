@@ -30,7 +30,7 @@ import { undelivered } from "./view";
 import { errorLine, type Thread, type UserEntry } from "./events";
 import { messageKey } from "./preface";
 import {
-  entryKey, findItem, isMarkedUnread, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
+  entryKey, findItem, isMarkedUnread, isRead, isStarred, allUnreadHere, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
   originLabel, readerItems, replyLine, setStarred, startLine, viewOf, type Entry, type ReaderItem, type ReaderState,
 } from "./reader-model";
 
@@ -276,8 +276,8 @@ export function mountReader(d: ReaderDeps) {
       // (the Turns button says how many are unread, from the continuous chat too: in a chat that has been read in
       //  Turns (one that never was has no read state: nothing to count against))
       const st = t ? stateOf(t) : {};
-      if (t && st.w !== undefined) { const items = readerItems(t); const un = items.filter((it) => !isRead(it, st)); countBadge(un.length, un.filter(isHigh).length); }
-      else countBadge(0, 0);
+      if (t && st.w !== undefined) { const items = readerItems(t); const un = items.filter((it) => !isRead(it, st)); countBadge(un.length, un.filter(isHigh).length, ofPart(t, items, st)); }
+      else countBadge(0, 0, "");
       return null;
     }
     const items = readerItems(t);
@@ -291,11 +291,11 @@ export function mountReader(d: ReaderDeps) {
     if (openId && !open) opened.delete(t.id);
     if (open && open.id !== openId) opened.set(t.id, open.id);
     // (open, in view, and this tab in front: read, and kept read as it grows)
-    if (open && !document.hidden && d.shown?.() !== false && (st.o?.[open.id] !== open.stamp || isMarkedUnread(open, st))) { st = markRead(items, open, st, !!d.before?.(t)); setState(t, st); }
+    if (open && !document.hidden && d.shown?.() !== false && (st.o?.[open.id] !== open.stamp || isMarkedUnread(open, st))) { st = markRead(items, open, st, part(t)); setState(t, st); }
     const vis = highOnly ? items.filter((it) => it === open || isHigh(it)) : items;
     cur = { t, items, vis, open };
     const unread = items.filter((it) => !isRead(it, st)), high = unread.filter(isHigh).length;
-    countBadge(unread.length, high);
+    countBadge(unread.length, high, ofPart(t, items, st));
     if (open) {
       document.body.classList.remove("reader-list");
       document.body.classList.add("reader-item");
@@ -329,7 +329,7 @@ export function mountReader(d: ReaderDeps) {
       sentFrom.set(t.id, [...(sentFrom.get(t.id) ?? []), entryKey(u)].slice(-50));
       sentNo.set(t.id, (sentNo.get(t.id) ?? 0) + 1);
       // (their own words, with no answer yet, are nothing unread)
-      if (!it.turns.length) { st = markRead(items, it, st); setState(t, st); }
+      if (!it.turns.length) { st = markRead(items, it, st, part(t)); setState(t, st); }
     }
     return st;
   }
@@ -365,9 +365,9 @@ export function mountReader(d: ReaderDeps) {
     go.hidden = !it || gone;
     if (!it || gone) return false;
     if (key && !goClock) { let at = performance.now(); goClock = window.setInterval(() => { const now = performance.now(); goTick(Math.min(now - at, 1000)); at = now; }, 200); }
-    const n = numberOf(it), s = itemState(it);
+    const s = itemState(it), at = part(cur!.t) ? "a later turn" : `turn ${numberOf(it)}`, At = at[0].toUpperCase() + at.slice(1);
     go.dataset.go = b ? "back" : "there";
-    const words = b ? `Back to turn ${n}` : needsYou(it) ? `Turn ${n} needs you` : s === "running" ? `Answering in turn ${n}` : s === "waiting" ? `Waiting in turn ${n}` : s === "done" ? `Answered in turn ${n}` : `Turn ${n}: ${STATE_WORDS[s] ?? "sent"}`;
+    const words = b ? (part(cur!.t) ? "Back to that turn" : `Back to ${at}`) : needsYou(it) ? `${At} needs you` : s === "running" ? `Answering in ${at}` : s === "waiting" ? `Waiting in ${at}` : s === "done" ? `Answered in ${at}` : `${At}: ${STATE_WORDS[s] ?? "sent"}`;
     if (go.textContent !== words) go.textContent = words;
     return true;
   }
@@ -383,11 +383,15 @@ export function mountReader(d: ReaderDeps) {
     if (n >= GO_MS + FADE_MS) drawBar(cur.open, stateOf(cur.t));
   }
 
-  function countBadge(n: number, high: number) {
+  /** Only its latest turns are here. */
+  const part = (t: Thread) => !!d.before?.(t);
+  /** What a count of unread ones is of, in words, where those before these may have some, too; "": of the whole chat. */
+  const ofPart = (t: Thread, items: ReaderItem[], st: ReaderState) => (part(t) && !allUnreadHere(items, st) ? ` in the latest ${items.length === 1 ? "turn" : `${items.length} turns`}` : "");
+  function countBadge(n: number, high: number, of: string) {
     const b = bTurns.querySelector<HTMLElement>(".rd-n")!;
     b.hidden = !n;
     b.textContent = n > 99 ? "99+" : high ? `${n}!` : String(n);
-    bTurns.title = n ? `One row per turn: ${unreadWords(n, high)}` : "One row per turn, unread ones in bold: open one to read it (j/k to move, Esc back)";
+    bTurns.title = n ? `One row per turn: ${unreadWords(n, high)}${of}` : "One row per turn, unread ones in bold: open one to read it (j/k to move, Esc back)";
   }
   const unreadWords = (n: number, high: number) => (n ? `${n} unread${high ? `, ${high} high` : ""}` : "No unread");
 
@@ -401,7 +405,7 @@ export function mountReader(d: ReaderDeps) {
 
   function drawBar(it: ReaderItem, st: ReaderState) {
     const vis = cur!.vis, k = vis.indexOf(it);
-    (bar.querySelector(".rb-pos") as HTMLElement).innerHTML = `<span class="rb-t">Turn </span>${k + 1} of ${cur && d.before?.(cur.t) ? "the latest " : ""}${vis.length}`;
+    (bar.querySelector(".rb-pos") as HTMLElement).innerHTML = `<span class="rb-t">Turn </span>${k + 1} of ${part(cur!.t) ? `<span class="rb-t">the </span>latest ` : ""}${vis.length}`;
     (bar.querySelector(".rb-state") as HTMLElement).innerHTML = chip(it, true);
     (bar.querySelector(".rb-prev") as HTMLButtonElement).disabled = k <= 0;
     (bar.querySelector(".rb-next") as HTMLButtonElement).disabled = k >= vis.length - 1;
@@ -415,7 +419,7 @@ export function mountReader(d: ReaderDeps) {
     // (the one that button names is said there)
     const others = vis.filter((x) => x !== it && !(named && x === to) && !isRead(x, st)), oh = others.filter(isHigh).length;
     un.hidden = !others.length;
-    un.innerHTML = `${others.length}<span class="rb-w">${unreadWords(others.length, oh).slice(String(others.length).length)}</span>`;
+    un.innerHTML = `${others.length}<span class="rb-w">${unreadWords(others.length, oh).slice(String(others.length).length)}${ofPart(cur!.t, cur!.items, st)}</span>`;
   }
 
   function drawList(t: Thread, vis: ReaderItem[], st: ReaderState, unread: ReaderItem[], high: number) {
@@ -429,9 +433,11 @@ export function mountReader(d: ReaderDeps) {
       for (const b of bf.querySelectorAll("button")) b.disabled = loading.has(t.id);
     }
     (list.querySelector(".rl-count") as HTMLElement).textContent = `${more ? "Latest " : ""}${vis.length} turn${vis.length === 1 ? "" : "s"}`;
+    const of = ofPart(t, cur!.items, st);
+    (list.querySelector(".rl-count") as HTMLElement).hidden = !!of && !highOnly;
     // (those in the list: with High only, no others)
     const ub = list.querySelector<HTMLButtonElement>(".rl-unread")!, here = highOnly ? high : unread.length;
-    ub.textContent = unreadWords(here, high);
+    ub.textContent = unreadWords(here, high) + of;
     ub.title = high ? "Go to the first unread high-priority turn (u)" : "Go to the first unread turn (u)";
     ub.disabled = !here;
     (list.querySelector(".rl-allread") as HTMLButtonElement).disabled = !unread.length;
@@ -496,7 +502,8 @@ export function mountReader(d: ReaderDeps) {
   function rows(t: Thread, vis: ReaderItem[], st: ReaderState) {
     const top = Math.max(0, list.scrollTop - rowsTop());
     const a = Math.max(0, Math.floor(top / rowH) - OVERSCAN), b = Math.min(vis.length, Math.ceil((top + (list.clientHeight || 800)) / rowH) + OVERSCAN);
-    const sel = selected.get(t.id);
+    // (numbered from the chat's first turn, and not at all while that isn't here)
+    const sel = selected.get(t.id), counted = !part(t);
     const now = Date.now();
     const html: string[] = [];
     for (let k = a; k < b; k++) {
@@ -519,7 +526,7 @@ export function mountReader(d: ReaderDeps) {
         continue;
       }
       html.push(row +
-        `<span class="rl-num" style="min-width:${String(vis.length).length}ch">${k + 1}</span>` +
+        `<span class="rl-num" style="min-width:${String(vis.length).length}ch">${counted ? k + 1 : ""}</span>` +
         `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
         `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +
         `<div class="rl-l2">${chip(it)}<span class="rl-reply">${esc(second)}</span></div></div>` +

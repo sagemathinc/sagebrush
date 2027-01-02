@@ -315,9 +315,21 @@ export function compact(st: ReaderState): ReaderState {
   return out;
 }
 
+/** Of a chat whose latest turns are here only (`items`): whether all before them is read, by the watermark, which has
+ *  passed the first of these. (Those marked unread are named one by one.) */
+export const readBefore = (items: ReaderItem[], st: ReaderState | undefined) => !!items.length && st?.w !== undefined && items[0].last <= st.w;
+/** …and none before them is marked unread: so what's unread here is all that is. */
+export function allUnreadHere(items: ReaderItem[], st: ReaderState | undefined): boolean {
+  if (!readBefore(items, st)) return false;
+  const here = new Set(items.flatMap((it) => [it.id, ...it.entries.map(entryKey)]));
+  return (st!.u ?? []).every((x) => here.has(x));
+}
+
 /** The watermark moved as far as it safely can: just behind the oldest item not read (all of them read: the newest
- *  item's last activity). Never back. */
-export function advance(items: ReaderItem[], st: ReaderState): ReaderState {
+ *  item's last activity). Never back; and where only the latest turns are here (`part`), not over those before them, of
+ *  which nothing is known. */
+export function advance(items: ReaderItem[], st: ReaderState, part = false): ReaderState {
+  if (part && !readBefore(items, st)) return st;
   let oldest = Infinity, newest = 0;
   for (const it of items) {
     if (it.last > newest) newest = it.last;
@@ -327,11 +339,10 @@ export function advance(items: ReaderItem[], st: ReaderState): ReaderState {
   return to > (st.w ?? -Infinity) && to > 0 ? { ...st, w: to } : st;
 }
 
-/** Opened: read at its current stamp (no longer marked unread), and the watermark moved over what's read:
- *  not where only a `part` of the chat is here, as a turn before that may be unread. */
+/** Opened: read at its current stamp (no longer marked unread), and the watermark moved over what's read. */
 export function markRead(items: ReaderItem[], it: ReaderItem, st: ReaderState = {}, part = false): ReaderState {
   const next: ReaderState = { ...st, u: unmarked(it, st.u), o: withKey(st.o, it.id, it.stamp, READER_LIMITS.opened) };
-  return compact(part ? next : advance(items, next));
+  return compact(advance(items, next, part));
 }
 /** Marked unread again: unread whatever the watermark, until it is opened. */
 export function markUnread(it: ReaderItem, st: ReaderState = {}): ReaderState {

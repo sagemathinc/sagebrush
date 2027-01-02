@@ -1039,7 +1039,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/reader.ts :: drawBar :: (bar.querySelector(\".rb-pos\") as HTMLElement).innerHTML = `<span class=\"rb-t\">Turn </span>${k + 1} of ${cur && d.before?.(cur.t) ? \"the latest \" : \"\"}${vis.length}`; #0": {
+  "web/workspace/agent-chat/reader.ts :: drawBar :: (bar.querySelector(\".rb-pos\") as HTMLElement).innerHTML = `<span class=\"rb-t\">Turn </span>${k + 1} of ${part(cur!.t) ? `<span class=\"rb-t\">the </span>latest ` : \"\"}${vis.length}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1047,7 +1047,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/reader.ts :: drawBar :: un.innerHTML = `${others.length}<span class=\"rb-w\">${unreadWords(others.length, oh).slice(String(others.length).length)}</span>`; #0": {
+  "web/workspace/agent-chat/reader.ts :: drawBar :: un.innerHTML = `${others.length}<span class=\"rb-w\">${unreadWords(others.length, oh).slice(String(others.length).length)}${ofPart(cur!.t, cur!.items, st)}</span>`; #0": {
    "kind": "host",
    "owner": "host"
   },
