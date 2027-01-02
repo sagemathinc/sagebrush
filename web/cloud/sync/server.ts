@@ -483,6 +483,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       // (a page from before a code went on working after its use would call the right one wrong: it gets nothing for one, and has
       //  to be loaded again. It says that it didn't work, not that the code is wrong)
       if (kind === "recovery" && url.searchParams.get("code") !== "stays") return err(409, "reload", { message: "load the page again" });
+      // (and only after a sign-in confirmed recently, as the change it is asked for)
+      if (kind === "recovery" && !freshCovers(who.reauthMs)) return freshRefusal();
       return answer(await stub.e2eWrapper({ account: who.id, bind, kind, ...(id !== null ? { id } : {}) }), json);
     }
     const kr = p.match(/^\/api\/sync\/v1\/e2e\/keyring\/(\d{1,15})$/);

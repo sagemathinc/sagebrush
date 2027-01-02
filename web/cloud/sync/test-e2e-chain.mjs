@@ -66,6 +66,7 @@ const Q = "e2e2e2e2-0010-4e2e-8e2e-e2e2e2e2e210"; // invalid resets, then a vali
 const G = "e2e2e2e2-0012-4e2e-8e2e-e2e2e2e2e212"; // a provisioned GPU machine (the restricted tier)
 const W1 = "e2e2e2e2-0013-4e2e-8e2e-e2e2e2e2e213"; // adding a device needs a recent sign-in
 const W2 = "e2e2e2e2-0014-4e2e-8e2e-e2e2e2e2e214"; // so do the other changes of who opens the account's files
+const D = "e2e2e2e2-0023-4e2e-8e2e-e2e2e2e2e223"; // the recovery code's keys asked for
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
@@ -74,7 +75,7 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2, C2, H].join(",");
+const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2, C2, H, D].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
@@ -870,6 +871,44 @@ await section("beginning the chain, and changing its devices or recovery code, n
   await signedIn(14 * MIN);
   ok((await append(reset.body)).status === 201 && (await length()) === 1, "a reset: the same bytes, the sign-in confirmed 14 minutes ago: stored, the chain begins at it");
   }
+});
+
+await section("asking for the keys that the recovery code opens", async () => {
+  const s = await enabled(D), W = account(D), g = await W.genesis(), HOUR = 3_600_000, DAY = 24 * HOUR;
+  const row = createHash("sha256").update(s.split("=")[1]).digest("hex"), signedIn = async (ago) => db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(row, ago === null ? null : Date.now() - ago).run();
+  const ask = async () => answer(await get(s, D, "/api/sync/v1/e2e/wrapper?kind=recovery&code=stays")), asks = async () => (await answer(await get(s, D, "/api/sync/v1/e2e/enroll"))).code_asks;
+  ok((await ask()).status === 404 && (await seam(D, {})).e2e_code_asks === -1, "no key chain: nothing is given, and nothing written");
+  ok((await post(s, D, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(genesis)");
+  ok((await asks()) === undefined, "nobody asked yet: nothing is told");
+  for (const [ago, how] of [[null, "never confirmed"], [15 * 60_000 + 2000, "confirmed over 15 minutes ago"]]) {
+    await signedIn(ago);
+    const r = await ask();
+    ok(r.status === 401 && r.error === "fresh_auth_required" && !("wrapper" in r) && (await asks()) === undefined, `the sign-in ${how}: refused, and nothing is told`, r);
+  }
+  ok((await answer(await get(s, D, `/api/sync/v1/e2e/wrapper?kind=device&id=${g.d.id}`))).status === 200 && (await asks()) === undefined, "a device's own wrapper needs no new sign-in, and isn't told");
+  await signedIn(0);
+  await seam(D, { failCommit: true });
+  const failed = await get(s, D, "/api/sync/v1/e2e/wrapper?kind=recovery&code=stays"), said = await failed.text();
+  ok(failed.status >= 500 && !said.includes(g.body.wrappers[1].slice(0, 40)) && (await asks()) === undefined, "it can't be written down: no answer with the keys: " + failed.status);
+  const one = await ask(), told = await asks();
+  ok(one.status === 200 && one.wrapper === g.body.wrappers[1] && JSON.stringify(told) === JSON.stringify([{ at: one.asked, last: one.asked, n: 1 }]), "asked for, and the chain has no change after it: told, with its time: " + JSON.stringify(told));
+  await (await objectOf(D)).crash().catch(() => {});
+  ok(JSON.stringify(await asks()) === JSON.stringify(told), "…still after the object began anew");
+  for (let i = 0; i < 24; i++) await ask();
+  const many = await asks();
+  ok(many.length === 1 && many[0].at === one.asked && many[0].n === 25 && many[0].last > many[0].at, "asked 25 times within an hour: told as one, with the first and the last time and how often: " + JSON.stringify(many));
+  await seam(D, { shift: 59 * 60_000 });
+  await ask();
+  await seam(D, { shift: 62 * 60_000 });
+  await ask();
+  const hours = await asks();
+  ok(hours.length === 2 && hours[0].at === one.asked && hours[0].n === 26 && hours[1].n === 1 && hours[1].at > one.asked + HOUR, "an hour after the first: one of its own, also where others came shortly before: " + JSON.stringify(hours));
+  await seam(D, { shift: 29 * DAY });
+  ok((await asks()).length === 2, "29 days later: still told");
+  await seam(D, { shift: 31 * DAY });
+  ok((await asks()) === undefined, "31 days later: no more");
+  await ask();
+  ok((await asks()).length === 1 && (await seam(D, {})).e2e_code_asks === 1, "…and the next one leaves no older row stored");
 });
 
 await section("deleting the synced data keeps the chain; deleting the account doesn't", async () => {

@@ -50,6 +50,7 @@ writeFileSync(entry, [
   `export { VolumeKeys, openAll, removeBrowser, sealAgain, unfinished } from ${J(join(ws, "e2e", "volume-keys.ts"))};`,
   `export { HOST_VOLUME_ID } from ${J(join(ws, "e2e", "volume-key.mjs"))};`,
   `export { hostSecret, openHostSecret } from ${J(join(ws, "e2e", "host-secret.ts"))};`,
+  `export { untold } from ${J(join(ws, "e2e", "code-asked.ts"))};`,
   `export { copyKeys } from ${J(join(ws, "hostlink", "copy-keys.ts"))};`,
   `export { DriveKeys } from ${J(join(ws, "my-files-keys.ts"))};`,
   `export { CloudClient } from ${J(join(ws, "cloud-client.ts"))};`,
@@ -143,8 +144,13 @@ try {
     ok(r.code === "drive" && J((await two.run(`return chain()`)).ok) === J(["genesis"]), "a drive that doesn't open: the recovery stops before anything changes", r);
     r = await two.run(recover(code, undefined, `via((m, p) => m === "POST" && p.endsWith("/e2e/chain") ? { status: 401, json: { error: "fresh_auth_required" } } : undefined)`));
     ok(r.code === "sign_in" && (await two.run(`return stores()`)).ok.devices.length === 0, "a sign-in that isn't recent: said, and no keys are left here", r);
+    r = await two.run(recover(code, undefined, `via((m, p) => p.includes("/e2e/wrapper") ? { status: 401, json: { error: "fresh_auth_required" } } : undefined)`));
+    ok(r.code === "sign_in", "…also where the keys it opens are asked for", r);
     r = await two.run(recover(code, `async (x) => { window.first = { chain: await chain(), n: (await x.chain()).currentEpoch }; await openAll(x); }`));
     ok(J(r.ok) === J({ in: true, saved: true }), "with the code: this browser is one of the account's, and knows that the person has the code", r);
+    const asks = (b) => b.run(`const k = await load(); await k.waitingEnrollments(); return [k.codeAsks.reduce((n, x) => n + x.n, 0), untold(acct, k.codeAsks).length]`).then((x) => x.ok ?? x);
+    const told = [await asks(one), await asks(two)];
+    ok(told[0][0] >= 3 && told[0][1] === 1 && told[1][0] === told[0][0] && told[1][1] === 0, "that its keys were asked for is told in the account's other browser, and not in the one that asked", told);
     r = await two.run(`return { first, chain: await chain(), names: await names() }`);
     ok(J(r.ok?.first) === J({ chain: ["genesis"], n: 0 }) && J(r.ok.chain) === J(["genesis", "recover"]) && J(r.ok.names) === J(["one", "two"]), "the drive was opened first; then one entry, the lost browser still listed", r);
     r = await two.run(`const before = await unfinished(await load()), o = await opened(), s = await sealAgain(await load()); return { before, o, s, after: await unfinished(await load()), now: await opened() }`);
@@ -152,6 +158,8 @@ try {
     const three = await open(await site(A), vid);
     r = await three.run(recover(code));
     ok(!!r.ok?.in && J((await three.run(`await sealAgain(await load()); return opened()`)).ok) === J({ mk: true, current: true }), "used again: the same code opens it in another browser", r);
+    const since = await asks(two);
+    ok(since[0] === told[1][0] + 1 && since[1] === 1, "another browser asks within the same hour: the one that asked before tells of it", since);
     // (another device changes the chain while the drive is being opened: the recovery is done again on the chain as it is then)
     const late = await open(await site(A), vid);
     const going = late.run(recover(code, `async (x) => { await openAll(x); window.tries = (window.tries ?? 0) + 1; while (tries === 1 && !window.go) await new Promise((r) => setTimeout(r, 50)); }`));

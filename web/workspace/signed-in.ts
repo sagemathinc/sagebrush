@@ -13,6 +13,7 @@
 // page that had it open lets it go (account.ts). The account that is known here without the network counts as signed in,
 // so all of it works offline.
 import { accountHash } from "../sync-protocol/protocol";
+import { forgetAsks } from "./e2e/code-asked";
 import { COUNT_KEY } from "./seen-at-load";
 
 export const SIGNED_IN_KEY = "sagebrush-signed-in";
@@ -195,6 +196,8 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
     if (known) answered(asked);
     return;
   }
+  // (what it told of the recovery code goes as the account leaves)
+  if (!who) forgetAsks();
   if (!cur || cur.who !== who || signedInHere() !== who) {
     if (cur && cur.to === null) cur.to = Math.max(now, cur.read);
     all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });

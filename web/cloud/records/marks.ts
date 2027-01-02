@@ -56,7 +56,7 @@ export const ACCOUNT: Marks = {
   pins: true, batch_holds: true, outbox: true,
   // (the keys, each wrapped for the account's devices and its recovery code: without these no file opens)
   e2e_chain: true, e2e_keyrings: true, e2e_wrappers: true, e2e_head: true, e2e_checkpoint: true, e2e_volume_wraps: true, e2e_volume_before: true,
-  e2e_times: true, e2e_volumes_gone: true, e2e_record: true,
+  e2e_times: true, e2e_volumes_gone: true, e2e_record: true, e2e_code_asks: true,
   e2e_mailbox: MOMENT, e2e_cli_used: MOMENT, e2e_cli_joins: MOMENT,
   revoked_sessions: SIGN_IN, tickets: MOMENT, ticket_docs: MOMENT, doc_sockets: MOMENT, fences_due: SIGN_IN, forwards: MOMENT, cloud_feeds: MOMENT,
   reservations: "uploads that were still going on", finalized: "a day's answers, to a page that asks twice", reads: "one day's count",
