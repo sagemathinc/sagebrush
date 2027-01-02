@@ -60,7 +60,7 @@ await rig("agents-lead", async (K) => {
   const N = await K.project("Shelf scans"), named = () => K.names(H1).find((p) => p.id === N)?.coordinator?.chat, write = async (t) => { await P.until(`!!document.querySelector("#editor .mb-block, #editor textarea")`); await P.ev(`(() => { const e = document.querySelector("#editor"); (e.querySelector("textarea") ?? (e.querySelector(".mb-block").click(), e.querySelector("textarea"))).focus(); return true; })()`); await P.send("Input.insertText", { text: t }); await P.ev(`(document.querySelector("#send").click(), true)`); };
   await has("#lead-projects", "/Shelf scans/"); await press("#lead-projects", "Shelf scans");
   ok(await has("#lead-page", "/Who coordinates Shelf scans\\?/"), "LD-new: a project nobody is in", await text("#lead-page"));
-  await press("#lead-page", "A new agent"); await P.until(`!!document.querySelector(".new-menu .on-host")`); await P.ev(`([...document.querySelectorAll(".new-menu .on-host")].find((b) => b.title === "lite").click(), true)`);
+  await press("#lead-page", "A new agent"); ok(await has("#lead-page .lead-where", "/On big-server[\\s\\S]*On lite/"), "…on which computer is asked, as there are two", await text("#lead-page")); await press("#lead-page .lead-where", "On lite");
   ok(await seen(`!!document.querySelector("#editor")?.checkVisibility() && !document.body.classList.contains("lead-on")`) && !named(), "…its empty chat; it isn't chosen before it has read a word", K.names(H1));
   const real = H1.chats.create.bind(H1.chats); let tries = 0;
   H1.chats.create = () => { tries++; throw new Error("no room"); };
@@ -73,7 +73,7 @@ await rig("agents-lead", async (K) => {
   const fresh = named(); ok(!!fresh && H1.chats.list().some((c) => c.id === fresh) && await chatIs(fresh) && await has("#lead-top", "/Shelf scans/") && await seen(`localStorage.getItem("sb-lead-wanted") === null`), "…that very agent, and its chat is there", [fresh, await text("#lead-top")]);
 
   // ---- …and the page reloaded just as its first message is gone
-  const M = await K.project("Orchard"); await has("#lead-projects", "/Orchard/"); await press("#lead-projects", "Orchard"); await has("#lead-page", "/Who coordinates Orchard\\?/"); await press("#lead-page", "A new agent"); await P.until(`!!document.querySelector(".new-menu .on-host")`); await P.ev(`([...document.querySelectorAll(".new-menu .on-host")].find((b) => b.title === "lite").click(), true)`); await seen(`!document.body.classList.contains("lead-on")`);
+  const M = await K.project("Orchard"); await has("#lead-projects", "/Orchard/"); await press("#lead-projects", "Orchard"); await has("#lead-page", "/Who coordinates Orchard\\?/"); await press("#lead-page", "A new agent"); ok(await has("#lead-page .lead-where", "/On big-server[\\s\\S]*On lite/"), "…on which computer is asked, as there are two", await text("#lead-page")); await press("#lead-page .lead-where", "On lite"); await seen(`!document.body.classList.contains("lead-on")`);
   const had = new Set(H1.chats.list().map((c) => c.id)); await write("Count the trees"); await until(() => H1.chats.list().some((c) => !had.has(c.id) && c.last)); await open("");
   ok(await until(() => K.names(H1).find((p) => p.id === M)?.coordinator), "LD-new-gone: a reload right after its message: still chosen", [K.names(H1), await P.ev(`localStorage.getItem("sb-lead-wanted")`)]);
 

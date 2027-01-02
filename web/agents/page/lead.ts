@@ -4,7 +4,7 @@
 //   - #lead-top: the header of a chat on the computers: a project's coordinator, or one agent. ⋯ shows the page's own beside it.
 //   - #lead-page: a project's agents, and who coordinates one that has nobody: a place of its own (?agents=<project>, home.ts).
 // What is said of the agents comes from their computers' lists (lead/model.ts). Choosing a coordinator gives that agent no right.
-import { HOST_NEW, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { HOST_NEW, HOSTS_FORGOTTEN, LEAD_PROJECT, LEAD_WANTED } from "../../workspace/hostlink/sign-out";
 import { icon } from "../../workspace/icons";
 import { calledTag, listedIn, projectNames } from "../project-names";
 import { type Is, counts, countWords, firstPart, found, mayLead, type Row, rowsOf, type SeenHost, waitsIn } from "../lead/model";
@@ -26,7 +26,6 @@ import { stoppedHere } from "./stopped";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string | null | false | undefined)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k): k is Node | string => !!k)); return e; };
 const btn = (label: string | Node, className: string, onclick: () => void, title = "") => { const b = el("button", { type: "button", className, onclick }, label); if (title) { b.title = title; b.setAttribute("aria-label", title); } return b; };
-const KEY = "sb-lead-project";
 /** The list of the agents in no project, in the address and in `shownFor`. */
 const NONE = "-";
 
@@ -47,7 +46,7 @@ function projectNow(): string {
   const on = hostAgents?.agentIn(state.current), its = !fileMode && (on ? listedIn(on.tags) : listedIn([state.threads.find((t) => t.id === state.current)?.project ?? ""]));
   return its || last;
 }
-function remember(project: string) { last = project; try { localStorage.setItem(KEY, project); } catch {} }
+function remember(project: string) { last = project; try { localStorage.setItem(LEAD_PROJECT, project); } catch {} }
 
 // ---- drawn again only where something changed, never under a press, and the keyboard stays where it was
 const drawn = new WeakMap<HTMLElement, string>();
@@ -114,8 +113,10 @@ function agentsButton(project: string, its: Row[]) {
 }
 const menuButton = () => { const b = btn(icon("menu"), "lead-menu", () => $("#menu").click(), "Projects"); b.setAttribute("aria-controls", "chats"); return keyed(b, "menu"); };
 const back = (to: string, go: () => void) => keyed(btn(`‹ ${to}`, "lead-back", go), "back");
+/** The chat shown as a project's coordinator while it isn't chosen yet: the new one that is to be. */
+const soon = (project: string) => { const w = leadOf(project) ? undefined : wanted()[project]; return w && (hostAgents?.nowId(w.chat) !== w.chat ? hostAgents?.nowId(w.chat) : w.made ?? w.chat); };
 function drawTop(hosts: SeenHost[]) {
-  const id = state.current, on = hostAgents?.agentIn(id), project = on ? listedIn(on.tags) : undefined, lead = !!project && (leadOf(project)?.chat === id || wanted?.project === project && (wanted.chat === id || wanted.made === id));
+  const id = state.current, on = hostAgents?.agentIn(id), project = on ? listedIn(on.tags) : undefined, lead = !!project && (leadOf(project)?.chat === id || soon(project) === id);
   const mine = !!on || !!state.threads.find((t) => t.id === id)?.entries.length;
   document.body.classList.toggle("lead-chat", mine && !fileMode);
   if (!mine) return;
@@ -151,9 +152,11 @@ function drawPage(hosts: SeenHost[]) {
   tools.hidden = part === "choose";
   if (part === "choose") {
     const may = mayLead(hostAgents?.hosts(true) ?? [], P), named = coordinatorOf(P);
-    put(list, ["choose", P, may, !!named, busy], () => [el("div", { className: "lead-choose" }, icon("flag"), el("h2", { textContent: `Who coordinates ${called(P)}?` }),
+    const where = asksWhere ? ours() : [];
+    put(list, ["choose", P, may, !!named, busy, where], () => [el("div", { className: "lead-choose" }, icon("flag"), el("h2", { textContent: `Who coordinates ${called(P)}?` }),
       may.length > 0 && el("div", { className: "lead-set" }, ...may.map((c) => { const b = keyed(btn("", "lead-row", () => void choose(P, c)), c.chat); b.disabled = busy; b.append(el("span", {}, el("b", { textContent: `@${c.name}` }), el("small", { textContent: [c.title !== c.name ? c.title : "", c.on].filter(Boolean).join(" · ") })), el("span", { className: "link", textContent: "Choose" })); return b; })),
-      keyed(btn("A new agent", "lead-btn", () => newLead(P)), "new"))]);
+      keyed(btn("A new agent", "lead-btn", () => newLead(P)), "new"),
+      where.length > 0 && el("div", { className: "lead-set lead-where" }, ...where.map((h) => keyed(btn(`On ${h.name}`, "lead-row", () => void makeLead(P, h.id)), `on ${h.id}`))))]);
     return;
   }
   const seg = tools.firstElementChild as HTMLElement, parts: [Is, string][] = [["stuck", "Stuck"], ["work", "Working"], ["done", "Finished"], ...(n.away ? [["away", "Not connected"] as [Is, string]] : [])];
@@ -174,7 +177,7 @@ function showPage(project: string, as: Part, push = true) {
   const other = shownFor !== project || part !== as;
   onlyPlace(leadPlace);
   leadPlace.on = true; shownFor = project; part = as; under = openArtifact;
-  if (other) { filter = null; typed = find().value = ""; }
+  if (other) { asksWhere = false; filter = null; typed = find().value = ""; }
   placeMoves();
   document.body.classList.add("lead-on");
   document.body.classList.remove("nav-open");
@@ -194,17 +197,27 @@ function hide(say = true) {
 
 // ---- who coordinates: an agent that is there, or a new one
 let busy = false;
-/** A new agent that is to coordinate a project: chosen once its computer has its first message and a name for it. Kept in this
- *  browser till then, so that a reload, or a first message that wasn't sent, loses nothing. `made`: its chat there. */
-const WANTED = "sb-lead-wanted";
-type Wanted = { project: string; chat: string; made?: string };
-let wanted: Wanted | null = null, told = false;
-function want(w: Wanted | null) { wanted = w; told = false; try { if (w) localStorage.setItem(WANTED, JSON.stringify(w)); else localStorage.removeItem(WANTED); } catch {} }
-function kept<T>(key: string): T | null { try { return JSON.parse(localStorage.getItem(key) ?? "null") as T | null; } catch { return null; } }
+/** The new agents that are to coordinate a project, by project: each is chosen once its computer has its first message and a name
+ *  for it. Kept in this browser till then, for all its tabs, so that a reload, or a first message that wasn't sent, loses
+ *  nothing. `made`: its chat there. */
+type Wanted = { chat: string; made?: string };
+const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
+function kept(key: string): unknown { try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; } }
+function wanted(): Record<string, Wanted> { const v = kept(LEAD_WANTED); return isObj(v) ? Object.fromEntries(Object.entries(v).filter(([, w]) => isObj(w) && typeof w.chat === "string")) : {}; }
+/** One project's, in the record as it is now; null: gone, if it's still that chat (another tab may have begun another). */
+function want(project: string, w: Wanted | null, was?: string) {
+  const all = wanted();
+  if (was !== undefined && all[project]?.chat !== was) return;
+  if (w) all[project] = w; else delete all[project];
+  try { if (Object.keys(all).length) localStorage.setItem(LEAD_WANTED, JSON.stringify(all)); else localStorage.removeItem(LEAD_WANTED); }
+  catch { if (w) toast("This browser's storage is full: choose the new agent yourself after its first message.", 8000); }
+}
 /** Its chat there, as the page knows it, or as it was kept with the new chat that isn't sent yet (gone from there once it is). */
-function follow(w: Wanted) {
-  const now = hostAgents?.nowId(w.chat) ?? w.chat, l = now === w.chat ? kept<{ id?: string; made?: string }[]>(HOST_NEW) : null, made = now !== w.chat ? now : Array.isArray(l) ? l.find((x) => x?.id === w.chat)?.made : undefined;
-  if (typeof made === "string" && made !== w.made) want({ ...w, made });
+function madeOf(w: Wanted): string | undefined {
+  const now = hostAgents?.nowId(w.chat) ?? w.chat;
+  if (now !== w.chat) return now;
+  const l = kept(HOST_NEW), made = Array.isArray(l) ? l.find((x) => x?.id === w.chat)?.made : undefined;
+  return typeof made === "string" ? made : w.made;
 }
 async function choose(project: string, c: { host: string; chat: string; name: string }) {
   if (busy) return;
@@ -217,29 +230,42 @@ async function choose(project: string, c: { host: string; chat: string; name: st
 }
 function newAgent(project: string) { if (!newChatMenu(page, () => void here(), project === NONE ? undefined : project)) void here(); }
 const here = async () => { if (await newChatHere()) leavePlaces(true); };
+/** Where a new coordinator works is asked where there's more than one computer. */
+let asksWhere = false;
+const ours = () => { const on = new Set(hostAgents?.hosts().filter((h) => h.state === "on").map((h) => h.id)), l = hostAgents?.ours() ?? []; return l.some((h) => on.has(h.id)) ? l.filter((h) => on.has(h.id)) : l; };
 function newLead(project: string) {
-  const ours = hostAgents?.ours() ?? [], on = hostAgents?.hosts().filter((h) => h.state === "on") ?? [], make = async (host: string) => { leavePlaces(); const chat = await hostAgents!.create(host, project); if (chat) { want({ project, chat }); drawLead(); } };
-  if (!ours.length) { toast("Connect a computer first: a coordinator works on one of yours.", 6000); return; }
-  if (on.length === 1 || ours.length === 1) { void make((on[0] ?? ours[0]!).id); return; }
-  newChatMenu(page, () => toast("A coordinator works on one of your computers.", 6000), project);
+  const l = ours();
+  if (!l.length) toast("Connect a computer first: a coordinator works on one of yours.", 6000);
+  else if (l.length === 1) void makeLead(project, l[0]!.id);
+  else { asksWhere = !asksWhere; drawLead(); }
 }
-let settling = false;
+async function makeLead(project: string, host: string) {
+  asksWhere = false;
+  leavePlaces();
+  const chat = await hostAgents!.create(host, project);
+  if (chat) want(project, { chat });
+  drawLead();
+}
+/** by project: being chosen now, or not taken a moment ago; and those of which that was said */
+const settling = new Set<string>(), told = new Set<string>();
 function settle() {
-  if (!wanted || settling) return;
-  if (leadOf(wanted.project)) { want(null); return; } // (chosen meanwhile, here or elsewhere: that stays)
-  follow(wanted);
-  const w = wanted, h = w.made ? hostAgents?.hosts().find((x) => x.state === "on" && x.chats.some((c) => c.id === w.made)) : undefined, c = h?.chats.find((x) => x.id === w.made);
-  // (written in, named, and still in the project)
-  if (!h || !c?.handle || !c.tags?.includes(w.project)) return;
-  settling = true;
-  void coordinate(w.project, { host: h.id, chat: c.id, name: c.handle }).catch((e) => String((e as Error)?.message ?? e)).then((no) => {
-    if (wanted?.project === w.project && wanted.chat === w.chat) {
-      if (no === null) want(null);
+  for (const [project, w] of Object.entries(wanted())) {
+    if (settling.has(project)) continue;
+    if (leadOf(project)) { want(project, null, w.chat); continue; } // (chosen meanwhile, here or elsewhere: that stays)
+    const made = madeOf(w);
+    if (made && made !== w.made) want(project, { ...w, made }, w.chat);
+    const h = made ? hostAgents?.hosts().find((x) => x.state === "on" && x.chats.some((c) => c.id === made)) : undefined, c = h?.chats.find((x) => x.id === made);
+    // (written in, named, and still in the project)
+    if (!h || !c?.handle || !c.tags?.includes(project)) continue;
+    settling.add(project);
+    void coordinate(project, { host: h.id, chat: c.id, name: c.handle }).catch((e) => String((e as Error)?.message ?? e)).then((no) => {
+      if (no === null) { settling.delete(project); told.delete(project); want(project, null, w.chat); drawLead(); return; }
       // (not taken: said once, and tried again)
-      else { if (!told) toast(`${calledTag(w.project)} has no coordinator yet: ${no}`, 8000); told = true; setTimeout(() => { settling = false; drawLead(); }, 30_000); return; }
-    }
-    settling = false; drawLead();
-  });
+      if (!told.has(project)) toast(`${calledTag(project)} has no coordinator yet: ${no}`, 8000);
+      told.add(project);
+      setTimeout(() => { settling.delete(project); drawLead(); }, 30_000);
+    });
+  }
 }
 
 // ---- the page's start: the address names nothing, so it opens at the project last chosen, once its coordinator is known
@@ -255,10 +281,8 @@ export function mountLead() {
   if (!leadOn()) return;
   document.body.classList.add("lead");
   document.head.append(el("style", { textContent: LEAD_CSS }));
-  try { last = localStorage.getItem(KEY) ?? ""; } catch {}
-  { const w = kept<Wanted>(WANTED); if (typeof w?.project === "string" && typeof w.chat === "string") wanted = w; }
-  // (signed out, here or in another tab: nothing of an account's projects stays)
-  addEventListener(HOSTS_FORGOTTEN, () => { last = ""; want(null); try { localStorage.removeItem(KEY); } catch {} drawLead(); });
+  try { last = localStorage.getItem(LEAD_PROJECT) ?? ""; } catch {}
+  addEventListener(HOSTS_FORGOTTEN, () => { last = ""; drawLead(); }); // (what's kept goes there: sign-out.ts)
   side = el("section", { id: "lead-projects" }); side.setAttribute("aria-label", "Projects");
   const files = btn("", "lead-row quiet", () => { leavePlaces(); void goHome(); });
   files.id = "lead-files"; files.append(icon("folder"), el("span", { textContent: "Files" }));

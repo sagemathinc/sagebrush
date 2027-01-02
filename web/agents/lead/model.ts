@@ -4,7 +4,7 @@ import { againAt, END_ROW, type EndKind } from "../../workspace/agent-chat/turn-
 
 /** An agent, as the hosts' lists have it (page/state.ts hosts()). */
 export type Seen = {
-  id: string; title: string; handle?: string; tags?: readonly string[]; updated: number; running: boolean; waiting: boolean;
+  id: string; title: string; handle?: string; tags?: readonly string[]; created?: number; updated: number; running: boolean; waiting: boolean;
   questions: readonly { id?: string; text: string; at: number }[];
   stopped?: { kind: EndKind; at: number; again?: number; twice?: unknown } | null;
 };
@@ -48,6 +48,6 @@ export function found(rows: readonly Row[], typed: string): Row[] {
 /** What the list shows first: what's stuck, else what works, else the rest. */
 export const firstPart = (n: Record<Is, number>): Is => (n.stuck ? "stuck" : n.work ? "work" : n.done || !n.away ? "done" : "away");
 /** Who may coordinate a project: an agent with a name for messages that is in it, on a connected computer. The longest there first. */
-export function mayLead(hosts: readonly (SeenHost & { chats: readonly (Seen & { created?: number })[] })[], project: string): { host: string; chat: string; name: string; title: string; on: string }[] {
+export function mayLead(hosts: readonly SeenHost[], project: string): { host: string; chat: string; name: string; title: string; on: string }[] {
   return hosts.filter((h) => h.state === "on").flatMap((h) => h.chats.filter((c) => c.handle && c.tags?.includes(project)).map((c) => ({ host: h.id, chat: c.id, name: c.handle!, title: c.title, on: h.name, made: c.created ?? 0 }))).sort((a, b) => a.made - b.made).map(({ made: _, ...c }) => c);
 }
