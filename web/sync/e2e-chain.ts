@@ -383,6 +383,9 @@ export class E2EStore {
       for (const s of E2E_SCHEMA) this.sql.exec(s);
       // (the head checked against is still the stored one: another append in between makes this one stale)
       if (this.storedSeq() !== at) this.stale();
+      // (a removal says which volumes' keys it brings, none too: one that doesn't say, where there are any, comes from a page that
+      //  knows nothing of them, and would leave them all in the epoch before)
+      if (op === "remove" && a.volume_keys === undefined && this.sql.exec("SELECT 1 FROM e2e_volume_wraps LIMIT 1").toArray().length) throw new SyncError("conflict", "load the page again", { reason: "volume_keys" });
       // (a genesis: the caller's own condition, decided here, in the same step as the append, so nothing the caller
       // checks can change between its check and the chain beginning)
       if (op === "genesis") charge.genesis?.();

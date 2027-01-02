@@ -4,10 +4,11 @@
 //   GET  /auth/signup, POST                        make an account (only where the site has sign-up on: its config's
 //                                                  `signup`, off by default); signed in with it at once
 //   GET  /auth/change-password, POST               the forced change (only a pending session reaches it)
-//   POST /auth/password                            a signed-in account changes its own password
+//   GET  /auth/password, POST                      a signed-in account changes its own password; every session of it ends
 //   POST /auth/logout                              with a pending cookie: answered here; otherwise core's, unchanged
 //   GET  /site-admin/accounts, POST                the admin's page: create, reset, disable, enable, promote, demote,
-//                                                  set-limit (every change re-checked inside its own transaction)
+//                                                  set-limit (each change with the admin's own password, and
+//                                                  re-checked inside its own transaction)
 // Every other /auth/ path is 404 (/auth/signup too, with sign-up off): no /auth/dev, no CoCalc or WorkOS route.  A request
 // carrying a live pending cookie reaches nothing but change-password and logout (no API, no socket), whatever else
 // it carries: a navigation is sent to the change, anything else (a page's API call) is a 401, as signed out.  HTML pages are self-contained (no scripts; one hashed style), no-store, under a CSP; redirects are
@@ -20,8 +21,8 @@ import { canonEmail } from "./email.ts";
 import { makeOtp, makeVerifier, normalizeOtp, PASSWORD_MAX_BYTES, passwordProblem, verify } from "./password.ts";
 import { admitSignup, blocked, fail, succeeded, type Gate } from "./limits.ts";
 import { readBounded } from "./body.ts";
-import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, sessionLive, signUp, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
-import { change, enable, finish, lock, OpRefused, promote, setLimit, type Actor, type OpKind, type Revoke } from "./machine.ts";
+import { byEmail, byId, commitForcedChange, deletePending, insertAccount, issuePending, issueSession, livePending, liveSession, nowS, signUp, touchSession, PENDING, PENDING_S, SESSION, SESSION_ABS_S } from "./store.ts";
+import { change, CONFIRM, enable, finish, lock, mayChange, OpRefused, promote, setLimit, type Actor, type OpKind, type Revoke } from "./machine.ts";
 
 export interface AuthDeps {
   db: Database;
@@ -115,6 +116,8 @@ const nameOf = (v: string): string | null => {
   return s.length <= 100 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(s) ? s : null;
 };
 const CHANGE = (msg = "", ret: string | null = null) => page("Choose your password", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<p>At least 15 characters.</p><form method="post" action="/auth/change-password">${keep(ret)}<label>New password<input name="password" type="password" autocomplete="new-password" required></label><label>Again<input name="confirm" type="password" autocomplete="new-password" required></label><button>Save and sign in</button></form><form method="post" action="/auth/logout"><button>Cancel</button></form>`);
+/** A signed-in account's own change, with the password it has now */
+const PASSWORD = (msg = "", status = 200) => page("Change your password", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<p>This signs you out in every browser, this one too. Then sign in with the new password.</p><p>It doesn't lock a browser out of your computers. If you lost a device, remove its browser at each computer too: on the Agents page, in that computer's window, under Details.</p><form method="post" action="/auth/password"><label>The password you have now<input name="current" type="password" autocomplete="current-password" required></label><label>New password (at least 15 characters)<input name="password" type="password" autocomplete="new-password" required></label><label>The new password again<input name="confirm" type="password" autocomplete="new-password" required></label><button>Change it</button></form>`, status);
 const WRONG = "That email and password don't match an account here.";
 
 export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response | null> {
@@ -240,6 +243,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     return go(ret ?? "/", [cookie(PENDING, "", 0, true), cookie(SESSION, s.token, SESSION_ABS_S)]);
   }
 
+  if (p === "/auth/password" && m === "GET") return liveSession(db, jar.get(SESSION)) ? PASSWORD() : go("/auth/login");
   if (p === "/auth/password" && m === "POST") {
     // (authenticated: this request is its holder's activity, as core's own routes count it)
     const who = touchSession(db, jar.get(SESSION));
@@ -247,14 +251,18 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     const f = await form(req);
     const x = byId(db, who.account);
     const cur = f?.get("current") ?? "", pw = f?.get("password") ?? "";
-    if (!f || !x || pw !== f.get("confirm")) return page("Change password", `<p class="e">The two new passwords differ.</p>`, 400);
+    if (!f || !x || pw !== f.get("confirm")) return PASSWORD("The two new passwords differ.", 400);
     const why = passwordProblem(pw);
-    if (why) return page("Change password", `<p class="e">The password needs ${esc(why)}.</p>`, 400);
+    if (why) return PASSWORD(`The password needs ${why}.`, 400);
+    // (wrong tries count with the sign-in's, under the same limits)
+    const addr = deps.addr(req);
+    if (Buffer.byteLength(cur) > PASSWORD_MAX_BYTES || blocked(db, x.email_canon, addr)) return PASSWORD("Too many attempts. Try again later.", 429);
     const ok = await verify(cur, x.verifier, gate);
-    if (ok === null) return page("Change password", `<p class="e">The site is busy.</p>`, 429);
-    if (!ok) return page("Change password", `<p class="e">The current password is wrong.</p>`, 403);
+    if (ok === null) return PASSWORD("The site is busy. Try again in a moment.", 429);
+    if (!ok) return fail(db, x.email_canon, addr) ? PASSWORD("The current password is wrong.", 403) : PASSWORD("Too many attempts. Try again later.", 429);
+    succeeded(db, x.email_canon);
     const v = await makeVerifier(pw, gate);
-    if (!v) return page("Change password", `<p class="e">The site is busy.</p>`, 429);
+    if (!v) return PASSWORD("The site is busy. Try again in a moment.", 429);
     try {
       lock(db, who.account, "password", { kind: "self", account: who.account, session: who.hash }, v);
       await finish(db, who.account, deps.revoke, gate);
@@ -267,6 +275,8 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   return new Response("not found", { status: 404 });
 }
 
+/** The admin page's actions, and what each is called there */
+const ACTIONS = [["create", "create (user)"], ["create-admin", "create (admin)"], ["reset", "reset password"], ["disable", "disable"], ["enable", "enable"], ["promote", "make admin"], ["demote", "make user"]];
 /** The admin's page: an admin's live session; every change re-checked inside its transaction (machine.ts) */
 async function admin(req: Request, url: URL, deps: AuthDeps): Promise<Response> {
   const db = deps.db;
@@ -278,25 +288,35 @@ async function admin(req: Request, url: URL, deps: AuthDeps): Promise<Response> 
   if (req.method === "POST" && req.headers.get("origin") !== deps.origin) return new Response("cross-site request", { status: 403 });
   // (admitted: an active admin's live session, and a change from the site's own origin; only now is it activity)
   if (!touchSession(db, token)) return go("/auth/login");
-  const actor: Actor = { kind: "web", account: who.account, session: who.hash };
-  let note = "";
+  const actor: Actor & { kind: "web" } = { kind: "web", account: who.account, session: who.hash };
+  let note = "", was = { email: "", action: "" };
   if (req.method === "POST") {
     const f = await form(req);
     if (!f) return new Response("that form couldn't be read", { status: 400 });
     try {
+      // (the admin's own password: checked as a sign-in's is, and under the same limits)
+      const pw = f.get("password") ?? "", addr = deps.addr(req);
+      if (!pw) throw new OpRefused(CONFIRM);
+      if (Buffer.byteLength(pw) > PASSWORD_MAX_BYTES || blocked(db, me.email_canon, addr)) throw new OpRefused("Nothing was changed. Too many attempts. Try again later.");
+      const ok = await verify(pw, me.verifier, deps.gate);
+      if (ok === null) throw new OpRefused("The site is busy. Try again in a moment.");
+      if (!ok) throw new OpRefused(fail(db, me.email_canon, addr) ? "Nothing was changed. That isn't your password." : "Nothing was changed. Too many attempts. Try again later.");
+      succeeded(db, me.email_canon);
+      actor.password = true;
       note = await adminAction(db, deps, actor, f);
     } catch (e) {
-      note = e instanceof OpRefused ? e.message : "That couldn't be finished. If an account was locked, it stays locked until it can be: try again.";
+      was = { email: f.get("email") ?? "", action: f.get("action") ?? "" };
+      note = e instanceof OpRefused ? `<p class="e">${esc(e.message)}</p>` : "That couldn't be finished. If an account was locked, it stays locked until it can be: try again.";
     }
   }
   const rows = db.query("SELECT email_canon, role, status, must_change FROM selfhost_accounts ORDER BY email_canon").all() as { email_canon: string; role: string; status: string; must_change: number }[];
   const list = rows.map((r) => `<tr><td>${esc(r.email_canon)}</td><td>${r.role}</td><td>${r.status}${r.must_change ? " (password to set)" : ""}</td></tr>`).join("");
   return page("Accounts", `${note}<table><tr><th>Email</th><th>Role</th><th>Status</th></tr>${list}</table>
-<form method="post"><label>Email<input name="email" required></label><label>Action<select name="action"><option value="create">create (user)</option><option value="create-admin">create (admin)</option><option value="reset">reset password</option><option value="disable">disable</option><option value="enable">enable</option><option value="promote">make admin</option><option value="demote">make user</option></select></label><button>Do it</button></form>`);
+<form method="post"><label>Email<input name="email" required value="${esc(was.email)}"></label><label>Action<select name="action">${ACTIONS.map(([v, t]) => `<option value="${v}"${v === was.action ? " selected" : ""}>${t}</option>`).join("")}</select></label><label>Your own password<input name="password" type="password" autocomplete="current-password" required></label><button>Do it</button></form><p><a href="/auth/password">Change your own password</a></p>`);
 }
 
 /** One admin action; a create's or a reset's one-time password, shown once in the answer (never stored or listed) */
-async function adminAction(db: Database, deps: AuthDeps, actor: Actor, f: URLSearchParams): Promise<string> {
+async function adminAction(db: Database, deps: AuthDeps, actor: Actor & { kind: "web" }, f: URLSearchParams): Promise<string> {
   const email = canonEmail(f.get("email") ?? "");
   if (!email) throw new OpRefused("That isn't an email address this site accepts (plain ASCII).");
   const act = f.get("action");
@@ -307,10 +327,9 @@ async function adminAction(db: Database, deps: AuthDeps, actor: Actor, f: URLSea
     const v = await makeVerifier(normalizeOtp(otp), deps.gate);
     if (!v) throw new OpRefused("The site is busy. Try again in a moment.");
     db.transaction(() => {
-      // (the actor's session still live, by the one test (store.ts), and still an active admin's, after scrypt)
-      const a = actor as { account: string; session: string };
-      if (!sessionLive(db, a.session, a.account) || !db.query("SELECT 1 FROM selfhost_accounts WHERE account_id = ? AND role = 'admin' AND status = 'active'").get(a.account)) throw new OpRefused("not allowed");
-      insertAccount(db, { email, role: act === "create-admin" ? "admin" : "user", actor: a.account, v });
+      // (after scrypt: the session still live, still an active admin's)
+      mayChange(db, actor, "");
+      insertAccount(db, { email, role: act === "create-admin" ? "admin" : "user", actor: actor.account, v });
     })();
     return shown(otp, "Created.");
   }

@@ -1050,7 +1050,7 @@ async function reloadFails() {
   let open; const gate = new Promise((r) => { open = r; });
   st.recover = async () => { await gate; throw new Error("the test's failed recovery"); };
   const loading = st.load().then(() => "loaded", (e) => e.message);
-  await sleep(50);
+  while (st.ready) await sleep(1); // (till that load has begun its recovery)
   const during = await st.save({ ...d, cells: [{ id: "a", code: "during" }], baseRev: d.rev });
   open();
   const l = await loading;
@@ -1059,6 +1059,55 @@ async function reloadFails() {
   check(/failed recovery/.test(l) && during === "not saved: this notebook is open for editing in another tab of this browser" && after === during && rec.cells[0].code === "A", "a loaded writer loading again: no save while its recovery runs, and none after it fails: " + J({ l, during: String(during).slice(0, 20), after: String(after).slice(0, 20) }));
   await close(st);
   close(w);
+  hdb.close();
+}
+
+
+// a save between its T1 and its T2 as the history is read again (no session meanwhile). `begin(st)`: what reads it
+async function saveAsRead(w, hdb, begin, { elsewhere = null, fails = false, room = true } = {}) {
+  const { id, st, d } = await loadNew(w, hdb, [["a", "A"], ["b", "b0"]]), rec0 = await rawGet(w.main, "notebooks", id);
+  let kept, go, met = false;
+  const t1Kept = new Promise((r) => { kept = r; }), t1 = st.t1, init = st.history.init;
+  st.t2Hold = new Promise((r) => { go = r; });
+  st.t1 = async (...a) => { const r = await t1.apply(st, a); kept(); return r; };
+  const save = () => within(st.save({ ...d, cells: [{ id: "a", code: "typed" }, { id: "b", code: "b0" }], baseRev: d.rev }), 5000);
+  const saving = room ? save() : noRoom("notebooks", save);
+  await t1Kept;
+  if (elsewhere !== null) {
+    // (another device's version, made from the first one)
+    const js = await jState(hdb, id), first = [...js.jOf].sort((x, y) => x[1] - y[1])[0][0], base = st.history.valueAt(first), time = "0" + (Date.now() + 1000).toString(36).padStart(10, "0") + "_otherdevice1";
+    const env = { time, wall: Date.now(), patch: st.history.codec.makePatch(base, base.set({ type: "cell", id: "b", pos: 1, input: elsewhere, cell_type: "code" })), parents: [first], userId: 0, version: 1 };
+    await st.patches.queue(() => st.patches.journalTx((tx) => N.applyPage(tx, id, { expect: js.cursor ?? null, next: { epoch: 1, after: 1, recv: 1, chain: "c".repeat(64) }, rows: [{ time, env }] })));
+  }
+  if (fails) st.history.sessionOptions = () => { throw new Error("the test's failed read"); };
+  // (T2 goes on in the moment the session is let go)
+  st.history.init = () => { const p = init.call(st.history); met ||= st.history.session === null; go(); return p; };
+  const read = within(begin(st), 5000), out = await saving, other = await read, then = await rawGet(w.main, "notebooks", id);
+  await close(st);
+  const r = await reopen(w, hdb, id), p = await persisted(w, hdb, id);
+  await close(r.st);
+  return { met, out: out === "timeout" ? out : out.e ? "not saved: " + out.e.message : out.v?.saved ?? out.v, other: other === "timeout" ? other : other.e ? other.e.message : "done", same: J(then) === J(rec0), then: codes(then), codes: p.codes };
+}
+async function savedAsRead() {
+  // a save under way as another device's change comes, or the document is loaded again: saved, and said so
+  const { w, hdb } = await active(), both = J([["a", "typed"], ["b", "b elsewhere"]]), own = J([["a", "typed"], ["b", "b0"]]);
+  await synced(async () => {
+    const x = await saveAsRead(w, hdb, (st) => st.remoteArrived(), { elsewhere: "b elsewhere" });
+    check(x.met && x.out === "saved in this browser" && x.other === "done" && x.codes === both, "a save as another device's change is taken in: saved, both changes kept: " + J(x));
+  });
+  const y = await saveAsRead(w, hdb, (st) => st.load());
+  check(y.met && y.out !== "timeout" && !/^not saved/.test(y.out?.conflict ? "" : y.out) && y.other === "done" && y.codes === own, "a save as its document is loaded again: not said to have failed, kept: " + J(y));
+  await close(w);
+  hdb.close();
+}
+async function failedAsRead() {
+  // one that does fail then is said to have failed, the record as it was; its T1 is there for the next load
+  const { w, hdb } = await active(), own = J([["a", "typed"], ["b", "b0"]]), begin = (st) => st.history.init();
+  const x = await saveAsRead(w, hdb, begin, { room: false });
+  check(x.met && /^not saved/.test(x.out) && x.same && x.codes === own, "a save with no room for its record, as the history is read again: said not saved, the record unchanged: " + J(x));
+  const y = await saveAsRead(w, hdb, begin, { fails: true });
+  check(y.met && y.out === "not saved: its history couldn't be read again" && /failed read/.test(y.other) && y.same && y.codes === own, "a save as the history can't be read again: said not saved, the record unchanged: " + J(y));
+  await close(w);
   hdb.close();
 }
 
@@ -2574,7 +2623,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, goesAgain, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, goesAgain, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, savedAsRead, failedAsRead, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {

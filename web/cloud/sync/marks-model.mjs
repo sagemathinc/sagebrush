@@ -1488,6 +1488,30 @@ const CASES = {
     for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)).sort().join(); if (has !== "one,two") return `a browser has ${has}`; }
     return null;
   },
+  "a file is changed elsewhere, and as that is written here it is deleted and another with the same text, synced before, takes its name: that one stays": async ({ a, b }) => {
+    await a.make("y", "one"), await a.sync(), await b.sync();
+    await a.make("z", "one"), await a.sync(), await b.sync();
+    await a.ws.write("/y", enc.encode("two")), await a.sync();
+    const { write } = b.files;
+    b.files.write = async (...args) => { b.files.write = write; await b.ws.remove("/y"), await b.ws.rename("/z", "/y"); return write(...args); };
+    await b.sync();
+    if (b.files.write !== write) return "nothing was written";
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)).sort().join(); if (has !== "one,two") return `a browser has ${has}`; }
+    return null;
+  },
+  "a file is changed elsewhere, and as that is written here it is deleted and another with the same text, new here, takes its name: that one stays": async ({ a, b }) => {
+    await a.make("y", "one"), await a.sync(), await b.sync();
+    await b.make("z", "one");
+    await a.ws.write("/y", enc.encode("two")), await a.sync();
+    const { write } = b.files;
+    b.files.write = async (...args) => { b.files.write = write; await b.ws.remove("/y"), await b.ws.rename("/z", "/y"); return write(...args); };
+    await b.sync();
+    if (b.files.write !== write) return "nothing was written";
+    await b.sync(), await a.sync(), await b.sync(), await a.sync();
+    for (const y of [a, b]) { const has = y.ws.files().map((e) => dec.decode(e.bytes)).sort().join(); if (has !== "one,two") return `a browser has ${has}`; }
+    return null;
+  },
   "a file is deleted elsewhere, and as that comes here another with the same text takes its name, and this sync lists what is here once more: it stays": async ({ a, b }) => {
     await a.make("y", "one"), await a.sync(), await b.sync();
     await a.ws.remove("/y"), await a.make("w", "two"), await a.sync(), await b.make("z", "one");

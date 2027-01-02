@@ -491,6 +491,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         // (never over a file that isn't the account's: the sync moves such a file aside first; nor over one listed without
         //  its contents, which is listed anew)
         if (!first && (e.remote || !(await mine(e)))) return false;
+        // (another file there by now, if with just the same bytes: not the one the sync looked at)
+        if (!first && ident !== undefined && identOf(e) !== ident) return false;
         const was = await still(rel, e, first ? undefined : expect);
         // (asked after `was` was read: a save since then is another revision than the one named here)
         if (!was || (first && !(await firstOf([e])).has(e)) || (is !== undefined && (await version(rel)) !== is)) return false;
