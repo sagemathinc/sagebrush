@@ -1170,10 +1170,14 @@ async function sendEntry(t: Transport, ctx: { aud: string; account: string }, st
   // (the package exactly as the server and every device will check it, before it leaves this page)
   await e2eCore().checkTransition({ state, ctx, entry, keyring, wrappers: wrappers.map((w) => new TextEncoder().encode(w)) });
   const hash = F.b64(await F.sha256(F.enc(text))), send = (more: object) => appendBytes(t, ctx.account, state.seq + 1, hash, F.canonText({ entry: text, keyring: keyring && b64(keyring), wrappers, ...more }));
+  // (a removal says which volumes' keys it brings, none too: the server takes none that doesn't say, where the account has some)
+  const says = (JSON.parse(text) as { body?: { op?: unknown } }).body?.op === "remove";
+  let r = await send(volumes.length || says ? { volume_keys: volumes } : {});
   // (without the volumes' keys only by the person's word: until they are stored after it, only this browser can write those volumes)
-  let r = await send(volumes.length ? { volume_keys: volumes } : {});
-  if (r === "refused" && volumes.length && anyway) r = await send({});
-  else if (r === "refused" && volumes.length) throw new KeysLeft(volumes.map((v) => v.vid));
+  if (r === "refused" && volumes.length && !anyway) throw new KeysLeft(volumes.map((v) => v.vid));
+  if (r === "refused" && volumes.length && says) r = await send({ volume_keys: [] });
+  // (a server that knows nothing of them refuses the word itself)
+  if (r === "refused" && (volumes.length || says)) r = await send({});
   if (r === "stale") throw new DeviceKeysError("stale", "another change reached the key chain first; try again");
   if (r === "sign_in") throw signIn();
   if (r === "refused") throw new DeviceKeysError("server", "the server refused this change");
@@ -1963,20 +1967,22 @@ async function entryAt(t: Transport, account: string, seq: number, entryHash: st
  * `may` is asked right before each send: once it says no, nothing is sent, and `seq` empty -> stale. */
 async function appendBytes(t: Transport, account: string, seq: number, entryHash: string, requestBytes: string, may: () => boolean = () => true): Promise<Appended> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    let status: number | null = null, held = false;
+    let status: number | null = null, held = false, silent = false;
     const send = may();
     if (send) try {
       const r = await t("POST", `${API}/chain`, requestBytes);
       status = r.status;
       if (status === 401 && r.json?.error === "fresh_auth_required") return "sign_in";
       held = status === 403 && r.json?.reason === "code_replaced";
+      silent = status === 409 && r.json?.reason === "volume_keys";
     } catch { /* (decided from the chain) */ }
     if (status === 201) return "done";
     const at = await entryAt(t, account, seq, entryHash);
     if (at === null) continue;
     if (at !== "empty") return at;
     if (!send) return "stale";
-    // (409 (stale), 429 and 5xx stay retryable)
+    // (409 (stale), 429 and 5xx stay retryable; but the same entry never says more of the volumes' keys)
+    if (silent) return "refused";
     if (status !== null && status >= 400 && status < 500 && status !== 409 && status !== 429) return held ? "held" : "refused";
   }
   return "pending";

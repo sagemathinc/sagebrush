@@ -71,7 +71,7 @@ window.opened = async (t) => { const o = await new VolumeKeys(await load(t), t).
 // (every request goes through \`f\`: what it returns is the answer, and what it throws is a request that got lost)
 window.via = (f) => async (m, p, b) => (await f(m, p, b)) ?? K.sameOrigin(m, p, b);
 // (as a page does that doesn't send the volumes' keys with the entry, so that a removal can be cut short before they are stored)
-window.apart = (f = () => {}) => via(async (m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { const { volume_keys: _, ...x } = JSON.parse(b); b = JSON.stringify(x); } return (await f(m, p, b)) ?? K.sameOrigin(m, p, b); });
+window.apart = (f = () => {}) => via(async (m, p, b) => { if (m === "POST" && p.endsWith("/e2e/chain")) { const x = JSON.parse(b); if (x.volume_keys) x.volume_keys = []; b = JSON.stringify(x); } return (await f(m, p, b)) ?? K.sameOrigin(m, p, b); });
 window.names = async () => (await (await load()).devices()).map((d) => d.device.name).sort();
 // (without its list of the setups it began, which stays a day: "O:" + account)
 window.stores = () => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = async () => { const out = {}; for (const s of r.result.objectStoreNames) out[s] = await new Promise((k) => { const q = r.result.transaction(s).objectStore(s).getAllKeys(); q.onsuccess = () => k(q.result.filter((x) => !String(x).startsWith("O:"))); }); r.result.close(); ok(out); }; });
