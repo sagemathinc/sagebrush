@@ -1,13 +1,17 @@
 // ci: web-hosts.1 order=77 runner=bun chrome
 // A terminal left open while the person goes to a chat on another computer: it says which computer each is on, and nothing
-// once they're on the same one again, or the chat is out of sight. The shell neither moves nor changes its size.
+// once they're on the same one again, or the chat is out of sight. The shell neither moves nor changes its size. It's out
+// of sight while a file fills the window, and there as it was after.
 // SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-term-beside.mjs
 import "../own-home.mjs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { rig, sleep } from "./projects-kit.mjs";
 
 await rig("agents-term-beside", async (K) => {
   const { H1, H2, P, ok, press, seen } = K;
   const a = K.chat(H1, "Readings"), b = K.chat(H2, "Figures");
+  writeFileSync(join(K.home, "plot.py"), "print(42)\n");
   await K.size(1366, 768);
   await K.pair(H1); await K.pair(H2);
   const show = async (id, name) => {
@@ -52,4 +56,22 @@ await rig("agents-term-beside", async (K) => {
   ok(await seen(`${term}.querySelectorAll(".ht-tab").length === 2 && ${output}?.includes("$")`, 15000) && await P.ev(status) === "", "TB-second: this chat's own shell, in a tab beside it: nothing is said", await P.ev(status));
   await press("#host-term .ht-tab[aria-selected=false]");
   ok(await seen(`${status} === ${JSON.stringify(NOTE)}`, 3000), "TB-tab: back on the first shell's tab: said again", await P.ev(status));
+
+  // ---- a file beside it fills the window, and is made smaller again
+  await show(a, "lite");
+  const file = `#side-files-body .ft-row[data-place="machine:${K.idOf(H1)}"][data-path="/plot.py"]`;
+  await P.until(`!!document.querySelector(${JSON.stringify(file)})`);
+  await press(file); await P.until(`!!document.querySelector("#artifacts #full")`);
+  const seenNow = `${term}.checkVisibility({ visibilityProperty: true })`, filled = `document.body.classList.contains("fullscreen")`;
+  await sleep(300);
+  const before = await geometry(), there = await P.ev(seenNow);
+  await line("y=7"); await sleep(200);
+  await press("#artifacts #full"); await P.until(filled); await sleep(200);
+  ok(there && !(await P.ev(seenNow)), "TB-full: a file that fills the window has no terminal over it", [there, await P.ev(seenNow)]);
+  ok(await P.ev(`!${term}.contains(document.activeElement)`), "TB-full-keys: and what's typed then isn't the shell's", await P.ev(`document.activeElement?.className`));
+  await K.shot("term-beside-full");
+  await press("#artifacts #full"); await P.until(`!${filled}`); await sleep(200);
+  ok(await P.ev(seenNow) && await geometry() === before, "TB-smaller: the file smaller again, the terminal is there, in its place and size", [before, await geometry()]);
+  await line("echo again-$y");
+  ok(await seen(`${output}?.includes("again-7")`), "TB-same-shell: and it's the same shell");
 });

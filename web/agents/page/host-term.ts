@@ -613,6 +613,8 @@ const CSS = `
 #host-term { container: terminal / size; --t-bg: #0e1116; --t-head: #1b212b; --t-ink: #e6edf3; --t-muted: #9aa7b4; --t-line: #303a47; position: fixed; z-index: 40; display: flex; flex-direction: column; box-sizing: border-box; background: var(--t-bg); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: 0 12px 40px #00000059; overflow: hidden; }
 #host-term.light { --t-bg: #fbfbf8; --t-head: #eceee9; --t-ink: #1f2328; --t-muted: #57606a; --t-line: #cfd4cb; }
 #host-term[hidden] { display: none; }
+/* (a file that fills the window: the terminal is there as it was, its size too, once that's smaller again) */
+body.fullscreen #host-term { visibility: hidden; }
 #host-term.keeps[hidden] { display: flex; visibility: hidden; }
 #host-term.full { left: 8px !important; top: 8px !important; width: calc(100vw - 16px) !important; height: calc(100vh - 16px) !important; }
 #host-term .ht-grip { position: absolute; z-index: 6; touch-action: none; }
