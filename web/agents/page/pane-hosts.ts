@@ -231,7 +231,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     mountSpaceView(h, {
       readUpTo: (p, max) => ws.readUpTo(p, max), write: (p, text, o) => ws.write(p, text, o),
       watch: (p, changed) => ws.watch((c) => { if (c.ops.some((o) => o.path === p || o.to === p)) changed(); }),
-    }, a.path, bh, (to) => bh?.moved(to, placeAddress(locations().find((l) => l.id === "browser")!, to)));
+    }, a.path, bh, { id: "browser", kind: "browser" }, (to) => bh?.moved(to, placeAddress(locations().find((l) => l.id === "browser")!, to)));
     keepFocus();
     return;
   }

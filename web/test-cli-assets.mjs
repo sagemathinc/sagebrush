@@ -77,6 +77,10 @@ try {
   // chunk, T-3, site-only below: named here so its 404 is checked; and the examples gallery's panel, the sidecar's since
   // #18145)
   for (const f of ["sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-remote-terminal.js", "sagebrush-examples-panel.js"]) if (!names.includes(f)) names.push(f);
+  // (and what the LaTeX editor's TimeTravel fetches, named in its own bundle)
+  const tt = await (await get("/sagebrush-latex-timetravel.js")).text(), its = [...new Set(tt.match(/sagebrush-[a-z0-9-]+\.js\b/g) ?? [])];
+  if (!its.includes("sagebrush-tt.js")) { fail++; console.log("FAIL the LaTeX editor's TimeTravel names its panel: " + its); }
+  for (const f of its) if (!names.includes(f)) names.push(f);
   // (each app-only file must be one the page names: otherwise its 404 proves nothing)
   for (const n of [...APP_ONLY, ...NOT_IN_CLI]) {
     const named = names.includes(n);

@@ -1,6 +1,6 @@
 // ci: web-artifacts.1 order=58 runner=bun chrome
-// TimeTravel of text files beside a chat (web/timetravel/): Markdown and code of a host and of this browser.
-// What is typed and what an agent writes are versions; an old one is looked at, as it
+// TimeTravel of text files beside a chat (web/timetravel/): Markdown and code of a host and of this browser, and the LaTeX
+// editor's. What is typed and what an agent writes are versions; an old one is looked at, as it
 // looked, as its source and by what changed, and made the file's again as one more; a rename and a reload keep them.
 //   (build web/dist first: SAGEBRUSH_AGENTS=1 bun web/build.ts)
 //   CHROME=google-chrome bun web/agents/test-agents-text-timetravel.mjs        (SHOTS=folder: pictures)
@@ -11,8 +11,8 @@ import { VerbTable } from "../../host/src/verbs.ts";
 import { file, H, ok, sleep, suite } from "./notebook-behind-rig.mjs";
 
 const proj = dirname(file), put = (n, t) => writeFileSync(join(proj, n), t), has = (n) => readFileSync(join(proj, n), "utf8");
-const MD = "# Notes\n\nThe *first* line.\n\n- one\n- two\n", PY = "def f(x):\n    return x\n";
-put("notes.md", MD); put("prog.py", PY); put("first.py", PY); put("second.py", PY); put("gone.py", "z = 0\n"); put("next.py", PY); put("only-read.md", "# Read\n"); put("both.py", "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\n"); put("away.py", "was = 1\n"); put("late.py", "X\nb\nc\n"); put("late2.py", "X\nb\nc\n");
+const MD = "# Notes\n\nThe *first* line.\n\n- one\n- two\n", PY = "def f(x):\n    return x\n", TEX = "\\documentclass{article}\n\\begin{document}\nHello there.\n\\end{document}\n";
+put("notes.md", MD); put("prog.py", PY); put("first.py", PY); put("second.py", PY); put("gone.py", "z = 0\n"); put("next.py", PY); put("paper.tex", TEX); put("only-read.md", "# Read\n"); put("both.py", "a = 1\nb = 2\nc = 3\nd = 4\ne = 5\n"); put("away.py", "was = 1\n"); put("late.py", "X\nb\nc\n"); put("late2.py", "X\nb\nc\n");
 // (the host's answers for these files wait, till they are let go)
 let hold = null;
 const call = VerbTable.prototype.call;
@@ -214,6 +214,25 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await openFile("next.py"); await edit(); await typeAtEnd("# next\n");
   ok("TT-after-fast", await keptIs("host:/proj/next.py", 2), "a later file can still record its edits", await kept());
 
+  // ---- LaTeX (its source beside it, as if chosen)
+  await ev(`(localStorage.setItem("sagebrush-tex-view", '{"last":"both"}'), true)`);
+  await openFile("paper.tex");
+  const doc = D(true), src = `${doc}.querySelector(".tex-src")`;
+  await until(`!!${src} && !!${doc}.querySelector(".tex-page[data-view]") && /Hello/.test(${src}.value) && !${src}.readOnly`, 30000); // (read only till it has looked for unsaved text)
+  await ev(`(() => { const t = ${src}, k = t.value.indexOf("there."); t.focus(); t.setSelectionRange(k, k); ${doc}.execCommand("insertText", false, "again, "); return true; })()`);
+  ok("TT-tex", await keptIs("host:/proj/paper.tex", 2), "a .tex in its editor: the same", await kept());
+  await travel(true); await older(true);
+  ok("TT-tex-old", /^Version 1 of 2/.test(await info(true)) && (await ev(`${P(true, ".tt-body pre")}.textContent`)) === TEX && await ev(`${doc}.querySelector(".tex-main").getBoundingClientRect().height === 0`), "its source as it was, in the editor's place", [await info(true), await body(true)]);
+  await shot("tex"); await size(390, 760); await shot("tex-390"); await size(1600);
+  await until(`!${P(true, "button.primary")}.disabled`, 3000).catch(() => {});
+  await press(P(true, "button.primary"));
+  ok("TT-tex-revert", await (async () => { for (const t = Date.now(); Date.now() - t < 8000; await sleep(100)) if (has("paper.tex") === TEX) return true; return false; })() && await keptIs("host:/proj/paper.tex", 3) && await ev(`${src}.value`) === TEX, "Revert: written, and one more version", [has("paper.tex"), await kept(), await ev(`[${src}.value, ${src}.readOnly, !!${P(true)}, ${doc}.querySelector(".tex-saved, .tex-save")?.textContent, ${doc}.body.innerText.slice(0, 300)]`)]);
+  H.chats.send(A, { id: "m9", text: `tool ${join(proj, "paper.tex")}` });
+  await until(`/written by the stub/.test(${src}.value)`, 15000);
+  await travel(true);
+  ok("TT-tex-agent", await seen(`/^Version 4 of 4 · .* · changed by Claude Code on lab box$/.test(${P(true, ".tt-info")}.textContent)`, 8000), "what an agent writes in it is a version, with its name", [await info(true), await kept()]);
+  await leave(true);
+
   // ---- this browser's own files: kept by the file, not its name; gone with it for good
   const mine = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
   await ev(`${mine}.create("/own.md", "# Own\\n\\nWords.\\n").then(() => true)`);
@@ -301,7 +320,8 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
     return true; })()`);
   await until(`${FIELD}?.value === "a\\nb\\nZ\\n"`, 10000); await sleep(900); await saved(); await travel(); await look("source");
   const undone = (await all()).map((t) => t.replace(/\n/g, "")); await leave();
-  ok("TT-undo", undone.filter((t) => t !== "Xbc" && t !== "XbY").join("|") === "abc|abY|abZ" && new Set(undone).size === undone.length, "typed and undone while another writes twice: the text as it was, both of the other's, and the file's text last", undone);
+  const inIt = await ev(`${mine}.read("/undo.py").then((r) => new TextDecoder().decode(r.bytes))`);
+  ok("TT-undo", inIt === "a\nb\nZ\n" && undone[0] === "abc" && undone.at(-1) === "abZ" && undone.filter((t) => t !== "Xbc" && t !== "XbY").join("|") === "abc|abY|abZ" && new Set(undone).size === undone.length, "typed and undone while another writes twice: the text as it was, both of the other's, and the file's text last", [undone, inIt]);
 
   await ev(`${mine}.create("/see.md", "[Read](near.py)").then(() => ${mine}.create("/near.py", "print(7)")).then(() => true)`);
   await until(`!!${ownRow("see.md")}`, 10000); await press(ownRow("see.md"));
@@ -309,6 +329,26 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   await travel();
   await press(P(0, ".tt-body a"));
   ok("TT-link", await seen(`${q(".place-name")}?.textContent === "near.py" && ${q(".file-body")}?.innerText.includes("print(7)")`, 5000), "a link in TimeTravel opens the file beside it in the same place");
+
+  // ---- a .tex of this browser, moved by another tab meanwhile: its editor stays with it, by its id
+  {
+    await ev(`${mine}.create("/away.tex", ${JSON.stringify(TEX)}).then(() => true)`);
+    const ownTex = await ev(`${mine}.read("/away.tex").then((r) => "file:" + r.version.split(":")[0] + ":text")`);
+    await until(`!!${ownRow("away.tex")}`, 10000); await press(ownRow("away.tex"));
+    await until(`!!${src} && /Hello/.test(${src}.value) && !${src}.readOnly`, 40000);
+    await press(`${doc}.querySelector('.tex-view [data-view="source"]')`); await until(`${src}.offsetParent !== null`, 8000);
+    const typeTex = (s) => ev(`(() => { const t = ${src}; t.focus(); t.setSelectionRange(0, 0); return ${doc}.execCommand("insertText", false, ${JSON.stringify(s)}); })()`);
+    await typeTex("% my words\n");
+    await until(`${mine}.read("/away.tex").then((r) => new TextDecoder().decode(r.bytes).includes("my words"))`,15000);
+    await travel(true);
+    const two = await keptIs(ownTex, 2);
+    const clearTex = `[...${P(true)}.querySelectorAll("button")].find((b) => /Clear/.test(b.textContent))`;
+    // Wait for the click to finish. The editor also uses its status line for file changes.
+    const forgetTex = async () => { await press(clearTex); await until(`!${clearTex}.disabled`, 10000); };
+    await ev(`${mine}.rename("/away.tex", "/away-moved.tex").then(() => true)`);
+    await forgetTex();
+    ok("TT-tex-away", two && await keptIs(ownTex, 1), "a document moved in another tab: its versions are still that file's, and Clear clears them there", [two, ownTex, await kept(), await info(true)]);
+  }
 
   // (a picture beside it, as the file's own view shows it)
   await ev(`(async () => { const c = Object.assign(document.createElement("canvas"), { width: 4, height: 4 }); c.getContext("2d").fillRect(0, 0, 4, 4); const b = await new Promise((r) => c.toBlob(r, "image/png")); await ${mine}.create("/dot.png", new Uint8Array(await b.arrayBuffer())); await ${mine}.create("/pic.md", "# Pic\\n\\n![dot](dot.png)\\n"); return true; })()`);
@@ -332,6 +372,29 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   const after = await kept();
   ok("TT-signed-out", before["host:/proj/ideas.md"] && before["host:/a.ipynb"] && Object.keys(before).every((k) => after[k] === before[k]), "a sign-out: every version stays", { before, after });
   ok("TT-out-of-sight", !(await ev(`!!${row("proj")} || !!${row("ideas.md")} || /ideas\\.md|from nowhere/.test(document.body.innerText)`)), "…and none of a host's file is in sight: not the file, not its versions", await ev("document.body.innerText.slice(0, 600)"));
+  // A browser document moved before the first edit still has its opening identity.
+  await ev(`${mine}.create("/own.tex", ${JSON.stringify(TEX)}).then(() => true)`);
+  const ownTex = await ev(`${mine}.read("/own.tex").then((r) => "file:" + r.version.split(":")[0] + ":text")`);
+  await until(`!!${ownRow("own.tex")}`, 10000); await press(ownRow("own.tex"));
+  await until(`!!${src} && /Hello/.test(${src}.value) && !${src}.readOnly`, 40000);
+  await press(`${doc}.querySelector('.tex-view [data-view="source"]')`); await until(`${src}.offsetParent !== null`, 8000);
+  const typeTex = (s) => ev(`(() => { const t = ${src}; t.focus(); t.setSelectionRange(0, 0); return ${doc}.execCommand("insertText", false, ${JSON.stringify(s)}); })()`);
+  await ev(`${mine}.rename("/own.tex", "/moved.tex").then(() => true)`);
+  await typeTex("% mine\n");
+  ok("TT-tex-moved", await keptIs(ownTex, 2), "a document moved before the first edit keeps both versions under its original identity", [ownTex, await kept()]);
+
+  // A different account has been in here since the page opened.
+  const keys = ["sagebrush-myfiles-bound", "sagebrush-signed-in-count"];
+  const was = await ev(`${JSON.stringify(keys)}.map((k) => localStorage.getItem(k))`);
+  try {
+    await ev(`(localStorage.setItem("sagebrush-myfiles-bound", "a"), localStorage.setItem("sagebrush-signed-in-count", "999 b"), true)`);
+    const n = await kept();
+    const typed = await typeTex("% not mine\n"); await sleep(1600);
+    ok("TT-tex-owner", typed && JSON.stringify(await kept()) === JSON.stringify(n), "typing after an account change adds no versions", [typed, n, await kept()]);
+  } finally {
+    await ev(`(${JSON.stringify(keys)}.forEach((k, i) => { const v = ${JSON.stringify(was)}[i]; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }), true)`);
+  }
+
   ok("TT-quiet", !exceptions.length, "nothing thrown in the page", exceptions);
   void existsSync; void chats; void newChat;
 });

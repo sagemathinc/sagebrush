@@ -6,7 +6,7 @@ import { TextLog, type HistoryModule, type Mark } from "./log";
 import type { Bundle, By, Change, Had, Keeper, TextHistoryOptions } from "./text-history";
 
 export { moreMenu } from "./menu";
-export { ownHistory } from "./own-files";
+export { lastKept, ownHistory } from "./own-files";
 
 type Is<T extends Bundle> = T;
 export type This = Is<typeof import("./main")>;

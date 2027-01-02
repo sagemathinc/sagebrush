@@ -240,6 +240,14 @@ try {
   const tex = up && (await settle(`document.querySelector('.tex-page .tex-preview').textContent.includes('Hello from the CLI') && !!document.querySelector('.tex-page .tex-preview .katex')`, 60000));
   const agent = await ev(`document.querySelector('.tex-page button.tex-agent')?.hidden ?? null`).catch(() => null);
   ok("B-new-latex", tex && agent === true, "New ▸ LaTeX document opens it in the editor (this page's own path, ?tex=), what is written rendered, math too; no Agent button (the CLI's page has no pairing)", { tex, agent, at: await ev(`location.href + ' | ' + (document.querySelector('.tex-page') ? 'page' : 'nopage') + ' | ' + (document.querySelector('#status')?.textContent ?? '') + ' | ' + document.body.innerText.slice(0, 200)`).catch((e) => String(e)), failed: failed.slice(0, 5), pageErrors: pageErrors.slice(-3) });
+  // …its ⋯ ▸ TimeTravel: the panel, which is a file of its own (sagebrush-tt.js), with what the document was before
+  await sleep(1000); // (what was typed is a version half a second later)
+  await ev(`(document.querySelector('.tex-page .tex-more').click(), true)`).catch(() => false);
+  await settle(`!!document.querySelector('[data-f="timetravel"]')`, 5000);
+  await ev(`(document.querySelector('[data-f="timetravel"]').click(), true)`).catch(() => false);
+  const TT = `document.querySelector('.tt-panel:not([hidden])')`, panel = await settle(`/^Version 2 of 2/.test(${TT}.querySelector('.tt-info').textContent) && ${TT}.querySelector('.tt-body').textContent.includes('Hello from the CLI')`, 15000);
+  ok("B-latex-timetravel", panel, "the editor's TimeTravel opens there, with its versions", await ev(`(${TT} ?? document.body).innerText.slice(0, 300)`).catch((e) => String(e)));
+  await ev(`(${TT}?.querySelector('button[aria-label="Close TimeTravel"]')?.click(), true)`).catch(() => false);
   // from the editor: a second LaTeX document (its File ▸ New) stays on this page's path, and a reload shows it again;
   // a new notebook (File ▸ New ▸ Notebook) opens on this page too (its ?nb=), not on the server's listing at /
   const firstTex = await ev(`location.search`).catch(() => "");

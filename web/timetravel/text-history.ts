@@ -100,7 +100,7 @@ export type Keeper = {
 };
 /** The bundle (main.ts, which says that it is this). `ready`: options' ready(), asked at the first change; `shut`: the panel is
  *  no longer shown; whether it was. */
-export type Bundle = { keeper(o: TextHistoryOptions, ready: Promise<unknown>, show: (on: boolean) => unknown, shut: () => boolean): Keeper; moreMenu: typeof import("./menu").moreMenu; ownHistory: typeof import("./own-files").ownHistory };
+export type Bundle = { keeper(o: TextHistoryOptions, ready: Promise<unknown>, show: (on: boolean) => unknown, shut: () => boolean): Keeper; moreMenu: typeof import("./menu").moreMenu; lastKept: typeof import("./own-files").lastKept; ownHistory: typeof import("./own-files").ownHistory };
 
 export type MenuLook = { button: string; menu: string; css?: string };
 export const bundle = (module: string) => import(/* @vite-ignore */ module) as Promise<Bundle>;

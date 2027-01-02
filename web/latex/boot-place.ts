@@ -6,7 +6,7 @@ import { render as markdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
 import type { DraftStore } from "./autosave";
-import { frameBridge, pageWorkspace, placeWorkspace, type PlaceBridge, type PlaceInfo } from "./place-ws";
+import { frameBridge, pageWorkspace, placeWorkspace, type PlaceBridge, type PlaceFrame, type PlaceHistory, type PlaceInfo } from "./place-ws";
 
 // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
 export const PAGE = "/sagebrush-latex.js";
@@ -85,7 +85,15 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   //  looked for too)
   const at = info.file, own = at && { ws: pageWorkspace(bridge), fid: at, named: { at: fid, fid: at }, runs: true, drafts: (s: DraftStore) => draftsAlsoOf(s, doc) };
   await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane(own ? undefined : "Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, ...own, markdown: commentMarkdown,
+    history: placeHistory(),
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
+}
+/** What the page around has of the document's history. Who made a version is copied into an object of this page's: a history
+ *  takes no other's (notebook/stores.js inertWalk), and the version with it would be lost. */
+function placeHistory(): PlaceHistory {
+  const h = (window.frameElement as PlaceFrame | null)?.placeHistory;
+  if (!h) return { key: () => null };
+  return { ...h, who: async (t) => structuredClone((await h.who?.(t)) ?? null), earlier: async (ms, after) => structuredClone((await h.earlier?.(ms, after)) ?? []), had: h.had ? async (after, since) => structuredClone(await h.had!(after, since)) : undefined };
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
 function placeFileMenu(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }, bridge: PlaceBridge, info: PlaceInfo) {

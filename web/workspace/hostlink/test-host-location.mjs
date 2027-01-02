@@ -21,7 +21,7 @@ import { fileCache } from "../file-cache.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { NotDevice } from "./drive-ask.ts";
 import { LocationDoc } from "../location-doc.ts";
-import { spaceFilesOf } from "../../agents/page/space-view.ts";
+import { spaceFilesOf } from "../../agents/page/space-files.ts";
 import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
 import { placeIOOf } from "../place-io.ts";
 import { fileTools } from "../../agents/om/file-tools.ts";
