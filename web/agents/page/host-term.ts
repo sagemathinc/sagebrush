@@ -629,6 +629,7 @@ const CSS = `
 #host-term button:hover, #host-term button:focus-visible { background: var(--t-line); color: var(--t-ink); }
 #host-term .ht-tab[aria-selected=true] { color: var(--t-ink); font-weight: 600; }
 #host-term .ht-say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container terminal (width > 640px) { #host-term .ht-say.paired { min-width: 35cqw; } }
 #host-term .ht-stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 #host-term .ht-own { position: absolute; inset: 0; } #host-term .ht-own[hidden] { display: block; visibility: hidden; }
 #host-term .ht-tab.asks::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #d97757; }
@@ -647,13 +648,16 @@ const CSS = `
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
 #host-term .ht-menu button { text-align: left; }
 /* (a narrow terminal, in a wide window too: what it says has a line of its own under the tabs, whole, and scrolls if it's
-   long, so the shell keeps its room) */
-@container terminal (max-width: 640px) { #host-term .ht-go { flex: 1 0 100%; } #host-term .ht-head { flex-wrap: wrap; justify-content: flex-end; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 2; flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; overflow: auto; max-height: min(7em, 25cqh); padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }
+   long, so the shell keeps its room. With two computers what it says of them comes and goes: its line is kept, so the
+   shell never moves) */
+@container terminal (max-width: 640px) { #host-term .ht-go { flex: 1 0 100%; } #host-term .ht-head { flex-wrap: wrap; justify-content: flex-end; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 2; flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; overflow: auto; max-height: min(7em, 25cqh); padding-bottom: 2px; } #host-term .ht-say.paired { min-height: calc(1lh + 2px); } #host-term .ht-say:empty:not(.paired) { display: none; } }
 @container terminal (max-width: 460px) { #host-term .ht-tabs { order: 1; flex-basis: 100%; } #host-term .ht-tab:only-child { overflow: hidden; text-overflow: ellipsis; } }`;
 /** The buttons that open it, there before it is. */
 const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;
 
+/** the host of the chat the page shows */
+let chatHost: HostRecord | undefined;
 let dock: ReturnType<typeof makeDock> | null = null;
 /** the one shown before a reload, till it's shown again, or something else is */
 let wanted = typeof window !== "undefined" && uiNext() ? upNow() : undefined;
@@ -716,6 +720,25 @@ function makeDock() {
   const fullOr = () => { root.classList.toggle("full"); dress(); if (shown) show(shown); };
   look2.onclick = () => { setTermLook(look() === "light" ? "dark" : "light"); shown?.term?.focus(); };
   whole.onclick = fullOr;
+  /** …something else is shown in the chat's place */
+  const covered = () => document.body.matches(".file-main, .board-on, .marks-on");
+  /** What the panel says beside its tabs; and with a chat of another host beside the shell, whose each is. */
+  const status = () => {
+    if (!shown) return;
+    const its = shown instanceof Session ? shown : null, held = !!its?.held && !its.over;
+    const viewers = its && its.attached > 1 ? `Open in ${its.attached} windows` : "";
+    const words = !its ? shown.words : its.over ? its.words
+      : [held && !its.outcome ? "" : its.words, its.held, its.skipped ? "Some output was skipped." : "", its.showingNewShell ? viewers : ""].filter(Boolean).join(" ") || viewers;
+    const hosts = its && !its.over ? ourHosts() ?? [] : [], named = (r?: HostRecord) => r && hosts.find((h) => h.id === r.id)?.name;
+    const here = named(its?.record), chat = its && chatHost?.id !== its.record.id && !covered() ? named(chatHost) : undefined;
+    const text = here && chat ? [words, `On ${here}. This chat is on ${chat}.`].filter(Boolean).join(" ") : words;
+    say.classList.toggle("paired", hosts.length > 1);
+    if (say.textContent !== text) say.textContent = text;
+    say.title = text;
+  };
+  // (home, the board and bookmarks come over a chat, and go, with its header as it was)
+  let behind = covered();
+  new MutationObserver(() => { if (behind !== covered()) { behind = !behind; status(); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   const draw = () => {
     for (const s of sessions) {
       const on = s === shown;
@@ -727,9 +750,7 @@ function makeDock() {
     // (nothing to choose for the page's own; its room is kept)
     more.style.visibility = shown instanceof Own ? "hidden" : "";
     const its = shown instanceof Session ? shown : null, held = !!its?.held && !its.over;
-    const viewers = its && its.attached > 1 ? `Open in ${its.attached} windows` : "";
-    say.textContent = !its ? shown?.words ?? "" : its.over ? its.words
-      : [held && !its.outcome ? "" : its.words, its.held, its.skipped ? "Some output was skipped." : "", its.showingNewShell ? viewers : ""].filter(Boolean).join(" ") || viewers; say.title = say.textContent;
+    if (shown) status(); else say.title = say.textContent = "";
     { const u = its && !its.over && !root.hidden ? { host: its.record.id, up: its.key, ...(root.classList.contains("full") ? { full: true } : {}) } : null; if (u || !wanted) keepUp(u); }
     again.hidden = !held && !shown?.again; again.textContent = held ? "Type again" : shown?.again ?? "";
   };
@@ -812,6 +833,7 @@ function makeDock() {
       wanted = undefined;
       put(it, undefined, true, !was && free());
     },
+    status,
     shows: (id: string) => !root.hidden && !!shown && shown.shell && shown.record?.id === id,
     hide: hideIt,
     // (a host forgotten, or signed out here: what it showed goes from the page)
@@ -889,7 +911,8 @@ if (typeof window !== "undefined" && uiNext()) {
     let of: HostRecord | undefined;
     hooks.headerRender.push((t) => {
       const h = hostAgents?.hosts().find((x) => x.chats.some((c) => c.id === t.id));
-      of = h && ourHosts()?.find((r) => r.id === h.id);
+      of = chatHost = h && ourHosts()?.find((r) => r.id === h.id);
+      dock?.status();
       b.hidden = !of;
       // (the in-browser agents' own terminal isn't this chat's)
       document.body.classList.toggle("chat-on-host", !!of);
