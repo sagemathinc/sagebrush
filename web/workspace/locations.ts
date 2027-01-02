@@ -30,6 +30,9 @@ export type LocationEntry = {
   error?: string;
 };
 
+/** A write on its way: given up with `signal` (no more of it is sent, where it goes in pieces), and `moved` told each time
+ *  a piece of it has arrived, with how many of its bytes have; or one of a write it waits for, without. */
+export type OnItsWay = { signal?: AbortSignal; moved?: (have?: number) => void };
 /** What writeIfUnchanged answers, never thrown: written; refused because the file changed since `baseSha` (with what's
  * there now); or refused because there's no file at that path (nothing written: a new file is `create`'s). */
 /** `late` (S6): written, but the history it keeps of an agent's change missed a part of it (said to the agent). */
@@ -125,7 +128,7 @@ export interface FileLocation {
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
   /** `file` (where `fileOf` is): only that file, never another at its path now, with the same bytes even: `conflict` */
-  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy, file?: string): Promise<WriteResult>;
+  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy, file?: string, way?: OnItsWay): Promise<WriteResult>;
   /** Which file a version is of, whatever its path, where the place knows its files by that (undefined: not of this one)… */
   fileOf?(version: string): string | undefined;
   /** …and the path that file has now; null: it's gone, or in the Trash. */
@@ -133,8 +136,13 @@ export interface FileLocation {
   /** The file as another place keeps it, where that isn't what `read` gives (this browser's notebooks and boards: their
    *  .ipynb and .board.json, pictures in them; `missing`: how many couldn't be); absent, `read`'s bytes are the file's. */
   readOut?(path: string): Promise<{ bytes: Uint8Array; missing: number }>;
+  /** How long (ms) so many bytes may take on their way there, on a slow line, after what is on its way already; absent: no time
+   *  worth counting. */
+  takes?(bytes: number): number;
+  /** …and how many bytes of a file's are still to leave this browser. */
+  left?(): number;
   /** a new file; refused if the name is taken */
-  create(path: string, bytes: Uint8Array, by?: ChangeBy): Promise<LocationEntry>;
+  create(path: string, bytes: Uint8Array, by?: ChangeBy, way?: OnItsWay): Promise<LocationEntry>;
   /** create, made by the person in this site's own UI (the Files tree's New): where the location keeps who made a file
    *  (this browser: provenance "person", design/capabilities.md §6); absent, the tree uses create */
   createByPerson?(path: string, bytes: Uint8Array): Promise<LocationEntry>;

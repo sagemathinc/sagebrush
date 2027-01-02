@@ -13,6 +13,8 @@ export type { Env };
 /** What a document is: which records its versions are made of (tt-history.ts's codec). */
 export type Kind = "notebook" | "board" | "text";
 export const KINDS: readonly Kind[] = ["notebook", "board", "text"];
+/** What a document is, by its file's name. */
+export const kindOf = (path: string): Kind => (/\.ipynb$/i.test(path) ? "notebook" : /\.board\.json$/i.test(path) ? "board" : "text");
 /** A file, by its path in its place: in My files as the drive has it ("a/b.md", no leading "/"), on a host as its location
  *  has it. `doc`: its identity in this browser, where it has one (My files'): the path is then the one it has when it's asked
  *  for, wherever it went meanwhile. */

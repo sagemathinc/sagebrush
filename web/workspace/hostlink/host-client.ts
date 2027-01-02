@@ -63,6 +63,10 @@ const MARGIN_MS = 1100;
 /** a host's time older than this isn't counted on from: the host is asked first (a page in the background asks nothing for
  *  hours, and by then the clocks have drifted) */
 export const OLD_MS = 600_000;
+/** the slowest line a call is still waited for on, in bytes a millisecond (0.1 Mbit/s is a little more): what is on its way
+ *  before it, and itself, get the time that takes */
+const RATE = 10;
+const utf8 = new TextEncoder(), bytesOf = (s: string) => utf8.encode(s).length;
 /** a host that has said nothing for so long after a ping isn't answering, for now */
 export const SLOW_MS = 3000;
 /** This browser's clocks: a steady one, which may stand still while the device sleeps, and the wall clock, which may be
@@ -80,9 +84,14 @@ export type HostClient = {
   readonly trip: { ms: number; at: number } | undefined;
   /** whether the host refuses a call that comes after this has stopped waiting for it */
   readonly dated: boolean;
-  /** still: asked each time it is sent, which may be a while after this (the host's time asked first; a second try): no, and
+  /** `ms`: how long it's waited for, and longer by what its bytes, and those on their way before it, may take (takes).
+   *  still: asked each time it is sent, which may be a while after this (the host's time asked first; a second try): no, and
    *  it isn't */
   call(method: string, params?: unknown, ms?: number, still?: () => boolean): Promise<Reply>;
+  /** how long (ms) so many more bytes may take to go out, on a slow line, after what is on its way */
+  takes(bytes: number): number;
+  /** how many bytes are still to leave this browser */
+  left(): number;
   /** Whether the host still answers: asked with a ping, and given longer while something big is on its way. `slow`: told
    *  once if nothing at all has been heard SLOW_MS after (and that longer). */
   alive(ms?: number, slow?: () => void): Promise<boolean>;
@@ -184,6 +193,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   // (the messages heard; and the calls that may still be on their way out, with their size)
   let heard = 0, heardAt = performance.now();
   const out = new Map<number, number>();
+  const takes = (more: number) => { let n = more; for (const b of out.values()) n += b; return n / RATE; };
   ws.onopen = () => {
     opened = true;
     if (asks) { clearTimeout(shake); shake = setTimeout(late, limit); }
@@ -241,6 +251,10 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     call(method, params = {}, ms = 15_000, still) {
       if (ended) return Promise.resolve({ closed: ended, unsent: true });
       if (!ch) return Promise.resolve({ closed: { code: 4400, reason: "the channel isn't open" }, unsent: true });
+      let body: string;
+      try { body = JSON.stringify(params) ?? "{}"; } catch { return Promise.resolve({ error: { code: -32603, message: "the call is too large to send" } }); }
+      const size = bytesOf(body);
+      ms += takes(size);
       return new Promise<Reply>((resolve) => {
         let id = 0, again = false, over = false;
         const began = moment();
@@ -262,7 +276,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
             again = true;
             go();
           });
-          try { const text = JSON.stringify({ jsonrpc: "2.0", id, method, params, ...(by ? { by } : {}) }); out.set(id, text.length); for (const m of ch!.seal(text)) (line?.send ?? put)(m); }
+          try { const text = `{"jsonrpc":"2.0","id":${id},"method":${JSON.stringify(method)},"params":${body}${by ? `,"by":${JSON.stringify(by)}` : ""}}`; out.set(id, size + text.length - body.length); for (const m of ch!.seal(text)) (line?.send ?? put)(m); }
           catch { waiting.delete(id); out.delete(id); done({ error: { code: -32603, message: "the call is too large to send" } }); }
         };
         const ready = () => {
@@ -276,12 +290,14 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
         ready();
       });
     },
+    takes,
+    left: () => (ws.bufferedAmount || 0) + (line?.waits ?? 0),
     silent: () => performance.now() - heardAt,
     async alive(ms = 10_000, slow) {
-      // (a big call goes before the ping on the same socket: a slow line gets the time for it, 50 KB a second)
-      const at = heard, bytes = [...out.values()].reduce((a, b) => a + b, 0);
-      const late = slow && setTimeout(() => { if (heard === at && !ended) slow(); }, SLOW_MS + bytes / 50);
-      const r = await client.call("ping", {}, ms + bytes / 50).finally(() => clearTimeout(late));
+      // (a big call goes before the ping on the same socket: a slow line gets the time for it)
+      const at = heard;
+      const late = slow && setTimeout(() => { if (heard === at && !ended) slow(); }, SLOW_MS + takes(0));
+      const r = await client.call("ping", {}, ms).finally(() => clearTimeout(late));
       return !!(r.result || r.error) || (!r.closed && heard !== at);
     },
     close(code = 1000, reason = "") {

@@ -64,6 +64,7 @@ import { render, type Options } from "../markdown";
 import { IMAGE_TYPES, prepare, type ImageStore } from "./images";
 import { COLORS } from "./colors";
 import type { Version } from "./history";
+import { isBefore, placeOf, type AllVersions, type Chosen } from "../timetravel/chosen";
 import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { versionLine } from "../workspace/author";
@@ -127,9 +128,12 @@ export interface BoardTimeTravel {
   caughtUp?(): Promise<void>;
   /** whether a version made since `base` is `d` exactly */
   holds?(d: BoardDoc, base: BoardDoc | { noVersions: true }): boolean;
+  /** those that are read; how many there are before them (none said: 0), and those too, back to number `n` */
   versions(): Version[];
   /** who made a version, an agent's (history.ts; the versions' own `meta`) */
   metaOf?(time: string): unknown;
+  earlier?(): number;
+  back?(n: number): Promise<unknown>;
   docAt(time: string): BoardDoc;
   on(f: () => void): () => void;
   close?(): void;
@@ -137,6 +141,8 @@ export interface BoardTimeTravel {
 export interface BoardHost {
   /** Whether what is typed now is no version of this board either (its files are another account's). */
   noVersions?(): boolean;
+  /** boards as they were are only looked at here, one after another: nothing in them is answered */
+  look?: true;
   store?: BoardStore;
   /** View or Edit as the board opens, and the person's own toggles, to keep (web/doc-mode.ts: documents open in View,
    * except one made here or last left in Edit); none: View, nothing kept */
@@ -158,6 +164,10 @@ export interface BoardHost {
   mdEditor?: () => Promise<import("./inplace").MdModule>;
   /** TimeTravel's history, asked for the first time it is needed */
   history?: (id: string | null) => Promise<BoardTimeTravel | null>;
+  /** That one's versions with every other browser's, where the board's place keeps them (web/timetravel/everywhere.ts) */
+  everywhere?: (id: string | null, own: BoardTimeTravel, changed: () => void) => Promise<AllVersions<BoardDoc>>;
+  /** TimeTravel shown by the page this one is a frame of, which keeps the versions */
+  timeTravel?: () => void;
   /** Forget the versions of the document named `id` (another document is shown in its place), opened or not. */
   dropHistory?: (id: string | null) => Promise<void>;
   /** where the page and step shown are kept (#p2-3: the address's hash) */
@@ -649,8 +659,11 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     return { id, index: i >= 0 ? i : Math.min(pageIx, pageCount(d) - 1) };
   }
   async function show(d: BoardDoc, view = false, ifStill?: () => boolean, by: EditSource | "load" = "load", asRead?: BoardDoc): Promise<boolean> {
-    const g = loadGen, over = () => destroyed || g !== loadGen;
+    // (a version whose pictures or math come late is never drawn over the one chosen since, or over the board)
+    const g = loadGen, asked = d, over = () => destroyed || g !== loadGen || (view && viewing !== asked);
     if (over()) return false;
+    // (a version's pictures are its own: they take nothing of the board's bound)
+    const pixels = view ? new PixelBudget() : docPixels;
     // (another document than the one shown, during a drag or resize: the
     // gesture dropped, nothing of it kept in this one, CORR-59E-1; the same
     // one laid out again waits for its release, below)
@@ -671,7 +684,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       fallbacksHere = await host.fallbacks.available();
       if (over()) return false;
     }
-    await images.absorb(d, docPixels);
+    await images.absorb(d, pixels);
     if (over()) return false;
     await images.ensure(Object.keys(d.images ?? {}));
     if (over()) return false;
@@ -733,7 +746,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     pageIx = Math.max(0, Math.min(pageCount(d) - 1, pageIx));
     board.askScope = askKey(pageIx + 1, "");
     const v = flipped.size ? flip(pageView(d, pageIx)) : pageView(d, pageIx);
-    board.markdown = (s) => markdown(s, { pixels: docPixels, remote: writtenHere ? true : "click" });
+    board.markdown = (s) => markdown(s, { pixels, remote: writtenHere ? true : "click" });
     if (math) { const m = math; board.typeset = (el) => m.typeset(el); }
     // (edges' routes are found between frames: large boards show at once,
     // their edges straight until routed)
@@ -850,7 +863,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     }
     answering = editor.answer(id, patch).catch(fail);
   };
-  board.onAnswer = answer;
+  board.onAnswer = host.look ? null : answer;
   // (a question's answer checked: its check run in the board's interpreter,
   // with a deadline; the verdict kept with the answer, the check's words and
   // the hints shown so far only here.  One Check runs alone in its
@@ -933,7 +946,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     redraw().then((drawn) => { if (drawn && pageIx + 1 === page) board.keepClear(id); }).catch(fail);
   };
   const checked = host.code ? (id: string, given: AskAnswer) => { const key = askKey(pageIx + 1, id); check(id, given).catch((e) => { board.askFeedback.delete(key); checkSigs.delete(key); fail(e); }); } : null;
-  board.onCheck = checked;
+  board.onCheck = host.look ? null : checked;
 
   // The Submit bar, where the host takes answers (a frame's channel,
   // web/board-host-protocol.md): the page's answers, the reader's own words
@@ -1667,6 +1680,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       }
       const prev = doc, m = from?.with ? from.with(prev) : { doc: given, own: false, theirs: undefined, base: undefined };
       if (!m) return false;
+      if (host.look) docPixels = new PixelBudget();
       let d = m.doc, own = m.own;
       // (what the person is writing in was deleted elsewhere: it stays, at the top level)
       const { index } = pageAfter(d), stays = editor.writingGone(pageOf(d, index));
@@ -1689,7 +1703,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
       if (from?.with) { const whole = own ? m.theirs : doc; if (whole) adopted.add(whole); }
       remember(prev, m.theirs);
-      if (note) say(note);
+      if (note) { if ($("tt").hidden) say(note); else notice = note; }
       return true;
     };
     const shown = elsewhere.then(async () => { for (;;) { const r = await once(); if (r !== "again") return r; } });
@@ -2292,7 +2306,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   $("runpaused").onclick = resumeCode;
   // ("Forget the approval of this code" (D6): shown where an approval is what lets it run, unconfined)
-  $("menubtn").addEventListener("click", () => { $("forgetrun").hidden = !host.codeGate || confinedNow() || !shownDigest || !mayRun(shownDigest); });
+  $("menubtn").addEventListener("click", () => { $("timetravel").hidden = !host.history && !host.timeTravel; $("forgetrun").hidden = !host.codeGate || confinedNow() || !shownDigest || !mayRun(shownDigest); });
   $("forgetrun").onclick = () => {
     if (!forget(shownDigest)) return say("The approval couldn't be forgotten in this browser.");
     host.codeGate?.approved?.();
@@ -2778,7 +2792,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const g = historyGen;
     return (historyReady = historyGone.then(() => host.history!(docId)).then((h) => {
       if (g !== historyGen) return h;
-      h?.on(() => { if (!$("tt").hidden) ttUpdate(); });
+      h?.on(ttUpdate);
       return (boardHistory = h);
     }, (e) => {
       console.warn("board: TimeTravel:", e);
@@ -2859,6 +2873,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   on(window, "pagehide", () => { editor.keepTyped(true); recordPending(); });
   on(document, "visibilitychange", () => { if (document.visibilityState === "hidden") { editor.keepTyped(); recordPending(); } });
   // (the history of the document shown, its versions recorded; another shown meanwhile: its)
+  const wholeHistory = async () => { const h = await currentHistory(); await h?.back?.(0); return h; };
   async function currentHistory(): Promise<BoardTimeTravel | null> {
     for (;;) {
       const g = historyGen, h = await recordNow();
@@ -2870,6 +2885,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let viewing: BoardDoc | null = null;
   let liveCode: Board["code"] = null;
   const slider = $("ttslider") as HTMLInputElement;
+  // A fresh request for each move in this browser's own history, even back to the same number after closing.
+  let all: AllVersions<BoardDoc> | null = null, ttAt: Chosen | null = null, ttTo: { index: number } | null = null;
+  // (the version being drawn, or drawn; what is on the screen, which Revert makes the board; whether earlier ones couldn't be read for the one chosen)
+  let ttIs = "", ttSeen: BoardDoc | null = null, ttNot = false;
   let ttSince = false, ttPage: { at: number; id: string } | null = null;
   async function openTimeTravel() {
     const g = historyGen;
@@ -2887,47 +2906,114 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (code is shown, not run: the live outputs are the board's as it is now)
     liveCode = board.code;
     board.setCode(null);
+    ttAt = ttTo = null;
+    ttNot = false;
     ttSince = false;
-    slider.max = String(h.versions().length - 1);
-    slider.value = slider.max;
     ttUpdate();
     slider.focus();
+    // (the other browsers' come to it: this one's are there at once)
+    const more = await host.everywhere?.(docId, h, ttUpdate).catch((e) => { console.warn("board: TimeTravel:", e); return null; });
+    if (g !== historyGen || destroyed || $("tt").hidden || all) return more?.close();
+    all = more ?? null;
+    // (moved meanwhile)
+    // (the slider may have been moved as they were read)
+    const to = ttTo as { index: number } | null;
+    if (all && to) { const v = all.goTo(to.index); if (v) ttChoose(v, slider.value === slider.max); ttTo = null; }
+    ttUpdate();
   }
+  const ttChoose = (v: { time: string; ms: number }, end: boolean) => { ttAt = { time: v.time, ms: v.ms, end }; };
+  /** Whether this browser's own earlier ones are being read for the one chosen, which may be among them (as everywhere.ts seeks). */
+  function ttSeeks(vs: Version[], before: number): boolean {
+    const h = boardHistory;
+    if (!before || ttNot || !h?.back || !isBefore(vs, ttAt)) return false;
+    const current = () => !destroyed && h === boardHistory && !all && !$("tt").hidden;
+    void h.back(before - 1).then(() => { if (current()) ttUpdate(); }, (e) => { if (!current()) return; ttNot = true; ttUpdate(); fail(e); });
+    return true;
+  }
+  const ttSays = (d: BoardDoc | string | null | undefined) => (typeof d === "string" ? d : d && JSON.stringify(d));
   function ttUpdate() {
-    const vs = boardHistory?.versions() ?? [];
-    const atEnd = slider.value === slider.max;
-    slider.max = String(Math.max(0, vs.length - 1));
-    if (atEnd) slider.value = slider.max;
-    const i = Number(slider.value), v = vs[i];
+    if (destroyed || $("tt").hidden) return;
+    const vs: (Version & { where?: string; same?: string[] })[] = (all ?? boardHistory)?.versions() ?? [];
+    // (the one shown stays, whatever came before it; the newest, if that was it)
+    // (the earlier ones come as the slider is moved to them: web/timetravel/everywhere.ts)
+    const before = (all ? all.earlier : boardHistory?.earlier?.()) ?? 0, gone = all ? all.arrived() : ttTo === null ? undefined : ttTo.index < before ? null : vs[ttTo.index - before];
+    slider.max = String(Math.max(0, before + vs.length - 1));
+    if (gone === null || (!gone && (all ? all.seeks(all.versions(), ttAt) : ttSeeks(vs, before)))) { $("ttwhen").textContent = "Loading earlier versions…"; ($("ttrevert") as HTMLButtonElement).disabled = true; return; }
+    ttTo = null;
+    if (gone) ttChoose(gone, gone.time === vs.at(-1)?.time);
+    // (the one chosen; once it has gone, what stands for it: web/timetravel/chosen.ts)
+    const i = placeOf(vs, ttAt, (x) => ttSays(all ? all.says(x.time) : boardHistory!.docAt(x.time))), v = vs[i];
+    slider.value = String(before + i);
     if (!v) return;
-    $("ttwhen").textContent = `Version ${i + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` + (((w) => (w ? ` · ${w}` : ""))(versionLine(vs.map((x) => x.meta), i))) + (ttSince && i < vs.length - 1 ? " · the board has changed meanwhile" : "");
-    ($("ttrevert") as HTMLButtonElement).disabled = i === vs.length - 1;
-    viewing = boardHistory!.docAt(v.time);
+    if (!ttAt) ttChoose(v, true);
+    $("ttwhen").textContent = [`Version ${(before + i + 1).toLocaleString()} of ${(before + vs.length).toLocaleString()}`, new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), v.where, versionLine(vs.map((x) => x.meta), i), all?.words, ttSince && i < vs.length - 1 && "the board has changed meanwhile"].filter(Boolean).join(" · ");
+    const d = (all ?? boardHistory!).docAt(v.time);
+    const revert = $("ttrevert") as HTMLButtonElement;
+    // (what is reverted to is what is on the screen: not before it's drawn)
+    const may = () => { revert.disabled = i === vs.length - 1 || !d || ttSeen !== d; };
+    // (another browser's: on its way, or not to be read)
+    if (!d) { ttIs = ""; ttSeen = null; may(); $("ttwhen").textContent += d === null ? " · This version can't be read." : " · Loading…"; return; }
+    if (ttAt!.time === v.time) ttAt!.says = ttSays(d);
+    // (the same one: it stays, drawn or on its way)
+    if (ttIs === v.time) { revert.disabled = i === vs.length - 1 || !ttSeen; return; }
+    viewing = d;
+    ttIs = v.time;
+    ttSeen = null;
+    may();
     // (a version being looked at: its questions shown, not answered, CORR-448-3)
     board.onAnswer = null;
     board.onCheck = null;
-    redraw().catch(fail);
+    redraw().then((drawn) => { if (drawn && viewing === d) { ttSeen = d; ttUpdate(); } }).catch((e) => { if (viewing === d) ttIs = ""; fail(e); });
   }
   /** Close the bar: the board as it is again (`now`: drawn at once). */
   function closeTimeTravel(now = true) {
     if ($("tt").hidden) return;
     $("tt").hidden = true;
-    viewing = null;
+    ttTo = null;
+    all?.close();
+    all = null;
+    viewing = ttSeen = null;
+    ttIs = "";
     const i = ttPage?.at === pageIx ? doc?.pages?.findIndex((p) => p.id === ttPage!.id) ?? -1 : -1;
     if (i >= 0) pageIx = i;
     ttPage = null;
-    board.onAnswer = answer;
-    board.onCheck = checked;
+    board.onAnswer = host.look ? null : answer;
+    board.onCheck = host.look ? null : checked;
     if (liveCode) board.setCode(liveCode);
     liveCode = null;
     if (now) redraw().catch(fail);
   }
   let ttFrame = 0;
-  slider.oninput = () => { if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); }); };
-  $("timetravel").onclick = () => openTimeTravel();
+  /** This browser's own read back to where the slider was moved (it may have been moved again since, or the history opened anew). */
+  function ttBack() {
+    const h = boardHistory, request = ttTo;
+    if (!h || !request || request.index >= (h.earlier?.() ?? 0)) return;
+    const current = () => !destroyed && h === boardHistory && request === ttTo && !all;
+    void h.back!(request.index).then(() => {
+      if (!current()) return;
+      ttBack();
+      ttUpdate();
+    }).catch((e) => {
+      if (!current()) return;
+      ttTo = null;
+      ttUpdate();
+      fail(e);
+    });
+  }
+  slider.oninput = () => {
+    ($("ttrevert") as HTMLButtonElement).disabled = true;
+    const n = Number(slider.value), v = all?.goTo(n);
+    if (v) ttChoose(v, slider.value === slider.max);
+    else if (!all) {
+      ttTo = { index: n };
+      ttBack();
+    }
+    if (!ttFrame) ttFrame = requestAnimationFrame(() => { ttFrame = 0; ttUpdate(); });
+  };
+  $("timetravel").onclick = () => (host.timeTravel ? host.timeTravel() : openTimeTravel());
   $("ttclose").onclick = () => closeTimeTravel();
   $("ttrevert").onclick = async () => {
-    const v = viewing;
+    const v = ttSeen;
     if (!v) return;
     closeTimeTravel(false);
     if (!inEdit()) return;
@@ -2950,6 +3036,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),
+    /** TimeTravel shown, or not any more (`on`); whether it is. */
+    timeTravel: async (on?: boolean) => { if (on === true && $("tt").hidden) await openTimeTravel(); else if (on === false) closeTimeTravel(); return !$("tt").hidden; },
+    /** Whether it shows a board. */
+    shows: () => !!doc && shownPage >= 0,
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */
@@ -3063,9 +3153,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       /** Turn Edit mode on or off. */
       editing: (on: boolean) => editor.setOn(on),
       /** TimeTravel: the versions kept in this browser, oldest first ({index, ms}). */
-      versions: async () => (await currentHistory())?.versions().map(({ index, ms }) => ({ index, ms })) ?? [],
+      versions: async () => (await wholeHistory())?.versions().map(({ index, ms }) => ({ index, ms })) ?? [],
       /** The board at version i (a document, as load() takes it). */
-      version: async (i: number) => { const h = await currentHistory(), v = h?.versions()[i]; return v ? h!.docAt(v.time) : null; },
+      version: async (i: number) => { const h = await wholeHistory(), v = h?.versions()[i]; return v ? h!.docAt(v.time) : null; },
     },
   };
 }

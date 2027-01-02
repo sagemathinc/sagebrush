@@ -62,6 +62,8 @@ export type HostLink = {
   direct: DirectMode | null;
   /** it takes a word of who this browser is in the account (host/src/link/vouch.ts) */
   identities?: boolean;
+  /** how it takes a file's bytes (HostConn.saves) */
+  saves?: number;
   /** connections it has moved from, until they're closed */
   readonly left: Set<HostClient>;
   /** stops the attempt under way */
@@ -214,6 +216,7 @@ export function connection(L: HostLink) {
       L.client = c; L.way = w; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = L.lockedOut = false; L.why = L.no = L.unsure = undefined; clearTimeout(L.timer);
       L.port = portOf(hello);
       L.direct = directOf(hello);
+      L.saves = Number((hello.result as { saves?: unknown } | undefined)?.saves) || 0;
       L.identities = (hello.result as { identities?: unknown } | undefined)?.identities === 1;
       L.deployment = deploymentOf(hello.result);
       // (one that works is kept as it is: it may be a tunnel's)
@@ -287,7 +290,7 @@ function quietly(L: HostLink, why: string) {
   const next = new Promise<HostClient | null>((r) => { over = r; }), done = new Promise<{ code: number; reason: string }>((r) => { end = r; });
   const gone = { code: 1006, reason: why }, dated = !!L.client?.dated;
   const held: HostClient = {
-    closed: done, dated, trip: undefined, ended: null, alive: async () => true, silent: () => 0,
+    closed: done, dated, trip: undefined, ended: null, alive: async () => true, silent: () => 0, takes: () => 0, left: () => 0,
     get waiting() { return n; },
     async call(method, params, ms = 15_000) {
       n++;
@@ -561,7 +564,10 @@ export function hostConn(record: HostRecord): HostConn {
   return {
     call: (m, p, ms) => { const about = changes(m, p); return about ? orderOf(L).run(about, () => call(m, p, ms), (): Reply => ({ timeout: true, unsent: true })) : call(m, p, ms); },
     online: () => !!L.client,
+    takes: (n) => L.client?.takes(n) ?? 0,
+    left: () => L.client?.left() ?? 0,
     gen: () => L.gen,
+    saves: () => L.saves ?? 0,
     // (this link only: one dropped (the host forgotten) is never opened again from here)
     // (asked for by the page's own parts, over and over: never one that refused this browser, but for a try the person
     //  asked for, under way)

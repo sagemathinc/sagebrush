@@ -121,6 +121,36 @@ try {
   await until("!document.querySelector('[data-sbb=tt]').hidden", 3000);
   await ev("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1");
   check(await until("document.querySelector('[data-sbb=tt]').hidden", 2000), "Esc closes it");
+  // the version chosen stays the one shown as another tab brings one from before it; once it has gone, the nearest in time is
+  // shown, not the newest; and Revert makes the board what is shown
+  await ev(`(async () => {
+    const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const at = (ms) => ms.toString(36).padStart(11, "0") + "_other", tx = (f) => new Promise((ok, no) => { const t = db.transaction("history", "readwrite"), r = f(t.objectStore("history")); t.oncomplete = () => ok(r.result); t.onerror = () => no(t.error); });
+    const all = (await tx((st) => st.getAll())).filter((x) => x.env), nb = all[0].nb, channel = new BroadcastChannel("sagebrush-history");
+    const one = (ms) => ({ ...all[0], time: at(ms), env: { ...all[0].env, time: at(ms), wall: ms, version: 1, parents: [] } });
+    const first = parseInt(all[0].time.slice(0, 11), 36);
+    window.__versions = async (f) => { await tx((st) => { for (const x of all) st.delete([x.nb, x.time]); st.delete([nb, at(first - 1000)]); st.delete([nb, at(first + 864e5)]); let r; for (const x of f(all, one, first)) r = st.put(x); return r; }); channel.postMessage({ from: "another tab", id: nb, clear: true }); };
+    return true;
+  })()`);
+  const ttIs = (v) => until(`document.querySelector('[data-sbb=ttwhen]').textContent.startsWith(${JSON.stringify(v)})`, 5000), ttWhen = () => ev("document.querySelector('[data-sbb=ttwhen]').textContent");
+  const ttChoose = async (i) => { await ev("document.querySelector('[data-sbb=timetravel]').click(), 1"); await until("!document.querySelector('[data-sbb=tt]').hidden", 3000); await ev(`(() => { const s = document.querySelector('[data-sbb=ttslider]'); s.value = '${i}'; s.dispatchEvent(new Event('input')); return 1; })()`); };
+  const kept5 = await count(), v1 = await ev(`${B}.version(1)`), v3 = await ev(`${B}.version(2)`);
+  await ttChoose(2);
+  check(await ttIs(`Version 3 of ${kept5} `), "(the third version chosen: " + (await ttWhen()) + ")");
+  await ev("window.__versions((all, one, first) => [one(first - 1000), ...all])");
+  check(await ttIs(`Version 4 of ${kept5 + 1} `), "one comes from before the version chosen: the same one is shown: " + (await ttWhen()));
+  await ev("document.querySelector('[data-sbb=ttrevert]').click(), 1");
+  check(await until(`${B}.snapshot().doc.pages[0].nodes.find((x) => x.id === ${JSON.stringify(id)}).x === ${v3.pages[0].nodes.find((x) => x.id === id).x}`, 3000) && canon(await docOf()) === canon(v3), "...and Revert makes the board that one");
+  await ev("window.__versions((all) => all)");
+  await until(`${B}.versions().then((v) => v.length === ${kept5})`, 5000);
+  await ttChoose(2);
+  await ttIs(`Version 3 of ${kept5} `);
+  await ev("window.__versions((all, one, first) => [all[0], all[1], one(first + 864e5)])");
+  check(await ttIs("Version 2 of 3 "), "the version chosen has gone: the nearest one in time is shown: " + (await ttWhen()));
+  await ev("document.querySelector('[data-sbb=ttrevert]').click(), 1");
+  check(await until("document.querySelector('[data-sbb=tt]').hidden", 3000) && await until(`${B}.snapshot().doc.pages[0].nodes.find((x) => x.id === ${JSON.stringify(id)}).x === ${v1.pages[0].nodes.find((x) => x.id === id).x}`, 3000) && canon(await docOf()) === canon(v1), "...and Revert makes the board that one");
+  await ev("window.__versions((all) => all)");
+  await until(`${B}.versions().then((v) => v.length === ${kept5})`, 5000);
   // kept across a reload, in a database of the board's own (the notebook's is untouched)
   const nv = await count();
   await send("Page.reload");
