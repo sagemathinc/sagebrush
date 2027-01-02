@@ -123,6 +123,7 @@ import { startsIn } from "./page/projects";
 import { lastIn, renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { watchFileDrop } from "./page/drop-file";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
+import { KEEP_TYPED } from "./page/keep-typed";
 import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
@@ -143,6 +144,7 @@ declare const __SB_LATEX__: boolean | undefined;
 let back = loading(), stopped = false;
 let chatsHere = false; // (chats of the classic page, or a draft, that storage refused as it went: in this document alone)
 started();
+addEventListener(KEEP_TYPED, flushDrafts);
 addEventListener("pagehide", (e) => {
   flushDrafts();
   // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it.

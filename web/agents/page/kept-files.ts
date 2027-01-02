@@ -37,6 +37,7 @@ import { hostRecords } from "../../workspace/hostlink/hosts";
 import { DRAFT_LOCK as LOCK, DRAFT_SETTLED as SETTLED, draftTag, FILE_KEPT_PREFIX, HOSTS_FORGOTTEN, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 import { filesBound, filesLocked, hiddenLongOf, othersSinceKept, pageSeen, type Seen } from "../../workspace/signed-in";
 import type { Kept } from "./location-file";
+import { KEEP_TYPED } from "./keep-typed";
 
 // (all of one length: one can take another's place in a full store)
 const someId = () => "d-" + Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => (x % 36).toString(36)).join("");
@@ -635,6 +636,7 @@ if (typeof window !== "undefined") {
     }
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) last(); });
+  window.addEventListener(KEEP_TYPED, last);
   // (no locks here, as at a plain http address of one's own server: open still, by the time beside its text)
   if (!locks) window.setInterval(() => open(Date.now()), 20_000);
 }
